@@ -177,6 +177,14 @@ green.
   Why: with the soft edge you can see there is more to scroll; a fade above the
   buttons only hints at it. Android has no such effect and uses Material's own
   signs instead (`docs/android/DESIGN-ANDROID.md`, the charter).
+- **Scrolled to the end, the last line stops 24 pt short of the buttons.** Content
+  that scrolls under fixed buttons ends with 24 pt of room after its last line
+  (`PayFlowScaffold.endRoom`), on every pay screen, so a New mint note at the end
+  doesn't sit on Receive. While the content is still scrolled under the buttons,
+  nothing changes. Android uses the same 24 dp (`spacing.section`), only once its
+  page scrolls; a page that fits is unchanged.
+  Why: with no room, the last line sat right on top of the button, which looked
+  sloppy.
 
 What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.md:
 
