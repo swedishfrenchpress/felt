@@ -1,9 +1,15 @@
 package com.swedishfrenchpress.felt.ui.receive
 
 import com.swedishfrenchpress.felt.ui.components.GroupedAddress
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,10 +20,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,12 +32,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -71,6 +77,7 @@ import com.swedishfrenchpress.felt.ui.components.shareText
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /** How often the tab asks the server about the one address it is showing. */
@@ -129,7 +136,8 @@ fun ReceiveScreen(
     }
     var amountSats by remember(walletState.network) { mutableStateOf<Long?>(null) }
     var amountSheetOpen by remember { mutableStateOf(false) }
-    var menuOpen by remember { mutableStateOf(false) }
+    // Counts requests for a new address; each one turns the button's icon once.
+    var newAddressCount by remember { mutableIntStateOf(0) }
     var copied by remember(shown) { mutableStateOf(false) }
     LaunchedEffect(copied) {
         if (copied) {
@@ -137,12 +145,10 @@ fun ReceiveScreen(
             copied = false
         }
     }
-    // "Show QR Code" in the menu brings the code back over a payment.
-    var showsPayment by remember(shown) { mutableStateOf(true) }
 
     val address = shown
     val payment = address?.let { receivedPayment(walletState.transactions, it.address) }
-    val takeover = payment != null && showsPayment
+    val takeover = payment != null
 
     // While the tab is on screen, ask about the shown address every ten
     // seconds, until its payment is in a block.
@@ -186,44 +192,49 @@ fun ReceiveScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 actions = {
-                    Box(modifier = Modifier.padding(end = TabBarActionInset)) {
-                        IconButton(
-                            onClick = { menuOpen = true },
-                            enabled = address != null,
-                            modifier = Modifier.testTag(UiTestTags.ReceiveMenu),
-                        ) {
-                            ToolbarIcon(Icons.Filled.MoreVert, contentDescription = "More options")
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { menuOpen = false },
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Use new address") },
-                                // Unavailable while 20 revealed addresses are
-                                // unused, so the wallet stays inside the gap a
-                                // restore scans.
-                                enabled = walletState.canUseNewAddress,
-                                onClick = {
-                                    menuOpen = false
-                                    scope.launch {
-                                        walletManager.useNewReceiveAddress()?.let { fresh ->
-                                            amountSats = null
-                                            shown = fresh
-                                        }
-                                    }
-                                },
-                            )
-                            if (payment != null) {
-                                DropdownMenuItem(
-                                    text = { Text(if (showsPayment) "Show QR Code" else "Show Payment") },
-                                    onClick = {
-                                        menuOpen = false
-                                        showsPayment = !showsPayment
-                                    },
+                    // One action, so one button: a new address takes the
+                    // shown one's place. Gone while a payment is showing,
+                    // where Done is the only thing left to do.
+                    AnimatedVisibility(
+                        visible = !takeover,
+                        enter = if (reduceMotion) fadeIn(snap()) else fadeIn(tween(200)),
+                        exit = if (reduceMotion) fadeOut(snap()) else fadeOut(tween(200)),
+                        modifier = Modifier.padding(end = TabBarActionInset),
+                    ) {
+                        val turn by animateFloatAsState(
+                            targetValue = newAddressCount * 360f,
+                            // One unhurried turn that settles without a bounce.
+                            animationSpec = if (reduceMotion) {
+                                snap()
+                            } else {
+                                spring(
+                                    dampingRatio = Spring.DampingRatioNoBouncy,
+                                    stiffness = Spring.StiffnessLow,
                                 )
-                            }
+                            },
+                            label = "receive-new-address-turn",
+                        )
+                        IconButton(
+                            onClick = {
+                                newAddressCount += 1
+                                scope.launch {
+                                    walletManager.useNewReceiveAddress()?.let { fresh ->
+                                        amountSats = null
+                                        shown = fresh
+                                    }
+                                }
+                            },
+                            // Unavailable while 20 revealed addresses are
+                            // unused, so the wallet stays inside the gap a
+                            // restore scans.
+                            enabled = address != null && walletState.canUseNewAddress,
+                            modifier = Modifier.testTag(UiTestTags.ReceiveNewAddress),
+                        ) {
+                            ToolbarIcon(
+                                Icons.Filled.Refresh,
+                                contentDescription = "Use new address",
+                                modifier = Modifier.graphicsLayer { rotationZ = turn },
+                            )
                         }
                     }
                 },
@@ -290,12 +301,19 @@ fun ReceiveScreen(
                 }
                 // The whole address, grouped so it can be checked against
                 // the sender's screen; tapping copies it. It stays under the
-                // amount while a payment is showing.
-                GroupedAddress(
-                    address = address.address,
-                    onClick = { copy(address.address, COPIED_ADDRESS_MESSAGE) },
-                    modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
-                )
+                // amount while a payment is showing. A new address fades
+                // into the old one's place; the lines never move.
+                Crossfade(
+                    targetState = address.address,
+                    animationSpec = if (reduceMotion) snap() else quietSpec(),
+                    label = "receive-address",
+                ) { shownAddress ->
+                    GroupedAddress(
+                        address = shownAddress,
+                        onClick = { copy(shownAddress, COPIED_ADDRESS_MESSAGE) },
+                        modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
+                    )
+                }
             }
             Column(
                 modifier = Modifier

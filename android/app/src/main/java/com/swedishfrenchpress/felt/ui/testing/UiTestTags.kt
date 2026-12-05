@@ -33,7 +33,7 @@ object UiTestTags {
     const val WalletOutOfDate = "felt.wallet.out-of-date"
 
     const val ReceiveScreen = "felt.screen.receive"
-    const val ReceiveMenu = "felt.receive.menu"
+    const val ReceiveNewAddress = "felt.receive.new-address"
     const val ReceiveAddress = "felt.receive.address"
     const val ReceivePayment = "felt.receive.payment"
 

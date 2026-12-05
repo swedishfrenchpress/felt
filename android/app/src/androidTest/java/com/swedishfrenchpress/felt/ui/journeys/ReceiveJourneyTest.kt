@@ -1,8 +1,6 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.test.Compatibility
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
@@ -38,8 +36,9 @@ class ReceiveJourneyTest {
         robot.awaitDescription(shown(app.engine.address(0)))
             .awaitText("Copy")
             .awaitText("Share")
-            .tapTag(UiTestTags.ReceiveMenu)
-            .tapText("Use new address")
+            // One button in the top corner, named for what it does.
+            .awaitDescription("Use new address")
+            .tapTag(UiTestTags.ReceiveNewAddress)
             .awaitDescription(shown(app.engine.address(1)))
             .assertDescriptionDoesNotExist(shown(app.engine.address(0)))
     }
@@ -70,12 +69,10 @@ class ReceiveJourneyTest {
         val app = receive(FixtureMode.Seeded)
 
         repeat(19) { step ->
-            robot.tapTag(UiTestTags.ReceiveMenu)
-                .tapText("Use new address")
+            robot.tapTag(UiTestTags.ReceiveNewAddress)
                 .awaitDescription(shown(app.engine.address(step + 1)))
         }
-        robot.tapTag(UiTestTags.ReceiveMenu).awaitText("Use new address")
-        compose.onNodeWithText("Use new address").assertIsNotEnabled()
+        robot.assertTagIsNotEnabled(UiTestTags.ReceiveNewAddress)
     }
 
     @Test
@@ -111,6 +108,8 @@ class ReceiveJourneyTest {
             .awaitDescription("4,200 sats, pending")
             // The address it is arriving at stays under the amount.
             .awaitDescription(shown(app.engine.address(0)))
+            // Done is the only way on from a payment.
+            .assertTagDoesNotExist(UiTestTags.ReceiveNewAddress)
         assertTrue(0 in app.engine.addressSyncs)
         assertEquals(0L, wallet.state.value.balance)
 
@@ -125,6 +124,7 @@ class ReceiveJourneyTest {
             .awaitText("Receive")
             .awaitDescription(shown(app.engine.address(1)))
             .assertTagDoesNotExist(UiTestTags.ReceivePayment)
+            .awaitTag(UiTestTags.ReceiveNewAddress)
     }
 
     private fun receive(mode: FixtureMode): LaunchedFixture =

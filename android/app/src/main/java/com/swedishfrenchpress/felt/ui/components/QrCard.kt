@@ -2,7 +2,9 @@ package com.swedishfrenchpress.felt.ui.components
 
 import android.content.Context
 import android.content.Intent
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Views.Components.QRCodeView
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /**
  * White-cushioned QR code. A tap copies [content]; a long press offers Copy
@@ -62,6 +66,7 @@ fun QrCard(
     val haptics = LocalHapticFeedback.current
     val copy = rememberCopyAction()
     var menuOpen by remember { mutableStateOf(false) }
+    val reduceMotion = rememberReducedMotion()
     val qrAlpha by animateFloatAsState(
         targetValue = if (loading) 0.25f else 1f,
         label = "qr-loading-alpha",
@@ -96,10 +101,17 @@ fun QrCard(
                 .size(size),
             contentAlignment = Alignment.Center,
         ) {
-            QRCodeView(
-                content = content,
-                modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
-            )
+            // A new code fades into the old one's place on its white card.
+            Crossfade(
+                targetState = content,
+                animationSpec = if (reduceMotion) snap() else quietSpec(),
+                label = "qr-content",
+            ) { shown ->
+                QRCodeView(
+                    content = shown,
+                    modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
+                )
+            }
             if (loading) {
                 LoadingIndicator(
                     modifier = Modifier.size(48.dp),
