@@ -97,8 +97,11 @@ where Cashu Me has them. The Send tab also has a Scan button in its top bar.
 
 Shows a Bitcoin address ready to be paid, with no steps before it.
 
-- The QR code of the current address, and the address under it in the fixed
-  `first 8…last 6` form. Tapping the QR or the address copies the full address.
+- The QR code of the current address, and the whole address under it, never
+  cut short: monospace, in groups of four characters that alternate between
+  the primary and the dimmer text colour so the eye can keep its place, six
+  groups to a line. Tapping the QR or the address copies it. Everywhere else
+  an address or transaction ID keeps the fixed `first 8…last 6` form.
 - Actions: Copy, Share, Request amount.
 - An overflow menu holds "Use new address".
 - "Request amount" opens the amount keypad. With an amount set, the QR encodes

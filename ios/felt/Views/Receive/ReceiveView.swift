@@ -83,7 +83,7 @@ struct ReceiveView: View {
                 // above the actions; they scroll only when large text or a
                 // small screen leaves no room.
                 GeometryReader { geometry in
-                    let qrSize = max(160, min(280, geometry.size.width - 96, geometry.size.height - 150))
+                    let qrSize = max(160, min(280, geometry.size.width - 96, geometry.size.height - 184))
                     ScrollView {
                         VStack(spacing: 16) {
                             ZStack {
@@ -204,8 +204,11 @@ struct ReceiveView: View {
 
     // MARK: - Address
 
-    /// The address under the QR, in the fixed first 8, last 6 cut, with the
-    /// requested amount above it when there is one.
+    /// As long as a native SegWit address, which is what the wallet hands out.
+    private static let addressPlaceholder = String(repeating: "0", count: 42)
+
+    /// The address under the QR, whole, in groups of four, with the requested
+    /// amount above it when there is one.
     private var addressBlock: some View {
         VStack(spacing: 12) {
             if let requestedAmount, !showsPaymentFace {
@@ -228,9 +231,10 @@ struct ReceiveView: View {
             }
 
             Button(action: copyAddress) {
-                Text(address.map { OpaqueString.middleTruncated($0.address) } ?? " ")
-                    .cashuText(.monoDisplay)
-                    .foregroundStyle(.secondary)
+                // Until the address is known, a stand-in of the same shape
+                // holds its two lines, so nothing moves when it lands.
+                GroupedAddressText(address: address?.address ?? Self.addressPlaceholder)
+                    .opacity(address == nil ? 0 : 1)
                     .padding(.vertical, 12)
                     .frame(minWidth: 44)
                     .contentShape(Rectangle())
