@@ -55,7 +55,7 @@ struct MainWalletView: View {
     /// The balance as home shows it: held while something covers home, then
     /// moved in the same beat as the rows.
     private var shownBalance: UInt64 {
-        arrival.shown?.satBalance ?? walletManager.balance
+        arrival.shown?.balance ?? walletManager.balance
     }
 
     var body: some View {
@@ -149,7 +149,6 @@ struct MainWalletView: View {
             // buzzes and announces only for the ones nothing else showed.
             arrival.receive(HomeReceipt(
                 amount: amount,
-                unit: "sat",
                 homeOwned: note.userInfo?["homeOwned"] as? Bool ?? true
             ))
         }
@@ -201,13 +200,11 @@ struct MainWalletView: View {
             let primaryValue = balanceNumericValue(sats, primary: display.effectivePrimary)
             let step = HomeBalanceCycle.current(
                 isHidden: settings.hideBalances,
-                effectivePrimary: display.effectivePrimary,
-                isSatPage: true
+                effectivePrimary: display.effectivePrimary
             )
             let next = HomeBalanceCycle.next(
                 after: step,
-                hasFiat: display.effectivePrimary == .fiat || display.secondary != nil,
-                isSatPage: true
+                hasFiat: display.effectivePrimary == .fiat || display.secondary != nil
             )
             balanceHeroButton(
                 parts: display.primaryParts,
@@ -216,8 +213,7 @@ struct MainWalletView: View {
                 next: next,
                 phrase: HomeBalanceCycle.actionPhrase(
                     for: next,
-                    fiatText: display.effectivePrimary == .fiat ? display.primary : display.secondary,
-                    unitName: "bitcoin"
+                    fiatText: display.effectivePrimary == .fiat ? display.primary : display.secondary
                 )
             )
 
@@ -230,7 +226,7 @@ struct MainWalletView: View {
         .padding(.bottom, convertedAmountBottomPadding)
     }
 
-    /// The tappable hero. Every page steps through the balance cycle, with or
+    /// The tappable hero. It steps through the balance cycle, with or
     /// without a fiat line, so it is always one Button: the hidden and visible
     /// lockups swap inside its label, which keeps the Button's identity (and
     /// VoiceOver focus) through every step. Both lockups reserve the same line
@@ -353,13 +349,13 @@ struct MainWalletView: View {
         withAnimation(reduceMotion ? CashuMotion.crossFade : .smooth(duration: 0.4)) {
             arrival.present(beat)
         }
-        if let sats = beat.deltas["sat"], sats > 0 {
+        if beat.delta > 0 {
             // Reuses the sanctioned payment-received celebration spring
             // (Motion §6); reduce-motion collapses it to a cross-fade. Shows
             // the beat and re-arms a 2.5s dismiss timer; receipts that land
             // while it shows add to it.
             receivedFeedback.show(
-                amount: sats,
+                amount: beat.delta,
                 animation: reduceMotion
                     ? CashuMotion.crossFade
                     : CashuMotion.celebration
@@ -389,7 +385,13 @@ struct MainWalletView: View {
     private var recentContent: some View {
         let items = recentItems
         VStack(spacing: 0) {
-            if walletManager.isServerUnreachable {
+            if !walletManager.isRuntimeReady, let message = walletManager.errorMessage {
+                // The wallet could not be opened; nothing below can be trusted.
+                InlineNotice(message: message, severity: .error)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 8)
+                    .accessibilityIdentifier("wallet-error-notice")
+            } else if walletManager.isServerUnreachable {
                 // The last known balance and history stay on screen.
                 InlineNotice(
                     message: "Couldn't reach the server. Your balance may be out of date.",
@@ -500,8 +502,7 @@ struct MainWalletView: View {
         LiveHomeState(
             snapshot: HomeSnapshot(
                 rows: liveRecentItems.map { .init(id: $0.id, isIncoming: $0.type == .incoming) },
-                balancesByUnit: walletManager.balancesByUnit,
-                satBalance: walletManager.balance
+                balance: walletManager.balance
             ),
             loaded: walletManager.hasLoadedTransactions
         )

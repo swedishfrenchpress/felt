@@ -84,7 +84,7 @@ class PriceService: ObservableObject {
         self.currencyCode = settingsStore.priceCurrencyCode
         loadCachedPrice()
         
-        // The first network refresh is started by CashuWalletApp once the
+        // The first network refresh is started by FeltApp once the
         // initial wallet UI has had a chance to render cached values.
     }
     

@@ -76,27 +76,31 @@ struct FeeRates: Equatable, Sendable {
     /// Picks each speed's rate from the server's estimates (confirmation target
     /// in blocks to sat/vB). A target the server left out takes the closest
     /// faster target's rate, or failing that the closest slower one. Every rate
-    /// is held to the 1 sat/vB floor.
+    /// is held to the 1 sat/vB floor, and a faster speed never pays less than
+    /// a slower one, whatever the server's numbers say.
     ///
     /// With no usable estimates the wallet has nothing to go on and returns
     /// nil, so the review can say so; only a local Regtest falls back to fixed
     /// rates, because its server never has estimates.
     static func select(from estimates: [UInt16: Double], network: BitcoinNetwork) -> FeeRates? {
-        let usable = estimates.filter { $0.value.isFinite && $0.value > 0 }
+        let usable = estimates.filter { $0.key > 0 && $0.value.isFinite && $0.value > 0 }
 
         func rate(for speed: FeeSpeed) -> Double? {
+            guard !usable.isEmpty else {
+                return network == .regtest ? speed.regtestFallbackSatPerVb : nil
+            }
             let target = speed.targetBlocks
-            if let exact = usable[target] { return max(exact, floorSatPerVb) }
+            if let exact = usable[target] { return exact }
             let faster = usable.keys.filter { $0 < target }.max()
             let slower = usable.keys.filter { $0 > target }.min()
-            if let key = faster ?? slower, let value = usable[key] {
-                return max(value, floorSatPerVb)
-            }
-            return network == .regtest ? speed.regtestFallbackSatPerVb : nil
+            return (faster ?? slower).flatMap { usable[$0] }
         }
 
-        guard let fast = rate(for: .fast), let normal = rate(for: .normal),
-              let slow = rate(for: .slow) else { return nil }
+        guard let fastRate = rate(for: .fast), let normalRate = rate(for: .normal),
+              let slowRate = rate(for: .slow) else { return nil }
+        let slow = max(slowRate, floorSatPerVb)
+        let normal = max(normalRate, slow)
+        let fast = max(fastRate, normal)
         return FeeRates(fast: fast, normal: normal, slow: slow)
     }
 }

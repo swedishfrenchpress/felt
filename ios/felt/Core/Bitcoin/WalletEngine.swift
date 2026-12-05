@@ -43,7 +43,7 @@ enum BroadcastOutcome: Equatable, Sendable {
     case sent(txid: String)
     /// The server could not be asked whether it has the transaction. It is
     /// kept in the wallet as pending so its coins are not spent a second
-    /// time; a later sync confirms or drops it.
+    /// time; a sync after the first two minutes confirms or drops it.
     case unconfirmed(txid: String)
 }
 
@@ -72,6 +72,8 @@ actor WalletEngine {
     static let stopGap = 20
     private static let parallelRequests: UInt64 = 4
     private static let requestTimeoutSeconds: UInt64 = 30
+    /// How long a payment this wallet sent is kept whatever a sync says.
+    private static let sentGrace: TimeInterval = 120
 
     private let queue = DispatchSerialQueue(
         label: "com.swedishfrenchpress.felt.wallet-engine",
@@ -89,6 +91,8 @@ actor WalletEngine {
     private var firstSeen = FirstSeenStore(fileURL: nil)
     /// Signed transactions waiting for the user's go-ahead, by fee speed.
     private var prepared: [UUID: (transaction: Transaction, send: PreparedSend)] = [:]
+    /// Payments sent in the last two minutes. See `keepRecentlySent`.
+    private var recentlySent: [(transaction: Transaction, txid: String, sentAt: Date)] = []
 
     // MARK: - Seed
 
@@ -175,6 +179,7 @@ actor WalletEngine {
     /// Releases the wallet and its store.
     func close() {
         prepared.removeAll()
+        recentlySent.removeAll()
         wallet = nil
         persister = nil
         client = nil
@@ -345,7 +350,29 @@ actor WalletEngine {
     private func apply(_ update: Update) throws {
         let wallet = try requireWallet()
         try wallet.applyUpdate(update: update)
+        keepRecentlySent(in: wallet)
         try persist()
+    }
+
+    /// Puts back a payment sent moments ago that a sync has just dropped.
+    ///
+    /// A server can take a few seconds to list a transaction it has only just
+    /// accepted, more so when several machines answer for it. A sync in that
+    /// window finds the payment missing and BDK drops it, which would hand
+    /// its coins back to the balance and take its row out of History while
+    /// the payment is in fact on its way. For two minutes after sending, the
+    /// wallet's own record wins; after that the server's word is final.
+    private func keepRecentlySent(in wallet: Wallet, now: Date = Date()) {
+        recentlySent.removeAll { now.timeIntervalSince($0.sentAt) > Self.sentGrace }
+        guard !recentlySent.isEmpty else { return }
+        let listed = Set(wallet.transactions().map { $0.transaction.computeTxid().description })
+        let dropped = recentlySent.filter { !listed.contains($0.txid) }
+        guard !dropped.isEmpty else { return }
+        // A sighting only counts when it is later than the drop it answers.
+        let seen = UInt64(now.timeIntervalSince1970) + 1
+        wallet.applyUnconfirmedTxs(unconfirmedTxs: dropped.map {
+            UnconfirmedTx(tx: $0.transaction, lastSeen: seen)
+        })
     }
 
     private func persist() throws {
@@ -358,7 +385,11 @@ actor WalletEngine {
     }
 
     private static func syncError(_ error: Error) -> WalletError {
-        (error as? WalletError) ?? .serverUnreachable
+        #if DEBUG
+        // Debug builds keep the library's own words in the local log file.
+        print("[engine] sync failed: \(error)")
+        #endif
+        return (error as? WalletError) ?? .serverUnreachable
     }
 
     // MARK: - Fees
@@ -528,6 +559,7 @@ actor WalletEngine {
     private func admit(_ transaction: Transaction, txid: String, to wallet: Wallet) throws {
         let now = Date()
         firstSeen.record(txid, at: now)
+        recentlySent.append((transaction, txid, now))
         wallet.applyUnconfirmedTxs(unconfirmedTxs: [
             UnconfirmedTx(tx: transaction, lastSeen: UInt64(now.timeIntervalSince1970)),
         ])
@@ -646,13 +678,33 @@ actor WalletEngine {
     // MARK: - Test support
 
     #if DEBUG
-    /// Puts an unconfirmed transaction into the wallet, as a broadcast does.
+    /// Puts an unconfirmed transaction into the wallet, as seeing it on the
+    /// network would.
     func admitForTesting(transactionBytes: Data) throws {
         let wallet = try requireWallet()
         let transaction = try Transaction(transactionBytes: transactionBytes)
         wallet.applyUnconfirmedTxs(unconfirmedTxs: [
             UnconfirmedTx(tx: transaction, lastSeen: UInt64(Date().timeIntervalSince1970)),
         ])
+    }
+
+    /// Puts a prepared payment into the wallet as a successful broadcast
+    /// does, without a server.
+    func admitPreparedForTesting(id: UUID) throws {
+        let wallet = try requireWallet()
+        guard let entry = prepared[id] else { throw WalletError.notSent }
+        prepared.removeAll()
+        try admit(entry.transaction, txid: entry.send.txid, to: wallet)
+    }
+
+    /// Drops a pending transaction as a sync does when the server does not
+    /// list it, then does what follows every sync.
+    func evictForTesting(txid: String, now: Date = Date()) throws {
+        let wallet = try requireWallet()
+        wallet.applyEvictedTxs(evictedTxs: [
+            EvictedTx(txid: try Txid.fromString(hex: txid), evictedAt: UInt64(now.timeIntervalSince1970)),
+        ])
+        keepRecentlySent(in: wallet, now: now)
     }
 
     /// The script that pays the address at `index` on a keychain.

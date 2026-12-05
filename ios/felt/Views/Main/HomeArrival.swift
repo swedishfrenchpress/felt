@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the home screen shows of the wallet: the Recent rows, by id, and the
-/// balances. A row's content always renders live; only its arrival or departure
+/// balance. A row's content always renders live; only its arrival or departure
 /// waits for the beat.
 struct HomeSnapshot: Equatable {
     struct Row: Equatable {
@@ -10,14 +10,8 @@ struct HomeSnapshot: Equatable {
     }
 
     var rows: [Row]
-    var balancesByUnit: [String: UInt64]
-    var satBalance: UInt64
-
-    /// The balance held in a lowercased unit.
-    func balance(of unit: String) -> UInt64 {
-        balancesByUnit.first { $0.key.lowercased() == unit }?.value
-            ?? (unit == "sat" ? satBalance : 0)
-    }
+    /// The spendable balance, in satoshis.
+    var balance: UInt64
 
     /// True when `self` holds an incoming row that `earlier` did not.
     func hasNewIncomingRow(since earlier: HomeSnapshot) -> Bool {
@@ -40,46 +34,27 @@ enum HomePresence: Equatable {
 
 /// A confirmed incoming payment, as home hears about it.
 struct HomeReceipt: Equatable {
+    /// In satoshis.
     let amount: UInt64
-    let unit: String
-    /// No other surface confirms this payment (npub.cash, a background
-    /// Lightning payment, an unwatched Cashu request), so home owns its haptic
-    /// and spoken announcement, and replays its "+N" after a cover.
+    /// No other screen confirmed this payment, so home owns its haptic and
+    /// spoken announcement, and replays its "+N" after a cover. A payment the
+    /// Receive tab watched land was confirmed there.
     let homeOwned: Bool
-
-    /// Lowercased mint unit ("sat", "eur", …).
-    var unitKey: String { unit.lowercased() }
 
     /// Spoken receipt confirmation, respecting the current balance visibility.
     static func announcement(for receipts: [HomeReceipt], hideBalances: Bool) -> String {
         if hideBalances { return "Payment received" }
-        var totals: [(unit: String, amount: UInt64)] = []
-        for receipt in receipts {
-            let unit = receipt.unitKey
-            if let index = totals.firstIndex(where: { $0.unit == unit }) {
-                totals[index].amount += receipt.amount
-            } else {
-                totals.append((unit, receipt.amount))
-            }
-        }
-        let amounts = totals.map { total in
-            total.unit == "sat"
-                ? AmountFormatter.satsParts(total.amount, useBitcoinSymbol: false).spoken
-                : AmountParts.parse(CurrencyAmount(
-                    value: total.amount,
-                    currency: CurrencyRegistry.currency(forMintUnit: total.unit)
-                ).formatted()).spoken
-        }
-        return "Received " + amounts.joined(separator: " and ")
+        let total = receipts.reduce(UInt64(0)) { $0 + $1.amount }
+        return "Received " + AmountFormatter.satsParts(total, useBitcoinSymbol: false).spoken
     }
 }
 
-/// Everything home shows changing at once: rows, balances, "+N", haptic and
+/// Everything home shows changing at once: rows, balance, "+N", haptic and
 /// announcement start on the same frame.
 struct HomeBeat: Equatable {
     let snapshot: HomeSnapshot
-    /// "+N" per lowercased unit; empty for none.
-    let deltas: [String: UInt64]
+    /// The "+N" under the balance, in satoshis; zero for none.
+    let delta: UInt64
     /// Home-owned receipts whose haptic and announcement play with this beat.
     let confirmations: [HomeReceipt]
 }
@@ -95,11 +70,11 @@ struct HomeArrivalLedger {
     private(set) var shown: HomeSnapshot?
     private(set) var presence: HomePresence
     private var live: HomeSnapshot?
-    /// Receipts that landed on screen, per unit, waiting for their beat.
-    private var liveDeltas: [String: UInt64] = [:]
+    /// What landed on screen and waits for its beat.
+    private var liveDelta: UInt64 = 0
     private var liveConfirmations: [HomeReceipt] = []
     /// Home-owned receipts that landed under a cover, replayed as "+N".
-    private var heldDeltas: [String: UInt64] = [:]
+    private var heldDelta: UInt64 = 0
     /// A receipt landed on screen before its row did.
     private var awaitingIncomingRow = false
 
@@ -110,7 +85,7 @@ struct HomeArrivalLedger {
     /// True while a beat is waiting to play.
     var hasPendingBeat: Bool {
         guard presence == .onScreen, let shown, let live else { return false }
-        return live != shown || !liveDeltas.isEmpty || !heldDeltas.isEmpty || !liveConfirmations.isEmpty
+        return live != shown || liveDelta > 0 || heldDelta > 0 || !liveConfirmations.isEmpty
     }
 
     /// Feed the wallet's current state. `loaded` is false until the wallet's
@@ -134,12 +109,12 @@ struct HomeArrivalLedger {
         guard shown != nil else { return confirmNow }
         switch presence {
         case .onScreen:
-            liveDeltas[receipt.unitKey, default: 0] += receipt.amount
+            liveDelta += receipt.amount
             if receipt.homeOwned { liveConfirmations.append(receipt) }
             awaitingIncomingRow = true
             return []
         case .covered:
-            if receipt.homeOwned { heldDeltas[receipt.unitKey, default: 0] += receipt.amount }
+            if receipt.homeOwned { heldDelta += receipt.amount }
             return confirmNow
         case .seenElsewhere:
             return confirmNow
@@ -155,15 +130,15 @@ struct HomeArrivalLedger {
         var flushed: [HomeReceipt] = []
         if old == .onScreen {
             // These landed while home was showing, so their "+N" replays.
-            heldDeltas.merge(liveDeltas, uniquingKeysWith: +)
-            liveDeltas = [:]
+            heldDelta += liveDelta
+            liveDelta = 0
             flushed = liveConfirmations
             liveConfirmations = []
             awaitingIncomingRow = false
         }
         if newPresence == .seenElsewhere {
             if shown != nil { shown = live }
-            heldDeltas = [:]
+            heldDelta = 0
         }
         return flushed
     }
@@ -180,10 +155,8 @@ struct HomeArrivalLedger {
         guard hasPendingBeat, !isAwaitingRow, let shown, let live else { return nil }
         // A "+N" beside a balance that didn't rise (a send settled in the same
         // replay) would contradict the roll, so it shows only where it rose.
-        let deltas = liveDeltas.merging(heldDeltas, uniquingKeysWith: +).filter { unit, _ in
-            live.balance(of: unit) > shown.balance(of: unit)
-        }
-        let beat = HomeBeat(snapshot: live, deltas: deltas, confirmations: liveConfirmations)
+        let delta = live.balance > shown.balance ? liveDelta + heldDelta : 0
+        let beat = HomeBeat(snapshot: live, delta: delta, confirmations: liveConfirmations)
         self.shown = live
         clearPending()
         return beat
@@ -202,13 +175,13 @@ struct HomeArrivalLedger {
     mutating func stopAwaitingRow() {
         guard isAwaitingRow else { return }
         awaitingIncomingRow = false
-        liveDeltas = [:]
+        liveDelta = 0
     }
 
     private mutating func clearPending() {
-        liveDeltas = [:]
+        liveDelta = 0
         liveConfirmations = []
-        heldDeltas = [:]
+        heldDelta = 0
         awaitingIncomingRow = false
     }
 }
@@ -244,11 +217,10 @@ final class HomeArrivalCoordinator {
 
     /// `quiet` is how long the wallet's writes must pause before a beat;
     /// `returnPause` is the shorter pause before a replay once home is
-    /// uncovered, when the writes have long settled. A mint-quote sync
-    /// announces each receipt as it mints but publishes balance and rows once,
-    /// after the whole pass, so a slow mint can hold the row back for seconds:
-    /// after `rowWait` the receipt's haptic and announcement play without it,
-    /// and after `rowGiveUpWait` home stops waiting for it.
+    /// uncovered, when the writes have long settled. Should a receipt ever be
+    /// announced ahead of its row, the row is waited for: after `rowWait` the
+    /// receipt's haptic and announcement play without it, and after
+    /// `rowGiveUpWait` home stops waiting for it.
     init(
         quiet: Duration = .milliseconds(250),
         returnPause: Duration = .milliseconds(100),

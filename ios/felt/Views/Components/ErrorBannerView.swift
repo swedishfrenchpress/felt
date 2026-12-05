@@ -40,8 +40,7 @@ enum ErrorSeverity {
     }
 
     /// Ink for a note written in colour with no glyph: the line under an
-    /// amount, the first line of a note after detail rows, a mint's problem
-    /// on Transfer. An error is red. A caution is never red: no orange is
+    /// amount, the first line of a note after detail rows. An error is red. A caution is never red: no orange is
     /// both native and legible as text on white, so in light mode its words
     /// are the plain label ink, and in dark mode the system orange. Anything
     /// else stays secondary.
@@ -105,8 +104,8 @@ private extension UIColor {
 /// - blocks the whole screen → `ContentUnavailableView`
 struct InlineNotice: View {
     let message: String
-    /// Optional bold leading line (e.g. "New mint"). When present the `message`
-    /// drops to a secondary explanatory body.
+    /// Optional bold leading line. When present the `message` drops to a
+    /// secondary explanatory body.
     var title: String? = nil
     var severity: ErrorSeverity
     /// Optional second line, always secondary — for amounts / supporting detail.
@@ -205,8 +204,8 @@ struct InlineNotice: View {
         Self.spokenText(message: message, title: title, severity: severity, detail: detail)
     }
 
-    /// What VoiceOver hears, with the tier first: "Caution. New mint. You
-    /// haven't used…". The same with a glyph or without one.
+    /// What VoiceOver hears, with the tier first: "Caution. Not a Bitcoin
+    /// address". The same with a glyph or without one.
     static func spokenText(message: String, title: String?, severity: ErrorSeverity, detail: String?) -> String {
         var parts = [severity.announcementPrefix + (title.map { "\($0). " } ?? "") + message]
         if let detail { parts.append(detail) }

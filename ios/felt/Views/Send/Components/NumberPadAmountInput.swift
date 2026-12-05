@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Horizontal gutter every amount-entry screen lays its number pad on, and the
-/// one the mint selector above it aligns to. The pad is the widest, heaviest
+/// one the balance row above it aligns to. The pad is the widest, heaviest
 /// block on these screens, so it — not the narrower bottom CTA — is what the
 /// eye reads the row's left and right edges against.
 enum NumberPadMetrics {
@@ -10,49 +10,30 @@ enum NumberPadMetrics {
 
 /// Family-style digit-only number pad.
 ///
-/// Used to drive a `UInt64`-shaped amount string for both Ecash and Melt flows.
-/// Per-keypress selection haptics, long-press on delete clears the whole value.
+/// Drives the amount string for Send and for a requested amount. Per-keypress
+/// selection haptics, long-press on delete clears the whole value.
 struct NumberPadAmountInput: View {
     @Binding var amountString: String
 
-    /// How keystrokes are interpreted:
-    /// - `.display`: sats or the user's fiat — the sats↔fiat display flip.
-    /// - `.mintUnit`: a mint account unit entered directly, with `decimals`
-    ///   fraction digits (0 → integer like sats, 2 → a fraction like fiat).
-    /// Either way it reduces to a fraction-digit count, which is what decides
-    /// whether the bottom-left slot carries a decimal key or stays blank.
-    private enum Mode {
-        case display(AmountDisplayPrimary)
-        case mintUnit(decimals: Int)
-    }
-    private let mode: Mode
+    /// What the keys are entering: bitcoin (whole satoshis) or the user's fiat.
+    private let unit: AmountDisplayPrimary
 
     /// Fraction digits this pad can enter. Zero means no decimal key: sats are
     /// indivisible here, so a fraction would only produce a rounding surprise.
     private var decimals: Int {
-        switch mode {
-        case .display(let unit): return AmountFormatter.entryDecimals(for: unit)
-        case .mintUnit(let decimals): return decimals
-        }
+        AmountFormatter.entryDecimals(for: unit)
     }
 
-    /// Bottom-left key label — the locale's separator, or blank when the active
+    /// Bottom-left key label: the locale's separator, or blank when the active
     /// unit has no fraction. The slot is reserved either way, so the grid never
-    /// shifts when the user flips sats↔fiat.
+    /// shifts when the user flips between bitcoin and fiat.
     private var separatorKey: String {
         decimals > 0 ? AmountFormatter.decimalSeparator : ""
     }
 
-    /// Sats/fiat display-flip entry (existing call sites).
     init(amountString: Binding<String>, unit: AmountDisplayPrimary = .sats) {
         self._amountString = amountString
-        self.mode = .display(unit)
-    }
-
-    /// Direct entry in a mint account unit with the given fraction-digit count.
-    init(amountString: Binding<String>, decimals: Int) {
-        self._amountString = amountString
-        self.mode = .mintUnit(decimals: decimals)
+        self.unit = unit
     }
 
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 64

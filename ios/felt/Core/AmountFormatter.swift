@@ -49,8 +49,8 @@ struct AmountParts: Equatable {
     ///
     /// A compatibility shim, not the preferred path — producers that know the
     /// unit should say so structurally. It exists because some amount strings
-    /// arrive already assembled (converted fiat from `PriceService`, mint-unit
-    /// amounts from `CurrencyAmount`), and without it those would render with
+    /// arrive already assembled (converted fiat from `PriceService`), and
+    /// without it those would render with
     /// the unit at full size and ink while every other amount in the app
     /// subordinated it. A quiet inconsistency is worse than a conservative parse.
     ///
@@ -361,12 +361,11 @@ enum AmountFormatter {
         return UInt64(sats)
     }
 
-    // MARK: - Live amount entry in an explicit mint unit
+    // MARK: - Live amount entry by fraction digits
     //
-    // A mint *account* unit (sat, eur, usd, or a custom string) is entered
-    // directly in that unit — no BTC-price conversion. `decimals` comes from the
-    // unit's `Currency` (0 for sat/custom, 2 for usd/eur), and is what decides
-    // whether the keypad renders a decimal key at all.
+    // Both entry units reduce to a count of fraction digits: 0 for bitcoin
+    // (whole satoshis), 2 for fiat. That count is what decides whether the
+    // keypad renders a decimal key at all.
     //
     // Raw grammar (the separator is always `entrySeparator`):
     //

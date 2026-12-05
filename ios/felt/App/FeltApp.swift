@@ -32,7 +32,8 @@ struct FeltApp: App {
     @StateObject private var walletManager: WalletManager
     @StateObject private var navigationManager: NavigationManager
     @StateObject private var appLockManager: AppLockManager
-    @ObservedObject private var settings = SettingsManager.shared
+    /// Assigned in `init`, after a test launch has reset the stored settings.
+    @ObservedObject private var settings: SettingsManager
     @Environment(\.scenePhase) private var scenePhase
     @State private var foregroundResumeGate = SceneForegroundResumeGate()
 
@@ -54,6 +55,7 @@ struct FeltApp: App {
             SettingsStore.shared.amountDisplayPrimary = AmountDisplayPrimary.sats.rawValue
         }
         #endif
+        _settings = ObservedObject(wrappedValue: SettingsManager.shared)
         _walletManager = StateObject(wrappedValue: WalletManager())
         _navigationManager = StateObject(wrappedValue: NavigationManager(
             selectedTab: IntegrationTestConfig.initialTab.flatMap(AppTab.init(rawValue:)) ?? .wallet

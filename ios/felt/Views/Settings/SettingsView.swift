@@ -558,8 +558,6 @@ struct RestoreWalletView: View {
         case done
     }
 
-    private var isBusy: Bool { isRestoringSeed || step == .scanning }
-
     var body: some View {
         ZStack {
             // Quiet cross-fade between restore steps, no lateral slide: an
@@ -598,14 +596,13 @@ struct RestoreWalletView: View {
         .backdropSheet(isPresented: $showReplaceConfirm) {
             ActionConfirmationSheet(
                 title: "Replace this wallet?",
-                message: "Restoring a different seed phrase removes the wallet on this device. Make sure its seed phrase is backed up first.",
+                message: "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone.",
                 actionLabel: "Replace",
                 destructive: true,
                 action: installAndScan
             )
         }
         .bottomSheetBackdropHost()
-        .accessibilityIdentifier("settings-restore-screen")
         .onDisappear { scanTask?.cancel() }
     }
 
@@ -800,7 +797,7 @@ struct RestoreWalletView: View {
         Task { @MainActor in
             defer { isRestoringSeed = false }
             do {
-                try await walletManager.restoreWallet(mnemonic: phrase)
+                try await walletManager.restoreWallet(mnemonic: phrase, keepingOnboardingCompleted: true)
                 step = .scanning
                 startScan()
             } catch {
@@ -816,7 +813,8 @@ struct RestoreWalletView: View {
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
-                walletManager.completeOnboarding()
+                // The wallet is whole again; resume its regular sync.
+                walletManager.startSyncing()
                 HapticFeedback.notification(.success)
                 step = .done
             } catch {

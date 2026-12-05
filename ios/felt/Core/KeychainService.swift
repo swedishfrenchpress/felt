@@ -23,15 +23,6 @@ class KeychainService: SecureStorageProtocol {
         try deleteSecret(forKey: mnemonicKey)
     }
     
-    /// Check if mnemonic exists
-    func hasMnemonic() -> Bool {
-        do {
-            return try loadMnemonic() != nil
-        } catch {
-            return false
-        }
-    }
-    
     // MARK: - Generic Secure Storage
 
     func saveSecret(_ secret: String, forKey key: String) throws {

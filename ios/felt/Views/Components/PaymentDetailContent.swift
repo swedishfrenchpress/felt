@@ -1,9 +1,5 @@
 import SwiftUI
 
-extension EnvironmentValues {
-    @Entry var compactPaymentDetails = false
-}
-
 enum PaymentDetailMetrics {
     static let maxWidth: CGFloat = 320
     static let horizontalPadding: CGFloat = 16
@@ -37,8 +33,8 @@ extension View {
     }
 }
 
-/// The notes that follow a screen's detail rows: New mint, a failed payment, a
-/// fee that changed. Each is an `InlineNotice` in the rows' column and type,
+/// The notes that follow a screen's detail rows: a failed payment, a fee that
+/// changed. Each is an `InlineNotice` in the rows' column and type,
 /// its text lined up with the row labels, with no glyph, under one hairline.
 /// A note under a field or an amount keeps the notice's own look.
 ///
@@ -46,7 +42,6 @@ extension View {
 /// notes it draws nothing, hairline included.
 ///
 ///     DetailNotes {
-///         if isNewMint { InlineNotice(message: …, title: "New mint", severity: .caution) }
 ///         if let error { InlineNotice(message: error, severity: .error) }
 ///     }
 struct DetailNotes<Content: View>: View {
@@ -145,7 +140,7 @@ struct PaymentDetailTextRow: View {
     }
 }
 
-/// Request metadata shared by Lightning, on-chain and Cashu requests.
+/// A label and value row; with an action it becomes a button with a trailing glyph.
 struct PaymentMetadataRow: View {
     let label: String
     let value: String
@@ -183,26 +178,6 @@ struct PaymentMetadataRow: View {
     }
 }
 
-struct PaymentDetailsButton: View {
-    var layout: PaymentDetailLayout = .flow
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            HStack {
-                Text("Details").foregroundStyle(.secondary)
-                Spacer(minLength: 16)
-                Image(systemName: "chevron.right").foregroundStyle(.tertiary)
-            }
-            .paymentDetailRow(layout: layout, isInteractive: true)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows quote, request and proof identifiers")
-        .accessibilityIdentifier("cashu.history.details")
-    }
-}
-
 struct PaymentExplorerLink: View {
     let label: String
     let url: URL
@@ -225,61 +200,12 @@ struct PaymentExplorerLink: View {
     }
 }
 
-/// Fits the QR around the receipt's actual text, keeping related details together.
-/// Scrolling remains available when accessibility text needs more than one screen.
-struct PaymentDetailContent<Hero: View, Details: View>: View {
-    /// Content-fit sheets measure the natural QR and rows instead of filling the viewport.
-    var fitsContent = false
-    @ViewBuilder let hero: (CGFloat) -> Hero
-    @ViewBuilder let details: () -> Details
-    @State private var detailsHeight: CGFloat = 0
-    var body: some View {
-        if fitsContent {
-            VStack(spacing: 16) {
-                ViewThatFits(in: .horizontal) {
-                    hero(280)
-                    hero(240)
-                    hero(200)
-                }
-                details()
-            }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 8)
-        } else {
-            adaptiveContent
-        }
-    }
-
-    private var adaptiveContent: some View {
-        GeometryReader { geometry in
-            let qrSize = max(120, min(280, geometry.size.width - 64,
-                                      geometry.size.height - detailsHeight - 64))
-            ScrollView {
-                VStack(spacing: 16) {
-                    hero(qrSize)
-                    details()
-                        .environment(\.compactPaymentDetails, geometry.size.height < 600)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                            detailsHeight = height
-                        }
-                }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 8)
-            }
-            .scrollBounceBehavior(.basedOnSize)
-        }
-    }
-}
-
-
-/// Native activity presentation shared by transactions and stored requests.
-/// Each body retains its adaptive QR, status cues and pinned actions.
+/// Native presentation for a transaction's receipt: a titled sheet that hugs
+/// its content.
 struct ActivityDetailSheet<Content: View>: View {
     let title: String
     var contentHeight: CGFloat = 0
     var fitsContent = false
-    var onShare: (() -> Void)?
     @ViewBuilder var content: () -> Content
     @Environment(\.dismiss) private var dismiss
 
@@ -291,15 +217,6 @@ struct ActivityDetailSheet<Content: View>: View {
                 .toolbar {
                     ToolbarItem(placement: .principal) {
                         Text(title).font(.headline)
-                    }
-                    if let onShare {
-                        ToolbarItem(placement: .topBarTrailing) {
-                            Button(action: onShare) {
-                                Image(systemName: "square.and.arrow.up")
-                                    .toolbarIconTapTarget()
-                            }
-                            .accessibilityLabel("Share")
-                        }
                     }
                 }
         }

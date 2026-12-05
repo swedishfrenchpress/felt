@@ -49,10 +49,6 @@ enum CompactSheetPalette {
             ? Color(red: 28 / 255, green: 28 / 255, blue: 28 / 255)
             : Color(red: 237 / 255, green: 237 / 255, blue: 237 / 255)
     }
-
-    static func iconInset(for colorScheme: ColorScheme) -> Color {
-        colorScheme == .dark ? .black : .white
-    }
 }
 
 extension View {
@@ -84,20 +80,20 @@ extension View {
     ///
     /// Pass `destructive: true` for a solid system-red fill with a white label —
     /// the commit button of a confirm sheet whose action destroys something
-    /// (key reset). Matches Android's error-colored confirm.
+    /// (deleting or replacing the wallet). Matches Android's error-colored confirm.
     func glassButton(prominent: Bool = false, destructive: Bool = false) -> some View {
         self.buttonStyle(FullWidthCapsuleButtonStyle(prominent: prominent, destructive: destructive))
     }
 
-    /// A quiet, filled action for the secondary slot beside a sheet's single
-    /// primary CTA (for example, Add Mint's Paste action).
+    /// A quiet, filled action: the payment commit, Continue, Done, and the
+    /// secondary slot beside a sheet's single primary CTA.
     func flatSheetSecondaryButton() -> some View {
         self.buttonStyle(FlatSheetSecondaryButtonStyle())
     }
 
     /// Canonical borderless text-link button for tertiary actions
-    /// ("Skip", "What is ecash?", "Copy", "Add by URL"). The single
-    /// text-link vocabulary in the app — see `TextLinkButtonStyle`.
+    /// ("Copy" under the seed phrase). The single text-link vocabulary in
+    /// the app — see `TextLinkButtonStyle`.
     func textLinkButton() -> some View {
         self.buttonStyle(TextLinkButtonStyle())
     }
@@ -119,8 +115,8 @@ extension View {
         modifier(CanvasSheetBackground())
     }
 
-    /// Gives an app-designed bottom sheet the same opaque, adaptive surface as
-    /// the mint selector. The environment flag also converts shared glass
+    /// Gives an app-designed bottom sheet an opaque, adaptive surface. The
+    /// environment flag also converts shared glass
     /// controls contained by this presentation into quiet semantic fills.
     func flatBottomSheetSurface() -> some View {
         self
@@ -149,14 +145,6 @@ extension View {
             }
     }
 
-    /// One-shot, opacity-only fade for a full screen's content on entry. Plays
-    /// once when the modified view first appears — not on internal state swaps —
-    /// with zero positional or scale movement (the presenting sheet/cover owns the
-    /// large motion). reduceMotion → instant, fully opaque, no animation.
-    func screenEntryFade() -> some View {
-        modifier(ScreenEntryFade())
-    }
-
     /// Measures a content-fit sheet's body for
     /// ``contentFitDetent(_:enabled:estimate:navigationBar:)``. Apply to the body
     /// itself — inside the `NavigationStack`, for the sheets that host one.
@@ -183,7 +171,7 @@ extension View {
     /// - Parameters:
     ///   - contentHeight: the measured body height; `0` until geometry lands.
     ///   - enabled: `false` falls through to `.large`, for steps that need the
-    ///     full sheet (Send's keypad/confirm, mint discovery's scrolling list).
+    ///     full sheet.
     ///   - estimate: first-frame stand-in before the measurement arrives, so the
     ///     sheet doesn't open tiny and then jump.
     ///   - navigationBar: whether the sheet hosts a `NavigationStack` with an
@@ -440,7 +428,7 @@ extension View {
 /// height changes with the step. For the length of a UIKit push or pop the
 /// arriving page is laid out at the *departing* page's height, so a sheet that
 /// resizes with the transition delivers that page clipped — measured on an
-/// iPhone 17 Pro, the mint shortlist came back cut through a row with ~158pt of
+/// iPhone 17 Pro, a pushed list came back cut through a row with ~158pt of
 /// empty sheet under it. Holding the resize until the transition ends trades the
 /// clip for a sheet that lands, pauses, then grows. Swapping the faces in place
 /// has neither problem: the slide is ours, nothing is laid out against a stale
@@ -482,7 +470,7 @@ enum SharedAxis {
     /// `fadeThrough`'s two halves, for a face that only ever arrives or only
     /// ever leaves that way. A transition chosen at run time sticks to the view
     /// from when it appeared, so one that appeared without a fade leaves
-    /// without one unless its leaving half is fixed (Receive Ecash's warning).
+    /// without one unless its leaving half is fixed.
     static let fadeThroughIn: AnyTransition = .opacity.animation(.easeOut(duration: incomingFade).delay(outgoingFade))
     static let fadeThroughOut: AnyTransition = .opacity.animation(.easeIn(duration: outgoingFade))
 
@@ -490,24 +478,6 @@ enum SharedAxis {
     /// alongside it, so they are one motion rather than two.
     static func animation(reduceMotion: Bool) -> Animation {
         reduceMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.3)
-    }
-}
-
-// MARK: - Screen Entry Fade
-
-/// A subtle opacity-only entrance for a screen's content. Because it carries its
-/// own `entered` state and its own `.animation(value:)`, it fires exactly once on
-/// appear and never interferes with a sibling `.animation(value:)` (e.g. a
-/// confirm→success phase morph), which keys on a different value.
-private struct ScreenEntryFade: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var entered = false
-
-    func body(content: Content) -> some View {
-        content
-            .opacity(reduceMotion || entered ? 1 : 0)
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: entered)
-            .onAppear { entered = true }
     }
 }
 
@@ -542,7 +512,7 @@ private struct WalletCanvasBackground: View {
 /// happened. See ``View/contentFitMeasured(_:)``.
 ///
 /// The first pass after a sheet is presented reports garbage. Measured on an
-/// iPhone 17 Pro presenting Send's no-mints face: the content comes back
+/// iPhone 17 Pro presenting a short Send face: the content comes back
 /// **139.7 × 1032.3** while the enclosing `ScrollView` is still **139.7 × 0** —
 /// the sheet has no laid-out geometry yet, so the body is measured at a third of
 /// its real width, every line of text wraps about three times over, and the ideal
@@ -662,9 +632,8 @@ private struct ContentFitDetent: ViewModifier {
         // while `enabled`, the set holds a single `.height(…)`, so a `.large`
         // seed is an invalid selection and the sheet opens full-height until
         // `onAppear` replaces it. That is a race — the simulator usually wins
-        // it, a device often loses — and losing it is what put the Send sheet's
-        // no-mints face on a full-height sheet with its content stranded at the
-        // top.
+        // it, a device often loses — and losing it is what put a short Send face
+        // on a full-height sheet with its content stranded at the top.
         _selection = State(initialValue: Self.detent(
             for: contentHeight,
             enabled: enabled,
@@ -745,7 +714,7 @@ private struct ContentFitDetent: ViewModifier {
     /// while `selection` is frozen at the value from first construction. Whether
     /// the window is ever observed is pure timing — the same commit that never
     /// reproduced under XCUITest on a simulator reproduced every launch from
-    /// Xcode, on Send's no-mints face. Keeping the old selection a member removes
+    /// Xcode, on a short Send face. Keeping the old selection a member removes
     /// the race rather than narrowing it: the sheet holds its current height for
     /// that one update, then `onChange` converges it.
     ///
@@ -820,8 +789,8 @@ final class ContentFitChrome {
 }
 
 /// The one place the content-fit sheet arithmetic lives. Every partial-height
-/// sheet in the app — Send's compact input, Receive, Add mint, connect-a-mint,
-/// onboarding's "What is ecash?" — hugs its content through
+/// sheet in the app (a receipt, the fee speeds, the seed phrase backup)
+/// hugs its content through
 /// ``View/contentFitMeasured(_:)`` +
 /// ``View/contentFitDetent(_:enabled:estimate:navigationBar:)``.
 ///
@@ -1123,8 +1092,8 @@ struct LoadingButtonLabel: View {
 
 // MARK: - Text Link Button Style
 
-/// Borderless, text-only tertiary action ("Skip", "What is ecash?", "Copy",
-/// "Add by URL"). The single canonical style for plain text links —
+/// Borderless, text-only tertiary action ("Copy" under the seed phrase).
+/// The single canonical style for plain text links —
 /// `.subheadline.weight(.medium)`, `.secondary`, with a press-dim and disabled
 /// fade that match the rest of the button family. Layout (full-width, padding,
 /// optional leading SF Symbol) stays at the call site, since text links vary

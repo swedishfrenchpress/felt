@@ -14,7 +14,8 @@ enum WalletError: LocalizedError, Equatable {
     case serverUnreachable
     /// The server answered and refused the transaction.
     case broadcastRejected
-    /// The server was asked and does not have the transaction.
+    /// The request did not get through, and the server, asked afterwards,
+    /// does not have the transaction.
     case notSent
     case signingFailed
     case address(BitcoinRequestError)
@@ -36,11 +37,11 @@ enum WalletError: LocalizedError, Equatable {
         case .serverUnreachable:
             "Couldn't reach the server. Check your connection and try again."
         case .broadcastRejected:
-            "The network didn't accept this payment. Try again."
+            "The server didn't accept this payment. Nothing was sent."
         case .notSent:
-            "The payment wasn't sent. Try again."
+            "Couldn't reach the server. Nothing was sent. Check your connection and try again."
         case .signingFailed:
-            "Couldn't sign the payment. Try again."
+            "The wallet couldn't sign this payment. Try again."
         case .address(let reason):
             reason.message
         case .storage:

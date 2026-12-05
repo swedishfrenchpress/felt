@@ -144,11 +144,4 @@ extension StorageProtocol {
             else { try remove(forKey: key) }
         } catch { AppLogger.wallet.error("Failed to update \(key): \(error)") }
     }
-
-    func removeValues(keys: [String]) {
-        for key in Set(keys) {
-            do { try remove(forKey: key) }
-            catch { AppLogger.wallet.error("Failed to remove \(key): \(error)") }
-        }
-    }
 }

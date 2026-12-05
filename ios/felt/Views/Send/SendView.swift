@@ -18,6 +18,10 @@ struct SendView: View {
     /// The amount is everything spendable, set by Max. The review then works
     /// out what is left after the fee.
     @State private var isUsingMax = false
+    /// The exact amount a scanned or pasted request asked for. Fiat entry
+    /// rounds to cents, so the satoshis are kept as given until a key is
+    /// pressed.
+    @State private var requestedSats: UInt64?
     /// Where the payment goes, once known.
     @State private var destination: BitcoinRequest?
     @State private var sheet: SendSheetRequest?
@@ -36,7 +40,8 @@ struct SendView: View {
     }
 
     private var amountSats: UInt64 {
-        isUsingMax ? walletManager.balance : AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
+        if isUsingMax { return walletManager.balance }
+        return requestedSats ?? AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
     }
 
     private var exceedsBalance: Bool {
@@ -93,8 +98,10 @@ struct SendView: View {
                         NumberPadAmountInput(amountString: Binding(
                             get: { amountString },
                             set: { value in
-                                // Typing takes over from Max.
+                                // Typing takes over from Max, and from an
+                                // amount a request asked for.
                                 isUsingMax = false
+                                requestedSats = nil
                                 amountString = value
                             }
                         ), unit: entryUnit)
@@ -144,7 +151,12 @@ struct SendView: View {
             .sheet(item: $sheet, onDismiss: sheetDidDismiss) { request in
                 SendSheet(
                     request: request,
-                    onDestination: { destination = $0 },
+                    onDestination: { request in
+                        destination = request
+                        // A request that names its amount is paid for that
+                        // amount, so the tab shows it too.
+                        if let sats = request?.amountSats { setAmount(sats) }
+                    },
                     onSent: { didSend = true },
                     onDone: { finish(showingHistory: false) },
                     onViewHistory: { finish(showingHistory: true) }
@@ -156,6 +168,10 @@ struct SendView: View {
         .onChange(of: entryUnit) { oldUnit, newUnit in
             guard !isUsingMax else {
                 amountString = AmountFormatter.maxEntryString(maxSats: walletManager.balance, unit: newUnit)
+                return
+            }
+            if let requestedSats {
+                amountString = AmountFormatter.maxEntryString(maxSats: requestedSats, unit: newUnit)
                 return
             }
             amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
@@ -214,6 +230,7 @@ struct SendView: View {
 
     private func useMax() {
         HapticFeedback.selection()
+        requestedSats = nil
         isUsingMax = true
         amountString = AmountFormatter.maxEntryString(maxSats: walletManager.balance, unit: entryUnit)
     }
@@ -229,9 +246,14 @@ struct SendView: View {
         destination = request
         guard let sats = request.amountSats else { return }
         // The request names its amount, so the review opens at once.
-        isUsingMax = false
-        amountString = AmountFormatter.maxEntryString(maxSats: sats, unit: entryUnit)
+        setAmount(sats)
         sheet = SendSheetRequest(amount: .exact(sats), destination: request, startsAtSendTo: false)
+    }
+
+    private func setAmount(_ sats: UInt64) {
+        isUsingMax = false
+        requestedSats = sats
+        amountString = AmountFormatter.maxEntryString(maxSats: sats, unit: entryUnit)
     }
 
     private func handleScan(_ payload: String) -> ScanIntake {
@@ -263,6 +285,7 @@ struct SendView: View {
         didSend = false
         amountString = ""
         isUsingMax = false
+        requestedSats = nil
         destination = nil
         if showingHistory {
             navigationManager.openHistory()
@@ -309,12 +332,14 @@ struct SendSheet: View {
     // Send to
     @State private var addressText: String
     @State private var inputError: String?
+    /// The entry the error on screen is about. An edit that leaves the entry
+    /// as it was (tidying a pasted line break) must not clear that error.
+    @State private var refusedEntry: String?
     @State private var autoAdvanceTask: Task<Void, Never>?
     @State private var showsScanner = false
     @FocusState private var addressFocused: Bool
 
     // Review
-    @State private var rates: FeeRates?
     @State private var prepared: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
     @State private var speed: FeeSpeed = .normal
     @State private var isLoadingReview = false
@@ -480,27 +505,16 @@ struct SendSheet: View {
                     .accessibilityIdentifier("send-to-error")
             }
 
-            VStack(spacing: 12) {
-                if UIPasteboard.general.hasStrings {
-                    MethodActionRow(
-                        icon: "doc.on.clipboard",
-                        title: "Paste from clipboard",
-                        accessibilityLabel: "Paste from clipboard",
-                        accessibilityIdentifier: "send-to-paste",
-                        action: pasteFromClipboard
-                    )
-                }
-
-                MethodActionRow(
-                    icon: "qrcode.viewfinder",
-                    title: "Scan QR code",
-                    accessibilityLabel: "Scan QR code",
-                    accessibilityIdentifier: "send-to-scan"
-                ) {
-                    HapticFeedback.selection()
-                    addressFocused = false
-                    showsScanner = true
-                }
+            MethodActionRow(
+                icon: "qrcode.viewfinder",
+                title: "Scan QR code",
+                subtitle: "Scan a Bitcoin address",
+                accessibilityLabel: "Scan QR code",
+                accessibilityIdentifier: "send-to-scan"
+            ) {
+                HapticFeedback.selection()
+                addressFocused = false
+                showsScanner = true
             }
             .padding(.horizontal)
             .padding(.top, 24)
@@ -524,7 +538,18 @@ struct SendSheet: View {
                 .onSubmit { submit(addressText, showingErrors: true) }
                 .accessibilityIdentifier("send-to-field")
 
-            if !addressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if addressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                // The clipboard is only read when asked: a tap here, never on
+                // arrival.
+                if UIPasteboard.general.hasStrings {
+                    Button("Paste", action: pasteFromClipboard)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(.primary)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Paste from clipboard")
+                        .accessibilityIdentifier("send-to-paste")
+                }
+            } else {
                 Button {
                     HapticFeedback.selection()
                     addressText = ""
@@ -550,14 +575,17 @@ struct SendSheet: View {
     /// not a submit, so only a finished address moves on (or says it belongs
     /// to another network); a half-typed one stays quiet.
     private func handleAddressChange() {
+        let trimmed = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // A newline is the keyboard's Continue on a multi-line field.
+        let submitted = addressText.contains("\n")
+        if !submitted, trimmed == refusedEntry { return }
         autoAdvanceTask?.cancel()
         inputError = nil
-        let trimmed = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
+        refusedEntry = nil
         guard step == .sendTo, !trimmed.isEmpty else { return }
-        // A newline is the keyboard's Continue on a multi-line field.
-        if addressText.contains("\n") {
-            addressText = trimmed
+        if submitted {
             submit(trimmed, showingErrors: true)
+            addressText = trimmed
             return
         }
         autoAdvanceTask = Task { @MainActor in
@@ -580,7 +608,10 @@ struct SendSheet: View {
         case .failure(let error):
             // Another network's address is a finished entry, never a typo in
             // progress, so it is always said.
-            if showingErrors || error == .wrongNetwork { inputError = error.message }
+            if showingErrors || error == .wrongNetwork {
+                inputError = error.message
+                refusedEntry = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
             return error
         }
     }
@@ -593,6 +624,7 @@ struct SendSheet: View {
         // outside it in the same update turns the cross-fade into a cut.
         withAnimation(CashuMotion.reflow) {
             inputError = nil
+            refusedEntry = nil
             destination = request
             // A request that names its amount is paid for that amount.
             if let sats = request.amountSats { amount = .exact(sats) }
@@ -760,7 +792,6 @@ struct SendSheet: View {
             // The landing swaps the waiting face for the review. The loading
             // flag clears in the same animation, or the swap would be a cut.
             withAnimation(CashuMotion.reflow) {
-                rates = loadedRates
                 prepared = results
                 isLoadingReview = false
             }
@@ -775,7 +806,7 @@ struct SendSheet: View {
         case .sent: .success
         case .unconfirmed:
             .failure(
-                message: "Couldn't confirm that the payment was sent. It shows as pending in History until the server answers.",
+                message: "Couldn't reach the server to check this payment. Look for it in History before sending again.",
                 isCaution: true
             )
         case .failed: .failure(message: failureMessage ?? WalletError.notSent.userFacingWalletMessage)

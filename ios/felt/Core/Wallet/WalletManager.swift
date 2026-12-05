@@ -103,9 +103,6 @@ final class WalletManager: ObservableObject {
     private static let busySyncInterval: TimeInterval = 60
     private static let idleSyncInterval: TimeInterval = 180
 
-    /// Balances by unit, for the home arrival ledger. felt holds bitcoin only.
-    var balancesByUnit: [String: UInt64] { ["sat": balance] }
-
     var hasUnconfirmedTransactions: Bool {
         transactions.contains { $0.status == .pending }
     }
@@ -258,12 +255,19 @@ final class WalletManager: ObservableObject {
 
     /// Installs a wallet for an existing seed phrase. Its coins are not known
     /// until `scanForFunds()` has run.
-    func restoreWallet(mnemonic phrase: String) async throws {
+    ///
+    /// From Settings the restore takes the place of a wallet whose onboarding
+    /// was passed long ago (`keepingOnboardingCompleted`): should its search
+    /// be cut short, the app still opens on the wallet and looks again itself.
+    func restoreWallet(mnemonic phrase: String, keepingOnboardingCompleted: Bool = false) async throws {
         isLoading = true
         defer { isLoading = false }
         let normalized = SeedPhrase.normalize(phrase)
         guard SeedPhrase.isValid(normalized) else { throw WalletError.invalidMnemonic }
         try await install(mnemonic: normalized, freshSeed: false)
+        if keepingOnboardingCompleted {
+            OnboardingCompletionState.setCompleted(true, defaults: defaults)
+        }
     }
 
     /// Looks for a restored wallet's coins: a full scan that stops after 20
@@ -303,6 +307,14 @@ final class WalletManager: ObservableObject {
     private func installSeededWallet() async throws {
         try await install(mnemonic: SeedPhrase.normalize(IntegrationTestConfig.seedMnemonic), freshSeed: false)
         needsFullScan = IntegrationTestConfig.shouldScanSeededWallet
+        #if DEBUG
+        if IntegrationTestConfig.usesSampleActivity {
+            publish(
+                WalletSnapshot(balance: 125_000, transactions: CatalogSamples.rows),
+                announcingArrivals: false
+            )
+        }
+        #endif
         completeOnboarding()
         isInitialized = true
     }
@@ -471,6 +483,8 @@ final class WalletManager: ObservableObject {
     /// they cannot be loaded: the wallet never guesses a fee. A local Regtest,
     /// whose server has no estimates, uses fixed rates instead.
     func loadFeeRates() async throws -> FeeRates {
+        // A UI-test launch never talks to a server.
+        guard IntegrationTestConfig.shouldSyncWithServer else { throw WalletError.feesUnavailable }
         var estimates: [UInt16: Double] = [:]
         do {
             estimates = try await engine.feeEstimates()

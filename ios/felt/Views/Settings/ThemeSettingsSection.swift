@@ -21,10 +21,10 @@ enum CurrencyFlag {
 
 // MARK: - Currency Avatar
 
-/// Circular avatar for a currency row — a flag emoji clipped into the same circle
-/// the app uses for mint avatars (`MintAvatarView`). DESIGN.md carve-out: emoji is
-/// permitted *only* here, contained inside this avatar. The "Off · sats only" row
-/// passes a monochrome SF Symbol instead of a flag.
+/// Circular avatar for a currency row: a flag emoji clipped into a circle.
+/// DESIGN.md carve-out: emoji is permitted *only* here, contained inside this
+/// avatar. The "Off, sats only" row passes a monochrome SF Symbol instead of a
+/// flag.
 private struct CurrencyAvatar: View {
     enum Glyph {
         case flag(String)     // emoji
@@ -69,8 +69,7 @@ private struct CurrencyAvatar: View {
 
 /// Bottom-sheet currency selector. Owns fiat display end-to-end: picking a
 /// currency turns fiat on (`showFiatBalance = true`) and starts the Coinbase
-/// price fetch; "Off · sats only" turns it off. Mirrors the row + sheet idiom of
-/// `CashuRequestMintPickerSheet`.
+/// price fetch; the Off row turns it off.
 struct CurrencyPickerSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ObservedObject private var settings = SettingsManager.shared

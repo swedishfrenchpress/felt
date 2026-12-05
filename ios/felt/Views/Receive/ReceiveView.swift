@@ -56,8 +56,19 @@ struct ReceiveView: View {
         shownPayment != nil && !showsPaymentQR
     }
 
+    /// The tab is the one on screen.
+    private var isTabVisible: Bool {
+        isSelected && isOnScreen
+    }
+
+    /// The address is asked about only while someone can be looking at it.
     private var isWatching: Bool {
-        isSelected && isOnScreen && scenePhase == .active
+        isTabVisible && scenePhase == .active
+    }
+
+    /// The address a payment would be confirmed on this screen for.
+    private var watchedAddress: String? {
+        isWatching ? address?.address : nil
     }
 
     private var title: String {
@@ -68,36 +79,52 @@ struct ReceiveView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: 0) {
-                PaymentDetailContent { qrSize in
-                    ZStack {
-                        PaymentCodeCard(
-                            content: payload,
-                            size: qrSize,
-                            isLoading: address == nil,
-                            onCopy: copyAddress,
-                            onShare: { showsShareSheet = true }
-                        )
-                        .onTapGesture(perform: copyAddress)
-                        .opacity(showsPaymentFace ? 0 : 1)
-                        .allowsHitTesting(!showsPaymentFace)
-                        .accessibilityHidden(showsPaymentFace)
-                        .accessibilityIdentifier("receive-qr")
+                // The QR and its address sit together, centred in the room
+                // above the actions; they scroll only when large text or a
+                // small screen leaves no room.
+                GeometryReader { geometry in
+                    let qrSize = max(160, min(280, geometry.size.width - 96, geometry.size.height - 150))
+                    ScrollView {
+                        VStack(spacing: 16) {
+                            ZStack {
+                                PaymentCodeCard(
+                                    content: payload,
+                                    size: qrSize,
+                                    isLoading: address == nil,
+                                    onCopy: copyAddress,
+                                    onShare: { showsShareSheet = true }
+                                )
+                                .onTapGesture(perform: copyAddress)
+                                .opacity(showsPaymentFace ? 0 : 1)
+                                .allowsHitTesting(!showsPaymentFace)
+                                .accessibilityHidden(showsPaymentFace)
+                                .accessibilityIdentifier("receive-qr")
 
-                        if let payment = shownPayment {
-                            ReceivePaymentFace(
-                                status: payment.status == .completed
-                                    ? .received(amount: payment.amount)
-                                    : .pending(amount: payment.amount),
-                                useBitcoinSymbol: settings.useBitcoinSymbol
-                            )
-                                .frame(width: qrSize + 32, height: qrSize + 32)
-                                .opacity(showsPaymentFace ? 1 : 0)
-                                .accessibilityHidden(!showsPaymentFace)
+                                if let payment = shownPayment {
+                                    // The payment's amount takes the QR's place,
+                                    // in the same square, so nothing else moves.
+                                    ReceivePaymentFace(
+                                        status: payment.status == .completed
+                                            ? .received(amount: payment.amount)
+                                            : .pending(amount: payment.amount),
+                                        useBitcoinSymbol: settings.useBitcoinSymbol
+                                    )
+                                    .frame(width: qrSize + 32, height: qrSize + 32)
+                                    .opacity(showsPaymentFace ? 1 : 0)
+                                    .accessibilityHidden(!showsPaymentFace)
+                                }
+                            }
+                            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: showsPaymentFace)
+
+                            addressBlock
                         }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 8)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: geometry.size.height)
                     }
-                    .animation(reduceMotion ? nil : CashuMotion.crossFade, value: showsPaymentFace)
-                } details: {
-                    addressBlock
+                    .scrollBounceBehavior(.basedOnSize)
+                    .scrollIndicators(.hidden)
                 }
 
                 actions
@@ -123,7 +150,7 @@ struct ReceiveView: View {
                         Button {
                             useNewAddress()
                         } label: {
-                            Label("Use new address", systemImage: "arrow.clockwise")
+                            Label("Use new address", systemImage: "plus")
                         }
                         .disabled(address?.canUseNewAddress != true)
                     } label: {
@@ -146,12 +173,20 @@ struct ReceiveView: View {
         .accessibilityIdentifier("receive-screen")
         .onAppear { isOnScreen = true }
         .onDisappear { isOnScreen = false }
-        .onChange(of: isWatching, initial: true) { _, watching in
-            if watching { tabDidOpen() } else { tabDidClose() }
+        .onChange(of: isTabVisible, initial: true) { _, visible in
+            if visible { tabDidOpen() } else { tabDidClose() }
+        }
+        .onChange(of: watchedAddress, initial: true) { _, watched in
+            walletManager.watchedReceiveAddress = watched
+        }
+        .onChange(of: incomingPayment?.id) { old, new in
+            // A payment was just seen on its way to the shown address.
+            guard isWatching, new != nil, old == nil else { return }
+            HapticFeedback.impact(.medium)
         }
         .onChange(of: incomingPayment?.status) { old, new in
             // The Receive tab confirms a payment it watched land.
-            guard isWatching, new == .completed, old != .completed else { return }
+            guard isWatching, new == .completed, old == .pending else { return }
             HapticFeedback.notification(.success)
         }
         .task(id: isWatching) {
@@ -258,14 +293,10 @@ struct ReceiveView: View {
     // MARK: - Behaviour
 
     private func tabDidOpen() {
-        Task {
-            await walletManager.loadReceiveAddress()
-            walletManager.watchedReceiveAddress = walletManager.receiveAddress?.address
-        }
+        Task { await walletManager.loadReceiveAddress() }
     }
 
     private func tabDidClose() {
-        walletManager.watchedReceiveAddress = nil
         // Leaving with a payment showing is acknowledging it, and the tab
         // hands out a fresh address the next time it is opened.
         guard let payment = incomingPayment else { return }
@@ -283,27 +314,21 @@ struct ReceiveView: View {
             showsPaymentQR = false
             requestedAmount = nil
         }
-        Task {
-            await walletManager.loadReceiveAddress()
-            walletManager.watchedReceiveAddress = walletManager.receiveAddress?.address
-        }
+        Task { await walletManager.loadReceiveAddress() }
     }
 
     private func useNewAddress() {
         HapticFeedback.selection()
         dismissedPaymentID = incomingPayment?.id
         showsPaymentQR = false
-        Task {
-            await walletManager.useNewAddress()
-            walletManager.watchedReceiveAddress = walletManager.receiveAddress?.address
-        }
+        Task { await walletManager.useNewAddress() }
     }
 
-    /// Copies the full address (or the request, once an amount is set). The
+    /// Copies the full address. Share is what carries a requested amount. The
     /// Copy button's own label confirms it, with the system haptic.
     private func copyAddress() {
-        guard address != nil else { return }
-        UIPasteboard.general.string = payload
+        guard let address else { return }
+        UIPasteboard.general.string = address.address
         HapticFeedback.notification(.success)
         didCopy = true
         copiedResetTask?.cancel()

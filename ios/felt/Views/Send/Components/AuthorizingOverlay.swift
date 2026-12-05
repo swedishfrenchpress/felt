@@ -57,9 +57,8 @@ struct PaymentStatusView: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// True when this instance was MOUNTED already at `.success` (a payment
-    /// that landed while a waiting face was up — receive invoice, token claim,
-    /// ecash claimed). Transitions and phase-keyed effects never fire on a
+    /// True when this instance was MOUNTED already at `.success`, with no
+    /// processing face before it. Transitions and phase-keyed effects never fire on a
     /// fresh subtree's initial content, so DESIGN.md §6's celebration was
     /// structurally silent on those surfaces; this gate drives the staged
     /// entrance that restores it. Seeded once — a later phase flip (the morph

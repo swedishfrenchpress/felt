@@ -111,7 +111,7 @@ struct MainTabView: View {
 // MARK: - App Lock
 
 /// Owns the biometric/passcode app-lock gate. A UI gate only — it never touches
-/// the Keychain or token storage, so funds can't be bricked by a failed unlock.
+/// the Keychain or the wallet's store, so funds can't be bricked by a failed unlock.
 @MainActor
 final class AppLockManager: ObservableObject {
     static let shared = AppLockManager()

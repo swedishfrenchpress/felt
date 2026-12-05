@@ -9,8 +9,7 @@ import SwiftUI
 struct MethodActionRow: View {
     let icon: String
     let title: String
-    /// A second, quieter line. nil leaves the title alone on the row.
-    let subtitle: String?
+    let subtitle: String
     let accessibilityLabel: String
     let accessibilityIdentifier: String?
     let action: () -> Void
@@ -22,7 +21,7 @@ struct MethodActionRow: View {
     init(
         icon: String,
         title: String,
-        subtitle: String? = nil,
+        subtitle: String,
         accessibilityLabel: String,
         accessibilityIdentifier: String? = nil,
         enabled: Bool = true,
@@ -53,11 +52,9 @@ struct MethodActionRow: View {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(.primary)
-                    if let subtitle {
-                        Text(subtitle)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
+                    Text(subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

@@ -12,6 +12,7 @@ import Foundation
 ///     UITEST_NETWORK=signet        bitcoin, signet or regtest (debug builds)
 ///     UITEST_SERVER_URL=http://…   the Esplora server for that network
 ///     UITEST_LIVE_SYNC=1           keep syncing with the server under CI_INTEGRATION_TEST
+///     UITEST_SAMPLE_ACTIVITY=1     show a made-up balance and history (never synced over)
 ///     UITEST_INITIAL_TAB=send      receive, wallet or send
 ///     UITEST_DISABLE_ANIMATIONS=1  no animations, no continuous redraws
 ///     SHOW_COMPONENT_CATALOG=page  replace the app with a debug catalog page
@@ -25,7 +26,11 @@ struct IntegrationTestConfig {
 
     /// Whether to reset wallet state for fresh test runs
     static var shouldResetWallet: Bool {
-        environment["RESET_WALLET"] == "1"
+        #if DEBUG
+        return environment["RESET_WALLET"] == "1"
+        #else
+        return false
+        #endif
     }
 
     /// UI tests need a quiescent process. Timers, the price feed and
@@ -38,6 +43,7 @@ struct IntegrationTestConfig {
     /// journey never waits on the network, unless a test asks for it.
     static var shouldSyncWithServer: Bool {
         #if DEBUG
+        guard !usesSampleActivity else { return false }
         return !isEnabled || environment["UITEST_LIVE_SYNC"] == "1"
         #else
         return true
@@ -69,6 +75,17 @@ struct IntegrationTestConfig {
     /// does. Needs a reachable server.
     static var shouldScanSeededWallet: Bool {
         environment["UITEST_SEED_SCAN"] == "1"
+    }
+
+    /// Whether the seeded wallet shows a made-up balance and history, so the
+    /// rows, History and the receipt can be looked at without any coins. The
+    /// wallet underneath is still empty, and it is not synced while this is on.
+    static var usesSampleActivity: Bool {
+        #if DEBUG
+        return environment["UITEST_SAMPLE_ACTIVITY"] == "1"
+        #else
+        return false
+        #endif
     }
 
     /// The network to launch on, overriding the stored choice.

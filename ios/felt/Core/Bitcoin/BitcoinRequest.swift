@@ -25,7 +25,7 @@ enum BitcoinRequestError: Error, Equatable {
         switch self {
         case .notBitcoinAddress: "Not a Bitcoin address"
         case .wrongNetwork: "This address is for a different Bitcoin network"
-        case .unsupported: "This payment request isn't supported"
+        case .unsupported: "This Bitcoin request isn't supported"
         }
     }
 }

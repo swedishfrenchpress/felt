@@ -562,7 +562,7 @@ struct OnboardingView: View {
                 // the second sentence.
                 OnboardingStepHeader(
                     title: "Your bitcoin.\nIn your pocket.",
-                    subhead: "A simple Bitcoin wallet. Only you hold the keys."
+                    subhead: "A simple, self-custodial Bitcoin wallet."
                 )
             }
             // No bar button on this step, so the title takes the full inset
@@ -811,7 +811,7 @@ struct OnboardingView: View {
     }
 
     private var scanTitle: String {
-        scanPhase == .success ? "Wallet restored." : "Looking for your bitcoin."
+        scanPhase == .success ? "Wallet restored." : "Looking for your bitcoin"
     }
 
     private var scanSubhead: String? {
@@ -1092,9 +1092,9 @@ struct OnboardingView: View {
         .animation(CashuMotion.settle, value: errorMessage)
         .onAppear {
             triggerEntrance { restoreInputAppeared = true }
-            // Word-by-word entry is keyboard-driven, so the field autofocuses —
-            // a deliberate exception to the "land calm" rule that restoreMints
-            // still keeps. Immediately, not after a settle delay: the keyboard
+            // Word-by-word entry is keyboard-driven, so the field autofocuses,
+            // a deliberate exception to the "land calm" rule. Immediately, not
+            // after a settle delay: the keyboard
             // rises alongside the stage materialize the way it rides a stock
             // push (becomeFirstResponder in viewWillAppear). The "two fighting
             // motions" of the earlier device review were the terrain reacting
