@@ -136,7 +136,7 @@ struct ComponentCatalogView: View {
             InlineNotice(message: "Couldn't connect to this server", severity: .error)
             InlineNotice(message: "Not a Bitcoin address", severity: .caution)
             InlineNotice(
-                message: "Couldn't reach the server. Your balance may be out of date.",
+                message: MainWalletView.serverNoticeSpoken,
                 severity: .info
             )
             InlineNotice(message: "Saved.", severity: .success)

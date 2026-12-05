@@ -296,6 +296,21 @@ struct MainWalletView: View {
             if let amount = receivedFeedback.amount {
                 receivedDeltaBeat(amount)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
+            } else if walletManager.isRuntimeReady, walletManager.isServerUnreachable {
+                // Said here, in the line the balance already keeps for what
+                // there is to say about it, so its coming and going moves
+                // nothing. As a row above the list it pushed every payment
+                // down a moment after launch, under a finger on its way to
+                // one. The last known balance and history stay on screen.
+                Text(Self.serverNotice)
+                    .font(.body)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, HeroAmountMetrics.sideInset)
+                    .transition(.opacity)
+                    .accessibilityLabel(Self.serverNoticeSpoken)
+                    .accessibilityIdentifier("wallet-server-notice")
             } else if !settings.hideBalances, let secondary = display.secondary {
                 Text(secondary)
                     .font(.body)
@@ -307,7 +322,13 @@ struct MainWalletView: View {
             }
         }
         .frame(height: statusLineHeight)
+        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
     }
+
+    /// What the line under the balance says while the server cannot be
+    /// reached. Short enough for one line; VoiceOver gets the whole thought.
+    static let serverNotice = "Couldn't reach the server"
+    static let serverNoticeSpoken = "Couldn't reach the server. Your balance may be out of date."
 
     /// Quiet "+2,500" beat. Monochrome (`.secondary`): no green, no checkmark,
     /// no bounce. The rolling balance above is the primary signal, this just
@@ -392,16 +413,6 @@ struct MainWalletView: View {
                     .padding(.horizontal, 20)
                     .padding(.top, 8)
                     .accessibilityIdentifier("wallet-error-notice")
-            } else if walletManager.isServerUnreachable {
-                // The last known balance and history stay on screen.
-                InlineNotice(
-                    message: "Couldn't reach the server. Your balance may be out of date.",
-                    severity: .info
-                )
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .transition(.opacity)
-                .accessibilityIdentifier("wallet-server-notice")
             }
 
             if items.isEmpty {
@@ -436,7 +447,6 @@ struct MainWalletView: View {
                 Color.clear.frame(height: 32)
             }
         }
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
     }
 
     private func recentList(_ items: [WalletTransaction]) -> some View {

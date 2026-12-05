@@ -401,6 +401,8 @@ struct SecuritySettingsSection: View {
 /// The Esplora server felt asks about the wallet's addresses. A custom URL is
 /// checked before it is saved, and "Use default" restores the network's own.
 struct ServerSettingsView: View {
+    static let unreachableMessage = "Couldn't connect to this server"
+
     @EnvironmentObject var walletManager: WalletManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -454,13 +456,20 @@ struct ServerSettingsView: View {
                     .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
                 }
 
-                if let errorMessage {
-                    InlineNotice(message: errorMessage, severity: .error)
-                        .padding(.horizontal, 6)
-                        .padding(.top, 8)
-                        .transition(.opacity)
-                        .accessibilityIdentifier("server-error")
+                // The line the check's answer is said on is always there, so
+                // an answer landing seconds after Save never moves Save.
+                ZStack(alignment: .topLeading) {
+                    InlineNotice(message: Self.unreachableMessage, severity: .error)
+                        .hidden()
+                        .accessibilityHidden(true)
+                    if let errorMessage {
+                        InlineNotice(message: errorMessage, severity: .error)
+                            .transition(.opacity)
+                            .accessibilityIdentifier("server-error")
+                    }
                 }
+                .padding(.horizontal, 6)
+                .padding(.top, 8)
 
                 SettingsSectionFooter {
                     Text("felt asks this server about your addresses. Use your own server for more privacy.")
@@ -517,7 +526,7 @@ struct ServerSettingsView: View {
                 didSave = true
             } else {
                 HapticFeedback.notification(.error)
-                errorMessage = "Couldn't connect to this server"
+                errorMessage = Self.unreachableMessage
             }
         }
     }

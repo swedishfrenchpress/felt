@@ -116,8 +116,10 @@ where Cashu Me has them. The Send tab also has a Scan button in its top bar.
 - Pull to refresh syncs the wallet.
 - The Receive and Send buttons that Cashu Me shows under the balance are gone.
   The tabs replace them.
-- When the server cannot be reached, a quiet notice says the balance may be out
-  of date. The last known balance and history stay on screen.
+- When the server cannot be reached, the line under the balance says "Couldn't
+  reach the server" (a screen reader adds "Your balance may be out of date").
+  It takes the place the fiat value has, so its coming and going moves
+  nothing. The last known balance and history stay on screen.
 
 ### Receive tab
 
@@ -303,6 +305,21 @@ An address for another network is always rejected.
 
 **Fiat.** Prices come from the same public price feed Cashu Me uses. Fiat is a
 display aid. Every amount is stored and sent in satoshis.
+
+## Nothing moves unless you moved it
+
+Content never jumps because something arrived: a server answer, an error, a
+price. Every message that can appear after the screen is drawn has its line
+kept for it, and a label that changes keeps the width of its longer form.
+
+- The big amount sits at the same height on the Wallet and Send tabs. On Send,
+  the recipient and any note sit under the amount, never above it.
+- The error line under the address field ("Not a Bitcoin address") and under
+  the server field ("Couldn't connect to this server") is always there, empty,
+  so the buttons under it hold still when an answer lands.
+- "Max" keeps the width of "Using Max".
+- A transaction row whose title and amount cannot both be shown whole on one
+  line stacks them. An amount is never cut short.
 
 ## Out of scope for the first version
 

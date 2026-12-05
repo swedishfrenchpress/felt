@@ -502,13 +502,21 @@ struct SendSheet: View {
                 .padding(.horizontal)
                 .padding(.top, 12)
 
-            if let inputError {
-                InlineNotice(message: inputError, severity: .caution)
-                    .padding(.horizontal, 20)
-                    .padding(.top, 10)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("send-to-error")
+            // The line a refusal is said on is always there, at the height of
+            // one line of it, so saying it never pushes Scan down from under
+            // a finger. A refusal that needs two lines grows it.
+            ZStack(alignment: .topLeading) {
+                InlineNotice(message: BitcoinRequestError.notBitcoinAddress.message, severity: .caution)
+                    .hidden()
+                    .accessibilityHidden(true)
+                if let inputError {
+                    InlineNotice(message: inputError, severity: .caution)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("send-to-error")
+                }
             }
+            .padding(.horizontal, 20)
+            .padding(.top, 10)
 
             MethodActionRow(
                 icon: "qrcode.viewfinder",
@@ -522,7 +530,7 @@ struct SendSheet: View {
                 showsScanner = true
             }
             .padding(.horizontal)
-            .padding(.top, 24)
+            .padding(.top, 10)
 
             Spacer(minLength: 0)
         }
