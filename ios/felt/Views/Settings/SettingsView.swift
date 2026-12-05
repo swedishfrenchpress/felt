@@ -583,25 +583,14 @@ struct RestoreWalletView: View {
         .animation(CashuMotion.stepSwap, value: step == .seed)
         .navigationTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
-        .navigationBarBackButtonHidden(true)
+        // The system's own back button while going back is allowed, so the
+        // swipe from the screen's edge works here as on every other screen.
+        // A hand-made chevron in its place turned that swipe off. Forward
+        // only once the seed is being checked or the wallet has been
+        // replaced: then there is no back button and no swipe.
+        .navigationBarBackButtonHidden(step != .seed || isRestoringSeed)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .navigationBarLeading) {
-                // Forward-only once the wallet has been replaced.
-                if step == .seed {
-                    Button {
-                        HapticFeedback.selection()
-                        dismiss()
-                    } label: {
-                        Image(systemName: "chevron.left")
-                            .toolbarIconTapTarget()
-                    }
-                    .disabled(isRestoringSeed)
-                    .accessibilityLabel("Back")
-                }
-            }
-        }
         .backdropSheet(isPresented: $showReplaceConfirm) {
             ActionConfirmationSheet(
                 title: "Replace this wallet?",

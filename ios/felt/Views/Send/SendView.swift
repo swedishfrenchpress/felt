@@ -58,75 +58,14 @@ struct SendView: View {
 
     var body: some View {
         NavigationStack {
-            GeometryReader { proxy in
+            // The page scrolls only when it cannot fit (large text, a small
+            // screen). A scroll view holds every touch for a moment to see
+            // whether it starts a scroll, so a keypad inside one answers each
+            // key late; outside one, a key answers the instant it is touched.
+            ViewThatFits(in: .vertical) {
+                amountPage
                 ScrollView {
-                    VStack(spacing: 0) {
-                        // The amount sits exactly where the Wallet tab's
-                        // balance does, so switching tabs changes the number
-                        // without moving it. Everything that comes and goes
-                        // (the recipient, a note) sits under it for the same
-                        // reason. A note takes the conversion line's place.
-                        CurrencyAmountDisplay(
-                            sats: amountSats,
-                            primary: $settings.amountDisplayPrimary,
-                            entryRaw: amountString,
-                            isDimmed: exceedsBalance,
-                            note: amountNote,
-                            holdsNoteLine: true
-                        )
-                        .animation(reduceMotion ? CashuMotion.crossFade : CashuMotion.flip, value: amountNote)
-                        .accessibilityIdentifier("send-amount")
-                        // Kept off the screen's edges, so a long amount
-                        // shrinks to fit instead of running under them.
-                        .padding(.horizontal, HeroAmountMetrics.sideInset)
-                        .padding(.top, HeroAmountMetrics.topInset)
-
-                        if let destination {
-                            toRow(destination)
-                                .padding(.horizontal)
-                                .padding(.top, 4)
-                                .transition(.opacity)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        SpendableBalanceRow(
-                            balanceText: AmountFormatter.sats(
-                                walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
-                            ),
-                            onUseMax: walletManager.balance > 0 ? useMax : nil,
-                            isUsingMax: isUsingMax
-                        )
-                        // Aligned to the number pad below, not the CTA.
-                        .padding(.horizontal, NumberPadMetrics.gutter)
-                        .padding(.bottom, 8)
-
-                        NumberPadAmountInput(amountString: Binding(
-                            get: { amountString },
-                            set: { value in
-                                // Typing takes over from Max, and from an
-                                // amount a request asked for.
-                                isUsingMax = false
-                                requestedSats = nil
-                                amountString = value
-                            }
-                        ), unit: entryUnit)
-                        .padding(.horizontal, NumberPadMetrics.gutter)
-
-                        Button(action: continueFromAmount) {
-                            Text("Continue")
-                        }
-                        // Quiet tonal fill: the amount is not the commit.
-                        .flatSheetSecondaryButton()
-                        .disabled(!canContinue)
-                        .accessibilityIdentifier("send-continue")
-                        .padding(.horizontal)
-                        .padding(.top, 12)
-                        .padding(.bottom, 16)
-                    }
-                    // Anchored when there is room; scrolls instead of being
-                    // compressed when large text or a small screen leaves none.
-                    .frame(minHeight: proxy.size.height)
+                    amountPage
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
@@ -192,6 +131,76 @@ struct SendView: View {
         .onChange(of: navigationManager.incomingRequest, initial: true) { _, request in
             guard request != nil, let request = navigationManager.consumeIncomingRequest() else { return }
             take(request)
+        }
+    }
+
+    // MARK: Amount page
+
+    /// The amount, what can be spent, the keypad and Continue.
+    private var amountPage: some View {
+        VStack(spacing: 0) {
+            // The amount sits exactly where the Wallet tab's
+            // balance does, so switching tabs changes the number
+            // without moving it. Everything that comes and goes
+            // (the recipient, a note) sits under it for the same
+            // reason. A note takes the conversion line's place.
+            CurrencyAmountDisplay(
+                sats: amountSats,
+                primary: $settings.amountDisplayPrimary,
+                entryRaw: amountString,
+                isDimmed: exceedsBalance,
+                note: amountNote,
+                holdsNoteLine: true
+            )
+            .animation(reduceMotion ? CashuMotion.crossFade : CashuMotion.flip, value: amountNote)
+            .accessibilityIdentifier("send-amount")
+            // Kept off the screen's edges, so a long amount
+            // shrinks to fit instead of running under them.
+            .padding(.horizontal, HeroAmountMetrics.sideInset)
+            .padding(.top, HeroAmountMetrics.topInset)
+
+            if let destination {
+                toRow(destination)
+                    .padding(.horizontal)
+                    .padding(.top, 4)
+                    .transition(.opacity)
+            }
+
+            Spacer(minLength: 0)
+
+            SpendableBalanceRow(
+                balanceText: AmountFormatter.sats(
+                    walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                ),
+                onUseMax: walletManager.balance > 0 ? useMax : nil,
+                isUsingMax: isUsingMax
+            )
+            // Aligned to the number pad below, not the CTA.
+            .padding(.horizontal, NumberPadMetrics.gutter)
+            .padding(.bottom, 8)
+
+            NumberPadAmountInput(amountString: Binding(
+                get: { amountString },
+                set: { value in
+                    // Typing takes over from Max, and from an
+                    // amount a request asked for.
+                    isUsingMax = false
+                    requestedSats = nil
+                    amountString = value
+                }
+            ), unit: entryUnit)
+            .padding(.horizontal, NumberPadMetrics.gutter)
+
+            Button(action: continueFromAmount) {
+                Text("Continue")
+            }
+            // Quiet tonal fill: the amount is not the commit.
+            .flatSheetSecondaryButton()
+            .disabled(!canContinue)
+            .accessibilityIdentifier("send-continue")
+            .padding(.horizontal)
+            .padding(.top, 12)
+            .padding(.bottom, 16)
         }
     }
 
