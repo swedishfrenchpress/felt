@@ -58,6 +58,7 @@ class MemorySettings : SettingsPersistence {
     override var amountDisplayPrimary = "fiat"
     override var homeBalancePrimary = "sats"
     override var hideBalances = false
+    override var appearance = "system"
     override var appLockEnabled = false
     override var onboardingCompleted = false
     override var walletRestoreIncomplete = false

@@ -12,6 +12,7 @@ data class SettingsState(
     val amountDisplayPrimary: String = "fiat",
     val homeBalancePrimary: String = "sats",
     val hideBalances: Boolean = false,
+    val appearance: AppAppearance = AppAppearance.System,
     val appLockEnabled: Boolean = false,
     val network: BitcoinNetwork = BitcoinNetwork.Bitcoin,
     /** The Esplora server in use: the custom one, or the network's default. */
@@ -46,6 +47,7 @@ class SettingsManager(
         settingsStore.showFiatBalance = value
         settingsStore.priceEnabled = value
     }
+    fun setAppearance(value: AppAppearance) = update { settingsStore.appearance = value.rawValue }
     fun setAppLockEnabled(value: Boolean) = update { settingsStore.appLockEnabled = value }
     fun setBitcoinPriceCurrency(value: String) = update {
         val normalized = value.uppercase()
@@ -116,6 +118,7 @@ class SettingsManager(
             amountDisplayPrimary = AmountDisplayPrimary.fromRaw(settingsStore.amountDisplayPrimary).rawValue,
             homeBalancePrimary = AmountDisplayPrimary.fromRaw(settingsStore.homeBalancePrimary).rawValue,
             hideBalances = settingsStore.hideBalances,
+            appearance = AppAppearance.fromRaw(settingsStore.appearance),
             appLockEnabled = settingsStore.appLockEnabled,
             network = network,
             serverUrl = customServer ?: network.defaultServerUrl,

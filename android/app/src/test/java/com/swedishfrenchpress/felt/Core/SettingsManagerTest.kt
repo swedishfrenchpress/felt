@@ -14,9 +14,25 @@ class SettingsManagerTest {
         assertEquals(AmountDisplayPrimary.Sats.rawValue, defaults.homeBalancePrimary)
         assertFalse("balances are shown by default", defaults.hideBalances)
         assertFalse(defaults.appLockEnabled)
+        assertEquals("the theme follows the phone by default", AppAppearance.System, defaults.appearance)
         assertEquals(BitcoinNetwork.Bitcoin, defaults.network)
         assertEquals("https://mempool.space/api", defaults.serverUrl)
         assertTrue(defaults.usesDefaultServer)
+    }
+
+    @Test
+    fun theThemeIsKeptAndAnUnknownStoredValueFollowsThePhone() {
+        val store = MemorySettings()
+        val manager = SettingsManager(store)
+
+        manager.setAppearance(AppAppearance.Dark)
+        assertEquals(AppAppearance.Dark, manager.state.value.appearance)
+        assertEquals("dark", store.appearance)
+        assertEquals(AppAppearance.Dark, SettingsManager(store).state.value.appearance)
+        assertEquals(listOf(null, false, true), AppAppearance.entries.map { it.isDark })
+
+        store.appearance = "sepia"
+        assertEquals(AppAppearance.System, SettingsManager(store).state.value.appearance)
     }
 
     @Test

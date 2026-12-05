@@ -1,5 +1,10 @@
 package com.swedishfrenchpress.felt.ui.shell
 
+import com.swedishfrenchpress.felt.Core.AppAppearance
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.isSystemInDarkTheme
+import android.os.Build
+import android.app.UiModeManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedContent
@@ -115,7 +120,12 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
  */
 @Composable
 fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
-    CashuTheme {
+    val container by containerFlow.collectAsState()
+    // Until the settings are read the app follows the phone, as the launch
+    // screen already does.
+    val appearance = container?.settingsManager?.state?.collectAsState()?.value?.appearance
+    SystemNightMode(appearance)
+    CashuTheme(darkTheme = appearance?.isDark ?: isSystemInDarkTheme()) {
         val confirmationToastController = remember { ConfirmationToastController() }
         CompositionLocalProvider(
             LocalConfirmationToastController provides confirmationToastController,
@@ -126,7 +136,6 @@ fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
                     .testTag(UiTestTags.AppRoot)
                     .semantics { testTagsAsResourceId = true },
             ) {
-                val container by containerFlow.collectAsState()
                 if (container == null) {
                     LoadingScreen()
                 } else {
@@ -144,6 +153,26 @@ fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
                 }
             }
         }
+    }
+}
+
+/**
+ * Tells Android which theme the app is in, so everything the system draws for
+ * it (the launch screen, dialogs, the bars) matches the Theme setting. The
+ * system remembers it for the next launch. Before Android 12 there is no
+ * such switch, and only the app's own drawing follows the setting.
+ */
+@Composable
+private fun SystemNightMode(appearance: AppAppearance?) {
+    val context = LocalContext.current
+    LaunchedEffect(appearance) {
+        if (appearance == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return@LaunchedEffect
+        val mode = when (appearance) {
+            AppAppearance.System -> UiModeManager.MODE_NIGHT_AUTO
+            AppAppearance.Light -> UiModeManager.MODE_NIGHT_NO
+            AppAppearance.Dark -> UiModeManager.MODE_NIGHT_YES
+        }
+        context.getSystemService(UiModeManager::class.java)?.setApplicationNightMode(mode)
     }
 }
 

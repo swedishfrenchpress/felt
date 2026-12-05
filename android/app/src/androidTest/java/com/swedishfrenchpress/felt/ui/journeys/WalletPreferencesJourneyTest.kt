@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.ui.journeys
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.swedishfrenchpress.felt.Core.AppAppearance
 import com.swedishfrenchpress.felt.Core.SettingsStore
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
@@ -54,5 +55,19 @@ class WalletPreferencesJourneyTest {
         val before = app.container.settingsManager.state.value.bitcoinPriceCurrency
         robot.tapText("Currency").pressSystemBack().awaitTag(UiTestTags.SettingsScreen)
         assertEquals(before, app.container.settingsManager.state.value.bitcoinPriceCurrency)
+    }
+
+    @Test fun themeSelectionShowsOnItsRowAndPersists() {
+        val app = settings()
+        assertEquals(AppAppearance.System, app.container.settingsManager.state.value.appearance)
+        robot.awaitTextWithinTag(UiTestTags.SettingsTheme, "System")
+            .tapTag(UiTestTags.SettingsTheme)
+            .tapText("Dark")
+        compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
+            app.container.settingsManager.state.value.appearance == AppAppearance.Dark
+        }
+        // The system applies the theme by rebuilding the screen; the choice is still there after it.
+        robot.awaitTag(UiTestTags.SettingsScreen).awaitTextWithinTag(UiTestTags.SettingsTheme, "Dark")
+        assertEquals("dark", SettingsStore(ApplicationProvider.getApplicationContext()).appearance)
     }
 }

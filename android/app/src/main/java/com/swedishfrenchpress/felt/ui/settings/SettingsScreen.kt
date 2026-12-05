@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
@@ -84,6 +85,7 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
+    var themePickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -116,6 +118,15 @@ fun SettingsScreen(
             contentPadding = PaddingValues(bottom = CashuTheme.spacing.section + CashuTheme.spacing.snug),
         ) {
             item("display-header") { SectionHeader("Display") }
+            item("theme") {
+                NavRow(
+                    title = "Theme",
+                    leadingIcon = Icons.Outlined.Contrast,
+                    trailingValue = settings.appearance.title,
+                    onClick = { themePickerOpen = true },
+                    modifier = Modifier.testTag(UiTestTags.SettingsTheme),
+                )
+            }
             item("currency") {
                 NavRow(
                     title = "Currency",
@@ -212,6 +223,17 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             priceService = priceService,
             onDismiss = { currencyPickerOpen = false },
+        )
+    }
+
+    if (themePickerOpen) {
+        ThemePickerSheet(
+            selected = settings.appearance,
+            onSelect = {
+                themePickerOpen = false
+                settingsManager.setAppearance(it)
+            },
+            onDismiss = { themePickerOpen = false },
         )
     }
 

@@ -112,8 +112,10 @@ class StorageDataStoreInstrumentedTest {
         assertTrue(store.useBitcoinSymbol)
         assertFalse(store.hideBalances)
         assertFalse(store.showFiatBalance)
+        assertEquals("system", store.appearance)
 
         store.useBitcoinSymbol = false
+        store.appearance = "light"
         store.hideBalances = true
         store.showFiatBalance = true
         store.bitcoinPriceCurrency = "EUR"
@@ -123,6 +125,7 @@ class StorageDataStoreInstrumentedTest {
         assertTrue(reloaded.hideBalances)
         assertTrue(reloaded.showFiatBalance)
         assertEquals("EUR", reloaded.bitcoinPriceCurrency)
+        assertEquals("light", reloaded.appearance)
     }
 
     @Test

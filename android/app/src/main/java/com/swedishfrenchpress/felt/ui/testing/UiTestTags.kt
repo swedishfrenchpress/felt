@@ -53,6 +53,7 @@ object UiTestTags {
 
     const val SettingsScreen = "felt.screen.settings"
     const val SettingsList = "felt.settings.list"
+    const val SettingsTheme = "felt.settings.theme"
     const val BitcoinSymbolToggle = "felt.settings.bitcoin-symbol"
     const val SettingsServer = "felt.settings.server"
     const val SettingsNetwork = "felt.settings.network"
