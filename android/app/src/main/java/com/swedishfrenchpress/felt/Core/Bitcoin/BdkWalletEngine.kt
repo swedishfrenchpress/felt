@@ -113,7 +113,7 @@ class BdkWalletEngine(
     }
 
     override suspend fun canReachServer(serverUrl: String): Boolean = onLane {
-        runCatching { client(serverUrl).use { it.getHeight() } }.isSuccess
+        runCatching { client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { it.getHeight() } }.isSuccess
     }
 
     override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }
@@ -393,8 +393,8 @@ class BdkWalletEngine(
         return wallet to persister
     }
 
-    private fun client(serverUrl: String): EsploraClient =
-        EsploraClient(serverUrl.trim().trimEnd('/'), null, SERVER_TIMEOUT_SECONDS)
+    private fun client(serverUrl: String, timeoutSeconds: ULong = SERVER_TIMEOUT_SECONDS): EsploraClient =
+        EsploraClient(serverUrl.trim().trimEnd('/'), null, timeoutSeconds)
 
     private fun requireSession(): Session = checkNotNull(session) { "The wallet is not open." }
 
@@ -442,10 +442,14 @@ class BdkWalletEngine(
         private const val PARALLEL_REQUESTS = 4uL
         private const val UNUSED_ADDRESS_LIMIT = 20
         /**
-         * For one whole request, not one read. An address with a long history
-         * can take a public server well over half a minute to answer.
+         * For one whole request, connecting included. The HTTP client tries a
+         * server's addresses one after another, so on a network that cannot
+         * carry one of them a request takes this long to fail.
          */
-        private const val SERVER_TIMEOUT_SECONDS = 90uL
+        private const val SERVER_TIMEOUT_SECONDS = 30uL
+
+        /** Checking a server the user typed in: an answer or not, promptly. */
+        private const val SERVER_CHECK_TIMEOUT_SECONDS = 10uL
         private const val BROADCAST_RECHECK_DELAY_MS = 2_000L
     }
 }
