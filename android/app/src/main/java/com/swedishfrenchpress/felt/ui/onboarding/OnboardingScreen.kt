@@ -60,7 +60,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -406,31 +405,9 @@ internal fun OnboardingScreen(
         null
     }
 
-    // Chassis height feeds the ASCII backdrop's underlap. Constant across the
-    // welcome/restore pair (two capsules, no accessory), so the terrain
-    // cannot shift on that swap.
-    var chassisHeightPx by remember { mutableStateOf(0) }
-    // The pair's exit hides the field on the same gesture that drops a
-    // chassis capsule (and raises the seed keyboard), and the chassis height
-    // springs to its new value — a live read slides the vault mid-fade, the
-    // "push" jank iOS fixed in OnboardingView. The last on-screen height is
-    // held for the whole time the field is off the pair, so the exit stays
-    // the documented opacity-only fade; live tracking resumes on return, at
-    // opacity 0, where the swap is invisible.
-    val asciiFieldShowing = step is OnboardingStep.Welcome || step is OnboardingStep.RestoreMethod
-    var asciiFieldHeldChassisPx by remember { mutableStateOf<Int?>(null) }
-
-    // The backdrop's material target: Welcome runs the tall terrain, Restore
-    // Wallet morphs it into the vault door, and every other step holds the
-    // last value — the pair's exit is opacity-only.
-    var asciiVault by remember { mutableStateOf(false) }
-    LaunchedEffect(step) {
-        when (step) {
-            is OnboardingStep.Welcome -> asciiVault = false
-            is OnboardingStep.RestoreMethod -> asciiVault = true
-            else -> Unit
-        }
-    }
+    // The two adjacent steps that share the field. Nothing else gets it:
+    // not the seed, not the restore substeps.
+    val fieldShowing = step is OnboardingStep.Welcome || step is OnboardingStep.RestoreMethod
 
     Box(
         modifier = Modifier
@@ -438,21 +415,15 @@ internal fun OnboardingScreen(
             .testTag(UiTestTags.OnboardingRoot)
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // The field layer, hoisted here — behind the stage switch, in front
-        // of the window ground — so the Welcome ↔ Restore Wallet swap changes
-        // the text above it and the field's *material*, never its glyph grid
-        // (see AsciiField.kt): the tall terrain on Welcome deforms into the
-        // vault door on Restore Wallet, the morph between them the cue that
-        // the screen changed. Exactly these two steps show it; every other
-        // step fades it out on the stage swap's own specs, pauses the clock,
-        // and holds the last material so the field never morphs mid-fade.
-        // Mounted *outside* the inset padding below so the field's floor runs
-        // behind the nav bar to the physical screen bottom; the backdrop
-        // reads the insets itself.
-        OnboardingAsciiBackdrop(
-            visible = asciiFieldShowing,
-            vault = asciiVault,
-            chassisHeightPx = if (asciiFieldShowing) chassisHeightPx else (asciiFieldHeldChassisPx ?: chassisHeightPx),
+        // The field layer, hoisted here, behind the stage switch and in
+        // front of the window ground, so the Welcome and Restore Wallet swap
+        // changes the text above it and never the field (see WrapField.kt).
+        // Exactly these two steps show it; every other step fades it out on
+        // the stage swap's own specs and stops its clock. Mounted outside
+        // the inset padding below, so the ribbons rise from the physical
+        // bottom of the screen, behind the navigation bar.
+        OnboardingFieldBackdrop(
+            visible = fieldShowing,
             modifier = Modifier.matchParentSize(),
         )
         OnboardingScaffold(
@@ -463,10 +434,6 @@ internal fun OnboardingScreen(
                 .navigationBarsPadding()
                 .imePadding(),
             accessory = accessory,
-            chassisModifier = Modifier.onSizeChanged {
-                chassisHeightPx = it.height
-                if (asciiFieldShowing) asciiFieldHeldChassisPx = it.height
-            },
         ) {
             AnimatedContent(
                 targetState = step,

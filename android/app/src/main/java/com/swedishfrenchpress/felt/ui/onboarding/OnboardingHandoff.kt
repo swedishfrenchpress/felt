@@ -1,14 +1,11 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
-import android.content.Context
-import android.os.PowerManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -27,7 +24,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -39,46 +35,38 @@ import kotlinx.coroutines.withContext
 
 // MARK: Onboarding handoff
 //
-// The closing beat of onboarding: a full-screen ASCII terrain curtain that
-// sweeps down over the last onboarding screen, holds for one center bloom
-// while the app gate flips beneath it, then lifts off the top to reveal the
-// wallet already in place. Defined under the onboarding motion exemption
-// and owned by onboarding — CashuApp only mounts the host; nothing here is
-// referenced by wallet-proper code. The gate's own transition spec is
-// untouched; it simply plays unseen under the cover.
+// The closing beat of onboarding: a full-screen curtain, the page colour with
+// the onboarding field's ribbons on it, that sweeps down over the last
+// onboarding screen, holds while the app gate flips beneath it, then
+// dissolves to reveal the wallet already in place. Defined under the
+// onboarding motion exemption and owned by onboarding: CashuApp only mounts
+// the host; nothing here is referenced by wallet-proper code. The gate's own
+// transition spec is untouched; it simply plays unseen under the cover.
 //
 // Choreography (T = a completion call site firing `begin`):
-//   T+0        curtain reveals top → bottom (450ms, soft 30%-height edge)
-//   T+450ms    gate flip under full cover — the root swap is invisible
-//   T+480ms    lens bloom fires at screen center (existing warp envelopes)
-//   T+750ms    the curtain erodes (1000ms, linear driver — the easing lives
-//              in the material). Nothing translates and no edge travels: a
-//              moving plane reads as a slide and a moving edge reads as a
+//   T+0        curtain reveals top to bottom (450ms, soft 30%-height edge)
+//   T+450ms    gate flip under full cover: the root swap is invisible
+//   T+750ms    the curtain dissolves (1000ms, linear driver; the easing
+//              lives in the stages). Nothing translates and no edge travels:
+//              a moving plane reads as a slide and a moving edge reads as a
 //              wipe, and both are the wrong register for the last beat of
-//              onboarding. Three things run off one progress value:
-//              the opaque scrim clears early (by 42%), so the wallet arrives
-//              *behind* a still-standing terrain rather than by a cut;
-//              the glyphs dissolve level by level (`erosionAlpha`) — the
-//              faint dotted plain thins first, the ridgelines hold, and the
-//              ₿ peaks are the last things over the balance; and a
-//              screen-anchored top bias deepens so the field clears from the
-//              top down. The terrain keeps drifting and the bloom's release
-//              swirl keeps unwinding throughout — the motion is the field's
-//              own life, not the plane's.
+//              onboarding. Three things run off one progress value: the
+//              opaque scrim clears early (by 42%), so the wallet arrives
+//              behind ribbons that are still there rather than by a cut;
+//              the ribbons fade after it; and a screen-anchored top bias
+//              deepens so the field clears from the top down. The ribbons
+//              keep drifting throughout.
 //   T+1750ms   session ends, overlay unmounts
 //
 // Under Reduce Motion the overlay never shows and completion runs
-// immediately — the app gate's plain crossfade is the entire transition
+// immediately: the app gate's plain crossfade is the entire transition
 // (opacity-or-nothing).
 
-/** One completion handoff. Owns the programmatic lens touch and the closure
- * that flips the app gate; dies with the overlay. */
+/** One completion handoff. Owns the closure that flips the app gate; dies
+ * with the overlay. */
 internal class OnboardingHandoffSession(
     private val complete: suspend () -> Unit,
 ) {
-    /** Drives the center bloom on the overlay's terrain — the same warp a
-     * finger drives on the welcome band, fired once by the app itself. */
-    val touch = AsciiFieldWarpTouch()
     private var didComplete = false
 
     /** The gate flip, run under full cover. Idempotent, and non-cancellable
@@ -110,12 +98,11 @@ internal class OnboardingHandoffController {
     }
 }
 
-/** Soft leading edge of the sweep, as a fraction of screen height — mirrors
- * the band's `AsciiFieldLayout.MASK_FADE`. */
+/** Soft leading edge of the sweep, as a fraction of screen height. */
 private const val SweepEdge = 0.30f
 
 /** The erosion progress by which the opaque scrim is fully gone. Early, so the
- * wallet stands behind a terrain that is still substantially there — the
+ * wallet stands behind ribbons that are still substantially there: the
  * reveal is a change of material, not a change of screen. */
 private const val ScrimClear = 0.42f
 
@@ -124,9 +111,7 @@ private const val ScrimClear = 0.42f
 private const val TopBiasDepth = 0.55f
 
 private const val SweepInMs = 450
-private const val BloomDelayMs = 30
-private const val HoldMs = 270
-private const val ReleaseDelayMs = 10
+private const val HoldMs = 300
 private const val ErosionMs = 1000
 
 /** Smoothstepped so the scrim neither snaps at the start nor lingers. */
@@ -135,7 +120,13 @@ private fun scrimOpacity(erosion: Float): Float {
     return 1f - u * u * (3f - 2f * u)
 }
 
-/** The curtain itself: an opaque scrim plus full-bleed drifting terrain,
+/** The ribbons hold while the scrim clears, then fade out behind it. */
+private fun fieldOpacity(erosion: Float): Float {
+    val u = ((erosion - 0.2f) / 0.8f).coerceIn(0f, 1f)
+    return 1f - u * u * (3f - 2f * u)
+}
+
+/** The curtain itself: an opaque scrim plus the full-bleed drifting field,
  * revealed by a sweeping mask. Blocks all input while it runs — the
  * half-born wallet beneath must not be tappable. */
 @Composable
@@ -157,15 +148,15 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
         return
     }
 
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val sweep = remember(session) { Animatable(0f) }
 
-    /** 0 (intact) → 1 (gone). The single driver of the exit: scrim, glyph
-     * erosion, and top bias are all pure functions of it, so the curtain
-     * clears as one material rather than as three overlapping animations. */
+    /** 0 (intact) → 1 (gone). The single driver of the exit: the scrim, the
+     * ribbons' fade and the top bias are all pure functions of it, so the
+     * curtain clears as one material rather than as three overlapping
+     * animations. */
     val erosion = remember(session) { Animatable(0f) }
 
     // Backgrounding escape hatch: run the flip if it hasn't happened and drop
@@ -184,11 +175,11 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    BoxWithConstraints(
+    Box(
         Modifier
             .fillMaxSize()
             .graphicsLayer {
-                // The masks need scrim + glyphs flattened into one layer
+                // The masks need scrim + field flattened into one layer
                 // first, or DstIn would knock through to the wallet beneath.
                 compositingStrategy = CompositingStrategy.Offscreen
             }
@@ -234,7 +225,7 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
             },
     ) {
         // The scrim clears early and on its own curve, so the wallet is
-        // already standing behind the terrain when the glyphs begin to go.
+        // already standing behind the ribbons when they begin to go.
         // graphicsLayer, not a recomposing alpha: the read happens in the draw
         // phase.
         Box(
@@ -243,45 +234,27 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
                 .graphicsLayer { alpha = scrimOpacity(erosion.value) }
                 .background(MaterialTheme.colorScheme.background),
         )
-        // Full-bleed, no band geometry — the sweep is the only mask.
-        // Same renderer, speed, glyphs, and opacity ramp as the welcome band.
-        AsciiField(
-            modifier = Modifier.fillMaxSize(),
-            touchOverride = session.touch,
-            erosion = { erosion.value.toDouble() },
+        // Full-bleed: the sweep is the only mask. The same field as behind
+        // the welcome screen, standing out a little more.
+        WrapField(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer { alpha = fieldOpacity(erosion.value) },
+            strength = WrapFieldLook.CURTAIN_STRENGTH,
         )
-
-        val centerXDp = maxWidth.value / 2.0
-        val centerYDp = maxHeight.value / 2.0
 
         LaunchedEffect(session) {
             launch { sweep.animateTo(1f, tween(SweepInMs, easing = EaseOut)) }
             delay(SweepInMs.toLong())
-            // The gate flip, under full cover — the root swap is invisible.
+            // The gate flip, under full cover: the root swap is invisible.
             session.runComplete()
-
-            delay(BloomDelayMs.toLong())
-            // Bloom only when the field's frame clock can render it — under
-            // battery saver the press would sit invisible and release stale.
-            val powerSave = (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)
-                ?.isPowerSaveMode == true
-            if (!powerSave) session.touch.press(centerXDp, centerYDp, nowSeconds())
 
             delay(HoldMs.toLong())
             // Linear driver on purpose: every stage of the exit carries its
             // own smoothstep, so easing the driver too would double-ease the
             // dissolve and stall it in the middle.
-            launch { erosion.animateTo(1f, tween(ErosionMs, easing = LinearEasing)) }
-
-            delay(ReleaseDelayMs.toLong())
-            if (!powerSave) session.touch.release(nowSeconds())
-
-            delay((ErosionMs - ReleaseDelayMs).toLong())
+            erosion.animateTo(1f, tween(ErosionMs, easing = LinearEasing))
             controller.end()
         }
     }
 }
-
-/** Wall-clock seconds for the warp envelope — monotonic, arbitrary epoch;
- * only differences are ever used. */
-private fun nowSeconds(): Double = System.nanoTime() / 1e9

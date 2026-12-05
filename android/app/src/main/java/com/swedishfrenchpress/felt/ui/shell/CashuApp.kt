@@ -94,6 +94,7 @@ import com.swedishfrenchpress.felt.ui.home.liveRecentRows
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.navigation.TopTab
 import com.swedishfrenchpress.felt.ui.navigation.navigateToTab
+import com.swedishfrenchpress.felt.ui.onboarding.LocalAmbientMotion
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingHandoffController
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingHandoffHost
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingScreen
@@ -129,6 +130,8 @@ fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
         val confirmationToastController = remember { ConfirmationToastController() }
         CompositionLocalProvider(
             LocalConfirmationToastController provides confirmationToastController,
+            // UI tests wait for the app to go idle; nothing may move by itself.
+            LocalAmbientMotion provides (container?.runtimePolicy?.ambientMotion ?: true),
         ) {
             Box(
                 modifier = Modifier
@@ -249,7 +252,7 @@ private fun CashuAppContent(container: AppContainer) {
         walletState.needsOnboarding -> AppGate.Onboarding
         else -> AppGate.Shell
     }
-    // The onboarding→wallet ASCII handoff. Hoisted here — above the gate's
+    // The onboarding→wallet handoff curtain. Hoisted here — above the gate's
     // AnimatedContent — so the curtain survives the onboarding teardown it
     // conceals. See OnboardingHandoff.kt.
     val onboardingHandoff = remember { OnboardingHandoffController() }

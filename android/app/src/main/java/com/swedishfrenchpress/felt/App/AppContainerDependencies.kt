@@ -16,17 +16,20 @@ import com.swedishfrenchpress.felt.Core.WalletStore
 /**
  * Runtime switches for work that is unrelated to an explicitly requested UI
  * action. Production retains every behavior; deterministic instrumentation
- * turns off the sync schedule and the real camera.
+ * turns off the sync schedule, the real camera, and motion that runs by
+ * itself (the onboarding field draws one still frame).
  */
 data class UiRuntimePolicy(
     val syncAutomatically: Boolean = true,
     val useDeterministicCameraPermission: Boolean = false,
+    val ambientMotion: Boolean = true,
 ) {
     companion object {
         val Production = UiRuntimePolicy()
         val DeterministicTest = UiRuntimePolicy(
             syncAutomatically = false,
             useDeterministicCameraPermission = true,
+            ambientMotion = false,
         )
     }
 }

@@ -21,7 +21,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
@@ -31,7 +30,7 @@ import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.onboarding.ChassisAction
 import com.swedishfrenchpress.felt.ui.onboarding.ChassisButtonStyle
-import com.swedishfrenchpress.felt.ui.onboarding.OnboardingAsciiBackdrop
+import com.swedishfrenchpress.felt.ui.onboarding.OnboardingFieldBackdrop
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingBackButton
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingChassisModel
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingMetrics
@@ -419,24 +418,21 @@ private fun RestoreScanFrame(found: Long?, failure: String?, darkTheme: Boolean 
     }
 }
 
-/** ~the two-capsule welcome/restore chassis. */
-private val FixtureChassisHeight = 176.dp
-
+/**
+ * A stage over the onboarding field, as the root mounts it. References show
+ * the field's still picture: a shader's last bit differs between the
+ * machines that render and check them.
+ */
 @Composable
-private fun AsciiFieldFrame(
+private fun FieldFrame(
     darkTheme: Boolean = false,
-    staticTime: Float = 2.5f,
-    vault: Boolean,
     chassis: OnboardingChassisModel,
     stage: @Composable () -> Unit,
 ) {
     OnboardingFrame(darkTheme = darkTheme) {
         Box(Modifier.fillMaxSize()) {
-            OnboardingAsciiBackdrop(
+            OnboardingFieldBackdrop(
                 visible = true,
-                vault = vault,
-                chassisHeightPx = with(LocalDensity.current) { FixtureChassisHeight.roundToPx() },
-                staticTime = staticTime,
                 modifier = Modifier.matchParentSize(),
             )
             OnboardingScaffold(chassis = chassis, modifier = Modifier.fillMaxSize()) {
@@ -447,12 +443,9 @@ private fun AsciiFieldFrame(
 }
 
 @Composable
-private fun AsciiWelcomeFrame(darkTheme: Boolean = false, staticTime: Float = 2.5f) {
-    AsciiFieldFrame(
+private fun FieldWelcomeFrame(darkTheme: Boolean = false) {
+    FieldFrame(
         darkTheme = darkTheme,
-        staticTime = staticTime,
-        // Welcome runs the tall terrain (morph 0).
-        vault = false,
         chassis = welcomeChassis(
             creating = false,
             retryingStartup = false,
@@ -470,11 +463,9 @@ private fun AsciiWelcomeFrame(darkTheme: Boolean = false, staticTime: Float = 2.
 }
 
 @Composable
-private fun AsciiRestoreMethodFrame(darkTheme: Boolean = false) {
-    AsciiFieldFrame(
+private fun FieldRestoreMethodFrame(darkTheme: Boolean = false) {
+    FieldFrame(
         darkTheme = darkTheme,
-        // Restore Wallet shows the vault door (morph 1).
-        vault = true,
         chassis = OnboardingChassisModel(
             primary = ChassisAction("Use Seed Phrase", onClick = {}, style = ChassisButtonStyle.Secondary),
         ),
@@ -492,67 +483,41 @@ private fun AsciiRestoreMethodFrame(darkTheme: Boolean = false) {
 }
 
 @PreviewTest
-@Preview(name = "onboarding-ascii-welcome-light", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "onboarding-field-welcome-light", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
-fun onboardingAsciiWelcomeLightScreenshot() {
-    AsciiWelcomeFrame()
+fun onboardingFieldWelcomeLightScreenshot() {
+    FieldWelcomeFrame()
 }
 
 @PreviewTest
 @Preview(
-    name = "onboarding-ascii-welcome-dark",
+    name = "onboarding-field-welcome-dark",
     widthDp = 390,
     heightDp = 844,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-fun onboardingAsciiWelcomeDarkScreenshot() {
-    AsciiWelcomeFrame(darkTheme = true)
+fun onboardingFieldWelcomeDarkScreenshot() {
+    FieldWelcomeFrame(darkTheme = true)
 }
 
 @PreviewTest
-@Preview(name = "onboarding-ascii-restore-light", widthDp = 390, heightDp = 844, showBackground = true)
+@Preview(name = "onboarding-field-restore-light", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
-fun onboardingAsciiRestoreLightScreenshot() {
-    AsciiRestoreMethodFrame()
+fun onboardingFieldRestoreLightScreenshot() {
+    FieldRestoreMethodFrame()
 }
 
 @PreviewTest
 @Preview(
-    name = "onboarding-ascii-restore-dark",
+    name = "onboarding-field-restore-dark",
     widthDp = 390,
     heightDp = 844,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-fun onboardingAsciiRestoreDarkScreenshot() {
-    AsciiRestoreMethodFrame(darkTheme = true)
-}
-
-// The §11 strip frames: the same welcome composition at t = 0 / 2.5 / 5.0s.
-// Together they prove the terrain evolves — and, against the iOS strip at the
-// same times, that both platforms evolve identically — with no video to
-// eyeball.
-
-@PreviewTest
-@Preview(name = "onboarding-ascii-strip-t0", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingAsciiStripT0Screenshot() {
-    AsciiWelcomeFrame(staticTime = 0f)
-}
-
-@PreviewTest
-@Preview(name = "onboarding-ascii-strip-t2-5", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingAsciiStripT25Screenshot() {
-    AsciiWelcomeFrame(staticTime = 2.5f)
-}
-
-@PreviewTest
-@Preview(name = "onboarding-ascii-strip-t5", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingAsciiStripT5Screenshot() {
-    AsciiWelcomeFrame(staticTime = 5f)
+fun onboardingFieldRestoreDarkScreenshot() {
+    FieldRestoreMethodFrame(darkTheme = true)
 }
 
 private fun seedChassis(acknowledged: Boolean): OnboardingChassisModel = OnboardingChassisModel(

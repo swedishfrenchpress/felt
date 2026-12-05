@@ -159,9 +159,9 @@ fun OnboardingChassis(
     modifier: Modifier = Modifier,
     accessory: (@Composable () -> Unit)? = null,
 ) {
-    // Deliberately no background: the ASCII terrain band's bottom fade
-    // continues a little way behind the buttons (AsciiField.kt), and an
-    // opaque ground here would cut it off at the chassis edge. The scaffold
+    // Deliberately no background: the onboarding field runs on behind the
+    // buttons to the bottom of the screen (WrapField.kt), and an opaque
+    // ground here would cut it off at the chassis edge. The scaffold
     // stacks the chassis below the stage, so nothing ever scrolls under it —
     // unlike iOS, whose safe-area-inset chassis needs a conditional ground.
     //
@@ -248,9 +248,6 @@ fun OnboardingScaffold(
     chassis: OnboardingChassisModel,
     modifier: Modifier = Modifier,
     accessory: (@Composable () -> Unit)? = null,
-    /** Extra chassis modifiers — the onboarding root measures the chassis
-     * height here so the ASCII backdrop knows how far to underlap it. */
-    chassisModifier: Modifier = Modifier,
     stage: @Composable () -> Unit,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
@@ -261,7 +258,7 @@ fun OnboardingScaffold(
         ) {
             stage()
         }
-        OnboardingChassis(model = chassis, modifier = chassisModifier, accessory = accessory)
+        OnboardingChassis(model = chassis, accessory = accessory)
     }
 }
 
