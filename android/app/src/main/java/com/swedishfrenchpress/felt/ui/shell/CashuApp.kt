@@ -267,6 +267,7 @@ private fun CashuAppContent(container: AppContainer) {
                 AppGate.Loading -> LoadingScreen()
                 AppGate.Onboarding -> OnboardingScreen(
                     walletManager = container.walletManager,
+                    settingsManager = container.settingsManager,
                     handoff = onboardingHandoff,
                 )
                 AppGate.Shell -> AuthenticatedShell(container = container)

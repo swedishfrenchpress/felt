@@ -41,7 +41,6 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter

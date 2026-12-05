@@ -1,5 +1,17 @@
 package com.swedishfrenchpress.felt.ui.restore
 
+import com.swedishfrenchpress.felt.ui.theme.AmountScale
+import com.swedishfrenchpress.felt.ui.components.SpinnerRing
+import com.swedishfrenchpress.felt.ui.components.AmountHero
+import com.swedishfrenchpress.felt.Core.AmountFormatter
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.collectAsState
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
@@ -17,7 +29,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -62,6 +73,15 @@ internal object RestoreScanCopy {
     const val Title = "Looking for your bitcoin"
     const val Subhead = "This can take a minute."
     const val RetryLabel = "Try Again"
+
+    /** Onboarding titles end in a full stop; the same title inside the app does not. */
+    const val FoundTitle = "Wallet restored."
+    const val FoundTitleInApp = "Wallet restored"
+    const val OpenWalletLabel = "Open Wallet"
+    const val DoneLabel = "Done"
+
+    fun foundSubhead(balance: Long): String =
+        if (balance > 0) "Your wallet is ready." else "No bitcoin found for this seed phrase."
 }
 
 @Composable
@@ -284,7 +304,6 @@ fun RestoreSeedStep(
 internal class RestoreScanState(
     private val scope: CoroutineScope,
     private val scan: suspend () -> Unit,
-    private val onFound: () -> Unit,
 ) {
     /** The server could not be reached; null while scanning. */
     var failure by mutableStateOf<String?>(null)
@@ -292,18 +311,23 @@ internal class RestoreScanState(
     var scanning by mutableStateOf(false)
         private set
 
+    /** The scan has looked: the wallet's balance and history are what the chain holds. */
+    var found by mutableStateOf(false)
+        private set
+
     fun start() {
-        if (scanning) return
+        if (scanning || found) return
         scanning = true
         failure = null
         scope.launch {
             try {
                 scan()
-                onFound()
+                found = true
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Throwable) {
                 failure = WalletErrorMessages.ServerUnreachable
+            } finally {
                 scanning = false
             }
         }
@@ -313,30 +337,72 @@ internal class RestoreScanState(
 }
 
 @Composable
-internal fun rememberRestoreScanState(
-    walletManager: WalletManager,
-    onFound: () -> Unit,
-): RestoreScanState {
+internal fun rememberRestoreScanState(walletManager: WalletManager): RestoreScanState {
     val scope = rememberCoroutineScope()
-    val found by rememberUpdatedState(onFound)
     val state = remember(walletManager) {
-        RestoreScanState(scope, scan = walletManager::scanRestoredWallet, onFound = { found() })
+        RestoreScanState(scope, scan = walletManager::scanRestoredWallet)
     }
     LaunchedEffect(state) { state.start() }
     return state
 }
 
+/** What a finished scan shows: the balance it found, and that it is done. */
+@Composable
+internal fun RestoreScanFound(
+    balance: Long,
+    useBitcoinSymbol: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val formatter = remember { AmountFormatter() }
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+    ) {
+        AmountHero(
+            parts = formatter.satsParts(balance, useBitcoinSymbol),
+            scale = AmountScale.Hero,
+            // Named, not inherited: onboarding draws on its own canvas, with
+            // no surface above it to set the ink.
+            color = MaterialTheme.colorScheme.onSurface,
+            animated = false,
+            accessibilityPrefix = "Balance",
+        )
+        Icon(
+            imageVector = Icons.Filled.CheckCircle,
+            contentDescription = null,
+            tint = CashuTheme.colors.received,
+            modifier = Modifier.size(RestoreFoundGlyphSize),
+        )
+    }
+}
+
+private val RestoreFoundGlyphSize = 64.dp
+
 /**
- * "Looking for your bitcoin", for Settings. Forward-only: the wallet is
- * already this seed's, so there is nothing to go back to. A server that
- * cannot be reached offers Try Again.
+ * "Looking for your bitcoin", then what was found, for Settings.
+ * Forward-only: the wallet is already this seed's, so there is nothing to go
+ * back to. A server that cannot be reached offers Try Again.
  */
 @Composable
 fun RestoreScanStep(
     walletManager: WalletManager,
-    onFound: () -> Unit,
+    useBitcoinSymbol: Boolean,
+    onDone: () -> Unit,
 ) {
-    val state = rememberRestoreScanState(walletManager, onFound)
+    val state = rememberRestoreScanState(walletManager)
+    val walletState by walletManager.state.collectAsState()
+    // The scan was the last thing this restore owed.
+    LaunchedEffect(state.found) {
+        if (!state.found) return@LaunchedEffect
+        try {
+            walletManager.completeRestore()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Throwable) {
+            walletManager.reportRestoreCompletionFailure()
+        }
+    }
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
@@ -347,19 +413,38 @@ fun RestoreScanStep(
             verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
         ) {
             Text(
-                text = RestoreScanCopy.Title,
+                text = if (state.found) RestoreScanCopy.FoundTitleInApp else RestoreScanCopy.Title,
                 style = restoreInAppTitleStyle(),
                 color = MaterialTheme.colorScheme.onSurface,
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = RestoreScanCopy.Subhead,
+                text = when {
+                    state.found -> RestoreScanCopy.foundSubhead(walletState.balance)
+                    // The reason sits above the button; the line keeps its room.
+                    state.failure != null -> " "
+                    else -> RestoreScanCopy.Subhead
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
         }
-        Spacer(Modifier.weight(1f))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                state.found -> RestoreScanFound(
+                    balance = walletState.balance,
+                    useBitcoinSymbol = useBitcoinSymbol,
+                    modifier = Modifier.padding(horizontal = HeaderPadding),
+                )
+                state.scanning -> SpinnerRing(size = RestoreScanSpinnerSize)
+            }
+        }
         Column(
             modifier = Modifier
                 .padding(horizontal = CtaPadding)
@@ -367,15 +452,24 @@ fun RestoreScanStep(
             verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
         ) {
             state.failure?.let { InlineNotice(text = it, severity = NoticeSeverity.Error) }
-            PrimaryButton(
-                text = RestoreScanCopy.RetryLabel,
-                onClick = state::retry,
-                enabled = !state.scanning,
-                loading = state.scanning,
-            )
+            when {
+                state.found -> PrimaryButton(text = RestoreScanCopy.DoneLabel, onClick = onDone)
+                state.failure != null -> PrimaryButton(text = RestoreScanCopy.RetryLabel, onClick = state::retry)
+                // Holds the button's place while the search runs.
+                else -> PrimaryButton(
+                    text = " ",
+                    onClick = {},
+                    enabled = false,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = 0f }
+                        .clearAndSetSemantics {},
+                )
+            }
         }
     }
 }
+
+internal val RestoreScanSpinnerSize = 40.dp
 
 // ---------------------------------------------------------------------------
 // Helpers

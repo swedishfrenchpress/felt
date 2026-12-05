@@ -65,7 +65,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.HistoryFilter
 import com.swedishfrenchpress.felt.Core.HistorySection

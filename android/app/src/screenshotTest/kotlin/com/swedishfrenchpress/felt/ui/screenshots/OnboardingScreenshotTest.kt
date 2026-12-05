@@ -1,5 +1,10 @@
 package com.swedishfrenchpress.felt.ui.screenshots
 
+import androidx.compose.ui.Alignment
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanCopy
+import com.swedishfrenchpress.felt.ui.components.SpinnerRing
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -316,12 +321,12 @@ fun onboardingRestoreInputEmptyScreenshot() {
     }
 }
 
-/** "Looking for your bitcoin": the button is the scan's own spinner while it looks. */
+/** "Looking for your bitcoin": nothing to tap while it looks. */
 @PreviewTest
 @Preview(name = "onboarding-restore-scan", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
 fun onboardingRestoreScanScreenshot() {
-    RestoreScanFrame(failure = null)
+    RestoreScanFrame(found = null, failure = null)
 }
 
 /** The server could not be reached: the reason sits above the way to look again. */
@@ -336,32 +341,71 @@ fun onboardingRestoreScanScreenshot() {
 @Composable
 fun onboardingRestoreScanFailedScreenshot() {
     RestoreScanFrame(
+        found = null,
         failure = WalletErrorMessages.ServerUnreachable,
         darkTheme = isSystemInDarkTheme(),
     )
 }
 
+/** What the scan found, held on screen until Open Wallet. */
+@PreviewTest
+@Preview(name = "onboarding-restore-found", widthDp = 390, heightDp = 847, showBackground = true)
+@Preview(
+    name = "onboarding-restore-found-dark",
+    widthDp = 390,
+    heightDp = 848,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
+)
 @Composable
-private fun RestoreScanFrame(failure: String?, darkTheme: Boolean = false) {
+fun onboardingRestoreFoundScreenshot() {
+    RestoreScanFrame(found = 21_000, failure = null, darkTheme = isSystemInDarkTheme())
+}
+
+/** A seed that was never paid restores to an empty wallet, and says so. */
+@PreviewTest
+@Preview(name = "onboarding-restore-nothing-found", widthDp = 390, heightDp = 849, showBackground = true)
+@Composable
+fun onboardingRestoreNothingFoundScreenshot() {
+    RestoreScanFrame(found = 0, failure = null)
+}
+
+/** The scan step as onboarding lays it out; [found] is the balance once it has looked. */
+@Composable
+private fun RestoreScanFrame(found: Long?, failure: String?, darkTheme: Boolean = false) {
     OnboardingFrame(darkTheme = darkTheme) {
         OnboardingScaffold(
-            chassis = OnboardingChassisModel(
-                primary = ChassisAction(
-                    label = "Try Again",
-                    onClick = {},
-                    enabled = failure != null,
-                    // A spinner never settles, so the looking state is drawn at rest.
-                    colors = ButtonDefaults.filledTonalButtonColors(),
-                ),
-            ),
+            chassis = when {
+                found != null -> OnboardingChassisModel(primary = ChassisAction("Open Wallet", onClick = {}))
+                failure != null -> OnboardingChassisModel(
+                    primary = ChassisAction(
+                        label = "Try Again",
+                        onClick = {},
+                        colors = ButtonDefaults.filledTonalButtonColors(),
+                    ),
+                )
+                else -> OnboardingChassisModel()
+            },
         ) {
             Column(Modifier.fillMaxSize()) {
                 OnboardingStepHeader(
-                    title = "Looking for your bitcoin",
-                    subhead = "This can take a minute.",
+                    title = if (found != null) "Wallet restored." else "Looking for your bitcoin",
+                    subhead = when {
+                        found != null -> RestoreScanCopy.foundSubhead(found)
+                        failure != null -> null
+                        else -> "This can take a minute."
+                    },
                     modifier = Modifier.padding(top = OnboardingMetrics.TitleTopInset),
                 )
-                Spacer(Modifier.weight(1f))
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    when {
+                        found != null -> RestoreScanFound(
+                            balance = found,
+                            useBitcoinSymbol = true,
+                            modifier = Modifier.padding(horizontal = 24.dp),
+                        )
+                        failure == null -> SpinnerRing(size = RestoreScanSpinnerSize)
+                    }
+                }
                 failure?.let { message ->
                     InlineNotice(
                         text = message,

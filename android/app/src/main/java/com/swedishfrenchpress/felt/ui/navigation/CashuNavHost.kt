@@ -141,6 +141,7 @@ internal fun CashuNavHost(
         composable(Routes.SETTINGS_RESTORE) {
             RestoreWalletScreen(
                 walletManager = container.walletManager,
+                settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
             )
         }

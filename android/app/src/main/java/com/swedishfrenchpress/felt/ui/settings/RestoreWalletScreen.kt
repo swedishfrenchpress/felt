@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.Core.SettingsManager
+import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -44,9 +46,11 @@ private enum class InAppRestoreStep { Seed, Scan }
 @Composable
 fun RestoreWalletScreen(
     walletManager: WalletManager,
+    settingsManager: SettingsManager,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
+    val settings by settingsManager.state.collectAsState()
     var step by remember { mutableStateOf(InAppRestoreStep.Seed) }
     var restoring by remember { mutableStateOf(false) }
     var restoreGeneration by remember { mutableStateOf(0L) }
@@ -123,17 +127,8 @@ fun RestoreWalletScreen(
 
                 InAppRestoreStep.Scan -> RestoreScanStep(
                     walletManager = walletManager,
-                    onFound = {
-                        scope.launch {
-                            try {
-                                walletManager.completeRestore()
-                                onClose()
-                            } catch (t: Throwable) {
-                                if (t is CancellationException) throw t
-                                walletManager.reportRestoreCompletionFailure()
-                            }
-                        }
-                    },
+                    useBitcoinSymbol = settings.useBitcoinSymbol,
+                    onDone = onClose,
                 )
             }
         }

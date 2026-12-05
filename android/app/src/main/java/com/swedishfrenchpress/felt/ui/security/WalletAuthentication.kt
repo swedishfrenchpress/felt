@@ -1,7 +1,5 @@
 package com.swedishfrenchpress.felt.ui.security
 
-import com.swedishfrenchpress.felt.ui.components.findActivity
-import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.runtime.Composable

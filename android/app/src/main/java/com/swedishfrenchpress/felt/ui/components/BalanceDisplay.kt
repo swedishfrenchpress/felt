@@ -31,9 +31,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
-import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme

@@ -44,6 +44,13 @@ class FakeWalletEngine(
     /** What the next broadcast comes back with; a sent payment when null. */
     var nextSendOutcome: ((PreparedSend) -> SendOutcome)? = null
 
+    /**
+     * What a full scan finds on the chain: run once, when the next scan
+     * starts. Deleting a stored wallet does not delete the chain, so a
+     * restore's history is set here and not before the wallet is installed.
+     */
+    var chainAtNextScan: (FakeWalletEngine.() -> Unit)? = null
+
     /** Makes the next [open] report a stored wallet it had to replace. */
     var replaceStoredWalletOnOpen = false
 
@@ -126,6 +133,7 @@ class FakeWalletEngine(
     override suspend fun fullScan(): WalletSyncResult {
         requireServer()
         fullScanCount += 1
+        chainAtNextScan?.also { chainAtNextScan = null }?.invoke(this)
         // A restore's history is not news: nothing in it is announced.
         pendingReceipts.clear()
         return WalletSyncResult(snapshot(), emptyList())

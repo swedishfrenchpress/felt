@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
+import com.swedishfrenchpress.felt.ui.components.SpinnerRing
+import com.swedishfrenchpress.felt.Core.SettingsManager
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
@@ -33,30 +37,17 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
-import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.ArrowCircleRight
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.ContentPaste
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -88,11 +79,7 @@ import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.MnemonicInput
@@ -174,11 +161,13 @@ private val RevealEyeSize = 22.dp
 @Composable
 internal fun OnboardingScreen(
     walletManager: WalletManager,
+    settingsManager: SettingsManager,
     handoff: OnboardingHandoffController,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val walletState by walletManager.state.collectAsState()
+    val settings by settingsManager.state.collectAsState()
 
     // A restore that installed its seed and was interrupted before its scan
     // finished picks up at the scan, not at the welcome screen.
@@ -222,25 +211,25 @@ internal fun OnboardingScreen(
         }
     }
 
-    // The scan starts when its step appears, and hands over to the wallet as
-    // soon as it has looked. Nothing to tap unless the server cannot be reached.
-    val scanState = if (step == OnboardingStep.RestoreScan) {
-        rememberRestoreScanState(
-            walletManager = walletManager,
-            onFound = {
-                walletManager.clearError()
-                handoff.begin {
-                    try {
-                        walletManager.completeRestore()
-                    } catch (t: Throwable) {
-                        if (t is CancellationException) throw t
-                        walletManager.reportRestoreCompletionFailure()
-                    }
-                }
-            },
-        )
-    } else {
-        null
+    // The scan starts when its step appears. What it found stays on screen
+    // until Open Wallet hands over to the wallet.
+    val scanState = if (step == OnboardingStep.RestoreScan) rememberRestoreScanState(walletManager) else null
+    var openingWallet by remember { mutableStateOf(false) }
+
+    fun openRestoredWallet() {
+        if (openingWallet) return
+        // Left set: this subtree is torn down when the curtain flips the gate.
+        openingWallet = true
+        walletManager.clearError()
+        handoff.begin {
+            try {
+                walletManager.completeRestore()
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                walletManager.reportRestoreCompletionFailure()
+                openingWallet = false
+            }
+        }
     }
 
     // Stage-swap motion: the entrance waits 100ms so it overlaps the tail of
@@ -350,18 +339,26 @@ internal fun OnboardingScreen(
             )
         }
 
-        OnboardingStep.RestoreScan -> OnboardingChassisModel(
-            // Forward-only. The button is the scan's own spinner while it
-            // looks, and the way to look again when the server cannot be
-            // reached.
-            primary = ChassisAction(
-                label = RestoreScanCopy.RetryLabel,
-                onClick = { scanState?.retry() },
-                enabled = scanState?.scanning == false,
-                loading = scanState?.scanning != false,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-            ),
-        )
+        // Forward-only, and nothing to tap while it looks: the stage's
+        // spinner carries the wait.
+        OnboardingStep.RestoreScan -> when {
+            scanState?.found == true -> OnboardingChassisModel(
+                primary = ChassisAction(
+                    label = RestoreScanCopy.OpenWalletLabel,
+                    onClick = ::openRestoredWallet,
+                    enabled = !openingWallet,
+                    testTag = UiTestTags.OpenRestoredWallet,
+                ),
+            )
+            scanState?.failure != null -> OnboardingChassisModel(
+                primary = ChassisAction(
+                    label = RestoreScanCopy.RetryLabel,
+                    onClick = { scanState.retry() },
+                    colors = ButtonDefaults.filledTonalButtonColors(),
+                ),
+            )
+            else -> OnboardingChassisModel()
+        }
     }
 
     // System back mirrors the on-screen back buttons, and only those: seed
@@ -615,17 +612,37 @@ internal fun OnboardingScreen(
                         }
 
                         OnboardingStep.RestoreScan -> Column(Modifier.fillMaxSize()) {
+                            val found = scanState?.found == true
                             // No back button on this step (forward-only), so it
                             // reserves the bar band rather than skipping it;
                             // otherwise the title jumps up 56 dp on arrival.
                             OnboardingStepHeader(
-                                title = RestoreScanCopy.Title,
-                                subhead = RestoreScanCopy.Subhead,
+                                title = if (found) RestoreScanCopy.FoundTitle else RestoreScanCopy.Title,
+                                subhead = when {
+                                    found -> RestoreScanCopy.foundSubhead(walletState.balance)
+                                    scanState?.failure != null -> null
+                                    else -> RestoreScanCopy.Subhead
+                                },
                                 modifier = Modifier
                                     .riseIn(rememberAppeared(), index = 0)
                                     .padding(top = OnboardingMetrics.TitleTopInset),
                             )
-                            Spacer(Modifier.weight(1f))
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxWidth(),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                when {
+                                    // The recovered balance, and that the scan is done.
+                                    found -> RestoreScanFound(
+                                        balance = walletState.balance,
+                                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                                        modifier = Modifier.padding(horizontal = CtaPadding),
+                                    )
+                                    scanState?.scanning == true -> SpinnerRing(size = RestoreScanSpinnerSize)
+                                }
+                            }
                             // Pinned just above the button that answers it.
                             (scanState?.failure ?: walletState.errorMessage)?.let { message ->
                                 InlineNotice(

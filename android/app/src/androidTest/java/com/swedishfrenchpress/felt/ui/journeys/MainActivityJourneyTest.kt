@@ -50,17 +50,45 @@ class MainActivityJourneyTest {
     }
 
     @Test
-    fun restoreFromOnboardingLooksForBitcoinThenOpensTheWallet() {
-        val app = launch(FixtureMode.EmptyWallet)
+    fun restoreFromOnboardingShowsWhatItFoundThenOpensTheWallet() {
+        val app = launch(FixtureMode.EmptyWallet) { engine ->
+            engine.chainAtNextScan = { receive(amountSats = 21_000, index = 0, confirmed = true) }
+        }
 
         robot.awaitTag(UiTestTags.OnboardingRoot)
             .tapText("Restore Wallet")
             .tapText("Use Seed Phrase")
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
-            .awaitTag(UiTestTags.WalletScreen)
+            .awaitText("Wallet restored.")
+            .awaitText("Your wallet is ready.")
+            .awaitDescription("Balance: 21,000 sats")
         assertEquals(1, app.engine.fullScanCount)
         assertEquals(FakeWalletEngine.TEST_MNEMONIC, app.engine.mnemonic)
+        // Onboarding is not over until the wallet is opened.
+        assertTrue(app.container.walletManager.state.value.needsOnboarding)
+
+        robot.tapTag(UiTestTags.OpenRestoredWallet)
+            .awaitTag(UiTestTags.WalletScreen)
+            .awaitDescription("Balance: 21,000 sats")
+            .awaitText("Bitcoin received")
+        assertFalse(app.container.walletManager.state.value.needsOnboarding)
+    }
+
+    @Test
+    fun restoreOfASeedThatWasNeverPaidSaysSo() {
+        launch(FixtureMode.EmptyWallet)
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapText("Restore Wallet")
+            .tapText("Use Seed Phrase")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Continue")
+            .awaitText("Wallet restored.")
+            .awaitText("No bitcoin found for this seed phrase.")
+            .tapTag(UiTestTags.OpenRestoredWallet)
+            .awaitTag(UiTestTags.WalletScreen)
+            .awaitText("No Activity Yet")
     }
 
     @Test
@@ -74,12 +102,16 @@ class MainActivityJourneyTest {
             .tapText("Continue")
             .awaitText("Looking for your bitcoin")
             .awaitText("Couldn't reach the server", substring = true)
+            .assertTagDoesNotExist(UiTestTags.OpenRestoredWallet)
         assertEquals(0, app.engine.fullScanCount)
         // The wallet is installed but onboarding is not over until it has looked.
         assertTrue(app.container.walletManager.state.value.needsOnboarding)
 
         compose.runOnIdle { app.engine.serverReachable = true }
-        robot.tapText("Try Again").awaitTag(UiTestTags.WalletScreen)
+        robot.tapText("Try Again")
+            .awaitText("Wallet restored.")
+            .tapTag(UiTestTags.OpenRestoredWallet)
+            .awaitTag(UiTestTags.WalletScreen)
         assertEquals(1, app.engine.fullScanCount)
     }
 
