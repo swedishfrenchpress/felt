@@ -45,7 +45,7 @@ class WalletMacrobenchmark {
             iterations = 5,
             setupBlock = {
                 startActivityAndWait()
-                device.wait(Until.hasObject(By.text("Wallet")), WaitMs)
+                device.wait(Until.hasObject(By.res(WalletScreen)), WaitMs)
             },
         ) {
             val settings = device.wait(Until.findObject(By.desc("Settings")), WaitMs)
@@ -53,14 +53,14 @@ class WalletMacrobenchmark {
             device.waitForIdle()
             device.wait(Until.hasObject(By.text("Settings")), WaitMs)
             scrollVertical()
-            device.findObject(By.text("Privacy"))?.click()
-            device.wait(Until.hasObject(By.text("Privacy")), WaitMs)
+            device.findObject(By.text("Server"))?.click()
+            device.wait(Until.hasObject(By.text("Server address")), WaitMs)
             scrollVertical()
         }
     }
 
     @Test
-    fun homeHistoryAndMintsListScrollFrameTiming() {
+    fun tabsAndHistoryScrollFrameTiming() {
         benchmarkRule.measureRepeated(
             packageName = targetPackage,
             metrics = listOf(FrameTimingMetric()),
@@ -69,21 +69,25 @@ class WalletMacrobenchmark {
             iterations = 5,
             setupBlock = {
                 startActivityAndWait()
-                device.wait(Until.hasObject(By.text("Wallet")), WaitMs)
+                device.wait(Until.hasObject(By.res(WalletScreen)), WaitMs)
             },
         ) {
             scrollVertical()
-            openTab("History")
-            device.wait(Until.hasObject(By.text("History")), WaitMs)
-            scrollVertical()
-            openTab("Mints")
-            device.wait(Until.hasObject(By.text("Mints")), WaitMs)
-            scrollVertical()
+            openTab("Receive")
+            openTab("Send")
+            openTab("Wallet")
+            // A wallet with no payments yet has no history to open.
+            device.wait(Until.findObject(By.text("View all")), WaitMs)?.let { viewAll ->
+                viewAll.click()
+                device.wait(Until.hasObject(By.text("History")), WaitMs)
+                scrollVertical()
+            }
         }
     }
 
+    /** The bottom bar is icons only; each tab is found by its spoken name. */
     private fun MacrobenchmarkScope.openTab(label: String) {
-        val tab = device.wait(Until.findObject(By.text(label)), WaitMs)
+        val tab = device.wait(Until.findObject(By.desc(label)), WaitMs)
         tab?.click()
         device.waitForIdle()
     }
@@ -112,6 +116,7 @@ class WalletMacrobenchmark {
         const val TargetPackageArg = "targetPackage"
         const val CompilationModeArg = "compilationMode"
         const val DefaultTargetPackage = "com.swedishfrenchpress.felt.debug"
+        const val WalletScreen = "felt.screen.wallet"
     }
 
     private val targetPackage: String
