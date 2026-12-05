@@ -70,8 +70,8 @@ struct OnboardingChassisView<Accessory: View>: View {
         .padding(.top, 8)
         .padding(.bottom, 12)
         // The opaque ground lives at the call site (OnboardingView), not
-        // here: on the two ASCII-field steps it clears so the terrain's
-        // bottom fade can continue behind the glass buttons, and on every
+        // here: on the two field steps it clears so the field can continue
+        // behind the glass buttons, and on every
         // other step it stays solid so scrolled content can't bleed under
         // the CTAs.
     }

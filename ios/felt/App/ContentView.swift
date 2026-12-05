@@ -5,7 +5,7 @@ struct ContentView: View {
     @EnvironmentObject var walletManager: WalletManager
     @EnvironmentObject var navigationManager: NavigationManager
     @ObservedObject private var appLock = AppLockManager.shared
-    /// The onboarding→wallet ASCII handoff. Owned here — above the root gate —
+    /// The onboarding→wallet handoff. Owned here — above the root gate —
     /// so the curtain survives the onboarding teardown it conceals.
     @StateObject private var handoff = OnboardingHandoffCoordinator()
 
@@ -28,7 +28,7 @@ struct ContentView: View {
                     .transition(.opacity)
             }
 
-            // The ASCII handoff curtain — onboarding's closing beat. While it
+            // The handoff curtain — onboarding's closing beat. While it
             // covers the screen the gate flips beneath it unseen.
             if let session = handoff.session {
                 OnboardingHandoffOverlay(session: session, coordinator: handoff)

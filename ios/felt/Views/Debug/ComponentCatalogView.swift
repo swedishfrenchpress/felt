@@ -9,7 +9,8 @@ import SwiftUI
 /// `receipt-sent`, `receive-pending`, `receive-received`, `send-review`,
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
-/// `empty-history`, `empty-search`, `empty-filter`.
+/// `empty-history`, `empty-search`, `empty-filter`, `wrap-field`,
+/// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {
@@ -20,6 +21,7 @@ struct ComponentCatalogView: View {
         case send(SendSheet.Preview)
         case feeSpeeds
         case empty(title: String, systemImage: String, artwork: Artwork, description: String)
+        case wrapField(strength: Double)
 
         init(rawValue: String?) {
             switch rawValue {
@@ -37,6 +39,10 @@ struct ComponentCatalogView: View {
             case "send-failed": self = .send(.failed)
             case "send-unconfirmed": self = .send(.unconfirmed)
             case "fee-speeds": self = .feeSpeeds
+            case "wrap-field": self = .wrapField(strength: WrapFieldView.backgroundStrength)
+            case "wrap-field-full": self = .wrapField(strength: 1)
+            case "wrap-field-half": self = .wrapField(strength: 0.5)
+            case "wrap-field-faint": self = .wrapField(strength: 0.2)
             case "empty-wallet":
                 self = .empty(
                     title: "No Activity Yet", systemImage: "tray", artwork: .ball,
@@ -73,6 +79,9 @@ struct ComponentCatalogView: View {
                 noticeMatrix
                 bannerSection
             }
+        case .wrapField(let strength):
+            WrapFieldView(staticTime: 2.71, strength: strength)
+                .ignoresSafeArea()
         case .empty(let title, let systemImage, let artwork, let description):
             NativeEmptyState(title: title, systemImage: systemImage, artwork: artwork, description: description)
         case .historyRows:

@@ -28,31 +28,14 @@ struct OnboardingView: View {
     @State private var scanOrigin: OnboardingStep = .restoreInput
     @State private var scanTask: Task<Void, Never>?
     // Staged exit on the success screen: chrome recedes while the balance hero
-    // holds, then the ASCII handoff curtain sweeps down over what remains.
+    // holds, then the handoff curtain sweeps down over what remains.
     @State private var isCompleting = false
 
-    // ASCII terrain band entrance (first launch of onboarding only): the title
+    // The field's entrance (first launch of onboarding only): the title
     // y-rise settles at ~400ms, then this flips at 450ms under a 900ms easeOut
-    // so the field comes up like light in a room — a slow plain fade, not a
-    // materialize. It's a texture, not an object; a blur on already-soft 12pt
-    // glyphs behind a gradient mask reads as nothing while costing a full
-    // offscreen pass. Mirrors the web's `<Reveal immediate variant="fade" slow
-    // delay={480}>`.
-    @State private var asciiFieldEntered = false
-    /// The field's material morph: 0 on welcome (the tall terrain), 1 on
-    /// restoreMethod (the vault door — restoring is opening your vault). Each
-    /// cell's brightness lerps between the two fields through the shared
-    /// glyph ramp, riding the step transaction, so the landscape deforms into
-    /// the vault instead of crossfading. Steps outside the pair leave it
-    /// untouched — the exit is opacity-only, and the field must not morph
-    /// mid-fade. Welcome is the first step.
-    @State private var asciiFieldVaultMix: CGFloat = 0
-    /// The last healthy field layout captured while the pair was on screen.
-    /// Leaving the pair drops a chassis capsule (and on the seed path raises
-    /// the keyboard), and the chassis inset feeds `vaultCenterY` — so a live
-    /// layout translates the vault door mid-fade, the "push" jank on the
-    /// restore exits. Held, the exit stays the documented opacity-only fade.
-    @State private var asciiFieldHeldLayout: AsciiFieldLayout.Resolution?
+    // so the field comes up like light in a room. A slow plain fade: it is a
+    // background, not an object.
+    @State private var fieldEntered = false
 
     // Per-step entrance animation triggers
     @State private var welcomeAppeared = false
@@ -105,7 +88,7 @@ struct OnboardingView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         // Behind the stage switch, in front of the window ground — error
         // banners and stage content render over it.
-        .background { asciiFieldLayer }
+        .background { fieldLayer }
         .safeAreaInset(edge: .bottom) {
             // The chassis container never animates (brief §3) — only its text
             // and labels cross-fade in place, choreographed inside
@@ -114,180 +97,87 @@ struct OnboardingView: View {
                 chassisAccessory
             }
             // The chassis ground: solid on scrolling steps (content must not
-            // bleed under the CTAs), clear on the ASCII-field pair so the
-            // terrain's bottom fade continues faintly behind the glass
+            // bleed under the CTAs), clear on the field pair so the field
+            // continues faintly behind the glass
             // buttons. Driven by opacity, not a style swap, so it dissolves
             // inside the same 0.28s transaction as the field itself when the
             // pair is entered or left.
             .background {
                 Rectangle()
                     .fill(.background)
-                    .opacity(stepShowsAsciiField ? 0 : 1)
+                    .opacity(stepShowsField ? 0 : 1)
                     .ignoresSafeArea()
             }
         }
         .onAppear {
-            startAsciiFieldEntrance()
+            startFieldEntrance()
         }
         .onDisappear { scanTask?.cancel() }
     }
 
-    // MARK: - Ascii Field Layer
+    // MARK: - Field Layer
 
-    /// The two adjacent steps that share the terrain. Nothing else gets it:
+    /// The two adjacent steps that share the field. Nothing else gets it:
     /// not seed, not the restore substeps.
-    private var stepShowsAsciiField: Bool {
+    private var stepShowsField: Bool {
         currentStep == .welcome || currentStep == .restoreMethod
     }
 
-    /// Deterministic-evidence hook: launching with
-    /// `ASCII_FIELD_STATIC_TIME=2.5` freezes the band at that moment (the
-    /// docs/screenshots strips). Absent in normal launches.
-    private static let asciiFieldStaticTime: Double? =
-        ProcessInfo.processInfo.environment["ASCII_FIELD_STATIC_TIME"].flatMap(Double.init)
+    /// Deterministic-evidence hook: launching with `FIELD_STATIC_TIME=2.5`
+    /// freezes the field at that moment. Absent in normal launches.
+    private static let fieldStaticTime: Double? =
+        ProcessInfo.processInfo.environment["FIELD_STATIC_TIME"].flatMap(Double.init)
 
-    /// The field layer, mounted once here at the root rather than inside
-    /// the stages. Welcome and Restore Wallet are *adjacent* steps; mounted
-    /// per-stage the field would unmount and materialize-blur on that swap,
-    /// and the two screens would read as two separate wallpapers that happen
-    /// to match. Hoisted, the field keeps its clock and its glyph grid while
-    /// its *material* morphs between the pair — welcome's tall terrain
-    /// deforms into restoreMethod's vault door and back, one continuous
-    /// space whose substance is the cue that the screen changed. Visibility
-    /// is opacity only: leaving the pair fades over the existing 0.28s step
-    /// transition (the clock pauses); returning fades back in and resumes
-    /// from wall-clock.
+    /// The field layer: quiet ribbons in the colours of the icon's roses,
+    /// rising from the bottom of the screen. Mounted once here at the root
+    /// rather than inside the stages: Welcome and Restore Wallet are adjacent
+    /// steps, and mounted per stage the field would unmount and fade back in
+    /// on that swap, so the two screens would read as two wallpapers that
+    /// happen to match. Hoisted, it keeps its clock and only the text above
+    /// it changes. Visibility is opacity only: leaving the pair fades over
+    /// the 0.28s step transition (the clock stops); returning fades back in.
     ///
-    /// The layer ignores the keyboard's safe area, and that is load-bearing:
-    /// with the keyboard's inset in play, a raised keyboard collapses
-    /// `available` in `AsciiFieldLayout.resolve` to nil, so on the seed-entry
-    /// retreat the terrain sat suppressed through the whole cross-fade and
-    /// then popped to full opacity the frame the keyboard finished — outside
-    /// any transaction. Keyboard-blind, the floor is laid out in its resting
-    /// position at all times; a dismissing keyboard merely uncovers it while
-    /// its opacity rides the step transition like everything else.
-    private var asciiFieldLayer: some View {
-        asciiFieldLayerContent
-            .ignoresSafeArea(.keyboard)
-    }
-
-    private var asciiFieldLayerContent: some View {
-        GeometryReader { geo in
-            // `safeAreaInset` extends the bottom safe area by the chassis
-            // height, so the inset read here is chassis + home indicator —
-            // exactly the underlap the layer needs to run beneath the
-            // chassis' opaque background and terminate with no visible edge.
-            let chassisInset = geo.safeAreaInsets.bottom
-            let windowHeight = geo.size.height + geo.safeAreaInsets.top + chassisInset
-            let resolved = AsciiFieldLayout.resolve(
-                windowHeight: windowHeight,
-                topInset: geo.safeAreaInsets.top,
-                chassisInset: chassisInset,
-                headerClearance: AsciiFieldLayout.headerClearance()
-            )
-            // Suppression (tight vertical space) hides rather than unmounts:
-            // the view's identity — and with it the wall clock — must survive,
-            // or a pass through a suppressed layout would replay from t=0.
-            let liveLayout = resolved ?? AsciiFieldLayout.fallback(
-                windowHeight: windowHeight,
-                topInset: geo.safeAreaInsets.top,
-                chassisInset: chassisInset,
-                headerClearance: AsciiFieldLayout.headerClearance()
-            )
-            // Off the pair, hold the last on-screen layout: the step change
-            // that hides the field also shrinks the chassis (and raises the
-            // seed keyboard), and a live read would slide the vault and its
-            // mask through the exit fade. On the pair the live layout rules —
-            // the swap back to it happens at opacity 0, so it is invisible.
-            let layout = stepShowsAsciiField ? liveLayout : (asciiFieldHeldLayout ?? liveLayout)
-            let fieldHealthy = stepShowsAsciiField
-                ? (resolved != nil)
-                : (asciiFieldHeldLayout != nil || resolved != nil)
-            let visible = fieldHealthy && stepShowsAsciiField && asciiFieldEntered
-            // The driver interpolates the morph through the step transaction
-            // (SwiftUI can't animate gradient stops or the renderer's
-            // brightness lerp itself), rebuilding the mask and the
-            // terrain→vault mix with each frame. The layer's frame never
-            // changes; the mask's clear line never moves (both modes are
-            // transparent through the header block), so the cull is constant.
-            AsciiFieldMorphDriver(vaultMix: asciiFieldVaultMix) { vaultMix in
-                AsciiFieldView(
-                    staticTime: Self.asciiFieldStaticTime,
-                    active: stepShowsAsciiField && resolved != nil,
-                    topCull: layout.transparentStart(extent: 1),
-                    vaultMix: Double(vaultMix),
-                    vaultCenterY: Double(layout.vaultCenterY)
+    /// The layer covers the whole window and ignores the keyboard, so a
+    /// keyboard coming or going never moves or resizes it. The mask keeps it
+    /// clear of the title and lets it run on, faint, behind the buttons.
+    private var fieldLayer: some View {
+        WrapFieldView(staticTime: Self.fieldStaticTime, active: stepShowsField)
+            .mask {
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .clear, location: 0.3),
+                        .init(color: .black, location: 0.6),
+                        .init(color: .black, location: 1),
+                    ],
+                    startPoint: .top,
+                    endPoint: .bottom
                 )
-                // Clear behind the header block on both steps, ramping to
-                // opaque — the long welcome ramp shortening to end at the
-                // vault's top edge as the morph settles; then opaque → floor
-                // across the chassis edge, so the field dims toward the
-                // buttons and keeps running — very subtle — behind their
-                // glass all the way to the window bottom. Continuous
-                // gradients, never stepped, so neither fade bands.
-                .mask {
-                    let stops = layout.morphedMaskStops(vaultMix: vaultMix)
-                    LinearGradient(
-                        stops: [
-                            .init(color: .clear, location: 0),
-                            .init(color: .clear, location: stops.clearEnd),
-                            .init(color: .black, location: stops.opaqueEnd),
-                            .init(color: .black, location: layout.bottomFadeStart),
-                            .init(
-                                color: .black.opacity(AsciiFieldLayout.bottomFloorAlpha),
-                                location: layout.bottomFadeEnd
-                            ),
-                            .init(
-                                color: .black.opacity(AsciiFieldLayout.bottomFloorAlpha),
-                                location: 1
-                            ),
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
-                }
             }
-            // Reduce Motion snaps the morph between its end states (the pair
-            // still reads differently — terrain vs vault); UI-test and
-            // static-evidence launches must never animate it.
+            .opacity(stepShowsField && fieldEntered ? 1 : 0)
+            .ignoresSafeArea()
+            // Reduce Motion, UI tests and frozen-frame launches never animate
+            // the field's own fade.
             .transaction { t in
                 if reduceMotion || IntegrationTestConfig.shouldDisableAnimations
-                    || Self.asciiFieldStaticTime != nil {
+                    || Self.fieldStaticTime != nil {
                     t.animation = nil
                 }
             }
-            // The layer spans the whole window through the extended safe
-            // area (this offset is exactly -topInset), so the terrain's
-            // glyph grid is a function of window size alone — never of
-            // header height, stage content, or current step.
-            .frame(width: geo.size.width, height: layout.layerHeight)
-            .offset(y: geo.size.height + chassisInset - layout.layerHeight)
-            .opacity(visible ? 1 : 0)
-            .onAppear { holdAsciiFieldLayout(liveLayout) }
-            .onChange(of: liveLayout) { _, new in holdAsciiFieldLayout(new) }
-        }
-    }
-
-    /// Keeps `asciiFieldHeldLayout` current while the pair is showing. Off the
-    /// pair the hold is deliberately left untouched — that freeze is what keeps
-    /// the exit fade opacity-only.
-    private func holdAsciiFieldLayout(_ layout: AsciiFieldLayout.Resolution) {
-        guard stepShowsAsciiField else { return }
-        asciiFieldHeldLayout = layout
     }
 
     /// First-launch entrance: title y-rise settles (~400ms), then a 450ms
     /// delay and a 900ms easeOut fade. Under Reduce Motion the field is
     /// simply present — full opacity, no fade.
-    private func startAsciiFieldEntrance() {
-        guard !asciiFieldEntered else { return }
-        if reduceMotion || Self.asciiFieldStaticTime != nil {
-            asciiFieldEntered = true
+    private func startFieldEntrance() {
+        guard !fieldEntered else { return }
+        if reduceMotion || Self.fieldStaticTime != nil {
+            fieldEntered = true
             return
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) {
             withAnimation(.easeOut(duration: 0.9)) {
-                asciiFieldEntered = true
+                fieldEntered = true
             }
         }
     }
@@ -314,7 +204,6 @@ struct OnboardingView: View {
         resetAppeared(for: step)
         withAnimation(CashuMotion.stepSwap) {
             currentStep = step
-            applyAsciiFieldMorph(for: step)
         }
     }
 
@@ -322,19 +211,6 @@ struct OnboardingView: View {
         resetAppeared(for: step)
         withAnimation(CashuMotion.stepSwap) {
             currentStep = step
-            applyAsciiFieldMorph(for: step)
-        }
-    }
-
-    /// The field's morph rides the same transaction as the step change:
-    /// terrain on welcome, the vault on restoreMethod — the one large motion
-    /// that makes the swap between the pair's otherwise identical skeletons
-    /// unmistakable.
-    private func applyAsciiFieldMorph(for step: OnboardingStep) {
-        switch step {
-        case .welcome: asciiFieldVaultMix = 0
-        case .restoreMethod: asciiFieldVaultMix = 1
-        default: break
         }
     }
 
@@ -1037,9 +913,9 @@ struct OnboardingView: View {
                 // drops concurrently as its own system motion. Three earlier
                 // passes tried to *sequence* keyboard-then-cross-fade and each
                 // read as a dead wait followed by a lurch; the sequencing was
-                // only ever needed because the terrain's layout used to move
-                // with the keyboard's safe area. Now that the floor is
-                // keyboard-blind (see `asciiFieldLayer`), the dismissing
+                // only ever needed because the field's layout used to move
+                // with the keyboard's safe area. Now that the field is
+                // keyboard-blind (see `fieldLayer`), the dismissing
                 // keyboard simply uncovers a stage that is already settling,
                 // which is how every stock iOS pop-with-keyboard behaves.
                 //
@@ -1097,7 +973,7 @@ struct OnboardingView: View {
             // after a settle delay: the keyboard
             // rises alongside the stage materialize the way it rides a stock
             // push (becomeFirstResponder in viewWillAppear). The "two fighting
-            // motions" of the earlier device review were the terrain reacting
+            // motions" of the earlier device review were the field reacting
             // to the keyboard's safe area, fixed at the root; the delayed
             // variant answered the tap twice, seconds apart.
             seedFieldFocused = true

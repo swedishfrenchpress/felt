@@ -77,6 +77,14 @@ The pictures are decoration: the title and the line under it still say
 everything. They are drawn by `dev/artwork` (one shader, one distance field
 per object) and cut into both apps' assets from there.
 
+Onboarding has one more piece of the same family: a quiet field of soft
+ribbons in the roses' colours (dark green, rose, blush) that drifts up from
+the bottom of the Welcome and Restore screens under a little film grain. It
+is a background and stays close to the page colour; it is never the subject.
+The same ribbons, a little stronger, make the curtain that closes onboarding.
+The ribbons are adapted from the "ribbons" look of the MIT-licensed
+ittybitty wrap shader.
+
 ## Navigation
 
 A bottom tab bar with three icon-only tabs, in this order:
