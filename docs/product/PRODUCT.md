@@ -229,6 +229,9 @@ scans.
 blocks, with a floor of 1 sat/vB. If the estimates cannot be loaded, the
 review says "Couldn't load network fees" with Try Again. The app never guesses
 a fee. The fee shown is the exact fee of a transaction built for that speed.
+The one exception is Regtest, which has no fee market and returns no
+estimates: there, missing estimates fall back to fixed rates of 5, 2 and
+1 sat/vB for Fast, Normal and Slow.
 
 **Sending.** Build, sign, and broadcast once. After a successful broadcast the
 transaction is added to the wallet at once, so the balance and the history
