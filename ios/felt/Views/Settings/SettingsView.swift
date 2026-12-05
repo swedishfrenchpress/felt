@@ -4,24 +4,17 @@ import LocalAuthentication
 struct SettingsView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
-    @ObservedObject var npcService = NPCService.shared
-    @ObservedObject var nwc = NWCManager.shared
 
     @State private var showBackup = false
     @State private var showDeleteConfirm = false
-    @State private var isCheckingPayments = false
-    @State private var showMintPicker = false
     @State private var showCurrencySheet = false
-
-    // Nostr key + relay state is owned by the sections themselves
-    // (NostrKeysSettingsSection / NostrRelaysSettingsSection), matching the
-    // self-contained P2PKSettingsSection.
     @State private var walletActionError: String?
 
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
                 sectionGroup(title: "Display") {
+                    themeRow
                     currencyRow
                     toggleRow(
                         "Use ₿ symbol",
@@ -31,45 +24,27 @@ struct SettingsView: View {
                 }
 
                 sectionGroup(title: "Backup & Security") {
-                    navRow("Backup & Restore", icon: "key.fill") {
+                    navRow("Backup & Restore", icon: "key.fill", identifier: "settings-backup") {
                         backupDetailView
                     }
-                    navRow("App Lock", icon: "lock.shield") {
+                    navRow("App Lock", icon: "lock.shield", identifier: "settings-app-lock") {
                         securityDetailView
                     }
                 }
 
-                sectionGroup(title: "Payments") {
-                    navRow("Contactless", icon: "wave.3.right") {
-                        ContactlessSettingsView()
+                sectionGroup(title: "Network") {
+                    navValueRow(
+                        "Server",
+                        icon: "server.rack",
+                        value: walletManager.isUsingDefaultServer ? "Default" : "Custom",
+                        identifier: "settings-server"
+                    ) {
+                        ServerSettingsView()
+                            .environmentObject(walletManager)
                     }
-                    navRow("Lightning", icon: "bolt.fill") {
-                        lightningDetailView
-                    }
-                    navRow("Locked Ecash", icon: "lock.fill") {
-                        p2pkDetailView
-                    }
-                }
-
-                sectionGroup(title: "Integrations") {
-                    navRow("Nostr", icon: "person.circle") {
-                        nostrDetailView
-                    }
-                }
-
-                sectionGroup(title: "Privacy") {
-                    navRow("Privacy", icon: "eye.slash") {
-                        privacyDetailView
-                    }
-                }
-
-                sectionGroup(title: "About") {
-                    externalLinkRow("Learn about Cashu",
-                                    icon: "globe",
-                                    url: URL(string: "https://cashu.space")!)
-                    externalLinkRow("Protocol Specs (NUTs)",
-                                    icon: "doc.text",
-                                    url: URL(string: "https://github.com/cashubtc/nuts")!)
+                    #if DEBUG
+                    networkRow
+                    #endif
                 }
 
                 sectionGroup(title: "Danger") {
@@ -80,6 +55,7 @@ struct SettingsView: View {
                         settingsRow("Delete Wallet", icon: "trash", isDestructive: true)
                     }
                     .buttonStyle(.plain)
+                    .accessibilityIdentifier("settings-delete-wallet")
                 }
 
                 Text(versionFooter)
@@ -117,13 +93,13 @@ struct SettingsView: View {
 
     // MARK: - Section + Row Helpers
 
-    /// Footer mirrors Android's "Cashu Wallet · <VERSION_NAME>", sourced from bundle
-    /// metadata so a version bump never leaves Settings showing a stale literal.
+    /// The app's name and version, from bundle metadata so a version bump
+    /// never leaves Settings showing a stale literal.
     private var versionFooter: String {
         if let version = AppVersion.displayString() {
-            return "Cashu Wallet \(version)"
+            return "felt \(version)"
         }
-        return "Cashu Wallet"
+        return "felt"
     }
 
     @ViewBuilder
@@ -149,6 +125,7 @@ struct SettingsView: View {
     private func navRow<Destination: View>(
         _ title: String,
         icon: String,
+        identifier: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
@@ -158,56 +135,32 @@ struct SettingsView: View {
         }
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture().onEnded { HapticFeedback.selection() })
+        .accessibilityIdentifier(identifier)
     }
 
-    /// A `navRow` variant with a trailing status value ("On" / "Off"), matching
-    /// the iOS Settings idiom for toggleable features behind a push.
+    /// A `navRow` variant with a trailing value, matching the iOS Settings
+    /// idiom for a choice that lives behind a push.
     private func navValueRow<Destination: View>(
         _ title: String,
         icon: String,
         value: String,
+        identifier: String,
         @ViewBuilder destination: () -> Destination
     ) -> some View {
         NavigationLink {
             destination()
         } label: {
-            HStack(spacing: 14) {
-                SettingsRowIcon(systemName: icon)
-
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-
-                Spacer(minLength: 8)
-
-                Text(value)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
+            valueRow(title, icon: icon, value: value)
         }
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture().onEnded { HapticFeedback.selection() })
-    }
-
-    private func externalLinkRow(_ title: String, icon: String, url: URL) -> some View {
-        Link(destination: url) {
-            settingsRow(title, icon: icon, showChevron: true, isExternal: true)
-        }
-        .simultaneousGesture(TapGesture().onEnded { HapticFeedback.selection() })
+        .accessibilityIdentifier(identifier)
     }
 
     private func settingsRow(
         _ title: String,
         icon: String,
         showChevron: Bool = false,
-        isExternal: Bool = false,
         isDestructive: Bool = false
     ) -> some View {
         HStack(spacing: 14) {
@@ -220,7 +173,7 @@ struct SettingsView: View {
             Spacer(minLength: 8)
 
             if showChevron {
-                Image(systemName: isExternal ? "arrow.up.right" : "chevron.right")
+                Image(systemName: "chevron.right")
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.tertiary)
             }
@@ -228,6 +181,22 @@ struct SettingsView: View {
         .padding(.horizontal, 4)
         .padding(.vertical, 14)
         .contentShape(Rectangle())
+    }
+
+    /// Theme row in the Display group: light, dark, or whatever the system is
+    /// set to, chosen from a native menu.
+    private var themeRow: some View {
+        Menu {
+            Picker("Theme", selection: $settings.appearance) {
+                ForEach(AppAppearance.allCases) { appearance in
+                    Text(appearance.title).tag(appearance)
+                }
+            }
+        } label: {
+            valueRow("Theme", icon: "circle.lefthalf.filled", value: settings.appearance.title)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings-theme")
     }
 
     /// Currency row in the Display group — shows the active fiat code (or "Off"
@@ -244,9 +213,31 @@ struct SettingsView: View {
             )
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("settings-currency")
     }
 
-    /// A row with a trailing value + chevron (a tap target that opens a sheet).
+    #if DEBUG
+    /// Debug builds only: the chain the wallet runs on.
+    private var networkRow: some View {
+        Menu {
+            Picker("Network", selection: Binding(
+                get: { walletManager.network },
+                set: { network in Task { await walletManager.setNetwork(network) } }
+            )) {
+                ForEach(BitcoinNetwork.available) { network in
+                    Text(network.displayName).tag(network)
+                }
+            }
+        } label: {
+            valueRow("Network", icon: "point.3.connected.trianglepath.dotted", value: walletManager.network.displayName)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("settings-network")
+    }
+    #endif
+
+    /// A row with a trailing value + chevron (a tap target that opens a sheet,
+    /// a menu or a page).
     private func valueRow(_ title: String, icon: String, value: String) -> some View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
@@ -273,23 +264,15 @@ struct SettingsView: View {
     /// A row carrying a trailing toggle, matching the tile + 14pt rhythm.
     private func toggleRow(
         _ title: String,
-        subtitle: String? = nil,
         icon: String,
         isOn: Binding<Bool>
     ) -> some View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
 
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(.body)
-                    .foregroundStyle(.primary)
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
+            Text(title)
+                .font(.body)
+                .foregroundStyle(.primary)
 
             Spacer(minLength: 8)
 
@@ -319,80 +302,6 @@ struct SettingsView: View {
         .bottomSheetBackdropHost()
     }
 
-    private var lightningDetailView: some View {
-        ScrollView {
-            LightningAddressSettingsSection(
-                isCheckingPayments: $isCheckingPayments,
-                showMintPicker: $showMintPicker
-            )
-            .padding(.horizontal)
-            .padding(.bottom, 32)
-        }
-        .refreshable {
-            await npcService.checkAndClaimPayments()
-        }
-        .navigationTitle("Lightning")
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .bottomSheetBackdropHost()
-    }
-
-    private var nostrDetailView: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                Text("Nostr powers your Lightning address, npub.cash requests, encrypted backups, and Wallet Connect.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-                    .padding(.bottom, 28)
-
-                NostrKeysSettingsSection()
-                NostrRelaysSettingsSection()
-
-                SettingsSectionGroup("Apps") {
-                    navValueRow(
-                        "Wallet Connect",
-                        icon: "bolt.horizontal.circle",
-                        value: nwc.isEnabled ? "On" : "Off"
-                    ) {
-                        NWCSettingsView()
-                    }
-                }
-                SettingsSectionFooter {
-                    Text("Let a Nostr app create invoices and pay Lightning invoices from this wallet.")
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom, 32)
-        }
-        .navigationTitle("Nostr")
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .bottomSheetBackdropHost()
-    }
-
-    private var p2pkDetailView: some View {
-        ScrollView {
-            P2PKSettingsSection()
-                .padding(.horizontal)
-                .padding(.bottom, 32)
-        }
-        .navigationTitle("Locked Ecash")
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .bottomSheetBackdropHost()
-    }
-
-    private var privacyDetailView: some View {
-        ScrollView {
-            PrivacySettingsSection()
-                .padding(.horizontal)
-                .padding(.bottom, 32)
-        }
-        .navigationTitle("Privacy")
-        .toolbarBackground(.hidden, for: .navigationBar)
-    }
-
     private var securityDetailView: some View {
         ScrollView {
             SecuritySettingsSection()
@@ -412,7 +321,6 @@ struct SettingsView: View {
             }
         }
     }
-
 }
 
 // MARK: - Security Settings Section
@@ -488,64 +396,184 @@ struct SecuritySettingsSection: View {
     }
 }
 
-// MARK: - Shared Types
+// MARK: - Server Settings
 
-struct QRPayload: Identifiable {
-    let id = UUID()
-    let title: String
-    let content: String
+/// The Esplora server felt asks about the wallet's addresses. A custom URL is
+/// checked before it is saved, and "Use default" restores the network's own.
+struct ServerSettingsView: View {
+    @EnvironmentObject var walletManager: WalletManager
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    @State private var urlInput = ""
+    @State private var isChecking = false
+    @State private var errorMessage: String?
+    @State private var didSave = false
+    @FocusState private var fieldFocused: Bool
+
+    private var trimmedInput: String {
+        WalletEngine.normalizedServerURL(urlInput)
+    }
+
+    private var canSave: Bool {
+        !isChecking && !trimmedInput.isEmpty && trimmedInput != walletManager.serverURL
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(spacing: 0) {
+                SettingsSectionGroup(nil) {
+                    HStack(spacing: 10) {
+                        TextField(walletManager.network.defaultServerURL, text: $urlInput)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .keyboardType(.URL)
+                            .textContentType(.URL)
+                            .submitLabel(.done)
+                            .focused($fieldFocused)
+                            .onSubmit(save)
+                            .accessibilityLabel("Server address")
+                            .accessibilityIdentifier("server-url-field")
+
+                        if isChecking {
+                            ProgressView()
+                                .controlSize(.small)
+                                .frame(width: 44, height: 44)
+                                .accessibilityLabel("Checking the server")
+                        } else if didSave {
+                            Image(systemName: "checkmark")
+                                .font(.body.weight(.semibold))
+                                .foregroundStyle(.green)
+                                .frame(width: 44, height: 44)
+                                .transition(.opacity)
+                                .accessibilityLabel("Saved")
+                        }
+                    }
+                    .padding(.leading, 14)
+                    .padding(.vertical, 4)
+                    .frame(minHeight: 52)
+                    .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
+                }
+
+                if let errorMessage {
+                    InlineNotice(message: errorMessage, severity: .error)
+                        .padding(.horizontal, 6)
+                        .padding(.top, 8)
+                        .transition(.opacity)
+                        .accessibilityIdentifier("server-error")
+                }
+
+                SettingsSectionFooter {
+                    Text("felt asks this server about your addresses. Use your own server for more privacy.")
+                }
+
+                VStack(spacing: 12) {
+                    Button(action: save) {
+                        LoadingButtonLabel(title: "Save", isLoading: isChecking)
+                    }
+                    .glassButton()
+                    .disabled(!canSave)
+                    .accessibilityLabel("Save")
+                    .accessibilityValue(isChecking ? "In progress" : "")
+                    .accessibilityIdentifier("server-save")
+
+                    Button("Use default", action: useDefault)
+                        .flatSheetSecondaryButton()
+                        .disabled(isChecking || walletManager.isUsingDefaultServer)
+                        .accessibilityIdentifier("server-use-default")
+                }
+                .padding(.top, 16)
+            }
+            .padding(.horizontal)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 720)
+            .frame(maxWidth: .infinity)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .navigationTitle("Server")
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .accessibilityIdentifier("server-screen")
+        .animation(reduceMotion ? nil : CashuMotion.flip, value: errorMessage)
+        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: didSave)
+        .onAppear { urlInput = walletManager.serverURL }
+        .onChange(of: walletManager.serverURL) { _, url in urlInput = url }
+        .onChange(of: urlInput) { _, _ in
+            errorMessage = nil
+            didSave = false
+        }
+    }
+
+    private func save() {
+        guard canSave else { return }
+        HapticFeedback.selection()
+        fieldFocused = false
+        isChecking = true
+        errorMessage = nil
+        let candidate = trimmedInput
+        Task { @MainActor in
+            let connected = await walletManager.setServer(url: candidate)
+            isChecking = false
+            if connected {
+                HapticFeedback.notification(.success)
+                didSave = true
+            } else {
+                HapticFeedback.notification(.error)
+                errorMessage = "Couldn't connect to this server"
+            }
+        }
+    }
+
+    private func useDefault() {
+        HapticFeedback.selection()
+        fieldFocused = false
+        Task { @MainActor in
+            await walletManager.useDefaultServer()
+            didSave = true
+        }
+    }
 }
 
 // MARK: - Restore Wallet View
 
+/// Restore from Settings: enter 12 words, then "Looking for your bitcoin"
+/// while the wallet scans. A different seed replaces the wallet on this
+/// device, so that is confirmed first.
 struct RestoreWalletView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var walletManager: WalletManager
-    @ObservedObject private var nostrBackupService = NostrMintBackupService.shared
+    @ObservedObject private var settings = SettingsManager.shared
 
     @State private var restore = RestoreFlowState()
     @State private var step: RestoreStep = .seed
     @State private var seedFieldFocused = false
     @State private var isRestoringSeed = false
     @State private var seedError: String?
-    @State private var completionError: String?
+    @State private var showReplaceConfirm = false
+    @State private var scanTask: Task<Void, Never>?
 
-    @State private var mintError: String?
-    @State private var mintNoticeSeverity: ErrorSeverity = .info
-
-    /// The restore mint-list channel carries successes ("Added 3 mint URLs…") and
-    /// gentle advisories as well as real errors, so it sets a severity, not just text.
-    private func setMintNotice(_ message: String?, severity: ErrorSeverity = .info) {
-        mintError = message
-        mintNoticeSeverity = severity
-    }
-    @FocusState private var mintFieldFocused: Bool
-
-    private enum RestoreStep {
+    private enum RestoreStep: Equatable {
         case seed
-        case mints
-        case progress
+        case scanning
+        case failed(String)
+        case done
     }
+
+    private var isBusy: Bool { isRestoringSeed || step == .scanning }
 
     var body: some View {
         ZStack {
-            // Quiet cross-fade between restore steps — no lateral slide. This mirrors
-            // OnboardingView's restore twin (which documents the horizontal push as
-            // "jarring here"), and honors DESIGN.md rule #6: an in-place flow swap
-            // cross-fades; only cross-screen pushes slide.
+            // Quiet cross-fade between restore steps, no lateral slide: an
+            // in-place flow swap cross-fades; only cross-screen pushes slide.
             switch step {
             case .seed:
                 seedStep
                     .transition(.opacity)
-            case .mints:
-                mintStep
-                    .transition(.opacity)
-            case .progress:
-                progressStep
+            case .scanning, .failed, .done:
+                scanStep
                     .transition(.opacity)
             }
         }
-        .animation(CashuMotion.stepSwap, value: step)
+        .animation(CashuMotion.stepSwap, value: step == .seed)
         .navigationTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(true)
@@ -553,17 +581,32 @@ struct RestoreWalletView: View {
         .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                // Forward-only on the restore/results screen — no back chevron there.
-                if step != .progress {
-                    Button(action: handleBackNavigation) {
+                // Forward-only once the wallet has been replaced.
+                if step == .seed {
+                    Button {
+                        HapticFeedback.selection()
+                        dismiss()
+                    } label: {
                         Image(systemName: "chevron.left")
                             .toolbarIconTapTarget()
                     }
                     .disabled(isRestoringSeed)
-                    .accessibilityLabel(step == .seed ? "Back" : "Back to seed phrase")
+                    .accessibilityLabel("Back")
                 }
             }
         }
+        .backdropSheet(isPresented: $showReplaceConfirm) {
+            ActionConfirmationSheet(
+                title: "Replace this wallet?",
+                message: "Restoring a different seed phrase removes the wallet on this device. Make sure its seed phrase is backed up first.",
+                actionLabel: "Replace",
+                destructive: true,
+                action: installAndScan
+            )
+        }
+        .bottomSheetBackdropHost()
+        .accessibilityIdentifier("settings-restore-screen")
+        .onDisappear { scanTask?.cancel() }
     }
 
     private var seedStep: some View {
@@ -604,13 +647,14 @@ struct RestoreWalletView: View {
                     .padding(.horizontal)
             }
 
-            Button(action: initializeAndProceed) {
+            Button(action: proceedFromSeed) {
                 LoadingButtonLabel(title: "Next", isLoading: isRestoringSeed)
             }
             .glassButton()
             .disabled(!canContinue)
             .accessibilityLabel("Next")
             .accessibilityValue(isRestoringSeed ? "In progress" : "")
+            .accessibilityIdentifier("settings-restore-next")
             .padding(.horizontal)
             .padding(.bottom, 32)
         }
@@ -622,241 +666,93 @@ struct RestoreWalletView: View {
         }
     }
 
-    private var mintStep: some View {
+    /// "Looking for your bitcoin", then what was found. A failure to reach the
+    /// server offers Try Again.
+    private var scanStep: some View {
         VStack(spacing: 0) {
-            // Fixed header — stays put below the nav bar / top safe area.
             VStack(spacing: 6) {
-                Text("Restore Funds")
+                Text(step == .done ? "Wallet restored" : "Looking for your bitcoin")
                     .font(.title2.weight(.semibold))
-
-                Text("Add the mints you used before to recover funds from this seed.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-
-            // Scrollable body — input + the staged mints the user has added.
-            ScrollView {
-                VStack(spacing: 20) {
-                    VStack(spacing: 12) {
-                        TextField("mint.example.com", text: $restore.mintUrlInput)
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .keyboardType(.URL)
-                            .textContentType(.URL)
-                            .focused($mintFieldFocused)
-                            .onSubmit(addMintUrl)
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 14)
-                            .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 14))
-
-                        HStack(spacing: 8) {
-                            Button(action: addMintUrl) {
-                                capsuleChipLabel("Add", systemImage: "plus")
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(restore.mintUrlInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                            .opacity(restore.mintUrlInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? 0.4 : 1)
-
-                            Button(action: pasteMintUrlsFromClipboard) {
-                                capsuleChipLabel("Paste", systemImage: "doc.on.clipboard")
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("Paste mint URLs from clipboard")
-
-                            Button(action: searchNostrMintBackups) {
-                                capsuleChipLabel(
-                                    nostrBackupService.isSearching ? "Searching…" : "Nostr",
-                                    systemImage: "antenna.radiowaves.left.and.right"
-                                )
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(nostrBackupService.isSearching)
-                            .opacity(nostrBackupService.isSearching ? 0.4 : 1)
-                            .accessibilityLabel("Find mints from your Nostr backup")
-                        }
-                    }
-                    .padding(.horizontal)
-
-                    restoreMintList
-
-                    if let mintError {
-                        InlineNotice(message: mintError, severity: mintNoticeSeverity)
-                            .padding(.horizontal)
-                    }
-                }
-                .padding(.bottom, 8)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            // Tap anywhere off the field dismisses the keyboard. Guarded so the
-            // first tap that focuses the field isn't immediately revoked.
-            .simultaneousGesture(
-                TapGesture().onEnded {
-                    if mintFieldFocused { mintFieldFocused = false }
-                }
-            )
-        }
-        // Pinned footer — one Restore CTA, enabled once a mint is staged. Back is
-        // the nav-bar chevron.
-        .safeAreaInset(edge: .bottom) {
-            VStack(spacing: 12) {
-                Button(action: startRestoreFlow) {
-                    Text(restore.mintsToRestore.isEmpty
-                         ? "Restore"
-                         : "Restore from \(restore.mintsToRestore.count) mint\(restore.mintsToRestore.count == 1 ? "" : "s")")
-                }
-                .glassButton()
-                .disabled(restore.mintsToRestore.isEmpty)
-                .padding(.horizontal)
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-            .background(.background)
-        }
-        .animation(CashuMotion.settle, value: mintError)
-        .onAppear { mintFieldFocused = false }
-    }
-
-    /// Inline Liquid-Glass capsule chip (Add / Paste). Non-interactive glass so
-    /// taps land reliably on the plain Button label; falls back to `.quaternary`
-    /// below iOS 26. The leading SF Symbol is the affordance — inline chips are
-    /// the documented exception to the iconless-CTA rule.
-    private func capsuleChipLabel(_ title: String, systemImage: String) -> some View {
-        Label(title, systemImage: systemImage)
-            .font(.subheadline.weight(.semibold))
-            .foregroundStyle(.primary)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .liquidGlass(in: Capsule())
-            .contentShape(Capsule())
-    }
-
-    @ViewBuilder
-    private var restoreMintList: some View {
-        if !restore.mintsToRestore.isEmpty {
-            VStack(spacing: 0) {
-                ForEach(Array(restore.mintsToRestore.enumerated()), id: \.element) { index, url in
-                    stagedMintRow(url: url)
-                }
-            }
-            .padding(.horizontal)
-        }
-    }
-
-    private func stagedMintRow(url: String) -> some View {
-        RestoreStagedMintRow(url: url, iconUrl: restore.stagedMintIconUrls[url], name: restore.stagedMintNames[url] ?? shortenedURL(url)) { restore.mintsToRestore.removeAll { $0 == url } }
-    }
-
-    // MARK: - Restore Progress / Results (forward-only)
-
-    private var restoreTotalRecovered: UInt64 {
-        restore.restorePhases.values.reduce(UInt64(0)) { acc, phase in
-            if case .recovered(let result) = phase { return acc + result.unspent }
-            return acc
-        }
-    }
-
-    private var restoreAllSettled: Bool {
-        restore.restorePhases.values.allSatisfy { phase in
-            switch phase {
-            case .recovered, .failed: return true
-            case .pending, .restoring: return false
-            }
-        }
-    }
-
-    /// First mint currently restoring — used to keep it scrolled into view.
-    private var currentRestoringUrl: String? {
-        restore.restoringMints.first { url in
-            if case .restoring = restore.restorePhases[url] { return true }
-            return false
-        }
-    }
-
-    private var restoreSubhead: String {
-        if !restoreAllSettled { return "Recovering funds from your mints…" }
-        return restoreTotalRecovered > 0
-            ? "Here's what we recovered."
-            : "No funds found on these mints."
-    }
-
-    private var progressStep: some View {
-        VStack(spacing: 0) {
-            if let completionError {
-                InlineNotice(message: completionError, severity: .error)
-                    .padding(.horizontal)
-            }
-            VStack(spacing: 6) {
-                Text(restoreAllSettled ? "Restore Complete" : "Restoring…")
-                    .font(.title2.weight(.semibold))
                     .contentTransition(.opacity)
 
-                Text(restoreSubhead)
+                Text(scanSubhead)
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal)
-
-                if restoreTotalRecovered > 0 {
-                    Label("Recovered: \(restoreTotalRecovered) sats", systemImage: "checkmark.circle.fill")
-                        .font(.subheadline.weight(.semibold))
-                        .monospacedDigit()
-                        .foregroundStyle(.green)
-                        .contentTransition(.numericText(value: Double(restoreTotalRecovered)))
-                        .padding(.top, 2)
-                }
+                    .contentTransition(.opacity)
             }
             .frame(maxWidth: .infinity)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
-            .animation(CashuMotion.settle, value: restoreTotalRecovered)
-            .animation(CashuMotion.settle, value: restoreAllSettled)
+            .padding(.top, 24)
 
-            ScrollViewReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        ForEach(restore.restoringMints, id: \.self) { url in
-                            restoreProgressRow(url: url, phase: restore.restorePhases[url] ?? .pending)
-                                .id(url)
-                        }
-                    }
+            Spacer()
+
+            switch step {
+            case .scanning, .seed:
+                ProgressView()
+                    .scaleEffect(1.5)
+                    .transition(.opacity)
+            case .failed(let message):
+                InlineNotice(message: message, severity: .error)
                     .padding(.horizontal)
-                    .padding(.bottom, 8)
+                    .transition(.opacity)
+            case .done:
+                VStack(spacing: 16) {
+                    AmountLockup(
+                        parts: AmountFormatter.satsParts(
+                            walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                        ),
+                        value: Double(walletManager.balance),
+                        accessibilityPrefix: "Balance"
+                    )
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.statusGlyph)
+                        .foregroundStyle(.green)
+                        .accessibilityHidden(true)
                 }
-                .onChange(of: currentRestoringUrl) { _, active in
-                    guard let active else { return }
-                    withAnimation(CashuMotion.settle) { proxy.scrollTo(active, anchor: .center) }
-                }
-            }
-        }
-        .safeAreaInset(edge: .bottom) {
-            // Forward-only — Continue enables once every mint has settled.
-            VStack(spacing: 12) {
-                Text("If you restored a different seed, continuing replaces your previous wallet. Its backup is kept until you continue.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                Button(action: finishRestore) {
-                    Text("Continue")
-                }
-                .glassButton()
-                .disabled(!restoreAllSettled)
                 .padding(.horizontal)
+                .transition(.opacity)
+            }
+
+            Spacer()
+        }
+        .animation(reduceMotion ? nil : CashuMotion.reflow, value: step)
+        .safeAreaInset(edge: .bottom) {
+            Group {
+                switch step {
+                case .failed:
+                    Button("Try Again", action: startScan)
+                        .glassButton()
+                        .accessibilityIdentifier("settings-restore-retry")
+                case .done:
+                    Button("Done") { dismiss() }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("settings-restore-done")
+                case .scanning, .seed:
+                    // Holds the button's place while the search runs.
+                    Button(action: {}) { Text(verbatim: " ") }
+                        .flatSheetSecondaryButton()
+                        .disabled(true)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal)
             .padding(.top, 8)
             .padding(.bottom, 16)
-            .background(.background)
         }
     }
 
-    private func restoreProgressRow(url: String, phase: MintRestorePhase) -> some View {
-        RestoreMintProgressRow(url: url, phase: phase, iconUrl: restore.stagedMintIconUrls[url], name: restore.stagedMintNames[url] ?? shortenedURL(url)) { retry(url) }
+    private var scanSubhead: String {
+        switch step {
+        case .done:
+            walletManager.balance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase."
+        case .failed:
+            " "
+        case .scanning, .seed:
+            "This can take a minute."
+        }
     }
 
     /// Twin of `OnboardingView.handleSeedOutcome`.
@@ -880,382 +776,54 @@ struct RestoreWalletView: View {
         seedFieldFocused = restore.pasteSeed(content, validate: walletManager.validateMnemonic)
     }
 
-    private func initializeAndProceed() {
+    private func proceedFromSeed() {
         // Already normalised: every word was committed from the wordlist.
-        let cleanedMnemonic = restore.seedEntry.phrase
-
-        guard walletManager.validateMnemonic(cleanedMnemonic) else {
+        let phrase = restore.seedEntry.phrase
+        guard walletManager.validateMnemonic(phrase) else {
             runSeedChecksum()
             return
         }
+        seedFieldFocused = false
+        // The same seed is only a fresh look for its bitcoin; a different one
+        // takes this wallet's place.
+        if walletManager.isCurrentSeed(phrase) {
+            installAndScan()
+        } else {
+            showReplaceConfirm = true
+        }
+    }
 
+    private func installAndScan() {
+        let phrase = restore.seedEntry.phrase
         isRestoringSeed = true
         seedError = nil
-
         Task { @MainActor in
             defer { isRestoringSeed = false }
-
             do {
-                try await walletManager.initializeRestoredWallet(mnemonic: cleanedMnemonic)
-                step = .mints
+                try await walletManager.restoreWallet(mnemonic: phrase)
+                step = .scanning
+                startScan()
             } catch {
                 seedError = "Couldn't open the wallet. \(error.userFacingWalletMessage)"
             }
         }
     }
 
-    private func addMintUrl() {
-        if addMintUrlToRestoreList(restore.mintUrlInput, showDuplicateError: true, showValidationError: true) {
-            restore.mintUrlInput = ""
-            mintFieldFocused = false
-            HapticFeedback.selection()
-        }
-    }
-
-    private func pasteMintUrlsFromClipboard() {
-        guard let clipboardContent = UIPasteboard.general.string else {
-            setMintNotice("Clipboard is empty.")
-            return
-        }
-
-        let separators = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ",;"))
-        let candidates = clipboardContent
-            .components(separatedBy: separators)
-            .filter { !$0.isEmpty }
-
-        var addedCount = 0
-        var invalidCount = 0
-
-        for candidate in candidates {
-            guard let normalized = normalizedMintURL(from: candidate) else {
-                invalidCount += 1
-                continue
-            }
-
-            if addMintUrlToRestoreList(normalized, showDuplicateError: false, showValidationError: false) {
-                addedCount += 1
-            }
-        }
-
-        if addedCount == 0 {
-            setMintNotice(invalidCount > 0 ? "Nothing in the clipboard looked like a mint URL." : "No new mint URLs to add.")
-        } else if invalidCount > 0 {
-            setMintNotice("Added \(addedCount) mint URL\(addedCount == 1 ? "" : "s"). Skipped \(invalidCount) invalid.")
-        } else {
-            mintError = nil
-        }
-    }
-
-    /// Look up the encrypted mint-list backup for this seed on the user's
-    /// relays (NUT-27, fetched by cdk) and stage every mint it contains.
-    private func searchNostrMintBackups() {
-        HapticFeedback.selection()
-
-        Task { @MainActor in
+    private func startScan() {
+        scanTask?.cancel()
+        step = .scanning
+        scanTask = Task { @MainActor in
             do {
-                let urls = try await nostrBackupService.fetchBackedUpMintURLs()
-                var addedCount = 0
-                for url in urls where addMintUrlToRestoreList(url, showDuplicateError: false, showValidationError: false) {
-                    addedCount += 1
-                }
-                if urls.isEmpty {
-                    setMintNotice("No Nostr mint backup found on your relays.", severity: .caution)
-                } else if addedCount == 0 {
-                    setMintNotice("Backup found — its mints are already in the list.")
-                } else {
-                    setMintNotice("Added \(addedCount) mint\(addedCount == 1 ? "" : "s") from your Nostr backup.")
-                }
+                try await walletManager.scanForFunds()
+                guard !Task.isCancelled else { return }
+                walletManager.completeOnboarding()
+                HapticFeedback.notification(.success)
+                step = .done
             } catch {
-                // Through the shared mapper, never `localizedDescription` —
-                // a relay failure here surfaced as a raw CDK FFI dump.
-                setMintNotice(error.userFacingWalletMessage, severity: .error)
+                guard !Task.isCancelled else { return }
+                step = .failed(error.userFacingWalletMessage)
             }
         }
-    }
-
-    @discardableResult
-    private func addMintUrlToRestoreList(_ rawUrl: String, showDuplicateError: Bool, showValidationError: Bool) -> Bool {
-        guard let url = normalizedMintURL(from: rawUrl) else {
-            if showValidationError {
-                setMintNotice("That doesn't look like a mint URL.", severity: .caution)
-            }
-            return false
-        }
-
-        guard !restore.mintsToRestore.contains(url) else {
-            if showDuplicateError {
-                setMintNotice("This mint is already in the list.", severity: .caution)
-            }
-            return false
-        }
-
-        restore.mintsToRestore.append(url)
-        mintError = nil
-        fetchStagedMintInfo(url)
-        return true
-    }
-
-    /// Pull the mint's name + logo through CDK so the staged row shows the
-    /// mint's own profile pic. Best-effort failures leave the monogram fallback
-    /// in place.
-    private func fetchStagedMintInfo(_ url: String) {
-        guard restore.stagedMintIconUrls[url] == nil, restore.stagedMintNames[url] == nil else { return }
-        Task { @MainActor in
-            guard let info = await walletManager.fetchMintPreviewInfo(url: url) else { return }
-            if let icon = info.iconUrl, !icon.isEmpty { restore.stagedMintIconUrls[url] = icon }
-            if let name = info.name, !name.isEmpty { restore.stagedMintNames[url] = name }
-        }
-    }
-
-    /// Snapshot the staged mints and move to the dedicated restore screen, which
-    /// runs the recovery and shows per-mint progress + results.
-    private func startRestoreFlow() {
-        mintFieldFocused = false
-        restore.restoringMints = restore.mintsToRestore
-        restore.restorePhases = Dictionary(uniqueKeysWithValues: restore.mintsToRestore.map { ($0, .pending) })
-        step = .progress
-        runRestore()
-    }
-
-    private func runRestore() {
-        Task { @MainActor in
-            for url in restore.restoringMints {
-                if case .recovered = restore.restorePhases[url] { continue }   // keep successes on retry-all
-                withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .restoring }
-                do {
-                    let result = try await walletManager.restoreFromMint(url: url)
-                    withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .recovered(result) }
-                } catch {
-                    withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .failed(error.userFacingWalletMessage) }
-                    AppLogger.wallet.error("Restore error for \(url): \(error)")
-                }
-            }
-        }
-    }
-
-    private func retry(_ url: String) {
-        Task { @MainActor in
-            withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .restoring }
-            do {
-                let result = try await walletManager.restoreFromMint(url: url)
-                withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .recovered(result) }
-            } catch {
-                withAnimation(CashuMotion.settle) { restore.restorePhases[url] = .failed(error.userFacingWalletMessage) }
-                AppLogger.wallet.error("Retry restore error for \(url): \(error)")
-            }
-        }
-    }
-
-    private func finishRestore() {
-        Task { @MainActor in
-            completionError = nil
-            if await walletManager.completeRestore() { dismiss() }
-            else { completionError = walletManager.errorMessage }
-        }
-    }
-
-    private func handleBackNavigation() {
-        HapticFeedback.selection()
-        if step == .seed {
-            dismiss()
-        } else {
-            goBackToSeed()
-        }
-    }
-
-    private func goBackToSeed() {
-        restore.mintsToRestore.removeAll()
-        mintError = nil
-        step = .seed
-    }
-
-    private func normalizedWords(from phrase: String) -> [String] {
-        phrase
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-            .split(whereSeparator: { $0.isWhitespace })
-            .map(String.init)
-    }
-
-    private func normalizedMintURL(from rawUrl: String) -> String? {
-        RestoreFlowState.normalizedMintURL(from: rawUrl)
-    }
-
-    private func shortenedURL(_ url: String) -> String {
-        var shortened = url
-            .replacingOccurrences(of: "https://", with: "")
-            .replacingOccurrences(of: "http://", with: "")
-
-        if shortened.hasSuffix("/") {
-            shortened = String(shortened.dropLast())
-        }
-
-        return shortened
-    }
-}
-
-// MARK: - QR Code Detail Sheet
-
-struct QRCodeDetailSheet: View {
-    let title: String
-    let content: String
-    @State private var contentHeight: CGFloat = 0
-
-    var body: some View {
-        ScrollView {
-            VStack(spacing: 0) {
-                Text(title)
-                    .font(.title2.weight(.semibold))
-                    .multilineTextAlignment(.center)
-
-                QRCodeView(content: content, showControls: false, staticOnly: true)
-                    .padding()
-                    .frame(width: 280, height: 280)
-                    .background(Color.white)
-                    .clipShape(.rect(cornerRadius: 16))
-                    .padding(.top, 24)
-
-                Text(content)
-                    .cashuText(.monoDisplay)
-                    .truncationMode(.middle)
-                    .padding(.top, 16)
-
-                HStack(spacing: 12) {
-                    Button(action: copyToClipboard) {
-                        Text("Copy")
-                    }
-                    .flatSheetSecondaryButton()
-
-                    ShareLink(item: content) {
-                        Text("Share")
-                    }
-                    .glassButton()
-                }
-                .padding(.top, 24)
-            }
-            .padding(.horizontal, 24)
-            .padding(.top, 20)
-            .padding(.bottom, 16)
-            .contentFitMeasured { contentHeight = $0 }
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .contentFitDetent(contentHeight, estimate: 480, navigationBar: false)
-        .compactBottomSheetSurface()
-        .presentationDragIndicator(.visible)
-    }
-
-    private func copyToClipboard() {
-        UIPasteboard.general.string = content
-        ConfirmationToast.show("Copied \(title.lowercased())")
-    }
-}
-
-// MARK: - Import P2PK Sheet
-
-struct ImportP2PKSheet: View {
-    let onImport: (String) throws -> Void
-
-    @Environment(\.dismiss) private var dismiss
-    @State private var nsecText = ""
-    @State private var validationError: String?
-
-    private var trimmed: String {
-        nsecText.trimmingCharacters(in: .whitespacesAndNewlines)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 16) {
-                Text("Paste a private key (nsec) to add it. You'll be able to claim ecash locked to it.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 8)
-
-                HStack(spacing: 10) {
-                    TextField("nsec1…", text: $nsecText)
-                        .font(.system(.body, design: .monospaced))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-
-                    Button(action: { nsecText.isEmpty ? paste() : clear() }) {
-                        // Padding expands the hit area; the negative outer
-                        // padding cancels the layout growth so the field row
-                        // keeps its height.
-                        Image(systemName: nsecText.isEmpty ? "doc.on.clipboard" : "xmark.circle.fill")
-                            .font(.body.weight(.medium))
-                            .foregroundStyle(.secondary)
-                            .padding(10)
-                            .contentShape(Rectangle())
-                            .padding(-10)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(nsecText.isEmpty ? "Paste" : "Clear")
-                }
-                .padding(14)
-                .liquidGlass(in: RoundedRectangle(cornerRadius: 12))
-
-                if let validationError {
-                    InlineNotice(message: validationError, severity: .error)
-                        .padding(.horizontal, 4)
-                        .transition(.opacity)
-                }
-
-                Spacer(minLength: 0)
-
-                Button(action: importKey) {
-                    Text("Import key")
-                }
-                .glassButton()
-                .disabled(trimmed.isEmpty)
-            }
-            .padding(.horizontal)
-            .padding(.bottom, 16)
-            .animation(CashuMotion.crossFade, value: validationError)
-            .navigationTitle("Import a key")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-            }
-        }
-        .flatBottomSheetSurface()
-    }
-
-    private func paste() {
-        if let clip = UIPasteboard.general.string {
-            HapticFeedback.selection()
-            nsecText = clip.trimmingCharacters(in: .whitespacesAndNewlines)
-        }
-    }
-
-    private func clear() {
-        HapticFeedback.selection()
-        nsecText = ""
-        validationError = nil
-    }
-
-    private func importKey() {
-        guard validate() else { return }
-        do {
-            try onImport(trimmed)
-            dismiss()
-        } catch {
-            validationError = ActionErrorMessages.message(for: error, context: .keyImport)
-        }
-    }
-
-    private func validate() -> Bool {
-        validationError = nil
-        guard trimmed.lowercased().hasPrefix("nsec1") else {
-            validationError = "That doesn't look like an nsec key. It should start with “nsec1”."
-            return false
-        }
-        return true
     }
 }
 
@@ -1267,7 +835,6 @@ struct BackupView: View {
 
     @State private var showWords = false
     @State private var contentHeight: CGFloat = 0
-
 
     var body: some View {
         let words = walletManager.getMnemonicWords()
@@ -1299,6 +866,7 @@ struct BackupView: View {
             }
             .flatSheetSecondaryButton()
             .contentTransition(.opacity)
+            .accessibilityIdentifier("backup-reveal")
         }
         .padding(.horizontal, 24)
         .padding(.vertical, 20)
@@ -1353,11 +921,6 @@ struct ICloudBackupSettingsView: View {
                     detail: "iCloud Keychain, end-to-end encrypted",
                     systemImage: "key.fill"
                 )
-                iCloudRow(
-                    title: "Mint list",
-                    detail: "iCloud, Apple-encrypted",
-                    systemImage: "bitcoinsign.bank.building"
-                )
             } header: {
                 Text("What's backed up")
             }
@@ -1371,7 +934,7 @@ struct ICloudBackupSettingsView: View {
                     Toggle("Back up to iCloud", isOn: enabledBinding)
                 }
             } footer: {
-                Text("Your seed phrase is stored in iCloud Keychain, protected by Apple's end-to-end encryption. Mint URLs are stored in iCloud and encrypted by Apple.")
+                Text("Your seed phrase is stored in iCloud Keychain, protected by Apple's end-to-end encryption.")
             }
 
             if walletManager.iCloudBackupEnabled {
@@ -1401,19 +964,17 @@ struct ICloudBackupSettingsView: View {
         .backdropSheet(isPresented: $showEnableConfirm) {
             ActionConfirmationSheet(
                 title: "Enable iCloud backup?",
-                message: "Your seed phrase will be stored in iCloud Keychain, which is end-to-end encrypted and inaccessible to Apple. Mint URLs will be stored in iCloud encrypted by Apple.",
+                message: "Your seed phrase will be stored in iCloud Keychain, which is end-to-end encrypted and inaccessible to Apple.",
                 actionLabel: "Enable"
             ) {
                 walletManager.iCloudBackupEnabled = true
-                if let outcome = walletManager.lastICloudBackupOutcome {
-                    backupError = backupErrorMessage(for: outcome)
-                }
+                backupError = backupErrorMessage(for: walletManager.performICloudBackup())
             }
         }
         .backdropSheet(isPresented: $showDisableConfirm) {
             ActionConfirmationSheet(
                 title: "Disable iCloud backup?",
-                message: "Your backup will be removed from iCloud Keychain and iCloud. Your local wallet is not affected.",
+                message: "Your backup will be removed from iCloud Keychain. Your local wallet is not affected.",
                 actionLabel: "Disable",
                 destructive: true
             ) {
@@ -1456,7 +1017,6 @@ struct ICloudBackupSettingsView: View {
     private func backupErrorMessage(for outcome: ICloudBackupOutcome) -> String? {
         switch outcome {
         case .success: return nil
-        case .deferred: return "iCloud backup is paused until wallet recovery finishes."
         case .unavailable: return "iCloud is unavailable. Sign in to iCloud in Settings and try again."
         case .noSeed: return "There's no wallet seed to back up."
         case .failed(let message): return message
@@ -1477,252 +1037,5 @@ struct ICloudBackupSettingsView: View {
             }
         }
         .padding(.vertical, 2)
-    }
-}
-
-// MARK: - Mint Picker Sheet
-
-struct MintPickerSheet: View {
-    var title: String = "Select Mint"
-    let mints: [MintInfo]
-    @Binding var selectedMintUrl: String?
-    let onSelect: (String) -> Void
-    var mintSubtitle: ((MintInfo) -> String)? = nil
-
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            List(mints, id: \.url) { mint in
-                Button {
-                    // Selection is confirmed by the server round-trip in
-                    // onSelect; writing it here would show a mint the server
-                    // never accepted.
-                    HapticFeedback.selection()
-                    onSelect(mint.url)
-                    dismiss()
-                } label: {
-                    MintPickerRow(mint: mint,
-                                  subtitle: mintSubtitle?(mint) ?? (SettingsManager.shared.formatAmountBalance(mint.balance) + " sat"),
-                                  isSelected: selectedMintUrl == mint.url,
-                                  truncatesSubtitle: mintSubtitle != nil,
-                                  usesMonogram: true)
-                    .contentShape(Rectangle())
-                }
-                .listRowSeparator(.hidden)
-                .listRowBackground(Color.clear)
-                .buttonStyle(.plain)
-            }
-            .listStyle(.plain)
-            .scrollContentBackground(.hidden)
-            .background(Color.clear)
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .compactBottomSheetSurface()
-        .presentationDetents([.medium, .large])
-    }
-}
-
-// MARK: - Import Nsec Sheet
-
-/// Imports a custom Nostr key on the same content-fit sheet recipe as
-/// `BackupView` and `PrivateKeyRevealSheet`: in-content title, secondary copy,
-/// one primary CTA, dismissed by drag. Two faces on one sheet — entry and the
-/// replace-key confirmation — cross-fade while the sheet resizes between them,
-/// instead of stacking an alert on top of the sheet.
-struct ImportNsecSheet: View {
-    @Binding var nsecText: String
-    let replacementWarning: String
-    /// Returns nil on success, or a message to render here. Reporting back keeps
-    /// a decode failure visible instead of leaving it on the screen behind us.
-    let onImport: () -> String?
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dismiss) private var dismiss
-    @State private var errorMessage: String?
-    @State private var step: Step = .entry
-    @State private var contentHeight: CGFloat = 0
-    @FocusState private var fieldFocused: Bool
-
-    private enum Step: Hashable { case entry, confirm, success }
-
-    private var canImport: Bool {
-        !nsecText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
-    var body: some View {
-        VStack(spacing: 24) {
-            switch step {
-            case .entry: entryFace
-            case .confirm: confirmFace
-            case .success: successFace
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.vertical, 20)
-        .contentFitMeasured { contentHeight = $0 }
-        .contentFitDetent(
-            contentHeight,
-            estimate: 300,
-            navigationBar: false,
-            step: [AnyHashable(step), AnyHashable(errorMessage)],
-            stepResize: .milliseconds(300)
-        )
-        .presentationDragIndicator(.visible)
-        .flatBottomSheetSurface()
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: step)
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: errorMessage)
-    }
-
-    @ViewBuilder private var entryFace: some View {
-        Group {
-            Text("Import Key")
-                .font(.title2.weight(.semibold))
-
-            Text("Enter your nsec (Nostr private key) to use it for your Lightning address.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            VStack(spacing: 12) {
-                // Field and action row copy the Add Mint form: a clear affordance
-                // in the field, Paste as the secondary button beside the CTA.
-                HStack(spacing: 10) {
-                    TextField("nsec1…", text: $nsecText)
-                        .font(.system(.body, design: .monospaced))
-                        .accessibilityLabel("Nostr private key")
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .focused($fieldFocused)
-                        .onSubmit(review)
-                        .onChange(of: nsecText) {
-                            if errorMessage != nil { errorMessage = nil }
-                        }
-
-                    if !nsecText.isEmpty {
-                        Button {
-                            nsecText = ""
-                            errorMessage = nil
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.body)
-                                .foregroundStyle(.secondary)
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityLabel("Clear")
-                    }
-                }
-                .animation(.smooth(duration: 0.2), value: nsecText.isEmpty)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 14)
-                .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 12))
-
-                if let errorMessage {
-                    InlineNotice(message: errorMessage, severity: .error)
-                        .transition(.opacity)
-                }
-            }
-
-            HStack(spacing: 12) {
-                Button("Paste", action: pasteFromClipboard)
-                    .flatSheetSecondaryButton()
-                    .accessibilityHint("Pastes an nsec key from the clipboard")
-
-                Button("Review Import", action: review)
-                    .glassButton()
-                    .disabled(!canImport)
-            }
-        }
-        .transition(.opacity)
-    }
-
-    @ViewBuilder private var confirmFace: some View {
-        Group {
-            Text("Replace Nostr Key?")
-                .font(.title2.weight(.semibold))
-
-            Text(replacementWarning)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            HStack(spacing: 12) {
-                Button("Cancel") { step = .entry }
-                    .flatSheetSecondaryButton()
-
-                Button("Import", action: confirmImport)
-                    .glassButton()
-            }
-        }
-        .transition(.opacity)
-    }
-
-    @ViewBuilder private var successFace: some View {
-        Group {
-            Text("Key Imported")
-                .font(.title2.weight(.semibold))
-
-            Image(systemName: "checkmark.circle.fill")
-                .font(.statusGlyph)
-                .foregroundStyle(ErrorSeverity.success.foreground)
-                .accessibilityLabel("Success")
-
-            Text("Your Nostr key was replaced with the imported key. Your Lightning address and npub.cash now come from this key.")
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-
-            Button("Done") { dismiss() }
-                .flatSheetSecondaryButton()
-        }
-        .transition(.opacity)
-    }
-
-    private func pasteFromClipboard() {
-        guard let text = UIPasteboard.general.string,
-              !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            errorMessage = "Clipboard is empty."
-            return
-        }
-        nsecText = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        errorMessage = nil
-    }
-
-    private func review() {
-        guard canImport, validateNsec() else { return }
-        // Resign concurrently with the face swap — sequencing behind the
-        // keyboard leaves the morph waiting on keyboard-blind geometry.
-        fieldFocused = false
-        step = .confirm
-    }
-
-    private func confirmImport() {
-        if let failure = onImport() {
-            // Import failed: morph back to the entry face with the error
-            // inline, where the field is available to fix it.
-            errorMessage = failure
-            step = .entry
-        } else {
-            step = .success
-        }
-    }
-
-    private func validateNsec() -> Bool {
-        errorMessage = nil
-        let trimmed = nsecText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard trimmed.hasPrefix("nsec1") else {
-            errorMessage = "Invalid format. nsec must start with 'nsec1'"
-            return false
-        }
-        guard trimmed.count >= 59 else {
-            errorMessage = "That doesn't look like a complete nsec. Check you copied the whole key and try again."
-            return false
-        }
-        return true
-    }
-}
-
-#Preview {
-    NavigationStack {
-        SettingsView()
-            .environmentObject(WalletManager())
     }
 }

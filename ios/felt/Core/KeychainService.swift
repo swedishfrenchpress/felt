@@ -3,9 +3,8 @@ import Security
 
 /// Secure storage for the mnemonic seed phrase using iOS Keychain
 class KeychainService: SecureStorageProtocol {
-    private let serviceName = "com.cashu.me"
-    private let mnemonicKey = "wallet_mnemonic"
-    static let nostrPrivateKeyKey = "nostr_private_key"
+    private let serviceName = "com.swedishfrenchpress.felt"
+    private let mnemonicKey = StorageKeys.Secure.mnemonic
     
     // MARK: - Mnemonic Operations
     
@@ -33,28 +32,6 @@ class KeychainService: SecureStorageProtocol {
         }
     }
     
-    // MARK: - Nostr Private Key Operations
-    
-    /// Save Nostr private key to Keychain (hex format)
-    func saveNostrPrivateKey(_ privateKeyHex: String) throws {
-        try saveSecret(privateKeyHex, forKey: Self.nostrPrivateKeyKey)
-    }
-    
-    /// Load Nostr private key from Keychain
-    func loadNostrPrivateKey() throws -> String? {
-        try loadSecret(forKey: Self.nostrPrivateKeyKey)
-    }
-    
-    /// Delete Nostr private key from Keychain
-    func deleteNostrPrivateKey() throws {
-        try deleteSecret(forKey: Self.nostrPrivateKeyKey)
-    }
-    
-    /// Check if custom Nostr private key exists
-    func hasNostrPrivateKey() -> Bool {
-        hasSecret(forKey: Self.nostrPrivateKeyKey)
-    }
-
     // MARK: - Generic Secure Storage
 
     func saveSecret(_ secret: String, forKey key: String) throws {
@@ -184,6 +161,24 @@ class KeychainService: SecureStorageProtocol {
             return false
         }
     }
+
+    // The time of the last backup travels with the seed, so a restore on
+    // another device can say how old the backup is.
+    private let iCloudBackupDateKey = "wallet_mnemonic_icloud_date"
+
+    func saveSynchronizableBackupDate(_ date: Date) throws {
+        try saveSecret(String(date.timeIntervalSince1970), forKey: iCloudBackupDateKey, synchronizable: true)
+    }
+
+    func loadSynchronizableBackupDate() -> Date? {
+        guard let text = try? loadSecret(forKey: iCloudBackupDateKey, synchronizable: true),
+              let seconds = TimeInterval(text) else { return nil }
+        return Date(timeIntervalSince1970: seconds)
+    }
+
+    func deleteSynchronizableBackupDate() throws {
+        try deleteSecret(forKey: iCloudBackupDateKey, synchronizable: true)
+    }
 }
 
 // MARK: - Errors
@@ -198,9 +193,9 @@ enum KeychainError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case .encodingFailed:
-            return "Failed to encode mnemonic"
+            return "Failed to encode the secret"
         case .decodingFailed:
-            return "Failed to decode mnemonic"
+            return "Failed to decode the secret"
         case .saveFailed(let status):
             return "Failed to save to Keychain (status: \(status))"
         case .loadFailed(let status):

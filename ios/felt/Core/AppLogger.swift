@@ -4,25 +4,22 @@ import Darwin
 
 /// Structured logging using os.Logger for diagnostics and debugging
 enum AppLogger {
-    static let wallet = Logger(subsystem: "com.cashu.me", category: "wallet")
-    static let network = Logger(subsystem: "com.cashu.me", category: "network")
-    static let security = Logger(subsystem: "com.cashu.me", category: "security")
-    static let ui = Logger(subsystem: "com.cashu.me", category: "ui")
+    static let wallet = Logger(subsystem: "com.swedishfrenchpress.felt", category: "wallet")
+    static let network = Logger(subsystem: "com.swedishfrenchpress.felt", category: "network")
+    static let security = Logger(subsystem: "com.swedishfrenchpress.felt", category: "security")
+    static let ui = Logger(subsystem: "com.swedishfrenchpress.felt", category: "ui")
 
-    /// Point the process's stdout/stderr at a real writable file before any CDK call.
+    /// Point the process's stdout/stderr at a real writable file before any BDK call.
     ///
-    /// On iOS the process usually has no valid stderr (fd 2). Rust's `print!`/`eprintln!`
-    /// and its panic handler *abort with EIO* ("os error 5") when a write to stderr fails,
-    /// and the CDK (cdk-swift) FFI surfaces that as a bogus "failed printing to stderr"
-    /// error that masks the real result of an operation (e.g. a mint routing failure).
-    /// Giving fd 1 & 2 a writable target makes those writes always succeed, so the real
-    /// error propagates instead. Also captures CDK's tracing (`initLogging` → stdout) to a
-    /// readable log. Skipped when a debugger is attached so Xcode's console keeps working.
+    /// On iOS the process usually has no valid stderr (fd 2), and Rust code
+    /// aborts with EIO when a write to it fails. Giving fd 1 and 2 a writable
+    /// target makes those writes always succeed, and leaves a readable log.
+    /// Skipped when a debugger is attached so Xcode's console keeps working.
     static func redirectStandardStreamsIfNeeded() {
         guard !isDebuggerAttached() else { return }
         guard let dir = FileManager.default
             .urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
-        let logPath = dir.appendingPathComponent("cdk.log").path
+        let logPath = dir.appendingPathComponent("felt.log").path
         // Truncate stdout per launch so the file stays bounded; stderr shares the same file.
         freopen(logPath, "w", stdout)
         freopen(logPath, "a", stderr)

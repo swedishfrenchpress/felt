@@ -1,0 +1,717 @@
+import BitcoinDevKit
+import Foundation
+
+/// The balance and history the wallet shows.
+struct WalletSnapshot: Equatable, Sendable {
+    /// What can be spent: confirmed coins plus our own unconfirmed change.
+    /// An incoming payment is not counted until its first confirmation.
+    var balance: UInt64 = 0
+    /// Newest first.
+    var transactions: [WalletTransaction] = []
+}
+
+/// The address the Receive tab shows.
+struct ReceiveAddress: Equatable, Sendable {
+    let address: String
+    let index: UInt32
+    /// False while 20 or more revealed addresses are unused, so the wallet
+    /// never runs past the gap a restore scans.
+    let canUseNewAddress: Bool
+}
+
+enum SendAmount: Equatable, Sendable {
+    case exact(UInt64)
+    /// Everything spendable; the fee comes out of it.
+    case max
+}
+
+/// A transaction built and signed for one fee speed, ready to send. The fee
+/// shown for a speed is this transaction's fee, never an estimate.
+struct PreparedSend: Equatable, Identifiable, Sendable {
+    let id: UUID
+    let address: String
+    /// What the recipient gets.
+    let amount: UInt64
+    let fee: UInt64
+    let txid: String
+
+    var total: UInt64 { amount + fee }
+}
+
+enum BroadcastOutcome: Equatable, Sendable {
+    /// The server has the transaction.
+    case sent(txid: String)
+    /// The server could not be asked whether it has the transaction. It is
+    /// kept in the wallet as pending so its coins are not spent a second
+    /// time; a later sync confirms or drops it.
+    case unconfirmed(txid: String)
+}
+
+/// Owns the BDK wallet, its SQLite store and the Esplora client.
+///
+/// Every BDK call in the app goes through here. The actor runs on its own
+/// serial queue, so those calls (many of them blocking network requests) never
+/// touch the main thread, never tie up Swift's shared thread pool, and never
+/// run two at a time.
+actor WalletEngine {
+    enum Storage: Sendable {
+        case sqlite(URL)
+        /// Lives only as long as the engine; for tests.
+        case inMemory
+    }
+
+    struct Opened: Sendable {
+        let snapshot: WalletSnapshot
+        /// The store was missing or did not match the seed or network, and a
+        /// fresh one was made. Unless the seed is brand new, the wallet needs a
+        /// full scan to find its coins.
+        let createdStore: Bool
+    }
+
+    /// Gap limit for a restore's full scan, and for "Use new address".
+    static let stopGap = 20
+    private static let parallelRequests: UInt64 = 4
+    private static let requestTimeoutSeconds: UInt64 = 30
+
+    private let queue = DispatchSerialQueue(
+        label: "com.swedishfrenchpress.felt.wallet-engine",
+        qos: .userInitiated
+    )
+
+    nonisolated var unownedExecutor: UnownedSerialExecutor {
+        queue.asUnownedSerialExecutor()
+    }
+
+    private var wallet: Wallet?
+    private var persister: Persister?
+    private var client: EsploraClient?
+    private var network: BitcoinNetwork = .bitcoin
+    private var firstSeen = FirstSeenStore(fileURL: nil)
+    /// Signed transactions waiting for the user's go-ahead, by fee speed.
+    private var prepared: [UUID: (transaction: Transaction, send: PreparedSend)] = [:]
+
+    // MARK: - Seed
+
+    /// A new 12-word BIP39 seed phrase.
+    func generateMnemonic() -> String {
+        Mnemonic(wordCount: .words12).description
+    }
+
+    // MARK: - Opening and closing
+
+    /// Opens the wallet for a seed on a network, creating its store when
+    /// there is none. A store that does not match the seed or the network is
+    /// deleted and made again.
+    func open(
+        mnemonic: String,
+        network: BitcoinNetwork,
+        storage: Storage,
+        serverURL: String
+    ) throws -> Opened {
+        close()
+
+        let parsed: Mnemonic
+        do {
+            parsed = try Mnemonic.fromString(mnemonic: mnemonic)
+        } catch {
+            throw WalletError.invalidMnemonic
+        }
+        // BIP84 (native SegWit): m/84'/coin'/0'/0/* to receive, /1/* for change.
+        let secret = DescriptorSecretKey(networkKind: network.networkKind, mnemonic: parsed, password: nil)
+        let external = Descriptor.newBip84(
+            secretKey: secret, keychainKind: .external, networkKind: network.networkKind
+        )
+        let change = Descriptor.newBip84(
+            secretKey: secret, keychainKind: .internal, networkKind: network.networkKind
+        )
+
+        var createdStore = false
+        let openedWallet: Wallet
+        let openedPersister: Persister
+
+        switch storage {
+        case .inMemory:
+            do {
+                openedPersister = try Persister.newInMemory()
+                openedWallet = try Wallet(
+                    descriptor: external, changeDescriptor: change,
+                    network: network.bdkNetwork, persister: openedPersister
+                )
+            } catch {
+                throw WalletError.storage
+            }
+            createdStore = true
+            firstSeen = FirstSeenStore(fileURL: nil)
+
+        case .sqlite(let url):
+            if let loaded = Self.load(url: url, external: external, change: change, network: network) {
+                (openedWallet, openedPersister) = loaded
+            } else {
+                Self.removeStore(at: url)
+                do {
+                    try Self.prepareDirectory(for: url)
+                    openedPersister = try Persister.newSqlite(path: url.path)
+                    openedWallet = try Wallet(
+                        descriptor: external, changeDescriptor: change,
+                        network: network.bdkNetwork, persister: openedPersister
+                    )
+                    _ = try openedWallet.persist(persister: openedPersister)
+                } catch {
+                    throw WalletError.storage
+                }
+                createdStore = true
+            }
+            firstSeen = FirstSeenStore(fileURL: Self.firstSeenURL(for: url))
+            if createdStore { firstSeen.removeAll() }
+        }
+
+        wallet = openedWallet
+        persister = openedPersister
+        self.network = network
+        client = Self.makeClient(url: serverURL)
+        return Opened(snapshot: makeSnapshot(), createdStore: createdStore)
+    }
+
+    /// Releases the wallet and its store.
+    func close() {
+        prepared.removeAll()
+        wallet = nil
+        persister = nil
+        client = nil
+    }
+
+    /// Deletes a network's store from disk. The wallet must be closed first.
+    func deleteStore(at url: URL) {
+        Self.removeStore(at: url)
+    }
+
+    private static func load(
+        url: URL,
+        external: Descriptor,
+        change: Descriptor,
+        network: BitcoinNetwork
+    ) -> (Wallet, Persister)? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let persister = try? Persister.newSqlite(path: url.path),
+              let wallet = try? Wallet.load(
+                  descriptor: external, changeDescriptor: change, persister: persister
+              ),
+              wallet.network() == network.bdkNetwork else { return nil }
+        return (wallet, persister)
+    }
+
+    private static func prepareDirectory(for url: URL) throws {
+        var directory = url.deletingLastPathComponent()
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        // Chain data is rebuilt from the seed; it has no place in a backup.
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try? directory.setResourceValues(values)
+    }
+
+    private static func removeStore(at url: URL) {
+        for suffix in ["", "-wal", "-shm", "-journal"] {
+            try? FileManager.default.removeItem(atPath: url.path + suffix)
+        }
+        try? FileManager.default.removeItem(at: firstSeenURL(for: url))
+    }
+
+    private static func firstSeenURL(for storeURL: URL) -> URL {
+        storeURL.deletingPathExtension().appendingPathExtension("first-seen.json")
+    }
+
+    // MARK: - Server
+
+    func setServer(url: String) {
+        client = Self.makeClient(url: url)
+    }
+
+    /// True when `url` answers as an Esplora server for this wallet's chain.
+    func canConnect(to url: String) -> Bool {
+        let candidate = EsploraClient(url: Self.normalizedServerURL(url), proxy: nil, timeout: 10)
+        guard let genesis = try? candidate.getBlockHash(blockHeight: 0),
+              (try? candidate.getHeight()) != nil else { return false }
+        // A server for another network would feed the wallet a chain it
+        // cannot connect to its own.
+        guard let ours = wallet?.checkpoints().first(where: { $0.height == 0 }) else { return true }
+        return genesis == ours.hash
+    }
+
+    static func normalizedServerURL(_ url: String) -> String {
+        var trimmed = url.trimmingCharacters(in: .whitespacesAndNewlines)
+        while trimmed.hasSuffix("/") { trimmed.removeLast() }
+        return trimmed
+    }
+
+    private static func makeClient(url: String) -> EsploraClient {
+        EsploraClient(url: normalizedServerURL(url), proxy: nil, timeout: requestTimeoutSeconds)
+    }
+
+    // MARK: - Reading
+
+    func snapshot() throws -> WalletSnapshot {
+        guard wallet != nil else { throw WalletError.notInitialized }
+        return makeSnapshot()
+    }
+
+    /// The address to show on Receive: `pinnedIndex` while it is still unused
+    /// (the user asked for that one), otherwise the next unused address.
+    func receiveAddress(pinnedIndex: UInt32? = nil) throws -> ReceiveAddress {
+        let wallet = try requireWallet()
+        let unused = wallet.listUnusedAddresses(keychain: .external)
+        if let pinnedIndex, let pinned = unused.first(where: { $0.index == pinnedIndex }) {
+            return makeReceiveAddress(pinned, unusedCount: unused.count)
+        }
+        let next = wallet.nextUnusedAddress(keychain: .external)
+        try persist()
+        let count = wallet.listUnusedAddresses(keychain: .external).count
+        return makeReceiveAddress(next, unusedCount: count)
+    }
+
+    /// Reveals the next address. Refused while 20 or more revealed addresses
+    /// are unused; the current address is returned unchanged then.
+    func revealNewAddress() throws -> ReceiveAddress {
+        let wallet = try requireWallet()
+        guard wallet.listUnusedAddresses(keychain: .external).count < Self.stopGap else {
+            return try receiveAddress()
+        }
+        let revealed = wallet.revealNextAddress(keychain: .external)
+        try persist()
+        let count = wallet.listUnusedAddresses(keychain: .external).count
+        return makeReceiveAddress(revealed, unusedCount: count)
+    }
+
+    private func makeReceiveAddress(_ info: AddressInfo, unusedCount: Int) -> ReceiveAddress {
+        ReceiveAddress(
+            address: info.address.description,
+            index: info.index,
+            canUseNewAddress: unusedCount < Self.stopGap
+        )
+    }
+
+    // MARK: - Syncing
+
+    /// Looks for the wallet's coins from scratch, stopping after 20 unused
+    /// addresses in a row. For a restored seed.
+    func fullScan() throws -> WalletSnapshot {
+        let wallet = try requireWallet()
+        let client = try requireClient()
+        do {
+            let request = try wallet.startFullScan().build()
+            let update = try client.fullScan(
+                request: request,
+                stopGap: UInt64(Self.stopGap),
+                parallelRequests: Self.parallelRequests
+            )
+            try apply(update)
+        } catch {
+            throw Self.syncError(error)
+        }
+        return makeSnapshot()
+    }
+
+    /// Asks the server about every address the wallet has handed out.
+    func sync() throws -> WalletSnapshot {
+        let wallet = try requireWallet()
+        let client = try requireClient()
+        do {
+            let request = try wallet.startSyncWithRevealedSpks().build()
+            let update = try client.sync(request: request, parallelRequests: Self.parallelRequests)
+            try apply(update)
+        } catch {
+            throw Self.syncError(error)
+        }
+        return makeSnapshot()
+    }
+
+    /// Asks the server about one receive address only: the Receive tab's
+    /// frequent check while its QR is on screen.
+    func syncAddress(index: UInt32) throws -> WalletSnapshot {
+        let wallet = try requireWallet()
+        let client = try requireClient()
+        do {
+            let request = try wallet
+                .startSyncWithSpkIndices(externalIndices: [index], internalIndices: [])
+                .build()
+            let update = try client.sync(request: request, parallelRequests: 1)
+            try apply(update)
+        } catch {
+            throw Self.syncError(error)
+        }
+        return makeSnapshot()
+    }
+
+    /// Applies an update and writes it to disk before anyone is told of it.
+    private func apply(_ update: Update) throws {
+        let wallet = try requireWallet()
+        try wallet.applyUpdate(update: update)
+        try persist()
+    }
+
+    private func persist() throws {
+        guard let wallet, let persister else { return }
+        do {
+            _ = try wallet.persist(persister: persister)
+        } catch {
+            throw WalletError.storage
+        }
+    }
+
+    private static func syncError(_ error: Error) -> WalletError {
+        (error as? WalletError) ?? .serverUnreachable
+    }
+
+    // MARK: - Fees
+
+    /// The server's estimates: confirmation target in blocks to sat/vB.
+    func feeEstimates() throws -> [UInt16: Double] {
+        let client = try requireClient()
+        do {
+            return try client.getFeeEstimates()
+        } catch {
+            throw WalletError.serverUnreachable
+        }
+    }
+
+    // MARK: - Sending
+
+    /// Builds and signs one transaction per fee speed, so the review can show
+    /// each speed's exact fee. A speed the balance cannot cover carries its
+    /// own error. Nothing is sent.
+    func prepare(
+        address: String,
+        amount: SendAmount,
+        rates: FeeRates
+    ) -> [FeeSpeed: Result<PreparedSend, WalletError>] {
+        prepared.removeAll()
+        var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
+        for speed in FeeSpeed.allCases {
+            do {
+                let send = try prepareOne(
+                    address: address, amount: amount, satPerKwu: rates.satPerKwu(speed)
+                )
+                results[speed] = .success(send)
+            } catch let error as WalletError {
+                results[speed] = .failure(error)
+            } catch {
+                results[speed] = .failure(.signingFailed)
+            }
+        }
+        // Building reveals the change address; keep that across launches.
+        try? persist()
+        return results
+    }
+
+    private func prepareOne(address: String, amount: SendAmount, satPerKwu: UInt64) throws -> PreparedSend {
+        let wallet = try requireWallet()
+        let destination: Address
+        switch BitcoinRequestParser.checkAddress(address, network: network) {
+        case .valid(let canonical):
+            guard let parsed = try? Address(address: canonical, network: network.bdkNetwork) else {
+                throw WalletError.address(.notBitcoinAddress)
+            }
+            destination = parsed
+        case .wrongNetwork:
+            throw WalletError.address(.wrongNetwork)
+        case .invalid:
+            throw WalletError.address(.notBitcoinAddress)
+        }
+        let script = destination.scriptPubkey()
+
+        var builder = TxBuilder().feeRate(feeRate: FeeRate.fromSatPerKwu(satKwu: satPerKwu))
+        // The balance leaves out payments still on their way in, so spending
+        // must too: they could yet be replaced or dropped.
+        let unconfirmedIncoming = wallet.listUnspent().filter { output in
+            guard output.keychain == .external else { return false }
+            if case .unconfirmed = output.chainPosition { return true }
+            return false
+        }
+        if !unconfirmedIncoming.isEmpty {
+            builder = builder.unspendable(unspendable: unconfirmedIncoming.map(\.outpoint))
+        }
+        switch amount {
+        case .exact(let sats):
+            builder = builder.addRecipient(script: script, amount: Amount.fromSat(satoshi: sats))
+        case .max:
+            builder = builder.drainWallet().drainTo(script: script)
+        }
+
+        let psbt: Psbt
+        do {
+            psbt = try builder.finish(wallet: wallet)
+        } catch let error as CreateTxError {
+            throw Self.sendError(error)
+        }
+
+        do {
+            let fee = try psbt.fee()
+            guard try wallet.sign(psbt: psbt, signOptions: nil) else {
+                throw WalletError.signingFailed
+            }
+            let transaction = try psbt.extractTx()
+            let scriptBytes = script.toBytes()
+            let recipientAmount = transaction.output()
+                .filter { $0.scriptPubkey.toBytes() == scriptBytes }
+                .reduce(UInt64(0)) { $0 + $1.value.toSat() }
+            let send = PreparedSend(
+                id: UUID(),
+                address: destination.description,
+                amount: recipientAmount,
+                fee: fee,
+                txid: transaction.computeTxid().description
+            )
+            prepared[send.id] = (transaction, send)
+            return send
+        } catch let error as WalletError {
+            throw error
+        } catch {
+            throw WalletError.signingFailed
+        }
+    }
+
+    private static func sendError(_ error: CreateTxError) -> WalletError {
+        switch error {
+        case .InsufficientFunds, .CoinSelection, .NoUtxosSelected:
+            .insufficientFunds
+        case .OutputBelowDustLimit:
+            .amountTooSmall
+        default:
+            .signingFailed
+        }
+    }
+
+    /// Drops the transactions built for a review that was closed.
+    func discardPrepared() {
+        prepared.removeAll()
+    }
+
+    /// Sends a prepared transaction, once.
+    ///
+    /// On success the transaction joins the wallet at once, so the balance and
+    /// history are right without waiting for a sync. If the request fails in a
+    /// way that leaves the outcome unknown (a timeout, a dropped connection),
+    /// the server is asked whether it has the transaction before anything is
+    /// called a failure. The same transaction is never sent a second time, and
+    /// every transaction built beside it is dropped.
+    func broadcast(id: UUID) throws -> BroadcastOutcome {
+        let wallet = try requireWallet()
+        let client = try requireClient()
+        guard let entry = prepared[id] else { throw WalletError.notSent }
+        prepared.removeAll()
+        let txid = entry.send.txid
+
+        do {
+            try client.broadcast(transaction: entry.transaction)
+        } catch {
+            switch Self.broadcastFailure(error) {
+            case .alreadyKnown:
+                break
+            case .rejected:
+                throw WalletError.broadcastRejected
+            case .unknown:
+                switch lookUp(entry.transaction, client: client) {
+                case .found:
+                    break
+                case .absent:
+                    throw WalletError.notSent
+                case .unreachable:
+                    try admit(entry.transaction, txid: txid, to: wallet)
+                    return .unconfirmed(txid: txid)
+                }
+            }
+        }
+
+        try admit(entry.transaction, txid: txid, to: wallet)
+        return .sent(txid: txid)
+    }
+
+    private func admit(_ transaction: Transaction, txid: String, to wallet: Wallet) throws {
+        let now = Date()
+        firstSeen.record(txid, at: now)
+        wallet.applyUnconfirmedTxs(unconfirmedTxs: [
+            UnconfirmedTx(tx: transaction, lastSeen: UInt64(now.timeIntervalSince1970)),
+        ])
+        try persist()
+    }
+
+    private enum BroadcastFailure { case alreadyKnown, rejected, unknown }
+
+    /// A 4xx answer is the server refusing the transaction. Anything else
+    /// (no answer, a gateway error) says nothing about whether it arrived.
+    private static func broadcastFailure(_ error: Error) -> BroadcastFailure {
+        guard case EsploraError.HttpResponse(let status, let message) = error else { return .unknown }
+        guard (400..<500).contains(status) else { return .unknown }
+        let text = message.lowercased()
+        if text.contains("already in block chain") || text.contains("already-in-mempool")
+            || text.contains("already-known") || text.contains("already known") {
+            return .alreadyKnown
+        }
+        return .rejected
+    }
+
+    private enum Lookup { case found, absent, unreachable }
+
+    /// Asks the server for the transaction, a few times a moment apart.
+    private func lookUp(_ transaction: Transaction, client: EsploraClient) -> Lookup {
+        let txid = transaction.computeTxid()
+        var sawAnswer = false
+        for attempt in 0..<3 {
+            if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }
+            do {
+                if try client.getTx(txid: txid) != nil { return .found }
+                sawAnswer = true
+            } catch {
+                continue
+            }
+        }
+        return sawAnswer ? .absent : .unreachable
+    }
+
+    // MARK: - Snapshot
+
+    private func requireWallet() throws -> Wallet {
+        guard let wallet else { throw WalletError.notInitialized }
+        return wallet
+    }
+
+    private func requireClient() throws -> EsploraClient {
+        guard let client else { throw WalletError.notInitialized }
+        return client
+    }
+
+    private func makeSnapshot() -> WalletSnapshot {
+        guard let wallet else { return WalletSnapshot() }
+        let now = Date()
+        var transactions: [WalletTransaction] = []
+        var known = Set<String>()
+
+        for canonical in wallet.transactions() {
+            let facts = facts(for: canonical, in: wallet)
+            known.insert(facts.txid)
+            // The first sighting of a pending transaction dates it for good,
+            // so it holds its place in the list when it confirms.
+            if facts.confirmedAt == nil { firstSeen.recordIfAbsent(facts.txid, at: now) }
+            transactions.append(WalletTransaction(facts: facts, firstSeen: firstSeen.date(for: facts.txid)))
+        }
+        firstSeen.prune(keeping: known)
+        firstSeen.saveIfNeeded()
+
+        transactions.sort { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
+        return WalletSnapshot(
+            balance: wallet.balance().trustedSpendable.toSat(),
+            transactions: transactions
+        )
+    }
+
+    private func facts(for canonical: CanonicalTx, in wallet: Wallet) -> TransactionFacts {
+        let transaction = canonical.transaction
+        let txid = transaction.computeTxid()
+        let details = wallet.txDetails(txid: txid)
+        let values = details.map { (sent: $0.sent.toSat(), received: $0.received.toSat()) }
+            ?? { let both = wallet.sentAndReceived(tx: transaction); return (both.sent.toSat(), both.received.toSat()) }()
+
+        let confirmedAt: Date?
+        switch canonical.chainPosition {
+        case .confirmed(let blockTime, _):
+            confirmedAt = Date(timeIntervalSince1970: TimeInterval(blockTime.confirmationTime))
+        case .unconfirmed:
+            confirmedAt = nil
+        }
+
+        let outputs = transaction.output().map { output -> TransactionFacts.Output in
+            let ownership: TransactionFacts.Ownership
+            if let derivation = wallet.derivationOfSpk(spk: output.scriptPubkey) {
+                ownership = derivation.keychain == .external ? .external : .change
+            } else {
+                ownership = .notOurs
+            }
+            let address = try? Address.fromScript(script: output.scriptPubkey, network: network.bdkNetwork)
+            return TransactionFacts.Output(
+                value: output.value.toSat(),
+                address: address?.description,
+                ownership: ownership
+            )
+        }
+
+        return TransactionFacts(
+            txid: txid.description,
+            sent: values.sent,
+            received: values.received,
+            fee: details?.fee?.toSat(),
+            confirmedAt: confirmedAt,
+            outputs: outputs
+        )
+    }
+
+    // MARK: - Test support
+
+    #if DEBUG
+    /// Puts an unconfirmed transaction into the wallet, as a broadcast does.
+    func admitForTesting(transactionBytes: Data) throws {
+        let wallet = try requireWallet()
+        let transaction = try Transaction(transactionBytes: transactionBytes)
+        wallet.applyUnconfirmedTxs(unconfirmedTxs: [
+            UnconfirmedTx(tx: transaction, lastSeen: UInt64(Date().timeIntervalSince1970)),
+        ])
+    }
+
+    /// The script that pays the address at `index` on a keychain.
+    func scriptForTesting(change: Bool, index: UInt32) throws -> Data {
+        let wallet = try requireWallet()
+        let keychain: KeychainKind = change ? .internal : .external
+        _ = wallet.revealAddressesTo(keychain: keychain, index: index)
+        return wallet.peekAddress(keychain: keychain, index: index).address.scriptPubkey().toBytes()
+    }
+    #endif
+}
+
+/// When the wallet first saw each transaction that was pending at the time.
+/// BDK only keeps a "last seen" for those, which moves with every sync.
+private struct FirstSeenStore {
+    private let fileURL: URL?
+    private var dates: [String: TimeInterval]
+    private var isDirty = false
+
+    init(fileURL: URL?) {
+        self.fileURL = fileURL
+        if let fileURL, let data = try? Data(contentsOf: fileURL),
+           let decoded = try? JSONDecoder().decode([String: TimeInterval].self, from: data) {
+            dates = decoded
+        } else {
+            dates = [:]
+        }
+    }
+
+    func date(for txid: String) -> Date? {
+        dates[txid].map(Date.init(timeIntervalSince1970:))
+    }
+
+    mutating func record(_ txid: String, at date: Date) {
+        dates[txid] = date.timeIntervalSince1970
+        isDirty = true
+    }
+
+    mutating func recordIfAbsent(_ txid: String, at date: Date) {
+        guard dates[txid] == nil else { return }
+        record(txid, at: date)
+    }
+
+    mutating func prune(keeping known: Set<String>) {
+        let before = dates.count
+        dates = dates.filter { known.contains($0.key) }
+        if dates.count != before { isDirty = true }
+    }
+
+    mutating func removeAll() {
+        guard !dates.isEmpty else { return }
+        dates.removeAll()
+        isDirty = true
+    }
+
+    mutating func saveIfNeeded() {
+        guard isDirty else { return }
+        isDirty = false
+        guard let fileURL, let data = try? JSONEncoder().encode(dates) else { return }
+        try? data.write(to: fileURL, options: .atomic)
+    }
+}

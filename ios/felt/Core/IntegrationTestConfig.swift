@@ -1,124 +1,111 @@
 import Foundation
 
-/// Configuration for integration testing mode
-/// Detected via environment variables set in CI
+/// Launch-environment switches for UI tests, screenshots and command-line
+/// launches into a known state. Read once per launch; none has any effect
+/// unless its variable is set.
+///
+///     CI_INTEGRATION_TEST=1        quiet, deterministic runtime (no timers, fixed price, no camera)
+///     RESET_WALLET=1               wipe the wallet first (needs CI_INTEGRATION_TEST)
+///     UITEST_SEED_WALLET=1         skip onboarding with a wallet from UITEST_SEED_MNEMONIC
+///     UITEST_SEED_MNEMONIC=...     the seed for the above (default: the all-"abandon" test seed)
+///     UITEST_SEED_SCAN=1           full-scan the seeded wallet for its coins on launch
+///     UITEST_NETWORK=signet        bitcoin, signet or regtest (debug builds)
+///     UITEST_SERVER_URL=http://…   the Esplora server for that network
+///     UITEST_LIVE_SYNC=1           keep syncing with the server under CI_INTEGRATION_TEST
+///     UITEST_INITIAL_TAB=send      receive, wallet or send
+///     UITEST_DISABLE_ANIMATIONS=1  no animations, no continuous redraws
+///     SHOW_COMPONENT_CATALOG=page  replace the app with a debug catalog page
 struct IntegrationTestConfig {
+    private static var environment: [String: String] { ProcessInfo.processInfo.environment }
+
     /// Whether we're running in integration test mode
     static var isEnabled: Bool {
-        ProcessInfo.processInfo.environment["CI_INTEGRATION_TEST"] == "1"
-    }
-    
-    /// Nutshell mint URL (typically http://localhost:3338)
-    static var nutshellMintURL: String? {
-        ProcessInfo.processInfo.environment["NUTSHELL_MINT_URL"]
-    }
-    
-    /// CDK mint URL (typically http://localhost:3339)
-    static var cdkMintURL: String? {
-        ProcessInfo.processInfo.environment["CDK_MINT_URL"]
-    }
-    
-    /// All configured test mint URLs
-    static var testMintURLs: [String] {
-        var urls: [String] = []
-        if let nutshell = nutshellMintURL {
-            urls.append(nutshell)
-        }
-        if let cdk = cdkMintURL {
-            urls.append(cdk)
-        }
-        return urls
-    }
-    
-    /// Whether to reset wallet state for fresh test runs
-    static var shouldResetWallet: Bool {
-        ProcessInfo.processInfo.environment["RESET_WALLET"] == "1"
+        environment["CI_INTEGRATION_TEST"] == "1"
     }
 
-    /// UI tests need a quiescent process. Production-only monitoring, relay
-    /// listeners, foreground reconciliation, and animations make XCTest wait
-    /// for unrelated work and introduce external-network flakiness.
+    /// Whether to reset wallet state for fresh test runs
+    static var shouldResetWallet: Bool {
+        environment["RESET_WALLET"] == "1"
+    }
+
+    /// UI tests need a quiescent process. Timers, the price feed and
+    /// animations make XCTest wait for unrelated work and add network flakiness.
     static var shouldUseDeterministicUIRuntime: Bool {
         isEnabled
     }
 
-    /// Explicit live-payment tests retain real recovery and local relay listeners.
-    /// This is independent of visual determinism and telemetry suppression.
-    static var shouldRunPaymentServices: Bool {
+    /// Whether the wallet talks to its Esplora server. Off under UI tests so a
+    /// journey never waits on the network, unless a test asks for it.
+    static var shouldSyncWithServer: Bool {
         #if DEBUG
-        return !isEnabled || ProcessInfo.processInfo.environment["UITEST_LIVE_PAYMENTS"] == "1"
+        return !isEnabled || environment["UITEST_LIVE_SYNC"] == "1"
         #else
-        return !isEnabled
+        return true
         #endif
     }
 
-    static var localPaymentTestRelay: String? {
+    static var shouldDisableAnimations: Bool {
+        environment["UITEST_DISABLE_ANIMATIONS"] == "1"
+    }
+
+    /// Whether to skip onboarding and start from a wallet with a known seed.
+    /// This keeps feature tests fast while the onboarding tests still exercise
+    /// the real setup flow.
+    static var shouldSeedWallet: Bool {
         #if DEBUG
-        guard isEnabled, shouldRunPaymentServices,
-              let value = ProcessInfo.processInfo.environment["UITEST_PAYMENT_RELAY"],
-              let url = URL(string: value), url.scheme == "ws",
-              ["localhost", "127.0.0.1"].contains(url.host ?? "") else { return nil }
-        return value
+        return environment["UITEST_SEED_WALLET"] == "1"
+        #else
+        return false
+        #endif
+    }
+
+    /// Deterministic test-only mnemonic. Never use this wallet for real funds.
+    static var seedMnemonic: String {
+        environment["UITEST_SEED_MNEMONIC"]
+            ?? "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+    }
+
+    /// Whether the seeded wallet looks for its coins on launch, as a restore
+    /// does. Needs a reachable server.
+    static var shouldScanSeededWallet: Bool {
+        environment["UITEST_SEED_SCAN"] == "1"
+    }
+
+    /// The network to launch on, overriding the stored choice.
+    static var network: BitcoinNetwork? {
+        #if DEBUG
+        return environment["UITEST_NETWORK"].flatMap { BitcoinNetwork(rawValue: $0.lowercased()) }
         #else
         return nil
         #endif
     }
 
-    static var shouldDisableAnimations: Bool {
-        ProcessInfo.processInfo.environment["UITEST_DISABLE_ANIMATIONS"] == "1"
+    /// The Esplora server to launch against, overriding the stored choice.
+    static var serverURL: String? {
+        #if DEBUG
+        return environment["UITEST_SERVER_URL"].flatMap { $0.isEmpty ? nil : $0 }
+        #else
+        return nil
+        #endif
     }
 
-    /// Whether UI tests should skip onboarding and start from a deterministic
-    /// empty wallet. This keeps feature tests fast while the onboarding tests
-    /// still exercise the real setup flow.
-    static var shouldSeedWallet: Bool {
-        ProcessInfo.processInfo.environment["UITEST_SEED_WALLET"] == "1"
+    /// The tab to open on: "receive", "wallet" or "send".
+    static var initialTab: String? {
+        #if DEBUG
+        return environment["UITEST_INITIAL_TAB"]?.lowercased()
+        #else
+        return nil
+        #endif
     }
 
-    /// Whether the seeded UI-test wallet should include a placeholder active
-    /// mint. This avoids live network setup for tests that only need receive UI.
-    static var shouldSeedMint: Bool {
-        ProcessInfo.processInfo.environment["UITEST_SEED_MINT"] == "1"
-    }
-
-    /// Deterministic test-only mnemonic. Never use this wallet for real funds.
-    static var seedMnemonic: String {
-        ProcessInfo.processInfo.environment["UITEST_SEED_MNEMONIC"]
-            ?? "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-    }
-
-    static var seedMintURL: String? {
-        ProcessInfo.processInfo.environment["UITEST_SEED_MINT_URL"] ?? nutshellMintURL
-    }
-
-    /// Replaces the app root with the debug component catalog. Used to capture
-    /// every inline-error variant for cross-platform comparison; the catalog
-    /// itself is `#if DEBUG`, so this never resolves in Release.
-    ///
-    /// The value names the page — `matrix` (the shared contract) or `variants`
-    /// (the hand-rolled facsimiles) — matching the two Android catalog previews
-    /// so the platforms pair up one screenshot at a time. Anything else falls
-    /// back to `matrix`.
+    /// Replaces the app root with the debug component catalog. The catalog
+    /// itself is `#if DEBUG`, so this never resolves in Release. The value
+    /// names the page; anything unknown falls back to the first.
     static var componentCatalogPage: String? {
-        ProcessInfo.processInfo.environment["SHOW_COMPONENT_CATALOG"]
-            .flatMap { $0.isEmpty ? nil : $0 }
+        environment["SHOW_COMPONENT_CATALOG"].flatMap { $0.isEmpty ? nil : $0 }
     }
 
     static var shouldShowComponentCatalog: Bool {
         componentCatalogPage != nil
-    }
-}
-
-extension IntegrationTestConfig {
-    /// Helper to check if a specific mint is configured
-    static func hasMint(_ name: String) -> Bool {
-        switch name.lowercased() {
-        case "nutshell":
-            return nutshellMintURL != nil
-        case "cdk":
-            return cdkMintURL != nil
-        default:
-            return false
-        }
     }
 }

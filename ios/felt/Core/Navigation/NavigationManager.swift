@@ -1,296 +1,105 @@
 import SwiftUI
 
-// MARK: - Wallet surfaces
-
-/// The home bottom-sheet slot, bound by `MainWalletView`'s single
-/// `.sheet(item:)`. Exactly one flow sheet is ever presented: story
-/// progression swaps the case in place (SwiftUI morphs the open sheet), and
-/// any transition to a *different* surface goes through
-/// `NavigationManager.present` so the outgoing dismissal finishes first.
-enum WalletSheet: Identifiable {
+/// The three tabs, in bar order. The app opens on the wallet.
+enum AppTab: String, Hashable, CaseIterable {
     case receive
-    case send(prefill: String?)
-    case sendEdit(prefill: String)
-    /// The payment steps (amount, confirm, status) for a locked destination.
-    /// Scans, NFC and Send's own input all land here, so there is one payment UI.
-    case sendAmount(SendAmountDestination, explanation: CashuRequestRouteExplanation? = nil)
-    case cashuRequestPay(CashuPaymentRequestSummary)
-    /// Transfer opened from Send's can't-pay face: route preset toward the
-    /// mint that can pay, carrying the payment to return to once it is funded.
-    case mintTransfer(openedFromMintURL: String, pendingPayment: SendAmountDestination)
-    case scanner
-    case sendEcash
-    case receiveLightning
-    case connectMint
-    case discoverMints
-
-    var id: String {
-        switch self {
-        case .receive: return "receive"
-        // Prefill rides the payload without changing identity, so handing a
-        // pasted payable from Receive to Send morphs the open sheet instead
-        // of tearing it down and re-presenting.
-        case .send: return "send"
-        case .sendEdit: return "sendEdit"
-        // A new destination is a new sheet, never a stale one re-shown.
-        case .sendAmount(let destination, _):
-            return "sendAmount-\(Data(destination.rawInput.utf8).sha256().base64EncodedString())"
-        case .cashuRequestPay(let summary): return "creq-\(Data(summary.encoded.utf8).sha256().base64EncodedString())"
-        case .mintTransfer: return "mintTransfer"
-        case .scanner: return "scanner"
-        case .sendEcash: return "sendEcash"
-        case .receiveLightning: return "receiveLightning"
-        case .connectMint: return "connectMint"
-        case .discoverMints: return "discoverMints"
-        }
-    }
+    case wallet
+    case send
 }
 
-/// The full-screen flow-page slot, bound by `ContentView`'s single
-/// `.fullScreenCover(item:)`: payment pages that read as a brand-new screen
-/// with nothing visible beneath (token claim, held approval).
-enum FlowCover: Identifiable {
-    case receiveToken(String)
-    case heldApproval(PendingReceiveToken)
-
-    var id: String {
-        switch self {
-        case .receiveToken(let token): return "token-\(Data(token.utf8).sha256().base64EncodedString())"
-        case .heldApproval(let pending): return "held-\(pending.tokenId)"
-        }
-    }
-}
-
-/// One of the two mutually exclusive flow-surface slots.
-enum FlowSurface {
-    case sheet(WalletSheet)
-    case cover(FlowCover)
+/// The scanner's verdict on a payload: take it and close, or say why not and
+/// keep scanning.
+enum ScanIntake: Equatable {
+    case accept
+    case reject(message: String)
 }
 
 // MARK: - Navigation Manager
 
-/// The single owner of the app's payment surfaces, and the deep-link entry
-/// point for the cashu: URL scheme.
-///
-/// Contract (mirror of Android's `AuthenticatedShell`): at most one flow
-/// surface is open at a time; progression replaces, never stacks; dismissing
-/// a surface lands on the screen beneath it; unprompted surfaces (deep-linked
-/// tokens, incoming NUT-18 approvals) defer until the shell is idle.
+/// Owns where the app is: the selected tab, History on the wallet tab, and
+/// anything handed to the Send tab from outside it (a scan from the wallet
+/// tab, a `bitcoin:` link).
 @MainActor
 final class NavigationManager: ObservableObject {
+    @Published var selectedTab: AppTab
 
-    // MARK: Surface slots
+    /// History pushed on the wallet tab's stack.
+    @Published var showsHistory = false
 
-    /// The home bottom sheet. Direct assignment swaps content in place (the
-    /// iOS analogue of Android's AnimatedContent flow swap); use `present`
-    /// when another surface may still be up.
-    @Published var activeWalletSheet: WalletSheet? {
-        didSet {
-            if oldValue != nil, activeWalletSheet == nil { dismissalInFlight = true }
+    /// A destination waiting for the Send tab to pick up. The Send tab shows
+    /// it in its To row, and opens the review at once when it names an amount.
+    @Published private(set) var incomingRequest: BitcoinRequest?
+
+    /// A scan accepted on the wallet tab, held until its scanner has closed.
+    private var parkedRequest: BitcoinRequest?
+
+    /// A `bitcoin:` link that arrived before the wallet was ready to act on it.
+    @Published private(set) var heldDeepLink: String?
+
+    init(selectedTab: AppTab = .wallet) {
+        self.selectedTab = selectedTab
+    }
+
+    // MARK: Send handoff
+
+    /// Sends a destination to the Send tab now.
+    func deliver(_ request: BitcoinRequest) {
+        incomingRequest = request
+        showsHistory = false
+        selectedTab = .send
+    }
+
+    /// The Send tab took the request.
+    func consumeIncomingRequest() -> BitcoinRequest? {
+        defer { incomingRequest = nil }
+        return incomingRequest
+    }
+
+    /// "View in History" from a finished payment.
+    func openHistory() {
+        selectedTab = .wallet
+        showsHistory = true
+    }
+
+    // MARK: Scanning
+
+    /// A scan on the wallet tab. A Bitcoin address or `bitcoin:` request is
+    /// taken and goes to the Send tab once the scanner has closed; anything
+    /// else is refused in place.
+    func handleScannedPayload(_ content: String, network: BitcoinNetwork) -> ScanIntake {
+        switch BitcoinRequestParser.parse(content, network: network) {
+        case .success(let request):
+            parkedRequest = request
+            return .accept
+        case .failure(let error):
+            return .reject(message: error.message)
         }
     }
 
-    /// The full-screen flow page.
-    @Published var activeFlowCover: FlowCover? {
-        didSet {
-            if oldValue != nil, activeFlowCover == nil { dismissalInFlight = true }
-        }
-    }
-
-    /// True from a surface starting to dismiss (programmatic nil or user
-    /// swipe — both nil the slot) until its `onDismiss` callback. Presenting
-    /// inside that window must park, not stack.
-    @Published private(set) var dismissalInFlight = false
-
-    /// Parked destination, promoted when the outgoing surface's dismiss
-    /// animation completes — the analogue of Android's
-    /// `WalletFlowHandoffCoordinator`. Consume-once; last request wins.
-    private var pendingSurface: FlowSurface?
-
-    /// Deep-linked tokens held until the shell is idle. Nothing is dropped:
-    /// the queue drains one token per idle transition.
-    @Published private(set) var heldDeepLinkTokens: [String] = []
-
-    var isFlowSurfaceOpen: Bool {
-        activeWalletSheet != nil || activeFlowCover != nil || dismissalInFlight
-    }
-
-    // MARK: Presenting
-
-    /// Present `surface` now if the shell is idle; otherwise dismiss whatever
-    /// is up and park `surface` to present once the dismissal completes.
-    func present(_ surface: FlowSurface) {
-        guard isFlowSurfaceOpen else {
-            apply(surface)
-            return
-        }
-        pendingSurface = surface
-        if activeWalletSheet != nil { activeWalletSheet = nil }
-        if activeFlowCover != nil { activeFlowCover = nil }
-    }
-
-    /// Wire to the home sheet's `onDismiss` — SwiftUI fires it after the
-    /// dismiss animation, the equivalent of Android's `invokeOnCompletion`.
-    func sheetDidDismiss() { surfaceDidDismiss() }
-
-    /// Wire to the flow cover's `onDismiss`.
-    func coverDidDismiss() { surfaceDidDismiss() }
-
-    private func surfaceDidDismiss() {
-        dismissalInFlight = false
-        if let pending = pendingSurface {
-            pendingSurface = nil
-            apply(pending)
-        }
-    }
-
-    private func apply(_ surface: FlowSurface) {
-        switch surface {
-        case .sheet(let sheet): activeWalletSheet = sheet
-        case .cover(let cover): activeFlowCover = cover
-        }
+    /// Wire to the wallet tab scanner's `onDismiss`: a sheet must be gone
+    /// before the Send tab presents its own.
+    func scannerDidDismiss() {
+        guard let request = parkedRequest else { return }
+        parkedRequest = nil
+        deliver(request)
     }
 
     // MARK: Deep links
 
-    /// Handle an incoming cashu: URL. The token is queued, never presented
-    /// directly — `ContentView` presents it once the shell is idle and the
-    /// wallet runtime is ready. An open payment flow is never interrupted.
+    /// A `bitcoin:` link opened from outside the app. Held until the wallet is
+    /// unlocked and ready, then handed to the Send tab.
     func handleDeepLink(url: URL) {
-        // Format: cashu:cashuA... or cashu://cashuA...
-        guard url.scheme?.lowercased() == "cashu" else { return }
-
-        var token: String
-        if let host = url.host {
-            token = host + url.path
-        } else {
-            token = String(url.absoluteString.dropFirst("cashu:".count))
-        }
-        token = token.removingPercentEncoding ?? token
-
-        guard TokenParser.isCashuDeepLinkToken(token) else {
-            AppLogger.wallet.debug("Invalid cashu token in deep link")
-            return
-        }
-        heldDeepLinkTokens.append(token)
+        guard url.scheme?.lowercased() == "bitcoin" else { return }
+        heldDeepLink = url.absoluteString
     }
 
-    /// Pop the next queued deep-link token. Call only when about to present it.
-    func consumeHeldDeepLinkToken() -> String? {
-        guard !heldDeepLinkTokens.isEmpty else { return nil }
-        return heldDeepLinkTokens.removeFirst()
-    }
-
-    // MARK: Home-scanner intake
-
-    /// Classify and route a payload scanned on the home scanner in a single
-    /// `ScanRouter.route` pass: junk is rejected inline (the scanner shows the
-    /// error and re-arms), a mint URL is copied and confirmed, and routable
-    /// payloads park their destination for presentation once the scanner sheet
-    /// finishes dismissing (Android scanner parity).
-    func handleScannedPayload(_ content: String, walletManager: WalletManager) -> ScanIntake {
-        handleScannedPayload(
-            content,
-            routeForCashuPaymentRequest: walletManager.routeForCashuPaymentRequest
-        )
-    }
-
-    func handleScannedPayload(
-        _ content: String,
-        routeForCashuPaymentRequest: (CashuPaymentRequestSummary, String) -> CashuRequestRoute,
-        copyMintURL: (String) -> Void = { UIPasteboard.general.string = $0 }
-    ) -> ScanIntake {
-        switch ScanRouter.route(
-            content,
-            routeForCashuPaymentRequest: routeForCashuPaymentRequest
-        ) {
-        // An invoice no mint can pay as it stands is accepted too: the payment
-        // sheet explains why, with the Transfer that fixes it when one can.
-        case .receiveToken(let token):
-            present(.cover(.receiveToken(token)))
-            return .accept
-        case .cashuRequestPay(let summary):
-            present(.sheet(.cashuRequestPay(summary)))
-            return .accept
-        case .send(let destination, let explanation):
-            present(.sheet(.sendAmount(destination, explanation: explanation)))
-            return .accept
-        case .mintURL(let url):
-            copyMintURL(url)
-            return .notice(message: "Mint URL copied to clipboard")
-        case .unrecognized:
-            return .reject(
-                message: "This QR code isn't a payment code we recognize. Scan a Lightning invoice, ecash token, or Cashu Request."
-            )
-        }
-    }
-}
-
-// MARK: - Scanned-payload routing
-
-/// The scanner's verdict on a payload: deliver it, reject it inline and
-/// re-arm, or show a neutral confirmation and close.
-enum ScanIntake: Equatable {
-    case accept
-    case reject(message: String)
-    case notice(message: String)
-}
-
-/// Where a scanned payload leads — mirrors Android's `routeScannedPayload`
-/// decode table so the two scanners route identically.
-enum ScannedPayloadRoute {
-    case receiveToken(String)
-    case cashuRequestPay(CashuPaymentRequestSummary)
-    /// Straight into Send's amount or confirm step (Android `onSend` parity).
-    case send(SendAmountDestination, explanation: CashuRequestRouteExplanation?)
-    case mintURL(String)
-    case unrecognized
-}
-
-enum ScanRouter {
-    /// Decode a scanned payload. Pure aside from the injected Cashu-request
-    /// routing policy, so unit tests can drive the whole table.
-    static func route(
-        _ content: String,
-        routeForCashuPaymentRequest: (CashuPaymentRequestSummary, String) -> CashuRequestRoute
-    ) -> ScannedPayloadRoute {
-        let trimmed = content.trimmingCharacters(in: .whitespacesAndNewlines)
-        if let token = TokenParser.normalizedToken(from: trimmed) {
-            return .receiveToken(token)
-        }
-        if case .cashuPaymentRequest(let summary) = PaymentRequestDecoder.decode(
-            trimmed, includeCashuPaymentRequests: true, preferCashuPaymentRequests: true
-        ) {
-            // Prefer ecash when a held mint can pay; otherwise fall back to a
-            // bundled bolt11 (BIP-321) rather than dead-ending on an unheld mint.
-            switch routeForCashuPaymentRequest(summary, trimmed) {
-            case .payWithEcash, .acquireThenPay:
-                return .cashuRequestPay(summary)
-            case .payBolt11Fallback(let bolt11):
-                return .send(
-                    .melt(request: bolt11, mode: .lightning, decoded: PaymentRequestDecoder.decode(bolt11)),
-                    explanation: CashuRequestRouteExplanation(state: .lightningFallback)
-                )
-            }
-        }
-        let decoded = PaymentRequestDecoder.decode(trimmed)
-        switch decoded {
-        case .bolt11, .bolt12:
-            let request = PaymentRequestDecoder.encodedLightningRequest(from: trimmed)
-                ?? PaymentRequestParser.normalizeLightningRequest(trimmed)
-            return .send(.melt(request: request, mode: .lightning, decoded: decoded), explanation: nil)
-        case .onchain:
-            return .send(
-                .melt(request: PaymentRequestParser.normalizeBitcoinRequest(trimmed), mode: .onchain, decoded: decoded),
-                explanation: nil
-            )
-        case .lightningAddress:
-            return .send(.melt(request: trimmed, mode: .lightning, decoded: decoded), explanation: nil)
-        case .cashuPaymentRequest, .unrecognized:
-            if trimmed.lowercased().hasPrefix("https://"), trimmed.contains("mint") {
-                return .mintURL(trimmed)
-            }
-            return .unrecognized
+    /// Hands a held link to the Send tab. A link that is not a request for
+    /// this network is dropped.
+    func deliverHeldDeepLink(network: BitcoinNetwork) {
+        guard let link = heldDeepLink else { return }
+        heldDeepLink = nil
+        if case .success(let request) = BitcoinRequestParser.parse(link, network: network) {
+            deliver(request)
         }
     }
 }

@@ -1,15 +1,9 @@
 import SwiftUI
 
-/// Shared restore input and mint staging state. Each host owns its own instance.
+/// Shared seed-entry state for the two restore screens. Each host owns its own instance.
 struct RestoreFlowState {
     var seedEntry = SeedPhraseEntry()
     var seedNotice: SeedEntryNotice?
-    var mintUrlInput = ""
-    var mintsToRestore: [String] = []
-    var restoringMints: [String] = []
-    var restorePhases: [String: MintRestorePhase] = [:]
-    var stagedMintIconUrls: [String: String] = [:]
-    var stagedMintNames: [String: String] = [:]
     /// Returns whether checksum review took focus away from the field.
     @MainActor
     mutating func reviewChecksum(validate: (String) -> Bool) -> Bool {
@@ -43,22 +37,5 @@ struct RestoreFlowState {
             seedNotice = SeedEntryNotice(message: SeedEntryCopy.pasteUnusable, severity: .caution)
         }
         return true
-    }
-    static func normalizedMintURL(from rawUrl: String) -> String? {
-        var url = rawUrl.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !url.isEmpty else { return nil }
-
-        url = url.trimmingCharacters(in: CharacterSet(charactersIn: "\"'"))
-
-        if !url.hasPrefix("http://") && !url.hasPrefix("https://") {
-            url = "https://" + url
-        }
-
-        if url.hasSuffix("/") {
-            url = String(url.dropLast())
-        }
-
-        guard let parsed = URL(string: url), parsed.host != nil else { return nil }
-        return url
     }
 }

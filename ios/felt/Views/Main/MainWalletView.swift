@@ -1,26 +1,10 @@
-import CoreNFC
 import SwiftUI
 
-enum HomeActionAccessibility {
-    static let receiveHint = """
-    Opens the unified flow for a pasted ecash token or a new Cashu Request, \
-    Lightning invoice, BOLT12 offer, or Bitcoin address
-    """
-
-    static let sendHint = """
-    Opens the unified flow for ecash, Lightning addresses, BOLT11 invoices, \
-    BOLT12 offers, Bitcoin addresses, or Cashu Requests
-    """
-}
-
+/// The wallet tab: the balance, and the latest activity under it.
 struct MainWalletView: View {
-    /// Called when the user taps "View all activity" — switches the tab
-    /// container to the History tab. Lives at the call-site so
-    /// MainWalletView stays decoupled from the Tab enum.
-    var onViewAllHistory: () -> Void = {}
-    /// The History tab is showing. It plays arrivals itself, so home takes
-    /// them silently instead of replaying them on return.
-    var isHistoryTabSelected = false
+    /// This tab is the one showing. Another tab hides the wallet as a pushed
+    /// page does.
+    var isSelected = true
 
     @EnvironmentObject var walletManager: WalletManager
     @EnvironmentObject var navigationManager: NavigationManager
@@ -34,29 +18,23 @@ struct MainWalletView: View {
 
     @State private var receivedFeedback = ReceivedBalanceFeedback()
     @State private var arrival = HomeArrivalCoordinator()
-    /// False while a pushed page (Settings) or another tab hides the wallet.
+    /// False while a pushed page (Settings, History) hides the wallet.
     @State private var isRootOnScreen = false
     /// True from opening a transaction's sheet until it has finished leaving.
     @State private var isDetailSheetUp = false
-    @State private var contactlessCoordinator = ContactlessPaymentCoordinator()
+    @State private var showsScanner = false
     @State private var selectedTransaction: WalletTransaction?
     @State private var isSheetDismissing = false
     @State private var topInsetHeight: CGFloat = 0
-    /// Last-viewed home balance unit, persisted so the wallet reopens on it.
-    /// Clamped back to "sat" whenever that unit no longer carries a balance.
-    @AppStorage("homeBalanceUnit") private var storedHomeUnit: String = "sat"
 
     private let recentRowCap = 5
-    /// Hero height (primary + status). Same whether single-unit or pager.
+    /// Hero height (primary + status).
     ///
     /// Derived from the resolved type metrics rather than being a constant. It
-    /// stays fixed for a given text size, so a unit swap or a fiat show/hide
-    /// still cannot reflow the home canvas — that guarantee is the entire
-    /// reason the reservation exists. But it now grows with the text size, so
-    /// large-text users are no longer cropped by a box sized for the default.
-    /// The old 94 also held an 18pt slot around a `.body`, whose line box is
-    /// ~22pt, so the status line was clipping even at the default size.
-    private var heroPagerHeight: CGFloat {
+    /// stays fixed for a given text size, so a fiat show/hide cannot reflow the
+    /// home canvas, and it grows with the text size, so large-text users are
+    /// not cropped by a box sized for the default.
+    private var heroHeight: CGFloat {
         CashuTextRole.amountHero.lineHeight(at: typeSize, fonts: fonts)
             + balanceLineSpacing + statusLineHeight
     }
@@ -69,42 +47,15 @@ struct MainWalletView: View {
     /// remove 2pt above it and reserve the same 2pt below it.
     private let balanceLineSpacing: CGFloat = 2
     private let convertedAmountBottomPadding: CGFloat = 2
-    private let pageDotSize: CGFloat = 6
-    /// Gap between hero and dots — always reserved with the dots slot.
-    private let pageDotGap: CGFloat = 0
 
     private var isBottomSheetPresented: Bool {
-        navigationManager.activeWalletSheet != nil || selectedTransaction != nil
+        showsScanner || selectedTransaction != nil
     }
 
-    /// Balances as home shows them: held while something covers home, then
+    /// The balance as home shows it: held while something covers home, then
     /// moved in the same beat as the rows.
-    private var shownBalancesByUnit: [String: UInt64] {
-        arrival.shown?.balancesByUnit ?? walletManager.balancesByUnit
-    }
-
-    private var shownSatBalance: UInt64 {
+    private var shownBalance: UInt64 {
         arrival.shown?.satBalance ?? walletManager.balance
-    }
-
-    /// Units the home hero can page through: sat, then each held non-sat unit.
-    private var homeUnits: [String] {
-        HomeBalance.homeBalanceUnits(shownBalancesByUnit)
-    }
-
-    /// Page through every held currency, independently of mint advertisements.
-    private var showsUnitPager: Bool {
-        HomeBalance.showsUnitPager(
-            balancesByUnit: shownBalancesByUnit
-        )
-    }
-
-    /// TabView selection clamped to the currently available units.
-    private var selectedHomeUnit: Binding<String> {
-        Binding(
-            get: { HomeBalance.resolvedUnit(storedHomeUnit, in: homeUnits) },
-            set: { storedHomeUnit = $0 }
-        )
     }
 
     var body: some View {
@@ -115,15 +66,14 @@ struct MainWalletView: View {
                     .frame(maxWidth: .infinity)
             }
             .scrollIndicators(.hidden)
-            // Pushing Settings or switching tabs takes the wallet off screen.
+            // Pushing Settings or History takes the wallet off screen.
             .onAppear { isRootOnScreen = true }
             .onDisappear { isRootOnScreen = false }
             // Rows dissolve into the pinned top section as they scroll up, and
-            // run on under the tab bar, which fades them itself (as History's).
+            // run on under the tab bar, which fades them itself.
             .scrollEdgeFade(top: topInsetHeight, underTabBar: true)
             .refreshable {
-                await walletManager.syncPendingMintQuotes(force: true)
-                await walletManager.checkAllPendingTokens()
+                await walletManager.sync()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 fixedTopSection
@@ -152,7 +102,7 @@ struct MainWalletView: View {
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        navigationManager.activeWalletSheet = .scanner
+                        showsScanner = true
                     } label: {
                         Image(systemName: "viewfinder")
                             .font(.body.weight(.semibold))
@@ -160,26 +110,31 @@ struct MainWalletView: View {
                     }
                     .accessibilityLabel("Scan QR Code")
                     .accessibilityHint("Opens the QR scanner")
+                    .accessibilityIdentifier("wallet-scan-button")
                 }
             }
-            // The one flow-sheet slot. `onDismiss` fires after the dismiss
-            // animation and promotes any surface parked by
-            // `NavigationManager.present` — sheets replace, never stack.
+            .navigationDestination(isPresented: $navigationManager.showsHistory) {
+                HistoryView()
+            }
+            // The scanner closes itself on a good read; what it read goes to
+            // the Send tab only once this sheet is gone.
             .sheet(
-                item: $navigationManager.activeWalletSheet,
-                onDismiss: { navigationManager.sheetDidDismiss() }
-            ) { sheet in
-                sheetView(for: sheet)
-                    .observeBottomSheetDismissal { isSheetDismissing = $0 }
+                isPresented: $showsScanner,
+                onDismiss: { navigationManager.scannerDidDismiss() }
+            ) {
+                ScannerWrapperView(
+                    onIntake: { payload in
+                        navigationManager.handleScannedPayload(payload, network: walletManager.network)
+                    }
+                )
+                .presentationDetents([.large])
+                .canvasSheetBackground()
+                .observeBottomSheetDismissal { isSheetDismissing = $0 }
             }
             .sheet(item: $selectedTransaction, onDismiss: { isDetailSheetUp = false }) { transaction in
                 TransactionDetailView(transaction: transaction)
                     .environmentObject(walletManager)
                     .observeBottomSheetDismissal { isSheetDismissing = $0 }
-            }
-            .task(id: walletManager.isRuntimeReady) {
-                guard walletManager.isRuntimeReady else { return }
-                await walletManager.loadTransactions(includeRemoteObservations: false)
             }
         }
         .bottomSheetBackdrop(
@@ -188,15 +143,14 @@ struct MainWalletView: View {
         .onChange(of: isBottomSheetPresented) { _, presented in
             if presented { isSheetDismissing = false }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .cashuTokenReceived)) { note in
+        .onReceive(NotificationCenter.default.publisher(for: .walletPaymentReceived)) { note in
             guard let amount = note.userInfo?["amount"] as? UInt64 else { return }
-            // Only background receives (poster sets "homeHaptic") buzz and
-            // announce here; in-flow receives own both on their confirmation
-            // surface.
+            // A payment the Receive tab watched land is confirmed there; home
+            // buzzes and announces only for the ones nothing else showed.
             arrival.receive(HomeReceipt(
                 amount: amount,
-                unit: note.userInfo?["unit"] as? String ?? "sat",
-                homeOwned: note.userInfo?["homeHaptic"] as? Bool ?? false
+                unit: "sat",
+                homeOwned: note.userInfo?["homeOwned"] as? Bool ?? true
             ))
         }
         .onChange(of: liveState, initial: true) { _, state in
@@ -211,14 +165,7 @@ struct MainWalletView: View {
         }
         .onDisappear { receivedFeedback.clear() }
         .onChange(of: scenePhase) { _, phase in
-            // Core NFC's system sheet can make the foreground scene inactive.
-            if phase == .background {
-                contactlessCoordinator.stop()
-            }
             if phase == .background { receivedFeedback.clear() }
-        }
-        .onChange(of: appLock.isLocked) { _, locked in
-            if locked { contactlessCoordinator.stop() }
         }
     }
 
@@ -230,10 +177,6 @@ struct MainWalletView: View {
         VStack(spacing: 0) {
             balanceSection
                 .padding(.top, 8)
-
-            actionButtons
-                .padding(.top, 16)
-                .padding(.horizontal, 16)
                 .padding(.bottom, 16)
         }
         .frame(maxWidth: 760)
@@ -243,103 +186,46 @@ struct MainWalletView: View {
     // MARK: - Balance Section
 
     private var balanceSection: some View {
-        VStack(spacing: 0) {
-            // Fixed footprint: hero + (gap + dots) always, whether the active
-            // mint is single-unit or multi-unit — switching mints must not shove
-            // Receive/Send / Recent up or down.
-            VStack(spacing: pageDotGap) {
-                Group {
-                    let units = homeUnits
-                    if !showsUnitPager {
-                        unitBalanceHero("sat")
-                    } else {
-                        // Multi-unit: swipeable pager, one unit per page.
-                        // Custom dots (not UIPageControl) for tight vertical margin.
-                        TabView(selection: selectedHomeUnit) {
-                            ForEach(units, id: \.self) { unit in
-                                unitBalanceHero(unit)
-                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                                    .tag(unit)
-                            }
-                        }
-                        .tabViewStyle(.page(indexDisplayMode: .never))
-                    }
-                }
-                .frame(height: heroPagerHeight, alignment: .top)
-
-                ZStack {
-                    if showsUnitPager {
-                        unitPagerDots(homeUnits)
-                    }
-                }
-                .frame(height: pageDotSize)
-            }
+        balanceHero
+            .frame(height: heroHeight, alignment: .top)
             .padding(.top, 18)
-        }
     }
 
-    /// One unit's balance hero. Sat uses the configured fiat/sats ordering plus
-    /// its converted/received sub-line; other units render directly in that currency
-    /// (no fiat conversion — eur is already fiat). Status-line slot is always
-    /// reserved so pages and single-unit mode share one height.
-    @ViewBuilder
-    private func unitBalanceHero(_ unit: String) -> some View {
+    /// The balance hero: the configured bitcoin/fiat ordering, with the
+    /// converted amount (or a just-received amount) on the line under it.
+    /// The status-line slot is always reserved.
+    private var balanceHero: some View {
         VStack(spacing: balanceLineSpacing) {
-            if unit.lowercased() == "sat" {
-                let sats = shownBalancesByUnit["sat"] ?? shownSatBalance
-                let display = balanceDisplay(sats)
-                let primaryValue = balanceNumericValue(sats, primary: display.effectivePrimary)
-                let step = HomeBalanceCycle.current(
-                    isHidden: settings.hideBalances,
-                    effectivePrimary: display.effectivePrimary,
-                    isSatPage: true
+            let sats = shownBalance
+            let display = balanceDisplay(sats)
+            let primaryValue = balanceNumericValue(sats, primary: display.effectivePrimary)
+            let step = HomeBalanceCycle.current(
+                isHidden: settings.hideBalances,
+                effectivePrimary: display.effectivePrimary,
+                isSatPage: true
+            )
+            let next = HomeBalanceCycle.next(
+                after: step,
+                hasFiat: display.effectivePrimary == .fiat || display.secondary != nil,
+                isSatPage: true
+            )
+            balanceHeroButton(
+                parts: display.primaryParts,
+                value: primaryValue,
+                label: "Balance: \(display.primary)",
+                next: next,
+                phrase: HomeBalanceCycle.actionPhrase(
+                    for: next,
+                    fiatText: display.effectivePrimary == .fiat ? display.primary : display.secondary,
+                    unitName: "bitcoin"
                 )
-                let next = HomeBalanceCycle.next(
-                    after: step,
-                    hasFiat: display.effectivePrimary == .fiat || display.secondary != nil,
-                    isSatPage: true
-                )
-                balanceHeroButton(
-                    unit: unit,
-                    parts: display.primaryParts,
-                    value: primaryValue,
-                    label: "Balance: \(display.primary)",
-                    next: next,
-                    phrase: HomeBalanceCycle.actionPhrase(
-                        for: next,
-                        fiatText: display.effectivePrimary == .fiat ? display.primary : display.secondary,
-                        unitName: "sats"
-                    )
-                )
+            )
 
-                // Status line under the balance: a transient monochrome
-                // received-delta beat takes over the fiat slot for 2.5s on receipt,
-                // then fiat fades back. Same slot, so the swap doesn't reflow the
-                // balance. (De-greened 2026-07-05 — the balance roll carries the moment.)
-                balanceStatusLine(display, secondaryValue: balanceSecondaryNumericValue(sats, display: display))
-            } else {
-                let amount = shownBalancesByUnit[unit] ?? 0
-                let currency = CurrencyRegistry.currency(forMintUnit: unit)
-                let formatted = CurrencyAmount(value: amount, currency: currency).formatted()
-                let parts = AmountParts.parse(formatted)
-                let step = HomeBalanceCycle.current(
-                    isHidden: settings.hideBalances,
-                    effectivePrimary: .sats,
-                    isSatPage: false
-                )
-                let next = HomeBalanceCycle.next(after: step, hasFiat: false, isSatPage: false)
-                balanceHeroButton(
-                    unit: unit,
-                    parts: parts,
-                    value: Double(amount),
-                    label: "Balance: \(parts.spoken)",
-                    next: next,
-                    phrase: HomeBalanceCycle.actionPhrase(for: next, fiatText: nil, unitName: currency.code)
-                )
-                .animation(CashuMotion.valueRoll, value: amount)
-                // Same reserved status slot as sat (no fiat conversion for non-sat).
-                Color.clear.frame(height: statusLineHeight)
-            }
+            // Status line under the balance: a transient monochrome
+            // received-delta beat takes over the fiat slot for 2.5s on receipt,
+            // then fiat fades back. Same slot, so the swap doesn't reflow the
+            // balance.
+            balanceStatusLine(display, secondaryValue: balanceSecondaryNumericValue(sats, display: display))
         }
         .padding(.bottom, convertedAmountBottomPadding)
     }
@@ -350,7 +236,6 @@ struct MainWalletView: View {
     /// VoiceOver focus) through every step. Both lockups reserve the same line
     /// box, so the swap never reflows the hero.
     private func balanceHeroButton(
-        unit: String,
         parts: AmountParts,
         value: Double,
         label: String,
@@ -386,7 +271,7 @@ struct MainWalletView: View {
         .accessibilityAction(named: Text(phrase.prefix(1).uppercased() + phrase.dropFirst())) {
             cycleHomeBalance(to: next)
         }
-        .accessibilityIdentifier("wallet-balance-\(unit.lowercased())")
+        .accessibilityIdentifier("wallet-balance")
     }
 
     private var balanceMaskTransition: AnyTransition {
@@ -403,25 +288,6 @@ struct MainWalletView: View {
         }
     }
 
-    /// Compact page dots under the unit pager (6pt dots, 6pt gap, active pill
-    /// at 2.5× width). Parent always reserves [pageDotGap + pageDotSize].
-    private func unitPagerDots(_ units: [String]) -> some View {
-        let selected = selectedHomeUnit.wrappedValue
-        return HStack(spacing: 6) {
-            ForEach(units, id: \.self) { unit in
-                let isSelected = unit == selected
-                Capsule()
-                    .fill(isSelected ? Color.accentColor : Color.primary.opacity(0.2))
-                    .frame(
-                        width: isSelected ? pageDotSize * 2.5 : pageDotSize,
-                        height: pageDotSize
-                    )
-            }
-        }
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: selected)
-        .accessibilityHidden(true)
-    }
-
     // MARK: - Received Delta Beat
 
     /// The status line beneath the balance: the transient received-delta beat
@@ -433,11 +299,6 @@ struct MainWalletView: View {
             if let amount = receivedFeedback.amount {
                 receivedDeltaBeat(amount)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
-            } else if !walletManager.isRuntimeReady {
-                Text("Preparing wallet…")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .transition(.opacity)
             } else if !settings.hideBalances, let secondary = display.secondary {
                 Text(secondary)
                     .font(.body)
@@ -451,11 +312,10 @@ struct MainWalletView: View {
         .frame(height: statusLineHeight)
     }
 
-    /// Quiet "+2,500" beat. Monochrome (`.secondary`) — no green, no checkmark,
-    /// no bounce: the rolling balance above is the primary signal, this just
+    /// Quiet "+2,500" beat. Monochrome (`.secondary`): no green, no checkmark,
+    /// no bounce. The rolling balance above is the primary signal, this just
     /// names the exact amount that landed. Grouped via the canonical formatter,
-    /// no unit (the balance beside it carries it), no directional arrow (the
-    /// down-arrow stays exclusive to row badges). VoiceOver-hidden; the balance
+    /// with no unit (the balance beside it carries it). VoiceOver-hidden; the balance
     /// announces the new total. While balances are hidden it reads "+****":
     /// the same beat, without the amount.
     @ViewBuilder
@@ -493,9 +353,6 @@ struct MainWalletView: View {
         withAnimation(reduceMotion ? CashuMotion.crossFade : .smooth(duration: 0.4)) {
             arrival.present(beat)
         }
-        // The "+N" sits under the sat balance only; a non-sat receive
-        // (eur/usd/…) rolls its own page without one rather than flash a
-        // misleading "+N sat".
         if let sats = beat.deltas["sat"], sats > 0 {
             // Reuses the sanctioned payment-received celebration spring
             // (Motion §6); reduce-motion collapses it to a cross-fade. Shows
@@ -511,10 +368,9 @@ struct MainWalletView: View {
         confirmReceipts(beat.confirmations)
     }
 
-    /// The "sats landed" haptic and a polite spoken announcement, reserved for
-    /// background receives no visible surface confirms (npub.cash, a Lightning
-    /// payment landing on its own, an unwatched Cashu request). In-flow
-    /// receives already own both, so they never reach here.
+    /// The "bitcoin landed" haptic and a polite spoken announcement, for a
+    /// payment no other screen confirmed. One the Receive tab watched land has
+    /// had both there already, so it never reaches here.
     private func confirmReceipts(_ receipts: [HomeReceipt]) {
         guard !receipts.isEmpty else { return }
         HapticFeedback.notification(.success)
@@ -527,119 +383,42 @@ struct MainWalletView: View {
         AccessibilityNotification.Announcement(announcement).post()
     }
 
-    // MARK: - Action Buttons (Receive + Send)
-
-    /// Scan moved to the toolbar; the action row is a two-button pair.
-    /// On iOS 26 these use Apple's native neutral Liquid Glass button style
-    /// (`.buttonStyle(.glass)`), wrapped in a `GlassEffectContainer` so the two
-    /// adjacent capsules sample light consistently. The native style owns its own
-    /// interactive press/morph, so a single gesture drives each button. iOS 18–25
-    /// falls back to the in-house `glassButton()` capsule.
-    @ViewBuilder
-    private var actionButtons: some View {
-        if #available(iOS 26, *) {
-            GlassEffectContainer(spacing: 12) {
-                HStack(spacing: 12) {
-                    actionButton(
-                        "Receive",
-                        identifier: "wallet-action-receive",
-                        hint: HomeActionAccessibility.receiveHint
-                    ) { navigationManager.activeWalletSheet = .receive }
-
-                    actionButton(
-                        "Send",
-                        identifier: "wallet-action-send",
-                        hint: HomeActionAccessibility.sendHint
-                    ) { navigationManager.activeWalletSheet = .send(prefill: nil) }
-                }
-            }
-            .disabled(!walletManager.isRuntimeReady)
-        } else {
-            HStack(spacing: 12) {
-                Button { navigationManager.activeWalletSheet = .receive } label: {
-                    Text("Receive")
-                }
-                .glassButton()
-                .accessibilityIdentifier("wallet-action-receive")
-                .accessibilityHint(HomeActionAccessibility.receiveHint)
-
-                Button { navigationManager.activeWalletSheet = .send(prefill: nil) } label: {
-                    Text("Send")
-                }
-                .glassButton()
-                .accessibilityIdentifier("wallet-action-send")
-                .accessibilityHint(HomeActionAccessibility.sendHint)
-            }
-            .disabled(!walletManager.isRuntimeReady)
-        }
-    }
-
-    /// A single home action button rendered with Apple's native neutral
-    /// Liquid Glass style, sized to fill half the action row.
-    @available(iOS 26, *)
-    private func actionButton(
-        _ title: String,
-        identifier: String,
-        hint: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        Button(action: action) {
-            Text(title)
-                .font(.body.weight(.semibold))
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 6)
-        }
-        .buttonStyle(.glass)
-        .controlSize(.large)
-        .buttonBorderShape(.capsule)
-        .accessibilityIdentifier(identifier)
-        .accessibilityHint(hint)
-    }
-
     // MARK: - Recent Activity
-
-    nonisolated static func showsNoActivityEmptyState(hasMints: Bool, hasLoadedTransactions: Bool) -> Bool {
-        hasMints && hasLoadedTransactions
-    }
 
     @ViewBuilder
     private var recentContent: some View {
         let items = recentItems
-        if items.isEmpty {
-            Group {
-                if walletManager.mints.isEmpty {
-                    NativeEmptyState(
-                        title: "Add a mint to get started",
-                        systemImage: "bitcoinsign.bank.building",
-                        description: "Mints custody your ecash. Add one to begin.",
-                        actionTitle: "Add mint",
-                        action: { navigationManager.activeWalletSheet = .connectMint }
-                    )
-                } else if Self.showsNoActivityEmptyState(
-                    hasMints: !walletManager.mints.isEmpty,
-                    hasLoadedTransactions: walletManager.hasLoadedTransactions
-                ) {
-                    // Same shared component, size, and centered placement as the
-                    // History empty state, but with its own tray icon and copy
-                    // (recent-activity framing vs. History's clock + "history"). No
-                    // "Recent" header here: with nothing to label it's redundant,
-                    // and dropping it matches History's clean full-screen empty state.
-                    NativeEmptyState(
-                        title: "No Activity Yet",
-                        systemImage: "tray",
-                        description: "Your recent payments will show up here."
-                    )
-                } else {
-                    // Match HistoryView: keep the pre-load slot quiet until the
-                    // local transaction read finishes so returning wallets never
-                    // flash "No Activity Yet" underneath a real balance.
-                    Color.clear
-                }
+        VStack(spacing: 0) {
+            if walletManager.isServerUnreachable {
+                // The last known balance and history stay on screen.
+                InlineNotice(
+                    message: "Couldn't reach the server. Your balance may be out of date.",
+                    severity: .info
+                )
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .transition(.opacity)
+                .accessibilityIdentifier("wallet-server-notice")
             }
-            .containerRelativeFrame(.vertical)
-            .padding(.horizontal, 16)
-        } else {
-            VStack(spacing: 0) {
+
+            if items.isEmpty {
+                Group {
+                    if walletManager.hasLoadedTransactions {
+                        NativeEmptyState(
+                            title: "No Activity Yet",
+                            systemImage: "tray",
+                            description: "Your recent payments will show up here."
+                        )
+                    } else {
+                        // Keep the pre-load slot quiet until the wallet's
+                        // history has been read, so a returning wallet never
+                        // flashes "No Activity Yet" under a real balance.
+                        Color.clear
+                    }
+                }
+                .containerRelativeFrame(.vertical)
+                .padding(.horizontal, 16)
+            } else {
                 recentList(items)
                     .padding(.top, 8)
                     .padding(.horizontal, 16)
@@ -653,23 +432,26 @@ struct MainWalletView: View {
                 Color.clear.frame(height: 32)
             }
         }
+        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
     }
 
     private func recentList(_ items: [WalletTransaction]) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            sectionHeader("Recent")
+            sectionHeader("Recent activity")
 
             ForEach(items) { item in
-                TransactionRowView(transaction: item, mints: walletManager.mints) {
+                TransactionRowView(transaction: item) {
                     HapticFeedback.selection()
                     isDetailSheetUp = true
                     selectedTransaction = item
                 }
             }
 
-            Button(action: onViewAllHistory) {
+            Button {
+                navigationManager.showsHistory = true
+            } label: {
                 HStack(spacing: 4) {
-                    Text("View all activity")
+                    Text("View all")
                     Image(systemName: "chevron.right").font(.caption2.weight(.semibold))
                 }
                 .font(.body.weight(.medium))
@@ -679,7 +461,8 @@ struct MainWalletView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityHint("Switches to the History tab")
+            .accessibilityHint("Opens History")
+            .accessibilityIdentifier("wallet-view-all")
         }
     }
 
@@ -725,16 +508,16 @@ struct MainWalletView: View {
     }
 
     private var presence: HomePresence {
-        if isHistoryTabSelected { return .seenElsewhere }
-        let covered = !isRootOnScreen
-            || navigationManager.isFlowSurfaceOpen
+        // History plays arrivals itself, so home takes them silently.
+        if isSelected, navigationManager.showsHistory { return .seenElsewhere }
+        let covered = !isSelected
+            || !isRootOnScreen
+            || isBottomSheetPresented
             || isDetailSheetUp
             || scenePhase != .active
             || appLock.isLocked
         return covered ? .covered : .onScreen
     }
-
-    // MARK: - Transaction row (slimmer than HistoryView's variant)
 
     // MARK: - Helpers
 
@@ -756,156 +539,6 @@ struct MainWalletView: View {
     private func balanceSecondaryNumericValue(_ sats: UInt64, display: AmountDisplayText) -> Double? {
         guard display.secondary != nil else { return nil }
         return display.effectivePrimary == .fiat ? Double(sats) : priceService.satsToFiat(sats)
-    }
-
-    @ViewBuilder
-    private func sheetView(for sheet: WalletSheet) -> some View {
-        switch sheet {
-        case .receive:
-            // UnifiedReceiveView mirrors UnifiedSendView: a content-fit input sheet
-            // with Scan · Ecash · Bitcoin. A pasted/scanned *payable* is really a
-            // Send, so it hands the destination back to the Send flow via `onSend`.
-            UnifiedReceiveView(
-                onClose: { navigationManager.activeWalletSheet = nil },
-                onSend: { destination in
-                    navigationManager.activeWalletSheet = .send(prefill: destination)
-                },
-                // A pasted/scanned token opens the full-screen claim page; the
-                // sheet closes first (parked handoff), so its X lands on the
-                // wallet — never back on this input sheet.
-                onOpenReceiveToken: { token in
-                    navigationManager.present(.cover(.receiveToken(token)))
-                },
-                onReceiveLightning: {
-                    navigationManager.activeWalletSheet = .receiveLightning
-                }
-            )
-            .environmentObject(walletManager)
-        case .send(let prefill):
-            unifiedSendSheet(initialDestination: prefill)
-        case .sendEdit(let prefill):
-            unifiedSendSheet(
-                initialDestination: prefill,
-                autoAdvanceInitialDestination: false
-            )
-        case .sendAmount(let destination, let explanation):
-            unifiedSendSheet(
-                initialAmountDestination: destination,
-                initialRouteExplanation: explanation,
-                onEditDestination: {
-                    navigationManager.present(
-                        .sheet(.sendEdit(prefill: destination.rawInput))
-                    )
-                },
-                onTransferToMint: { mintURL, destination in
-                    navigationManager.present(
-                        .sheet(.mintTransfer(openedFromMintURL: mintURL, pendingPayment: destination))
-                    )
-                }
-            )
-        case .mintTransfer(let openedFromMintURL, let pendingPayment):
-            // Handed off from Send's can't-pay face; Pay invoice hands back
-            // to Send's payment sheet the same way.
-            MintTransferView(
-                openedFromMintURL: openedFromMintURL,
-                pendingPayment: pendingPayment,
-                onPayPending: { payment in
-                    navigationManager.present(.sheet(.sendAmount(payment)))
-                }
-            )
-            .environmentObject(walletManager)
-        case .cashuRequestPay(let summary):
-            CashuPaymentRequestPayView(
-                request: summary,
-                onComplete: { navigationManager.activeWalletSheet = nil },
-                onViewHistory: viewHistoryFromSheet
-            )
-            .environmentObject(walletManager)
-            .presentationDetents([.large])
-            .presentationDragIndicator(.visible)
-            .walletSheetSurface(fillsScreen: true)
-        case .scanner:
-            // The scanner self-dismisses on a successful read and hands the
-            // payload back in one route pass; the routed surface presents only
-            // after this sheet is gone — the scanner is never left open underneath.
-            ScannerWrapperView(
-                onIntake: { payload in
-                    navigationManager.handleScannedPayload(payload, walletManager: walletManager)
-                }
-            )
-            .environmentObject(walletManager)
-            .presentationDetents([.large])
-            .canvasSheetBackground()
-        case .sendEcash:
-            // Swapped into the sheet from Send's method row, so there is no
-            // stack to pop: X and swipe-down both abandon to the wallet.
-            SendView()
-                .environmentObject(walletManager)
-                .presentationDetents([.large])
-        case .receiveLightning:
-            // The request owns its compact detent; amount entry remains large.
-            ReceiveLightningView()
-                .environmentObject(walletManager)
-        case .connectMint:
-            // Same surface the Send sheet shows when there are no mints — the
-            // detents and canvas background live inside it.
-            ConnectMintSheet()
-                .environmentObject(walletManager)
-        case .discoverMints:
-            MintDiscoverySheet()
-            .environmentObject(walletManager)
-            .walletSheetSurface(fillsScreen: true)
-        }
-    }
-
-    /// All Send faces share one implementation, but the payment steps (amount,
-    /// confirm, status) live in a separate fixed-`.large` sheet presentation —
-    /// the Receive-modal convention, with an X / back arrow for chrome.
-    /// Dismissing the compact input before opening it avoids racing keyboard
-    /// removal against a detent resize, and mirrors the Send Ecash handoff.
-    private func unifiedSendSheet(
-        initialDestination: String? = nil,
-        initialAmountDestination: SendAmountDestination? = nil,
-        initialRouteExplanation: CashuRequestRouteExplanation? = nil,
-        autoAdvanceInitialDestination: Bool = true,
-        onEditDestination: (() -> Void)? = nil,
-        onTransferToMint: ((String, SendAmountDestination) -> Void)? = nil
-    ) -> some View {
-        UnifiedSendView(
-            initialDestination: initialDestination,
-            initialAmountDestination: initialAmountDestination,
-            autoAdvanceInitialDestination: autoAdvanceInitialDestination,
-            onClose: { navigationManager.activeWalletSheet = nil },
-            onReceive: { navigationManager.activeWalletSheet = .receive },
-            onContactless: {
-                navigationManager.activeWalletSheet = nil
-                contactlessCoordinator.start(
-                    walletManager: walletManager,
-                    navigationManager: navigationManager
-                )
-            },
-            // A token pasted into Send is a receive: bounce it to the
-            // full-screen claim page, closing the Send sheet first.
-            onOpenReceiveToken: { token in
-                navigationManager.present(.cover(.receiveToken(token)))
-            },
-            onSendEcash: { navigationManager.activeWalletSheet = .sendEcash },
-            onRoutePayment: { destination, explanation in
-                navigationManager.present(.sheet(.sendAmount(destination, explanation: explanation)))
-            },
-            onEditDestination: onEditDestination,
-            onTransferToMint: onTransferToMint,
-            onViewHistory: viewHistoryFromSheet,
-            initialRouteExplanation: initialRouteExplanation
-        )
-        .environmentObject(walletManager)
-    }
-
-    /// Close the payment sheet on the History tab, where a payment the mint
-    /// hasn't confirmed yet shows as pending and resolves.
-    private func viewHistoryFromSheet() {
-        navigationManager.activeWalletSheet = nil
-        onViewAllHistory()
     }
 }
 

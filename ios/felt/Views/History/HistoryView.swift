@@ -1,10 +1,9 @@
 import SwiftUI
 
+/// Every transaction, newest first. Pushed from "View all" on the wallet tab.
 struct HistoryView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
-    @ObservedObject private var priceService = PriceService.shared
-    @ObservedObject private var requestStore = CashuRequestStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum FilterMode: String, CaseIterable, Identifiable {
@@ -31,34 +30,11 @@ struct HistoryView: View {
     @State private var isSearchPresented = false
     @FocusState private var isSearchFocused: Bool
     @State private var selectedTransaction: WalletTransaction?
-    @State private var selectedRequest: CashuRequest?
-    @State private var isSheetDismissing = false
-    @State private var requestPendingDeletion: CashuRequest?
-    @State private var receiveTokenPendingDeletion: WalletTransaction?
-    @State private var didInitialLoad = false
 
-    // Unified timeline item — Cashu Requests and transactions share a sort key
-    // and live in the same date-grouped sections.
-    private enum HistoryItem: Identifiable {
-        case transaction(WalletTransaction)
-        /// `activity` is the request's latest payment, or its creation while
-        /// it has none, so a request that just got paid sorts to the top.
-        case request(CashuRequest, activity: Date)
+    private typealias HistoryItem = WalletTransaction
 
-        var id: String {
-            switch self {
-            case .transaction(let t): return "tx-\(t.id)"
-            case .request(let r, _):  return "req-\(r.id)"
-            }
-        }
-
-        var date: Date {
-            switch self {
-            case .transaction(let t): return t.date
-            case .request(_, let activity): return activity
-            }
-        }
-    }
+    /// The wallet's history has been read; until then the empty state waits.
+    private var didInitialLoad: Bool { walletManager.hasLoadedTransactions }
 
     @State private var visibleCount: Int = 30
     @State private var scrollResetToken: UInt = 0
@@ -70,34 +46,27 @@ struct HistoryView: View {
     // same from Home → History (16pt vertical padding, 4pt title/time gap).
     private let rowVerticalPadding: CGFloat = 16
 
-    private var isBottomSheetPresented: Bool {
-        selectedTransaction != nil || selectedRequest != nil
-    }
-
     var body: some View {
-        let receivedTotals = receivedTotalByRequestID
-        let items = filteredItems(receivedTotals: receivedTotals)
+        let items = filteredItems
 
-        NavigationStack {
-            Group {
+        Group {
                 if items.isEmpty {
-                    // Don't show the empty state until the first load finishes:
-                    // rendering it during the (fast, local) initial load made it
-                    // swoop in for a beat before a populated list arrived. The
-                    // pre-load branch must be a placeholder view, not nothing —
-                    // an empty Group detaches every modifier below, including
-                    // the .task that performs the initial load, deadlocking a
-                    // fresh wallet on a blank screen.
+                    // Don't show the empty state until the wallet's history has
+                    // been read, so it never swoops in for a beat before a
+                    // populated list arrives. The pre-load branch must be a
+                    // placeholder view, not nothing: an empty Group detaches
+                    // every modifier below.
                     if didInitialLoad {
                         emptyStateView
                     } else {
                         Color.clear
                     }
                 } else {
-                    historyList(items: items, receivedTotals: receivedTotals)
+                    historyList(items: items)
                 }
-            }
+        }
             .navigationTitle("History")
+            // The tab bar stays where it is: History belongs to the wallet tab.
             .toolbar {
                 // Search left of Filter — same trailing action order as Android.
                 ToolbarItemGroup(placement: .topBarTrailing) {
@@ -152,60 +121,22 @@ struct HistoryView: View {
                     isSearchMounted = false
                 }
             }
-            .sheet(item: $selectedTransaction) { transaction in
+            // Presented here, not on the wallet page: this pushed page is
+            // what shows behind the sheet, so it owns the sheet and the blur.
+            .backdropSheet(item: $selectedTransaction) { transaction in
                 TransactionDetailView(transaction: transaction)
                     .environmentObject(walletManager)
-                    .observeBottomSheetDismissal { isSheetDismissing = $0 }
-            }
-            .sheet(item: $selectedRequest) { request in
-                CashuRequestReceiptView(request: request)
-                    .environmentObject(walletManager)
-                    .observeBottomSheetDismissal { isSheetDismissing = $0 }
-            }
-            .backdropSheet(item: $requestPendingDeletion) { request in
-                ActionConfirmationSheet(
-                    title: "Remove from history?",
-                    message: "Only this request is removed from history. Payments already received stay in your wallet. The QR code and any pending payment routing remain valid, so the request can still receive payments.",
-                    actionLabel: "Remove",
-                    destructive: true
-                ) {
-                    requestStore.delete(id: request.id)
-                }
-            }
-            .backdropSheet(item: $receiveTokenPendingDeletion) { transaction in
-                ActionConfirmationSheet(
-                    title: "Remove unclaimed ecash?",
-                    message: "This ecash has not been claimed. Removing it discards the token. You will need the token again to claim it.",
-                    actionLabel: "Remove",
-                    destructive: true
-                ) {
-                    walletManager.removePendingReceiveToken(tokenId: transaction.id)
-                    Task { await walletManager.loadTransactions() }
-                }
             }
             .task {
-                // Show the current ledger immediately, then quietly re-check
-                // pending mint quotes (throttled) so a paid BOLT12 offer lands
-                // in history just by opening the tab — no pull-to-refresh.
-                // Held payments get the same check, so "View in History" from
-                // a payment the mint hasn't confirmed asks the mint right away.
-                await walletManager.loadTransactions()
-                didInitialLoad = true
-                await walletManager.syncPendingMintQuotesIfStale()
-                await walletManager.syncPendingMeltQuotes()
+                // Opening History asks the server once, so a payment that just
+                // confirmed shows without a pull.
+                await walletManager.sync()
             }
-            .onReceive(NotificationCenter.default.publisher(for: .cashuTransactionsUpdated)) { _ in
-                visibleCount = min(visibleCount, max(pageStep, filteredItems.count))
+            .onChange(of: walletManager.transactions.count) { _, count in
+                visibleCount = min(visibleCount, max(pageStep, count))
             }
-        }
         .bottomSheetBackdropHost()
         .accessibilityIdentifier("history-screen")
-        .bottomSheetBackdrop(
-            isPresented: isBottomSheetPresented && !isSheetDismissing
-        )
-        .onChange(of: isBottomSheetPresented) { _, presented in
-            if presented { isSheetDismissing = false }
-        }
     }
 
     // MARK: - History List
@@ -222,10 +153,7 @@ struct HistoryView: View {
         }
     }
 
-    private func historyList(
-        items: [HistoryItem],
-        receivedTotals: [String: UInt64]
-    ) -> some View {
+    private func historyList(items: [HistoryItem]) -> some View {
         let visible = Array(items.prefix(visibleCount))
         let sections = sectionsWithOffsets(for: visible)
         return ScrollViewReader { proxy in
@@ -245,7 +173,7 @@ struct HistoryView: View {
                     ForEach(Array(entry.group.items.enumerated()), id: \.element.id) { index, item in
                         let globalIndex = entry.startIndex + index
                         VStack(spacing: 0) {
-                            row(for: item, receivedTotals: receivedTotals)
+                            transactionRow(transaction: item)
                         }
                         .id(item.id)
                         .onAppear {
@@ -272,9 +200,7 @@ struct HistoryView: View {
                 value: timelineKey
             )
             .refreshable {
-                await walletManager.syncPendingMintQuotes(force: true)
-                await walletManager.syncPendingMeltQuotes()
-                await walletManager.checkAllPendingTokens()
+                await walletManager.sync()
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId = visible.first?.id {
@@ -304,23 +230,6 @@ struct HistoryView: View {
             .padding(.horizontal, 4)
             .padding(.top, 16)
             .padding(.bottom, 8)
-    }
-
-    @ViewBuilder
-    private func row(
-        for item: HistoryItem,
-        receivedTotals: [String: UInt64]
-    ) -> some View {
-        switch item {
-        case .transaction(let tx):
-            transactionRow(transaction: tx)
-        case .request(let req, let activity):
-            cashuRequestRow(
-                request: req,
-                activity: activity,
-                receivedAmount: receivedTotals[req.id] ?? 0
-            )
-        }
     }
 
     private struct SectionWithOffset {
@@ -393,76 +302,15 @@ struct HistoryView: View {
     /// before filter and search.
     private var timelineKey: [String] {
         walletManager.transactions.map(\.id)
-            + requestStore.requests.map { "\($0.id)/\($0.receivedPayments.count)" }
     }
 
-    /// Set of CDK transaction ids that are claimed by some Cashu Request.
-    /// These are suppressed from the timeline because the request row
-    /// represents the same money event.
-    private var requestClaimedTxIds: Set<String> {
-        Set(requestStore.requests.flatMap { $0.receivedPayments.map(\.transactionId) })
-    }
-
-    /// Precomputed map of each Cashu Request id to the sum of attached
-    /// wallet-transaction amounts in a single O(T + R) pass.
-    private var receivedTotalByRequestID: [String: UInt64] {
-        Self.receivedTotalsByRequestID(
-            requests: requestStore.requests,
-            transactions: walletManager.transactions
-        )
-    }
-
-    static func receivedTotalsByRequestID(
-        requests: [CashuRequest],
-        transactions: [WalletTransaction]
-    ) -> [String: UInt64] {
-        guard !requests.isEmpty, !transactions.isEmpty else { return [:] }
-        var amountByTxID: [String: UInt64] = [:]
-        amountByTxID.reserveCapacity(transactions.count)
-        for tx in transactions {
-            amountByTxID[tx.id, default: 0] += tx.amount
-        }
-
-        var totals: [String: UInt64] = [:]
-        totals.reserveCapacity(requests.count)
-        for request in requests {
-            guard !request.receivedPayments.isEmpty else { continue }
-            var seenTxIDs = Set<String>()
-            var total: UInt64 = 0
-            for payment in request.receivedPayments where seenTxIDs.insert(payment.transactionId).inserted {
-                total += amountByTxID[payment.transactionId] ?? 0
-            }
-            totals[request.id] = total
-        }
-        return totals
-    }
-
-    /// Surviving transactions (not claimed by any Cashu Request) merged with
-    /// every Cashu Request, then filtered by toolbar mode and search text.
+    /// Every transaction, filtered by toolbar mode and search text.
     private var filteredItems: [HistoryItem] {
-        filteredItems(receivedTotals: receivedTotalByRequestID)
-    }
-
-    private func filteredItems(receivedTotals: [String: UInt64]) -> [HistoryItem] {
-        let claimed = requestClaimedTxIds
-        let txItems: [HistoryItem] = walletManager.transactions
-            .filter { !claimed.contains($0.id) }
-            .filter { matchesFilter(transaction: $0) }
-            .map(HistoryItem.transaction)
-
-        let transactionDates = Dictionary(
-            walletManager.transactions.map { ($0.id, $0.date) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let reqItems: [HistoryItem] = requestStore.requests
-            .filter { matchesFilter(request: $0) }
-            .map { .request($0, activity: $0.lastActivityAt(transactionDates: transactionDates)) }
-
-        let combined = (txItems + reqItems).sorted { $0.date > $1.date }
+        let filtered = walletManager.transactions.filter { matchesFilter(transaction: $0) }
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return combined
+            return filtered
         }
-        return combined.filter { matchesSearch($0, receivedTotals: receivedTotals) }
+        return filtered.filter { HistorySearch.matches(query: searchText, transaction: $0) }
     }
 
     private func matchesFilter(transaction: WalletTransaction) -> Bool {
@@ -470,27 +318,6 @@ struct HistoryView: View {
         case .all:       return true
         case .pending:   return transaction.status == .pending
         case .completed: return transaction.status == .completed
-        }
-    }
-
-    private func matchesFilter(request: CashuRequest) -> Bool {
-        switch filter {
-        case .all:       return true
-        case .pending:   return request.receivedPayments.isEmpty
-        case .completed: return !request.receivedPayments.isEmpty
-        }
-    }
-
-    private func matchesSearch(_ item: HistoryItem, receivedTotals: [String: UInt64]) -> Bool {
-        switch item {
-        case .transaction(let tx):
-            return HistorySearch.matches(query: searchText, transaction: tx, mints: walletManager.mints)
-        case .request(let req, _):
-            return HistorySearch.matches(
-                query: searchText,
-                request: req,
-                receivedTotal: receivedTotals[req.id] ?? 0
-            )
         }
     }
 
@@ -523,144 +350,32 @@ struct HistoryView: View {
         }
     }
 
-    // MARK: - Cashu Request Row
-
-    private func cashuRequestRow(
-        request: CashuRequest,
-        activity: Date,
-        receivedAmount: UInt64
-    ) -> some View {
-        let isReceived = !request.receivedPayments.isEmpty
-        return Button {
-            HapticFeedback.selection()
-            isSearchFocused = false
-            selectedRequest = request
-        } label: {
-            HStack(spacing: 14) {
-                TransactionIcon(direction: .incoming)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(request.displayTitle)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-
-                    Text(TransactionRowView.formatRelativeDate(activity))
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer(minLength: 8)
-
-                CashuRequestAmountColumn(
-                    request: request,
-                    received: isReceived,
-                    receivedAmount: receivedAmount
-                )
-            }
-            .padding(.horizontal, rowHorizontalPadding)
-            .padding(.vertical, rowVerticalPadding)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            cashuRequestAccessibilityLabel(
-                request: request,
-                received: isReceived,
-                receivedAmount: receivedAmount
-            )
-        )
-        .accessibilityHint("Opens request details")
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            Button {
-                requestPendingDeletion = request
-            } label: {
-                Label("Remove", systemImage: "trash")
-            }
-            .tint(.red)
-        }
-    }
-
-    private func cashuRequestAccessibilityLabel(
-        request: CashuRequest,
-        received: Bool,
-        receivedAmount: UInt64
-    ) -> String {
-        let amount = received ? receivedAmount : (request.amount ?? 0)
-        let amountPart: String
-        if amount == 0 {
-            amountPart = "any amount"
-        } else if settings.hideBalances {
-            amountPart = AmountFormatter.hiddenRowAmountAccessibility
-        } else {
-            let display = AmountFormatter.displayMintUnitAmount(
-                amount: amount,
-                unit: request.unit,
-                preferredPrimary: settings.homeBalancePrimary,
-                showFiat: settings.showFiatBalance,
-                btcPrice: priceService.btcPriceUSD,
-                currencyCode: settings.bitcoinPriceCurrency,
-                useBitcoinSymbol: settings.useBitcoinSymbol
-            )
-            amountPart = [display.primary, display.secondary]
-                .compactMap { $0 }
-                .joined(separator: ", ")
-        }
-        return "\(request.displayTitle), \(amountPart), \(received ? "received" : "waiting for payment"), \(TransactionRowView.formatRelativeDate(request.createdAt))"
-    }
-
     // MARK: - Transaction Row
 
     private func transactionRow(transaction: WalletTransaction) -> some View {
         TransactionRowView(
             transaction: transaction,
-            mints: walletManager.mints,
             horizontalPadding: rowHorizontalPadding,
-            verticalPadding: rowVerticalPadding,
-            accessibilityHint: transaction.isPendingReceiveToken ? "Opens receive review" : "Opens transaction details"
+            verticalPadding: rowVerticalPadding
         ) {
             HapticFeedback.selection()
             isSearchFocused = false
             selectedTransaction = transaction
         }
-        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            if transaction.isPendingReceiveToken {
-                Button {
-                    receiveTokenPendingDeletion = transaction
-                } label: {
-                    Label("Remove", systemImage: "trash")
-                }
-                .tint(.red)
-            }
-        }
     }
-
-
 }
 
 /// History search matching, extracted from HistoryView so it is unit-testable.
-/// Title and memo match case-insensitively; amounts match as substrings of the
-/// raw value (Android `unifiedFiltered` parity — memos included for both
-/// transactions and Cashu Requests).
+/// The title matches case-insensitively; the amount matches as a substring of
+/// its raw value, and an address or transaction ID by any part of it.
 enum HistorySearch {
-    /// `mints` names a transfer's destination in its title, so a transfer is
-    /// found by the mint it went to as well as by "transfer".
-    static func matches(query: String, transaction: WalletTransaction, mints: [MintInfo] = []) -> Bool {
+    static func matches(query: String, transaction: WalletTransaction) -> Bool {
         let query = normalized(query)
         guard !query.isEmpty else { return true }
-        if transaction.displayTitle(mints: mints).lowercased().contains(query) { return true }
-        if !transaction.isUnfundedAddress, "\(transaction.amount)".contains(query) { return true }
-        if let memo = transaction.displayDescription, memo.lowercased().contains(query) { return true }
-        return false
-    }
-
-    static func matches(query: String, request: CashuRequest, receivedTotal: UInt64) -> Bool {
-        let query = normalized(query)
-        guard !query.isEmpty else { return true }
-        if request.displayTitle.lowercased().contains(query) { return true }
-        if let amount = request.amount, "\(amount)".contains(query) { return true }
-        if receivedTotal > 0, "\(receivedTotal)".contains(query) { return true }
-        if let memo = request.displayDescription, memo.lowercased().contains(query) { return true }
+        if transaction.displayTitle.lowercased().contains(query) { return true }
+        if "\(transaction.amount)".contains(query) { return true }
+        if let address = transaction.address, address.lowercased().contains(query) { return true }
+        if transaction.id.lowercased().contains(query) { return true }
         return false
     }
 

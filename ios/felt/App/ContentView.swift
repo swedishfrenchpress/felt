@@ -4,11 +4,7 @@ import LocalAuthentication
 struct ContentView: View {
     @EnvironmentObject var walletManager: WalletManager
     @EnvironmentObject var navigationManager: NavigationManager
-    @ObservedObject private var cashuRequestListener = CashuRequestListener.shared
     @ObservedObject private var appLock = AppLockManager.shared
-    /// The flow cover on screen as of the last change, so a held-approval
-    /// page closed without a decision can drop the prompt.
-    @State private var lastPresentedCover: FlowCover?
     /// The onboarding→wallet ASCII handoff. Owned here — above the root gate —
     /// so the curtain survives the onboarding teardown it conceals.
     @StateObject private var handoff = OnboardingHandoffCoordinator()
@@ -47,83 +43,21 @@ struct ContentView: View {
             handoff.session == nil ? .easeInOut(duration: 0.35) : nil,
             value: walletManager.needsOnboarding
         )
-        // The one full-screen flow-page slot: token claims (scan, deep link,
-        // paste-into-flow), scan-routed melts, held NUT-18 approvals.
-        // `onDismiss` promotes any surface parked by `NavigationManager.present`.
-        .fullScreenCover(
-            item: $navigationManager.activeFlowCover,
-            onDismiss: { navigationManager.coverDidDismiss() }
-        ) { cover in
-            coverView(for: cover)
-        }
-        .onChange(of: navigationManager.activeFlowCover?.id) { presentedCoverChanged() }
-        .onChange(of: navigationManager.heldDeepLinkTokens) { presentInterruptsIfIdle() }
-        .onChange(of: navigationManager.isFlowSurfaceOpen) { presentInterruptsIfIdle() }
-        .onChange(of: walletManager.isRuntimeReady, initial: true) { presentInterruptsIfIdle() }
-        .onChange(of: cashuRequestListener.heldForApproval) { presentInterruptsIfIdle() }
-        .onChange(of: appLock.isLocked) { presentInterruptsIfIdle() }
-        .onAppear { presentInterruptsIfIdle() }
+        .onChange(of: navigationManager.heldDeepLink) { deliverDeepLinkIfReady() }
+        .onChange(of: walletManager.isRuntimeReady, initial: true) { deliverDeepLinkIfReady() }
+        .onChange(of: walletManager.needsOnboarding) { deliverDeepLinkIfReady() }
+        .onChange(of: appLock.isLocked) { deliverDeepLinkIfReady() }
         .environmentObject(handoff)
     }
 
-    @ViewBuilder
-    private func coverView(for cover: FlowCover) -> some View {
-        switch cover {
-        case .receiveToken(let token):
-            // Full-screen page (not a sheet) so the confirm + success read as
-            // a brand-new screen with nothing visible behind.
-            ReceiveTokenDetailView(
-                tokenString: token,
-                onComplete: { navigationManager.activeFlowCover = nil }
-            )
-            .environmentObject(walletManager)
-            .canvasSheetBackground()
-        case .heldApproval(let pending):
-            // Incoming NUT-18 payment that needs an explicit user decision (mint
-            // not tracked yet, or auto-claim disabled) — presented on the standard
-            // receive screen, whose built-in "New mint" caution notice covers the
-            // trust warning when it applies. The prompt is one-shot: closing it
-            // without deciding keeps the payment claimable from its History row.
-            ReceiveTokenDetailView(
-                tokenString: pending.token,
-                onComplete: { navigationManager.activeFlowCover = nil },
-                claim: { try await cashuRequestListener.claimHeldPayment(pending) },
-                secondaryActionTitle: "Decline",
-                onSecondaryAction: {
-                    cashuRequestListener.declineHeldPayment(pending)
-                    navigationManager.activeFlowCover = nil
-                }
-            )
-            .environmentObject(walletManager)
-            .canvasSheetBackground()
-        }
-    }
-
-    private func presentedCoverChanged() {
-        let current = navigationManager.activeFlowCover
-        if case .heldApproval = lastPresentedCover, current == nil {
-            // Screen closed without a decision ("not now"): drop the prompt.
-            // The payment stays in the pending-receive store and History.
-            cashuRequestListener.dismissHeldPayment()
-        }
-        lastPresentedCover = current
-    }
-
-    /// Present the next queued unprompted surface (deep-linked token, incoming
-    /// NUT-18 approval) once every flow surface is idle — the iOS mirror of
-    /// Android's shell idle gate. Nothing is dropped: skipped items re-present
-    /// on the next idle transition, and a NUT-18 payment additionally stays
-    /// claimable from History.
-    private func presentInterruptsIfIdle() {
-        guard walletManager.isRuntimeReady,
+    /// A `bitcoin:` link waits for an unlocked, ready wallet before it opens
+    /// the Send tab. Nothing is dropped: it is delivered on the next change.
+    private func deliverDeepLinkIfReady() {
+        guard navigationManager.heldDeepLink != nil,
+              walletManager.isRuntimeReady,
               !walletManager.needsOnboarding,
-              !appLock.isLocked,
-              !navigationManager.isFlowSurfaceOpen else { return }
-        if let token = navigationManager.consumeHeldDeepLinkToken() {
-            navigationManager.present(.cover(.receiveToken(token)))
-        } else if let held = cashuRequestListener.heldForApproval {
-            navigationManager.present(.cover(.heldApproval(held)))
-        }
+              !appLock.isLocked else { return }
+        navigationManager.deliverHeldDeepLink(network: walletManager.network)
     }
 }
 
@@ -139,61 +73,37 @@ struct LoadingView: View {
     }
 }
 
+/// The app's three tabs: Receive, the wallet, Send. Icons only; each carries
+/// its name for VoiceOver.
 struct MainTabView: View {
     @EnvironmentObject var walletManager: WalletManager
-    @State private var selectedTab: Tab
+    @EnvironmentObject var navigationManager: NavigationManager
 
-    enum Tab {
-        case wallet
-        case history
-        case mints
-    }
-
-    /// `initialTab` is for the debug catalog's `tabs-history`; the app opens on
-    /// the wallet.
-    init(initialTab: Tab = .wallet) {
-        _selectedTab = State(initialValue: initialTab)
-    }
-    
     var body: some View {
-        TabView(selection: $selectedTab) {
-            MainWalletView(
-                onViewAllHistory: { selectedTab = .history },
-                isHistoryTabSelected: selectedTab == .history
-            )
+        TabView(selection: $navigationManager.selectedTab) {
+            ReceiveView(isSelected: navigationManager.selectedTab == .receive)
                 .tabItem {
-                    Label("Wallet", systemImage: "creditcard.fill")
+                    Label("Receive", systemImage: "arrow.down")
+                        .labelStyle(.iconOnly)
                 }
-                .tag(Tab.wallet)
-            
-            tabContent(for: .history) {
-                HistoryView()
-            }
-                .tabItem {
-                    Label("History", systemImage: "clock.fill")
-                }
-                .tag(Tab.history)
-            
-            tabContent(for: .mints) {
-                MintsListView()
-            }
-                .tabItem {
-                    Label("Mints", systemImage: "bitcoinsign.bank.building.fill")
-                }
-                .tag(Tab.mints)
-            
-        }
-    }
+                .accessibilityIdentifier("tab-receive")
+                .tag(AppTab.receive)
 
-    @ViewBuilder
-    private func tabContent<Content: View>(
-        for tab: Tab,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        if selectedTab == tab {
-            content()
-        } else {
-            Color.clear
+            MainWalletView(isSelected: navigationManager.selectedTab == .wallet)
+                .tabItem {
+                    Label("Wallet", systemImage: "bitcoinsign")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("tab-wallet")
+                .tag(AppTab.wallet)
+
+            SendView(isSelected: navigationManager.selectedTab == .send)
+                .tabItem {
+                    Label("Send", systemImage: "arrow.up")
+                        .labelStyle(.iconOnly)
+                }
+                .accessibilityIdentifier("tab-send")
+                .tag(AppTab.send)
         }
     }
 }
@@ -263,10 +173,6 @@ final class AppLockManager: ObservableObject {
     /// Runtime unlocking may still recover when device authentication disappears.
     func authenticateForAppLockEnablement() async -> Bool {
         await authenticate(reason: "Confirm to enable App Lock", succeedWhenUnavailable: false)
-    }
-
-    func authenticateContactless(reason: String) async -> Bool {
-        await authenticate(reason: reason, succeedWhenUnavailable: false)
     }
 
     #if DEBUG

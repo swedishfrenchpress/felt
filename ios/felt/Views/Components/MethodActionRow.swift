@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A full-width destination row used by the Send and Receive entry sheets.
+/// A full-width action row used by the Send to sheet.
 ///
 /// The resting state stays deliberately background-free, so the icon and
 /// two-line label carry the hierarchy. Disabled destinations remain visible
@@ -9,7 +9,8 @@ import SwiftUI
 struct MethodActionRow: View {
     let icon: String
     let title: String
-    let subtitle: String
+    /// A second, quieter line. nil leaves the title alone on the row.
+    let subtitle: String?
     let accessibilityLabel: String
     let accessibilityIdentifier: String?
     let action: () -> Void
@@ -21,7 +22,7 @@ struct MethodActionRow: View {
     init(
         icon: String,
         title: String,
-        subtitle: String,
+        subtitle: String? = nil,
         accessibilityLabel: String,
         accessibilityIdentifier: String? = nil,
         enabled: Bool = true,
@@ -52,9 +53,11 @@ struct MethodActionRow: View {
                     Text(title)
                         .font(.headline)
                         .foregroundStyle(.primary)
-                    Text(subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                    if let subtitle {
+                        Text(subtitle)
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
                 }
                 .multilineTextAlignment(.leading)
                 .fixedSize(horizontal: false, vertical: true)

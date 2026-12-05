@@ -1,28 +1,20 @@
 import SwiftUI
 
-/// Full-screen payment status shared by every "Pay" flow (Lightning/BOLT11/BOLT12,
-/// on-chain, and Cashu requests). Processing / success / failure are ONE layout: a
-/// fixed 72pt icon slot morphs `spinner → green check → red X` in place, with the
-/// preserved payment facts (amount / mint / method / fee) shown once beneath and a
-/// pinned Liquid Glass CTA. The caller owns the toolbar header ("Pay Lightning" …).
+/// The status of a payment being sent. Processing / success / failure are ONE
+/// layout: a fixed 72pt icon slot morphs spinner, green check, red X in place,
+/// with the preserved payment facts (to / amount / fee) shown once beneath and
+/// a pinned CTA. The caller owns the toolbar header.
 struct PaymentStatusView: View {
     enum Phase: Equatable {
         case processing
         case success
-        /// `isCaution` renders an amber warning (e.g. MintSettling) instead of a red X.
-        /// `isTerminal` marks a permanent outcome (already paid / issued) so the CTA
-        /// becomes "Done" instead of a futile "Try Again".
+        /// `isCaution` renders an amber warning instead of a red X.
+        /// `isTerminal` marks a permanent outcome so the CTA becomes "Done"
+        /// instead of a futile "Try Again".
         case failure(message: String, isCaution: Bool = false, isTerminal: Bool = false)
     }
 
-    /// A custom primary CTA for the failure state (e.g. "Choose another mint"). When
-    /// nil, failure falls back to "Done" (terminal) or "Try Again" (retryable).
-    struct FailureCTA {
-        let title: String
-        let action: () -> Void
-    }
-
-    /// A preserved payment fact rendered as one detail row (Amount / Mint / Method / Max fee).
+    /// A preserved payment fact rendered as one detail row (To / Amount / Network fee).
     /// Label-only, matching the receipt rows in TransactionDetailView — no leading glyph.
     struct DetailRow: Identifiable {
         let label: String
@@ -41,44 +33,22 @@ struct PaymentStatusView: View {
     var successTitle: String = "Payment Sent!"
     var failureTitle: String = "Payment Failed"
 
-    /// The mint accepted the payment for asynchronous settlement (NUT-05) and
-    /// pays out in the background. The success face then must not claim
-    /// completion: the glyph becomes a pending clock instead of the green
-    /// check (no celebration bounce), and the message slot explains what is
-    /// still happening.
-    var settlementPending: Bool = false
-
-    /// What is still happening while `settlementPending`, when it is something
-    /// other than a payment the mint is settling.
-    var settlementMessage: String? = nil
-
     /// What is happening right now while `.processing`, for a flow with more
     /// than one step to report. Changes are announced.
     var processingMessage: String? = nil
 
     /// Keep the detail rows up while `.processing`, for a flow whose facts
-    /// (which mints, how much) are what the user is waiting on.
+    /// are what the user is waiting on.
     var showsDetailsWhileProcessing: Bool = false
 
-    /// Try Again in the quiet secondary style, for a flow whose own actions are
-    /// tonal (Transfer: moving between your own mints is no payment).
-    var quietRetry: Bool = false
+    /// The payment left the wallet but the server could not be asked whether
+    /// it arrived. The failure face then must not claim failure: the glyph
+    /// becomes a pending clock, the title says what is unknown, and the CTA
+    /// points at History, where the payment shows until it resolves.
+    var awaitingNetwork: Bool = false
 
-    /// The payment left the wallet but the mint hasn't confirmed its outcome, so
-    /// the funds are held, not lost. The failure face then must not claim
-    /// failure: the glyph becomes the same pending clock, the title names what
-    /// it waits on, and the CTA points at History, where the payment resolves.
-    var awaitingMint: Bool = false
-
-    /// Optional custom failure CTA (overrides the default Done / Try Again button).
-    var failureCTA: FailureCTA? = nil
-
-    /// An action above Done on a completed success (Transfer's Pay invoice,
-    /// when a payment waits on it). Its footprint is held from the first
-    /// frame, so nothing moves when it appears.
-    var successCTA: FailureCTA? = nil
-
-    /// Opens History from the awaiting-mint face. When nil, that face offers Done.
+    /// Opens History: under Done on a finished payment, and as the one action
+    /// on the awaiting face. When nil, neither is offered.
     var onViewHistory: (() -> Void)? = nil
 
     /// Success → dismiss/complete (Done tap). Failure → back to confirm (Try Again).
@@ -106,14 +76,9 @@ struct PaymentStatusView: View {
         processingTitle: String = "Processing…",
         successTitle: String = "Payment Sent!",
         failureTitle: String = "Payment Failed",
-        settlementPending: Bool = false,
-        settlementMessage: String? = nil,
         processingMessage: String? = nil,
         showsDetailsWhileProcessing: Bool = false,
-        quietRetry: Bool = false,
-        awaitingMint: Bool = false,
-        failureCTA: FailureCTA? = nil,
-        successCTA: FailureCTA? = nil,
+        awaitingNetwork: Bool = false,
         onViewHistory: (() -> Void)? = nil,
         onDone: @escaping () -> Void,
         onRetry: @escaping () -> Void
@@ -123,23 +88,15 @@ struct PaymentStatusView: View {
         self.processingTitle = processingTitle
         self.successTitle = successTitle
         self.failureTitle = failureTitle
-        self.settlementPending = settlementPending
-        self.settlementMessage = settlementMessage
         self.processingMessage = processingMessage
         self.showsDetailsWhileProcessing = showsDetailsWhileProcessing
-        self.quietRetry = quietRetry
-        self.awaitingMint = awaitingMint
-        self.failureCTA = failureCTA
-        self.successCTA = successCTA
+        self.awaitingNetwork = awaitingNetwork
         self.onViewHistory = onViewHistory
         self.onDone = onDone
         self.onRetry = onRetry
-        // Failure and settlement-pending mounts stay deliberately still — the
-        // staged entrance is the celebration's, and only the celebration's.
-        _mountedCelebrating = State(initialValue: {
-            if case .success = phase { return !settlementPending }
-            return false
-        }())
+        // A failure mount stays deliberately still: the staged entrance is
+        // the celebration's, and only the celebration's.
+        _mountedCelebrating = State(initialValue: phase == .success)
     }
 
     private var phaseKey: Int {
@@ -150,22 +107,18 @@ struct PaymentStatusView: View {
         }
     }
 
-    private static let awaitingMintTitle = "Waiting for Mint"
+    private static let awaitingNetworkTitle = "Payment not confirmed"
 
     private var statusTitle: String {
         switch phase {
         case .processing: return processingTitle
         case .success:    return successTitle
-        case .failure:    return awaitingMint ? Self.awaitingMintTitle : failureTitle
+        case .failure:    return awaitingNetwork ? Self.awaitingNetworkTitle : failureTitle
         }
     }
 
     private var statusMessage: String? {
         if case .failure(let message, _, _) = phase, !message.isEmpty { return message }
-        if case .success = phase, settlementPending {
-            return settlementMessage
-                ?? "The mint accepted this payment and is settling it. Your balance will update automatically."
-        }
         return nil
     }
 
@@ -177,7 +130,7 @@ struct PaymentStatusView: View {
     private var bandVisible: Bool { !staged || entered }
 
     private var successAmount: DetailRow? {
-        guard phase == .success, !settlementPending else { return nil }
+        guard phase == .success else { return nil }
         return details.first { $0.isAmount && !$0.isPending && !$0.value.isEmpty }
     }
 
@@ -273,14 +226,14 @@ struct PaymentStatusView: View {
                 .animation(CashuMotion.reflow.delay(0.2), value: entered)
             }
         } footer: {
-            VStack(spacing: 12) {
-                if let successCTA {
-                    successActionButton(successCTA)
-                }
+            VStack(spacing: 0) {
                 actionButton
+                if onViewHistory != nil, !awaitingNetwork {
+                    historyLink
+                }
             }
             .padding(.horizontal)
-            .padding(.bottom, 16)
+            .padding(.bottom, onViewHistory != nil && !awaitingNetwork ? 0 : 16)
             // Rides beat 3 as opacity only — the hit target never moves,
             // and opacity keeps hit-testing, so Done works from frame 1.
             .opacity(bandVisible ? 1 : 0)
@@ -317,65 +270,53 @@ struct PaymentStatusView: View {
                 SpinnerRing()
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             case .success:
-                if settlementPending {
-                    // Async settlement isn't the celebration beat: a pending
-                    // clock in the app's pending orange, entering like the
-                    // failure glyph — no bounce, no green check yet.
-                    Image(systemName: "clock.fill")
-                        .font(.statusGlyph)
-                        .foregroundStyle(.orange)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
-                } else {
-                    // Blur-to-sharp materialize (DESIGN.md §6 carve-out): the check comes
-                    // *into focus* as it scales in, riding the same `.smooth(0.3)`. Reduce
-                    // Motion drops both blur and scale to a plain fade.
-                    //
-                    // Two delivery paths for one recipe: the morph (mounted at
-                    // processing) gets it via the transition + phaseKey bounce;
-                    // a celebration MOUNT gets the state-driven twin below,
-                    // because transitions and change-keyed effects never fire
-                    // on a fresh subtree's initial content.
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.statusGlyph)
-                        .foregroundStyle(.green)
-                        .symbolEffect(
-                            .bounce,
-                            value: reduceMotion ? 0 : (mountedCelebrating ? (entered ? 1 : 0) : phaseKey)
-                        )
-                        .opacity(bandVisible ? 1 : 0)
-                        .scaleEffect(staged && !entered ? 0.92 : 1)
-                        .blur(radius: staged && !entered ? 4 : 0)
-                        .animation(CashuMotion.celebration, value: entered)
-                        .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity).combined(with: .materializeBlur))
-                }
+                // Blur-to-sharp materialize (DESIGN.md §6 carve-out): the check comes
+                // *into focus* as it scales in, riding the same `.smooth(0.3)`. Reduce
+                // Motion drops both blur and scale to a plain fade.
+                //
+                // Two delivery paths for one recipe: the morph (mounted at
+                // processing) gets it via the transition + phaseKey bounce;
+                // a celebration MOUNT gets the state-driven twin below,
+                // because transitions and change-keyed effects never fire
+                // on a fresh subtree's initial content.
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.statusGlyph)
+                    .foregroundStyle(.green)
+                    .symbolEffect(
+                        .bounce,
+                        value: reduceMotion ? 0 : (mountedCelebrating ? (entered ? 1 : 0) : phaseKey)
+                    )
+                    .opacity(bandVisible ? 1 : 0)
+                    .scaleEffect(staged && !entered ? 0.92 : 1)
+                    .blur(radius: staged && !entered ? 4 : 0)
+                    .animation(CashuMotion.celebration, value: entered)
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity).combined(with: .materializeBlur))
             case .failure(_, let isCaution, _):
                 // No `.symbolEffect(.bounce)` here — bounce is the payment-received
                 // celebration beat (DESIGN.md §6); a failure/caution glyph must not
                 // borrow it. It still scales + fades in, just without the delight.
                 // An unconfirmed payment hasn't failed, so it wears the pending clock.
-                Image(systemName: awaitingMint
+                Image(systemName: awaitingNetwork
                     ? "clock.fill"
                     : (isCaution ? "exclamationmark.triangle.fill" : "xmark.circle.fill"))
                     .font(.statusGlyph)
-                    .foregroundStyle(awaitingMint || isCaution ? .orange : .red)
+                    .foregroundStyle(awaitingNetwork || isCaution ? .orange : .red)
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
             }
         }
         .frame(width: 72, height: 72)
     }
 
-    /// Shown only once the outcome is complete; until then it holds its place
-    /// invisibly, like the processing face's reserved Done.
-    private func successActionButton(_ cta: FailureCTA) -> some View {
-        let shown: Bool = {
-            if case .success = phase { return !settlementPending }
-            return false
-        }()
-        return Button(action: cta.action) { Text(cta.title) }
-            .flatSheetSecondaryButton()
+    /// "View in History" under Done. It holds its place from the first frame,
+    /// unseen until the payment is sent, so nothing moves when it appears.
+    private var historyLink: some View {
+        let shown = phase == .success
+        return Button("View in History") { onViewHistory?() }
+            .ctaStackTextLinkButton()
             .disabled(!shown)
             .opacity(shown ? 1 : 0)
             .accessibilityHidden(!shown)
+            .accessibilityIdentifier("payment-status-view-history")
     }
 
     @ViewBuilder
@@ -390,14 +331,14 @@ struct PaymentStatusView: View {
                 .accessibilityHidden(true)
         case .success:
             // Quiet secondary, not the white primary: the payment already
-            // happened, Done just closes the screen (matches Android's neutral
-            // Done and the Key Imported success face).
+            // happened, Done just closes the screen.
             Button(action: onDone) { Text("Done") }
                 .flatSheetSecondaryButton()
+                .accessibilityIdentifier("payment-status-done")
         case .failure(_, _, let isTerminal):
-            if awaitingMint {
+            if awaitingNetwork {
                 // The same quiet secondary as Done: nothing to retry, and
-                // History is where the held payment resolves.
+                // History is where the payment shows until it resolves.
                 if let onViewHistory {
                     Button(action: onViewHistory) { Text("View in History") }
                         .flatSheetSecondaryButton()
@@ -405,19 +346,14 @@ struct PaymentStatusView: View {
                     Button(action: onDone) { Text("Done") }
                         .flatSheetSecondaryButton()
                 }
-            } else if let failureCTA {
-                Button(action: failureCTA.action) { Text(failureCTA.title) }
-                    .glassButton()
             } else if isTerminal {
                 // Same demotion as success — there is nothing left to do here.
                 Button(action: onDone) { Text("Done") }
                     .flatSheetSecondaryButton()
-            } else if quietRetry {
-                Button(action: onRetry) { Text("Try Again") }
-                    .flatSheetSecondaryButton()
             } else {
                 Button(action: onRetry) { Text("Try Again") }
                     .glassButton()
+                    .accessibilityIdentifier("payment-status-retry")
             }
         }
     }
@@ -457,7 +393,7 @@ struct PaymentStatusView: View {
         case .failure(_, let isCaution, _):
             HapticFeedback.notification(isCaution ? .warning : .error)
             if announce {
-                AccessibilityNotification.Announcement(awaitingMint ? Self.awaitingMintTitle : failureTitle).post()
+                AccessibilityNotification.Announcement(awaitingNetwork ? Self.awaitingNetworkTitle : failureTitle).post()
             }
         case .processing:
             break
@@ -469,8 +405,8 @@ struct PaymentStatusView: View {
 /// success cross-fade reads as the ring "closing" into the check rather than a
 /// small pill spinner jumping to a large glyph.
 /// Shared indeterminate ring, sized to the status glyph slot. Internal so the
-/// melt confirm can put the same spinner in its hero band while the quote is
-/// in flight — one wait animation across the whole pay flow.
+/// review can put the same spinner in its hero band while the fees load:
+/// one wait animation across the whole send flow.
 struct SpinnerRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spinning = false
@@ -507,7 +443,7 @@ enum PayFlowContentLayout {
 /// payment-details block at the **same** vertical position across confirm →
 /// processing → success (no jump as the state changes). Layout contract:
 ///
-///     [ topAccessory ]   ← overlaid at the top (e.g. mint chip); does NOT shift the anchor
+///     [ topAccessory ]   ← overlaid at the top; does NOT shift the anchor
 ///     [ fixed top inset — upper-middle anchor ]
 ///     [ HERO BAND — fixed min-height, content centered ]   ← amount hero | spinner/check + title
 ///     [ DETAILS BLOCK — its top edge starts at one locked Y everywhere ]
@@ -522,12 +458,12 @@ enum PayFlowContentLayout {
 struct PayFlowScaffold<TopAccessory: View, Hero: View, Details: View, Footer: View>: View {
     /// Fraction of the available height reserved above the hero band (upper-middle anchor).
     private static var topFraction: CGFloat { 0.16 }
-    /// Hero-band height — sized to the tallest hero (Cashu mint-identity + amount).
+    /// Hero-band height, sized to the tallest hero.
     /// A floor, not a clamp: it grows for oversized Dynamic Type instead of clipping.
     private static var heroBandHeight: CGFloat { 220 }
     private static var heroDetailsGap: CGFloat { 8 }
     /// Room after the details' last line. Scrolled to the end, the last line
-    /// (a New mint note) stops this far above the buttons rather than on them.
+    /// stops this far above the buttons rather than on them.
     /// While it's still scrolled under the buttons, nothing changes. Android
     /// uses the same 24 (`spacing.section`).
     private static var endRoom: CGFloat { 24 }
@@ -559,8 +495,8 @@ struct PayFlowScaffold<TopAccessory: View, Hero: View, Details: View, Footer: Vi
                     if #available(iOS 26, *) {
                         // The footer is a bar over the scroll view, so the details
                         // run on behind the buttons under iOS's own soft scroll edge
-                        // effect: what's below (a New mint note) can be seen to be
-                        // there, not just a line fading out above Receive.
+                        // effect: what's below can be seen to be there, not just
+                        // a line fading out above the button.
                         anchoredScroll(height: geo.size.height)
                             .scrollEdgeEffectStyle(.soft, for: .bottom)
                             .safeAreaBar(edge: .bottom, spacing: 0) { footer }
@@ -652,9 +588,9 @@ struct PayFlowBottomScrollFade: ViewModifier {
 
 /// Preflight caution, in the status screens' hero anatomy — glyph, message,
 /// secondary detail — centered where the amount hero sits. Always the orange
-/// warning triangle: a quote failure or balance shortfall spends nothing, so
-/// it never wears the terminal failures' red. Shared by the pay confirm and
-/// the transfer review (Android renders the identical `ConfirmCautionFace`).
+/// warning triangle: a fee that could not be loaded or a balance shortfall
+/// spends nothing, so it never wears the terminal failures' red. Android
+/// renders the identical `ConfirmCautionFace`.
 struct ConfirmCautionFace: View {
     let message: String
     var detail: String?

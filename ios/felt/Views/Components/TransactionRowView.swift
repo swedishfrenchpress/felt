@@ -1,12 +1,10 @@
 import SwiftUI
 
-/// Shared ledger row; hosts retain navigation and pending-token removal actions.
+/// Shared ledger row; hosts retain navigation.
 struct TransactionRowView: View {
     @ObservedObject private var settings = SettingsManager.shared
     @ObservedObject private var priceService = PriceService.shared
     let transaction: WalletTransaction
-    /// Names a transfer's destination mint in its title, as History does.
-    var mints: [MintInfo] = []
     var horizontalPadding: CGFloat = 4
     var verticalPadding: CGFloat = 16
     var accessibilityHint: String = "Opens transaction details"
@@ -18,7 +16,7 @@ struct TransactionRowView: View {
     @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
 
     var body: some View {
-        let title = transaction.displayTitle(mints: mints)
+        let title = transaction.displayTitle
         let relativeDate = Self.formatRelativeDate(transaction.date)
         Button(action: onSelect) {
             Group {
@@ -67,11 +65,7 @@ struct TransactionRowView: View {
     private static let iconSize: CGFloat = 36
 
     private var icon: some View {
-        TransactionIcon(
-            direction: transaction.type,
-            isTransfer: transaction.transfer != nil,
-            isFailed: transaction.status == .failed
-        )
+        TransactionIcon(direction: transaction.type)
         .frame(width: Self.iconSize, height: Self.iconSize)
     }
 
@@ -82,9 +76,9 @@ struct TransactionRowView: View {
     }
 
     private func subtitleText(_ relativeDate: String) -> some View {
-        // A deposit still on its way says so where the time sits:
-        // the grey amount alone read as money already in the wallet.
-        Text(transaction.isPendingOnchainDeposit
+        // A payment not yet in a block says so where the time sits: the
+        // grey amount alone read as money already settled.
+        Text(transaction.status == .pending
              ? transaction.displayStatusText
              : relativeDate)
             .cashuText(.metadata)
@@ -98,8 +92,8 @@ struct TransactionRowView: View {
     ) -> String {
         [
             title,
-            transaction.isUnfundedAddress ? nil : formatAmount(transaction),
-            transaction.status == .completed ? "completed" : transaction.displayStatusText.lowercased(),
+            formatAmount(transaction),
+            transaction.status == .completed ? "confirmed" : transaction.displayStatusText.lowercased(),
             relativeDate,
         ]
         .compactMap { $0 }
@@ -108,9 +102,8 @@ struct TransactionRowView: View {
 
     private func formatAmount(_ transaction: WalletTransaction) -> String {
         if settings.hideBalances { return AmountFormatter.hiddenRowAmountAccessibility }
-        let value = AmountFormatter.displayMintUnitAmount(
-            amount: transaction.amount,
-            unit: transaction.unit,
+        let value = AmountFormatter.displayLedgerAmount(
+            amountSats: transaction.amount,
             preferredPrimary: settings.homeBalancePrimary,
             showFiat: settings.showFiatBalance,
             btcPrice: priceService.btcPriceUSD,

@@ -25,17 +25,9 @@ struct BackupSettingsSection: View {
                 } label: {
                     backupRestoreRow(
                         title: "Restore",
-                        subtitle: "Restore a wallet and recover funds from mints.",
+                        subtitle: "Restore a wallet from its 12 recovery words.",
                         systemImage: "arrow.counterclockwise.circle.fill"
                     )
-                }
-                .buttonStyle(.plain)
-
-                NavigationLink {
-                    RecoverDepositView()
-                        .environmentObject(walletManager)
-                } label: {
-                    backupRestoreRow(title: "Recover a deposit", subtitle: "Claim a lost deposit using its quote ID.", systemImage: "arrow.down.circle.fill")
                 }
                 .buttonStyle(.plain)
 
@@ -47,14 +39,12 @@ struct BackupSettingsSection: View {
                         title: "iCloud Backup",
                         subtitle: walletManager.iCloudBackupEnabled
                             ? "On. Seed phrase synced to iCloud Keychain."
-                            : "Auto-backup your seed phrase and mints.",
+                            : "Keep a copy of your seed phrase in iCloud Keychain.",
                         systemImage: "icloud"
                     )
                 }
                 .buttonStyle(.plain)
             }
-
-            NostrMintBackupSettingsSection()
         }
     }
 
