@@ -1,75 +1,94 @@
-# Cashu Wallet iOS
+# felt for iOS
 
-A privacy-first iOS wallet for Cashu ecash and the Lightning Network, with on-chain Bitcoin support and NFC contactless payments.
+A simple, self-custodial Bitcoin wallet. It holds on-chain bitcoin only: one
+seed phrase, one balance, an address to receive on, and a way to send.
 
-Built with SwiftUI, targets iOS 18+, and uses [cdk-swift](https://github.com/asmogo/cdk-swift) (the Cashu Dev Kit) under the hood.
-
-## Features
-
-- **Ecash** — mint, send, and redeem Cashu tokens across multiple mints
-- **Lightning** — pay and receive BOLT11 invoices, with Lightning Address support
-- **On-chain** — send to and receive from regular Bitcoin addresses
-- **Contactless (NFC)** — tap-to-pay using NDEF tags
-- **Nostr** — NWC (Nostr Wallet Connect), payment requests, and NPC integration
-- **P2PK** locking, multi-mint discovery, and deterministic recovery from seed
-- Backup & restore from BIP-39 seed phrase
-- [Recover a deposit](../docs/product/deposit-recovery.md) using a known mint quote ID and the original wallet seed.
-
-## Screenshots
-
-| Launch | Onboarding | Wallet |
-| :---: | :---: | :---: |
-| ![Launch](../docs/screenshots/01-launch.png) | ![Welcome](../docs/screenshots/02-welcome.png) | ![Wallet](../docs/screenshots/03-main-wallet.png) |
-
-| Send options | Settings |
-| :---: | :---: |
-| ![Send](../docs/screenshots/04-send-options.png) | ![Settings](../docs/screenshots/05-settings.png) |
-
-| Receive on-chain | Send on-chain |
-| :---: | :---: |
-| ![Receive on-chain](../docs/screenshots/06-receive-onchain.png) | ![Send on-chain](../docs/screenshots/07-send-onchain.png) |
+Built with SwiftUI for iOS 18 and later, on the
+[Bitcoin Dev Kit](https://github.com/bitcoindevkit/bdk-swift) (BDK). The
+product is described in [docs/product/PRODUCT.md](../docs/product/PRODUCT.md)
+and the design system in [docs/product/DESIGN.md](../docs/product/DESIGN.md).
 
 ## Building
 
-Open `ios/CashuWallet.xcodeproj` from the repository root, or open
-`CashuWallet.xcodeproj` from this folder, in Xcode 16+ and run on an iOS 18
-simulator or device. Swift Package Manager resolves `cdk-swift` automatically.
-
-For a CLI build to the simulator from this folder:
+The Xcode project is generated from `project.yml` with
+[XcodeGen](https://github.com/yonaskolb/XcodeGen). Source folders are synced
+folders, so adding, moving or deleting a Swift file needs no project edit.
+Regenerate only when `project.yml` changes:
 
 ```sh
-xcodebuild -project CashuWallet.xcodeproj \
-  -scheme CashuWallet \
-  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  build
+xcodegen generate
 ```
+
+Open `felt.xcodeproj` in Xcode, or build for a simulator from this folder:
+
+```sh
+xcodebuild -project felt.xcodeproj -scheme felt \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath DerivedData build
+```
+
+Swift Package Manager resolves BitcoinDevKit on the first build. To run on a
+device, copy `Config/Local.xcconfig.example` to `Config/Local.xcconfig` and put
+your Apple team ID there.
+
+## Testing
+
+```sh
+xcodebuild -project felt.xcodeproj -scheme felt \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath DerivedData -parallel-testing-enabled NO \
+  -only-testing:feltTests test
+```
+
+`feltTests` are unit tests and need no network. `feltUITests` drive the app
+offline, with a known seed and no server.
 
 ## Project layout
 
-- `CashuWallet/App` — app entry point and root view
-- `CashuWallet/Core` — services (wallet, mints, NFC, Nostr, keychain), navigation, settings
-- `CashuWallet/Views` — SwiftUI views grouped by flow (Send, Receive, Mints, History, Settings)
-- `CashuWallet/Models` — data types and protocols
+- `felt/App`: app entry point, root view, app lock
+- `felt/Core/Bitcoin`: the wallet engine (BDK), networks, `bitcoin:` requests,
+  fee speeds, seed phrase checks
+- `felt/Core/Wallet`: `WalletManager`, the facade the views observe
+- `felt/DesignSystem`: type roles, motion roles, the amount lockup
+- `felt/Views`: SwiftUI views grouped by screen (Main, Receive, Send, History,
+  Settings)
+- `feltTests`, `feltUITests`: tests
+
+## How the wallet works
+
+`WalletEngine` is an actor that owns the BDK `Wallet`, its SQLite store and
+the Esplora client. Every BDK call goes through it, on its own serial queue:
+never on the main thread, and never two at a time. `WalletManager` is the
+`@MainActor` facade that decides when to ask the engine and publishes what
+comes back.
+
+- Addresses are native SegWit (BIP84). The seed phrase is 12 BIP39 words with
+  no passphrase, kept in the Keychain.
+- Chain data lives in one SQLite file per network under Application Support,
+  left out of backups. A file that does not match the seed or the network is
+  deleted and rebuilt with a full scan.
+- All chain data comes from one Esplora server (default
+  `https://mempool.space/api`), which can be changed in Settings.
+
+## Launching into a known state
+
+Debug builds read a few launch environment variables, listed in
+`felt/Core/IntegrationTestConfig.swift`. For example, a wallet with a known
+seed on Signet:
+
+```sh
+SIMCTL_CHILD_UITEST_SEED_WALLET=1 \
+SIMCTL_CHILD_UITEST_NETWORK=signet \
+SIMCTL_CHILD_UITEST_SEED_MNEMONIC="twelve words …" \
+xcrun simctl launch booted com.swedishfrenchpress.felt
+```
+
+`UITEST_NETWORK=regtest` with `UITEST_SERVER_URL=http://localhost:3000` points
+the app at a local Esplora server.
 
 ## Reinstall and onboarding
 
 An iOS Keychain seed can survive deleting the app while its local database and
 preferences are removed. A seed alone must not activate a wallet on reinstall:
-show onboarding and wait for an explicit create or restore choice. Keep the
-surviving secret in Keychain until that choice replaces it. Existing installs
-retain their onboarding marker; older installs without the marker migrate only
-when the current or legacy wallet database is present.
-
-For regression testing, use a disposable simulator wallet: complete onboarding,
-uninstall and reinstall the app, and verify that onboarding appears on both the
-first launch and a subsequent relaunch. Create Wallet must generate a fresh seed.
-Separately verify that an upgrade preserves a completed wallet and that relaunching
-unfinished onboarding preserves the seed already shown to the user.
-
-iCloud restore keeps the loading spinner and total-balance completion screen.
-If a mint fails, the remaining mints are still attempted, and the user can open
-the recovered wallet after all attempts settle. A partial restore shows a brief
-message that some funds may still need recovery, without per-mint details.
-Failed mint URLs remain in future iCloud backups;
-Nostr mint backup replacement is deferred until those mints are recovered or
-explicitly removed. Adding a failed mint later also retries its fund recovery.
+the app shows onboarding and waits for an explicit create or restore choice,
+keeping the surviving seed in the Keychain until that choice replaces it.
