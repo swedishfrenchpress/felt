@@ -37,9 +37,9 @@ fun sharedButtonHierarchy() {
                 SecondaryButton(text = "Other options", onClick = {})
                 GhostButton(text = "Back", onClick = {}, context = TextButtonContext.Screen,
                     modifier = Modifier.fillMaxWidth())
-                DestructiveTextButton(text = "Remove mint", onClick = {}, context = TextButtonContext.Screen,
+                DestructiveTextButton(text = "Delete Wallet", onClick = {}, context = TextButtonContext.Screen,
                     modifier = Modifier.fillMaxWidth())
-                DestructiveTextButton(text = "Remove Key", onClick = {}, context = TextButtonContext.Screen,
+                DestructiveTextButton(text = "Remove", onClick = {}, context = TextButtonContext.Screen,
                     modifier = Modifier.fillMaxWidth(), enabled = false)
                 Text("Compact actions", style = MaterialTheme.typography.bodyMedium)
                 Row {

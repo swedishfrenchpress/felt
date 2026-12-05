@@ -2,33 +2,34 @@ package com.swedishfrenchpress.felt.ui.screenshots
 
 import android.content.res.Configuration
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
+import com.swedishfrenchpress.felt.Core.SeedPhraseEntry
+import com.swedishfrenchpress.felt.Core.Wallet.WalletErrorMessages
+import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.onboarding.ChassisAction
 import com.swedishfrenchpress.felt.ui.onboarding.ChassisButtonStyle
-import com.swedishfrenchpress.felt.ui.onboarding.FirstMintSelectionState
-import com.swedishfrenchpress.felt.ui.onboarding.FirstMintStageContent
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingAsciiBackdrop
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingBackButton
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingChassisModel
-import com.swedishfrenchpress.felt.ui.onboarding.OnboardingInfoButton
+import com.swedishfrenchpress.felt.ui.onboarding.OnboardingMetrics
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingScaffold
 import com.swedishfrenchpress.felt.ui.onboarding.OnboardingStepHeader
 import com.swedishfrenchpress.felt.ui.onboarding.SeedAcknowledgeRow
@@ -37,29 +38,21 @@ import com.swedishfrenchpress.felt.ui.onboarding.SeedWarningNotice
 import com.swedishfrenchpress.felt.ui.onboarding.ShowMnemonicStageContent
 import com.swedishfrenchpress.felt.ui.onboarding.WelcomeStageContent
 import com.swedishfrenchpress.felt.ui.onboarding.welcomeChassis
-import com.swedishfrenchpress.felt.ui.restore.RestoreMintPhase
-import com.swedishfrenchpress.felt.ui.restore.RestoreMintsStageContent
-import com.swedishfrenchpress.felt.ui.restore.RestoreMintsSubhead
-import com.swedishfrenchpress.felt.ui.restore.RestoreMintsTitleOnboarding
-import com.swedishfrenchpress.felt.ui.restore.RestoreProgressRows
-import com.swedishfrenchpress.felt.ui.restore.RestoreRecoveredTotal
-import com.swedishfrenchpress.felt.Core.SeedPhraseEntry
 import com.swedishfrenchpress.felt.ui.restore.RestoreSeedStageContent
 import com.swedishfrenchpress.felt.ui.restore.SeedEntryCopy
 import com.swedishfrenchpress.felt.ui.restore.rememberSeedPhraseEntryState
-import com.swedishfrenchpress.felt.Models.RestoreMintResult
-import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 // ---------------------------------------------------------------------------
 // Pixel-regression baselines for the onboarding chassis + stages (restyle
 // brief §8.3 — these steps previously had zero screenshot coverage). Every
 // composition goes through the production OnboardingScaffold with synthetic
-// fixture data only: the BIP-39 test vector words, example.com mints, and
-// round numbers. Never a real seed, key, token, or balance.
+// fixture data only: the BIP-39 test vector words and
+// round numbers. Never a real seed, key or balance.
 // ---------------------------------------------------------------------------
 
 // The abandon-…-about BIP-39 test vector — the canonical synthetic phrase.
+
 private val FixtureWords = listOf(
     "abandon", "abandon", "abandon", "abandon", "abandon", "abandon",
     "abandon", "abandon", "abandon", "abandon", "abandon", "about",
@@ -83,7 +76,6 @@ fun onboardingWelcomeLightScreenshot() {
                 retryingStartup = false,
                 errorText = null,
                 onRetryStartup = {},
-                onInfo = {},
             )
         }
     }
@@ -112,7 +104,6 @@ fun onboardingWelcomeDarkScreenshot() {
                 retryingStartup = false,
                 errorText = null,
                 onRetryStartup = {},
-                onInfo = {},
             )
         }
     }
@@ -136,7 +127,6 @@ fun onboardingWelcomeLargeFontScreenshot() {
                 retryingStartup = false,
                 errorText = null,
                 onRetryStartup = {},
-                onInfo = {},
             )
         }
     }
@@ -225,31 +215,6 @@ private fun SeedChassisAccessory(acknowledged: Boolean) {
     Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
         SeedWarningNotice()
         SeedAcknowledgeRow(acknowledged = acknowledged, onToggle = {})
-    }
-}
-
-@PreviewTest
-@Preview(name = "onboarding-first-mint", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingFirstMintScreenshot() {
-    OnboardingFrame {
-        val state = remember {
-            FirstMintSelectionState().apply { toggle("https://mint.example.com") }
-        }
-        OnboardingScaffold(
-            chassis = OnboardingChassisModel(
-                primary = ChassisAction("Continue", onClick = {}),
-                tertiary = ChassisAction("Skip for now", onClick = {}, style = ChassisButtonStyle.Ghost),
-            ),
-        ) {
-            FirstMintStageContent(
-                state = state,
-                busy = false,
-                addingMintUrl = null,
-                errorText = null,
-                onBack = {},
-            )
-        }
     }
 }
 
@@ -351,223 +316,64 @@ fun onboardingRestoreInputEmptyScreenshot() {
     }
 }
 
-/** The bar band both restore-mints previews draw: Back leading, help trailing. */
+/** "Looking for your bitcoin": the button is the scan's own spinner while it looks. */
+@PreviewTest
+@Preview(name = "onboarding-restore-scan", widthDp = 390, heightDp = 844, showBackground = true)
 @Composable
-private fun RestoreMintsBarBand() {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 0.dp)
-            .padding(top = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        OnboardingBackButton(onBack = {})
-        OnboardingInfoButton(
-            onClick = {},
-            contentDescription = "What does Find my mints do?",
-            testTag = UiTestTags.OnboardingMintBackupInfo,
-        )
-    }
+fun onboardingRestoreScanScreenshot() {
+    RestoreScanFrame(failure = null)
 }
 
-// Enough mints to overflow the viewport. Two didn't, so this baseline used to
-// pin nothing about the bottom edge — which is exactly where the list was
-// reported cutting off dead against the CTA.
+/** The server could not be reached: the reason sits above the way to look again. */
 @PreviewTest
-@Preview(name = "onboarding-restore-mints", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingRestoreMintsScreenshot() {
-    OnboardingFrame {
-        val staged = List(11) { "https://mint${it + 1}.example.com" }
-        OnboardingScaffold(
-            chassis = OnboardingChassisModel(
-                primary = ChassisAction("Restore from 11 mints", onClick = {}),
-            ),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                RestoreMintsBarBand()
-                OnboardingStepHeader(
-                    title = RestoreMintsTitleOnboarding,
-                    subhead = RestoreMintsSubhead,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                RestoreMintsStageContent(
-                    input = "",
-                    staged = staged,
-                    previews = emptyMap(),
-                    notice = "Added 11 mints from your backup.",
-                    noticeSeverity = NoticeSeverity.Info,
-                    searching = false,
-                    onInputChange = {},
-                    onAdd = {},
-                    onPaste = {},
-                    onNostr = {},
-                    onRemove = {},
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                )
-            }
-        }
-    }
-}
-
-// The lookup in flight: the chip's glyph becomes the house spinner in a
-// fixed-size slot, and the capsule keeps full contrast rather than dimming to
-// a disabled 0.38 — a spinner in a greyed pill reads as broken, not busy.
-@PreviewTest
+@Preview(name = "onboarding-restore-scan-failed", widthDp = 390, heightDp = 845, showBackground = true)
 @Preview(
-    name = "onboarding-restore-mints-searching",
+    name = "onboarding-restore-scan-failed-dark",
     widthDp = 390,
-    heightDp = 844,
-    showBackground = true,
+    heightDp = 846,
+    uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
-fun onboardingRestoreMintsSearchingScreenshot() {
-    OnboardingFrame {
-        OnboardingScaffold(
-            chassis = OnboardingChassisModel(
-                primary = ChassisAction("Restore", onClick = {}, enabled = false),
-            ),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                RestoreMintsBarBand()
-                OnboardingStepHeader(
-                    title = RestoreMintsTitleOnboarding,
-                    subhead = RestoreMintsSubhead,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                RestoreMintsStageContent(
-                    input = "",
-                    staged = emptyList(),
-                    previews = emptyMap(),
-                    notice = null,
-                    noticeSeverity = NoticeSeverity.Info,
-                    searching = true,
-                    onInputChange = {},
-                    onAdd = {},
-                    onPaste = {},
-                    onNostr = {},
-                    onRemove = {},
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                )
-            }
-        }
-    }
+fun onboardingRestoreScanFailedScreenshot() {
+    RestoreScanFrame(
+        failure = WalletErrorMessages.ServerUnreachable,
+        darkTheme = isSystemInDarkTheme(),
+    )
 }
 
-// The state everyone now arrives in, since the backup lookup no longer runs
-// itself: empty list, disabled primary, and the empty-state line carrying the
-// whole way forward.
-@PreviewTest
-@Preview(
-    name = "onboarding-restore-mints-landing",
-    widthDp = 390,
-    heightDp = 844,
-    showBackground = true,
-)
 @Composable
-fun onboardingRestoreMintsLandingScreenshot() {
-    OnboardingFrame {
+private fun RestoreScanFrame(failure: String?, darkTheme: Boolean = false) {
+    OnboardingFrame(darkTheme = darkTheme) {
         OnboardingScaffold(
             chassis = OnboardingChassisModel(
-                primary = ChassisAction("Restore", onClick = {}, enabled = false),
-            ),
-        ) {
-            Column(Modifier.fillMaxSize()) {
-                RestoreMintsBarBand()
-                OnboardingStepHeader(
-                    title = RestoreMintsTitleOnboarding,
-                    subhead = RestoreMintsSubhead,
-                    modifier = Modifier.padding(top = 12.dp),
-                )
-                RestoreMintsStageContent(
-                    input = "",
-                    staged = emptyList(),
-                    previews = emptyMap(),
-                    notice = null,
-                    noticeSeverity = NoticeSeverity.Info,
-                    searching = false,
-                    onInputChange = {},
-                    onAdd = {},
-                    onPaste = {},
-                    onNostr = {},
-                    onRemove = {},
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .padding(top = 16.dp),
-                    backupSearchCompleted = false,
-                )
-            }
-        }
-    }
-}
-
-@PreviewTest
-@Preview(name = "onboarding-restore-progress", widthDp = 390, heightDp = 844, showBackground = true)
-@Composable
-fun onboardingRestoreProgressScreenshot() {
-    OnboardingFrame {
-        val urls = listOf(
-            "https://mint.example.com",
-            "https://cash.example.org",
-            "https://notes.example.net",
-        )
-        val phases = mapOf<String, RestoreMintPhase>(
-            urls[0] to RestoreMintPhase.Recovered(
-                RestoreMintResult(
-                    mintUrl = urls[0],
-                    mintName = "Example Mint",
-                    spent = 0,
-                    unspent = 2_100,
-                    pending = 0,
+                primary = ChassisAction(
+                    label = "Try Again",
+                    onClick = {},
+                    enabled = failure != null,
+                    // A spinner never settles, so the looking state is drawn at rest.
+                    colors = ButtonDefaults.filledTonalButtonColors(),
                 ),
             ),
-            urls[1] to RestoreMintPhase.Restoring,
-            urls[2] to RestoreMintPhase.Failed("Couldn't reach this mint."),
-        )
-        OnboardingScaffold(
-            chassis = OnboardingChassisModel(
-                primary = ChassisAction("Continue", onClick = {}, enabled = false),
-            ),
         ) {
             Column(Modifier.fillMaxSize()) {
                 OnboardingStepHeader(
-                    title = "Restoring wallet.",
-                    subhead = "Checking your mints…",
-                    modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
+                    title = "Looking for your bitcoin",
+                    subhead = "This can take a minute.",
+                    modifier = Modifier.padding(top = OnboardingMetrics.TitleTopInset),
                 )
-                RestoreRecoveredTotal(
-                    totalRecovered = 2_100,
-                    modifier = Modifier.padding(horizontal = 28.dp, vertical = 8.dp),
-                )
-                RestoreProgressRows(
-                    mintUrls = urls,
-                    phases = phases,
-                    previews = emptyMap(),
-                    onRetry = {},
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Spacer(Modifier.weight(1f))
+                failure?.let { message ->
+                    InlineNotice(
+                        text = message,
+                        severity = NoticeSeverity.Error,
+                        modifier = Modifier.padding(horizontal = 24.dp),
+                    )
+                    Spacer(Modifier.height(12.dp))
+                }
             }
         }
     }
 }
-
-// ---------------------------------------------------------------------------
-// ASCII terrain band (AsciiField.kt). The production field mounts at the
-// OnboardingScreen root, so the plain scaffold goldens above never see it —
-// these compositions mount the backdrop explicitly, mirroring the root's
-// wiring, frozen at a fixed staticTime so every run renders identical
-// terrain. The synthetic chassis height stands in for the root's measured
-// one (the screenshot renderer can't be trusted to settle an onSizeChanged
-// round-trip before capture).
-// ---------------------------------------------------------------------------
 
 /** ~the two-capsule welcome/restore chassis. */
 private val FixtureChassisHeight = 176.dp
@@ -585,7 +391,6 @@ private fun AsciiFieldFrame(
             OnboardingAsciiBackdrop(
                 visible = true,
                 vault = vault,
-                conceptSheetOpen = false,
                 chassisHeightPx = with(LocalDensity.current) { FixtureChassisHeight.roundToPx() },
                 staticTime = staticTime,
                 modifier = Modifier.matchParentSize(),
@@ -616,7 +421,6 @@ private fun AsciiWelcomeFrame(darkTheme: Boolean = false, staticTime: Float = 2.
             retryingStartup = false,
             errorText = null,
             onRetryStartup = {},
-            onInfo = {},
         )
     }
 }

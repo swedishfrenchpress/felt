@@ -19,13 +19,13 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 @Preview(name = "confirmation-dark", widthDp = 390, heightDp = 380, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Preview(name = "confirmation-large-text", widthDp = 320, heightDp = 720, fontScale = 2f)
 @Composable
-fun removeMintConfirmationScreenshot() {
+fun deleteWalletConfirmationScreenshot() {
     CashuTheme {
         Surface {
             ActionConfirmationContent(
-                title = "Remove mint?",
-                message = "Remove Cashu mint from your wallet? Any unspent ecash on this mint will need to be restored from your seed phrase.",
-                actionLabel = "Remove",
+                title = "Delete wallet?",
+                message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
+                actionLabel = "Delete",
                 destructive = true,
                 onConfirm = {},
                 onDismiss = {},
@@ -35,15 +35,15 @@ fun removeMintConfirmationScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "lightning-error-light", widthDp = 390, heightDp = 130)
-@Preview(name = "lightning-error-dark", widthDp = 390, heightDp = 130, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "server-error-light", widthDp = 390, heightDp = 130)
+@Preview(name = "server-error-dark", widthDp = 390, heightDp = 130, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
-fun lightningConnectionErrorScreenshot() {
+fun serverConnectionErrorScreenshot() {
     CashuTheme {
         Surface {
             Column(Modifier.padding(20.dp)) {
                 InlineNotice(
-                    text = "Couldn't connect to the Lightning address service. Try again shortly.",
+                    text = "Couldn't reach the server. Check your connection and try again.",
                     severity = NoticeSeverity.Error,
                 )
             }

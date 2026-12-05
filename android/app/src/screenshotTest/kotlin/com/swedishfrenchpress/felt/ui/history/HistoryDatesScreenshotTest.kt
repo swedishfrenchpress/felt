@@ -9,7 +9,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -32,16 +31,15 @@ private data class Row(
     val title: String,
     val amount: Long,
     val type: TransactionType,
-    val kind: TransactionKind,
     val amountLabel: String,
     val at: String,
 )
 
 private val ROWS = listOf(
-    Row("Lightning received", 2_500, TransactionType.Incoming, TransactionKind.Lightning, "2,500 sat", "2026-12-04T14:09:00Z"),
-    Row("Ecash sent", 800, TransactionType.Outgoing, TransactionKind.Ecash, "800 sat", "2026-12-03T22:15:00Z"),
-    Row("Lightning sent", 21_000, TransactionType.Outgoing, TransactionKind.Lightning, "21,000 sat", "2026-10-21T09:05:00Z"),
-    Row("Ecash received", 5_000, TransactionType.Incoming, TransactionKind.Ecash, "5,000 sat", "2025-12-30T18:40:00Z"),
+    Row("Bitcoin received", 2_500, TransactionType.Incoming, "2,500 sat", "2026-12-04T14:09:00Z"),
+    Row("Bitcoin sent", 800, TransactionType.Outgoing, "800 sat", "2026-12-03T22:15:00Z"),
+    Row("Bitcoin sent", 21_000, TransactionType.Outgoing, "21,000 sat", "2026-10-21T09:05:00Z"),
+    Row("Bitcoin received", 5_000, TransactionType.Incoming, "5,000 sat", "2025-12-30T18:40:00Z"),
 )
 
 @PreviewTest
@@ -64,10 +62,8 @@ fun historyDatesGerman12HourScreenshot() {
                                 id = "row-$index",
                                 amount = row.amount,
                                 type = row.type,
-                                kind = row.kind,
                                 dateEpochMillis = at,
                                 status = TransactionStatus.Completed,
-                                mintUrl = "https://testnut.cashu.space",
                             ),
                             title = row.title,
                             timestamp = formatRelativeTimestamp(at, NOW, germanPhone),

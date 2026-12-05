@@ -9,37 +9,24 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Nfc
-import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.tooling.preview.Wallpapers
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
-import com.swedishfrenchpress.felt.Core.AmountFormatter
-import com.swedishfrenchpress.felt.Models.MintInfo
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.Core.NostrSignerType
-import com.swedishfrenchpress.felt.Views.Send.ContactlessAvailability
-import com.swedishfrenchpress.felt.Views.Send.ContactlessPayContent
-import com.swedishfrenchpress.felt.ui.components.AmountEntryHero
+import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
 import com.swedishfrenchpress.felt.ui.components.MethodActionRow
-import com.swedishfrenchpress.felt.ui.components.MintAvatar
-import com.swedishfrenchpress.felt.ui.components.MintSelectorRow
-import com.swedishfrenchpress.felt.ui.components.MintSelectorDirection
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.NumberPad
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
@@ -48,7 +35,7 @@ import com.swedishfrenchpress.felt.ui.components.QrCard
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
-import com.swedishfrenchpress.felt.ui.settings.NostrKeySection
+import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 @PreviewTest
@@ -116,12 +103,14 @@ fun balanceHeaderLongScreenshot() {
 @Composable
 fun amountEntryScreenshot() {
     PreviewFrame {
-        AmountEntryHero(
-            entryRaw = "12500",
-            isSat = true,
-            unit = "sat",
+        AmountFlipDisplay(
+            amountSats = 12_500,
+            primary = AmountDisplayPrimary.Sats,
+            onFlip = {},
+            btcPrice = null,
+            currencyCode = "USD",
             useBitcoinSymbol = false,
-            formatter = AmountFormatter(),
+            entryRaw = "12500",
         )
     }
 }
@@ -132,35 +121,40 @@ fun amountEntryScreenshot() {
 @Composable
 fun amountEntryBitcoinScreenshot() {
     PreviewFrame {
-        AmountEntryHero(
-            entryRaw = "12500",
-            isSat = true,
-            unit = "sat",
+        AmountFlipDisplay(
+            amountSats = 12_500,
+            primary = AmountDisplayPrimary.Sats,
+            onFlip = {},
+            btcPrice = null,
+            currencyCode = "USD",
             useBitcoinSymbol = true,
-            formatter = AmountFormatter(),
+            entryRaw = "12500",
         )
     }
 }
 
 /**
  * The whole-number-first hero, keystroke by keystroke. "21" must read as
- * twenty-one dollars — the empty pad shows no fraction at all, and the
+ * twenty-one dollars: the empty pad shows no fraction at all, and the
  * fraction only appears once the decimal key is pressed.
  */
 @PreviewTest
-@Preview(name = "amount-entry-fiat", widthDp = 390, heightDp = 400, showBackground = true)
+@Preview(name = "amount-entry-fiat", widthDp = 390, heightDp = 640, showBackground = true)
 @Composable
 fun amountEntryFiatScreenshot() {
     PreviewFrame {
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("", "21", "21.", "21.5", "21.50").forEach { raw ->
-                AmountEntryHero(
+                AmountFlipDisplay(
+                    // A dollar is 1,000 sats at the preview's price.
+                    amountSats = ((raw.toDoubleOrNull() ?: 0.0) * 1_000).toLong(),
+                    primary = AmountDisplayPrimary.Fiat,
+                    onFlip = {},
+                    btcPrice = 100_000.0,
+                    currencyCode = "USD",
+                    useBitcoinSymbol = true,
                     entryRaw = raw,
-                    isSat = false,
-                    unit = "USD",
-                    useBitcoinSymbol = false,
-                    formatter = AmountFormatter(),
-                    fiatCurrencyCode = "USD",
+                    entryScale = AmountScale.Compact,
                 )
             }
         }
@@ -196,10 +190,9 @@ fun mixedTransactionStatesScreenshot() {
             TransactionRow(
                 model = transactionModel(
                     id = "incoming",
-                    title = "Lightning received",
+                    title = "Bitcoin received",
                     amount = 2_500,
                     type = TransactionType.Incoming,
-                    kind = TransactionKind.Lightning,
                     status = TransactionStatus.Completed,
                     amountLabel = "2,500 sat",
                     timestamp = "Today, 12:15",
@@ -209,10 +202,9 @@ fun mixedTransactionStatesScreenshot() {
             TransactionRow(
                 model = transactionModel(
                     id = "pending",
-                    title = "Ecash sent",
+                    title = "Bitcoin sent",
                     amount = 800,
                     type = TransactionType.Outgoing,
-                    kind = TransactionKind.Ecash,
                     status = TransactionStatus.Pending,
                     amountLabel = "800 sat",
                     timestamp = "Today, 11:40",
@@ -224,38 +216,13 @@ fun mixedTransactionStatesScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "nostr-key-section", widthDp = 390, heightDp = 620, showBackground = true)
-@Composable
-fun nostrKeySectionScreenshot() {
-    PreviewFrame(contentPadding = 0.dp) {
-        Column {
-            NostrKeySection(
-                npub = "npub1e26a9azcspw39xdeterministicpreview407nd3zxxtj3gpqevzh9l",
-                publicKeyHex = "cab5d2f458805d129af2deterministicpreviewb455fe9b622319728a02",
-                isReady = true,
-                signerType = NostrSignerType.Seed,
-                isMutating = false,
-                progressMessage = null,
-                errorMessage = null,
-                onRevealNsec = {},
-                onSelectSigner = {},
-                onGenerateKey = {},
-                onImportKey = {},
-                onResetToSeed = {},
-            )
-        }
-    }
-}
-
-@PreviewTest
 @Preview(name = "qr-request", widthDp = 390, heightDp = 360, showBackground = true)
 @Composable
 fun paymentRequestQrScreenshot() {
     PreviewFrame {
         QrCard(
-            content = "lnbc2500n1deterministicpreviewrequest",
+            content = "bitcoin:bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu?amount=0.000025",
             size = 220.dp,
-            staticOnly = true,
         )
     }
 }
@@ -267,7 +234,7 @@ fun paymentSuccessScreenshot() {
     PreviewFrame(contentPadding = 0.dp) {
         PaymentStatusScreen(
             phase = PaymentStatusPhase.Success,
-            title = "Payment Received!",
+            title = "Bitcoin sent",
             successAmount = "2,500 sat",
             onDone = {},
         )
@@ -282,24 +249,24 @@ fun paymentFailureScreenshot() {
         PaymentStatusScreen(
             phase = PaymentStatusPhase.Failure,
             title = "Payment failed",
-            detail = "The mint is temporarily unavailable. Try again.",
-            doneLabel = "Try again",
+            detail = "The server didn't accept this payment. Nothing was sent.",
+            doneLabel = "Try Again",
             onDone = {},
         )
     }
 }
 
 @PreviewTest
-@Preview(name = "payment-awaiting-mint", widthDp = 390, heightDp = 640, showBackground = true)
+@Preview(name = "payment-not-confirmed", widthDp = 390, heightDp = 640, showBackground = true)
 @Composable
-fun paymentAwaitingMintScreenshot() {
+fun paymentNotConfirmedScreenshot() {
     PreviewFrame(contentPadding = 0.dp) {
         PaymentStatusScreen(
             phase = PaymentStatusPhase.Failure,
-            title = "Waiting for mint",
-            detail = "The mint hasn't confirmed this payment yet. Your funds are held until it's paid or refunded.",
-            awaitingMint = true,
-            doneLabel = "View in history",
+            title = "Payment not confirmed",
+            detail = "Couldn't reach the server to check this payment. Look for it in History before sending again.",
+            awaitingConfirmation = true,
+            doneLabel = "View in History",
             onDone = {},
         )
     }
@@ -319,7 +286,7 @@ fun settingsControlsScreenshot() {
                 onCheckedChange = {},
             )
             NavRow(
-                title = "Locked Ecash",
+                title = "App Lock",
                 leadingIcon = Icons.Outlined.Lock,
                 onClick = {},
             )
@@ -328,7 +295,7 @@ fun settingsControlsScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "compact-method-sheet", widthDp = 390, heightDp = 500, showBackground = true)
+@Preview(name = "compact-method-sheet", widthDp = 390, heightDp = 300, showBackground = true)
 @Composable
 fun compactMethodSheetLightScreenshot() {
     PreviewFrame {
@@ -340,7 +307,7 @@ fun compactMethodSheetLightScreenshot() {
 @Preview(
     name = "compact-method-sheet-dark",
     widthDp = 390,
-    heightDp = 500,
+    heightDp = 300,
     uiMode = Configuration.UI_MODE_NIGHT_YES,
 )
 @Composable
@@ -364,188 +331,18 @@ private fun CompactMethodSheetPreview() {
                 CashuTextField(
                     value = "",
                     onValueChange = {},
-                    placeholder = "Address, invoice, or Cashu Request",
+                    placeholder = "Bitcoin address",
                     modifier = Modifier.fillMaxWidth(),
                 )
                 MethodActionRow(
                     icon = Icons.Outlined.QrCodeScanner,
-                    title = "Scan",
-                    subtitle = "Scan an invoice, address, or request",
-                    accessibilityLabel = "Scan. Scan QR code",
-                    onClick = {},
-                )
-                MethodActionRow(
-                    icon = Icons.Outlined.Payments,
-                    title = "Ecash",
-                    subtitle = "Create ecash to share",
-                    accessibilityLabel = "Ecash. Create ecash",
-                    onClick = {},
-                )
-                MethodActionRow(
-                    icon = Icons.Outlined.Nfc,
-                    title = "Tap",
-                    subtitle = "Pay contactlessly with NFC",
-                    accessibilityLabel = "Tap. Contactless, tap to pay nearby",
-                    enabled = false,
-                    status = "Unavailable",
+                    title = "Scan QR code",
+                    subtitle = "Scan a Bitcoin address",
+                    accessibilityLabel = "Scan QR code",
                     onClick = {},
                 )
             }
         }
-    }
-}
-
-@PreviewTest
-@Preview(name = "contactless-unavailable", widthDp = 390, heightDp = 360, showBackground = true)
-@Composable
-fun contactlessUnavailableScreenshot() {
-    PreviewFrame {
-        ContactlessPayContent(
-            availability = ContactlessAvailability.Unavailable,
-            status = "",
-            error = null,
-            isProcessing = false,
-            paymentComplete = false,
-            lastPaymentAmount = null,
-            onOpenNfcSettings = {},
-            onDone = {},
-        )
-    }
-}
-
-@PreviewTest
-@Preview(
-    name = "large-font-long-mint",
-    widthDp = 390,
-    heightDp = 520,
-    fontScale = 2f,
-    wallpaper = Wallpapers.RED_DOMINATED_EXAMPLE,
-)
-@Composable
-fun largeFontLongMintScreenshot() {
-    PreviewFrame {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            MintAvatar(
-                mint = MintInfo(
-                    url = "https://deterministic.example",
-                    name = "A deliberately long deterministic mint name",
-                ),
-                size = 72.dp,
-            )
-            Text(
-                text = "A deliberately long deterministic mint name",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = "Connection Online, Balance 12,345 sat",
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-private val ScreenshotMint = MintInfo(
-    url = "https://deterministic.example",
-    name = "Testnut mint",
-)
-
-private val ScreenshotLongMint = MintInfo(
-    url = "https://deterministic.example",
-    name = "A deliberately long deterministic mint name",
-)
-
-/**
- * Every state of the flow-top selector in one frame: source and destination,
- * with and without Send Max, the single-mint variant with no picker, and a
- * name long enough to truncate. This row has no test tag and no instrumented
- * coverage, so the golden is the regression net.
- */
-@PreviewTest
-@Preview(name = "mint-selector-light", widthDp = 390, heightDp = 320, showBackground = true)
-@Composable
-fun mintSelectorRowLightScreenshot() {
-    PreviewFrame {
-        MintSelectorRowCatalog()
-    }
-}
-
-@PreviewTest
-@Preview(
-    name = "mint-selector-dark",
-    widthDp = 390,
-    heightDp = 320,
-    uiMode = Configuration.UI_MODE_NIGHT_YES,
-)
-@Composable
-fun mintSelectorRowDarkScreenshot() {
-    PreviewFrame(darkTheme = true) {
-        MintSelectorRowCatalog()
-    }
-}
-
-@PreviewTest
-@Preview(name = "mint-selector-large-font", widthDp = 390, heightDp = 560, fontScale = 2f)
-@Composable
-fun mintSelectorRowLargeFontScreenshot() {
-    PreviewFrame {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MintSelectorRow(
-                direction = MintSelectorDirection.Source,
-                mint = ScreenshotLongMint,
-                balanceText = "\u20bf27,096",
-                showBalance = true,
-                onPickMint = {},
-                onUseMax = {},
-            )
-            MintSelectorRow(
-                direction = MintSelectorDirection.Destination,
-                mint = ScreenshotLongMint,
-                balanceText = null,
-                onPickMint = {},
-            )
-        }
-    }
-}
-
-@Composable
-private fun MintSelectorRowCatalog() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Multi-mint source with a spendable balance, Max, and chevron.
-        MintSelectorRow(
-            direction = MintSelectorDirection.Source,
-            mint = ScreenshotMint,
-            balanceText = "\u20bf27,096",
-            showBalance = true,
-            onPickMint = {},
-            onUseMax = {},
-        )
-        // Destination with an empty balance and no Max action.
-        MintSelectorRow(
-            direction = MintSelectorDirection.Destination,
-            mint = ScreenshotMint,
-            balanceText = "\u20bf0",
-            showBalance = true,
-            onPickMint = {},
-        )
-        // Single mint: no chevron, not a control.
-        MintSelectorRow(
-            direction = MintSelectorDirection.Source,
-            mint = ScreenshotMint,
-            balanceText = "\u20bf27,096",
-            onUseMax = {},
-        )
-        // Long name truncates.
-        MintSelectorRow(
-            direction = MintSelectorDirection.Source,
-            mint = ScreenshotLongMint,
-            balanceText = "\u20bf27,096",
-            onPickMint = {},
-            onUseMax = {},
-        )
     }
 }
 
@@ -577,7 +374,6 @@ private fun transactionModel(
     title: String,
     amount: Long,
     type: TransactionType,
-    kind: TransactionKind,
     status: TransactionStatus,
     amountLabel: String,
     timestamp: String,
@@ -586,10 +382,8 @@ private fun transactionModel(
         id = id,
         amount = amount,
         type = type,
-        kind = kind,
         dateEpochMillis = 1_750_000_000_000,
         status = status,
-        mintUrl = "https://deterministic.example",
     ),
     title = title,
     timestamp = timestamp,

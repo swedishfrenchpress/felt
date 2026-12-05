@@ -8,9 +8,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.android.tools.screenshot.PreviewTest
-import com.swedishfrenchpress.felt.Models.MintTransferLeg
-import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -19,48 +16,44 @@ import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 // History rows with demo data beside the worst realistic case, on a phone, on a
-// 320 dp screen and at the largest font. The worst case: a transfer titled with
-// a mint that has no name (its host), a nine-digit amount with its fiat line, a
-// time on a 12-hour clock after "Yesterday", a deposit still in the mempool,
-// and a one-sat payment. Neither the amount nor the date is ever cut short;
-// the title yields first. Distinct viewport sizes keep Layoutlib from reusing a
-// cached layer across previews.
+// 320 dp screen and at the largest font. The worst case: a nine-digit amount
+// with its fiat line, a time on a 12-hour clock after "Yesterday", a payment
+// still waiting for its first block, a payment to yourself and a one-sat
+// payment. Neither the amount nor the date is ever cut short; the title yields
+// first. Distinct viewport sizes keep Layoutlib from reusing a cached layer
+// across previews.
 
 private data class RowFixture(
     val title: String,
     val amount: Long,
     val type: TransactionType,
-    val kind: TransactionKind,
     val primary: String,
     val secondary: String?,
     val timestamp: String,
     val status: TransactionStatus = TransactionStatus.Completed,
-    val transfer: Boolean = false,
-    val deposit: OnchainDepositStatus? = null,
+    val selfTransfer: Boolean = false,
 )
 
 private val DEMO = listOf(
-    RowFixture("Lightning received", 2_500, TransactionType.Incoming, TransactionKind.Lightning, "₿2,500", "$1.72", "2:09 PM"),
-    RowFixture("Ecash sent", 800, TransactionType.Outgoing, TransactionKind.Ecash, "₿800", "$0.55", "Yesterday 10:15 PM"),
-    RowFixture("Lightning sent", 21_000, TransactionType.Outgoing, TransactionKind.Lightning, "₿21,000", "$14.46", "Oct 21"),
+    RowFixture("Bitcoin received", 2_500, TransactionType.Incoming, "₿2,500", "$1.72", "2:09 PM"),
+    RowFixture("Bitcoin sent", 800, TransactionType.Outgoing, "₿800", "$0.55", "Yesterday 10:15 PM"),
+    RowFixture("Bitcoin sent", 21_000, TransactionType.Outgoing, "₿21,000", "$14.46", "Oct 21"),
 )
 
 private val WORST = listOf(
     RowFixture(
-        "Transfer to mint.northwind-industries-holdings.example.com", 123_456_789,
-        TransactionType.Outgoing, TransactionKind.Lightning, "₿123,456,789", "$85,011.39",
-        "Yesterday 10:15 PM", transfer = true,
+        "Sent to yourself", 123_456_789, TransactionType.Outgoing, "₿123,456,789", "$85,011.39",
+        "Yesterday 10:15 PM", selfTransfer = true,
     ),
     RowFixture(
-        "Lightning received", 123_456_789, TransactionType.Incoming, TransactionKind.Lightning,
+        "Bitcoin received", 123_456_789, TransactionType.Incoming,
         "₿123,456,789", "$85,011.39", "Dec 30, 2025",
     ),
     RowFixture(
-        "Bitcoin received", 2_317, TransactionType.Incoming, TransactionKind.Onchain,
+        "Receiving Bitcoin", 2_317, TransactionType.Incoming,
         "₿2,317", "$1.60", "Now", status = TransactionStatus.Pending,
-        deposit = OnchainDepositStatus.InMempool(amount = 2_317),
     ),
-    RowFixture("Ecash sent", 1, TransactionType.Outgoing, TransactionKind.Ecash, "₿1", "$0.00", "1 min ago"),
+    RowFixture("Bitcoin sent", 1, TransactionType.Outgoing, "₿1", "<$0.01", "1 min ago"),
 )
 
 @PreviewTest
@@ -92,22 +85,9 @@ private fun Rows(rows: List<RowFixture>) {
                                 id = "row-$index",
                                 amount = row.amount,
                                 type = row.type,
-                                kind = row.kind,
                                 dateEpochMillis = 0L,
                                 status = row.status,
-                                statusNote = row.deposit?.historyText,
-                                mintUrl = "https://testnut.cashu.space",
-                                transfer = if (row.transfer) {
-                                    MintTransferLeg(
-                                        recordId = "transfer",
-                                        sourceMintUrl = "https://testnut.cashu.space",
-                                        destinationMintUrl = "https://mint.northwind-industries-holdings.example.com",
-                                        destinationQuoteId = "transfer-quote",
-                                    )
-                                } else {
-                                    null
-                                },
-                                onchainDeposit = row.deposit,
+                                isSelfTransfer = row.selfTransfer,
                             ),
                             title = row.title,
                             timestamp = row.timestamp,

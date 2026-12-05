@@ -40,8 +40,8 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 //
 // See docs/product/inline-error-audit.md.
 
-private const val INSUFFICIENT = "Insufficient balance"
-private const val INSUFFICIENT_DETAIL = "You have 21,000 sat in Testnut mint."
+private const val INSUFFICIENT = "Not enough bitcoin"
+private const val INSUFFICIENT_DETAIL = "You have 21,000 sat."
 
 @PreviewTest
 @Preview(name = "inline-notice-matrix", widthDp = 390, heightDp = 760, showBackground = true)
@@ -85,26 +85,26 @@ fun inlineErrorVariantsDarkScreenshot() {
 @Composable
 private fun NoticeMatrix() {
     CatalogSection("InlineNotice — the in-context channel, M3 role pairs") {
-        InlineNotice(text = "Couldn't reach the mint.", severity = NoticeSeverity.Error)
+        InlineNotice(text = "Couldn't reach the server.", severity = NoticeSeverity.Error)
         InlineNotice(
             text = INSUFFICIENT,
             severity = NoticeSeverity.Caution,
             detail = INSUFFICIENT_DETAIL,
         )
         InlineNotice(
-            text = "This request asks for a mint you have not added yet.",
+            text = "This address is for a different Bitcoin network",
             severity = NoticeSeverity.Info,
         )
-        InlineNotice(text = "Backed up to your relays.", severity = NoticeSeverity.Success)
+        InlineNotice(text = "Bitcoin received", severity = NoticeSeverity.Success)
     }
 
     CatalogSection("Field-attached errors now leave via M3 supporting text") {
         CashuTextField(
             value = "notaurl",
             onValueChange = {},
-            label = "Mint URL",
+            label = "Server address",
             isError = true,
-            supportingText = "That doesn't look like a mint URL.",
+            supportingText = "Couldn't connect to this server",
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -134,28 +134,28 @@ private fun NoticeMatrix() {
 /** Reproductions of the inline errors that never reach InlineNotice. */
 @Composable
 private fun HandRolledVariants() {
-    CatalogSection("V7 — FIXED: one signal, M3 supporting text (SendEcashScreen.kt:954)") {
+    CatalogSection("V7 — FIXED: one signal, M3 supporting text") {
         // Was: a field tinted error@0.12 with bare bodySmall red text below it,
         // two reds for one error. Now the field owns the whole thing.
         CashuTextField(
-            value = "npub1nots0avalidkey",
+            value = "bc1qnotanaddress",
             onValueChange = {},
-            label = "Recipient public key",
+            label = "Bitcoin address",
             isError = true,
-            supportingText = "That's not a valid public key.",
+            supportingText = "Not a Bitcoin address",
             modifier = Modifier.fillMaxWidth(),
         )
     }
 
-    CatalogSection("V8 — error Text as row subtitle (RestoreWalletFlow.kt:896)") {
+    CatalogSection("V8 — error Text as row subtitle") {
         Column {
             Text(
-                text = "Testnut",
+                text = "Server",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Text(
-                text = "Couldn't restore from this mint. Check the URL and retry.",
+                text = "Couldn't connect to this server",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.error,
                 maxLines = 2,
@@ -218,7 +218,7 @@ private fun HandRolledVariants() {
                 textAlign = TextAlign.Center,
             )
             Text(
-                text = "Anyone with them can spend your ecash.",
+                text = "Anyone with them can spend your bitcoin.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -227,19 +227,19 @@ private fun HandRolledVariants() {
     }
 
     CatalogSection("Severity is about cost to the user, not how we found out") {
-        // Error is reserved for "the action failed". The recipient-key message
+        // Error is reserved for "the action failed". The address message
         // above never renders like this — it ships as supportingText on the
         // field. Validation and unmet preconditions are not the Error tier.
         InlineNotice(
-            text = "Couldn't reach the mint.",
+            text = "Couldn't reach the server.",
             severity = NoticeSeverity.Error,
         )
         InlineNotice(
-            text = "No valid mint URL found in QR code.",
+            text = "Not a Bitcoin address",
             severity = NoticeSeverity.Caution,
         )
         InlineNotice(
-            text = "NFC is not available on this device.",
+            text = "This Bitcoin request isn't supported",
             severity = NoticeSeverity.Info,
         )
     }
