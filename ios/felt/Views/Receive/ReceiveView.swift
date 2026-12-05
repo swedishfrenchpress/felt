@@ -88,14 +88,22 @@ struct ReceiveView: View {
                     ScrollView {
                         VStack(spacing: 16) {
                             ZStack {
-                                PaymentCodeCard(
-                                    content: payload,
-                                    size: qrSize,
-                                    isLoading: address == nil,
-                                    onCopy: copyAddress,
-                                    onShare: { showsShareSheet = true }
-                                )
-                                .onTapGesture(perform: copyAddress)
+                                // A button, so the code answers the finger
+                                // that copies it; and a new code fades into
+                                // the old one's place, as its address does.
+                                Button(action: copyAddress) {
+                                    PaymentCodeCard(
+                                        content: payload,
+                                        size: qrSize,
+                                        isLoading: address == nil,
+                                        onCopy: copyAddress,
+                                        onShare: { showsShareSheet = true }
+                                    )
+                                    .id(payload)
+                                    .transition(.opacity)
+                                }
+                                .buttonStyle(PressableButtonStyle())
+                                .animation(reduceMotion ? nil : CashuMotion.crossFade, value: payload)
                                 .opacity(showsPaymentFace ? 0 : 1)
                                 .allowsHitTesting(!showsPaymentFace)
                                 .accessibilityHidden(showsPaymentFace)
@@ -118,6 +126,9 @@ struct ReceiveView: View {
                             .animation(reduceMotion ? nil : CashuMotion.crossFade, value: showsPaymentFace)
 
                             addressBlock
+                                // As wide as the code's card, so the address
+                                // starts at the card's left edge.
+                                .frame(width: qrSize + 32, alignment: .leading)
                                 // A new address fades into the old one's
                                 // place; the lines never move.
                                 .animation(reduceMotion ? nil : CashuMotion.crossFade, value: address?.address)
@@ -238,6 +249,7 @@ struct ReceiveView: View {
                     .padding(.vertical, -12)
             }
             .buttonStyle(.plain)
+            .frame(maxWidth: .infinity, alignment: .leading)
             .disabled(address == nil)
             .accessibilityLabel("Bitcoin address")
             .accessibilityValue(address?.address ?? "")

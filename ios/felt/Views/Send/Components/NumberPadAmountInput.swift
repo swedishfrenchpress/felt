@@ -71,7 +71,7 @@ struct NumberPadAmountInput: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KeypadKeyStyle())
             .frame(height: keyHeight)
             .accessibilityLabel("Decimal point")
         } else if key == "⌫" {
@@ -81,7 +81,7 @@ struct NumberPadAmountInput: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KeypadKeyStyle())
             .simultaneousGesture(
                 LongPressGesture(minimumDuration: 0.4)
                     .onEnded { _ in clearAll() }
@@ -98,7 +98,7 @@ struct NumberPadAmountInput: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(KeypadKeyStyle())
             .frame(height: keyHeight)
             .accessibilityLabel(key)
         }
@@ -127,5 +127,23 @@ struct NumberPadAmountInput: View {
         guard !amountString.isEmpty else { return }
         HapticFeedback.impact(.light)
         amountString = ""
+    }
+}
+
+/// A keypad key under a finger. A key has no surface of its own, so the glyph
+/// answers: it dims and dips the instant it is touched and comes back a little
+/// slower. This is the most pressed control in the app, and the system's plain
+/// style leaves the press nearly invisible on a bare digit.
+struct KeypadKeyStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.4 : 1)
+            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.94 : 1)
+            .animation(
+                reduceMotion ? nil : CashuMotion.press(isPressed: configuration.isPressed),
+                value: configuration.isPressed
+            )
     }
 }

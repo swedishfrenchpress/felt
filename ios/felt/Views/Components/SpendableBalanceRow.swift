@@ -39,16 +39,19 @@ struct SpendableBalanceRow: View {
     private var maxAction: some View {
         if let onUseMax {
             Button(action: onUseMax) {
-                // Always as wide as its longer label, so becoming "Using
-                // Max" does not push the balance beside it sideways.
-                ZStack(alignment: .leading) {
-                    Text("Using Max").hidden()
-                    Text(isUsingMax ? "Using Max" : "Max")
-                        .contentTransition(.opacity)
-                }
-                .font(.subheadline.weight(.medium))
-                .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                .contentShape(Rectangle())
+                // The row is centred around "Max", the label it nearly
+                // always shows. "Using Max" is laid over it and runs on to the
+                // right, so becoming it does not push the balance sideways.
+                Text("Max")
+                    .opacity(isUsingMax ? 0 : 1)
+                    .overlay(alignment: .leading) {
+                        Text("Using Max")
+                            .fixedSize()
+                            .opacity(isUsingMax ? 1 : 0)
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             // The visible word is part of the name, so Voice Control can say it.
