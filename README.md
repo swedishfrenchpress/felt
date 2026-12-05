@@ -1,101 +1,66 @@
-<div align="center">
+# felt
 
-  <img src="docs/assets/app-icon-rounded.svg" width="144" height="144" alt="Cashu Me app icon">
+A simple Bitcoin wallet. Native on iOS and Android.
 
-  <h1>Cashu Me</h1>
+felt holds on-chain bitcoin and nothing else: one seed phrase, one balance, an
+address to receive on, and a way to send. You hold the keys. There are no
+accounts, no mints and no Lightning.
 
-  <p><strong>Bitcoin ecash. Native on iOS and Android.</strong></p>
+## What it does
 
-  <p>
-    Send and receive private ecash payments, pay over Lightning,<br>
-    and manage your mints in one open-source wallet.
-  </p>
+- **Receive.** The Receive tab shows a fresh address as a QR code. Copy it,
+  share it, or request a specific amount.
+- **Send.** Type an amount, paste or scan an address, pick how fast it should
+  confirm, and send.
+- **See what happened.** The wallet tab shows the balance and recent activity.
+  Each payment opens to its details and a block explorer link.
+- **Back up and restore.** A 12-word seed phrase, with an optional backup to
+  iCloud Keychain or Google's backup. App Lock protects access.
 
-  <p>
-    <a href="https://github.com/cashubtc/wallet/releases/latest"><strong>Download for Android</strong></a>
-    &nbsp;·&nbsp;
-    <a href="ios/README.md#building">Build for iOS</a>
-    &nbsp;·&nbsp;
-    <a href="#features">Features</a>
-    &nbsp;·&nbsp;
-    <a href="#development">Development</a>
-  </p>
+## How it works
 
-  <img src="docs/assets/wallet-hero.png" width="100%" alt="Cashu Me home screens in dark and light mode">
+Both apps use the [Bitcoin Dev Kit](https://github.com/bitcoindevkit/bdk)
+through its Swift and Kotlin bindings. Addresses are native SegWit (BIP84).
+Chain data comes from an Esplora server, `mempool.space` by default. You can
+point felt at your own server in Settings, which keeps your addresses from
+being seen by anyone else's.
 
-</div>
+The interface comes from the [Cashu Me](https://github.com/cashubtc/wallet)
+native wallet, which felt is a fork of.
 
-## Everyday payments, with ecash
-
-[Cashu](https://cashu.space) is a Bitcoin ecash protocol. A mint holds bitcoin
-and issues ecash that you keep in your wallet. Blind signatures let you make
-ecash payments without the mint learning who pays whom.
-
-Cashu Me brings that to iPhone and Android, with native interfaces built
-in SwiftUI and Jetpack Compose. Receive your first sats, share ecash as a QR
-code or text, and move between ecash and Lightning without running a node.
-
-Ecash depends on the mint holding and redeeming its bitcoin backing. Choose
-mints you trust; a seed phrase cannot protect you from a mint losing funds
-or going offline.
-
-## Features
-
-- **Send ecash.** Share Cashu tokens as QR codes or text. Lock tokens to a
-  recipient's key with P2PK.
-- **Pay with Lightning.** Send and receive with BOLT11 invoices and BOLT12
-  offers, and pay Lightning addresses.
-- **Use on-chain Bitcoin.** Send to and receive from Bitcoin addresses through
-  mints that support it.
-- **Receive with Cashu Requests.** Share reusable payment requests and receive
-  ecash over Nostr relays.
-- **Manage multiple mints.** Add mints by URL or QR code, discover public mints,
-  see each balance, and transfer funds between mints.
-- **Go contactless.** Send and receive ecash using NFC on supported devices.
-- **Connect other apps.** Use Nostr Wallet Connect with scoped permissions.
-- **Back up and restore.** Back up your seed phrase, restore your wallet, and
-  recover a deposit using its mint quote ID. Protect access with App Lock.
-
-Payment methods and fees depend on your mint. NFC availability depends on the
-device and platform. See the [deposit recovery guide](docs/product/deposit-recovery.md)
-for recovery requirements and supported payment methods.
-
-## Get the wallet
-
-| Platform | Install | Requirements |
-| --- | --- | --- |
-| Android | Download the APK from the [latest release](https://github.com/cashubtc/wallet/releases/latest) | Android 8.0+ |
-| iOS | [Build with Xcode](ios/README.md#building) | iOS 18+ |
-
-Release notes and earlier downloads are on the
-[releases page](https://github.com/cashubtc/wallet/releases).
+The product description, including the wallet rules both platforms follow, is
+in [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
 
 ## Development
 
-Both apps use the [Cashu Dev Kit](https://github.com/cashubtc/cdk) through
-native bindings. Shared product and design guidance lives in
-[`docs/product/`](docs/product/).
-
 | Directory | Contents |
 | --- | --- |
-| [`ios/`](ios/) | SwiftUI app, Xcode project, and iOS tests |
-| [`android/`](android/) | Kotlin / Jetpack Compose app and Android tests |
-| [`docs/screenshots/`](docs/screenshots/) | App screenshots from both platforms |
-| [`CI/`](CI/) | Local Nutshell and CDK mints for integration tests |
+| [`ios/`](ios/) | SwiftUI app, Xcode project and iOS tests |
+| [`android/`](android/) | Kotlin and Jetpack Compose app and Android tests |
+| [`docs/product/`](docs/product/) | Product description and design guidance |
 
 ### Building
 
-iOS (requires Xcode with the iOS 18+ SDK):
+iOS needs Xcode with the iOS 18 SDK or later:
 
 ```sh
 cd ios
-xcodebuild -project CashuWallet.xcodeproj \
-  -scheme CashuWallet \
+xcodebuild -project felt.xcodeproj \
+  -scheme felt \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
   build
 ```
 
-Android (requires JDK 17 and an Android SDK; point `local.properties` or
+The Xcode project is generated from [`ios/project.yml`](ios/project.yml) with
+[XcodeGen](https://github.com/yonaskolb/XcodeGen). Source folders are synced,
+so adding or removing a Swift file needs no project change. Run
+`xcodegen generate` in `ios/` only after editing `project.yml`.
+
+To run on a device, copy `ios/Config/Local.xcconfig.example` to
+`ios/Config/Local.xcconfig` and set your Apple team ID. That file is not
+committed.
+
+Android needs JDK 17 and an Android SDK (point `local.properties` or
 `ANDROID_HOME` at it):
 
 ```sh
@@ -105,37 +70,19 @@ cd android
 
 ### Testing
 
-Unit tests:
-
 ```sh
 # iOS
-cd ios && xcodebuild test -project CashuWallet.xcodeproj -scheme CashuWallet \
+cd ios && xcodebuild test -project felt.xcodeproj -scheme felt \
   -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
-  -only-testing:CashuWalletTests
+  -only-testing:feltTests
 
 # Android
 cd android && ./gradlew --no-daemon :app:testDebugUnitTest
 ```
 
-Integration tests run the apps against real mint implementations started
-locally — see [`CI/README.md`](CI/README.md) for the full setup:
-
-```sh
-./CI/setup-nutshell.sh && ./CI/start-nutshell.sh
-./CI/setup-cdk.sh && ./CI/start-cdk.sh
-```
-
-## Contributing
-
-[Report a bug](https://github.com/cashubtc/wallet/issues), suggest an improvement,
-or open a pull request. For interface changes, consider both iOS and Android
-and include screenshots of the affected flows.
-
-Platform setup: [iOS](ios/README.md) · [Android](android/README.md).
-
 ## Security
 
-Report vulnerabilities privately using the contact in [SECURITY.md](SECURITY.md).
+Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 

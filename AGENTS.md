@@ -4,6 +4,12 @@
 - Use `gh` for GitHub operations.
 - Never override the Git author or committer identity to Codex.
 
+## Project facts
+
+- felt is an on-chain Bitcoin wallet built on the Bitcoin Dev Kit (BDK). The product description and the wallet rules both platforms follow are in `docs/product/PRODUCT.md`.
+- The iOS Xcode project is generated from `ios/project.yml` with XcodeGen and uses synced folders. Never hand-edit `project.pbxproj`. Adding or removing a Swift file needs no project change; run `xcodegen generate` in `ios/` only after editing `project.yml`.
+- Local signing lives in `ios/Config/Local.xcconfig`, which is gitignored. Never commit a team ID.
+
 ## Design
 
 - Before building or changing UI, read `docs/product/DESIGN.md`, and `docs/android/DESIGN-ANDROID.md` for Android.

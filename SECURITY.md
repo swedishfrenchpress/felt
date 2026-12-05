@@ -1,6 +1,8 @@
 # Reporting a Vulnerability
 
-To report security issues send an email to **cashu-security@pm.me**
+Report security issues privately through GitHub: open the repository's
+**Security** tab and choose **Report a vulnerability**. Do not open a public
+issue.
 
 ## Coordinating a fix and disclosure
 
@@ -9,5 +11,6 @@ exploit details in public places: issues, pull requests (titles, bodies, review
 comments), commit messages, or code comments. Keep public descriptions high-level
 until a fix has been released and disclosure has been coordinated.
 
-Until then, send the full report to the contact above, including impact, affected
-versions, reproduction steps, a proof of concept if available, and a suggested fix.
+Until then, send the full report through the private channel above, including
+impact, affected versions, reproduction steps, a proof of concept if available,
+and a suggested fix.
