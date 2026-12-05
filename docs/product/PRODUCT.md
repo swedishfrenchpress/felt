@@ -129,7 +129,9 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   groups to a line. Tapping the QR or the address copies it. Everywhere else
   an address or transaction ID keeps the fixed `first 8…last 6` form.
 - Actions: Copy, Share, Request amount.
-- An overflow menu holds "Use new address".
+- A refresh button in the top corner gives a new address ("Use new address"
+  to a screen reader). The new address and its QR fade into the old ones'
+  place. The button is hidden while a payment is showing.
 - "Request amount" opens the amount keypad. With an amount set, the QR encodes
   a `bitcoin:` request for that amount and the amount shows with the address.
   Clearing the amount returns to the plain address.

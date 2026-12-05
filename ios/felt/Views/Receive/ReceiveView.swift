@@ -20,7 +20,8 @@ struct ReceiveView: View {
     @State private var showsAmountEntry = false
     @State private var showsShareSheet = false
     /// The person asked for the address's QR back while a payment is shown.
-    @State private var showsPaymentQR = false
+    /// Counts requests for a new address; each one turns the button's icon once.
+    @State private var newAddressCount = 0
     /// The payment the takeover is showing was acknowledged with Done.
     @State private var dismissedPaymentID: String?
     @State private var didCopy = false
@@ -53,7 +54,7 @@ struct ReceiveView: View {
     }
 
     private var showsPaymentFace: Bool {
-        shownPayment != nil && !showsPaymentQR
+        shownPayment != nil
     }
 
     /// The tab is the one on screen.
@@ -117,6 +118,9 @@ struct ReceiveView: View {
                             .animation(reduceMotion ? nil : CashuMotion.crossFade, value: showsPaymentFace)
 
                             addressBlock
+                                // A new address fades into the old one's
+                                // place; the lines never move.
+                                .animation(reduceMotion ? nil : CashuMotion.crossFade, value: address?.address)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -136,29 +140,20 @@ struct ReceiveView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Menu {
-                        if shownPayment != nil {
-                            Button {
-                                showsPaymentQR.toggle()
-                            } label: {
-                                Label(
-                                    showsPaymentQR ? "Show Payment" : "Show QR Code",
-                                    systemImage: showsPaymentQR ? "bitcoinsign.circle" : "qrcode"
-                                )
-                            }
-                        }
-                        Button {
-                            useNewAddress()
-                        } label: {
-                            Label("Use new address", systemImage: "plus")
+                    // One action, so one button: a new address takes the
+                    // shown one's place. Gone while a payment is showing,
+                    // where Done is the only thing left to do.
+                    if shownPayment == nil {
+                        Button(action: useNewAddress) {
+                            Image(systemName: "arrow.clockwise")
+                                .symbolEffect(.rotate, value: newAddressCount)
+                                .toolbarIconTapTarget()
                         }
                         .disabled(address?.canUseNewAddress != true)
-                    } label: {
-                        Image(systemName: "ellipsis")
-                            .toolbarIconTapTarget()
+                        .accessibilityLabel("Use new address")
+                        .accessibilityHint("Replaces the address with a new one")
+                        .accessibilityIdentifier("receive-new-address")
                     }
-                    .accessibilityLabel("More options")
-                    .accessibilityIdentifier("receive-more")
                 }
             }
             .sheet(isPresented: $showsShareSheet) {
@@ -235,6 +230,8 @@ struct ReceiveView: View {
                 // holds its two lines, so nothing moves when it lands.
                 GroupedAddressText(address: address?.address ?? Self.addressPlaceholder)
                     .opacity(address == nil ? 0 : 1)
+                    .id(address?.address)
+                    .transition(.opacity)
                     .padding(.vertical, 12)
                     .frame(minWidth: 44)
                     .contentShape(Rectangle())
@@ -307,7 +304,6 @@ struct ReceiveView: View {
         // hands out a fresh address the next time it is opened.
         guard let payment = incomingPayment else { return }
         dismissedPaymentID = payment.id
-        showsPaymentQR = false
         requestedAmount = nil
         Task { await walletManager.loadReceiveAddress() }
     }
@@ -317,7 +313,6 @@ struct ReceiveView: View {
         guard let payment = shownPayment else { return }
         withAnimation(reduceMotion ? nil : CashuMotion.crossFade) {
             dismissedPaymentID = payment.id
-            showsPaymentQR = false
             requestedAmount = nil
         }
         Task { await walletManager.loadReceiveAddress() }
@@ -325,8 +320,7 @@ struct ReceiveView: View {
 
     private func useNewAddress() {
         HapticFeedback.selection()
-        dismissedPaymentID = incomingPayment?.id
-        showsPaymentQR = false
+        newAddressCount += 1
         Task { await walletManager.useNewAddress() }
     }
 

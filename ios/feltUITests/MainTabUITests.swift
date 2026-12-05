@@ -64,7 +64,7 @@ final class MainTabUITests: UITestBase {
             predicate: NSPredicate(format: "value == %@", full), object: address
         )
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed)
-        for identifier in ["receive-copy", "receive-share", "receive-request-amount", "receive-more"] {
+        for identifier in ["receive-copy", "receive-share", "receive-request-amount", "receive-new-address"] {
             XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be offered")
         }
     }
@@ -108,8 +108,7 @@ final class MainTabUITests: UITestBase {
         XCTAssertEqual(XCTWaiter.wait(for: [first], timeout: 10), .completed)
         let before = address.value as? String
 
-        tapWhenReady(app.buttons["receive-more"])
-        tapWhenReady(app.buttons["Use new address"], timeout: 5)
+        tapWhenReady(app.buttons["receive-new-address"])
         let changed = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value BEGINSWITH 'bc1q' AND value != %@", before ?? ""),
             object: address
