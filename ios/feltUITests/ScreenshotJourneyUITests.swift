@@ -71,13 +71,6 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("22-receive")
         tapWhenReady(app.buttons["receive-copy"], timeout: 10)
         saveScreenshot("23-receive-copied")
-        tapWhenReady(app.buttons["receive-request-amount"], timeout: 10)
-        XCTAssertTrue(app.navigationBars["Request amount"].waitForExistence(timeout: 5))
-        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        saveScreenshot("24-receive-request-amount")
-        tapWhenReady(app.buttons["request-amount-done"])
-        XCTAssertTrue(app.buttons["receive-requested-amount"].waitForExistence(timeout: 5))
-        saveScreenshot("25-receive-with-amount")
 
         tapTab("Send")
         XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 10))

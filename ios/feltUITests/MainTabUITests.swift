@@ -64,7 +64,7 @@ final class MainTabUITests: UITestBase {
             predicate: NSPredicate(format: "value == %@", full), object: address
         )
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 10), .completed)
-        for identifier in ["receive-copy", "receive-share", "receive-request-amount", "receive-new-address"] {
+        for identifier in ["receive-copy", "receive-share", "receive-new-address"] {
             XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be offered")
         }
     }
@@ -77,25 +77,6 @@ final class MainTabUITests: UITestBase {
         XCTAssertEqual(XCTWaiter.wait(for: [copied], timeout: 3), .completed)
         let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == 'Copy'"), object: copy)
         XCTAssertEqual(XCTWaiter.wait(for: [back], timeout: 5), .completed)
-    }
-
-    func testRequestAmountShowsWithTheAddressAndClearsAgain() {
-        tapTab("Receive")
-        tapWhenReady(app.buttons["receive-request-amount"], timeout: 10)
-        XCTAssertTrue(app.navigationBars["Request amount"].waitForExistence(timeout: 5))
-        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        tapWhenReady(app.buttons["request-amount-done"])
-
-        let amount = app.buttons["receive-requested-amount"]
-        XCTAssertTrue(amount.waitForExistence(timeout: 5), "A requested amount shows with the address")
-
-        // Clearing the amount returns to the plain address.
-        tapWhenReady(amount)
-        let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        for _ in 0..<5 { delete.tap() }
-        tapWhenReady(app.buttons["request-amount-done"])
-        XCTAssertTrue(amount.waitForNonExistence(timeout: 5))
     }
 
     func testUseNewAddressShowsAnotherAddress() {

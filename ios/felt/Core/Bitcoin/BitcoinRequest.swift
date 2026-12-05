@@ -139,22 +139,6 @@ enum BitcoinRequestParser {
             return .invalid
         }
     }
-
-    /// `bitcoin:<address>` with an optional amount, for the Receive QR.
-    static func uri(address: String, amountSats: UInt64?) -> String {
-        guard let amountSats, amountSats > 0 else { return address }
-        return "bitcoin:\(address)?amount=\(bitcoinString(amountSats))"
-    }
-
-    /// Satoshis as whole bitcoin, with no trailing zeros ("0.0005").
-    static func bitcoinString(_ sats: UInt64) -> String {
-        let whole = sats / 100_000_000
-        let fraction = sats % 100_000_000
-        guard fraction > 0 else { return "\(whole)" }
-        var digits = String(format: "%08llu", fraction)
-        while digits.hasSuffix("0") { digits.removeLast() }
-        return "\(whole).\(digits)"
-    }
 }
 
 private extension Character {

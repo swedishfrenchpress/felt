@@ -401,6 +401,20 @@ final class WalletManager: ObservableObject {
     /// Asks the server about every address the wallet has handed out. Callers
     /// arriving while a sync is under way wait for that one instead.
     func sync() async {
+        await sync(lookingFromScratch: false)
+    }
+
+    /// Pull to refresh. Looks for the wallet's coins from scratch instead of
+    /// asking only about the addresses this copy has handed out, so a payment
+    /// to an address another copy of the same wallet handed out (the seed
+    /// restored on a second phone, or in another app) is found too.
+    func refresh() async {
+        // A sync already under way was not from scratch; let it finish first.
+        if let syncTask { await syncTask.value }
+        await sync(lookingFromScratch: true)
+    }
+
+    private func sync(lookingFromScratch: Bool) async {
         guard isRuntimeReady, mnemonic != nil, IntegrationTestConfig.shouldSyncWithServer else { return }
         if let syncTask {
             await syncTask.value
@@ -411,9 +425,13 @@ final class WalletManager: ObservableObject {
             self.lastSyncAttempt = Date()
             do {
                 if self.needsFullScan {
+                    // A restore's history is not news: nothing in it is announced.
                     let snapshot = try await self.engine.fullScan()
                     self.needsFullScan = false
                     self.publish(snapshot, announcingArrivals: false)
+                    await self.loadReceiveAddress()
+                } else if lookingFromScratch {
+                    self.publish(try await self.engine.fullScan(), announcingArrivals: true)
                     await self.loadReceiveAddress()
                 } else {
                     self.publish(try await self.engine.sync(), announcingArrivals: true)

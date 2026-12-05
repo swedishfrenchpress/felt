@@ -15,11 +15,7 @@ struct ReceiveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    /// The amount asked for, in satoshis. nil shows the plain address.
-    @State private var requestedAmount: UInt64?
-    @State private var showsAmountEntry = false
     @State private var showsShareSheet = false
-    /// The person asked for the address's QR back while a payment is shown.
     /// Counts requests for a new address; each one turns the button's icon once.
     @State private var newAddressCount = 0
     /// The payment the takeover is showing was acknowledged with Done.
@@ -32,12 +28,9 @@ struct ReceiveView: View {
 
     private var address: ReceiveAddress? { walletManager.receiveAddress }
 
-    /// What the QR encodes and Share sends: the plain address, or a `bitcoin:`
-    /// request once an amount is set.
-    private var payload: String {
-        guard let address else { return "" }
-        return BitcoinRequestParser.uri(address: address.address, amountSats: requestedAmount)
-    }
+    /// What the QR encodes and Share sends: the address, and nothing else. An
+    /// address cannot ask for an amount; the payer decides what to send.
+    private var payload: String { address?.address ?? "" }
 
     /// The payment seen arriving at the shown address, if any.
     private var incomingPayment: WalletTransaction? {
@@ -170,11 +163,6 @@ struct ReceiveView: View {
             .sheet(isPresented: $showsShareSheet) {
                 ShareSheet(items: [payload])
             }
-            .sheet(isPresented: $showsAmountEntry) {
-                RequestAmountSheet(currentAmount: requestedAmount) { amount in
-                    requestedAmount = amount
-                }
-            }
         }
         .accessibilityIdentifier("receive-screen")
         .onAppear { isOnScreen = true }
@@ -213,56 +201,32 @@ struct ReceiveView: View {
     /// As long as a native SegWit address, which is what the wallet hands out.
     private static let addressPlaceholder = String(repeating: "0", count: 42)
 
-    /// The address under the QR, whole, in groups of four, with the requested
-    /// amount above it when there is one.
+    /// The address under the QR, whole, in groups of four.
     private var addressBlock: some View {
-        VStack(spacing: 12) {
-            if let requestedAmount, !showsPaymentFace {
-                Button {
-                    HapticFeedback.selection()
-                    showsAmountEntry = true
-                } label: {
-                    AmountLockup(
-                        parts: AmountFormatter.satsParts(requestedAmount, useBitcoinSymbol: settings.useBitcoinSymbol),
-                        role: .amountCompact,
-                        value: Double(requestedAmount),
-                        accessibilityPrefix: "Requested amount"
-                    )
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityHint("Changes the requested amount")
-                .accessibilityIdentifier("receive-requested-amount")
+        Button(action: copyAddress) {
+            // Until the address is known, a stand-in of the same shape
+            // holds its two lines, so nothing moves when it lands.
+            GroupedAddressText(address: address?.address ?? Self.addressPlaceholder)
+                .opacity(address == nil ? 0 : 1)
+                .id(address?.address)
                 .transition(.opacity)
-            }
-
-            Button(action: copyAddress) {
-                // Until the address is known, a stand-in of the same shape
-                // holds its two lines, so nothing moves when it lands.
-                GroupedAddressText(address: address?.address ?? Self.addressPlaceholder)
-                    .opacity(address == nil ? 0 : 1)
-                    .id(address?.address)
-                    .transition(.opacity)
-                    .padding(.vertical, 12)
-                    .frame(minWidth: 44)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -12)
-            }
-            .buttonStyle(.plain)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .disabled(address == nil)
-            .accessibilityLabel("Bitcoin address")
-            .accessibilityValue(address?.address ?? "")
-            .accessibilityHint("Copies the Bitcoin address")
-            .accessibilityIdentifier("receive-address")
+                .padding(.vertical, 12)
+                .frame(minWidth: 44)
+                .contentShape(Rectangle())
+                .padding(.vertical, -12)
         }
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: requestedAmount)
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .disabled(address == nil)
+        .accessibilityLabel("Bitcoin address")
+        .accessibilityValue(address?.address ?? "")
+        .accessibilityHint("Copies the Bitcoin address")
+        .accessibilityIdentifier("receive-address")
     }
 
     // MARK: - Actions
 
-    /// Copy and Share while the QR is up, with Request amount beneath them.
-    /// Once a payment shows, Done.
+    /// Copy and Share while the QR is up. Once a payment shows, Done.
     @ViewBuilder
     private var actions: some View {
         if showsPaymentFace {
@@ -270,35 +234,26 @@ struct ReceiveView: View {
                 .flatSheetSecondaryButton()
                 .accessibilityIdentifier("receive-done")
         } else {
-            VStack(spacing: 0) {
-                HStack(spacing: 12) {
-                    Button(action: copyAddress) {
-                        // Both words keep their place, so the button never
-                        // changes width as one gives way to the other.
-                        ZStack {
-                            Text("Copy").opacity(didCopy ? 0 : 1)
-                            Label("Copied", systemImage: "checkmark").opacity(didCopy ? 1 : 0)
-                        }
+            HStack(spacing: 12) {
+                Button(action: copyAddress) {
+                    // Both words keep their place, so the button never
+                    // changes width as one gives way to the other.
+                    ZStack {
+                        Text("Copy").opacity(didCopy ? 0 : 1)
+                        Label("Copied", systemImage: "checkmark").opacity(didCopy ? 1 : 0)
                     }
-                    .flatSheetSecondaryButton()
-                    .accessibilityLabel(didCopy ? "Copied" : "Copy")
-                    .accessibilityHint("Copies the Bitcoin address")
-                    .accessibilityIdentifier("receive-copy")
-
-                    Button("Share") {
-                        HapticFeedback.selection()
-                        showsShareSheet = true
-                    }
-                    .flatSheetSecondaryButton()
-                    .accessibilityIdentifier("receive-share")
                 }
+                .flatSheetSecondaryButton()
+                .accessibilityLabel(didCopy ? "Copied" : "Copy")
+                .accessibilityHint("Copies the Bitcoin address")
+                .accessibilityIdentifier("receive-copy")
 
-                Button("Request amount") {
+                Button("Share") {
                     HapticFeedback.selection()
-                    showsAmountEntry = true
+                    showsShareSheet = true
                 }
-                .ctaStackTextLinkButton()
-                .accessibilityIdentifier("receive-request-amount")
+                .flatSheetSecondaryButton()
+                .accessibilityIdentifier("receive-share")
             }
             .disabled(address == nil)
             .animation(reduceMotion ? nil : CashuMotion.crossFade, value: didCopy)
@@ -316,7 +271,6 @@ struct ReceiveView: View {
         // hands out a fresh address the next time it is opened.
         guard let payment = incomingPayment else { return }
         dismissedPaymentID = payment.id
-        requestedAmount = nil
         Task { await walletManager.loadReceiveAddress() }
     }
 
@@ -325,7 +279,6 @@ struct ReceiveView: View {
         guard let payment = shownPayment else { return }
         withAnimation(reduceMotion ? nil : CashuMotion.crossFade) {
             dismissedPaymentID = payment.id
-            requestedAmount = nil
         }
         Task { await walletManager.loadReceiveAddress() }
     }
@@ -432,92 +385,6 @@ struct OnchainDepositProgress: View {
             .onChange(of: line) { _, newValue in
                 AccessibilityNotification.Announcement(newValue).post()
             }
-    }
-}
-
-/// The keypad behind "Request amount". Done with nothing entered clears the
-/// amount, which returns the QR to the plain address.
-struct RequestAmountSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var settings = SettingsManager.shared
-    @ObservedObject private var priceService = PriceService.shared
-
-    let currentAmount: UInt64?
-    /// Called with the new amount on Done (nil for none).
-    let onSelect: (UInt64?) -> Void
-
-    @State private var amountString: String
-
-    init(currentAmount: UInt64?, onSelect: @escaping (UInt64?) -> Void) {
-        self.currentAmount = currentAmount
-        self.onSelect = onSelect
-        // Seed the keypad in whichever unit it is entering, so an existing
-        // amount round-trips exactly.
-        let entry: AmountDisplayPrimary =
-            (SettingsManager.shared.amountDisplayPrimary == .fiat && PriceService.shared.btcPriceUSD > 0)
-                ? .fiat : .sats
-        let seed = currentAmount.map {
-            AmountFormatter.entryConverted(raw: String($0), from: .sats, to: entry)
-        } ?? ""
-        _amountString = State(initialValue: seed)
-    }
-
-    /// The unit the keypad is entering in: fiat only when fiat is primary AND
-    /// a price is loaded, else bitcoin.
-    private var entryUnit: AmountDisplayPrimary {
-        (settings.amountDisplayPrimary == .fiat && priceService.btcPriceUSD > 0) ? .fiat : .sats
-    }
-
-    private var amountSats: UInt64 {
-        AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
-    }
-
-    var body: some View {
-        NavigationStack {
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
-
-                CurrencyAmountDisplay(
-                    sats: amountSats,
-                    primary: $settings.amountDisplayPrimary,
-                    role: .amountHero,
-                    entryRaw: amountString
-                )
-                .padding(.horizontal)
-                .frame(maxWidth: .infinity)
-
-                Spacer(minLength: 0)
-
-                NumberPadAmountInput(amountString: $amountString, unit: entryUnit)
-                    .padding(.horizontal, NumberPadMetrics.gutter)
-
-                Button(action: confirm) {
-                    Text("Done")
-                }
-                .glassButton()
-                .accessibilityIdentifier("request-amount-done")
-                .padding(.horizontal)
-                .padding(.top, 16)
-                .padding(.bottom, 16)
-            }
-            .navigationTitle("Request amount")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        .walletSheetSurface(fillsScreen: true)
-        .accessibilityIdentifier("request-amount-screen")
-        .onChange(of: entryUnit) { oldUnit, newUnit in
-            amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
-        }
-    }
-
-    private func confirm() {
-        HapticFeedback.selection()
-        let value = amountSats
-        onSelect(value > 0 ? value : nil)
-        dismiss()
     }
 }
 

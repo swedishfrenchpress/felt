@@ -15,7 +15,7 @@ accounts, no mints and no Lightning.
 - **See what happened.** The wallet tab shows the balance and recent activity.
   Each payment opens to its details and a block explorer link.
 - **Back up and restore.** A 12-word seed phrase, with an optional backup to
-  iCloud Keychain or Google's backup. App Lock protects access.
+  iCloud Keychain on iPhone. App Lock protects access.
 
 ## How it works
 

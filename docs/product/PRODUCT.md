@@ -130,13 +130,11 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   the primary and the dimmer text colour so the eye can keep its place, six
   groups to a line. Tapping the QR or the address copies it. Everywhere else
   an address or transaction ID keeps the fixed `first 8…last 6` form.
-- Actions: Copy, Share, Request amount.
+- Actions: Copy and Share. There is no "request amount": an address cannot
+  ask for an amount, and the payer decides what to send.
 - A refresh button in the top corner gives a new address ("Use new address"
   to a screen reader). The new address and its QR fade into the old ones'
   place. The button is hidden while a payment is showing.
-- "Request amount" opens the amount keypad. With an amount set, the QR encodes
-  a `bitcoin:` request for that amount and the amount shows with the address.
-  Clearing the amount returns to the plain address.
 - When a payment to the shown address is seen on the network, the amount takes
   the QR's place with "Receiving Bitcoin" and "Pending". This is the deposit
   takeover Cashu Me already has for on-chain deposits. After that, the tab
@@ -203,15 +201,19 @@ Welcome, then Create or Restore.
 
 - Create makes a new 12-word seed phrase and walks through the backup step
   Cashu Me already has.
-- Restore takes 12 words, or offers the cloud backup when one exists, then
+- Restore takes 12 words, or on iPhone offers the iCloud backup when one
+  exists, then
   shows "Looking for your bitcoin" while the wallet scans. A failure to reach
   the server offers Try Again.
 - The mint steps are gone.
 
 ### Settings
 
-- Backup: view the seed phrase, the optional cloud backup of the seed (iCloud
-  Keychain on iPhone, Google's backup on Android, off by default), restore.
+- Backup: view the seed phrase, restore, and on iPhone the optional backup
+  of the seed to iCloud Keychain (off by default). Android has no cloud
+  backup of the seed yet: the Cashu Me app felt was forked from did not have
+  one at that point, and adding it means taking on Google's Block Store
+  library. This is the one known gap between the two apps.
 - Security: app lock with Face ID, fingerprint or passcode.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default
@@ -246,8 +248,12 @@ Bitcoin" row.
 - After Restore: a full scan with a stop gap of 20.
 - After Create: no scan is needed. The wallet is new.
 - Otherwise a sync of the revealed addresses: when the app comes to the
-  foreground, on pull to refresh, right after a send, every 60 seconds while
-  the app is open and something is unconfirmed, and every 3 minutes otherwise.
+  foreground, right after a send, every 60 seconds while the app is open and
+  something is unconfirmed, and every 3 minutes otherwise.
+- Pull to refresh, on the Wallet tab and in History, runs a full scan again. A sync only asks
+  about the addresses this copy of the wallet has handed out, so it would
+  never see a payment to an address another copy handed out (the same seed
+  restored on a second phone or in another app). The full scan finds it.
 - While the Receive tab is on screen: every 10 seconds, a sync of only the
   shown address.
 - Every applied update is persisted before the UI is told about it.
@@ -296,6 +302,10 @@ case-insensitive. `amount` is in whole bitcoin with up to eight decimals.
 `label` and `message` are ignored. A `lightning=` parameter is ignored and the
 on-chain address is used. A request with an unknown `req-` parameter is
 rejected as unsupported.
+
+**Server check.** A custom server is accepted only if it answers and is on
+the wallet's own chain: its first block must be the one the wallet knows. A
+Signet server offered to a Bitcoin wallet is refused like an unreachable one.
 
 **Networks.** Bitcoin mainnet in release builds. Debug builds can switch to
 Signet (`https://mempool.space/signet/api`) or Regtest (a local Esplora URL).

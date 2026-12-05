@@ -148,14 +148,4 @@ final class BitcoinRequestParserTests: XCTestCase {
         XCTAssertNil(BitcoinRequestParser.satoshis(fromBitcoin: "."))
         XCTAssertNil(BitcoinRequestParser.satoshis(fromBitcoin: "21000000.00000001"))
     }
-
-    func testReceiveRequestRoundTrips() {
-        XCTAssertEqual(BitcoinRequestParser.uri(address: mainnetAddress, amountSats: nil), mainnetAddress)
-        let uri = BitcoinRequestParser.uri(address: mainnetAddress, amountSats: 123_456)
-        XCTAssertEqual(uri, "bitcoin:\(mainnetAddress)?amount=0.00123456")
-        XCTAssertEqual(parse(uri), .success(BitcoinRequest(address: mainnetAddress, amountSats: 123_456)))
-        XCTAssertEqual(BitcoinRequestParser.bitcoinString(100_000_000), "1")
-        XCTAssertEqual(BitcoinRequestParser.bitcoinString(150_000_000), "1.5")
-        XCTAssertEqual(BitcoinRequestParser.bitcoinString(1), "0.00000001")
-    }
 }

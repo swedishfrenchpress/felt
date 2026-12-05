@@ -73,7 +73,7 @@ struct MainWalletView: View {
             // run on under the tab bar, which fades them itself.
             .scrollEdgeFade(top: topInsetHeight, underTabBar: true)
             .refreshable {
-                await walletManager.sync()
+                await walletManager.refresh()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 fixedTopSection

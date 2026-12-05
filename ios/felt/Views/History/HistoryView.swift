@@ -200,7 +200,7 @@ struct HistoryView: View {
                 value: timelineKey
             )
             .refreshable {
-                await walletManager.sync()
+                await walletManager.refresh()
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId = visible.first?.id {
