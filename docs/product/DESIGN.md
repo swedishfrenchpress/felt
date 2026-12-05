@@ -1567,6 +1567,18 @@ Transfer's review, a pending send's recovery page, the Cashu Request page, and
 a History receipt. A note under a text field or under an amount, a status
 line, and a notice above a screen's rows keep their own look.
 
+**The Retry Rule (2026-12-05).** When Receive Ecash can't reach the mint for
+its fee, the page holds still through Retry: the warning stays in the hero and
+only the button changes, to "Retrying…", for at least half a second. Swapping
+the warning for a spinner flashed the spinner for a frame whenever the retry
+failed at once, as it does offline. When the retry is answered, the warning
+fades out and the amount fades in where it was (`SharedAxis.fadeThrough` on
+iOS, `fadeThrough()` on Android), the first row goes from Amount to Fee the
+same way, and the button's word changes in place. Mint, Memo and the New mint
+note don't move. The first load stays a cut: it has nothing to fade from.
+The debug catalog's `receive-ecash-retry` page opens on the warning and
+answers Retry, to see it without going offline.
+
 **The Confirmation Toast Rule.** Completed utility actions such as Copy use a
 single top-center capsule with a short semantic message (for example, “Copied
 Bitcoin address”). It enters with a restrained upward spring/slide and opacity,
