@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.em
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -109,6 +110,16 @@ fun AmountHero(
                 ?: parts.spoken,
         )
     }
+}
+
+/** Where a tab's big amount sits. */
+object HeroAmountMetrics {
+    /**
+     * From the bottom of the tab's top bar ([TabTopBarHeight]) to the top of
+     * the amount. The Wallet tab's balance and the Send tab's amount both use
+     * it, so the number holds its place when the tab changes.
+     */
+    val TopInset = 4.dp
 }
 
 /** One autoscale floor for every hero, rather than the 0.4/0.5/0.7 spread. */

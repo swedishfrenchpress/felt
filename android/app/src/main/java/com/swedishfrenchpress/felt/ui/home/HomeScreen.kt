@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -66,7 +67,9 @@ import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.GhostButton
+import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
@@ -317,15 +320,18 @@ private fun PinnedTop(
             .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
             .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(top = CashuTheme.spacing.snug, bottom = CashuTheme.spacing.comfortable),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            .padding(bottom = CashuTheme.spacing.comfortable),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Wallet-level navigation affordances: settings on the leading edge,
         // scanner on the trailing edge. IconButton preserves a 48dp touch target.
+        // The row is as tall as the other tabs' top bar.
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(TabTopBarHeight),
             horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(
                 onClick = onOpenSettings,
@@ -348,6 +354,9 @@ private fun PinnedTop(
                 )
             }
         }
+        // Shared with the Send tab's amount: the two numbers sit at the same
+        // height, so switching tabs never moves them.
+        Spacer(Modifier.height(HeroAmountMetrics.TopInset))
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,

@@ -1,10 +1,9 @@
 package com.swedishfrenchpress.felt.ui.send
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -70,9 +69,11 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.AmountNote
+import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.NumberPadFooter
 import com.swedishfrenchpress.felt.ui.components.TabBarActionInset
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.amountHeroHeight
 import com.swedishfrenchpress.felt.ui.components.bitcoinAmountText
@@ -87,10 +88,13 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 private val MinimumTouchTarget = 48.dp
 
+/** Material's icon size, which the recipient row's clear glyph is drawn at. */
+private val ClearGlyphSize = 24.dp
+
 /**
  * The Send tab: amount first. The tab is the amount step itself, with the
  * keypad, Max and Continue; the address and the review follow in a sheet.
- * An address that is already known, from a scan or a link, is pinned above
+ * An address that is already known, from a scan or a link, is pinned under
  * the amount.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -168,6 +172,7 @@ internal fun SendScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 title = { Text("Send", style = CashuTheme.type.sheetTitle) },
+                expandedHeight = TabTopBarHeight,
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -196,52 +201,73 @@ internal fun SendScreen(
                 .padding(padding),
         ) {
             val noteRoom = entryNoteRoom(note, maxWidth - CashuTheme.spacing.comfortable * 2)
+            // What the amount's cell holds besides the amount and its line:
+            // the inset over it, and the recipient under it while one is set.
+            // The recipient's room eases in and out, so on a short screen the
+            // keypad glides to make way for it instead of stepping.
+            val toRowGap = CashuTheme.spacing.micro
+            val toRowRoom by animateDpAsState(
+                targetValue = if (flow.recipient != null) MinimumTouchTarget + toRowGap else 0.dp,
+                label = "send-recipient-room",
+            )
+            val aroundAmount = HeroAmountMetrics.TopInset + toRowRoom
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = CashuTheme.spacing.comfortable),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                // The row and its gap animate together, so the amount under
-                // it glides instead of dropping a line in one frame.
-                AnimatedVisibility(
-                    visible = flow.recipient != null,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    // Keeps the address on screen while the row fades away.
-                    var lastRecipient by remember { mutableStateOf("") }
-                    flow.recipient?.let { lastRecipient = it }
-                    PinnedToRow(
-                        address = lastRecipient,
-                        onCopy = { copy(lastRecipient, COPIED_ADDRESS_MESSAGE) },
-                        onClear = { flow.recipient = null },
-                    )
-                }
-                // One flexible cell, the amount centered in it. A note takes
-                // the conversion line under the amount, so it never pushes
-                // the amount up. Where the cell is short the amount steps
+                // One flexible cell with the amount at its top, exactly where
+                // the Wallet tab's balance is, so switching tabs changes the
+                // number without moving it. Everything that comes and goes
+                // sits under the amount for the same reason: a note takes the
+                // conversion line's place, and the recipient goes under that.
+                // The room left over falls between this block and the
+                // available row. Where the cell is short the amount steps
                 // down a rung instead of squeezing that line out.
                 BoxWithConstraints(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopCenter,
                 ) {
-                    AmountFlipDisplay(
-                        amountSats = enteredSats,
-                        primary = entryContext.primary,
-                        onFlip = {
-                            cancelMax()
-                            settingsManager.setAmountDisplayPrimary(it.rawValue)
-                        },
-                        btcPrice = entryFiatPrice,
-                        currencyCode = priceState.currencyCode,
-                        useBitcoinSymbol = settings.useBitcoinSymbol,
-                        entryRaw = flow.amountRaw,
-                        entryScale = fittingEntryScale(maxHeight, noteRoom),
-                        primaryAccessibilityPrefix = "Send amount",
-                        note = note,
-                        holdsNoteLine = true,
-                    )
+                    val cellHeight = maxHeight
+                    Column(
+                        modifier = Modifier.padding(top = HeroAmountMetrics.TopInset),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        AmountFlipDisplay(
+                            amountSats = enteredSats,
+                            primary = entryContext.primary,
+                            onFlip = {
+                                cancelMax()
+                                settingsManager.setAmountDisplayPrimary(it.rawValue)
+                            },
+                            btcPrice = entryFiatPrice,
+                            currencyCode = priceState.currencyCode,
+                            useBitcoinSymbol = settings.useBitcoinSymbol,
+                            entryRaw = flow.amountRaw,
+                            entryScale = fittingEntryScale(cellHeight - aroundAmount, noteRoom),
+                            primaryAccessibilityPrefix = "Send amount",
+                            note = note,
+                            holdsNoteLine = true,
+                        )
+                        // Nothing sits under the row but spare room, so it
+                        // only fades: there is no layout to carry along.
+                        AnimatedVisibility(
+                            visible = flow.recipient != null,
+                            enter = fadeIn(),
+                            exit = fadeOut(),
+                        ) {
+                            // Keeps the address on screen while the row fades away.
+                            var lastRecipient by remember { mutableStateOf("") }
+                            flow.recipient?.let { lastRecipient = it }
+                            PinnedToRow(
+                                address = lastRecipient,
+                                onCopy = { copy(lastRecipient, COPIED_ADDRESS_MESSAGE) },
+                                onClear = { flow.recipient = null },
+                                modifier = Modifier.padding(top = toRowGap),
+                            )
+                        }
+                    }
                 }
                 SpendableBalanceRow(
                     balanceText = formatter.formatWalletSats(balance, settings.useBitcoinSymbol),
@@ -263,7 +289,9 @@ internal fun SendScreen(
                         flow.review = if (flow.usesMax) SendAmount.Max else SendAmount.Exact(enteredSats)
                         onContinue()
                     },
-                    modifier = Modifier.leavingRoomAbove(amountHeroHeight(AmountScale.Compact) + noteRoom),
+                    modifier = Modifier.leavingRoomAbove(
+                        amountHeroHeight(AmountScale.Compact) + noteRoom + aroundAmount,
+                    ),
                     decimals = if (entryContext.primary == AmountDisplayPrimary.Fiat) 2 else 0,
                     buttonEnabled = walletState.isRuntimeReady && !findingMax &&
                         (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)),
@@ -275,26 +303,28 @@ internal fun SendScreen(
 }
 
 /**
- * The recipient, pinned above the amount once it is known. Tapping the
- * address copies it; the trailing button lets go of it.
+ * The recipient, pinned under the amount once it is known, centered as the
+ * amount is. Tapping the address copies it; the trailing button lets go of it.
  */
 @Composable
 private fun PinnedToRow(
     address: String,
     onCopy: () -> Unit,
     onClear: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
+        modifier = modifier
+            // The button's glyph sits this far inside its touch target. The
+            // same room in front centers what is seen, not the touch targets.
+            .padding(start = (MinimumTouchTarget - ClearGlyphSize) / 2)
             .heightIn(min = MinimumTouchTarget)
             .testTag(UiTestTags.SendRecipient),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
-                .weight(1f)
                 .heightIn(min = MinimumTouchTarget)
                 .clickable(role = Role.Button, onClickLabel = "Copy address", onClick = onCopy)
                 // One "Recipient …" announcement, not "To" then the value.

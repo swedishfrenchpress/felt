@@ -51,6 +51,13 @@ fun TabTopBar(
 }
 
 /**
+ * The height of a tab's top bar: Material's small top app bar. The Wallet
+ * tab's bar is its own row of two corner buttons and takes the same height,
+ * so what sits under the bar starts at the same place on every tab.
+ */
+val TabTopBarHeight = TopAppBarDefaults.TopAppBarExpandedHeight
+
+/**
  * Extra room after a tab's trailing top-bar action. A Material top bar sets
  * its actions 4dp from the edge; the Wallet tab's own corner buttons sit at
  * the 16dp gutter. With this, Scan on the Send tab is where Scan on the
