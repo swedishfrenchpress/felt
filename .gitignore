@@ -43,7 +43,7 @@ playground.xcworkspace
 # The app workspace pin file is the iOS CI dependency-cache key (see
 # ios-tests.yml), so it must be committed for the cache to invalidate on
 # dependency bumps.
-!ios/CashuWallet.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+!ios/felt.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
 
 # CocoaPods
 #
@@ -88,3 +88,6 @@ CI/.nutshell-venv
 CI/payment-tests/__pycache__/
 
 CI/lightning-address-tests/__pycache__/
+
+# Local signing (Apple team ID). See ios/Config/Local.xcconfig.example.
+ios/Config/Local.xcconfig

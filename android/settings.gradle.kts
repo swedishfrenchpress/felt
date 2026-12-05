@@ -17,6 +17,6 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "CashuWalletAndroid"
+rootProject.name = "felt"
 include(":app")
 include(":macrobenchmark")

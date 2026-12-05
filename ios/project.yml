@@ -1,0 +1,108 @@
+# The Xcode project is generated from this file with XcodeGen:
+#
+#     cd ios && xcodegen generate
+#
+# Source folders are synced folders, so adding, moving or deleting a Swift file
+# needs no project edit and no regeneration. Regenerate only when this file
+# changes (targets, settings, packages).
+name: felt
+options:
+  bundleIdPrefix: com.swedishfrenchpress
+  deploymentTarget:
+    iOS: "18.0"
+  developmentLanguage: en
+  defaultConfig: Release
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+    LOCALIZATION_PREFERS_STRING_CATALOGS: "YES"
+    STRING_CATALOG_GENERATE_SYMBOLS: "YES"
+    ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS: "YES"
+packages:
+  BitcoinDevKit:
+    url: https://github.com/bitcoindevkit/bdk-swift
+    exactVersion: 3.2.0
+targets:
+  felt:
+    type: application
+    platform: iOS
+    sources:
+      - path: felt
+        type: syncedFolder
+    dependencies:
+      - package: BitcoinDevKit
+        product: BitcoinDevKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt
+        PRODUCT_NAME: felt
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Config/felt.entitlements
+        GENERATE_INFOPLIST_FILE: "YES"
+        INFOPLIST_FILE: Config/Info.plist
+        INFOPLIST_KEY_CFBundleDisplayName: felt
+        INFOPLIST_KEY_NSCameraUsageDescription: "The camera is used to scan Bitcoin address QR codes."
+        INFOPLIST_KEY_NSFaceIDUsageDescription: "felt uses Face ID to unlock the app and protect your funds."
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
+        INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: "YES"
+        INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait
+        INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: "YES"
+        SWIFT_EMIT_LOC_STRINGS: "YES"
+        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
+        OTHER_LDFLAGS: "$(inherited) -framework SystemConfiguration"
+  feltTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: feltTests
+        type: syncedFolder
+    dependencies:
+      - target: felt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt.tests
+        GENERATE_INFOPLIST_FILE: "YES"
+        BUNDLE_LOADER: "$(TEST_HOST)"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/felt.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/felt"
+  feltUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: feltUITests
+        type: syncedFolder
+    dependencies:
+      - target: felt
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt.uitests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: felt
+schemes:
+  felt:
+    build:
+      targets:
+        felt: all
+        feltTests: [test]
+        feltUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - feltTests
+        - feltUITests
+    profile:
+      config: Release
+    archive:
+      config: Release

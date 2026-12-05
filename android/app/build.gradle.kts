@@ -19,29 +19,22 @@ screenshotTests {
 
 android {
     experimentalProperties["android.experimental.enableScreenshotTest"] = true
-    namespace = "com.cashu.me"
+    namespace = "com.swedishfrenchpress.felt"
     // 37: required by the compose 1.12/material3 1.5 alpha line (M3 Expressive).
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.cashu.me"
+        applicationId = "com.swedishfrenchpress.felt"
         minSdk = 26
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.0.3"
-        testInstrumentationRunner = "com.cashu.me.test.CashuUiTestRunner"
+        versionCode = 1
+        versionName = "0.1.0"
+        testInstrumentationRunner = "com.swedishfrenchpress.felt.test.CashuUiTestRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         vectorDrawables {
             useSupportLibrary = true
         }
-
-        // Shared with iOS (SentryService.swift) — one Sentry project for both platforms.
-        // Override with -PsentryDsn=... (or gradle.properties); default keeps builds zero-setup.
-        val sentryDsn = providers.gradleProperty("sentryDsn").getOrElse(
-            "https://aff293071a9e53305e76990761d4b38f@o4511625394061312.ingest.de.sentry.io/4511625402712144"
-        )
-        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
     buildTypes {
@@ -144,9 +137,8 @@ dependencies {
     implementation(libs.mlkit.barcode.scanning)
     implementation(libs.okhttp)
     implementation(libs.bcprov)
-    implementation(libs.cdk.android)
+    implementation(libs.bdk.android)
     implementation(libs.coil.compose)
-    implementation(libs.sentry.android)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)
@@ -185,6 +177,6 @@ tasks.register<Test>("androidLocalMintIntegrationTest") {
         providers.gradleProperty("cdkMintUrl").getOrElse("http://localhost:3339"),
     )
     filter {
-        includeTestsMatching("com.cashu.me.liveintegration.*")
+        includeTestsMatching("com.swedishfrenchpress.felt.liveintegration.*")
     }
 }

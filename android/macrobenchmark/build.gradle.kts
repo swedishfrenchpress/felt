@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.cashu.me.benchmark"
+    namespace = "com.swedishfrenchpress.felt.benchmark"
     compileSdk = 37
 
     defaultConfig {
@@ -13,7 +13,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         testInstrumentationRunnerArguments["targetPackage"] = providers
             .gradleProperty("benchmarkTargetPackage")
-            .getOrElse("com.cashu.me.debug")
+            .getOrElse("com.swedishfrenchpress.felt.debug")
     }
 
     targetProjectPath = ":app"

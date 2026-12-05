@@ -1,0 +1,343 @@
+package com.swedishfrenchpress.felt.ui.receive
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cancel
+import androidx.compose.material.icons.outlined.CurrencyBitcoin
+import androidx.compose.material.icons.outlined.Payments
+import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.ui.theme.quietFade
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import kotlinx.coroutines.delay
+import com.swedishfrenchpress.felt.Core.CashuRequestStore
+import com.swedishfrenchpress.felt.Core.CashuRequestNostrReadiness
+import com.swedishfrenchpress.felt.Core.NostrService
+import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
+import com.swedishfrenchpress.felt.Core.createNostrCashuRequest
+import com.swedishfrenchpress.felt.ui.components.CashuTextField
+import com.swedishfrenchpress.felt.ui.components.FlowSheetTitle
+import com.swedishfrenchpress.felt.ui.components.GhostButton
+import com.swedishfrenchpress.felt.ui.components.InlineNotice
+import com.swedishfrenchpress.felt.ui.components.MethodActionRow
+import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
+import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
+import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
+import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.send.SendDestinationResolution
+import com.swedishfrenchpress.felt.ui.send.resolveSendDestination
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import com.swedishfrenchpress.felt.ui.testing.UiTestTags
+
+private const val TYPE_DEBOUNCE_MS = 400L
+
+/**
+ * The Receive surface — the mirror of [com.swedishfrenchpress.felt.ui.send.UnifiedSendScreen]'s
+ * input face so Send and Receive read as one system: a paste field ("Paste a
+ * Cashu token") over full-width Scan, Ecash, and Bitcoin destination rows.
+ *
+ * A pasted / scanned bearer *token* opens the full-screen claim page (Send
+ * parity); anything else payable (invoice, address, Cashu Request) is really a
+ * Send and is handed back to the Send flow. Ecash mints a fresh Cashu Request
+ * and opens its QR (no intermediate form — past requests live in History);
+ * Bitcoin opens the mint's Lightning / on-chain receive dialog.
+ *
+ * Home's Receive button lands here directly — there is no receive chooser.
+ */
+@Composable
+fun ReceiveEcashScreen(
+    walletManager: WalletManager,
+    settingsManager: SettingsManager,
+    nostrService: NostrService,
+    cashuRequestStore: CashuRequestStore,
+    onOpenRequest: (String) -> Unit,
+    onClose: () -> Unit,
+    onScan: () -> Unit,
+    onOpenReceiveToken: (String) -> Unit,
+    onSendPayable: (String) -> Unit,
+    onReceiveBitcoin: () -> Unit,
+    prefilledPayload: String? = null,
+    onPrefilledConsumed: () -> Unit = {},
+    onCompactSheetChanged: (Boolean) -> Unit = {},
+) {
+    val walletState by walletManager.state.collectAsState()
+    val clipboard = LocalClipboardManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+
+    var input by remember { mutableStateOf("") }
+    var inputHint by remember { mutableStateOf<String?>(null) }
+    var requestFailure by remember { mutableStateOf<String?>(null) }
+    // Once we've routed away (token → claim, payable → Send) the debounce must
+    // not re-fire; reset whenever the field is edited or cleared.
+    var routed by remember { mutableStateOf(false) }
+
+    // iOS "New Request": publish a fresh any-amount NUT-18 request over the
+    // wallet's Nostr identity and open its inspector — no intermediate form.
+    // Keep it mint-agnostic even when an active mint exists; the request detail
+    // screen lets the user opt into a specific mint later.
+    fun createNewRequest() {
+        val readiness = CashuRequestNostrReadiness.current(nostrService, settingsManager)
+        val configuration = readiness.requestConfigurationOrNull()
+        if (configuration == null) {
+            inputHint = (readiness as? CashuRequestNostrReadiness.Blocked)?.recoveryMessage
+            return
+        }
+        inputHint = null
+        runCatching {
+            val id = com.swedishfrenchpress.felt.Models.CashuRequest.newId()
+            cashuRequestStore.createNostrCashuRequest(
+                id = id,
+                amount = null,
+                unit = "sat",
+                nostrPubkeyHex = configuration.publicKeyHex,
+                relays = configuration.relays,
+            )
+        }.onSuccess { request ->
+            requestFailure = null
+            onOpenRequest(request.id)
+        }.onFailure {
+            requestFailure = it.userFacingWalletMessage
+        }
+    }
+
+    // A token redeems on the full-screen claim page (Send parity); anything else
+    // payable is a Send, handed back to the Send flow. Inverts Send's advance().
+    fun routeInput(raw: String) {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || routed) return
+        inputHint = null
+        // Leaving this sheet takes its keyboard along: the IME belongs to the
+        // sheet's window and otherwise hangs over the home screen until the
+        // claim page lands, then vanishes in one frame with the window.
+        fun leaveWithKeyboardDown() {
+            focusManager.clearFocus()
+            keyboardController?.hide()
+        }
+        when (val res = resolveSendDestination(trimmed, walletState.mints)) {
+            is SendDestinationResolution.EcashToken -> {
+                routed = true
+                leaveWithKeyboardDown()
+                onOpenReceiveToken(res.token)
+            }
+            is SendDestinationResolution.Melt,
+            is SendDestinationResolution.CashuRequest -> {
+                routed = true
+                leaveWithKeyboardDown()
+                onSendPayable(trimmed)
+            }
+            SendDestinationResolution.Unrecognized ->
+                inputHint = "That doesn't look like a Cashu token. Paste an ecash token to receive."
+        }
+    }
+
+    // Typing settles for a beat before routing; paste/scan advance immediately.
+    LaunchedEffect(input) {
+        val trimmed = input.trim()
+        if (trimmed.isEmpty()) {
+            inputHint = null
+            return@LaunchedEffect
+        }
+        delay(TYPE_DEBOUNCE_MS)
+        routeInput(input)
+    }
+
+    LaunchedEffect(prefilledPayload) {
+        val pre = prefilledPayload?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
+        input = pre
+        routeInput(pre)
+        onPrefilledConsumed()
+    }
+
+    LaunchedEffect(requestFailure == null) { onCompactSheetChanged(requestFailure == null) }
+    val failure = requestFailure
+    if (failure != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxHeight()
+                .fillMaxWidth()
+                .testTag(UiTestTags.ReceiveSheet),
+        ) {
+            FlowSheetTitle(title = "Receive")
+            PaymentStatusScreen(
+                phase = PaymentStatusPhase.Failure,
+                title = "Couldn't Create Request",
+                detail = failure,
+                modifier = Modifier.weight(1f),
+                doneLabel = "Try Again",
+                onDone = { requestFailure = null },
+            )
+        }
+        return
+    }
+
+    Column(
+        // Outermost on purpose: the sheet re-anchors to whatever height this
+        // reports, so a wrapping token line or the keyboard padding below grows
+        // it over the shared-axis duration instead of hopping a line at a time.
+        modifier = Modifier
+            .animateContentSize(
+                animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
+            )
+            .fillMaxWidth()
+            .testTag(UiTestTags.ReceiveSheet),
+    ) {
+        FlowSheetTitle(title = "Receive")
+        // Wrap-content — the sheet settles just below Scan · Ecash · Bitcoin
+        // (thumb-reachable), matching iOS's content-fit detent and the Send face.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CashuTheme.spacing.comfortable)
+                .padding(bottom = 52.dp)
+                .navigationBarsPadding()
+                .imePadding()
+                .verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            CashuTextField(
+                value = input,
+                onValueChange = {
+                    input = it
+                    inputHint = null
+                    routed = false
+                },
+                // The field's own size animates (outermost), so the rows below
+                // slide as a pasted token wraps; the sheet column's animation
+                // alone only eased the sheet's bottom edge while they hopped.
+                modifier = Modifier
+                    .animateContentSize(
+                        animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
+                    )
+                    .fillMaxWidth()
+                    .padding(vertical = CashuTheme.spacing.default),
+                placeholder = "Paste a Cashu token",
+                singleLine = false,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None),
+                // Paste ↔ Clear cross-fade, identical to the Send input face.
+                trailingIcon = {
+                    AnimatedContent(
+                        targetState = input.isNotBlank(),
+                        transitionSpec = {
+                            quietFade()
+                        },
+                        label = "input-trailing",
+                    ) { hasInput ->
+                        if (hasInput) {
+                            IconButton(onClick = {
+                                input = ""
+                                inputHint = null
+                                routed = false
+                            }) {
+                                Icon(Icons.Outlined.Cancel, contentDescription = "Clear")
+                            }
+                        } else {
+                            GhostButton(context = TextButtonContext.Compact, text = "Paste", onClick = {
+                                val clip = clipboard.getText()?.text?.trim().orEmpty()
+                                if (clip.isNotEmpty()) {
+                                    input = clip
+                                    routeInput(clip)
+                                }
+                            })
+                        }
+                    }
+                },
+            )
+            val reduceMotion = rememberReducedMotion()
+            AnimatedContent(
+                targetState = inputHint,
+                transitionSpec = {
+                    if (reduceMotion) {
+                        quietFade()
+                    } else {
+                        (fadeIn(quietSpec()) +
+                            expandVertically(
+                                animationSpec = quietSpec(),
+                                expandFrom = Alignment.Top,
+                            )) togetherWith
+                            (fadeOut(quietSpec()) +
+                                shrinkVertically(
+                                    animationSpec = quietSpec(),
+                                    shrinkTowards = Alignment.Top,
+                                ))
+                    }
+                },
+                label = "receive-input-hint",
+            ) { hint ->
+                if (hint != null) {
+                    Column {
+                        Spacer(Modifier.height(CashuTheme.spacing.default))
+                        InlineNotice(text = hint, severity = NoticeSeverity.Caution)
+                    }
+                }
+            }
+            Spacer(Modifier.height(CashuTheme.spacing.section))
+            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
+                MethodActionRow(
+                    icon = Icons.Outlined.QrCodeScanner,
+                    title = "Scan",
+                    subtitle = "Scan an ecash token",
+                    accessibilityLabel = "Scan. Scan QR code",
+                    onClick = onScan,
+                )
+                MethodActionRow(
+                    icon = Icons.Outlined.Payments,
+                    title = "Ecash",
+                    subtitle = "Create an ecash request",
+                    accessibilityLabel = "Ecash. Create a Cashu request",
+                    onClick = ::createNewRequest,
+                )
+                MethodActionRow(
+                    icon = Icons.Outlined.CurrencyBitcoin,
+                    title = "Bitcoin",
+                    subtitle = "Lightning or on-chain",
+                    accessibilityLabel = "Bitcoin. Receive over Lightning or on-chain",
+                    onClick = onReceiveBitcoin,
+                    enabled = walletState.activeMint != null,
+                    status = if (walletState.activeMint == null) "Mint needed" else null,
+                )
+            }
+        }
+    }
+}

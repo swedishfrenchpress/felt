@@ -1,0 +1,601 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */ = {isa = PBXBuildFile; productRef = FD78CC33600F4D7D9302223C /* BitcoinDevKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		705A9D3D1B7E024514676788 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 710FD30836EE41A0CAFAC1BE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 96ED28E4EBA1A22CC88D5277;
+			remoteInfo = felt;
+		};
+		8A1DA158FF75E6FB96AB19C1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 710FD30836EE41A0CAFAC1BE /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 96ED28E4EBA1A22CC88D5277;
+			remoteInfo = felt;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		122422AE987F08C09B387E9E /* feltUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		B568B8240AA798A52E5B0E9B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
+		EC84071E025F05668346F4AB /* felt.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = felt.app; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		04D5BD45C0D021B867BDE949 /* feltTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = feltTests;
+			sourceTree = "<group>";
+		};
+		CB78AFA36DFBF8D385FCEA4B /* feltUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = feltUITests;
+			sourceTree = "<group>";
+		};
+		DABB5A0EA362D27E69933D04 /* felt */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			explicitFileTypes = {
+			};
+			explicitFolders = (
+			);
+			path = felt;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		77FD836C3DCE52B90D12AD0D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		39CBF4D831FE933447DFA3F3 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				B568B8240AA798A52E5B0E9B /* Base.xcconfig */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		6F464CF5761E63EC4E2C8E19 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				EC84071E025F05668346F4AB /* felt.app */,
+				22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */,
+				122422AE987F08C09B387E9E /* feltUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		77523C9FB25CA6B1C88C8434 = {
+			isa = PBXGroup;
+			children = (
+				39CBF4D831FE933447DFA3F3 /* Config */,
+				DABB5A0EA362D27E69933D04 /* felt */,
+				04D5BD45C0D021B867BDE949 /* feltTests */,
+				CB78AFA36DFBF8D385FCEA4B /* feltUITests */,
+				6F464CF5761E63EC4E2C8E19 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		3116AC4A52E6AD01A086EBC1 /* feltUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C4769663737E3C5BD012D6D9 /* Build configuration list for PBXNativeTarget "feltUITests" */;
+			buildPhases = (
+				770FCCF6975D8E2C5926EE72 /* Sources */,
+				5A3C6ACC7D428BCD54DDA543 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				0833DFF48296AAA0081D4740 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				CB78AFA36DFBF8D385FCEA4B /* feltUITests */,
+			);
+			name = feltUITests;
+			packageProductDependencies = (
+			);
+			productName = feltUITests;
+			productReference = 122422AE987F08C09B387E9E /* feltUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+		4F9E489E4A9211B27739A881 /* feltTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = AC7E8BE586CC1BCDDE58A9DE /* Build configuration list for PBXNativeTarget "feltTests" */;
+			buildPhases = (
+				2125497EF8971A4C5C720AB8 /* Sources */,
+				7F6056C7C7CBCB6FD2C114D7 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				474EEF97F6E99C699A4CFA6C /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				04D5BD45C0D021B867BDE949 /* feltTests */,
+			);
+			name = feltTests;
+			packageProductDependencies = (
+			);
+			productName = feltTests;
+			productReference = 22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		96ED28E4EBA1A22CC88D5277 /* felt */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = D0B7A18BBA4B5C0ADEAE7D54 /* Build configuration list for PBXNativeTarget "felt" */;
+			buildPhases = (
+				B46716FC3FB31E171391725F /* Sources */,
+				575A7BFE8EFA1FDB8E7029D0 /* Resources */,
+				77FD836C3DCE52B90D12AD0D /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				DABB5A0EA362D27E69933D04 /* felt */,
+			);
+			name = felt;
+			packageProductDependencies = (
+				FD78CC33600F4D7D9302223C /* BitcoinDevKit */,
+			);
+			productName = felt;
+			productReference = EC84071E025F05668346F4AB /* felt.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		710FD30836EE41A0CAFAC1BE /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = YES;
+				LastUpgradeCheck = 1430;
+				TargetAttributes = {
+					3116AC4A52E6AD01A086EBC1 = {
+						TestTargetID = 96ED28E4EBA1A22CC88D5277;
+					};
+					96ED28E4EBA1A22CC88D5277 = {
+						ProvisioningStyle = Automatic;
+					};
+				};
+			};
+			buildConfigurationList = 9C7678CF2EC3B13B186935B9 /* Build configuration list for PBXProject "felt" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				Base,
+				en,
+			);
+			mainGroup = 77523C9FB25CA6B1C88C8434;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 6F464CF5761E63EC4E2C8E19 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				96ED28E4EBA1A22CC88D5277 /* felt */,
+				4F9E489E4A9211B27739A881 /* feltTests */,
+				3116AC4A52E6AD01A086EBC1 /* feltUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		575A7BFE8EFA1FDB8E7029D0 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5A3C6ACC7D428BCD54DDA543 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		7F6056C7C7CBCB6FD2C114D7 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		2125497EF8971A4C5C720AB8 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		770FCCF6975D8E2C5926EE72 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B46716FC3FB31E171391725F /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		0833DFF48296AAA0081D4740 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 96ED28E4EBA1A22CC88D5277 /* felt */;
+			targetProxy = 705A9D3D1B7E024514676788 /* PBXContainerItemProxy */;
+		};
+		474EEF97F6E99C699A4CFA6C /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 96ED28E4EBA1A22CC88D5277 /* felt */;
+			targetProxy = 8A1DA158FF75E6FB96AB19C1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		1FA565D7E5FD1FE2C624D693 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = felt;
+			};
+			name = Debug;
+		};
+		4C3988D977FBF123F405A682 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B568B8240AA798A52E5B0E9B /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_DYNAMIC_NO_PIC = NO;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"$(inherited)",
+					"DEBUG=1",
+				);
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
+				MTL_FAST_MATH = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		6DD51E0F31BDF0B8820AF7DA /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = B568B8240AA798A52E5B0E9B /* Base.xcconfig */;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ANALYZER_NONNULL = YES;
+				CLANG_ANALYZER_NUMBER_OBJECT_CONVERSION = YES_AGGRESSIVE;
+				CLANG_CXX_LANGUAGE_STANDARD = "gnu++14";
+				CLANG_CXX_LIBRARY = "libc++";
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CLANG_ENABLE_OBJC_WEAK = YES;
+				CLANG_WARN_BLOCK_CAPTURE_AUTORELEASING = YES;
+				CLANG_WARN_BOOL_CONVERSION = YES;
+				CLANG_WARN_COMMA = YES;
+				CLANG_WARN_CONSTANT_CONVERSION = YES;
+				CLANG_WARN_DEPRECATED_OBJC_IMPLEMENTATIONS = YES;
+				CLANG_WARN_DIRECT_OBJC_ISA_USAGE = YES_ERROR;
+				CLANG_WARN_DOCUMENTATION_COMMENTS = YES;
+				CLANG_WARN_EMPTY_BODY = YES;
+				CLANG_WARN_ENUM_CONVERSION = YES;
+				CLANG_WARN_INFINITE_RECURSION = YES;
+				CLANG_WARN_INT_CONVERSION = YES;
+				CLANG_WARN_NON_LITERAL_NULL_CONVERSION = YES;
+				CLANG_WARN_OBJC_IMPLICIT_RETAIN_SELF = YES;
+				CLANG_WARN_OBJC_LITERAL_CONVERSION = YES;
+				CLANG_WARN_OBJC_ROOT_CLASS = YES_ERROR;
+				CLANG_WARN_QUOTED_INCLUDE_IN_FRAMEWORK_HEADER = YES;
+				CLANG_WARN_RANGE_LOOP_ANALYSIS = YES;
+				CLANG_WARN_STRICT_PROTOTYPES = YES;
+				CLANG_WARN_SUSPICIOUS_MOVE = YES;
+				CLANG_WARN_UNGUARDED_AVAILABILITY = YES_AGGRESSIVE;
+				CLANG_WARN_UNREACHABLE_CODE = YES;
+				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = NO;
+				GCC_C_LANGUAGE_STANDARD = gnu11;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_WARN_64_TO_32_BIT_CONVERSION = YES;
+				GCC_WARN_ABOUT_RETURN_TYPE = YES_ERROR;
+				GCC_WARN_UNDECLARED_SELECTOR = YES;
+				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
+				GCC_WARN_UNUSED_FUNCTION = YES;
+				GCC_WARN_UNUSED_VARIABLE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 0.1.0;
+				MTL_ENABLE_DEBUG_INFO = NO;
+				MTL_FAST_MATH = YES;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SDKROOT = iphoneos;
+				STRING_CATALOG_GENERATE_SYMBOLS = YES;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Release;
+		};
+		7F83A837C455D342D4000750 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/felt.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/felt";
+			};
+			name = Release;
+		};
+		9B1C04E2A4C7641EDA846FBA /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/felt.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = felt;
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to scan Bitcoin address QR codes.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "felt uses Face ID to unlock the app and protect your funds.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework SystemConfiguration";
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt;
+				PRODUCT_NAME = felt;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		CD0E5311273DFF8B48E2A34E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt.tests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/felt.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/felt";
+			};
+			name = Debug;
+		};
+		D97D239A4FA007649C94A68F /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@loader_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt.uitests;
+				SDKROOT = iphoneos;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = felt;
+			};
+			name = Release;
+		};
+		F91535414E6A7CBDD6E4AAA8 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = Config/felt.entitlements;
+				CODE_SIGN_IDENTITY = "iPhone Developer";
+				CODE_SIGN_STYLE = Automatic;
+				ENABLE_PREVIEWS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = felt;
+				INFOPLIST_KEY_NSCameraUsageDescription = "The camera is used to scan Bitcoin address QR codes.";
+				INFOPLIST_KEY_NSFaceIDUsageDescription = "felt uses Face ID to unlock the app and protect your funds.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
+				OTHER_LDFLAGS = "$(inherited) -framework SystemConfiguration";
+				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt;
+				PRODUCT_NAME = felt;
+				SDKROOT = iphoneos;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		9C7678CF2EC3B13B186935B9 /* Build configuration list for PBXProject "felt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				4C3988D977FBF123F405A682 /* Debug */,
+				6DD51E0F31BDF0B8820AF7DA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		AC7E8BE586CC1BCDDE58A9DE /* Build configuration list for PBXNativeTarget "feltTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				CD0E5311273DFF8B48E2A34E /* Debug */,
+				7F83A837C455D342D4000750 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C4769663737E3C5BD012D6D9 /* Build configuration list for PBXNativeTarget "feltUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				1FA565D7E5FD1FE2C624D693 /* Debug */,
+				D97D239A4FA007649C94A68F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		D0B7A18BBA4B5C0ADEAE7D54 /* Build configuration list for PBXNativeTarget "felt" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F91535414E6A7CBDD6E4AAA8 /* Debug */,
+				9B1C04E2A4C7641EDA846FBA /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/bitcoindevkit/bdk-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 3.2.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		FD78CC33600F4D7D9302223C /* BitcoinDevKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */;
+			productName = BitcoinDevKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 710FD30836EE41A0CAFAC1BE /* Project object */;
+}

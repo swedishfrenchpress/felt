@@ -1,0 +1,5 @@
+// Shared build settings for every felt target.
+//
+// Signing lives outside the repo: copy Local.xcconfig.example to Local.xcconfig
+// and put your own Apple team there. Local.xcconfig is gitignored.
+#include? "Local.xcconfig"
