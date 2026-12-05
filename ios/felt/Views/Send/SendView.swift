@@ -61,16 +61,11 @@ struct SendView: View {
             GeometryReader { proxy in
                 ScrollView {
                     VStack(spacing: 0) {
-                        if let destination {
-                            toRow(destination)
-                                .padding(.horizontal)
-                                .padding(.top, 8)
-                                .transition(.opacity)
-                        }
-
-                        Spacer(minLength: 0)
-
-                        // A note takes the conversion line under the amount.
+                        // The amount sits exactly where the Wallet tab's
+                        // balance does, so switching tabs changes the number
+                        // without moving it. Everything that comes and goes
+                        // (the recipient, a note) sits under it for the same
+                        // reason. A note takes the conversion line's place.
                         CurrencyAmountDisplay(
                             sats: amountSats,
                             primary: $settings.amountDisplayPrimary,
@@ -81,6 +76,14 @@ struct SendView: View {
                         )
                         .animation(reduceMotion ? CashuMotion.crossFade : CashuMotion.flip, value: amountNote)
                         .accessibilityIdentifier("send-amount")
+                        .padding(.top, HeroAmountMetrics.topInset)
+
+                        if let destination {
+                            toRow(destination)
+                                .padding(.horizontal)
+                                .padding(.top, 4)
+                                .transition(.opacity)
+                        }
 
                         Spacer(minLength: 0)
 
@@ -191,8 +194,8 @@ struct SendView: View {
 
     // MARK: Pinned "To" row
 
-    /// The recipient stays pinned above the amount and remains tappable to
-    /// change the destination.
+    /// The recipient sits under the amount and remains tappable to change
+    /// the destination.
     private func toRow(_ destination: BitcoinRequest) -> some View {
         Button {
             HapticFeedback.selection()
@@ -209,11 +212,10 @@ struct SendView: View {
                     .truncationMode(.middle)
                     .cashuText(.body)
                     .fontWeight(.medium)
-                Spacer(minLength: 0)
             }
             .padding(.vertical, FlowRowMetrics.verticalPadding)
             .frame(minHeight: FlowRowMetrics.minHeight)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, alignment: .center)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -175,7 +175,6 @@ struct MainWalletView: View {
     private var fixedTopSection: some View {
         VStack(spacing: 0) {
             balanceSection
-                .padding(.top, 8)
                 .padding(.bottom, 16)
         }
         .frame(maxWidth: 760)
@@ -187,7 +186,9 @@ struct MainWalletView: View {
     private var balanceSection: some View {
         balanceHero
             .frame(height: heroHeight, alignment: .top)
-            .padding(.top, 18)
+            // Shared with the Send tab's amount: the two numbers sit at the
+            // same height, so switching tabs never moves them.
+            .padding(.top, HeroAmountMetrics.topInset)
     }
 
     /// The balance hero: the configured bitcoin/fiat ordering, with the

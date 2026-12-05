@@ -247,3 +247,11 @@ struct SectionHeader: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
+
+/// Where a tab's big amount sits.
+enum HeroAmountMetrics {
+    /// From the bottom of the navigation bar to the top of the amount. The
+    /// Wallet tab's balance and the Send tab's amount both use it, so the
+    /// number holds its place when the tab changes.
+    static let topInset: CGFloat = 26
+}
