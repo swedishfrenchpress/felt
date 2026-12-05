@@ -1,0 +1,56 @@
+# A private Bitcoin network for testing felt end to end: a bitcoind node in
+# regtest mode and an Esplora server (electrs) in front of it.
+#
+# felt's debug builds talk to the Esplora API at http://localhost:3000 on the
+# iOS simulator and http://10.0.2.2:3000 on the Android emulator.
+# Use ./regtest.sh to drive it.
+name: felt-regtest
+services:
+  bitcoin:
+    image: ghcr.io/getumbrel/docker-bitcoind:v30.0
+    command:
+      - -regtest=1
+      - -server=1
+      - -txindex=1
+      - -rpcuser=felt
+      - -rpcpassword=felt
+      - -rpcallowip=0.0.0.0/0
+      - -rpcbind=0.0.0.0
+      - -fallbackfee=0.00001
+    volumes:
+      - bitcoin:/data/.bitcoin
+    restart: on-failure
+    stop_grace_period: 30s
+
+  electrs:
+    image: ghcr.io/vulpemventures/electrs:latest
+    entrypoint:
+      - /build/electrs
+    command:
+      - -vv
+      - --network
+      - regtest
+      - --daemon-dir
+      - /config
+      - --daemon-rpc-addr
+      - bitcoin:18443
+      - --cookie
+      - felt:felt
+      - --http-addr
+      - 0.0.0.0:30000
+      - --electrum-rpc-addr
+      - 0.0.0.0:50000
+      - --cors
+      - "*"
+      - --jsonrpc-import
+    depends_on:
+      - bitcoin
+    ports:
+      # Loopback only. The Android emulator reaches it through 10.0.2.2.
+      - 127.0.0.1:3000:30000
+    volumes:
+      - bitcoin:/config
+    restart: unless-stopped
+
+volumes:
+  bitcoin:
