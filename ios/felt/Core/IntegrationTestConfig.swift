@@ -12,7 +12,8 @@ import Foundation
 ///     UITEST_NETWORK=signet        bitcoin, signet or regtest (debug builds)
 ///     UITEST_SERVER_URL=http://…   the Esplora server for that network
 ///     UITEST_LIVE_SYNC=1           keep syncing with the server under CI_INTEGRATION_TEST
-///     UITEST_SAMPLE_ACTIVITY=1     show a made-up balance and history (never synced over)
+///     UITEST_SAMPLE_ACTIVITY=1     show a made-up balance and history (never synced over);
+///                                  also worst, empty, one or huge, to try to break the screens
 ///     UITEST_INITIAL_TAB=send      receive, wallet or send
 ///     UITEST_DISABLE_ANIMATIONS=1  no animations, no continuous redraws
 ///     SHOW_COMPONENT_CATALOG=page  replace the app with a debug catalog page
@@ -77,16 +78,27 @@ struct IntegrationTestConfig {
         environment["UITEST_SEED_SCAN"] == "1"
     }
 
-    /// Whether the seeded wallet shows a made-up balance and history, so the
-    /// rows, History and the receipt can be looked at without any coins. The
-    /// wallet underneath is still empty, and it is not synced while this is on.
-    static var usesSampleActivity: Bool {
+    /// Which made-up balance and history the seeded wallet shows, so screens
+    /// can be looked at without any coins. `1` (or `demo`) is the kind data
+    /// the screens were built against; the others are for trying to break
+    /// them: `worst` is the largest and most awkward values a real wallet can
+    /// hold, `empty` and `one` are a wallet with nothing and with a single
+    /// satoshi, and `huge` is fifteen hundred transactions. The wallet
+    /// underneath is still empty, and it is not synced while this is on.
+    enum SampleActivity: String {
+        case demo, worst, empty, one, huge
+    }
+
+    static var sampleActivity: SampleActivity? {
         #if DEBUG
-        return environment["UITEST_SAMPLE_ACTIVITY"] == "1"
+        guard let value = environment["UITEST_SAMPLE_ACTIVITY"]?.lowercased(), !value.isEmpty else { return nil }
+        return value == "1" ? .demo : SampleActivity(rawValue: value)
         #else
-        return false
+        return nil
         #endif
     }
+
+    static var usesSampleActivity: Bool { sampleActivity != nil }
 
     /// The network to launch on, overriding the stored choice.
     static var network: BitcoinNetwork? {

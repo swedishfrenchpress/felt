@@ -192,5 +192,80 @@ enum CatalogSamples {
     )
 
     static let rows = [receiving, sending, received, sent, toYourself]
+
+    // MARK: Data for trying to break the screens
+
+    /// Every bitcoin there will ever be, in satoshis: the largest amount any
+    /// screen can be asked to show.
+    static let allTheBitcoin: UInt64 = 2_099_999_997_690_000
+
+    static func snapshot(for sample: IntegrationTestConfig.SampleActivity) -> WalletSnapshot {
+        switch sample {
+        case .demo: WalletSnapshot(balance: 125_000, transactions: rows)
+        case .worst: WalletSnapshot(balance: allTheBitcoin, transactions: worstRows)
+        case .empty: WalletSnapshot(balance: 0, transactions: [])
+        case .one: WalletSnapshot(balance: 1, transactions: [oneSatoshi])
+        case .huge: WalletSnapshot(balance: 123_456_789, transactions: hugeRows)
+        }
+    }
+
+    private static func id(_ seed: Int) -> String {
+        String(repeating: String(format: "%08x", seed &* 2_654_435_761 & 0xffff_ffff), count: 8)
+    }
+
+    /// The awkward values a real wallet can hold, spread over the first rows:
+    /// the largest amount there is, a fee far larger than its payment, a
+    /// single satoshi, the longest kind of address, an address that is
+    /// missing, a block dated ahead of the clock and one from the first week
+    /// of Bitcoin.
+    static let worstRows: [WalletTransaction] = [
+        WalletTransaction(
+            id: id(1), amount: allTheBitcoin, type: .incoming,
+            date: Date().addingTimeInterval(-30), status: .pending, address: address
+        ),
+        // Dust sent at a fee hundreds of times its size.
+        WalletTransaction(
+            id: id(2), amount: 546, type: .outgoing,
+            date: Date().addingTimeInterval(-90), status: .pending, fee: 250_000,
+            address: "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"
+        ),
+        // A block's time can run up to two hours ahead of the clock.
+        WalletTransaction(
+            id: id(3), amount: 1, type: .incoming,
+            date: Date().addingTimeInterval(5_400), status: .completed, address: address
+        ),
+        WalletTransaction(
+            id: id(4), amount: 1_234_567_890_123_456, type: .outgoing,
+            date: Date().addingTimeInterval(-86_400), status: .completed, fee: 0,
+            address: "1BoatSLRHtKNngkdXEeobR76b53LETtpyT"
+        ),
+        WalletTransaction(
+            id: id(5), amount: allTheBitcoin - 1, type: .outgoing, isSelfTransfer: true,
+            date: Date().addingTimeInterval(-3 * 86_400), status: .completed, fee: 99_999_999, address: nil
+        ),
+        WalletTransaction(
+            id: id(6), amount: 5_000_000_000, type: .incoming,
+            date: Date(timeIntervalSince1970: 1_231_469_665), status: .completed,
+            address: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"
+        ),
+    ]
+
+    static let oneSatoshi = WalletTransaction(
+        id: id(7), amount: 1, type: .incoming,
+        date: Date().addingTimeInterval(-60), status: .completed, address: address
+    )
+
+    /// Fifteen hundred payments over five years.
+    static let hugeRows: [WalletTransaction] = (0..<1_500).map { index in
+        WalletTransaction(
+            id: id(100 + index),
+            amount: UInt64(1_000 + (index * 7_919) % 9_000_000),
+            type: index.isMultiple(of: 3) ? .outgoing : .incoming,
+            date: Date().addingTimeInterval(-Double(index) * 105_000),
+            status: index < 2 ? .pending : .completed,
+            fee: index.isMultiple(of: 3) ? UInt64(141 + index % 900) : 0,
+            address: address
+        )
+    }
 }
 #endif

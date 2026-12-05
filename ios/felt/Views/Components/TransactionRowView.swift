@@ -22,33 +22,29 @@ struct TransactionRowView: View {
             Group {
                 // At the accessibility sizes the amount moves under the time, at
                 // the start, and the title takes the whole width (Android
-                // `LedgerRowLayout`). Beside the title, the amount and the time
-                // are never cut short: the title gives way first.
+                // `LedgerRowLayout`). The same happens at any size when the
+                // title and the amount cannot both be shown whole on one
+                // line: an amount is never cut short, and a title cut to
+                // "Rece…" says nothing.
                 if typeSize.isAccessibilitySize {
-                    HStack(alignment: .top, spacing: 14) {
-                        icon
-                            .padding(.top, max(0, (bodyLineHeight - Self.iconSize) / 2))
-                        VStack(alignment: .leading, spacing: 4) {
-                            titleText(title, lineLimit: 2)
-                            subtitleText(relativeDate)
-                            TransactionAmountColumn(transaction: transaction, isStacked: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    }
+                    stackedRow(title, relativeDate)
                 } else {
-                    HStack(spacing: 14) {
-                        icon
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            icon
 
-                        VStack(alignment: .leading, spacing: 4) {
-                            titleText(title, lineLimit: 1)
-                            subtitleText(relativeDate)
+                            VStack(alignment: .leading, spacing: 4) {
+                                titleText(title, lineLimit: 1)
+                                subtitleText(relativeDate)
+                            }
+                            .fixedSize(horizontal: true, vertical: false)
+
+                            Spacer(minLength: 8)
+
+                            TransactionAmountColumn(transaction: transaction)
+                                .fixedSize()
                         }
-
-                        Spacer(minLength: 8)
-
-                        TransactionAmountColumn(transaction: transaction)
-                            .fixedSize()
-                            .layoutPriority(1)
+                        stackedRow(title, relativeDate)
                     }
                 }
             }
@@ -60,6 +56,19 @@ struct TransactionRowView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(rowAccessibilityLabel(for: transaction, title: title, relativeDate: relativeDate))
         .accessibilityHint(accessibilityHint)
+    }
+
+    private func stackedRow(_ title: String, _ relativeDate: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            icon
+                .padding(.top, max(0, (bodyLineHeight - Self.iconSize) / 2))
+            VStack(alignment: .leading, spacing: 4) {
+                titleText(title, lineLimit: 2)
+                subtitleText(relativeDate)
+                TransactionAmountColumn(transaction: transaction, isStacked: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
     }
 
     private static let iconSize: CGFloat = 36
@@ -81,6 +90,8 @@ struct TransactionRowView: View {
         Text(transaction.status == .pending
              ? transaction.displayStatusText
              : relativeDate)
+            // One line: a date is never broken in the middle of a word.
+            .lineLimit(1)
             .cashuText(.metadata)
             .foregroundStyle(.secondary)
     }

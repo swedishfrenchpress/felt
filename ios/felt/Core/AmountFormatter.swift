@@ -370,7 +370,7 @@ enum AmountFormatter {
     // Raw grammar (the separator is always `entrySeparator`):
     //
     //     raw  := "" | INT | INT "." | INT "." FRAC
-    //     INT  := "0" | [1-9][0-9]{0,11}
+    //     INT  := "0" | [1-9][0-9]{0,15}
     //     FRAC := [0-9]{0,decimals}
     //
     // The trailing "." *is* the "fraction armed" state, so a screen needs no
@@ -455,10 +455,13 @@ enum AmountFormatter {
     }
 
     /// Ceiling on the integer part, so a held key can't run past sane bounds.
-    private static let maxIntegerDigits = 12
+    /// Sixteen digits, because every bitcoin there will ever be is a
+    /// sixteen-digit number of satoshis, and Max has to be able to show it.
+    private static let maxIntegerDigits = 16
 
     /// Keeps `10^(maxIntegerDigits + decimals)` inside `UInt64` for any unit.
-    private static let maxDecimals = 6
+    /// No currency has more than three decimals.
+    private static let maxDecimals = 3
 
     private static func clampDecimals(_ decimals: Int) -> Int {
         Swift.min(Swift.max(decimals, 0), maxDecimals)

@@ -95,6 +95,12 @@ extension CashuTextRole {
     // No `design: .rounded` anywhere. The balance and the entry hero are the
     // same object and now say so.
 
+    /// How far a hero amount may shrink to stay on its line. Low enough that
+    /// the largest amount there can be (every bitcoin, 2,099,999,997,690,000
+    /// sat) still shows whole, with its unit, at the largest text size: an
+    /// amount is never cut short with an ellipsis.
+    static let heroScaleFloor: CGFloat = 0.25
+
     /// The iOS amount ladder follows a 4:3 progression: 64, 48, 36. This keeps
     /// money visually dominant across entry, confirmation, and QR layouts while
     /// preserving a clear hierarchy between those contexts.
@@ -104,7 +110,7 @@ extension CashuTextRole {
         trackingKey: \.amountHero,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: 0.5
+        minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
 
     static let amountConfirm = CashuTextRole(
@@ -113,7 +119,7 @@ extension CashuTextRole {
         trackingKey: \.amountConfirm,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: 0.5
+        minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
 
     static let amountCompact = CashuTextRole(
@@ -122,7 +128,7 @@ extension CashuTextRole {
         trackingKey: \.amountCompact,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: 0.5
+        minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
 
     /// No autoscale, deliberately — the one rung of the ladder that sets it to 1.
@@ -158,7 +164,7 @@ extension CashuTextRole {
         trackingKey: \.amountRow,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: 0.5
+        minimumScaleFactor: 0.3
     )
 
     /// Keypad digits — same family and the same tabular treatment as the number

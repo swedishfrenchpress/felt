@@ -76,6 +76,9 @@ struct SendView: View {
                         )
                         .animation(reduceMotion ? CashuMotion.crossFade : CashuMotion.flip, value: amountNote)
                         .accessibilityIdentifier("send-amount")
+                        // Kept off the screen's edges, so a long amount
+                        // shrinks to fit instead of running under them.
+                        .padding(.horizontal, HeroAmountMetrics.sideInset)
                         .padding(.top, HeroAmountMetrics.topInset)
 
                         if let destination {

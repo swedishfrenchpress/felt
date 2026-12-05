@@ -254,4 +254,6 @@ enum HeroAmountMetrics {
     /// Wallet tab's balance and the Send tab's amount both use it, so the
     /// number holds its place when the tab changes.
     static let topInset: CGFloat = 26
+    /// The least room kept between a tab's big amount and the screen's edges.
+    static let sideInset: CGFloat = 24
 }

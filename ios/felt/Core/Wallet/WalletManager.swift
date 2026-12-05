@@ -313,11 +313,8 @@ final class WalletManager: ObservableObject {
         try await install(mnemonic: SeedPhrase.normalize(IntegrationTestConfig.seedMnemonic), freshSeed: false)
         needsFullScan = IntegrationTestConfig.shouldScanSeededWallet
         #if DEBUG
-        if IntegrationTestConfig.usesSampleActivity {
-            publish(
-                WalletSnapshot(balance: 125_000, transactions: CatalogSamples.rows),
-                announcingArrivals: false
-            )
+        if let sample = IntegrationTestConfig.sampleActivity {
+            publish(CatalogSamples.snapshot(for: sample), announcingArrivals: false)
         }
         #endif
         completeOnboarding()
