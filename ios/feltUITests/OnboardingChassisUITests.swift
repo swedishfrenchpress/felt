@@ -32,21 +32,16 @@ final class OnboardingChassisUITests: UITestBase {
             )
         }
 
-        // Welcome — "Restore Wallet" is the bottom-most action now that the
-        // chassis is two slots. "What is ecash?" moved to the bar-band icon
-        // (2026-08-05), so welcome no longer carries a tertiary link.
+        // Welcome: "Restore Wallet" is the bottom-most of the chassis' two
+        // actions.
         let create = app.buttons["onboarding-create-wallet"]
         XCTAssertTrue(create.waitForExistence(timeout: 30), "Welcome step should appear")
         assertBottomAnchored(app.buttons["Restore Wallet"], "welcome")
-        XCTAssertTrue(
-            app.buttons["onboarding-info"].exists,
-            "Welcome should offer the ecash explainer from the bar band"
-        )
 
         // Welcome titles itself at the top like every other step, on the line
         // `OnboardingMetrics.titleTopInset` puts them all on.
         let welcomeTitle = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'Private cash.'")
+            NSPredicate(format: "label BEGINSWITH 'Your bitcoin.'")
         ).firstMatch
         XCTAssertTrue(welcomeTitle.waitForExistence(timeout: 10), "Welcome should title itself")
         let welcomeTitleTop = welcomeTitle.frame.minY
@@ -90,7 +85,7 @@ final class OnboardingChassisUITests: UITestBase {
         XCTAssertTrue(create.waitForExistence(timeout: 10), "restoreMethod back should return to welcome")
 
         // Create branch: seed step (back button returns to welcome), then on
-        // through acknowledge to the first-mint step.
+        // through acknowledge into the wallet.
         tapWhenReady(create, timeout: 30)
         let saved = app.buttons["onboarding-saved-seed"]
         XCTAssertTrue(saved.waitForExistence(timeout: 15), "Seed step should appear")
@@ -104,8 +99,8 @@ final class OnboardingChassisUITests: UITestBase {
         tapWhenReady(app.buttons["onboarding-ack-seed"], timeout: 15)
         tapWhenReady(saved, timeout: 5)
 
-        XCTAssertTrue(app.buttons["onboarding-continue"].waitForExistence(timeout: 10))
-        assertBottomAnchored(app.buttons["onboarding-skip-mint"], "firstMint")
+        // No mint step: a saved seed phrase is a finished wallet.
+        waitForMainTab()
     }
 
     /// The seed card is a toggle: tapping a revealed card puts the phrase away
@@ -197,104 +192,56 @@ final class OnboardingChassisUITests: UITestBase {
         )
     }
 
-    /// The mint-backup lookup must not run itself.
-    ///
-    /// It used to fire on arrival, which left the step saying "your seed phrase
-    /// doesn't record which mints you used" over a list of the user's mints that
-    /// had appeared from nowhere. The disabled primary is the load-bearing
-    /// assertion here: it can only read a bare "Restore" if nothing was staged
-    /// without being asked.
-    func testRestoreMintsDoesNotStageAnythingUntilAsked() throws {
-        let create = app.buttons["onboarding-create-wallet"]
-        XCTAssertTrue(create.waitForExistence(timeout: 30), "Welcome step should appear")
+    /// Create ends on the wallet tab, with the three tabs in place and a
+    /// wallet that survives a relaunch.
+    func testCreateWalletOpensOnTheWalletTabAndSurvivesRelaunch() {
+        createWallet()
+        waitForSelectedTab("Wallet")
+        XCTAssertTrue(tabButton("Receive").exists)
+        XCTAssertTrue(tabButton("Send").exists)
+        XCTAssertTrue(app.buttons["wallet-balance"].waitForExistence(timeout: 5))
 
+        relaunchPreservingWallet()
+        waitForSelectedTab("Wallet")
+        XCTAssertFalse(
+            app.buttons["onboarding-create-wallet"].exists,
+            "A finished wallet must not see onboarding again"
+        )
+    }
+
+    /// Restore: twelve words, "Looking for your bitcoin", the result, and the
+    /// wallet. The launch is offline, so the search ends at once with nothing.
+    func testRestoreWithSeedPhraseLooksForBitcoinThenOpensTheWallet() {
         tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
         tapWhenReady(app.buttons["Use Seed Phrase"], timeout: 10)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        focusTextField(field)
+        field.typeText(Array(repeating: "abandon", count: 11).joined(separator: " ") + " about ")
+        XCTAssertTrue(app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5))
 
-        // The canonical all-zeros BIP39 vector — twelve valid words with a good
-        // checksum, so `validateMnemonic` lets the flow through.
-        //
-        // Entry is one word at a time now: a single persistent text field whose
-        // ordinal advances on each space, so this is a `textFields` query and
-        // the phrase goes in word by word rather than as one burst.
-        let seedField = app.textFields.firstMatch
-        XCTAssertTrue(seedField.waitForExistence(timeout: 10), "The seed word field should appear")
-        XCTAssertTrue(
-            app.keyboards.element.waitForExistence(timeout: 10),
-            "Seed entry focuses on arrival, so the keyboard comes up unprompted"
-        )
+        tapWhenReady(app.buttons["onboarding-restore-continue"], timeout: 10)
 
-        let vector = Array(repeating: "abandon", count: 11) + ["about"]
-        for (index, word) in vector.enumerated() {
-            // No trailing space on the twelfth: a valid uncommitted last word
-            // already counts, and pressing space there would have nowhere to go.
-            seedField.typeText(index == vector.count - 1 ? word : "\(word) ")
-        }
+        XCTAssertTrue(
+            app.staticTexts["Wallet restored."].waitForExistence(timeout: 20),
+            "The search should finish and say the wallet is restored"
+        )
+        XCTAssertTrue(app.staticTexts["No bitcoin found for this seed phrase."].exists)
+        tapWhenReady(app.buttons["onboarding-open-wallet"], timeout: 10)
+        waitForMainTab()
+        waitForSelectedTab("Wallet")
+    }
 
-        // By identifier, not label — the seed keyboard's return key is also
-        // labelled "Continue".
-        let cont = app.buttons["onboarding-restore-continue"]
+    /// With nothing in iCloud Keychain the restore says so and points at the
+    /// seed phrase instead of dead-ending.
+    func testRestoreFromICloudWithoutABackupOffersTheSeedPhrase() {
+        tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
+        tapWhenReady(app.buttons["Restore from iCloud"], timeout: 10)
+        XCTAssertTrue(app.staticTexts["No backup in iCloud."].waitForExistence(timeout: 20))
+        tapWhenReady(app.buttons["Use Seed Phrase Instead"], timeout: 10)
         XCTAssertTrue(
-            cont.waitUntilEnabledAndHittable(timeout: 10),
-            "Continue should arm once twelve valid words are entered"
-        )
-        tapWhenReady(cont)
-
-        // --- Add your mints ---
-        let restore = app.buttons["onboarding-restore-mints"]
-        XCTAssertTrue(
-            restore.waitForExistence(timeout: 30),
-            "The mint step's primary should appear"
-        )
-        XCTAssertEqual(
-            restore.label, "Restore",
-            "Arriving on the mint step must stage nothing, so the primary can't "
-                + "have counted any mints into its label"
-        )
-        XCTAssertFalse(
-            restore.isEnabled,
-            "Arriving on the mint step must stage nothing, leaving the primary disabled"
-        )
-
-        // The way through the step, and the line that names it.
-        XCTAssertTrue(
-            app.buttons["Find my mints"].exists,
-            "The manual lookup should be the way through this step"
-        )
-        XCTAssertTrue(
-            app.staticTexts.matching(
-                NSPredicate(format: "label CONTAINS 'Tap Find my mints'")
-            ).firstMatch.exists,
-            "The empty state should point at the lookup rather than describe the situation"
-        )
-
-        // The help affordance explains what that button does.
-        let help = app.buttons["onboarding-mint-backup-info"]
-        XCTAssertTrue(help.exists, "The mint step should offer the backup explainer")
-        tapWhenReady(help)
-        XCTAssertTrue(
-            app.staticTexts["Your mint list can be backed up."].waitForExistence(timeout: 10),
-            "The help button should open the mint-backup sheet"
-        )
-        tapWhenReady(app.buttons["Got it"], timeout: 10)
-
-        // Tapping the lookup is allowed to find nothing — CI has no relay — but
-        // it must acknowledge the tap and settle back.
-        tapWhenReady(app.buttons["Find my mints"], timeout: 10)
-        XCTAssertTrue(
-            app.buttons["Find my mints"].waitForExistence(timeout: 30),
-            "The lookup chip should settle back to its resting label"
-        )
-
-        // This test leaves a durable restore in progress. A fresh fixture
-        // launch must clear that journal as well as its seed, so subsequent
-        // onboarding tests can install a different wallet.
-        app.terminate()
-        app.launch()
-        tapWhenReady(app.buttons["onboarding-create-wallet"], timeout: 30)
-        XCTAssertTrue(
-            app.buttons["onboarding-saved-seed"].waitForExistence(timeout: 15),
-            "Explicit fixture reset should allow wallet creation after a staged restore"
+            app.buttons["onboarding-restore-continue"].waitForExistence(timeout: 10),
+            "The seed phrase is the way through when there is no backup"
         )
     }
 
@@ -374,57 +321,6 @@ final class OnboardingChassisUITests: UITestBase {
         XCTAssertTrue(app.staticTexts["All 12 words verified."].exists)
     }
 
-    func testCustomMintKeyboardSubmitCompletesInterruptedURL() {
-        createWalletThroughSeed()
-        tapWhenReady(app.buttons["onboarding-add-custom-mint"])
-        let field = app.textFields["onboarding-custom-mint-field"]
-        // Verify the exact partial edit before testing interruption. XCTest
-        // can drop a setup character while the keyboard settles.
-        enterMintURL("ht", into: field)
-        XCTAssertEqual(field.value as? String, "ht")
-
-        // Preserve a partial edit across an interruption rather than starting
-        // a new wallet. The entry helper must append only the missing suffix.
-        XCUIDevice.shared.press(.home)
-        app.activate()
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
-        XCTAssertEqual(field.value as? String, "ht")
-        enterMintURL(mintURL, into: field)
-        XCTAssertEqual(field.value as? String, mintURL)
-
-        // Retain explicit coverage of the keyboard's submit action even though
-        // the shared lifecycle setup now uses the app's Add mint button.
-        focusTextField(field)
-        tapWhenReady(app.keyboards.buttons["Done"], timeout: 10)
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5))
-        let action = app.buttons["onboarding-continue"]
-        XCTAssertTrue(action.waitForExistence(timeout: 5))
-        XCTAssertEqual(action.label, "Continue")
-        XCTAssertTrue(action.isEnabled)
-        XCTAssertFalse(app.buttons["Wallet"].exists)
-    }
-
-    func testAddingCustomMintStaysOnMintSelection() {
-        createWalletThroughSeed()
-        tapWhenReady(app.buttons["onboarding-add-custom-mint"])
-        let field = app.textFields["onboarding-custom-mint-field"]
-        enterMintURL(mintURL, into: field)
-        let action = app.buttons["onboarding-continue"]
-        XCTAssertEqual(action.label, "Add mint")
-        tapWhenReady(action)
-        XCTAssertTrue(action.waitForExistence(timeout: 5))
-        XCTAssertEqual(action.label, "Continue")
-        XCTAssertTrue(app.buttons["onboarding-skip-mint"].exists)
-        XCTAssertFalse(app.buttons["Wallet"].exists)
-        tapWhenReady(action)
-        waitForMainTab(timeout: 60)
-    }
-
-}
-
-/// Keep the animated Welcome background active so this journey exercises
-/// the rendering work that can delay taps after the seed screen appears.
-final class AnimatedSeedOnboardingUITests: UITestBase {
     override func launchEnvironment(for mode: LaunchMode) -> [String: String] {
         var environment = super.launchEnvironment(for: mode)
         environment.removeValue(forKey: "UITEST_DISABLE_ANIMATIONS")
@@ -441,7 +337,7 @@ final class AnimatedSeedOnboardingUITests: UITestBase {
         XCTAssertTrue(app.staticTexts["••••••"].firstMatch.waitForNonExistence(timeout: 5))
         tapWhenReady(app.buttons["onboarding-ack-seed"])
         tapWhenReady(app.buttons["onboarding-saved-seed"])
-        XCTAssertTrue(app.buttons["onboarding-skip-mint"].waitForExistence(timeout: 5))
+        waitForMainTab()
         // XCTest can spend a minute waiting for the main loop inside tap()
         // and still pass every existence check once the app recovers.
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 20)

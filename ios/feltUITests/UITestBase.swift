@@ -1,24 +1,20 @@
 import XCTest
 
-/// Shared base for all CashuWallet UI tests.
+/// Shared base for all felt UI tests.
 ///
-/// Provides a pre-launched XCUIApplication and the common wallet-creation
-/// helpers so individual test files don't duplicate setUp/tearDown or
-/// the multi-step onboarding walk-through.
+/// Provides a pre-launched XCUIApplication and the common wallet helpers so
+/// individual test files don't duplicate setUp/tearDown or the onboarding
+/// walk-through. Every launch is offline and deterministic: the wallet never
+/// talks to a server, animations are off, and the price is fixed.
 class UITestBase: XCTestCase {
     enum LaunchMode {
+        /// A clean install: onboarding shows.
         case emptyWallet
+        /// Onboarding is skipped with the test seed's wallet.
         case seededWallet
-        case seededWalletWithMint
     }
 
     var app: XCUIApplication!
-    var mintURL: String {
-        ProcessInfo.processInfo.environment["NUTSHELL_MINT_URL"] ?? "http://localhost:3338"
-    }
-    var cdkMintURL: String {
-        ProcessInfo.processInfo.environment["CDK_MINT_URL"] ?? "http://localhost:3339"
-    }
     var launchMode: LaunchMode { .emptyWallet }
     // Tests that configure their first launch can opt out of an unused launch.
     var launchesAppAutomatically: Bool { true }
@@ -49,8 +45,6 @@ class UITestBase: XCTestCase {
             "CI_INTEGRATION_TEST": "1",
             "RESET_WALLET": "1",
             "UITEST_DISABLE_ANIMATIONS": "1",
-            "NUTSHELL_MINT_URL": mintURL,
-            "CDK_MINT_URL": cdkMintURL,
         ]
 
         switch mode {
@@ -58,10 +52,6 @@ class UITestBase: XCTestCase {
             break
         case .seededWallet:
             environment["UITEST_SEED_WALLET"] = "1"
-        case .seededWalletWithMint:
-            environment["UITEST_SEED_WALLET"] = "1"
-            environment["UITEST_SEED_MINT"] = "1"
-            environment["UITEST_SEED_MINT_URL"] = mintURL
         }
 
         return environment
@@ -70,19 +60,19 @@ class UITestBase: XCTestCase {
     // MARK: - Onboarding helpers
 
     /// Relaunch the existing wallet. Setup flags must never erase or reseed
-    /// state when a test is checking persistence or interrupted operations.
+    /// state when a test is checking persistence.
     func relaunchPreservingWallet() {
         app.terminate()
-        for key in ["RESET_WALLET", "UITEST_SEED_WALLET", "UITEST_SEED_MINT"] {
+        for key in ["RESET_WALLET", "UITEST_SEED_WALLET"] {
             app.launchEnvironment.removeValue(forKey: key)
         }
         app.launch()
         waitForMainTab()
     }
 
-    /// Walk through: welcome → create wallet → acknowledge seed → saved seed.
-    /// Leaves the app on the "Pick your first mint" screen.
-    func createWalletThroughSeed() {
+    /// Full onboarding: welcome, create wallet, acknowledge the seed, and
+    /// wait for the tab bar.
+    func createWallet() {
         let create = app.buttons["onboarding-create-wallet"]
         tapWhenReady(create, timeout: 30)
 
@@ -91,82 +81,18 @@ class UITestBase: XCTestCase {
 
         let saved = app.buttons["onboarding-saved-seed"]
         tapWhenReady(saved)
-    }
-
-    /// Full onboarding: create wallet, skip mint setup, wait for main tab bar.
-    func createWalletAndSkipMint() {
-        createWalletThroughSeed()
-
-        let skip = app.buttons["onboarding-skip-mint"]
-        tapWhenReady(skip, timeout: 10)
 
         waitForMainTab()
     }
 
-    /// Full onboarding: create wallet, add live mint, wait for main tab bar.
-    func createWalletWithMint(at mintURL: String? = nil) {
-        let mintURL = mintURL ?? self.mintURL
-        createWalletThroughSeed()
-
-        let addCustom = app.buttons["onboarding-add-custom-mint"]
-        tapWhenReady(addCustom, timeout: 10)
-
-        let field = app.textFields["onboarding-custom-mint-field"]
-        enterMintURL(mintURL, into: field)
-        // Mint setup is not a keyboard-return-key test. Submit through the
-        // app's stable control after verifying the complete URL was entered.
-        tapWhenReady(app.buttons["onboarding-commit-custom-mint"])
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "Adding the mint should close URL entry")
-
-        let cont = app.buttons["onboarding-continue"]
-        XCTAssertTrue(cont.waitForExistence(timeout: 5))
-
-        XCTAssertTrue(
-            cont.waitUntilEnabledAndHittable(timeout: 10),
-            "Continue should become tappable after adding a custom mint"
-        )
-        tapWhenReady(cont)
-
-        waitForMainTab(timeout: 60)
-    }
-
-    /// CI has returned from typeText with only a URL prefix and no keyboard,
-    /// without XCTest reporting an input error. Verify the value, and allow
-    /// one refocus to complete a verified prefix; never submit partial input
-    /// or append to unexpected text. This does not retry the test or payment.
-    func enterMintURL(
-        _ url: String,
-        into field: XCUIElement,
-        file: StaticString = #filePath,
-        line: UInt = #line
-    ) {
-        guard field.waitForExistence(timeout: 10) else {
-            XCTFail("Mint URL field should appear", file: file, line: line)
-            return
-        }
-        for attempt in 1...2 {
-            let value = field.value as? String ?? ""
-            let prefix = value == field.placeholderValue ? "" : value
-            if prefix == url { return }
-            guard url.hasPrefix(prefix) else {
-                XCTFail("Mint URL field contains unexpected text", file: file, line: line)
-                return
-            }
-
-            XCTContext.runActivity(named: "Enter complete mint URL (attempt \(attempt))") { _ in
-                focusTextField(field, file: file, line: line)
-                field.typeText(String(url.dropFirst(prefix.count)))
-            }
-            let complete = XCTNSPredicateExpectation(
-                predicate: NSPredicate(format: "value == %@", url), object: field
-            )
-            if XCTWaiter.wait(for: [complete], timeout: 3) == .completed { return }
-        }
-        let screenshot = XCTAttachment(screenshot: app.screenshot())
-        screenshot.lifetime = .keepAlways
-        add(screenshot)
-        XCTAssertEqual(field.value as? String, url,
-                       "The complete mint URL must be entered before submission", file: file, line: line)
+    /// Saves a screenshot to the folder named by `FELT_SCREENSHOT_DIR` in the
+    /// test runner's environment (pass it to xcodebuild as
+    /// `TEST_RUNNER_FELT_SCREENSHOT_DIR`). Without it, nothing is written.
+    func saveScreenshot(_ name: String) {
+        guard let directory = ProcessInfo.processInfo.environment["FELT_SCREENSHOT_DIR"],
+              !directory.isEmpty else { return }
+        let url = URL(fileURLWithPath: directory).appendingPathComponent("\(name).png")
+        try? XCUIScreen.main.screenshot().pngRepresentation.write(to: url)
     }
 
     func waitForMainTab(timeout: TimeInterval = 20) {

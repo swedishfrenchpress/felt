@@ -1,6 +1,7 @@
 import XCTest
 
-/// UI tests for wallet-header Settings navigation and basic interactions.
+/// UI tests for Settings: the trimmed sections, the Server screen, and the
+/// device-level preferences that must survive a relaunch.
 final class SettingsUITests: UITestBase {
     override var launchMode: LaunchMode { .seededWallet }
     override var launchesAppAutomatically: Bool { false }
@@ -8,8 +9,8 @@ final class SettingsUITests: UITestBase {
     // MARK: - Helpers
 
     private func navigateToSettings() {
-        // Custom mint/authentication/locale tests launch with their settings
-        // already applied. Other tests start lazily on their first navigation.
+        // Authentication and locale tests launch with their settings already
+        // applied. Other tests start lazily on their first navigation.
         if app.state == .notRunning { app.launch() }
         waitForMainTab()
         let settings = app.buttons["wallet-settings-button"]
@@ -18,183 +19,69 @@ final class SettingsUITests: UITestBase {
 
     // MARK: - Tests
 
-    func testDepositRecoveryConfirmationHasContentOnFirstTapWithoutOpeningOptions() {
+    /// Settings holds what an on-chain wallet needs and nothing else.
+    func testSettingsShowsOnlyTheOnChainSections() {
         navigateToSettings()
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup & Restore")).firstMatch)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch)
-        let mint = app.textFields["depositRecoveryMintURL"]
-        tapWhenReady(mint)
-        mint.typeText("https://mint.example")
-        let quote = app.textFields["depositRecoveryQuoteID"]
-        tapWhenReady(quote)
-        quote.typeText("first-quote\n")
-        tapWhenReady(app.buttons["recoverDepositButton"])
-        let confirmation = app.staticTexts["Recover this deposit?"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Claim this deposit at mint.example using this wallet's seed phrase."].exists)
-        XCTAssertTrue(app.buttons["Recover"].exists)
-        recoveryScreenshot("ios-first-tap-confirmation")
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
-
-        // A new presentation must carry the newly validated request.
-        tapWhenReady(mint)
-        let value = mint.value as? String ?? ""
-        mint.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: value.count) + "https://other.mint.example\n")
-        tapWhenReady(app.buttons["recoverDepositButton"])
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Claim this deposit at other.mint.example using this wallet's seed phrase."].exists)
-        tapWhenReady(app.buttons["Cancel"])
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
+        for identifier in [
+            "settings-theme", "settings-currency", "settings-backup", "settings-app-lock",
+            "settings-server", "settings-delete-wallet",
+        ] {
+            XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be listed")
+        }
+        for gone in ["Contactless", "Lightning", "Locked Ecash", "Nostr", "Privacy", "Learn about Cashu"] {
+            XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on-chain wallet")
+        }
     }
 
-    /// Opt-in local Bitcoin regtest journey. The fixture pays a NUT-20 quote
-    /// but never mints. The app starts with only the original seed, no mint or DB.
-    func testPaidUnmintedOnchainQuoteRecoversThroughUIAndSurvivesRelaunch() throws {
-        guard (try? regtestCall("/health")) != nil else {
-            throw XCTSkip("Requires CI/quote-recovery-regtest.py")
-        }
-        let paid = try regtestCall("/new")
-        let quoteID = try XCTUnwrap(paid["quote"] as? String)
-        let mintURL = try XCTUnwrap(paid["mint_url"] as? String)
-        XCTAssertEqual(paid["amount_paid"] as? Int, 21_000)
-        XCTAssertEqual(paid["amount_issued"] as? Int, 0)
-        XCTAssertGreaterThanOrEqual(try XCTUnwrap(paid["confirmations"] as? Int), 3)
-        app.launchEnvironment["UITEST_SEED_MNEMONIC"] = try XCTUnwrap(paid["mnemonic"] as? String)
+    /// The Server screen names the default server, explains itself, and has
+    /// nothing to restore while the default is in use.
+    func testServerScreenShowsTheDefaultAndItsExplanation() {
         navigateToSettings()
-        openOnchainRecovery(mintURL: mintURL, quoteID: quoteID)
-        let result = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Recovered ")).firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 60), "The paid deposit should recover on its first attempt")
-        recoveryScreenshot("ios-regtest-recovered")
-        let issued = try regtestCall("/quote/" + quoteID)
-        XCTAssertEqual(issued["amount_issued"] as? Int, 21_000)
-        XCTAssertEqual(issued["amount_paid"] as? Int, 21_000)
+        let row = app.buttons["settings-server"]
+        XCTAssertTrue(row.label.contains("Default"))
+        tapWhenReady(row)
+        XCTAssertTrue(app.navigationBars["Server"].waitForExistence(timeout: 5))
+        let field = app.textFields["server-url-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "https://mempool.space/api")
+        XCTAssertTrue(app.staticTexts[
+            "felt asks this server about your addresses. Use your own server for more privacy."
+        ].exists)
+        XCTAssertFalse(app.buttons["server-save"].isEnabled, "Nothing changed, so nothing to save")
+        XCTAssertFalse(app.buttons["server-use-default"].isEnabled, "The default is already in use")
+    }
 
+    /// A server that cannot be reached is refused, and the old one is kept.
+    func testUnreachableServerIsNotSaved() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-server"])
+        let field = app.textFields["server-url-field"]
+        focusTextField(field)
+        let current = field.value as? String ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        field.typeText("http://127.0.0.1:9")
+        tapWhenReady(app.buttons["server-save"], timeout: 10)
+        XCTAssertTrue(
+            app.staticTexts["Couldn't connect to this server"].waitForExistence(timeout: 30),
+            "A server that does not answer must be refused"
+        )
+        tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
+        XCTAssertTrue(app.buttons["settings-server"].label.contains("Default"))
+    }
+
+    func testThemeChoicePersistsAcrossRelaunch() {
+        navigateToSettings()
+        let theme = app.buttons["settings-theme"]
+        XCTAssertTrue(theme.label.contains("System"))
+        tapWhenReady(theme)
+        tapWhenReady(app.buttons["Dark"], timeout: 5)
+        XCTAssertTrue(theme.label.contains("Dark"))
         relaunchPreservingWallet()
         navigateToSettings()
-        openOnchainRecovery(mintURL: mintURL, quoteID: quoteID)
-        XCTAssertTrue(app.staticTexts["Already claimed. Use Restore to recover the ecash."].waitForExistence(timeout: 60))
-        let repeated = try regtestCall("/quote/" + quoteID)
-        XCTAssertEqual(repeated["amount_issued"] as? Int, 21_000, "Retry must not issue a second time")
-        recoveryScreenshot("ios-regtest-already-claimed")
-    }
-
-    private func openOnchainRecovery(mintURL: String, quoteID: String) {
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup & Restore")).firstMatch)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch)
-        let mint = app.textFields["depositRecoveryMintURL"]
-        tapWhenReady(mint)
-        mint.typeText(mintURL)
-        let quote = app.textFields["depositRecoveryQuoteID"]
-        tapWhenReady(quote)
-        quote.typeText(quoteID + "\n")
-        tapWhenReady(app.buttons["depositRecoveryOptions"])
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Payment method")).firstMatch)
-        tapWhenReady(app.buttons["On-chain address"])
-        tapWhenReady(app.buttons["depositRecoveryOptions"])
-        let recover = app.buttons["recoverDepositButton"]
-        if !recover.isHittable { app.swipeUp() }
-        tapWhenReady(recover)
-        XCTAssertTrue(app.staticTexts["Recover this deposit?"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Claim this deposit at 127.0.0.1")).firstMatch.exists)
-        recoveryScreenshot("ios-regtest-first-confirmation")
-        tapWhenReady(app.buttons["Recover"])
-    }
-
-    private func regtestCall(_ path: String) throws -> [String: Any] {
-        var request = URLRequest(url: URL(string: "http://127.0.0.1:3340" + path)!)
-        request.timeoutInterval = path == "/health" ? 2 : 115
-        let done = expectation(description: "Local regtest fixture")
-        var result: Result<[String: Any], Error>!
-        URLSession.shared.dataTask(with: request) { data, response, error in
-            defer { done.fulfill() }
-            result = Result {
-                if let error { throw error }
-                guard let response = response as? HTTPURLResponse, response.statusCode == 200, let data else {
-                    throw NSError(domain: "RegtestFixture", code: 1)
-                }
-                return try JSONSerialization.jsonObject(with: data) as! [String: Any]
-            }
-        }.resume()
-        wait(for: [done], timeout: 120)
-        return try XCTUnwrap(result).get()
-    }
-
-    func testDepositRecoveryCanChooseAnEmptyInactiveMint() {
-        app.launchEnvironment["UITEST_SEED_MINT"] = "1"
-        app.launchEnvironment["UITEST_SEED_MINT_URL"] = "https://mint.example"
-        app.launchEnvironment["UITEST_SEED_EXTRA_MINT_URLS"] = "https://harbor.mint.example,https://north.mint.example"
-        navigateToSettings()
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup & Restore")).firstMatch)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch)
-        tapWhenReady(app.buttons["depositRecoveryMintPicker"])
-        let picker = app.navigationBars["Choose mint"]
-        XCTAssertTrue(picker.waitForExistence(timeout: 5))
-        for host in ["mint.example", "harbor.mint.example", "north.mint.example"] {
-            XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", host)).firstMatch.exists)
-        }
-        recoveryScreenshot("ios-mint-picker")
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "harbor.mint.example")).firstMatch)
-        XCTAssertTrue(picker.waitForNonExistence(timeout: 5))
-        let mint = app.textFields["depositRecoveryMintURL"]
-        XCTAssertEqual(mint.value as? String, "https://harbor.mint.example")
-        let quote = app.textFields["depositRecoveryQuoteID"]
-        tapWhenReady(quote)
-        quote.typeText("deposit-2026-001\n")
-        tapWhenReady(app.buttons["depositRecoveryOptions"])
-        let search = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Search depth")).firstMatch
-        XCTAssertTrue(search.waitForExistence(timeout: 5))
-        recoveryScreenshot("ios-options")
-        tapWhenReady(app.buttons["recoverDepositButton"])
-        let confirmation = app.staticTexts["Recover this deposit?"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Claim this deposit at harbor.mint.example")).firstMatch.exists)
-        recoveryScreenshot("ios-confirmation")
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(mint.value as? String, "https://harbor.mint.example")
-        XCTAssertFalse(app.descendants(matching: .any)["depositRecoveryResult"].exists)
-    }
-
-    private func recoveryScreenshot(_ name: String) {
-        // Let the native presentation and symbol transitions settle for capture.
-        Thread.sleep(forTimeInterval: 0.4)
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    func testDepositRecoveryHasSeparateEntryAndRequiresConfirmation() {
-        navigateToSettings()
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup & Restore")).firstMatch)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch)
-        let mint = app.textFields["depositRecoveryMintURL"]
-        tapWhenReady(mint)
-        mint.typeText("https://mint.example")
-        let quote = app.textFields["depositRecoveryQuoteID"]
-        tapWhenReady(quote)
-        quote.typeText("saved-quote-id\n")
-        XCTAssertFalse(app.buttons["Search depth"].exists)
-        tapWhenReady(app.buttons["depositRecoveryOptions"])
-        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Search depth")).firstMatch.exists)
-        tapWhenReady(app.buttons["depositRecoveryOptions"])
-        let recover = app.buttons["recoverDepositButton"]
-        for _ in 0..<6 {
-            if recover.isHittable { break }
-            app.swipeUp()
-        }
-        XCTAssertTrue(recover.isEnabled)
-        tapWhenReady(recover)
-        let confirmation = app.staticTexts["Recover this deposit?"]
-        XCTAssertTrue(confirmation.waitForExistence(timeout: 5))
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "Deposit recovery confirmation"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(confirmation.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(quote.value as? String, "saved-quote-id")
-        XCTAssertFalse(app.descendants(matching: .any)["depositRecoveryResult"].exists)
+        XCTAssertTrue(app.buttons["settings-theme"].label.contains("Dark"))
+        tapWhenReady(app.buttons["settings-theme"])
+        tapWhenReady(app.buttons["System"], timeout: 5)
     }
 
     func testCurrencyNamesRemainAccessibleAtLargeTextSizes() {
@@ -261,35 +148,6 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.buttons["wallet-settings-button"].waitForExistence(timeout: 5))
     }
 
-    func testMintRemovalUsesTheSameSheetFromListAndDetail() throws {
-        app.terminate()
-        app.launchEnvironment["UITEST_SEED_MINT"] = "1"
-        app.launchEnvironment["UITEST_SEED_MINT_URL"] = "https://mint.example.invalid"
-        app.launch()
-        waitForMainTab()
-        tapTab("Mints")
-        let mintRow = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Cashu mint")).firstMatch
-        tapWhenReady(mintRow)
-        let removeRow = app.buttons["Remove mint"]
-        scrollToButton(removeRow)
-        tapWhenReady(removeRow)
-        XCTAssertTrue(app.staticTexts["Remove mint?"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.alerts.count, 0)
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = "Remove mint confirmation"
-        attachment.lifetime = .keepAlways
-        add(attachment)
-        tapWhenReady(app.buttons["Cancel"])
-        tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
-        XCTAssertTrue(mintRow.waitForExistence(timeout: 5))
-        mintRow.swipeLeft()
-        tapWhenReady(app.buttons["Remove"])
-        XCTAssertTrue(app.staticTexts["Remove mint?"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.alerts.count, 0)
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(mintRow.waitForExistence(timeout: 5))
-    }
-
     func testDisplayCurrencyPersistsAcrossRelaunchAndCanBeDisabled() {
         navigateToSettings()
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Currency")).firstMatch)
@@ -324,27 +182,6 @@ final class SettingsUITests: UITestBase {
         XCTAssertEqual(currency.label, original)
     }
 
-    func testPrivacyDependenciesAndPreferencesSurviveRelaunch() {
-        navigateToSettings()
-        scrollToSettingsRow("Privacy")
-        tapWhenReady(app.buttons["Privacy"].firstMatch)
-        let incoming = privacySwitch("Check incoming invoice")
-        setSwitch(incoming, toOn: false)
-        XCTAssertFalse(privacySwitch("Repeat checks on a timer").isEnabled)
-        setSwitch(privacySwitch("Check sent ecash"), toOn: false)
-        setSwitch(privacySwitch("Use WebSockets"), toOn: true)
-        relaunchPreservingWallet()
-        navigateToSettings()
-        scrollToSettingsRow("Privacy")
-        tapWhenReady(app.buttons["Privacy"].firstMatch)
-        XCTAssertEqual(incoming.value as? String, "0")
-        XCTAssertEqual(privacySwitch("Check sent ecash").value as? String, "0")
-        XCTAssertEqual(privacySwitch("Use WebSockets").value as? String, "1")
-        XCTAssertTrue(privacySwitch("Use WebSockets").isEnabled)
-        setSwitch(incoming, toOn: true)
-        XCTAssertTrue(privacySwitch("Repeat checks on a timer").isEnabled)
-    }
-
     func testDeleteConfirmationRemovesWalletAcrossRelaunch() {
         navigateToSettings()
         scrollToSettingsRow("Delete Wallet")
@@ -352,7 +189,7 @@ final class SettingsUITests: UITestBase {
         tapWhenReady(app.buttons["Delete"])
         XCTAssertTrue(app.buttons["onboarding-create-wallet"].waitForExistence(timeout: 15))
         app.terminate()
-        for key in ["RESET_WALLET", "UITEST_SEED_WALLET", "UITEST_SEED_MINT"] {
+        for key in ["RESET_WALLET", "UITEST_SEED_WALLET"] {
             app.launchEnvironment.removeValue(forKey: key)
         }
         app.launch()
@@ -362,13 +199,61 @@ final class SettingsUITests: UITestBase {
 
     func testSecurityAndBackupScreensReturnToSettings() {
         navigateToSettings()
-        for title in ["App Lock", "Backup & Restore", "Locked Ecash", "Nostr"] {
-            scrollToSettingsRow(title)
-            tapWhenReady(app.buttons[title].firstMatch)
+        for title in ["App Lock", "Backup & Restore", "Server"] {
+            let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            tapWhenReady(row)
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
             tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
             XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 5))
         }
+    }
+
+    /// Backup offers the seed phrase, a restore and the optional iCloud copy.
+    func testBackupScreenListsSeedPhraseRestoreAndICloud() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-backup"])
+        for title in ["Backup seed phrase", "Restore", "iCloud Backup"] {
+            XCTAssertTrue(
+                app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+                    .waitForExistence(timeout: 5),
+                "\(title) should be offered"
+            )
+        }
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch.exists)
+    }
+
+    /// Restoring the same seed from Settings is only a fresh look for its
+    /// bitcoin: no warning, then the result.
+    func testRestoreFromSettingsWithTheSameSeedLooksForBitcoin() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-backup"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Restore")).firstMatch)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        focusTextField(field)
+        field.typeText(Array(repeating: "abandon", count: 11).joined(separator: " ") + " about ")
+        XCTAssertTrue(app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["settings-restore-next"], timeout: 10)
+        XCTAssertFalse(app.staticTexts["Replace this wallet?"].exists, "The same seed replaces nothing")
+        XCTAssertTrue(app.staticTexts["Wallet restored"].waitForExistence(timeout: 20))
+        tapWhenReady(app.buttons["settings-restore-done"])
+        XCTAssertTrue(app.navigationBars["Backup & Restore"].waitForExistence(timeout: 5))
+    }
+
+    /// A different seed takes this wallet's place, so it asks first.
+    func testRestoreFromSettingsWithAnotherSeedAsksBeforeReplacing() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-backup"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Restore")).firstMatch)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        focusTextField(field)
+        field.typeText("legal winner thank year wave sausage worth useful legal winner thank yellow ")
+        XCTAssertTrue(app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["settings-restore-next"], timeout: 10)
+        XCTAssertTrue(app.staticTexts["Replace this wallet?"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Cancel"])
+        XCTAssertTrue(app.buttons["settings-restore-next"].waitForExistence(timeout: 5), "Cancelling keeps the wallet")
     }
 
     func testUnavailableAuthenticationCannotEnableAppLock() {
@@ -441,140 +326,13 @@ final class SettingsUITests: UITestBase {
         XCTAssertFalse(app.buttons["Copy Recovery Phrase"].exists)
     }
 
-    func testNostrRelayAdditionAndResetPersist() {
-        navigateToSettings()
-        scrollToSettingsRow("Nostr")
-        tapWhenReady(app.buttons["Nostr"])
-        let field = app.textFields["wss://relay.example.com"]
-        for _ in 0..<6 {
-            if field.isHittable { break }
-            app.scrollViews.firstMatch.swipeUp()
-        }
-        tapWhenReady(field)
-        field.typeText("wss://relay.test")
-        tapWhenReady(app.buttons["Add relay"])
-        XCTAssertTrue(app.staticTexts["wss://relay.test"].waitForExistence(timeout: 5))
-        relaunchPreservingWallet()
-        navigateToSettings()
-        scrollToSettingsRow("Nostr")
-        tapWhenReady(app.buttons["Nostr"])
-        let reset = app.buttons["Reset to default relays"]
-        for _ in 0..<8 {
-            if reset.isHittable { break }
-            app.scrollViews.firstMatch.swipeUp()
-        }
-        tapWhenReady(reset)
-        XCTAssertTrue(app.staticTexts["Reset to default relays?"].waitForExistence(timeout: 5))
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(app.staticTexts["wss://relay.test"].exists)
-        tapWhenReady(reset)
-        tapWhenReady(app.buttons["Reset"])
-        XCTAssertTrue(app.staticTexts["wss://relay.test"].waitForNonExistence(timeout: 5))
-    }
-
-    func testNostrIdentityReplacementCanBeCancelled() {
-        navigateToSettings()
-        scrollToSettingsRow("Nostr")
-        tapWhenReady(app.buttons["Nostr"])
-        let generate = app.buttons["Generate new key"]
-        for _ in 0..<5 {
-            if generate.isHittable { break }
-            app.scrollViews.firstMatch.swipeUp()
-        }
-        tapWhenReady(generate)
-        XCTAssertTrue(app.staticTexts["Generate new key?"].waitForExistence(timeout: 5))
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(generate.waitUntilEnabledAndHittable(timeout: 5))
-        XCTAssertFalse(app.buttons["Reset to wallet seed"].exists)
-    }
-
-    func testLightningAddressEnableAutoClaimAndDisablePersist() {
-        navigateToSettings()
-        tapWhenReady(app.buttons["Lightning"])
-        let enabled = app.switches["Enable Lightning Address"]
-        setSwitch(enabled, toOn: true)
-        let automatic = app.switches["Auto-claim payments"]
-        XCTAssertTrue(automatic.waitForExistence(timeout: 10))
-        setSwitch(automatic, toOn: false)
-        relaunchPreservingWallet()
-        navigateToSettings()
-        tapWhenReady(app.buttons["Lightning"])
-        XCTAssertEqual(enabled.value as? String, "1")
-        XCTAssertEqual(automatic.value as? String, "0")
-        setSwitch(enabled, toOn: false)
-        XCTAssertTrue(automatic.waitForNonExistence(timeout: 5))
-    }
-
-    func testWalletConnectLimitAndResetPersist() {
-        app.terminate()
-        app.launchEnvironment["UITEST_SEED_MINT"] = "1"
-        app.launchEnvironment["UITEST_SEED_MINT_URL"] = "https://mint.test"
-        app.launch()
-        navigateToSettings()
-        scrollToSettingsRow("Nostr")
-        tapWhenReady(app.buttons["Nostr"])
-        let connect = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Wallet Connect")).firstMatch
-        for _ in 0..<8 {
-            if connect.isHittable { break }
-            app.scrollViews.firstMatch.swipeUp()
-        }
-        tapWhenReady(connect)
-        setSwitch(privacySwitch("Enable Wallet Connect"), toOn: true)
-        let originalCode = walletConnectCode()
-        let limit = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Payment limit")).firstMatch
-        tapWhenReady(limit)
-        let field = app.textFields["No limit"]
-        tapWhenReady(field)
-        field.typeText("250")
-        tapWhenReady(app.buttons["Save"])
-        XCTAssertTrue(limit.waitForExistence(timeout: 5))
-        XCTAssertTrue(limit.label.contains("250"))
-        relaunchPreservingWallet()
-        navigateToSettings()
-        scrollToSettingsRow("Nostr")
-        tapWhenReady(app.buttons["Nostr"])
-        for _ in 0..<8 {
-            if connect.isHittable { break }
-            app.scrollViews.firstMatch.swipeUp()
-        }
-        tapWhenReady(connect)
-        XCTAssertEqual(privacySwitch("Enable Wallet Connect").value as? String, "1")
-        XCTAssertTrue(limit.label.contains("250"))
-        XCTAssertEqual(walletConnectCode(), originalCode)
-        let reset = app.buttons["Reset connection"]
-        tapWhenReady(reset)
-        tapWhenReady(app.buttons["Cancel"])
-        XCTAssertTrue(limit.label.contains("250"))
-        XCTAssertEqual(walletConnectCode(), originalCode)
-        tapWhenReady(reset)
-        tapWhenReady(app.buttons["Reset"])
-        XCTAssertTrue(limit.waitUntilEnabledAndHittable(timeout: 5))
-        XCTAssertTrue(limit.label.contains("250"))
-        XCTAssertNotEqual(walletConnectCode(), originalCode)
-        setSwitch(privacySwitch("Enable Wallet Connect"), toOn: false)
-        XCTAssertTrue(limit.waitForNonExistence(timeout: 5))
-    }
+    // MARK: - Helpers
 
     private func launchWithAuthentication(_ outcome: String) {
         app.terminate()
         app.launchEnvironment["UITEST_AUTHENTICATION"] = outcome
         app.launch()
         waitForMainTab()
-    }
-
-    private func walletConnectCode() -> String {
-        let connection = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Connection code.")).firstMatch
-        tapWhenReady(connection, timeout: 10)
-        let code = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "nostr+walletconnect://")).firstMatch
-        XCTAssertTrue(code.waitForExistence(timeout: 5))
-        let value = code.label
-        // The connection row also contains this text behind the QR sheet.
-        // The sheet-only Copy action is the unambiguous dismissal boundary.
-        let copy = app.buttons["Copy"]
-        app.buttons["Sheet Grabber"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        XCTAssertTrue(copy.waitForNonExistence(timeout: 5))
-        return value
     }
 
     private func scrollToSettingsRow(_ title: String) {
@@ -584,12 +342,6 @@ final class SettingsUITests: UITestBase {
             app.scrollViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(row.isHittable, "Settings row must be reachable: \(title)")
-    }
-
-    private func privacySwitch(_ labelPrefix: String) -> XCUIElement {
-        app.switches
-            .matching(NSPredicate(format: "label BEGINSWITH %@", labelPrefix))
-            .firstMatch
     }
 
     private func setSwitch(_ element: XCUIElement, toOn: Bool) {
@@ -643,35 +395,5 @@ final class SettingsUITests: UITestBase {
         // A short press gives the enclosing scroll view time to deliver the
         // touch to the switch. The caller observes the value before any retry.
         target.press(forDuration: 0.1)
-    }
-
-    func testWebSocketsToggleStaysEnabledWhenPollingDisabled() throws {
-        navigateToSettings()
-
-        let privacyRow = app.buttons["Privacy"].firstMatch
-        tapWhenReady(privacyRow, timeout: 10)
-
-        let incoming = privacySwitch("Check incoming invoice")
-        XCTAssertTrue(incoming.waitForExistence(timeout: 10), "Privacy settings should appear")
-        setSwitch(incoming, toOn: false)
-
-        let sent = privacySwitch("Check sent ecash")
-        XCTAssertTrue(sent.waitForExistence(timeout: 5))
-        setSwitch(sent, toOn: false)
-
-        let webSockets = privacySwitch("Use WebSockets")
-        XCTAssertTrue(webSockets.waitForExistence(timeout: 5))
-        XCTAssertTrue(
-            webSockets.isEnabled,
-            "WebSockets toggle must stay enabled when invoice/token polling is off"
-        )
-
-        let before = webSockets.value as? String
-        tapSwitchControl(webSockets)
-        XCTAssertNotEqual(
-            webSockets.value as? String,
-            before,
-            "WebSockets toggle must remain settable independently of polling settings"
-        )
     }
 }
