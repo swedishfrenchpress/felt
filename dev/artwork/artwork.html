@@ -13,7 +13,7 @@
     <script type="module">
       // Draws one object with chrome.frag. artwork(shape, stage) returns it as a PNG data URL:
       // on the dark stage, or on nothing with a clear background. render.mjs cuts them to size.
-      const SHAPES = { ball: 0, hourglass: 1, magnifier: 2, filter: 3 };
+      const SHAPES = { ball: 0, hourglass: 1, magnifier: 2, pot: 3 };
       const canvas = document.querySelector('canvas');
       const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true });
       const [vert, frag] = await Promise.all(['fullscreen.vert', 'chrome.frag'].map((f) => fetch(f).then((r) => r.text())));

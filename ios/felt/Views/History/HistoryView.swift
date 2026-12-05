@@ -336,7 +336,7 @@ struct HistoryView: View {
             NativeEmptyState(
                 title: "Nothing Here",
                 systemImage: "line.3.horizontal.decrease.circle",
-                artwork: .filter,
+                artwork: .pot,
                 description: "No transactions match this filter."
             )
         } else {

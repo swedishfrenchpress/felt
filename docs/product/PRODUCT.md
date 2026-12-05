@@ -71,7 +71,7 @@ reads as felt rather than as a blank list:
 | Wallet tab, no activity yet | The crystal ball |
 | History, no activity yet | An hourglass |
 | History, a search with no results | A magnifying glass |
-| History, a filter with no matches | The filter bars |
+| History, a filter with no matches | An empty flower pot |
 
 The pictures are decoration: the title and the line under it still say
 everything. They are drawn by `dev/artwork` (one shader, one distance field

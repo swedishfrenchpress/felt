@@ -54,7 +54,7 @@ struct ComponentCatalogView: View {
                 )
             case "empty-filter":
                 self = .empty(
-                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle", artwork: .filter,
+                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle", artwork: .pot,
                     description: "No transactions match this filter."
                 )
             default: self = .matrix

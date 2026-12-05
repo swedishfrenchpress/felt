@@ -8,7 +8,7 @@ precision highp float;
 
 uniform vec2 uRes;
 uniform sampler2D uRoses;   // the roses, top row first, with mipmaps
-uniform int uShape;         // 0 ball, 1 hourglass, 2 magnifier, 3 filter
+uniform int uShape;         // 0 ball, 1 hourglass, 2 magnifier, 3 pot
 uniform int uStage;         // 1 on the dark stage, 0 on nothing
 uniform float uZoom;        // half the view's height, over its distance: smaller is closer in
 
@@ -20,6 +20,7 @@ const vec3 TINT = vec3(1.0, 0.85, 0.92);
 const float MIRROR = 0.9;
 const float FILM = 0.57;
 const vec3 GLOW = vec3(1.0, 0.45, 0.7);
+const float POT_TIP = -0.62;
 
 float hash13(vec3 p3) {
   p3 = fract(p3 * 0.1031);
@@ -93,20 +94,37 @@ float magnifier(vec3 p) {
   return smin(lens, handle, 0.12);
 }
 
-// The filter glyph: three bars, each shorter than the one above.
-float filterBars(vec3 p) {
+// A cone standing upright, cut off at both ends: `h` tall either side of its middle,
+// `r1` wide at the bottom and `r2` at the top.
+float cone(vec3 p, float h, float r1, float r2) {
+  vec2 q = vec2(length(p.xz), p.y);
+  vec2 k1 = vec2(r2, h);
+  vec2 k2 = vec2(r2 - r1, 2.0 * h);
+  vec2 ca = vec2(q.x - min(q.x, (q.y < 0.0) ? r1 : r2), abs(q.y) - h);
+  vec2 cb = q - k1 + k2 * clamp(dot(k1 - q, k2) / dot(k2, k2), 0.0, 1.0);
+  float s = (cb.x < 0.0 && ca.y < 0.0) ? -1.0 : 1.0;
+  return s * sqrt(min(dot(ca, ca), dot(cb, cb)));
+}
+
+float smax(float a, float b, float k) {
+  return -smin(-a, -b, k);
+}
+
+// An empty flower pot, tipped towards the viewer so its empty inside shows.
+float pot(vec3 p) {
   p.y -= 0.02;
-  p.xz *= rot(-0.28);
-  float top = rod(p, vec3(-0.6, 0.42, 0.0), vec3(0.6, 0.42, 0.0), 0.125);
-  float middle = rod(p, vec3(-0.37, 0.0, 0.0), vec3(0.37, 0.0, 0.0), 0.125);
-  float bottom = rod(p, vec3(-0.14, -0.42, 0.0), vec3(0.14, -0.42, 0.0), 0.125);
-  return min(top, min(middle, bottom));
+  p.yz *= rot(POT_TIP);
+  p /= 0.98;
+  float body = cone(p - vec3(0.0, -0.12, 0.0), 0.4, 0.33, 0.5) - 0.03;
+  float rim = roundedCylinder(p - vec3(0.0, 0.36, 0.0), 0.6, 0.11, 0.05);
+  float hollow = cone(p - vec3(0.0, 0.08, 0.0), 0.48, 0.24, 0.47);
+  return smax(smin(body, rim, 0.06), -hollow, 0.05) * 0.98;
 }
 
 float scene(vec3 p) {
   if (uShape == 1) return hourglass(p);
   if (uShape == 2) return magnifier(p);
-  if (uShape == 3) return filterBars(p);
+  if (uShape == 3) return pot(p);
   return ball(p);
 }
 

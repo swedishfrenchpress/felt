@@ -9,7 +9,8 @@ enum Artwork: String {
     case ball = "ArtworkBall"
     case hourglass = "ArtworkHourglass"
     case magnifier = "ArtworkMagnifier"
-    case filter = "ArtworkFilter"
+    /// An empty flower pot. Nothing here.
+    case pot = "ArtworkPot"
 }
 
 // MARK: - Native Empty State
