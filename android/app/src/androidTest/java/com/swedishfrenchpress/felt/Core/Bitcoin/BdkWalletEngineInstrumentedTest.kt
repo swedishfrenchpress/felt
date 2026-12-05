@@ -2,7 +2,10 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -209,6 +212,118 @@ class BdkWalletEngineInstrumentedTest {
     }
 
     @Test
+    fun ownUnconfirmedChangeIsSpendableAndAnIncomingPaymentIsNot() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+        assertEquals(100_000L, engine.snapshot().balanceSats)
+
+        // Somebody else's payment, still in the mempool: a row, not money.
+        val receive = engine.snapshot().receiveAddress
+        engine.admitForTesting(transaction(paying = 80_000, to = engine.scriptForTesting(change = false, index = receive.index), seed = 3))
+        val snapshot = engine.snapshot()
+        assertEquals(100_000L, snapshot.balanceSats)
+        assertEquals(2, snapshot.transactions.size)
+
+        // So neither an amount nor Max may reach for it.
+        val over = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(120_000)), RATES)
+        assertEquals(SendPreparation.Failed(SendProblem.InsufficientFunds), over[FeeSpeed.Slow])
+        val max = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Max), RATES)[FeeSpeed.Slow] as SendPreparation.Ready
+        assertEquals(100_000L, max.prepared.totalSats)
+    }
+
+    @Test
+    fun eachSpeedCarriesTheExactFeeOfItsOwnTransaction() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+
+        val prepared = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(10_000)), RATES)
+            .mapValues { (it.value as SendPreparation.Ready).prepared }
+        val fees = FeeSpeed.entries.map { prepared.getValue(it).feeSats }
+        assertEquals("a faster speed costs more", fees.sortedDescending(), fees)
+        assertEquals(3, fees.toSet().size)
+        // One input and two outputs of native SegWit: 141 vbytes at 1 sat/vB.
+        assertEquals(141L, prepared.getValue(FeeSpeed.Slow).feeSats)
+        prepared.values.forEach { assertEquals(10_000L, it.amountSats) }
+
+        // Max sends what is left after its own fee, at each speed.
+        val max = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Max), RATES)
+            .mapValues { (it.value as SendPreparation.Ready).prepared }
+        max.values.forEach { assertEquals(100_000L, it.amountSats + it.feeSats) }
+        assertTrue(max.getValue(FeeSpeed.Fast).amountSats < max.getValue(FeeSpeed.Slow).amountSats)
+    }
+
+    @Test
+    fun aDustAmountIsRefusedByNameWithFundsToo() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+
+        val prepared = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(100)), RATES)
+        assertEquals(SendPreparation.Failed(SendProblem.Dust), prepared[FeeSpeed.Normal])
+        assertEquals("Amount is too small to send", SendProblem.Dust.message)
+    }
+
+    @Test
+    fun reviewsShareOneChangeAddressHoweverManyAreBuilt() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+        val before = engine.revealedChangeAddressCountForTesting()
+
+        // Eight reviews, three transactions each, none of them sent.
+        repeat(8) {
+            val prepared = engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(10_000)), RATES)
+            assertTrue(prepared.values.all { it is SendPreparation.Ready })
+        }
+
+        // A restore stops after 20 unused addresses in a row, so closed
+        // reviews must not leave a trail of them.
+        assertEquals(before + 1, engine.revealedChangeAddressCountForTesting())
+    }
+
+    @Test
+    fun aBroadcastWithNoAnswerKeepsThePaymentAsPendingAndIsNeverRepeated() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+        val prepared = (engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(10_000)), RATES)
+            .getValue(FeeSpeed.Normal) as SendPreparation.Ready).prepared
+
+        // Nothing listens at the server: the call fails without an answer,
+        // and asking afterwards fails too. That is not "nothing was sent".
+        val outcome = engine.send(prepared)
+        assertTrue(outcome is SendOutcome.Unconfirmed)
+        val txid = (outcome as SendOutcome.Unconfirmed).txid
+
+        val snapshot = engine.snapshot()
+        val held = snapshot.transactions.single { it.txid == txid }
+        assertFalse(held.isConfirmed)
+        // Its coins are spoken for: only the change is left to spend.
+        assertEquals(100_000L - prepared.totalSats, snapshot.balanceSats)
+
+        // The same review cannot be sent again.
+        assertEquals(SendOutcome.Failed(SendFailure.Expired), engine.send(prepared))
+    }
+
+    @Test
+    fun aPaymentJustSentOutlastsASyncThatDoesNotListItForTwoMinutes() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        fund(100_000)
+        val prepared = (engine.prepareSend(SendDraft(RECIPIENT, SendAmount.Exact(10_000)), RATES)
+            .getValue(FeeSpeed.Normal) as SendPreparation.Ready).prepared
+        val txid = engine.admitPreparedForTesting(prepared)
+        val now = System.currentTimeMillis() / 1000
+
+        // Inside the window the wallet's own record wins.
+        val kept = engine.evictForTesting(txid, atSeconds = now + 30)
+        assertTrue(kept.transactions.any { it.txid == txid })
+        assertEquals(100_000L - prepared.totalSats, kept.balanceSats)
+
+        // After it the server's word is final: the payment is dropped and
+        // its coins are back.
+        val dropped = engine.evictForTesting(txid, atSeconds = now + 200)
+        assertFalse(dropped.transactions.any { it.txid == txid })
+        assertEquals(100_000L, dropped.balanceSats)
+    }
+
+    @Test
     fun regtestServerScansAndFallsBackToFixedFees() = runBlocking {
         val url = BitcoinNetwork.Regtest.defaultServerUrl
         assumeTrue("The local regtest server is not running.", engine.canReachServer(url))
@@ -225,6 +340,32 @@ class BdkWalletEngineInstrumentedTest {
         assertEquals(1_250L, rates.satPerKwu(FeeSpeed.Fast))
         assertEquals(500L, rates.satPerKwu(FeeSpeed.Normal))
         assertEquals(250L, rates.satPerKwu(FeeSpeed.Slow))
+    }
+
+    /**
+     * Gives the wallet spendable coins without a chain: a payment to its own
+     * first change address, which counts as spendable while unconfirmed,
+     * where an incoming payment would not.
+     */
+    private suspend fun fund(sats: Long, seed: Int = 1) {
+        engine.admitForTesting(transaction(paying = sats, to = engine.scriptForTesting(change = true, index = 0), seed = seed))
+    }
+
+    /** A serialized transaction with one made-up input and one output paying [to]. */
+    private fun transaction(paying: Long, to: ByteArray, seed: Int): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        bytes.write(byteArrayOf(2, 0, 0, 0)) // version 2
+        bytes.write(1) // one input
+        bytes.write(ByteArray(32) { seed.toByte() }) // the transaction it spends
+        bytes.write(byteArrayOf(0, 0, 0, 0)) // that transaction's first output
+        bytes.write(0) // no script
+        bytes.write(byteArrayOf(-3, -1, -1, -1)) // sequence 0xfffffffd
+        bytes.write(1) // one output
+        bytes.write(ByteBuffer.allocate(8).order(ByteOrder.LITTLE_ENDIAN).putLong(paying).array())
+        bytes.write(to.size)
+        bytes.write(to)
+        bytes.write(byteArrayOf(0, 0, 0, 0)) // no lock time
+        return bytes.toByteArray()
     }
 
     private companion object {

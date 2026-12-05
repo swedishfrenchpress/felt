@@ -128,13 +128,12 @@ internal object SendCopy {
     const val FailedTitle = "Payment failed"
     const val UnconfirmedTitle = "Payment not confirmed"
     const val UnconfirmedDetail =
-        "Couldn't reach the server to check this payment. Look for it in History before sending again."
+        "Couldn't confirm that this payment was sent. Look for it in History before sending again."
 
     fun failure(reason: SendFailure): String = when (reason) {
         SendFailure.Expired -> "This review is out of date. Check it and send again."
         SendFailure.Signing -> "The wallet couldn't sign this payment. Try again."
         SendFailure.Rejected -> "The server didn't accept this payment. Nothing was sent."
-        SendFailure.Unreachable -> "Couldn't reach the server. Nothing was sent. Check your connection and try again."
     }
 }
 

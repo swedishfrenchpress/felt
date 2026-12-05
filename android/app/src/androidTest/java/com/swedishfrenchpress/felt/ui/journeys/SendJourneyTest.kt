@@ -173,7 +173,7 @@ class SendJourneyTest {
 
         robot.tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Payment not confirmed")
-            .awaitText("Couldn't reach the server to check this payment. Look for it in History before sending again.")
+            .awaitText("Couldn't confirm that this payment was sent. Look for it in History before sending again.")
             // No way to send it a second time from here.
             .assertTextDoesNotExist("Try Again")
             .tapButton("View in History")

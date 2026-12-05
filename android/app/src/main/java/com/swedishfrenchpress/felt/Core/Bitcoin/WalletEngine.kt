@@ -174,13 +174,14 @@ sealed interface SendOutcome {
     /** The server took the transaction and the wallet now holds it. */
     data class Sent(val txid: String) : SendOutcome
 
-    /** The server refused it, or never had it. Nothing was spent. */
+    /** The server refused it, or it never left this phone. Nothing was spent. */
     data class Failed(val reason: SendFailure) : SendOutcome
 
     /**
-     * The broadcast went out but nothing came back, and the server could not
-     * be asked afterwards. The wallet holds the transaction as pending so its
-     * coins cannot be spent a second time; the next sync settles what happened.
+     * The broadcast went out, nothing came back that says whether it
+     * arrived, and the server did not show the transaction when asked. The
+     * wallet holds it as pending so its coins cannot be spent a second time;
+     * a later sync settles what happened.
      */
     data class Unconfirmed(val txid: String) : SendOutcome
 }
@@ -189,6 +190,29 @@ enum class SendFailure {
     /** The review went stale: the prepared transaction is gone. */
     Expired,
     Signing,
+
+    /** The server answered the broadcast with a refusal. */
     Rejected,
-    Unreachable,
+}
+
+/**
+ * What a failed broadcast call says about the payment. Only a 4xx answer is
+ * the server refusing the transaction. Anything else (no answer, a gateway
+ * error) says nothing about whether it arrived.
+ */
+enum class BroadcastFailure {
+    /** A refusal that says the server has the transaction already: sent. */
+    AlreadyKnown,
+    Rejected,
+    Unknown;
+
+    companion object {
+        /** [status] and [message] are the server's HTTP answer, null when there was none. */
+        fun of(status: Int?, message: String?): BroadcastFailure {
+            if (status == null || status !in 400..499) return Unknown
+            val text = message.orEmpty().lowercase()
+            val known = listOf("already in block chain", "already-in-mempool", "already-known", "already known")
+            return if (known.any { it in text }) AlreadyKnown else Rejected
+        }
+    }
 }

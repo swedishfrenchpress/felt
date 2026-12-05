@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import java.io.File
+import androidx.annotation.VisibleForTesting
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
@@ -14,6 +15,7 @@ import org.bitcoindevkit.Descriptor
 import org.bitcoindevkit.DescriptorSecretKey
 import org.bitcoindevkit.EsploraClient
 import org.bitcoindevkit.EsploraException
+import org.bitcoindevkit.EvictedTx
 import org.bitcoindevkit.FeeRate
 import org.bitcoindevkit.KeychainKind
 import org.bitcoindevkit.Mnemonic
@@ -53,10 +55,14 @@ class BdkWalletEngine(
         var client: EsploraClient,
     )
 
+    /** A payment this wallet sent, and when. See [keepRecentlySent]. */
+    private class SentPayment(val transaction: Transaction, val txid: String, val sentAtSeconds: Long)
+
     // Only ever touched on the lane.
     private var session: Session? = null
     private val preparedPsbts = mutableMapOf<Long, Psbt>()
     private var lastPreparedId = 0L
+    private val recentlySent = mutableListOf<SentPayment>()
 
     private suspend fun <T> onLane(block: () -> T): T = withContext(lane) { block() }
 
@@ -182,6 +188,16 @@ class BdkWalletEngine(
             .map { it.outpoint }
         FeeSpeed.entries.associateWith { speed ->
             val feeRate = FeeRate.fromSatPerKwu(rates.satPerKwu(speed).toULong())
+            // BDK takes the next unused change address for every transaction
+            // it builds and sets it aside as used. A review builds one
+            // transaction per fee speed and sends at most one, so the address
+            // is handed back after each build: every candidate shares it, and
+            // a review that is closed leaves no unused change address behind.
+            // Left alone, a few closed reviews would open a gap that a later
+            // restore, which stops after 20 unused addresses in a row, could
+            // fail to scan past.
+            val changeIndex = current.wallet.listUnusedAddresses(KeychainKind.INTERNAL).firstOrNull()?.index
+                ?: current.wallet.nextDerivationIndex(KeychainKind.INTERNAL)
             try {
                 val builder = when (val amount = draft.amount) {
                     is SendAmount.Exact ->
@@ -203,6 +219,8 @@ class BdkWalletEngine(
             } catch (error: Exception) {
                 AppLogger.wallet.error("Building a transaction failed", error)
                 SendPreparation.Failed(SendProblem.Other)
+            } finally {
+                current.wallet.unmarkUsed(KeychainKind.INTERNAL, changeIndex)
             }
         }
     }
@@ -223,59 +241,81 @@ class BdkWalletEngine(
         val txid = transaction.computeTxid()
         try {
             current.client.broadcast(transaction)
-        } catch (error: EsploraException) {
+        } catch (error: Exception) {
             AppLogger.wallet.error("Broadcast did not complete", error)
-            // The call failed, which is not the same as the payment failing:
-            // ask the server whether it has the transaction before saying so.
-            return@onLane when (current.serverHas(txid, lookAgain = !error.isServerAnswer)) {
-                true -> {
-                    current.hold(transaction)
-                    SendOutcome.Sent(txid.toString())
-                }
-                false -> SendOutcome.Failed(
-                    if (error.isServerAnswer) SendFailure.Rejected else SendFailure.Unreachable,
-                )
-                // The server could not be asked. If it refused the broadcast
-                // outright the transaction never left; otherwise nobody knows.
-                null -> if (error.isServerAnswer) {
-                    SendOutcome.Failed(SendFailure.Rejected)
-                } else {
-                    current.hold(transaction)
-                    SendOutcome.Unconfirmed(txid.toString())
+            val response = error as? EsploraException.HttpResponse
+            when (BroadcastFailure.of(response?.status?.toInt(), response?.errorMessage)) {
+                // The server has it from before: that is a payment sent.
+                BroadcastFailure.AlreadyKnown -> Unit
+                BroadcastFailure.Rejected -> return@onLane SendOutcome.Failed(SendFailure.Rejected)
+                // Nothing came back that says either way. A signed
+                // transaction that may have arrived must never look unsent,
+                // or its coins could be paid out a second time.
+                BroadcastFailure.Unknown -> if (!current.serverHas(txid)) {
+                    current.admit(transaction)
+                    return@onLane SendOutcome.Unconfirmed(txid.toString())
                 }
             }
         }
-        current.hold(transaction)
+        current.admit(transaction)
         SendOutcome.Sent(txid.toString())
     }
 
     /**
-     * Whether the server has [txid]: null when it could not be asked. After a
-     * broadcast whose outcome is unknown, one "no" is not taken at its word.
-     * A server behind a load balancer can need a moment to show a transaction
-     * it has just accepted, so it is asked once more before "nothing was sent".
+     * Asks the server for the transaction, a few times a moment apart. True
+     * only when the server shows it. "Not found" this soon after a request
+     * that may have reached it proves nothing: several machines can answer
+     * for one server, and they do not all learn of a new transaction at the
+     * same moment.
      */
-    private fun Session.serverHas(txid: Txid, lookAgain: Boolean): Boolean? {
-        repeat(if (lookAgain) 2 else 1) { attempt ->
-            if (attempt > 0) Thread.sleep(BROADCAST_RECHECK_DELAY_MS)
-            val found = try {
-                client.getTx(txid) != null
-            } catch (error: EsploraException) {
-                return null
-            }
-            if (found) return true
+    private fun Session.serverHas(txid: Txid): Boolean {
+        repeat(BROADCAST_CHECKS) { attempt ->
+            if (attempt > 0) Thread.sleep(BROADCAST_CHECK_DELAY_MS)
+            if (runCatching { client.getTx(txid) != null }.getOrDefault(false)) return true
         }
         return false
     }
 
-    /** Adds a transaction we broadcast to the wallet at once, and persists it. */
-    private fun Session.hold(transaction: Transaction) {
-        wallet.applyUnconfirmedTxs(listOf(UnconfirmedTx(transaction, nowSeconds().toULong())))
-        wallet.persist(persister)
+    /**
+     * Adds a payment this wallet sent to its own records. The payment is
+     * already out, so a failure to write it to disk must not turn the send
+     * into an error: the next sync finds it again.
+     */
+    private fun Session.admit(transaction: Transaction) {
+        val now = nowSeconds()
+        recentlySent += SentPayment(transaction, transaction.computeTxid().toString(), now)
+        try {
+            wallet.applyUnconfirmedTxs(listOf(UnconfirmedTx(transaction, now.toULong())))
+            wallet.persist(persister)
+        } catch (error: Exception) {
+            AppLogger.wallet.error("A sent payment could not be recorded", error)
+        }
+    }
+
+    /**
+     * Puts back a payment sent moments ago that a sync has just dropped.
+     *
+     * A server can take a few seconds to list a transaction it has only just
+     * accepted. A sync in that window finds the payment missing and BDK
+     * drops it, which would hand its coins back to the balance and take its
+     * row out of History while the payment is in fact on its way. For two
+     * minutes after sending, the wallet's own record wins; after that the
+     * server's word is final.
+     */
+    private fun Session.keepRecentlySent(now: Long = nowSeconds()) {
+        recentlySent.removeAll { now - it.sentAtSeconds > SENT_GRACE_SECONDS }
+        if (recentlySent.isEmpty()) return
+        val listed = wallet.transactions().mapTo(HashSet()) { it.transaction.computeTxid().toString() }
+        val dropped = recentlySent.filter { it.txid !in listed }
+        if (dropped.isEmpty()) return
+        // A sighting only counts when it is later than the drop it answers.
+        val seen = (now + 1).toULong()
+        wallet.applyUnconfirmedTxs(dropped.map { UnconfirmedTx(it.transaction, seen) })
     }
 
     private fun Session.apply(update: Update, announceReceipts: Boolean): WalletSyncResult {
         val events = wallet.applyUpdateEvents(update)
+        keepRecentlySent()
         // Persisted before anyone is told about it.
         wallet.persist(persister)
         val receipts = if (announceReceipts) {
@@ -400,6 +440,7 @@ class BdkWalletEngine(
 
     private fun closeSession() {
         discardPrepared()
+        recentlySent.clear()
         session?.let { current ->
             current.client.destroy()
             current.wallet.destroy()
@@ -427,13 +468,56 @@ class BdkWalletEngine(
             BitcoinNetwork.Regtest -> Network.REGTEST
         }
 
+    // region Test support
+
+    /** Puts an unconfirmed transaction into the wallet, as seeing it on the network would. */
+    @VisibleForTesting
+    internal suspend fun admitForTesting(transactionBytes: ByteArray) = onLane {
+        requireSession().wallet.applyUnconfirmedTxs(
+            listOf(UnconfirmedTx(Transaction(transactionBytes), nowSeconds().toULong())),
+        )
+    }
+
+    /** Puts a prepared payment into the wallet as a successful broadcast does, without a server. */
+    @VisibleForTesting
+    internal suspend fun admitPreparedForTesting(prepared: PreparedSend): String = onLane {
+        val current = requireSession()
+        val psbt = checkNotNull(preparedPsbts.remove(prepared.id)) { "The review is gone." }
+        discardPrepared()
+        check(current.wallet.sign(psbt)) { "The payment could not be signed." }
+        val transaction = psbt.extractTx()
+        current.admit(transaction)
+        transaction.computeTxid().toString()
+    }
+
     /**
-     * The server answered, with a refusal: nothing is left in doubt. A 5xx
-     * answer can come from a proxy in front of a server that did take the
-     * transaction, so only a 4xx counts.
+     * Drops a pending transaction as a sync does when the server does not
+     * list it, then does what follows every sync.
      */
-    private val EsploraException.isServerAnswer: Boolean
-        get() = this is EsploraException.HttpResponse && status.toInt() in 400..499
+    @VisibleForTesting
+    internal suspend fun evictForTesting(txid: String, atSeconds: Long): WalletSnapshot = onLane {
+        val current = requireSession()
+        current.wallet.applyEvictedTxs(listOf(EvictedTx(Txid.fromString(txid), atSeconds.toULong())))
+        current.keepRecentlySent(atSeconds)
+        current.snapshot()
+    }
+
+    /** How many change addresses the wallet has handed out so far. */
+    @VisibleForTesting
+    internal suspend fun revealedChangeAddressCountForTesting(): Int = onLane {
+        requireSession().wallet.nextDerivationIndex(KeychainKind.INTERNAL).toInt()
+    }
+
+    /** The script that pays the address at [index] on a keychain. */
+    @VisibleForTesting
+    internal suspend fun scriptForTesting(change: Boolean, index: Int): ByteArray = onLane {
+        val wallet = requireSession().wallet
+        val keychain = if (change) KeychainKind.INTERNAL else KeychainKind.EXTERNAL
+        wallet.revealAddressesTo(keychain, index.toUInt())
+        wallet.peekAddress(keychain, index.toUInt()).address.scriptPubkey().toBytes()
+    }
+
+    // endregion
 
     companion object {
         /** The folder under the app's files that holds the wallet stores. */
@@ -450,6 +534,10 @@ class BdkWalletEngine(
 
         /** Checking a server the user typed in: an answer or not, promptly. */
         private const val SERVER_CHECK_TIMEOUT_SECONDS = 10uL
-        private const val BROADCAST_RECHECK_DELAY_MS = 2_000L
+        private const val BROADCAST_CHECKS = 3
+        private const val BROADCAST_CHECK_DELAY_MS = 1_500L
+
+        /** How long the wallet's own record of a payment it sent outranks a sync. */
+        private const val SENT_GRACE_SECONDS = 120L
     }
 }

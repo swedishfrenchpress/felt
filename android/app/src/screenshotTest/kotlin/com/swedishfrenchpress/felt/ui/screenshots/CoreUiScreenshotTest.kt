@@ -264,7 +264,7 @@ fun paymentNotConfirmedScreenshot() {
         PaymentStatusScreen(
             phase = PaymentStatusPhase.Failure,
             title = "Payment not confirmed",
-            detail = "Couldn't reach the server to check this payment. Look for it in History before sending again.",
+            detail = "Couldn't confirm that this payment was sent. Look for it in History before sending again.",
             awaitingConfirmation = true,
             doneLabel = "View in History",
             onDone = {},
