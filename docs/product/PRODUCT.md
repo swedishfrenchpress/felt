@@ -42,7 +42,8 @@ for an error, and a muted clock badge for pending.
   "You earned" toasts.
 - Dashboards: no stat cards, no vanity metrics.
 - Neon on black: dark mode is a system theme, not a brand statement.
-- Heavy branding: no mascots, illustrated empty states or signature gradients.
+- Heavy branding: no mascots and no signature gradients. The one place felt
+  carries a picture is an empty state (see Artwork).
 
 ## Design Principles
 
@@ -58,6 +59,23 @@ for an error, and a muted clock badge for pending.
    content and detail (history row to transaction detail).
 6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
    UTXO count or a fee rate in sats per vByte in the default flow.
+
+## Artwork
+
+felt's app icon is a crystal ball in liquid chrome with roses in it. Empty
+states carry small objects in the same look, one each, so an empty screen
+reads as felt rather than as a blank list:
+
+| Empty state | Object |
+|---|---|
+| Wallet tab, no activity yet | The crystal ball |
+| History, no activity yet | An hourglass |
+| History, a search with no results | A magnifying glass |
+| History, a filter with no matches | The filter bars |
+
+The pictures are decoration: the title and the line under it still say
+everything. They are drawn by `dev/artwork` (one shader, one distance field
+per object) and cut into both apps' assets from there.
 
 ## Navigation
 

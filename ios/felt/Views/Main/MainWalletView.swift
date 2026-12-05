@@ -410,6 +410,7 @@ struct MainWalletView: View {
                         NativeEmptyState(
                             title: "No Activity Yet",
                             systemImage: "tray",
+                            artwork: .ball,
                             description: "Your recent payments will show up here."
                         )
                     } else {

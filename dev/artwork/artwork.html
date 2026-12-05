@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>felt artwork</title>
+    <style>
+      html, body { margin: 0; height: 100%; display: grid; place-items: center; background: #0c0c0f; }
+      canvas { width: 512px; height: 512px; }
+    </style>
+  </head>
+  <body>
+    <canvas width="2048" height="2048"></canvas>
+    <script type="module">
+      // Draws one object with chrome.frag. artwork(shape, stage) returns it as a PNG data URL:
+      // on the dark stage, or on nothing with a clear background. render.mjs cuts them to size.
+      const SHAPES = { ball: 0, hourglass: 1, magnifier: 2, filter: 3 };
+      const canvas = document.querySelector('canvas');
+      const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, preserveDrawingBuffer: true });
+      const [vert, frag] = await Promise.all(['fullscreen.vert', 'chrome.frag'].map((f) => fetch(f).then((r) => r.text())));
+      const program = gl.createProgram();
+      for (const [type, source] of [[gl.VERTEX_SHADER, vert], [gl.FRAGMENT_SHADER, frag]]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+        gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program);
+      gl.useProgram(program);
+      gl.bindVertexArray(gl.createVertexArray());
+
+      const roses = new Image();
+      roses.src = 'roses.jpg';
+      await roses.decode();
+      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, roses);
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+      gl.uniform2f(gl.getUniformLocation(program, 'uRes'), canvas.width, canvas.height);
+
+      window.shapes = Object.keys(SHAPES);
+      window.artwork = (shape, stage) => {
+        gl.uniform1i(gl.getUniformLocation(program, 'uShape'), SHAPES[shape]);
+        gl.uniform1i(gl.getUniformLocation(program, 'uStage'), stage ? 1 : 0);
+        gl.uniform1f(gl.getUniformLocation(program, 'uZoom'), 0.3);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        return canvas.toDataURL('image/png');
+      };
+      const shape = new URLSearchParams(location.search).get('shape') ?? 'ball';
+      window.artwork(shape, true);
+    </script>
+  </body>
+</html>

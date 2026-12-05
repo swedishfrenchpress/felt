@@ -8,7 +8,8 @@ import SwiftUI
 /// Pages: `matrix`, `history-rows`, `receipt-received`, `receipt-receiving`,
 /// `receipt-sent`, `receive-pending`, `receive-received`, `send-review`,
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
-/// `send-failed`, `send-unconfirmed`, `fee-speeds`.
+/// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
+/// `empty-history`, `empty-search`, `empty-filter`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {
@@ -18,6 +19,7 @@ struct ComponentCatalogView: View {
         case receivePayment(OnchainDepositStatus)
         case send(SendSheet.Preview)
         case feeSpeeds
+        case empty(title: String, systemImage: String, artwork: Artwork, description: String)
 
         init(rawValue: String?) {
             switch rawValue {
@@ -35,6 +37,26 @@ struct ComponentCatalogView: View {
             case "send-failed": self = .send(.failed)
             case "send-unconfirmed": self = .send(.unconfirmed)
             case "fee-speeds": self = .feeSpeeds
+            case "empty-wallet":
+                self = .empty(
+                    title: "No Activity Yet", systemImage: "tray", artwork: .ball,
+                    description: "Your recent payments will show up here."
+                )
+            case "empty-history":
+                self = .empty(
+                    title: "No Activity Yet", systemImage: "clock.arrow.circlepath", artwork: .hourglass,
+                    description: "Your first payment will show up here."
+                )
+            case "empty-search":
+                self = .empty(
+                    title: "No Results", systemImage: "magnifyingglass", artwork: .magnifier,
+                    description: "No activity matches \"coffee\"."
+                )
+            case "empty-filter":
+                self = .empty(
+                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle", artwork: .filter,
+                    description: "No transactions match this filter."
+                )
             default: self = .matrix
             }
         }
@@ -51,6 +73,8 @@ struct ComponentCatalogView: View {
                 noticeMatrix
                 bannerSection
             }
+        case .empty(let title, let systemImage, let artwork, let description):
+            NativeEmptyState(title: title, systemImage: systemImage, artwork: artwork, description: description)
         case .historyRows:
             padded {
                 ForEach(CatalogSamples.rows) { transaction in
