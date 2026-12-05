@@ -34,7 +34,7 @@ final class AsciiFieldTerrainTests: XCTestCase {
         // Repo-relative from this source file; unit tests run with host file
         // system access, so no test-bundle resource registration is needed.
         let url = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent() // CashuWalletTests
+            .deletingLastPathComponent() // feltTests
             .deletingLastPathComponent() // ios
             .deletingLastPathComponent() // repo root
             .appendingPathComponent("docs/product/ascii-field-vectors.json")

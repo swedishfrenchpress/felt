@@ -17,9 +17,9 @@ final class MotionGuardTests: XCTestCase {
     /// dropped: prose may name a curve, code may not.
     private func sources() throws -> [(path: String, code: String)] {
         let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // CashuWalletTests
+            .deletingLastPathComponent()   // feltTests
             .deletingLastPathComponent()   // ios
-            .appendingPathComponent("CashuWallet")
+            .appendingPathComponent("felt")
             .resolvingSymlinksInPath()
 
         try XCTSkipUnless(
@@ -105,7 +105,7 @@ final class MotionGuardTests: XCTestCase {
     ///
     /// Lower this number. Never raise it.
     func testHandTypedCurvesDoNotSpread() throws {
-        let ceiling = 48
+        let ceiling = 34
         let pattern = #"\.(snappy|smooth|easeInOut|easeOut|easeIn|spring|linear|bouncy|interactiveSpring)\("#
         let counts = try sources()
             .map { (path: $0.path, n: occurrences(of: pattern, in: $0.code)) }

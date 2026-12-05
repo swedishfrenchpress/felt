@@ -4,7 +4,7 @@ import SwiftUI
 
 /// The advance rule is the subtle part of word-by-word seed entry, so it is
 /// pinned here rather than left to the view. Android twin:
-/// `android/app/src/test/java/com/cashu/me/Core/SeedPhraseEntryTest.kt`.
+/// `android/app/src/test/java/com/swedishfrenchpress/felt/Core/SeedPhraseEntryTest.kt`.
 final class SeedPhraseEntryTests: XCTestCase {
 
     private let vector = Array(repeating: "abandon", count: 11) + ["about"]
@@ -237,7 +237,7 @@ final class SeedPhraseEntryTests: XCTestCase {
 
     func testPastingSomethingThatIsNotAPhraseIsRefused() {
         var entry = SeedPhraseEntry()
-        XCTAssertEqual(entry.fill(from: "https://mint.example"), .unusable)
+        XCTAssertEqual(entry.fill(from: "https://example.com"), .unusable)
         XCTAssertEqual(entry.fill(from: "   "), .unusable)
     }
 
@@ -285,16 +285,12 @@ final class SeedPhraseEntryTests: XCTestCase {
     // MARK: - Shared restore host state
 
     @MainActor
-    func testRestoreHostsKeepIndependentSeedAndMintState() {
+    func testRestoreHostsKeepIndependentSeedState() {
         var settings = RestoreFlowState()
         let onboarding = RestoreFlowState()
         _ = settings.pasteSeed(vector.joined(separator: " "), validate: { _ in true })
-        settings.mintsToRestore.append("https://mint.example")
-        settings.stagedMintNames["https://mint.example"] = "Mint"
         XCTAssertTrue(settings.seedEntry.isComplete)
         XCTAssertFalse(onboarding.seedEntry.isComplete)
-        XCTAssertTrue(onboarding.mintsToRestore.isEmpty)
-        XCTAssertTrue(onboarding.stagedMintNames.isEmpty)
         XCTAssertNil(onboarding.seedNotice)
     }
 
@@ -337,15 +333,7 @@ final class SeedPhraseEntryTests: XCTestCase {
         XCTAssertTrue(state.pasteSeed(broken.joined(separator: " "), validate: neverValidate))
         XCTAssertEqual(state.seedEntry.index, 3)
         XCTAssertEqual(state.seedNotice?.message, SeedEntryCopy.pasteInvalid(at: 3))
-        XCTAssertTrue(state.pasteSeed("https://mint.example", validate: neverValidate))
+        XCTAssertTrue(state.pasteSeed("https://mempool.space", validate: neverValidate))
         XCTAssertEqual(state.seedNotice?.message, SeedEntryCopy.pasteUnusable)
-    }
-
-    func testRestoreMintInputPreservesSchemePathAndQuoteHandling() {
-        XCTAssertEqual(RestoreFlowState.normalizedMintURL(from: "  \"mint.example/path/\"  "), "https://mint.example/path")
-        XCTAssertEqual(RestoreFlowState.normalizedMintURL(from: "http://mint.example:8080/path/"), "http://mint.example:8080/path")
-        XCTAssertEqual(RestoreFlowState.normalizedMintURL(from: "https://mint.example/Path"), "https://mint.example/Path")
-        XCTAssertNil(RestoreFlowState.normalizedMintURL(from: "  "))
-        XCTAssertNil(RestoreFlowState.normalizedMintURL(from: "https://"))
     }
 }

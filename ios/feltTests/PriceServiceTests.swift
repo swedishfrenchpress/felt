@@ -84,12 +84,12 @@ final class PriceServiceTests: XCTestCase {
         XCTAssertNil(service.errorMessage)
     }
 
-    func testLegacyGlobalCacheMigratesOnceToTheSelectedCurrency() throws {
+    func testCachedPriceIsKeptPerCurrency() throws {
         let storage = InMemoryStorage()
         let cachedAt = Date(timeIntervalSince1970: 1_234)
-        try storage.set(100_000.0, forKey: StorageKeys.Legacy.cachedBTCPrice)
-        try storage.set(cachedAt, forKey: StorageKeys.Legacy.cachedBTCPriceDate)
         let settings = SettingsStore(storage: storage)
+        settings.setCachedPrice(100_000, currency: "USD")
+        settings.setCachedPriceDate(cachedAt, currency: "USD")
 
         XCTAssertEqual(
             try XCTUnwrap(settings.cachedPrice(currency: "USD")),
@@ -97,21 +97,8 @@ final class PriceServiceTests: XCTestCase {
             accuracy: 0
         )
         XCTAssertEqual(settings.cachedPriceDate(currency: "USD"), cachedAt)
-        XCTAssertFalse(storage.exists(forKey: StorageKeys.Legacy.cachedBTCPrice))
-        XCTAssertFalse(storage.exists(forKey: StorageKeys.Legacy.cachedBTCPriceDate))
         XCTAssertNil(settings.cachedPrice(currency: "EUR"))
         XCTAssertNil(settings.cachedPriceDate(currency: "EUR"))
-
-        try storage.set(95_000.0, forKey: StorageKeys.Legacy.cachedBTCPrice)
-        try storage.set(cachedAt.addingTimeInterval(30), forKey: StorageKeys.Legacy.cachedBTCPriceDate)
-        XCTAssertEqual(
-            try XCTUnwrap(settings.cachedPrice(currency: "USD")),
-            100_000,
-            accuracy: 0
-        )
-        XCTAssertEqual(settings.cachedPriceDate(currency: "USD"), cachedAt)
-        XCTAssertFalse(storage.exists(forKey: StorageKeys.Legacy.cachedBTCPrice))
-        XCTAssertFalse(storage.exists(forKey: StorageKeys.Legacy.cachedBTCPriceDate))
 
         settings.setCachedPrice(90_000, currency: "EUR")
         settings.setCachedPriceDate(cachedAt.addingTimeInterval(60), currency: "EUR")

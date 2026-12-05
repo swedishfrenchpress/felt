@@ -105,19 +105,4 @@ final class AmountFormatterCachingTests: XCTestCase {
         XCTAssertTrue(twoFraction.contains(".50"), "2 fraction digits must retain decimals (got \(twoFraction))")
         XCTAssertEqual(AmountFormatter.fiat(1_234.5, currencyCode: "USD"), "$1,234.50")
     }
-
-    func testCurrencyAmountCachedFormattersStayAccurateAcrossUnits() {
-        XCTAssertEqual(CurrencyAmount.sats(12_345).formatted(), "₿12,345")
-        XCTAssertEqual(CurrencyAmount.sats(12_345).formatted(showSymbol: false), "12,345")
-        XCTAssertEqual(CurrencyAmount.usdCents(123_456).formatted(), "$1,234.56")
-        XCTAssertEqual(CurrencyAmount.usdCents(123_456).formatted(showSymbol: false), "1,234.56")
-        XCTAssertEqual(CurrencyAmount.eurCents(50).formatted(), "€0.50")
-        XCTAssertEqual(
-            CurrencyAmount(value: 4_200, currency: GenericCurrency(unit: "pts")).formatted(),
-            "4,200 PTS"
-        )
-        // Re-verify interleaved cached formatter entries preserve their fraction digits.
-        XCTAssertEqual(CurrencyAmount.sats(999_999).formatted(), "₿999,999")
-        XCTAssertEqual(CurrencyAmount.usdCents(100).formatted(), "$1.00")
-    }
 }

@@ -29,12 +29,12 @@ final class DetailNotesTests: XCTestCase {
 
     func testVoiceOverHearsTheTierBeforeTheWords() {
         XCTAssertEqual(
-            InlineNotice.spokenText(message: "Receiving adds it.", title: "New mint", severity: .caution, detail: nil),
-            "Caution. New mint. Receiving adds it."
+            InlineNotice.spokenText(message: "Check History first.", title: "Not confirmed", severity: .caution, detail: nil),
+            "Caution. Not confirmed. Check History first."
         )
         XCTAssertEqual(
-            InlineNotice.spokenText(message: "Couldn't reach the mint.", title: nil, severity: .error, detail: "Try again."),
-            "Error. Couldn't reach the mint. Try again."
+            InlineNotice.spokenText(message: "Couldn't reach the server.", title: nil, severity: .error, detail: "Try again."),
+            "Error. Couldn't reach the server. Try again."
         )
         XCTAssertEqual(
             InlineNotice.spokenText(message: "The fee was updated.", title: nil, severity: .info, detail: nil),
@@ -47,12 +47,5 @@ final class DetailNotesTests: XCTestCase {
         XCTAssertEqual(DetailNotes<EmptyView>.gap(beforeNoteAt: 0), 10)
         XCTAssertEqual(DetailNotes<EmptyView>.gap(beforeNoteAt: 1), 12)
         XCTAssertEqual(DetailNotes<EmptyView>.gap(beforeNoteAt: 2), 12)
-    }
-
-    func testTheNewMintNoteReadsAsAndroidsDoes() {
-        XCTAssertEqual(
-            ReceiveTokenDetailView.newMintMessage(host: "mint.coinos.io"),
-            "You haven't used mint.coinos.io before. Receiving adds it to your wallet, so only continue if you trust it."
-        )
     }
 }

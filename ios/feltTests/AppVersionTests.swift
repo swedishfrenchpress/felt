@@ -9,9 +9,9 @@ final class AppVersionTests: XCTestCase {
     }
 
     func testDisplayStringMatchesMarketingVersionBuildSetting() {
-        // The hosted test bundle's main bundle is CashuWallet.app, whose
+        // The hosted test bundle's main bundle is felt.app, whose
         // CFBundleShortVersionString is generated from MARKETING_VERSION.
-        XCTAssertEqual(AppVersion.displayString(), "1.0.3")
+        XCTAssertEqual(AppVersion.displayString(), "0.1.0")
     }
 
     func testDisplayStringFallsBackToNilWhenVersionMissing() {

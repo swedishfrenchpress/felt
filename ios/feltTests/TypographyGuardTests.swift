@@ -26,9 +26,9 @@ final class TypographyGuardTests: XCTestCase {
     /// the primitives everything else is banned from touching.
     private func sources() throws -> [(path: String, text: String)] {
         let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()   // CashuWalletTests
+            .deletingLastPathComponent()   // feltTests
             .deletingLastPathComponent()   // ios
-            .appendingPathComponent("CashuWallet")
+            .appendingPathComponent("felt")
             .resolvingSymlinksInPath()
 
         try XCTSkipUnless(
@@ -63,7 +63,7 @@ final class TypographyGuardTests: XCTestCase {
     /// `design: .rounded` is a second family wearing the first one's API. It is
     /// how the balance and the amount being typed one screen later ended up in
     /// two different typefaces — and the split ran along an `if isSatUnit`
-    /// branch, so whether a user saw it depended on their mint's unit.
+    /// branch, so whether a user saw it depended on the unit shown.
     ///
     /// The allowlist is empty and must stay that way.
     func testNoRoundedFaceOutsideTheTypeLayer() throws {
@@ -92,7 +92,7 @@ final class TypographyGuardTests: XCTestCase {
     ///
     /// Lower this number. Never raise it.
     func testHardcodedPointSizesDoNotSpread() throws {
-        let ceiling = 14
+        let ceiling = 8
         let counts = try sources()
             .map { (path: $0.path, n: occurrences(of: #"\.font\(\.system\(size:"#, in: $0.text)) }
             .filter { $0.n > 0 }
@@ -116,12 +116,8 @@ final class TypographyGuardTests: XCTestCase {
     ///
     /// Shrink this list. Never add to it.
     func testRawTrackingDoesNotSpread() throws {
-        let known: Set<String> = [
-            "Views/Main/OnboardingView.swift",
-            "Views/Send/Components/ClipboardPaymentChip.swift",
-            "Views/Send/SendView.swift",
-            "Views/Settings/P2PKSettingsSection.swift",
-        ]
+        // Paid down to nothing: no call site sets tracking by hand any more.
+        let known: Set<String> = []
         let offenders = Set(
             try sources()
                 .filter { occurrences(of: #"\.tracking\("#, in: $0.text) > 0 }
