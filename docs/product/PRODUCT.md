@@ -235,10 +235,23 @@ estimates: there, missing estimates fall back to fixed rates of 5, 2 and
 
 **Sending.** Build, sign, and broadcast once. After a successful broadcast the
 transaction is added to the wallet at once, so the balance and the history
-update without waiting for the next sync. If the broadcast call fails in a way
-that leaves the outcome unknown (a timeout, a dropped connection), ask the
-server whether it has the transaction before reporting a failure. A
-transaction is never broadcast twice.
+update without waiting for the next sync.
+
+Only a clear refusal from the server is a failure ("The server didn't accept
+this payment. Nothing was sent."). If the broadcast call fails in a way that
+leaves the outcome unknown (a timeout, a dropped connection, a gateway
+error), ask the server whether it has the transaction. If it does, the
+payment was sent. If that cannot be established, keep the payment in the
+wallet as pending and say "Payment not confirmed" with "Couldn't confirm that
+this payment was sent. Look for it in History before sending again." A signed
+transaction that may have arrived must never look unsent, or its coins could
+be paid out twice. For two minutes after a send the wallet's own record of
+the payment wins over a sync that does not list it; after that the server's
+word is final, and a payment it still does not list is dropped.
+
+A transaction is never broadcast twice. A review builds one transaction per
+fee speed and sends at most one; all of them share the same change address,
+so a review that is closed leaves no unused change address behind.
 
 - "Not enough bitcoin to cover the network fee" when amount plus fee exceeds
   the spendable balance.

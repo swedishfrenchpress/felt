@@ -41,9 +41,10 @@ struct PreparedSend: Equatable, Identifiable, Sendable {
 enum BroadcastOutcome: Equatable, Sendable {
     /// The server has the transaction.
     case sent(txid: String)
-    /// The server could not be asked whether it has the transaction. It is
-    /// kept in the wallet as pending so its coins are not spent a second
-    /// time; a sync after the first two minutes confirms or drops it.
+    /// The request may or may not have arrived, and the server did not show
+    /// the transaction when asked. It is kept in the wallet as pending so its
+    /// coins are not spent a second time; a sync after the first two minutes
+    /// confirms or drops it.
     case unconfirmed(txid: String)
 }
 
@@ -467,6 +468,17 @@ actor WalletEngine {
             builder = builder.drainWallet().drainTo(script: script)
         }
 
+        // BDK takes the next unused change address for every transaction it
+        // builds and sets it aside as used. A review builds one transaction
+        // per fee speed and sends at most one, so the address is handed back
+        // after each build: every candidate shares it, and a review that is
+        // closed leaves no unused change address behind. Left alone, a few
+        // closed reviews would open a gap that a later restore, which stops
+        // after 20 unused addresses in a row, could fail to scan past.
+        let changeIndex = wallet.listUnusedAddresses(keychain: .internal).first?.index
+            ?? wallet.nextDerivationIndex(keychain: .internal)
+        defer { _ = wallet.unmarkUsed(keychain: .internal, index: changeIndex) }
+
         let psbt: Psbt
         do {
             psbt = try builder.finish(wallet: wallet)
@@ -519,11 +531,15 @@ actor WalletEngine {
     /// Sends a prepared transaction, once.
     ///
     /// On success the transaction joins the wallet at once, so the balance and
-    /// history are right without waiting for a sync. If the request fails in a
-    /// way that leaves the outcome unknown (a timeout, a dropped connection),
-    /// the server is asked whether it has the transaction before anything is
-    /// called a failure. The same transaction is never sent a second time, and
-    /// every transaction built beside it is dropped.
+    /// history are right without waiting for a sync. Only a clear refusal from
+    /// the server counts as a failure. If the request fails in a way that
+    /// leaves the outcome unknown (a timeout, a dropped connection, a gateway
+    /// error), the server is asked whether it has the transaction. If that
+    /// cannot be established either way, the payment is kept as pending
+    /// rather than called a failure: a signed transaction that may have
+    /// arrived must not look unsent, or its coins could be paid out a second
+    /// time. The same transaction is never sent a second time, and every
+    /// transaction built beside it is dropped.
     func broadcast(id: UUID) throws -> BroadcastOutcome {
         let wallet = try requireWallet()
         let client = try requireClient()
@@ -540,30 +556,28 @@ actor WalletEngine {
             case .rejected:
                 throw WalletError.broadcastRejected
             case .unknown:
-                switch lookUp(entry.transaction, client: client) {
-                case .found:
-                    break
-                case .absent:
-                    throw WalletError.notSent
-                case .unreachable:
-                    try admit(entry.transaction, txid: txid, to: wallet)
+                guard serverHas(entry.transaction, client: client) else {
+                    admit(entry.transaction, txid: txid, to: wallet)
                     return .unconfirmed(txid: txid)
                 }
             }
         }
 
-        try admit(entry.transaction, txid: txid, to: wallet)
+        admit(entry.transaction, txid: txid, to: wallet)
         return .sent(txid: txid)
     }
 
-    private func admit(_ transaction: Transaction, txid: String, to wallet: Wallet) throws {
+    /// Adds a payment this wallet sent to its own records. The payment is
+    /// already out, so a failure to write it to disk must not turn the send
+    /// into an error: the next sync finds it again.
+    private func admit(_ transaction: Transaction, txid: String, to wallet: Wallet) {
         let now = Date()
         firstSeen.record(txid, at: now)
         recentlySent.append((transaction, txid, now))
         wallet.applyUnconfirmedTxs(unconfirmedTxs: [
             UnconfirmedTx(tx: transaction, lastSeen: UInt64(now.timeIntervalSince1970)),
         ])
-        try persist()
+        try? persist()
     }
 
     private enum BroadcastFailure { case alreadyKnown, rejected, unknown }
@@ -581,22 +595,18 @@ actor WalletEngine {
         return .rejected
     }
 
-    private enum Lookup { case found, absent, unreachable }
-
-    /// Asks the server for the transaction, a few times a moment apart.
-    private func lookUp(_ transaction: Transaction, client: EsploraClient) -> Lookup {
+    /// Asks the server for the transaction, a few times a moment apart. True
+    /// only when the server shows it. A server that answers "not found" this
+    /// soon after a request that may have reached it proves nothing: several
+    /// machines can answer for one server, and they do not all learn of a new
+    /// transaction at the same moment.
+    private func serverHas(_ transaction: Transaction, client: EsploraClient) -> Bool {
         let txid = transaction.computeTxid()
-        var sawAnswer = false
         for attempt in 0..<3 {
             if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }
-            do {
-                if try client.getTx(txid: txid) != nil { return .found }
-                sawAnswer = true
-            } catch {
-                continue
-            }
+            if (try? client.getTx(txid: txid)) != nil { return true }
         }
-        return sawAnswer ? .absent : .unreachable
+        return false
     }
 
     // MARK: - Snapshot
@@ -694,7 +704,7 @@ actor WalletEngine {
         let wallet = try requireWallet()
         guard let entry = prepared[id] else { throw WalletError.reviewExpired }
         prepared.removeAll()
-        try admit(entry.transaction, txid: entry.send.txid, to: wallet)
+        admit(entry.transaction, txid: entry.send.txid, to: wallet)
     }
 
     /// Drops a pending transaction as a sync does when the server does not
@@ -705,6 +715,11 @@ actor WalletEngine {
             EvictedTx(txid: try Txid.fromString(hex: txid), evictedAt: UInt64(now.timeIntervalSince1970)),
         ])
         keepRecentlySent(in: wallet, now: now)
+    }
+
+    /// How many change addresses the wallet has handed out so far.
+    func revealedChangeAddressCountForTesting() throws -> UInt32 {
+        try requireWallet().nextDerivationIndex(keychain: .internal)
     }
 
     /// The script that pays the address at `index` on a keychain.

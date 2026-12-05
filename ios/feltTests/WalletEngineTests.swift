@@ -176,6 +176,25 @@ final class WalletEngineTests: XCTestCase {
         XCTAssertGreaterThan(normal.fee, slow.fee)
     }
 
+    /// Every review builds a payment per fee speed, and only one of them is
+    /// ever sent. If each build took a change address of its own, reviews that
+    /// were closed again would leave a run of unused change addresses, and a
+    /// later restore, which stops after 20 unused in a row, could miss change.
+    func testReviewingAPaymentOverAndOverUsesOneChangeAddress() async throws {
+        let engine = try await makeEngine()
+        try await fund(engine, sats: 100_000)
+        let destination = try await otherWalletAddress()
+        let before = try await engine.revealedChangeAddressCountForTesting()
+
+        for _ in 0..<8 {
+            let prepared = await engine.prepare(address: destination, amount: .exact(20_000), rates: Self.rates)
+            XCTAssertNotNil(try? prepared[.normal]?.get())
+        }
+
+        let after = try await engine.revealedChangeAddressCountForTesting()
+        XCTAssertEqual(after, before + 1, "All 24 builds share the one next change address")
+    }
+
     func testAmountPlusFeeOverTheBalanceIsInsufficientFunds() async throws {
         let engine = try await makeEngine()
         try await fund(engine, sats: 10_000)

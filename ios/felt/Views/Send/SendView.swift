@@ -806,10 +806,10 @@ struct SendSheet: View {
         case .sent: .success
         case .unconfirmed:
             .failure(
-                message: "Couldn't reach the server to check this payment. Look for it in History before sending again.",
+                message: "Couldn't confirm that this payment was sent. Look for it in History before sending again.",
                 isCaution: true
             )
-        case .failed: .failure(message: failureMessage ?? WalletError.notSent.userFacingWalletMessage)
+        case .failed: .failure(message: failureMessage ?? WalletError.broadcastRejected.userFacingWalletMessage)
         case .sendTo, .review: nil
         }
     }
