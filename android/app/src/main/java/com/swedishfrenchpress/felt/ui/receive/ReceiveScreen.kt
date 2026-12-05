@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.receive
 
+import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -10,12 +11,10 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -53,14 +52,12 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
-import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.GhostButton
-import com.swedishfrenchpress.felt.ui.components.InspectorRow
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.components.PaymentDetailContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
@@ -80,6 +77,9 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 private const val RECEIVE_POLL_INTERVAL_MS = 10_000L
 
 internal const val COPIED_ADDRESS_MESSAGE = "Copied Bitcoin address"
+
+/** How long Copy reads "Copied" after a tap. */
+private const val COPIED_LABEL_MS = 2_000L
 
 /**
  * The payment that reached [address], as the tab shows it: pending until its
@@ -130,7 +130,14 @@ fun ReceiveScreen(
     var amountSats by remember(walletState.network) { mutableStateOf<Long?>(null) }
     var amountSheetOpen by remember { mutableStateOf(false) }
     var menuOpen by remember { mutableStateOf(false) }
-    // "Show QR code" in the menu brings the code back over a payment.
+    var copied by remember(shown) { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(COPIED_LABEL_MS)
+            copied = false
+        }
+    }
+    // "Show QR Code" in the menu brings the code back over a payment.
     var showsPayment by remember(shown) { mutableStateOf(true) }
 
     val address = shown
@@ -210,7 +217,7 @@ fun ReceiveScreen(
                             )
                             if (payment != null) {
                                 DropdownMenuItem(
-                                    text = { Text(if (showsPayment) "Show QR code" else "Show payment") },
+                                    text = { Text(if (showsPayment) "Show QR Code" else "Show Payment") },
                                     onClick = {
                                         menuOpen = false
                                         showsPayment = !showsPayment
@@ -281,14 +288,12 @@ fun ReceiveScreen(
                         primaryAccessibilityPrefix = "Requested amount",
                     )
                 }
-                // The address as text, in the standard 8…6 cut, so it can be
-                // checked against the sender's screen; tapping copies it.
-                InspectorRow(
-                    label = "Address",
-                    value = TransactionDisplay.middleTruncated(address.address),
-                    valueMonospaced = true,
+                // The whole address, grouped so it can be checked against
+                // the sender's screen; tapping copies it. It stays under the
+                // amount while a payment is showing.
+                GroupedAddress(
+                    address = address.address,
                     onClick = { copy(address.address, COPIED_ADDRESS_MESSAGE) },
-                    trailingIcon = Icons.Outlined.ContentCopy,
                     modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
                 )
             }
@@ -311,8 +316,12 @@ fun ReceiveScreen(
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
                             PrimaryButton(
-                                text = "Copy",
-                                onClick = { copy(address.address, COPIED_ADDRESS_MESSAGE) },
+                                // The button says the copy happened, in place.
+                                text = if (copied) "Copied" else "Copy",
+                                onClick = {
+                                    copy(address.address, COPIED_ADDRESS_MESSAGE)
+                                    copied = true
+                                },
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryButton(

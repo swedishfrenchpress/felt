@@ -147,6 +147,15 @@ class WalletJourneyRobot(
         return this
     }
 
+    fun assertDescriptionDoesNotExist(description: String): WalletJourneyRobot {
+        compose.waitUntil(DefaultTimeout) {
+            compose.onAllNodes(hasContentDescription(description), useUnmergedTree = true)
+                .fetchSemanticsNodes()
+                .isEmpty()
+        }
+        return this
+    }
+
     fun assertTagIsNotEnabled(tag: String): WalletJourneyRobot {
         awaitTag(tag)
         compose.onNodeWithTag(tag, useUnmergedTree = true).assertIsNotEnabled()

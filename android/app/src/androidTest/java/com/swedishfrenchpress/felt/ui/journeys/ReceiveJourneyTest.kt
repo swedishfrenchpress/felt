@@ -4,7 +4,6 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.test.Compatibility
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
@@ -36,13 +35,26 @@ class ReceiveJourneyTest {
     fun receiveShowsTheNextUnusedAddressAndUseNewAddressMovesOn() {
         val app = receive(FixtureMode.Seeded)
 
-        robot.awaitText(shortened(app.engine.address(0)))
+        robot.awaitDescription(shown(app.engine.address(0)))
             .awaitText("Copy")
             .awaitText("Share")
             .tapTag(UiTestTags.ReceiveMenu)
             .tapText("Use new address")
-            .awaitText(shortened(app.engine.address(1)))
-            .assertTextDoesNotExist(shortened(app.engine.address(0)))
+            .awaitDescription(shown(app.engine.address(1)))
+            .assertDescriptionDoesNotExist(shown(app.engine.address(0)))
+    }
+
+    @Test
+    fun copySaysCopiedInPlaceAndTheWholeAddressIsOneTapTarget() {
+        val app = receive(FixtureMode.Seeded)
+
+        robot.tapText("Copy")
+            .awaitText("Copied")
+            // The label goes back by itself.
+            .awaitText("Copy", timeoutMillis = 6_000)
+            // The address is one control: tapping it copies too.
+            .tapTag(UiTestTags.ReceiveAddress)
+            .awaitDescription(shown(app.engine.address(0)))
     }
 
     @Test
@@ -50,7 +62,7 @@ class ReceiveJourneyTest {
         // The funded wallet was paid at its first two addresses.
         val app = receive(FixtureMode.FundedWithHistory)
 
-        robot.awaitText(shortened(app.engine.address(2)))
+        robot.awaitDescription(shown(app.engine.address(2)))
     }
 
     @Test
@@ -60,7 +72,7 @@ class ReceiveJourneyTest {
         repeat(19) { step ->
             robot.tapTag(UiTestTags.ReceiveMenu)
                 .tapText("Use new address")
-                .awaitText(shortened(app.engine.address(step + 1)))
+                .awaitDescription(shown(app.engine.address(step + 1)))
         }
         robot.tapTag(UiTestTags.ReceiveMenu).awaitText("Use new address")
         compose.onNodeWithText("Use new address").assertIsNotEnabled()
@@ -89,7 +101,7 @@ class ReceiveJourneyTest {
     fun paymentSeenOnTheReceiveTabTakesOverThePageUntilDone() {
         val app = receive(FixtureMode.Seeded)
         val wallet = app.container.walletManager
-        robot.awaitText(shortened(app.engine.address(0)))
+        robot.awaitDescription(shown(app.engine.address(0)))
 
         // Seen in the mempool: the tab's own poll finds it, and it is not
         // money yet.
@@ -97,6 +109,8 @@ class ReceiveJourneyTest {
         robot.awaitText("Receiving Bitcoin", timeoutMillis = PollTimeout)
             .awaitTag(UiTestTags.ReceivePayment)
             .awaitDescription("4,200 sats, pending")
+            // The address it is arriving at stays under the amount.
+            .awaitDescription(shown(app.engine.address(0)))
         assertTrue(0 in app.engine.addressSyncs)
         assertEquals(0L, wallet.state.value.balance)
 
@@ -109,7 +123,7 @@ class ReceiveJourneyTest {
         // Done goes back to a code, for an address that has not been paid.
         robot.tapText("Done")
             .awaitText("Receive")
-            .awaitText(shortened(app.engine.address(1)))
+            .awaitDescription(shown(app.engine.address(1)))
             .assertTagDoesNotExist(UiTestTags.ReceivePayment)
     }
 
@@ -121,7 +135,8 @@ class ReceiveJourneyTest {
                 .awaitTag(UiTestTags.ReceiveScreen)
         }
 
-    private fun shortened(address: String) = TransactionDisplay.middleTruncated(address)
+    /** The Receive tab writes the address whole, in groups; TalkBack reads it as one. */
+    private fun shown(address: String) = "Bitcoin address, $address"
 
     private companion object {
         /** The tab asks about its address every ten seconds. */
