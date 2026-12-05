@@ -1,7 +1,7 @@
--keep class org.cashudevkit.** { *; }
--keep class uniffi.** { *; }
+-keep class org.bitcoindevkit.** { *; }
 -keep class com.sun.jna.** { *; }
+-keep class * implements com.sun.jna.** { *; }
 -keep class kotlin.coroutines.** { *; }
--dontwarn org.cashudevkit.**
+-dontwarn org.bitcoindevkit.**
 -dontwarn com.sun.jna.**
 -dontwarn java.awt.**

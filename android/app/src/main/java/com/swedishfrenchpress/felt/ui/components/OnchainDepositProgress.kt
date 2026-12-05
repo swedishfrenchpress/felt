@@ -23,20 +23,16 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 private val SpinnerSize = 16.dp
 private val SpinnerGap = 8.dp
-private val LineGap = 2.dp
 
 /**
- * An on-chain deposit's amount with its progress beneath: a spinner hanging
- * left of one quiet word, and the confirmation count on its own line. The
- * receive sheet draws it in the QR's place and the receipt under its amount
- * (iOS `OnchainDepositProgress` parity; see On-chain receive status in DESIGN.md).
+ * An incoming payment's amount with its progress beneath: a spinner hanging
+ * left of one quiet word. The Receive tab draws it in the QR code's place.
  */
 @Composable
 fun OnchainDepositProgress(
     status: OnchainDepositStatus,
-    requiredConfirmations: Int?,
+    amountLabel: String,
     modifier: Modifier = Modifier,
-    amountLabel: String? = null,
 ) {
     val fade = if (rememberReducedMotion()) snap<Float>() else tween<Float>(200)
     val quiet = MaterialTheme.typography.bodyLarge
@@ -46,56 +42,38 @@ fun OnchainDepositProgress(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
     ) {
-        if (amountLabel != null) {
-            AmountText(
-                text = amountLabel,
-                style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-            )
-        }
-        // The two quiet lines sit closer to each other than to the amount
-        // (iOS `OnchainDepositProgress` parity: 4 under the amount, 2 between).
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(LineGap),
-        ) {
-            // The spinner hangs outside the word's box, so both lines share one centre.
-            Box(contentAlignment = Alignment.Center) {
-                Crossfade(targetState = status.progressLine.orEmpty(), animationSpec = fade, label = "deposit-line") {
-                    Text(it, style = quiet, color = ink, textAlign = TextAlign.Center)
-                }
-                if (status.showsProgress) {
-                    CircularProgressIndicator(
-                        modifier = Modifier
-                            .align(Alignment.CenterStart)
-                            .offset(x = -(SpinnerSize + SpinnerGap))
-                            .size(SpinnerSize),
-                        color = ink,
-                        strokeWidth = 2.dp,
-                    )
-                }
+        AmountText(
+            text = amountLabel,
+            style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+        )
+        // The spinner hangs outside the word's box, so the word stays centred
+        // under the amount.
+        Box(contentAlignment = Alignment.Center) {
+            Crossfade(targetState = status.progressLine, animationSpec = fade, label = "deposit-line") {
+                Text(it, style = quiet, color = ink, textAlign = TextAlign.Center)
             }
-            // Reserved while empty, so the count arriving moves nothing.
-            Crossfade(
-                targetState = status.confirmationLine(requiredConfirmations).orEmpty(),
-                animationSpec = fade,
-                label = "deposit-count",
-            ) {
-                Text(it.ifEmpty { " " }, style = quiet, color = ink, textAlign = TextAlign.Center)
+            if (status.showsProgress) {
+                CircularProgressIndicator(
+                    modifier = Modifier
+                        .align(Alignment.CenterStart)
+                        .offset(x = -(SpinnerSize + SpinnerGap))
+                        .size(SpinnerSize),
+                    color = ink,
+                    strokeWidth = 2.dp,
+                )
             }
         }
     }
 }
 
-/** What a screen reader hears for the block: "10,000 sat, pending, 1 of 3 confirmations". */
+/** What a screen reader hears for the block: "10,000 sat, pending". */
 fun onchainDepositSpoken(
     status: OnchainDepositStatus,
-    requiredConfirmations: Int?,
     useBitcoinSymbol: Boolean,
     formatter: AmountFormatter = AmountFormatter(),
-): String = listOfNotNull(
-    status.seenAmount?.let { formatter.satsParts(it, useBitcoinSymbol).spoken },
-    status.progressLine?.lowercase(),
-    status.confirmationLine(requiredConfirmations),
+): String = listOf(
+    formatter.satsParts(status.amount, useBitcoinSymbol).spoken,
+    status.progressLine.lowercase(),
 ).joinToString(", ")

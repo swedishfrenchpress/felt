@@ -753,7 +753,6 @@ internal object AsciiFieldLayout {
 internal fun OnboardingAsciiBackdrop(
     visible: Boolean,
     vault: Boolean,
-    conceptSheetOpen: Boolean,
     chassisHeightPx: Int,
     modifier: Modifier = Modifier,
     staticTime: Float? = null,
@@ -837,7 +836,7 @@ internal fun OnboardingAsciiBackdrop(
 
         AsciiField(
             staticTime = staticTime,
-            active = visible && !conceptSheetOpen && resolved != null,
+            active = visible && resolved != null,
             forceSynthesizedPeak = forceSynthesizedPeak,
             vaultTarget = if (vault) 1f else 0f,
             // The morph, read in the draw scope like erosion, so each

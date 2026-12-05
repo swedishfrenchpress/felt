@@ -1,17 +1,13 @@
 package com.swedishfrenchpress.felt.ui.shell
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.ime
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -24,66 +20,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
-import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
-import com.swedishfrenchpress.felt.ui.navigation.TopTab
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.theme.quietFade
 
 /**
- * The money flows presented over the shell (iOS `WalletFlow` sheets).
- * These are native M3 modal bottom sheets, not pushed destinations:
- * Receive Ecash and Contactless wrap their content (≈ iOS `.medium` detent),
- * the others fill the sheet (≈ iOS `.large`).
- */
-sealed interface WalletFlow {
-    data object ReceiveEcash : WalletFlow
-    data object ReceiveLightning : WalletFlow
-    data object Send : WalletFlow
-    data object SendEcash : WalletFlow
-    data object Contactless : WalletFlow
-
-    /**
-     * Connect-a-mint, opened from the wallet-home empty state. Hosted here rather
-     * than as a Home-local sheet so its URL step can hand off to the camera
-     * through [WalletFlowHandoffCoordinator] — overlays render under the sheet's
-     * dialog window, so the sheet has to close first.
-     */
-    data object ConnectMint : WalletFlow
-
-    /**
-     * Move ecash between two held mints (iOS `WalletFlow.transfer`). Fills the
-     * sheet like Send Ecash: the keypad needs the height. [openedFromMintUrl]
-     * is the mint whose row it was opened from, when it was. [pendingInvoice]
-     * is the amountless invoice Send couldn't pay until that mint is funded;
-     * a completed transfer hands it back to Send.
-     */
-    data class Transfer(
-        val openedFromMintUrl: String? = null,
-        val pendingInvoice: String? = null,
-    ) : WalletFlow
-
-    /** Whether the sheet wraps this flow's content rather than filling the screen. */
-    val wrapsContent: Boolean
-        get() = this != ReceiveLightning && this != SendEcash && this !is Transfer
-}
-
-/**
- * A transition from the open flow sheet to a *different* surface.
+ * Where the Send sheet hands over to once it has closed.
  *
- * Two-tier rule: swapping content between flows assigns `activeFlow` directly
- * (the sheet stays up and AnimatedContent cross-fades); moving to any other
- * surface — camera overlay, full-screen claim page, a pushed route or tab —
- * parks the destination here so the sheet's hide animation completes before
- * the new surface mounts. Camera overlays render in the activity window,
- * underneath the sheet's dialog window, and a page mounted under a
- * still-dismissing sheet plays two animations at once.
+ * The camera renders in the activity window, underneath the sheet's dialog
+ * window, and a page shown under a sheet that is still leaving plays two
+ * animations at once. So the destination is parked here and only opened when
+ * the sheet's hide animation has finished.
  */
-internal sealed interface FlowHandoffDestination {
-    data class Scanner(val target: ScannerTarget) : FlowHandoffDestination
+internal enum class FlowHandoffDestination {
+    /** The scanner, for "Scan QR code" on the Send to face. */
+    Scanner,
 
-    data class ReceiveDetail(val token: String) : FlowHandoffDestination
-    data class NavRoute(val route: String) : FlowHandoffDestination
-    data class NavTab(val tab: TopTab) : FlowHandoffDestination
+    /** Done on a sent payment: back to the Wallet tab. */
+    Wallet,
+
+    /** "View in History". */
+    History,
 }
 
 /**
@@ -105,29 +59,27 @@ internal class WalletFlowHandoffCoordinator {
 }
 
 /**
- * Single ModalBottomSheet hosting whichever flow is active. Keeping one sheet
- * (instead of one per flow) lets Send → Send Ecash swap content inside the
- * open sheet rather than tearing the window down and re-presenting.
+ * The modal bottom sheet that hosts the Send flow: Send to, the review, and
+ * the sending and result faces, all at one height.
  *
- * [dismissLocked] blocks swipe/scrim/back dismissal while money is moving
- * (a payment mid-melt must not lose its UI to an accidental drag).
+ * [dismissLocked] blocks swipe, scrim and back dismissal while money is
+ * moving: a payment in flight must not lose its screen to an accidental drag.
  *
- * Content receives a `close` lambda that plays the hide animation before
- * clearing the flow — callbacks must use it instead of clearing state
- * directly, or the sheet vanishes with a hard cut.
+ * Content receives a `close` lambda that plays the hide animation before the
+ * sheet goes. Callbacks must use it instead of clearing state directly, or
+ * the sheet vanishes with a hard cut.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WalletFlowSheetHost(
-    flow: WalletFlow?,
+    visible: Boolean,
     dismissLocked: Boolean,
     onBackdropVisibilityChanged: (Boolean) -> Unit,
     onDismissed: () -> Unit,
     snackbarHostState: SnackbarHostState,
-    compactContent: Boolean = flow?.wrapsContent != false,
-    content: @Composable (flow: WalletFlow, close: () -> Unit) -> Unit,
+    content: @Composable (close: () -> Unit) -> Unit,
 ) {
-    if (flow == null) return
+    if (!visible) return
     val locked by rememberUpdatedState(dismissLocked)
     val backdropVisibilityChanged by rememberUpdatedState(onBackdropVisibilityChanged)
     // Stable lambda: rememberModalBottomSheetState keys its saver on it.
@@ -150,53 +102,29 @@ fun WalletFlowSheetHost(
     )
     val dismiss = rememberSheetDismissAction(sheetState)
     val close: () -> Unit = { dismiss(onDismissed) }
-    // The compact and full-height sheets wear different grounds; a flow that
-    // grows from one into the other (Send, once a destination resolves) used
-    // to switch colour in the same frame it grew.
-    val containerColor by animateColorAsState(
-        targetValue = if (compactContent) CashuTheme.colors.compactSheetContainer
-            else MaterialTheme.colorScheme.background,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "wallet-sheet-container",
-    )
-    // Send is keyboard-blind at the sheet level: its input face pads for the
-    // IME itself, and its full-height faces must measure against the whole
-    // window even while the keyboard is still on its way out. With the IME in
-    // the sheet's insets, the full-height column grew again as the keyboard
-    // left, and the bottom-anchored sheet dipped and climbed while its
-    // animated height caught up.
+    // The sheet is keyboard-blind: the Send to face pads for the keyboard
+    // itself, and the review must measure against the whole window even
+    // while the keyboard is still on its way out. With the keyboard in the
+    // sheet's insets the full-height column grew again as the keyboard left,
+    // and the bottom-anchored sheet dipped and climbed.
     val sheetInsets = BottomSheetDefaults.modalWindowInsets
     val imeInsets = WindowInsets.ime
-    // Receive's token field has the same shape: keyboard-aware sheet insets
-    // snapped the compact sheet to the top in one frame before the keyboard
-    // had even started to slide; its content pads for the keyboard itself.
-    val keyboardBlind = flow == WalletFlow.Send || flow == WalletFlow.ReceiveEcash
     CashuModalBottomSheet(
         onDismissRequest = onDismissed,
         sheetState = sheetState,
         sheetGesturesEnabled = !dismiss.isDismissing,
-        containerColor = containerColor,
+        containerColor = MaterialTheme.colorScheme.background,
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
-        contentWindowInsets = { if (keyboardBlind) sheetInsets.exclude(imeInsets) else sheetInsets },
+        contentWindowInsets = { sheetInsets.exclude(imeInsets) },
     ) {
-        CompactSheetContent {
-            Box(modifier = Modifier.fillMaxWidth()) {
-                AnimatedContent(
-                    targetState = flow,
-                    transitionSpec = {
-                        quietFade()
-                    },
-                    label = "wallet-flow",
-                ) { current ->
-                    content(current, close)
-                }
-                // Errors remain local to the active flow; confirmation
-                // toasts use the app-level pass-through overlay window.
-                SnackbarHost(
-                    hostState = snackbarHostState,
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
+        Box(modifier = Modifier.fillMaxWidth()) {
+            content(close)
+            // Errors remain local to the sheet; the app-level host sits in
+            // another window and cannot draw over this one.
+            SnackbarHost(
+                hostState = snackbarHostState,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
         }
     }
 }

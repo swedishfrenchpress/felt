@@ -65,8 +65,6 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
-import com.swedishfrenchpress.felt.Core.AnimatedUrDecodeUpdate
-import com.swedishfrenchpress.felt.Core.AnimatedUrDecoder
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
@@ -79,7 +77,7 @@ import com.google.mlkit.vision.common.InputImage
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
+import java.util.concurrent.atomic.AtomicInteger
 
 internal enum class CameraPermissionState {
     Checking,
@@ -98,21 +96,19 @@ internal fun cameraPermissionResultState(
     else -> CameraPermissionState.NeedsSettings
 }
 
-data class ScannerQuickAction(
-    val label: String,
-    val icon: ImageVector,
-    val onClick: () -> Unit,
-)
-
-const val ScannerDefaultPrompt = "Scan Cashu Token, Payment Request, or Bitcoin Address"
+const val ScannerDefaultPrompt = "Scan a Bitcoin address"
 
 @Composable
 fun ScannerView(
     onClose: () -> Unit,
     onScanned: (String) -> Unit,
+    /**
+     * Why a code it read cannot be used, or null when it can. A refused code
+     * is said under the viewfinder and the camera keeps looking.
+     */
+    rejection: (String) -> String?,
     useDeterministicPermission: Boolean = false,
     promptText: String = ScannerDefaultPrompt,
-    quickActions: List<ScannerQuickAction> = emptyList(),
     // Bumped by the host every time the scanner opens. The exit animation keeps
     // this composable in composition, so a reopen that reverses that exit would
     // otherwise resurrect `completedScan = true` — a live camera that silently
@@ -135,9 +131,7 @@ fun ScannerView(
     }
     var cameraError by remember { mutableStateOf<String?>(null) }
     var completedScan by remember(sessionId) { mutableStateOf(false) }
-    var animatedProgress by remember(sessionId) { mutableStateOf(0f) }
-    var animatedError by remember(sessionId) { mutableStateOf<String?>(null) }
-    val animatedUrDecoder = remember(sessionId) { AnimatedUrDecoder() }
+    var rejectionMessage by remember(sessionId) { mutableStateOf<String?>(null) }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         cameraPermissionState = cameraPermissionResultState(
             granted = granted,
@@ -233,16 +227,16 @@ fun ScannerView(
             Text("Camera Ready", color = Color.White, modifier = Modifier.align(Alignment.Center))
         } else CameraPreviewScanner(
             sessionId = sessionId,
-            animatedUrDecoder = animatedUrDecoder,
+            rejection = rejection,
             onCode = { decoded ->
                 if (completedScan) return@CameraPreviewScanner
                 completedScan = true
                 haptics.perform(WalletHaptic.Success)
                 onScanned(decoded)
             },
-            onAnimatedProgress = { progress, error ->
-                animatedProgress = progress
-                animatedError = error
+            onRejected = { message ->
+                if (rejectionMessage != message) haptics.perform(WalletHaptic.Warning)
+                rejectionMessage = message
             },
             onError = { error -> cameraError = error },
         )
@@ -253,10 +247,8 @@ fun ScannerView(
                 .align(Alignment.TopCenter),
         )
         ScannerStatusOverlay(
-            progress = animatedProgress,
-            error = animatedError,
+            error = rejectionMessage,
             promptText = promptText,
-            quickActions = quickActions,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .navigationBarsPadding()
@@ -266,12 +258,9 @@ fun ScannerView(
 }
 
 @Composable
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private fun ScannerStatusOverlay(
-    progress: Float,
     error: String?,
     promptText: String,
-    quickActions: List<ScannerQuickAction>,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -279,74 +268,25 @@ private fun ScannerStatusOverlay(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (progress > 0f && progress < 1f) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        color = Color.Black.copy(alpha = 0.8f),
-                        shape = RoundedCornerShape(16.dp),
-                    )
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    text = "Scanning Animated QR...",
-                    color = Color.White,
-                    style = MaterialTheme.typography.titleSmall,
+        Text(
+            text = promptText,
+            color = Color.White,
+            style = MaterialTheme.typography.bodySmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .background(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = RoundedCornerShape(20.dp),
                 )
-                LinearWavyProgressIndicator(
-                    progress = { progress.coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Text(
-                    text = "${(progress * 100).toInt()}%",
-                    color = Color.White.copy(alpha = 0.8f),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        } else {
-            quickActions.forEach { action ->
-                FilledTonalButton(
-                    onClick = action.onClick,
-                    modifier = Modifier.heightIn(min = 48.dp),
-                    shape = RoundedCornerShape(percent = 50),
-                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = Color.White.copy(alpha = 0.18f),
-                        contentColor = Color.White,
-                    ),
-                ) {
-                    Icon(
-                        imageVector = action.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp))
-                    Text(action.label)
-                }
-            }
-            Text(
-                text = promptText,
-                color = Color.White,
-                style = MaterialTheme.typography.bodySmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .background(
-                        color = Color.Black.copy(alpha = 0.6f),
-                        shape = RoundedCornerShape(20.dp),
-                    )
-                    .padding(16.dp),
-            )
-        }
+                .padding(16.dp),
+        )
         error?.let {
             // The in-context component, positioned — not themed error text
             // floating on an unthemed camera surface, where the tonal container
             // is the only thing giving it a readable background. iOS's scanner
             // overlay makes the matching move to its own shared banner.
-            // Caution, not Error: a QR that isn't a mint URL didn't break
-            // anything. Point the camera somewhere else.
+            // Caution, not Error: a code that isn't a Bitcoin address didn't
+            // break anything. Point the camera somewhere else.
             InlineNotice(
                 text = it,
                 severity = NoticeSeverity.Caution,
@@ -458,64 +398,46 @@ private fun ScannerTopBar(
 }
 
 internal sealed interface ScannerFrameOutcome {
-    data class Progress(
-        val sessionId: Int,
-        val progress: Float,
-        val errorMessage: String?,
-    ) : ScannerFrameOutcome
-
+    /** A code the wallet can use: the scan is over. */
     data class Completed(
         val sessionId: Int,
         val content: String,
     ) : ScannerFrameOutcome
+
+    /** A code it cannot use. The camera keeps looking. */
+    data class Rejected(
+        val sessionId: Int,
+        val message: String,
+    ) : ScannerFrameOutcome
 }
 
+/**
+ * Decides what one decoded frame means for an opening of the scanner. The
+ * camera delivers the same code many times a second, so a code already
+ * refused is reported once and then ignored until another one shows.
+ */
 internal class ScannerFrameProcessor {
     private var completedSessionId: Int? = null
+    private var lastRejected: Pair<Int, String>? = null
 
     fun process(
         sessionId: Int,
         rawCode: String,
-        decoder: AnimatedUrDecoder,
-    ): ScannerFrameOutcome? = process(
-        sessionId = sessionId,
-        rawCode = rawCode,
-        receiveUrPart = decoder::receivePart,
-        resetUrDecoder = decoder::reset,
-    )
-
-    internal fun process(
-        sessionId: Int,
-        rawCode: String,
-        receiveUrPart: (String) -> AnimatedUrDecodeUpdate,
-        resetUrDecoder: () -> Unit,
+        rejection: (String) -> String?,
     ): ScannerFrameOutcome? {
         if (completedSessionId == sessionId) return null
         val trimmed = rawCode.trim()
-        return if (trimmed.startsWith("ur:", ignoreCase = true)) {
-            val update = receiveUrPart(trimmed)
-            if (update.content != null) {
-                completedSessionId = sessionId
-                ScannerFrameOutcome.Completed(sessionId = sessionId, content = update.content)
-            } else {
-                ScannerFrameOutcome.Progress(
-                    sessionId = sessionId,
-                    progress = update.progress,
-                    errorMessage = update.errorMessage,
-                )
-            }
-        } else {
+        if (lastRejected == sessionId to trimmed) return null
+        val message = rejection(trimmed)
+        return if (message == null) {
             completedSessionId = sessionId
-            resetUrDecoder()
             ScannerFrameOutcome.Completed(sessionId = sessionId, content = trimmed)
+        } else {
+            lastRejected = sessionId to trimmed
+            ScannerFrameOutcome.Rejected(sessionId = sessionId, message = message)
         }
     }
 }
-
-private data class ActiveAnalysisSession(
-    val sessionId: Int,
-    val decoder: AnimatedUrDecoder,
-)
 
 private class CameraBindingState {
     var boundProvider: ProcessCameraProvider? = null
@@ -527,9 +449,9 @@ private class CameraBindingState {
 @Composable
 private fun CameraPreviewScanner(
     sessionId: Int,
-    animatedUrDecoder: AnimatedUrDecoder,
+    rejection: (String) -> String?,
     onCode: (String) -> Unit,
-    onAnimatedProgress: (Float, String?) -> Unit,
+    onRejected: (String) -> Unit,
     onError: (String) -> Unit,
 ) {
     val context = LocalContext.current
@@ -549,18 +471,12 @@ private fun CameraPreviewScanner(
     // Keep callbacks current across rapid close→reopen cycles during the
     // overlay's exit animation, when AndroidView(factory = ...) does not rerun.
     val currentOnCode by rememberUpdatedState(onCode)
-    val currentOnAnimatedProgress by rememberUpdatedState(onAnimatedProgress)
+    val currentOnRejected by rememberUpdatedState(onRejected)
     val currentOnError by rememberUpdatedState(onError)
+    val currentRejection by rememberUpdatedState(rejection)
 
-    val activeSessionRef = remember {
-        AtomicReference(ActiveAnalysisSession(sessionId, animatedUrDecoder))
-    }
-    SideEffect {
-        val current = activeSessionRef.get()
-        if (current.sessionId != sessionId || current.decoder !== animatedUrDecoder) {
-            activeSessionRef.set(ActiveAnalysisSession(sessionId, animatedUrDecoder))
-        }
-    }
+    val activeSessionRef = remember { AtomicInteger(sessionId) }
+    SideEffect { activeSessionRef.set(sessionId) }
 
     DisposableEffect(Unit) {
         onDispose {
@@ -606,32 +522,27 @@ private fun CameraPreviewScanner(
                         val barcodeAnalyzer = BarcodeAnalyzer(
                             callbackExecutor = safeAnalysisExecutor,
                             onCode = { rawCode ->
-                                val activeSession = activeSessionRef.get()
                                 when (
                                     val outcome = frameProcessor.process(
-                                        sessionId = activeSession.sessionId,
+                                        sessionId = activeSessionRef.get(),
                                         rawCode = rawCode,
-                                        decoder = activeSession.decoder,
+                                        rejection = currentRejection,
                                     )
                                 ) {
-                                    is ScannerFrameOutcome.Progress -> {
+                                    is ScannerFrameOutcome.Rejected -> {
                                         mainExecutor.execute {
                                             if (!bindingState.isDisposed &&
-                                                activeSessionRef.get().sessionId == outcome.sessionId
+                                                activeSessionRef.get() == outcome.sessionId
                                             ) {
-                                                currentOnAnimatedProgress(
-                                                    outcome.progress,
-                                                    outcome.errorMessage,
-                                                )
+                                                currentOnRejected(outcome.message)
                                             }
                                         }
                                     }
                                     is ScannerFrameOutcome.Completed -> {
                                         mainExecutor.execute {
                                             if (!bindingState.isDisposed &&
-                                                activeSessionRef.get().sessionId == outcome.sessionId
+                                                activeSessionRef.get() == outcome.sessionId
                                             ) {
-                                                currentOnAnimatedProgress(1f, null)
                                                 currentOnCode(outcome.content)
                                             }
                                         }

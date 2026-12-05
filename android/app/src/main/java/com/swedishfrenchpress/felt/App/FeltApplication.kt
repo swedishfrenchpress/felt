@@ -1,0 +1,74 @@
+package com.swedishfrenchpress.felt.App
+
+import android.app.Application
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import com.swedishfrenchpress.felt.Core.DebugLaunch
+
+open class FeltApplication : Application() {
+    private val startupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val mutableContainer = MutableStateFlow<AppContainer?>(null)
+    val container: StateFlow<AppContainer?> = mutableContainer.asStateFlow()
+
+    @Volatile
+    private var pendingDeepLink: String? = null
+
+    @Volatile
+    private var pendingDebugLaunch: DebugLaunch? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        if (!createContainerAutomatically) return
+        // AppContainer loads DataStore-backed settings and the cached wallet
+        // state. Construct it away from the main thread so
+        // Application.onCreate can return immediately and Android can draw
+        // the first frame.
+        startupScope.launch { publishContainer(createContainer()) }
+    }
+
+    protected open val createContainerAutomatically: Boolean = true
+
+    protected open fun createContainer(): AppContainer = AppContainer(this)
+
+    @Synchronized
+    fun handleDeepLink(url: String?) {
+        if (url.isNullOrBlank()) return
+        val current = mutableContainer.value
+        if (current != null) {
+            current.navigationManager.handleDeepLink(url)
+        } else {
+            pendingDeepLink = url
+        }
+    }
+
+    /**
+     * Debug builds only: the state the launch command asked for. A running
+     * wallet takes it at once; otherwise it waits for the wallet to start.
+     */
+    @Synchronized
+    fun handleDebugLaunch(launch: DebugLaunch?) {
+        if (launch == null) return
+        val current = mutableContainer.value
+        if (current == null) {
+            pendingDebugLaunch = launch
+        } else if (current.walletManager.state.value.isInitialized) {
+            current.walletManager.launch { current.walletManager.applyDebugLaunch(launch) }
+        } else {
+            current.queueDebugLaunch(launch)
+        }
+    }
+
+    @Synchronized
+    protected fun publishContainer(container: AppContainer) {
+        pendingDeepLink?.let(container.navigationManager::handleDeepLink)
+        pendingDeepLink = null
+        pendingDebugLaunch?.let(container::queueDebugLaunch)
+        pendingDebugLaunch = null
+        mutableContainer.value = container
+    }
+}

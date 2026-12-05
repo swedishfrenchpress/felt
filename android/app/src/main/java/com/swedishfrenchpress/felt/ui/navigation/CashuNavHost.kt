@@ -20,90 +20,57 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.CircularProgressIndicator
-import com.swedishfrenchpress.felt.Core.TransactionDisplay
-import com.swedishfrenchpress.felt.Models.MintQuoteInfo
-import com.swedishfrenchpress.felt.ui.shell.WalletFlow
-import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
-import com.swedishfrenchpress.felt.ui.receive.ReceiveLightningScreen
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
-import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import androidx.navigation.navArgument
 import com.swedishfrenchpress.felt.App.AppContainer
-import com.swedishfrenchpress.felt.Models.CashuRequest
 import com.swedishfrenchpress.felt.Models.WalletTransaction
+import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.history.HistoryScreen
 import com.swedishfrenchpress.felt.ui.history.TransactionReceiptSheet
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
 import com.swedishfrenchpress.felt.ui.home.HomeScreen
-import com.swedishfrenchpress.felt.ui.mints.MintDetailScreen
-import com.swedishfrenchpress.felt.ui.mints.MintsScreen
-import com.swedishfrenchpress.felt.ui.receive.CashuRequestDetailScreen
-import com.swedishfrenchpress.felt.ui.settings.AdvancedKeysScreen
+import com.swedishfrenchpress.felt.ui.receive.ReceiveScreen
+import com.swedishfrenchpress.felt.ui.send.SendFlowState
+import com.swedishfrenchpress.felt.ui.send.SendScreen
 import com.swedishfrenchpress.felt.ui.settings.AppLockScreen
 import com.swedishfrenchpress.felt.ui.settings.BackupRestoreScreen
-import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
-import com.swedishfrenchpress.felt.ui.settings.RecoverDepositScreen
-import com.swedishfrenchpress.felt.ui.settings.DeviceKeyDetailScreen
-import com.swedishfrenchpress.felt.ui.settings.LightningScreen
-import com.swedishfrenchpress.felt.ui.settings.NostrScreen
-import com.swedishfrenchpress.felt.ui.settings.NwcSettingsScreen
-import com.swedishfrenchpress.felt.ui.settings.P2PKScreen
 import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
-import com.swedishfrenchpress.felt.ui.settings.PrivacyScreen
-import com.swedishfrenchpress.felt.ui.components.animatedBlur
+import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
+import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
-import java.net.URLDecoder
-import java.net.URLEncoder
-import java.nio.charset.StandardCharsets
 
 /**
- * The NavHost. Tabs + pushed active-detail destinations, with completed
- * transaction receipts overlaid as native bottom sheets. The money flows
- * (Send, Send Ecash, Receive Ecash, Receive Lightning) are native modal
- * bottom sheets hosted by the shell (see `ui.shell.WalletFlowSheetHost`),
- * and Scanner/Contactless are shell overlays.
+ * The NavHost: the three tabs, and History and Settings pushed over the
+ * Wallet tab. A transaction's receipt is a bottom sheet over whichever list
+ * it was opened from. The Send sheet is hosted by the shell (see
+ * `ui.shell.WalletFlowSheetHost`), and the scanner is a shell overlay.
  */
 @Composable
-fun CashuNavHost(
+internal fun CashuNavHost(
     navController: NavHostController,
     container: AppContainer,
     contentPadding: PaddingValues,
+    sendFlow: SendFlowState,
     onScan: () -> Unit,
-    onReceiveEcash: () -> Unit,
-    onAddMint: () -> Unit,
-    onTransfer: (fromMintUrl: String?) -> Unit,
-    onSend: () -> Unit,
-    pendingMintScan: String?,
-    onPendingMintScanConsumed: () -> Unit,
-    onClaimReceiveToken: (String) -> Unit,
+    onSendContinue: () -> Unit,
     homeArrival: HomeArrivalCoordinator,
     onReceiptSheetChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var receiptTransaction by remember { mutableStateOf<WalletTransaction?>(null) }
-    var receiptRequest by remember { mutableStateOf<CashuRequest?>(null) }
     // A receipt sheet over Home holds its arrivals until the sheet is gone.
-    val receiptSheetOpen = receiptTransaction != null || receiptRequest != null
+    val receiptSheetOpen = receiptTransaction != null
     LaunchedEffect(receiptSheetOpen) { onReceiptSheetChanged(receiptSheetOpen) }
     var receiptBackdropVisible by remember { mutableStateOf(false) }
-    fun finishNfcReceive() {
-        receiptRequest = null
-        navController.navigate(Routes.HOME) {
-            popUpTo(Routes.HOME)
-            launchSingleTop = true
-        }
-    }
-    LaunchedEffect(receiptTransaction, receiptRequest) {
-        receiptBackdropVisible = receiptTransaction != null || receiptRequest != null
+    LaunchedEffect(receiptTransaction) {
+        receiptBackdropVisible = receiptTransaction != null
     }
     val reducedMotion = rememberReducedMotion()
     val receiptBackdropBlur = animateDpAsState(
@@ -129,55 +96,25 @@ fun CashuNavHost(
             navController = navController,
             container = container,
             contentPadding = contentPadding,
+            sendFlow = sendFlow,
             onScan = onScan,
-            onReceiveEcash = onReceiveEcash,
-            onAddMint = onAddMint,
-            onTransfer = onTransfer,
-            onSend = onSend,
-            pendingMintScan = pendingMintScan,
-            onPendingMintScanConsumed = onPendingMintScanConsumed,
-            // Every transaction detail — settled or live — opens as the same
-            // receipt-family sheet over the originating list (iOS parity).
+            onSendContinue = onSendContinue,
             onOpenTransaction = { transaction -> receiptTransaction = transaction },
-            onOpenRequest = { request -> receiptRequest = request },
             homeArrival = homeArrival,
         )
-        composable(
-            route = Routes.MINT_DETAIL,
-            arguments = listOf(navArgument("mintUrl") { type = NavType.StringType }),
-        ) { entry ->
-            val encoded = entry.arguments?.getString("mintUrl").orEmpty()
-            val mintUrl = URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
-            MintDetailScreen(
+
+        // History and Settings are reached from the Wallet tab, not from the
+        // bottom bar.
+        composable(Routes.HISTORY) {
+            HistoryScreen(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 priceService = container.priceService,
-                mintUrl = mintUrl,
+                onOpenTransaction = { transaction -> receiptTransaction = transaction },
                 onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
             )
         }
-        composable(
-            route = Routes.CASHU_REQUEST_DETAIL,
-            arguments = listOf(
-                navArgument("requestId") { type = NavType.StringType },
-                navArgument("fresh") { type = NavType.BoolType; defaultValue = false },
-            ),
-        ) { entry ->
-            val encoded = entry.arguments?.getString("requestId").orEmpty()
-            val requestId = URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
-            CashuRequestDetailScreen(
-                walletManager = container.walletManager,
-                settingsManager = container.settingsManager,
-                nostrService = container.nostrService,
-                cashuRequestStore = container.cashuRequestStore,
-                nfcReceiveCoordinator = container.nfcReceiveCoordinator,
-                requestId = requestId,
-                onClose = { navController.popBackStack() },
-                onNfcSuccessDone = ::finishNfcReceive,
-            )
-        }
-
-        // Settings is a wallet-origin destination, not a bottom navigation tab.
         composable(Routes.SETTINGS) {
             SettingsScreen(
                 walletManager = container.walletManager,
@@ -186,11 +123,7 @@ fun CashuNavHost(
                 onClose = { navController.popBackStack() },
                 onOpenBackupRestore = { navController.navigate(Routes.SETTINGS_BACKUP_RESTORE) },
                 onOpenAppLock = { navController.navigate(Routes.SETTINGS_APP_LOCK) },
-                onOpenContactless = { navController.navigate(Routes.SETTINGS_CONTACTLESS) },
-                onOpenLightning = { navController.navigate(Routes.SETTINGS_LIGHTNING) },
-                onOpenLockedEcash = { navController.navigate(Routes.SETTINGS_P2PK) },
-                onOpenNostr = { navController.navigate(Routes.SETTINGS_NOSTR) },
-                onOpenPrivacy = { navController.navigate(Routes.SETTINGS_PRIVACY) },
+                onOpenServer = { navController.navigate(Routes.SETTINGS_SERVER) },
                 onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
                 contentPadding = contentPadding,
             )
@@ -200,21 +133,14 @@ fun CashuNavHost(
         composable(Routes.SETTINGS_BACKUP_RESTORE) {
             BackupRestoreScreen(
                 walletManager = container.walletManager,
-                settingsManager = container.settingsManager,
-                nostrMintBackupService = container.nostrMintBackupService,
                 appLockManager = container.appLockManager,
                 onClose = { navController.popBackStack() },
                 onOpenRestore = { navController.navigate(Routes.SETTINGS_RESTORE) },
-                onOpenRecoverDeposit = { navController.navigate(Routes.SETTINGS_RECOVER_DEPOSIT) },
             )
-        }
-        composable(Routes.SETTINGS_RECOVER_DEPOSIT) {
-            RecoverDepositScreen(walletManager = container.walletManager, onClose = { navController.popBackStack() })
         }
         composable(Routes.SETTINGS_RESTORE) {
             RestoreWalletScreen(
                 walletManager = container.walletManager,
-                nostrMintBackupService = container.nostrMintBackupService,
                 onClose = { navController.popBackStack() },
             )
         }
@@ -225,76 +151,9 @@ fun CashuNavHost(
                 onClose = { navController.popBackStack() },
             )
         }
-        composable(Routes.SETTINGS_CONTACTLESS) {
-            com.swedishfrenchpress.felt.ui.settings.ContactlessSettingsScreen(
-                appLockManager = container.appLockManager,
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_LIGHTNING) {
-            LightningScreen(
+        composable(Routes.SETTINGS_SERVER) {
+            ServerScreen(
                 walletManager = container.walletManager,
-                npcService = container.npcService,
-                settingsManager = container.settingsManager,
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_P2PK) {
-            P2PKScreen(
-                settingsManager = container.settingsManager,
-                nostrService = container.nostrService,
-                appLockManager = container.appLockManager,
-                onOpenAdvancedKeys = { navController.navigate(Routes.SETTINGS_P2PK_ADVANCED) },
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_P2PK_ADVANCED) {
-            AdvancedKeysScreen(
-                settingsManager = container.settingsManager,
-                onOpenKey = { keyId ->
-                    navController.navigate(
-                        Routes.SETTINGS_P2PK_KEY.replace(
-                            "{keyId}",
-                            URLEncoder.encode(keyId, StandardCharsets.UTF_8.name()),
-                        ),
-                    )
-                },
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(
-            route = Routes.SETTINGS_P2PK_KEY,
-            arguments = listOf(navArgument("keyId") { type = NavType.StringType }),
-        ) { entry ->
-            val encoded = entry.arguments?.getString("keyId").orEmpty()
-            val keyId = URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
-            DeviceKeyDetailScreen(
-                settingsManager = container.settingsManager,
-                appLockManager = container.appLockManager,
-                keyId = keyId,
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_NOSTR) {
-            NostrScreen(
-                nostrService = container.nostrService,
-                settingsManager = container.settingsManager,
-                nwcManager = container.nwcManager,
-                appLockManager = container.appLockManager,
-                onOpenWalletConnect = { navController.navigate(Routes.SETTINGS_NWC) },
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_NWC) {
-            NwcSettingsScreen(
-                walletManager = container.walletManager,
-                settingsManager = container.settingsManager,
-                nwcManager = container.nwcManager,
-                onClose = { navController.popBackStack() },
-            )
-        }
-        composable(Routes.SETTINGS_PRIVACY) {
-            PrivacyScreen(
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
             )
@@ -304,77 +163,42 @@ fun CashuNavHost(
         }
     }
 
-    receiptRequest?.let { request ->
-        StoredReceiveSheet(
-            quoteId = request.quoteId.takeIf { request.quoteKind.equals("bolt12", ignoreCase = true) },
-            container = container,
-            onClose = { receiptRequest = null },
-            onBackdropVisibilityChanged = { receiptBackdropVisible = it },
-        ) {
-            CashuRequestDetailScreen(
-                requestId = request.id,
-                walletManager = container.walletManager,
-                settingsManager = container.settingsManager,
-                nostrService = container.nostrService,
-                nfcReceiveCoordinator = container.nfcReceiveCoordinator,
-                cashuRequestStore = container.cashuRequestStore,
-                onClose = { receiptRequest = null },
-                asActivitySheet = true,
-                onNfcSuccessDone = ::finishNfcReceive,
-                onBackdropVisibilityChanged = { receiptBackdropVisible = it },
-            )
-        }
-    }
-
     receiptTransaction?.let { transaction ->
-        StoredReceiveSheet(
-            quoteId = TransactionDisplay.liveReceiveQuoteId(transaction),
-            container = container,
-            onClose = { receiptTransaction = null },
+        TransactionReceiptSheet(
+            transaction = transaction,
+            walletManager = container.walletManager,
+            settingsManager = container.settingsManager,
+            priceService = container.priceService,
+            onDismissRequest = { receiptTransaction = null },
             onBackdropVisibilityChanged = { receiptBackdropVisible = it },
-        ) {
-            TransactionReceiptSheet(
-                transaction = transaction,
-                walletManager = container.walletManager,
-                settingsManager = container.settingsManager,
-                priceService = container.priceService,
-                onDismissRequest = { receiptTransaction = null },
-                onBackdropVisibilityChanged = { receiptBackdropVisible = it },
-                // The claim flow presents at app level; the sheet steps aside first.
-                onClaimReceiveToken = { token ->
-                    receiptTransaction = null
-                    onClaimReceiveToken(token)
-                },
-            )
-        }
+        )
     }
-}
-
-internal fun mintDetailRouteFor(mintUrl: String): String {
-    val encoded = URLEncoder.encode(mintUrl, StandardCharsets.UTF_8.name())
-    return Routes.MINT_DETAIL.replace("{mintUrl}", encoded)
-}
-
-internal fun cashuRequestDetailRouteFor(requestId: String): String {
-    val encoded = URLEncoder.encode(requestId, StandardCharsets.UTF_8.name())
-    return "request/$encoded?fresh=false"
 }
 
 private fun NavGraphBuilder.tabDestinations(
     navController: NavHostController,
     container: AppContainer,
     contentPadding: PaddingValues,
+    sendFlow: SendFlowState,
     onScan: () -> Unit,
-    onReceiveEcash: () -> Unit,
-    onAddMint: () -> Unit,
-    onTransfer: (fromMintUrl: String?) -> Unit,
-    onSend: () -> Unit,
-    pendingMintScan: String?,
-    onPendingMintScanConsumed: () -> Unit,
+    onSendContinue: () -> Unit,
     onOpenTransaction: (WalletTransaction) -> Unit,
-    onOpenRequest: (CashuRequest) -> Unit,
     homeArrival: HomeArrivalCoordinator,
 ) {
+    composable(
+        route = Routes.RECEIVE,
+        enterTransition = tabEnter,
+        exitTransition = tabExit,
+        popEnterTransition = tabEnter,
+        popExitTransition = tabExit,
+    ) {
+        ReceiveScreen(
+            walletManager = container.walletManager,
+            settingsManager = container.settingsManager,
+            priceService = container.priceService,
+            contentPadding = contentPadding,
+        )
+    }
     composable(
         route = Routes.HOME,
         enterTransition = tabEnter,
@@ -386,56 +210,29 @@ private fun NavGraphBuilder.tabDestinations(
             walletManager = container.walletManager,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
-            onOpenHistory = { navController.navigateToTab(TopTab.History) },
+            onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
             onOpenTransaction = onOpenTransaction,
-            // Receive goes straight to the unified surface — no chooser (iOS
-            // parity). Bitcoin is now a button inside that sheet, not a chooser row.
-            onAddMint = onAddMint,
-            onReceive = onReceiveEcash,
-            // Send goes straight to the unified surface — no chooser (iOS parity).
-            onSend = onSend,
-            onOpenSettings = { navController.navigate(Routes.SETTINGS) },
+            onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
             onScan = onScan,
             contentPadding = contentPadding,
             arrival = homeArrival,
         )
     }
     composable(
-        route = Routes.HISTORY,
+        route = Routes.SEND,
         enterTransition = tabEnter,
         exitTransition = tabExit,
         popEnterTransition = tabEnter,
         popExitTransition = tabExit,
     ) {
-        HistoryScreen(
+        SendScreen(
             walletManager = container.walletManager,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
-            cashuRequestStore = container.cashuRequestStore,
-            onOpenTransaction = onOpenTransaction,
-            onOpenCashuRequest = onOpenRequest,
-            contentPadding = contentPadding,
-        )
-    }
-    composable(
-        route = Routes.MINTS,
-        enterTransition = tabEnter,
-        exitTransition = tabExit,
-        popEnterTransition = tabEnter,
-        popExitTransition = tabExit,
-    ) {
-        MintsScreen(
-            walletManager = container.walletManager,
-            settingsManager = container.settingsManager,
-            mintDiscoveryManager = container.mintDiscoveryManager,
-            onOpenMint = { mint -> navController.navigate(mintDetailRouteFor(mint.url)) },
-            onTransfer = onTransfer,
+            flow = sendFlow,
+            onContinue = onSendContinue,
             onScan = onScan,
             contentPadding = contentPadding,
-            allowCleartextLocalTestMints =
-                container.runtimePolicy.allowCleartextLocalTestMints,
-            scannedMintUrl = pendingMintScan,
-            onScannedMintUrlConsumed = onPendingMintScanConsumed,
         )
     }
 }
@@ -517,50 +314,4 @@ internal val tabExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> Ex
             easing = FastOutLinearInEasing,
         ),
     )
-}
-
-/** History and Receive mount the same live request screen; receipts remain the fallback. */
-@Composable
-private fun StoredReceiveSheet(
-    quoteId: String?,
-    container: AppContainer,
-    onClose: () -> Unit,
-    onBackdropVisibilityChanged: (Boolean) -> Unit,
-    receipt: @Composable () -> Unit,
-) {
-    var quote by remember(quoteId) { mutableStateOf<MintQuoteInfo?>(null) }
-    var loaded by remember(quoteId) { mutableStateOf(quoteId == null) }
-    LaunchedEffect(quoteId) {
-        quote = container.walletManager.storedReceiveQuote(quoteId)
-        loaded = true
-    }
-    val stored = quote
-    if (loaded && stored == null) {
-        receipt()
-    } else {
-        var compactRequest by remember(quoteId) { mutableStateOf(true) }
-        WalletFlowSheetHost(
-            flow = WalletFlow.ReceiveLightning,
-            dismissLocked = false,
-            compactContent = compactRequest,
-            onDismissed = onClose,
-            onBackdropVisibilityChanged = onBackdropVisibilityChanged,
-            snackbarHostState = container.snackbarHostState,
-        ) { _, close ->
-            if (stored != null) {
-                ReceiveLightningScreen(
-                    walletManager = container.walletManager,
-                    npcService = container.npcService,
-                    cashuRequestStore = container.cashuRequestStore,
-                    settingsManager = container.settingsManager,
-                    priceService = container.priceService,
-                    onClose = close,
-                    initialQuote = stored,
-                    onCompactSheetChanged = { compactRequest = it },
-                )
-            } else {
-                CircularProgressIndicator()
-            }
-        }
-    }
 }

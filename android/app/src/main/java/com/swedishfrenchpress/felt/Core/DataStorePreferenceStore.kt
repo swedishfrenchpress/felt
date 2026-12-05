@@ -55,10 +55,7 @@ internal class DataStorePreferenceStore(
         edit { preferences -> preferences[longPreferencesKey(key)] = value }
     }
 
-    fun keys(): Set<String> = all().keys
-
-    fun all(): Map<String, Any> =
-        read().asMap().mapKeys { it.key.name }.mapValues { it.value.snapshotPreferenceValue() }
+    fun keys(): Set<String> = read().asMap().keys.mapTo(HashSet()) { it.name }
 
     fun remove(key: String) {
         edit { preferences -> removeDynamicPreference(preferences, key) }
@@ -73,31 +70,6 @@ internal class DataStorePreferenceStore(
     fun removePrefix(prefixes: Iterable<String>) {
         val matched = keys().filter { key -> prefixes.any(key::startsWith) }
         removeKeys(matched)
-    }
-
-    fun snapshot(keys: Set<String>): PreferenceSnapshot {
-        val currentValues = all()
-        val values = keys.mapNotNull { key ->
-            currentValues[key]?.let { value -> key to value.snapshotPreferenceValue() }
-        }.toMap()
-        return PreferenceSnapshot(keys = keys, values = values)
-    }
-
-    fun restore(snapshot: PreferenceSnapshot) {
-        edit { preferences ->
-            snapshot.keys.forEach { key ->
-                when (val value = snapshot.values[key]) {
-                    is String -> preferences[stringPreferencesKey(key)] = value
-                    is Set<*> -> preferences[stringSetPreferencesKey(key)] = value.filterIsInstance<String>().toSet()
-                    is Int -> preferences[intPreferencesKey(key)] = value
-                    is Long -> preferences[longPreferencesKey(key)] = value
-                    is Float -> preferences[floatPreferencesKey(key)] = value
-                    is Boolean -> preferences[booleanPreferencesKey(key)] = value
-                    null -> removeDynamicPreference(preferences, key)
-                    else -> removeDynamicPreference(preferences, key)
-                }
-            }
-        }
     }
 
     private fun read(): Preferences =

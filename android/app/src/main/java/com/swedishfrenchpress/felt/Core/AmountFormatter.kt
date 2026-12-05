@@ -5,13 +5,10 @@ import java.text.DecimalFormatSymbols
 import java.text.NumberFormat
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyDisplay
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyAmount
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyRegistry
 
 class AmountFormatter(
     private val explicitLocale: Locale? = null,
-) : CurrencyDisplay {
+) {
 
     private val locale: Locale
         get() = explicitLocale ?: Locale.getDefault()
@@ -24,7 +21,7 @@ class AmountFormatter(
     val decimalSeparator: String
         get() = decimalSeparator(locale)
 
-    override fun formatSats(amount: Long, includeUnit: Boolean): String {
+    fun formatSats(amount: Long, includeUnit: Boolean = true): String {
         return formatSatsValue(amount, includeUnit = includeUnit, useBitcoinSymbol = false)
     }
 
@@ -168,7 +165,7 @@ class AmountFormatter(
         return "%,.8f %s".format(locale, btc, symbol)
     }
 
-    override fun formatFiat(amountSats: Long, btcPrice: Double?, currencyCode: String): String? {
+    fun formatFiat(amountSats: Long, btcPrice: Double?, currencyCode: String): String? {
         val price = btcPrice ?: return null
         val fiat = amountSats.toDouble() / 100_000_000.0 * price
         // Sub-cent conversions are never displayed — dust would render as a
@@ -411,67 +408,59 @@ fun AmountFormatter.displayText(
 }
 
 /**
- * Format an amount in its native mint unit; BTC-price conversion only applies
- * to sats. Positive sub-cent Bitcoin amounts use a "less than one cent" label
- * so a fiat preference never silently flips an individual transaction to sats.
+ * A transaction's amount for a row or a receipt. A positive amount worth less
+ * than a cent uses a "less than one cent" label, so a fiat preference never
+ * silently flips an individual transaction to sats.
  */
-fun AmountFormatter.displayMintUnitAmount(
+fun AmountFormatter.displayTransactionAmount(
     amount: Long,
-    unit: String,
     preferredPrimary: String,
     showFiat: Boolean,
     btcPrice: Double?,
     currencyCode: String,
     useBitcoinSymbol: Boolean,
 ): AmountDisplayText {
-    if (CurrencyRegistry.isSatoshiUnit(unit)) {
-        val display = displayText(
-            amountSats = amount,
-            preferredPrimary = preferredPrimary,
-            showFiat = showFiat,
-            btcPrice = btcPrice,
-            currencyCode = currencyCode,
-            useBitcoinSymbol = useBitcoinSymbol,
-        )
-        val price = btcPrice?.takeIf { it.isFinite() && it > 0 }
-        val fiatValue = price?.let { amount.toDouble() / 100_000_000.0 * it }
-        if (!showFiat || amount <= 0 || fiatValue == null || fiatValue >= 0.01) {
-            return display
-        }
-
-        val thresholdParts = when (val affix = currencyAffix(currencyCode)) {
-            is AmountParts.Affix.Prefix -> AmountParts(
-                value = "0.01",
-                affix = AmountParts.Affix.Prefix("<${affix.symbol}"),
-            )
-            is AmountParts.Affix.Suffix -> AmountParts(
-                value = "<0.01",
-                affix = affix,
-            )
-            AmountParts.Affix.None -> AmountParts(
-                value = "<0.01",
-                affix = AmountParts.Affix.None,
-            )
-        }
-        val satsParts = satsParts(amount, useBitcoinSymbol)
-        return when (AmountDisplayPrimary.fromRaw(preferredPrimary)) {
-            AmountDisplayPrimary.Fiat -> AmountDisplayText(
-                primary = thresholdParts.joined,
-                secondary = satsParts.joined,
-                effectivePrimary = AmountDisplayPrimary.Fiat,
-                primaryParts = thresholdParts,
-            )
-            AmountDisplayPrimary.Sats -> AmountDisplayText(
-                primary = satsParts.joined,
-                secondary = thresholdParts.joined,
-                effectivePrimary = AmountDisplayPrimary.Sats,
-                primaryParts = satsParts,
-            )
-        }
-    }
-    return AmountDisplayText(
-        primary = CurrencyAmount(amount, CurrencyRegistry.currencyForMintUnit(unit)).formatted(),
-        secondary = null,
-        effectivePrimary = AmountDisplayPrimary.Sats,
+    val display = displayText(
+        amountSats = amount,
+        preferredPrimary = preferredPrimary,
+        showFiat = showFiat,
+        btcPrice = btcPrice,
+        currencyCode = currencyCode,
+        useBitcoinSymbol = useBitcoinSymbol,
     )
+    val price = btcPrice?.takeIf { it.isFinite() && it > 0 }
+    val fiatValue = price?.let { amount.toDouble() / 100_000_000.0 * it }
+    if (!showFiat || amount <= 0 || fiatValue == null || fiatValue >= 0.01) {
+        return display
+    }
+
+    val thresholdParts = when (val affix = currencyAffix(currencyCode)) {
+        is AmountParts.Affix.Prefix -> AmountParts(
+            value = "0.01",
+            affix = AmountParts.Affix.Prefix("<${affix.symbol}"),
+        )
+        is AmountParts.Affix.Suffix -> AmountParts(
+            value = "<0.01",
+            affix = affix,
+        )
+        AmountParts.Affix.None -> AmountParts(
+            value = "<0.01",
+            affix = AmountParts.Affix.None,
+        )
+    }
+    val satsParts = satsParts(amount, useBitcoinSymbol)
+    return when (AmountDisplayPrimary.fromRaw(preferredPrimary)) {
+        AmountDisplayPrimary.Fiat -> AmountDisplayText(
+            primary = thresholdParts.joined,
+            secondary = satsParts.joined,
+            effectivePrimary = AmountDisplayPrimary.Fiat,
+            primaryParts = thresholdParts,
+        )
+        AmountDisplayPrimary.Sats -> AmountDisplayText(
+            primary = satsParts.joined,
+            secondary = thresholdParts.joined,
+            effectivePrimary = AmountDisplayPrimary.Sats,
+            primaryParts = satsParts,
+        )
+    }
 }

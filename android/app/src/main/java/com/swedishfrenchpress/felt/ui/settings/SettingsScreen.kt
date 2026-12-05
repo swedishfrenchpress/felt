@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.ui.settings
 
-import com.swedishfrenchpress.felt.ui.components.openExternal
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import android.content.Context
@@ -16,17 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.AccountCircle
-import androidx.compose.material.icons.outlined.ArrowOutward
-import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Payments
-import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -59,9 +54,8 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 /**
- * Settings root — section order, rows, and copy mirror iOS SettingsView:
- * Display · Backup & Security · Payments · Integrations · Privacy · About ·
- * Danger, with the version footer.
+ * Settings root: Display, Backup & Security, Connection, About and Danger,
+ * with the version footer. Debug builds add the network choice.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -72,15 +66,10 @@ fun SettingsScreen(
     onClose: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenAppLock: () -> Unit,
-    onOpenLightning: () -> Unit,
-    onOpenLockedEcash: () -> Unit,
-    onOpenNostr: () -> Unit,
-    onOpenPrivacy: () -> Unit,
+    onOpenServer: () -> Unit,
     onOpenLicenses: () -> Unit,
     contentPadding: PaddingValues,
-    onOpenContactless: () -> Unit = {},
 ) {
-    val context = LocalContext.current
     val settings by settingsManager.state.collectAsState()
     val deletion = walletManager.deletionAction
     val deleting by deletion.running.collectAsState()
@@ -94,6 +83,7 @@ fun SettingsScreen(
     }
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
+    var networkPickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -160,61 +150,30 @@ fun SettingsScreen(
                 )
             }
 
-            item("payments-header") { SectionHeader("Payments") }
-            item("contactless") {
-                NavRow(title = "Contactless", leadingIcon = Icons.Outlined.Payments, onClick = onOpenContactless)
-            }
-            item("lightning") {
+            item("connection-header") { SectionHeader("Connection") }
+            item("server") {
                 NavRow(
-                    title = "Lightning",
-                    leadingIcon = Icons.Outlined.Bolt,
-                    onClick = onOpenLightning,
+                    title = "Server",
+                    leadingIcon = Icons.Outlined.Dns,
+                    trailingValue = if (settings.usesDefaultServer) "Default" else "Custom",
+                    onClick = onOpenServer,
+                    modifier = Modifier.testTag(UiTestTags.SettingsServer),
                 )
             }
-            item("locked-ecash") {
-                NavRow(
-                    title = "Locked Ecash",
-                    leadingIcon = Icons.Outlined.Lock,
-                    onClick = onOpenLockedEcash,
-                )
-            }
-
-            item("integrations-header") { SectionHeader("Integrations") }
-            item("nostr") {
-                NavRow(
-                    title = "Nostr",
-                    leadingIcon = Icons.Outlined.AccountCircle,
-                    onClick = onOpenNostr,
-                )
-            }
-
-            item("privacy-header") { SectionHeader("Privacy") }
-            item("privacy") {
-                NavRow(
-                    title = "Privacy",
-                    leadingIcon = Icons.Outlined.VisibilityOff,
-                    onClick = onOpenPrivacy,
-                )
+            // Debug builds only: a release build is always on Bitcoin.
+            if (settingsManager.canChooseNetwork) {
+                item("network") {
+                    NavRow(
+                        title = "Network",
+                        leadingIcon = Icons.Outlined.Lan,
+                        trailingValue = settings.network.displayName,
+                        onClick = { networkPickerOpen = true },
+                        modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
+                    )
+                }
             }
 
             item("about-header") { SectionHeader("About") }
-            item("learn") {
-                NavRow(
-                    title = "Learn about Cashu",
-                    leadingIcon = Icons.Outlined.Public,
-                    trailingIcon = Icons.Outlined.ArrowOutward,
-                    onClick = { context.openExternal("https://cashu.space") },
-                )
-            }
-            item("specs") {
-                NavRow(
-                    title = "Protocol Specs (NUTs)",
-                    leadingIcon = Icons.Outlined.Description,
-                    trailingIcon = Icons.Outlined.ArrowOutward,
-                    onClick = { context.openExternal("https://github.com/cashubtc/nuts") },
-                )
-            }
-
             item("licenses") {
                 NavRow(
                     title = "Licenses",
@@ -238,7 +197,7 @@ fun SettingsScreen(
             item("footer") {
                 Spacer(Modifier.height(CashuTheme.spacing.section))
                 Text(
-                    text = "Cashu Wallet ${BuildConfig.VERSION_NAME}",
+                    text = "felt ${BuildConfig.VERSION_NAME}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -253,6 +212,17 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             priceService = priceService,
             onDismiss = { currencyPickerOpen = false },
+        )
+    }
+
+    if (networkPickerOpen) {
+        NetworkPickerSheet(
+            selected = settings.network,
+            onSelect = { network ->
+                networkPickerOpen = false
+                walletManager.launch { walletManager.setNetwork(network) }
+            },
+            onDismiss = { networkPickerOpen = false },
         )
     }
 

@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
@@ -64,20 +65,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Core.displayMintUnitAmount
-import com.swedishfrenchpress.felt.Core.CashuRequestStore
+import com.swedishfrenchpress.felt.Core.displayText
+import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.HistoryFilter
+import com.swedishfrenchpress.felt.Core.HistorySection
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
-import com.swedishfrenchpress.felt.Models.CashuRequest
-import com.swedishfrenchpress.felt.Models.MintInfo
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
-import com.swedishfrenchpress.felt.ui.components.CashuRequestRow
-import com.swedishfrenchpress.felt.ui.components.requestRowDisplay
 import com.swedishfrenchpress.felt.ui.components.CashuSearchBar
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.IconSwap
@@ -96,15 +93,13 @@ fun HistoryScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
-    cashuRequestStore: CashuRequestStore,
     onOpenTransaction: (WalletTransaction) -> Unit,
-    onOpenCashuRequest: (CashuRequest) -> Unit,
+    onClose: () -> Unit,
     contentPadding: PaddingValues,
 ) {
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
-    val requestState by cashuRequestStore.state.collectAsState()
     val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
 
@@ -113,33 +108,12 @@ fun HistoryScreen(
     var searching by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
-    var requestPendingDelete by remember { mutableStateOf<CashuRequest?>(null) }
-    var receiveTokenPendingDelete by remember { mutableStateOf<WalletTransaction?>(null) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
-    LaunchedEffect(Unit) {
-        // Show the current ledger immediately, then quietly re-check pending
-        // mint quotes (throttled) so a paid BOLT12 offer lands in history just
-        // by opening the tab — no pull-to-refresh (iOS HistoryView parity).
-        // Held payments get the same check, so "View in history" from a
-        // payment the mint hasn't confirmed asks the mint right away.
-        walletManager.loadTransactions()
-        walletManager.syncPendingMintQuotesIfStale()
-        walletManager.syncPendingMeltQuotes()
-    }
-
-    // Unified, filtered, searched timeline merging transactions + Cashu Requests.
-    val items by remember(walletState.transactions, requestState.requests, filter, query, walletState.mints) {
-        derivedStateOf {
-            unifiedFiltered(
-                transactions = walletState.transactions,
-                requests = requestState.requests,
-                filter = filter,
-                query = query,
-                mints = walletState.mints,
-            )
-        }
+    // Every transaction, newest first, filtered and searched.
+    val items by remember(walletState.transactions, filter, query) {
+        derivedStateOf { filteredHistory(walletState.transactions, filter, query) }
     }
     val sections by remember(items) {
         derivedStateOf { groupHistoryItems(items, System.currentTimeMillis()) }
@@ -160,6 +134,11 @@ fun HistoryScreen(
             TabTopBar(
                 title = "History",
                 scrollBehavior = scrollBehavior,
+                navigationIcon = {
+                    IconButton(onClick = onClose) {
+                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
+                    }
+                },
                 actions = {
                     // Toggle search — same as iOS History toolbar Search
                     // (press again to hide; clears query on dismiss).
@@ -227,16 +206,11 @@ fun HistoryScreen(
             onRefresh = {
                 scope.launch {
                     refreshing = true
-                    // Manual re-check lives here (iOS parity): resume unissued
-                    // mint quotes and pending (NUT-05) melts, then re-verify
-                    // pending sent tokens.
-                    runCatching {
-                        walletManager.syncPendingMintQuotes(force = true)
-                        walletManager.syncPendingMeltQuotes()
-                        walletManager.loadTransactions()
-                        walletManager.checkAllPendingTokens()
+                    try {
+                        walletManager.refresh()
+                    } finally {
+                        refreshing = false
                     }
-                    refreshing = false
                 }
             },
             modifier = Modifier
@@ -328,81 +302,35 @@ fun HistoryScreen(
                                 SectionHeader(section.title.uppercase())
                             }
                             items(
-                                items = section.items,
-                                key = { it.key },
-                                contentType = { item ->
-                                    when (item) {
-                                        is HistoryItem.Tx -> "transaction"
-                                        is HistoryItem.Req -> "cashu-request"
-                                    }
-                                },
-                            ) { item ->
+                                items = section.transactions,
+                                key = { it.id },
+                                contentType = { "transaction" },
+                            ) { tx ->
                                 // Spring-animated placement on filter/search changes.
                                 Column(modifier = Modifier.animateItem()) {
-                                when (item) {
-                                    is HistoryItem.Tx -> {
-                                        val tx = item.transaction
-                                        val amountDisplay = formatter.displayMintUnitAmount(
-                                            amount = tx.amount,
-                                            unit = tx.unit,
-                                            preferredPrimary = settings.homeBalancePrimary,
-                                            showFiat = settings.showFiatBalance,
-                                            btcPrice = priceState.btcPrice,
-                                            currencyCode = settings.bitcoinPriceCurrency,
-                                            useBitcoinSymbol = settings.useBitcoinSymbol,
-                                        )
-                                        TransactionRow(
-                                            model = TransactionRowModel(
-                                                transaction = tx,
-                                                title = TransactionDisplay.title(tx, walletState.mints),
-                                                timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
-                                                primaryAmount = amountDisplay.primary,
-                                                secondaryAmount = amountDisplay.secondary,
-                                                amountHidden = settings.hideBalances,
-                                            ),
-                                            onClick = {
-                                                keyboardController?.hide()
-                                                onOpenTransaction(tx)
-                                            },
-                                            onLongClick = if (tx.isPendingReceiveToken) {
-                                                { receiveTokenPendingDelete = tx }
-                                            } else {
-                                                null
-                                            },
-                                            onLongClickLabel = if (tx.isPendingReceiveToken) {
-                                                "Remove unclaimed ecash"
-                                            } else {
-                                                null
-                                            },
-                                            modifier = Modifier.testTag(
-                                                UiTestTags.transactionRow(tx.id),
-                                            ),
-                                        )
-                                    }
-                                    is HistoryItem.Req -> {
-                                        val amountDisplay = requestRowDisplay(
-                                            request = item.request,
-                                            formatter = formatter,
-                                            preferredPrimary = settings.homeBalancePrimary,
-                                            showFiat = settings.showFiatBalance,
-                                            btcPrice = priceState.btcPrice,
-                                            currencyCode = settings.bitcoinPriceCurrency,
-                                            useBitcoinSymbol = settings.useBitcoinSymbol,
-                                        )
-                                        CashuRequestRow(
-                                            request = item.request,
-                                            timestamp = formatRelativeTimestamp(item.date, dates = dates),
-                                            primaryAmountText = amountDisplay?.primary,
-                                            secondaryAmountText = amountDisplay?.secondary,
-                                            onClick = {
-                                                keyboardController?.hide()
-                                                onOpenCashuRequest(item.request)
-                                            },
-                                            onLongClick = { requestPendingDelete = item.request },
+                                    val amountDisplay = formatter.displayTransactionAmount(
+                                        amount = tx.amount,
+                                        preferredPrimary = settings.homeBalancePrimary,
+                                        showFiat = settings.showFiatBalance,
+                                        btcPrice = priceState.btcPrice,
+                                        currencyCode = settings.bitcoinPriceCurrency,
+                                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                                    )
+                                    TransactionRow(
+                                        model = TransactionRowModel(
+                                            transaction = tx,
+                                            title = TransactionDisplay.title(tx),
+                                            timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
+                                            primaryAmount = amountDisplay.primary,
+                                            secondaryAmount = amountDisplay.secondary,
                                             amountHidden = settings.hideBalances,
-                                        )
-                                    }
-                                }
+                                        ),
+                                        onClick = {
+                                            keyboardController?.hide()
+                                            onOpenTransaction(tx)
+                                        },
+                                        modifier = Modifier.testTag(UiTestTags.transactionRow(tx.id)),
+                                    )
                                 }
                             }
                         }
@@ -410,35 +338,6 @@ fun HistoryScreen(
                 }
             }
         }
-    }
-
-    requestPendingDelete?.let { req ->
-        ActionConfirmationSheet(
-            title = "Remove from history?",
-            message = "Only this request is removed from history. Payments already received stay in your wallet. The QR code and any pending payment routing remain valid, so the request can still receive payments.",
-            actionLabel = "Remove",
-            destructive = true,
-            onConfirm = {
-                cashuRequestStore.delete(req.id)
-                requestPendingDelete = null
-            },
-            onDismiss = { requestPendingDelete = null },
-        )
-    }
-
-    receiveTokenPendingDelete?.let { transaction ->
-        ActionConfirmationSheet(
-            title = "Remove unclaimed ecash?",
-            message = "This ecash has not been claimed. Removing it discards the token. You will need the token again to claim it.",
-            actionLabel = "Remove",
-            destructive = true,
-            onConfirm = {
-                walletManager.removePendingReceiveToken(transaction.id)
-                receiveTokenPendingDelete = null
-                scope.launch { walletManager.loadTransactions() }
-            },
-            onDismiss = { receiveTokenPendingDelete = null },
-        )
     }
 }
 
@@ -477,44 +376,18 @@ private fun HistoryEmptyState(
 /** The first section seen last composition, without being state. */
 private class FirstKeyHolder(var key: String?)
 
-/** Unified History timeline item. Mirrors iOS HistoryItem enum. */
-internal sealed interface HistoryItem {
-    val date: Long
-    val key: String
-    data class Tx(val transaction: WalletTransaction) : HistoryItem {
-        override val date: Long get() = transaction.dateEpochMillis
-        override val key: String get() = "tx:${transaction.id}"
-    }
-    /**
-     * [activityEpochMillis] is the request's latest payment, or its creation
-     * while it has none, so a request that just got paid sorts to the top.
-     */
-    data class Req(val request: CashuRequest, val activityEpochMillis: Long) : HistoryItem {
-        override val date: Long get() = activityEpochMillis
-        override val key: String get() = "req:${request.id}"
-    }
-}
-
-internal data class HistorySection2(
-    val title: String,
-    val items: List<HistoryItem>,
-)
-
-internal fun unifiedFiltered(
+/**
+ * History's rows: every transaction, newest first, narrowed by [filter] and
+ * by a search for the title, the amount, the address or the transaction ID.
+ */
+internal fun filteredHistory(
     transactions: List<WalletTransaction>,
-    requests: List<CashuRequest>,
     filter: HistoryFilter,
     query: String,
-    // Search matches the title the row shows, which names a transfer's mint.
-    mints: List<MintInfo> = emptyList(),
-): List<HistoryItem> {
-    val claimedTxIds = buildSet {
-        requests.forEach { req -> req.receivedPayments.forEach { add(it.transactionId) } }
-    }
-    val txItems = transactions
+): List<WalletTransaction> {
+    val filtered = transactions
         // History rows are keyed by id; a repeated id would crash the list.
         .distinctBy { it.id }
-        .filterNot { it.id in claimedTxIds }
         .filter { tx ->
             when (filter) {
                 HistoryFilter.All -> true
@@ -522,43 +395,21 @@ internal fun unifiedFiltered(
                 HistoryFilter.Completed -> tx.status == TransactionStatus.Completed
             }
         }
-        .map { HistoryItem.Tx(it) as HistoryItem }
-    val transactionDates = transactions.associate { it.id to it.dateEpochMillis }
-    val reqItems = requests
-        .filter { req ->
-            when (filter) {
-                HistoryFilter.All -> true
-                HistoryFilter.Pending -> req.receivedPayments.isEmpty()
-                HistoryFilter.Completed -> req.receivedPayments.isNotEmpty()
-            }
-        }
-        .map { HistoryItem.Req(it, it.lastActivityEpochMillis(transactionDates)) as HistoryItem }
-    val all = (txItems + reqItems).sortedByDescending { it.date }
+        .sortedByDescending { it.dateEpochMillis }
     val normalizedQuery = query.trim()
-    if (normalizedQuery.isEmpty()) return all
-    return all.filter { item ->
-        when (item) {
-            is HistoryItem.Tx -> {
-                val tx = item.transaction
-                TransactionDisplay.title(tx, mints).contains(normalizedQuery, ignoreCase = true) ||
-                    (!tx.isUnfundedAddress && tx.amount.toString().contains(normalizedQuery)) ||
-                    tx.displayDescription?.contains(normalizedQuery, ignoreCase = true) == true
-            }
-            is HistoryItem.Req -> {
-                item.request.displayTitle.contains(normalizedQuery, ignoreCase = true) ||
-                    (item.request.amount?.toString()?.contains(normalizedQuery) == true) ||
-                    (item.request.totalReceived > 0 &&
-                        item.request.totalReceived.toString().contains(normalizedQuery)) ||
-                    item.request.displayDescription?.contains(normalizedQuery, ignoreCase = true) == true
-            }
-        }
+    if (normalizedQuery.isEmpty()) return filtered
+    return filtered.filter { tx ->
+        TransactionDisplay.title(tx).contains(normalizedQuery, ignoreCase = true) ||
+            tx.amount.toString().contains(normalizedQuery) ||
+            tx.address?.contains(normalizedQuery, ignoreCase = true) == true ||
+            tx.id.contains(normalizedQuery, ignoreCase = true)
     }
 }
 
 internal fun groupHistoryItems(
-    items: List<HistoryItem>,
+    items: List<WalletTransaction>,
     nowEpochMillis: Long,
-): List<HistorySection2> {
+): List<HistorySection> {
     if (items.isEmpty()) return emptyList()
     val zone = java.time.ZoneId.systemDefault()
     val today = java.time.Instant.ofEpochMilli(nowEpochMillis).atZone(zone).toLocalDate()
@@ -566,14 +417,14 @@ internal fun groupHistoryItems(
     val weekStart = today.minusDays(today.dayOfWeek.value.toLong() - 1)
     val monthStart = today.withDayOfMonth(1)
     val buckets = linkedMapOf(
-        "Today" to mutableListOf<HistoryItem>(),
-        "Yesterday" to mutableListOf<HistoryItem>(),
-        "This Week" to mutableListOf<HistoryItem>(),
-        "This Month" to mutableListOf<HistoryItem>(),
-        "Earlier" to mutableListOf<HistoryItem>(),
+        "Today" to mutableListOf<WalletTransaction>(),
+        "Yesterday" to mutableListOf(),
+        "This Week" to mutableListOf(),
+        "This Month" to mutableListOf(),
+        "Earlier" to mutableListOf(),
     )
     items.forEach { item ->
-        val d = java.time.Instant.ofEpochMilli(item.date).atZone(zone).toLocalDate()
+        val d = java.time.Instant.ofEpochMilli(item.dateEpochMillis).atZone(zone).toLocalDate()
         val key = when {
             d == today -> "Today"
             d == yesterday -> "Yesterday"
@@ -584,6 +435,6 @@ internal fun groupHistoryItems(
         buckets.getValue(key).add(item)
     }
     return buckets.mapNotNull { (title, list) ->
-        list.takeIf { it.isNotEmpty() }?.let { HistorySection2(title, it) }
+        list.takeIf { it.isNotEmpty() }?.let { HistorySection(title, it) }
     }
 }

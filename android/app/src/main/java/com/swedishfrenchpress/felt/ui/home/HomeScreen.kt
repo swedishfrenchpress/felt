@@ -1,45 +1,35 @@
 package com.swedishfrenchpress.felt.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Inbox
-import androidx.compose.material.icons.outlined.AccountBalance
-import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -48,84 +38,50 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.layout.SubcomposeLayout
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.disabled
-import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.testTag as semanticsTestTag
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
-import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Core.displayMintUnitAmount
-import com.swedishfrenchpress.felt.Core.HomeBalance
 import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
 import com.swedishfrenchpress.felt.Core.HomeBalanceStep
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyAmount
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyRegistry
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.displayText
+import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
-import com.swedishfrenchpress.felt.ui.components.TextButtonContext
-import com.swedishfrenchpress.felt.ui.components.balanceHeroHeight
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.GhostButton
-import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
-import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
+import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
-import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
-import com.swedishfrenchpress.felt.ui.components.neutralActionButtonColors
+import com.swedishfrenchpress.felt.ui.components.balanceHeroHeight
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-
-internal object HomeActionAccessibility {
-    const val ReceiveClickLabel =
-        "open the unified flow for a pasted ecash token or a new Cashu Request, " +
-            "Lightning invoice, BOLT12 offer, or Bitcoin address"
-    const val SendClickLabel =
-        "open the unified flow for ecash, Lightning addresses, BOLT11 invoices, " +
-            "BOLT12 offers, Bitcoin addresses, or Cashu Requests"
-}
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 
 internal const val PREPARING_WALLET_LABEL = "Preparing wallet…"
 
-internal data class HomePaymentActionAvailability(
-    val isPreparingWallet: Boolean,
-    val receiveEnabled: Boolean,
-    val sendEnabled: Boolean,
-)
-
-internal fun homePaymentActionAvailability(
-    isRuntimeReady: Boolean,
-): HomePaymentActionAvailability {
-    return HomePaymentActionAvailability(
-        isPreparingWallet = !isRuntimeReady,
-        // Unified Receive always has mint-independent ecash paths.
-        receiveEnabled = isRuntimeReady,
-        // iOS parity: Send is tappable without a mint too — the sheet answers with
-        // the connect-a-mint surface, which is more use than a dead button.
-        sendEnabled = isRuntimeReady,
-    )
-}
+/** Said under the balance while the last sync could not reach the server. */
+internal const val OUT_OF_DATE_NOTICE = "Couldn't reach the server. Your balance may be out of date."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -133,11 +89,8 @@ fun HomeScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
-    onAddMint: () -> Unit,
     onOpenHistory: () -> Unit,
     onOpenTransaction: (WalletTransaction) -> Unit,
-    onReceive: () -> Unit,
-    onSend: () -> Unit,
     onOpenSettings: () -> Unit,
     onScan: () -> Unit,
     contentPadding: PaddingValues,
@@ -150,18 +103,14 @@ fun HomeScreen(
     val haptics = rememberWalletHaptics()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
-    val paymentActions = homePaymentActionAvailability(
-        isRuntimeReady = walletState.isRuntimeReady,
-    )
 
-    // Balances and rows as home shows them: held while something covers home,
-    // then moved in one beat by the shell's HomeArrivalCoordinator.
+    // The balance and rows as home shows them: held while something covers
+    // home, then moved in one beat by the shell's HomeArrivalCoordinator.
     val shown = arrival.shown
-    val shownBalancesByUnit = shown?.balancesByUnit ?: walletState.balancesByUnit
-    val shownSatBalance = shown?.satBalance ?: walletState.balance
-    val balanceDisplay = remember(shownSatBalance, settings, priceState) {
+    val shownBalance = shown?.balance ?: walletState.balance
+    val balanceDisplay = remember(shownBalance, settings, priceState) {
         formatter.displayText(
-            amountSats = shownSatBalance,
+            amountSats = shownBalance,
             preferredPrimary = settings.homeBalancePrimary,
             showFiat = settings.showFiatBalance && priceState.btcPrice > 0,
             btcPrice = priceState.btcPrice,
@@ -169,7 +118,7 @@ fun HomeScreen(
             useBitcoinSymbol = settings.useBitcoinSymbol,
         )
     }
-    // Every step of the tap cycle (bitcoin → fiat → private) gets the same
+    // Every step of the tap cycle (bitcoin, fiat, private) gets the same
     // selection tick, fired here rather than from a state change so a price
     // that drops out never buzzes.
     val onBalanceCycle: (HomeBalanceStep) -> Unit = { next ->
@@ -192,8 +141,7 @@ fun HomeScreen(
     // iOS parity: MainWalletView measures the pinned header (GeometryReader +
     // PreferenceKey) and derives the scroll inset + fade mask from the measured
     // height. SubcomposeLayout measures the pinned header *before* the list is
-    // composed, so the very first frame lays out with the correct inset — this
-    // replaces the old onSizeChanged + hide-first-frame alpha hack.
+    // composed, so the very first frame lays out with the correct inset.
     PullToRefreshBox(
         isRefreshing = refreshing,
         onRefresh = {
@@ -201,15 +149,7 @@ fun HomeScreen(
                 refreshing = true
                 scope.launch {
                     try {
-                        // Match iOS MainWalletView: pulling the wallet timeline
-                        // re-checks pending receives and sent ecash, which also
-                        // reloads the transactions shown in Recent.
-                        walletManager.syncPendingMintQuotes(force = true)
-                        walletManager.checkAllPendingTokens()
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (_: Throwable) {
-                        // WalletManager already publishes the operation error.
+                        walletManager.refresh()
                     } finally {
                         refreshing = false
                     }
@@ -225,41 +165,20 @@ fun HomeScreen(
             .consumeWindowInsets(contentPadding),
     ) {
         SubcomposeLayout(modifier = Modifier.fillMaxSize()) { constraints ->
-        // Pinned top section (balance + actions), measured first.
+        // Pinned top section (balance), measured first.
         val pinned = subcompose(HomeSlot.Pinned) {
             PinnedTop(
                 balance = {
                     HomeBalanceHero(
-                        showsPager = HomeBalance.showsUnitPager(
-                            balancesByUnit = shownBalancesByUnit,
-                        ),
-                        balancesByUnit = shownBalancesByUnit,
-                        satAmount = balanceDisplay,
+                        amount = balanceDisplay,
                         hidden = settings.hideBalances,
-                        persistedUnit = settings.homeBalanceUnit,
-                        onUnitSelected = settingsManager::setHomeBalanceUnit,
                         onCycle = onBalanceCycle,
-                        receivedDeltas = arrival.receivedDeltas,
+                        receivedDelta = arrival.receivedDelta,
                         formatter = formatter,
-                        statusMessage = PREPARING_WALLET_LABEL.takeIf {
-                            paymentActions.isPreparingWallet
-                        },
+                        statusMessage = PREPARING_WALLET_LABEL.takeIf { !walletState.isRuntimeReady },
                     )
                 },
-                triptych = {
-                    ActionDuet(
-                        // Receive opens the unified surface directly — no chooser.
-                        onReceive = onReceive,
-                        // Send opens the unified surface directly — no chooser.
-                        onSend = onSend,
-                        // The unified Receive sheet always has mint-independent
-                        // ecash paths (paste/scan and an any-mint NUT-18 request).
-                        receiveEnabled = paymentActions.receiveEnabled,
-                        // iOS parity: Send is tappable at zero balance; the sheet shows
-                        // "Nothing to send yet" with a Receive CTA instead of disabling here.
-                        sendEnabled = paymentActions.sendEnabled,
-                    )
-                },
+                notice = OUT_OF_DATE_NOTICE.takeIf { walletState.isOutOfDate },
                 onOpenSettings = onOpenSettings,
                 onScan = onScan,
             )
@@ -290,24 +209,20 @@ fun HomeScreen(
                         enter = fadeIn(),
                         exit = fadeOut(),
                     ) {
-                        SectionHeader(text = "Recent")
+                        SectionHeader(text = "Recent activity")
                     }
                 }
                 if (recentTransactions.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
-                        val hasMints = walletState.mints.isNotEmpty()
-                        // iOS: a single quiet tray empty state, centered in the region
-                        // below the pinned header (containerRelativeFrame parity) —
-                        // sized from the measured header, not a hardcoded height.
+                        // A single quiet tray empty state, centered in the region
+                        // below the pinned header, sized from the measured
+                        // header, not a hardcoded height.
                         val emptyHeight = (viewportHeight - pinnedTopDp - CashuTheme.spacing.section)
                             .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
                         EmptyState(
-                            icon = if (hasMints) Icons.Outlined.Inbox else Icons.Outlined.AccountBalance,
-                            title = if (hasMints) "No Activity Yet" else "Add a mint to get started",
-                            supporting = if (hasMints) "Your recent payments will show up here."
-                            else "Mints custody your ecash. Add one to begin.",
-                            actionLabel = if (!hasMints) "Add mint" else null,
-                            onAction = if (!hasMints) onAddMint else null,
+                            icon = Icons.Outlined.Inbox,
+                            title = "No Activity Yet",
+                            supporting = "Your recent payments will show up here.",
                             // Fades out as a wallet's first row fades in.
                             modifier = Modifier.animateItem().height(emptyHeight),
                         )
@@ -323,9 +238,8 @@ fun HomeScreen(
                         // where it sits. The shell's HomeArrivalCoordinator
                         // times it so it starts with the balance roll.
                         Column(modifier = Modifier.animateItem()) {
-                            val amountDisplay = formatter.displayMintUnitAmount(
+                            val amountDisplay = formatter.displayTransactionAmount(
                                 amount = tx.amount,
-                                unit = tx.unit,
                                 preferredPrimary = settings.homeBalancePrimary,
                                 showFiat = settings.showFiatBalance,
                                 btcPrice = priceState.btcPrice,
@@ -335,7 +249,7 @@ fun HomeScreen(
                             TransactionRow(
                                 model = TransactionRowModel(
                                     transaction = tx,
-                                    title = TransactionDisplay.title(tx, walletState.mints),
+                                    title = TransactionDisplay.title(tx),
                                     timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     primaryAmount = amountDisplay.primary,
                                     secondaryAmount = amountDisplay.secondary,
@@ -360,10 +274,11 @@ fun HomeScreen(
                             // is one touch target (iOS: text + chevron in one Button).
                             GhostButton(
                                 context = TextButtonContext.Screen,
-                                text = "View all activity",
+                                text = "View all",
                                 onClick = onOpenHistory,
                                 trailingIcon = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
                                 contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.testTag(UiTestTags.WalletViewAll),
                             )
                         }
                     }
@@ -389,7 +304,7 @@ private enum class HomeSlot { Pinned, Body }
 @Composable
 private fun PinnedTop(
     balance: @Composable () -> Unit,
-    triptych: @Composable () -> Unit,
+    notice: String?,
     onOpenSettings: () -> Unit,
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
@@ -412,7 +327,10 @@ private fun PinnedTop(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
-            IconButton(onClick = onOpenSettings) {
+            IconButton(
+                onClick = onOpenSettings,
+                modifier = Modifier.testTag(UiTestTags.WalletSettings),
+            ) {
                 ToolbarIcon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
@@ -430,192 +348,86 @@ private fun PinnedTop(
                 )
             }
         }
-        // Balance + Receive/Send — tighter vertical rhythm than the older ~28dp
-        // gaps so the hero block reads as one unit under the nav row.
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
         ) {
             balance()
-            triptych()
+            OutOfDateNotice(notice)
         }
     }
 }
 
 /**
- * Home balance hero with a fixed footprint: balance column + page-dot slot are
- * always the same height whether the mint is single-unit or multi-unit, so
- * switching mints never shoves Receive/Send / Recent up or down.
- *
- * Multi-unit (iOS MainWalletView.unitBalanceHero): swipeable pager, sat first
- * then held non-sat units. Sat keeps the ₿/fiat toggle + secondary/delta line;
- * non-sat pages show their own currency with no fiat conversion.
- *
- * Every page is tappable and advances [HomeBalanceCycle]: bitcoin → fiat →
- * private on the sat page, unit → private elsewhere. Private mode is one switch
- * for every page, so swiping while hidden stays hidden.
+ * The quiet line under the balance while the server cannot be reached. Its
+ * room is always held, so the notice arriving or leaving never moves the
+ * balance or the rows under it.
  */
 @Composable
-private fun HomeBalanceHero(
-    showsPager: Boolean,
-    balancesByUnit: Map<String, Long>,
-    satAmount: AmountDisplayText,
-    hidden: Boolean,
-    persistedUnit: String,
-    onUnitSelected: (String) -> Unit,
-    onCycle: (HomeBalanceStep) -> Unit,
-    receivedDeltas: Map<String, Long>,
-    formatter: AmountFormatter,
-    statusMessage: String?,
-) {
-    val units = HomeBalance.homeBalanceUnits(balancesByUnit)
-    val resolvedUnit = HomeBalance.resolvedUnit(persistedUnit, units)
-    val pagerState = rememberPagerState(
-        initialPage = units.indexOf(resolvedUnit).coerceAtLeast(0),
-        pageCount = { units.size.coerceAtLeast(1) },
-    )
-    LaunchedEffect(pagerState.currentPage, units, showsPager) {
-        if (!showsPager) return@LaunchedEffect
-        units.getOrNull(pagerState.currentPage)?.let { current ->
-            if (current != persistedUnit) onUnitSelected(current)
-        }
-    }
-    // Keep the pager on the resolved unit when the held-unit list changes.
-    LaunchedEffect(resolvedUnit, units, showsPager) {
-        if (!showsPager) return@LaunchedEffect
-        val target = units.indexOf(resolvedUnit).coerceAtLeast(0)
-        if (pagerState.currentPage != target) {
-            pagerState.scrollToPage(target)
-        }
-    }
-
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(balanceHeroHeight()),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (showsPager) {
-                HorizontalPager(
-                    state = pagerState,
-                    modifier = Modifier.fillMaxWidth(),
-                    beyondViewportPageCount = (units.size - 1).coerceAtLeast(0),
-                    key = { units.getOrElse(it) { "sat" } },
-                ) { page ->
-                    val unit = units.getOrElse(page) { "sat" }
-                    val isSat = unit.equals("sat", ignoreCase = true)
-                    UnitBalancePage(
-                        unit = unit,
-                        amount = if (isSat) {
-                            satAmount
-                        } else {
-                            AmountDisplayText(
-                                primary = CurrencyAmount(
-                                    balancesByUnit[unit] ?: 0L,
-                                    CurrencyRegistry.currencyForMintUnit(unit),
-                                ).formatted(),
-                                secondary = null,
-                                effectivePrimary = AmountDisplayPrimary.Sats,
-                            )
-                        },
-                        hidden = hidden,
-                        receivedDelta = receivedDeltas[unit.lowercase()],
-                        formatter = formatter,
-                        statusMessage = statusMessage,
-                        onCycle = onCycle,
-                    )
-                }
-            } else {
-                UnitBalancePage(
-                    unit = "sat",
-                    amount = satAmount,
-                    hidden = hidden,
-                    receivedDelta = receivedDeltas["sat"],
-                    formatter = formatter,
-                    statusMessage = statusMessage,
-                    onCycle = onCycle,
+private fun OutOfDateNotice(text: String?) {
+    val style = MaterialTheme.typography.bodySmall
+    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = lineHeight)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center,
+    ) {
+        Crossfade(targetState = text, animationSpec = quietSpec(), label = "home-out-of-date") { notice ->
+            if (notice != null) {
+                Text(
+                    text = notice,
+                    style = style,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.testTag(UiTestTags.WalletOutOfDate),
                 )
             }
         }
-        // Dot slot is always reserved (gap + dot height) so appearing/disappearing
-        // indicators never reflow the actions below.
-        Spacer(Modifier.height(CashuTheme.spacing.snug))
-        Box(
-            modifier = Modifier.height(PAGE_DOT_SIZE),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (showsPager) {
-                Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight)) {
-                    units.forEachIndexed { index, _ ->
-                        val selected = index == pagerState.currentPage
-                        val dotWidth by animateDpAsState(
-                            targetValue = if (selected) PAGE_DOT_SIZE * 2.5f else PAGE_DOT_SIZE,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "dot-width",
-                        )
-                        val dotColor by animateColorAsState(
-                            targetValue = if (selected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.outlineVariant
-                            },
-                            label = "dot-color",
-                        )
-                        Box(
-                            modifier = Modifier
-                                .height(PAGE_DOT_SIZE)
-                                .width(dotWidth)
-                                .background(color = dotColor, shape = CircleShape),
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
 /**
- * One unit's hero: masked in private mode, and always tappable, with the click
- * label naming where the next tap goes.
+ * Home's balance hero, with a fixed footprint. It is always tappable and
+ * advances [HomeBalanceCycle]: bitcoin, fiat, private. The click label names
+ * where the next tap goes.
  */
 @Composable
-private fun UnitBalancePage(
-    unit: String,
+private fun HomeBalanceHero(
     amount: AmountDisplayText,
     hidden: Boolean,
+    onCycle: (HomeBalanceStep) -> Unit,
     receivedDelta: Long?,
     formatter: AmountFormatter,
     statusMessage: String?,
-    onCycle: (HomeBalanceStep) -> Unit,
 ) {
-    val isSat = unit.equals("sat", ignoreCase = true)
     val current = HomeBalanceCycle.current(
         isHidden = hidden,
         effectivePrimary = amount.effectivePrimary,
-        isSatPage = isSat,
     )
-    val next = HomeBalanceCycle.next(
-        after = current,
-        hasFiat = isSat && HomeBalanceCycle.hasFiat(amount),
-        isSatPage = isSat,
-    )
-    val phrase = HomeBalanceCycle.actionPhrase(
-        next = next,
-        fiatText = amount.secondary,
-        unitName = HomeBalanceCycle.unitName(unit),
-    )
-    BalanceDisplay(
-        amount = if (hidden) AmountFormatter.HiddenBalance else amount,
-        receivedDelta = receivedDelta?.let { receivedDeltaText(it, unit, formatter, hidden) },
-        statusMessage = statusMessage,
-        onPrimaryClick = { onCycle(next) },
-        primaryClickLabel = phrase.replaceFirstChar { it.uppercase() },
-        hidden = hidden,
-        primaryMaxWidth = homeBalanceMaxWidth(),
-        modifier = Modifier.fillMaxWidth(),
-    )
+    val next = HomeBalanceCycle.next(after = current, hasFiat = HomeBalanceCycle.hasFiat(amount))
+    val phrase = HomeBalanceCycle.actionPhrase(next = next, fiatText = amount.secondary)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(balanceHeroHeight()),
+        contentAlignment = Alignment.Center,
+    ) {
+        BalanceDisplay(
+            amount = if (hidden) AmountFormatter.HiddenBalance else amount,
+            receivedDelta = receivedDelta?.let {
+                if (hidden) AmountFormatter.HiddenDelta else "+" + formatter.formatSats(it, includeUnit = false)
+            },
+            statusMessage = statusMessage,
+            onPrimaryClick = { onCycle(next) },
+            primaryClickLabel = phrase.replaceFirstChar { it.uppercase() },
+            hidden = hidden,
+            primaryMaxWidth = homeBalanceMaxWidth(),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }
 
 /**
@@ -629,99 +441,4 @@ private const val HomeBalanceWidthFraction = 0.8f
 private fun homeBalanceMaxWidth(): Dp {
     val windowWidth = LocalWindowInfo.current.containerSize.width
     return with(LocalDensity.current) { windowWidth.toDp() } * HomeBalanceWidthFraction
-}
-
-private fun receivedDeltaText(
-    amount: Long,
-    unit: String,
-    formatter: AmountFormatter,
-    hidden: Boolean,
-): String =
-    if (hidden) {
-        AmountFormatter.HiddenDelta
-    } else if (unit.equals("sat", ignoreCase = true)) {
-        "+" + formatter.formatSats(amount, includeUnit = false)
-    } else {
-        "+" + CurrencyAmount(
-            amount,
-            CurrencyRegistry.currencyForMintUnit(unit),
-        ).formatted()
-    }
-
-private val PAGE_DOT_SIZE = 6.dp
-
-@Composable
-internal fun ActionDuet(
-    onReceive: () -> Unit,
-    onSend: () -> Unit,
-    receiveEnabled: Boolean,
-    sendEnabled: Boolean,
-) {
-    // Twin CTAs (iOS parity): Receive and Send carry equal weight on the home
-    // canvas — no filled/tonal hierarchy between them. Styled as neutral
-    // tonal pills (same fill/content colors as the history row's arrow
-    // chips) rather than the inverted-ink PrimaryButton default, which reads
-    // as too strong for a pair of equally-weighted actions.
-    val actionColors = neutralActionButtonColors()
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PrimaryButton(
-            text = "Receive",
-            onClick = onReceive,
-            modifier = Modifier
-                .weight(1f)
-                .homeActionSemantics(
-                    label = "Receive",
-                    onClickLabel = HomeActionAccessibility.ReceiveClickLabel,
-                    testTag = UiTestTags.WalletReceive,
-                    enabled = receiveEnabled,
-                    onClick = onReceive,
-                ),
-            enabled = receiveEnabled,
-            colors = actionColors,
-        )
-        PrimaryButton(
-            text = "Send",
-            onClick = onSend,
-            modifier = Modifier
-                .weight(1f)
-                .homeActionSemantics(
-                    label = "Send",
-                    onClickLabel = HomeActionAccessibility.SendClickLabel,
-                    testTag = UiTestTags.WalletSend,
-                    enabled = sendEnabled,
-                    onClick = onSend,
-                ),
-            enabled = sendEnabled,
-            colors = actionColors,
-        )
-    }
-}
-
-/**
- * Replaces the Button's descendant semantics with one TalkBack node: the
- * visible label is spoken once, while the click action describes the unified
- * destination and accepted inputs.
- */
-private fun Modifier.homeActionSemantics(
-    label: String,
-    onClickLabel: String,
-    testTag: String,
-    enabled: Boolean,
-    onClick: () -> Unit,
-): Modifier = clearAndSetSemantics {
-    contentDescription = label
-    semanticsTestTag = testTag
-    role = Role.Button
-    if (enabled) {
-        onClick(label = onClickLabel) {
-            onClick()
-            true
-        }
-    } else {
-        disabled()
-    }
 }

@@ -5,10 +5,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.swedishfrenchpress.felt.Core.AmountFormatter
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyAmount
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyRegistry
 import com.swedishfrenchpress.felt.Core.WalletState
 import com.swedishfrenchpress.felt.Core.recentPaymentTransactions
+import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import kotlinx.coroutines.CoroutineScope
@@ -18,25 +17,23 @@ import kotlinx.coroutines.launch
 
 /**
  * What the home screen shows of the wallet: the Recent rows, by id, and the
- * balances. A row's content always renders live; only its arrival or
+ * balance. A row's content always renders live; only its arrival or
  * departure waits for the beat (iOS `HomeSnapshot` parity).
  */
 internal data class HomeSnapshot(
     val rows: List<Row>,
-    val balancesByUnit: Map<String, Long>,
-    val satBalance: Long,
+    val balance: Long,
 ) {
-    data class Row(val id: String, val isIncoming: Boolean)
+    data class Row(val id: String, val isIncoming: Boolean, val isConfirmed: Boolean)
 
-    /** The balance held in a lowercased unit. */
-    fun balanceOf(unit: String): Long =
-        balancesByUnit.entries.firstOrNull { it.key.lowercase() == unit }?.value
-            ?: if (unit == "sat") satBalance else 0L
-
-    /** True when this holds an incoming row that [earlier] did not. */
+    /**
+     * True when this holds a confirmed incoming row that [earlier] did not.
+     * A payment's row is there from the moment the network sees it, so what a
+     * receipt waits for is that row turning confirmed, not appearing.
+     */
     fun hasNewIncomingRow(earlier: HomeSnapshot): Boolean {
-        val known = earlier.rows.mapTo(HashSet()) { it.id }
-        return rows.any { it.isIncoming && it.id !in known }
+        val known = earlier.rows.filter { it.isConfirmed }.mapTo(HashSet()) { it.id }
+        return rows.any { it.isIncoming && it.isConfirmed && it.id !in known }
     }
 }
 
@@ -52,36 +49,31 @@ internal enum class HomePresence {
     Covered,
 
     /**
-     * The History tab is showing and plays arrivals itself, so home takes
-     * changes silently and replays nothing.
+     * History is showing and plays arrivals itself, so home takes changes
+     * silently and replays nothing.
      */
     SeenElsewhere,
 }
 
-/** A confirmed incoming payment, as home hears about it. */
+/**
+ * A confirmed incoming payment, as home hears about it. No other surface
+ * confirms one, so home owns its haptic and spoken announcement, and replays
+ * its "+N" after a cover.
+ */
 internal data class HomeReceipt(
+    /** Satoshis. */
     val amount: Long,
-    val unit: String,
-    /**
-     * No other surface confirms this payment (npub.cash, a background
-     * Lightning payment, an unwatched Cashu request), so home owns its haptic
-     * and spoken announcement, and replays its "+N" after a cover.
-     */
-    val homeOwned: Boolean,
-) {
-    /** Lowercased mint unit ("sat", "eur", …). */
-    val unitKey: String get() = unit.lowercase()
-}
+)
 
 /**
- * Everything home shows changing at once: rows, balances, "+N", haptic and
+ * Everything home shows changing at once: rows, balance, "+N", haptic and
  * announcement start on the same frame.
  */
 internal data class HomeBeat(
     val snapshot: HomeSnapshot,
-    /** "+N" per lowercased unit; empty for none. */
-    val deltas: Map<String, Long>,
-    /** Home-owned receipts whose haptic and announcement play with this beat. */
+    /** "+N" in satoshis; 0 for none. */
+    val delta: Long,
+    /** Receipts whose haptic and announcement play with this beat. */
     val confirmations: List<HomeReceipt>,
 )
 
@@ -104,12 +96,12 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
         private set
     private var live: HomeSnapshot? = null
 
-    /** Receipts that landed on screen, per unit, waiting for their beat. */
-    private val liveDeltas = mutableMapOf<String, Long>()
+    /** Receipts that landed on screen, waiting for their beat. */
+    private var liveDelta = 0L
     private val liveConfirmations = mutableListOf<HomeReceipt>()
 
-    /** Home-owned receipts that landed under a cover, replayed as "+N". */
-    private val heldDeltas = mutableMapOf<String, Long>()
+    /** Receipts that landed under a cover, replayed as "+N". */
+    private var heldDelta = 0L
 
     /** A receipt landed on screen before its row did. */
     private var awaitingIncomingRow = false
@@ -120,8 +112,7 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
             val shown = shown ?: return false
             val live = live ?: return false
             if (presence != HomePresence.OnScreen) return false
-            return live != shown || liveDeltas.isNotEmpty() || heldDeltas.isNotEmpty() ||
-                liveConfirmations.isNotEmpty()
+            return live != shown || liveDelta > 0L || heldDelta > 0L || liveConfirmations.isNotEmpty()
         }
 
     /**
@@ -140,20 +131,20 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
 
     /**
      * Record a receipt. Returns the receipts whose haptic and announcement
-     * play now: home-owned ones that won't get an on-screen beat.
+     * play now: the ones that won't get an on-screen beat.
      */
     fun receive(receipt: HomeReceipt): List<HomeReceipt> {
-        val confirmNow = if (receipt.homeOwned) listOf(receipt) else emptyList()
+        val confirmNow = listOf(receipt)
         if (shown == null) return confirmNow
         return when (presence) {
             HomePresence.OnScreen -> {
-                liveDeltas.add(receipt.unitKey, receipt.amount)
-                if (receipt.homeOwned) liveConfirmations += receipt
+                liveDelta += receipt.amount
+                liveConfirmations += receipt
                 awaitingIncomingRow = true
                 emptyList()
             }
             HomePresence.Covered -> {
-                if (receipt.homeOwned) heldDeltas.add(receipt.unitKey, receipt.amount)
+                heldDelta += receipt.amount
                 confirmNow
             }
             HomePresence.SeenElsewhere -> confirmNow
@@ -171,15 +162,15 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
         var flushed = emptyList<HomeReceipt>()
         if (old == HomePresence.OnScreen) {
             // These landed while home was showing, so their "+N" replays.
-            liveDeltas.forEach { (unit, amount) -> heldDeltas.add(unit, amount) }
-            liveDeltas.clear()
+            heldDelta += liveDelta
+            liveDelta = 0L
             flushed = liveConfirmations.toList()
             liveConfirmations.clear()
             awaitingIncomingRow = false
         }
         if (newPresence == HomePresence.SeenElsewhere) {
             if (shown != null) shown = live
-            heldDeltas.clear()
+            heldDelta = 0L
         }
         return flushed
     }
@@ -201,11 +192,9 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
         val shown = shown ?: return null
         val live = live ?: return null
         // A "+N" beside a balance that didn't rise (a send settled in the same
-        // replay) would contradict the roll, so it shows only where it rose.
-        val deltas = liveDeltas.toMutableMap().apply {
-            heldDeltas.forEach { (unit, amount) -> add(unit, amount) }
-        }.filterKeys { live.balanceOf(it) > shown.balanceOf(it) }
-        val beat = HomeBeat(live, deltas, liveConfirmations.toList())
+        // replay) would contradict the roll, so it shows only when it rose.
+        val delta = if (live.balance > shown.balance) liveDelta + heldDelta else 0L
+        val beat = HomeBeat(live, delta, liveConfirmations.toList())
         this.shown = live
         clearPending()
         return beat
@@ -227,18 +216,14 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
     fun stopAwaitingRow() {
         if (!isAwaitingRow) return
         awaitingIncomingRow = false
-        liveDeltas.clear()
+        liveDelta = 0L
     }
 
     private fun clearPending() {
-        liveDeltas.clear()
+        liveDelta = 0L
         liveConfirmations.clear()
-        heldDeltas.clear()
+        heldDelta = 0L
         awaitingIncomingRow = false
-    }
-
-    private fun MutableMap<String, Long>.add(unit: String, amount: Long) {
-        this[unit] = (this[unit] ?: 0L) + amount
     }
 }
 
@@ -259,11 +244,9 @@ class HomeArrivalCoordinator internal constructor(
      */
     private val returnPauseMillis: Long = 100,
     /**
-     * A mint-quote sync announces each receipt as it mints but publishes
-     * balance and rows once, after the whole pass, so a slow mint can hold the
-     * row back for seconds: after [rowWaitMillis] the receipt's haptic and
-     * announcement play without it, and after [rowGiveUpMillis] Home stops
-     * waiting for it.
+     * A receipt can reach Home before the row it belongs to: after
+     * [rowWaitMillis] its haptic and announcement play without the row, and
+     * after [rowGiveUpMillis] Home stops waiting for it.
      */
     private val rowWaitMillis: Long = 5_000,
     private val rowGiveUpMillis: Long = 30_000,
@@ -275,11 +258,11 @@ class HomeArrivalCoordinator internal constructor(
     internal var shown by mutableStateOf<HomeSnapshot?>(null)
         private set
 
-    /** The "+N" per lowercased unit while it shows. */
-    internal var receivedDeltas by mutableStateOf<Map<String, Long>>(emptyMap())
+    /** The "+N" in satoshis while it shows; null otherwise. */
+    internal var receivedDelta by mutableStateOf<Long?>(null)
         private set
 
-    /** Plays haptic + announcement for home-owned receipts. */
+    /** Plays haptic + announcement for receipts. */
     internal var onConfirm: (List<HomeReceipt>) -> Unit = {}
 
     private val ledger = HomeArrivalLedger()
@@ -367,7 +350,7 @@ class HomeArrivalCoordinator internal constructor(
         clearRowDeadlines()
         shown = beat.snapshot
         pruneRowCache()
-        if (beat.deltas.isNotEmpty()) showDelta(beat.deltas)
+        if (beat.delta > 0L) showDelta(beat.delta)
         confirm(beat.confirmations)
     }
 
@@ -377,21 +360,19 @@ class HomeArrivalCoordinator internal constructor(
     }
 
     /** Adds to the "+N" already showing and restarts its dismiss timer. */
-    private fun showDelta(deltas: Map<String, Long>) {
+    private fun showDelta(delta: Long) {
         deltaJob?.cancel()
-        receivedDeltas = (receivedDeltas.keys + deltas.keys).associateWith {
-            (receivedDeltas[it] ?: 0L) + (deltas[it] ?: 0L)
-        }
+        receivedDelta = (receivedDelta ?: 0L) + delta
         deltaJob = scope.launch {
             delay(deltaMillis)
-            receivedDeltas = emptyMap()
+            receivedDelta = null
         }
     }
 
     private fun clearDelta() {
         deltaJob?.cancel()
         deltaJob = null
-        receivedDeltas = emptyMap()
+        receivedDelta = null
     }
 
     private fun confirm(receipts: List<HomeReceipt>) {
@@ -399,11 +380,16 @@ class HomeArrivalCoordinator internal constructor(
     }
 }
 
-/** The live side of [HomeSnapshot]: Recent's rows and the balances. */
+/** The live side of [HomeSnapshot]: Recent's rows and the balance. */
 internal fun WalletState.homeSnapshot(rows: List<WalletTransaction>): HomeSnapshot = HomeSnapshot(
-    rows = rows.map { HomeSnapshot.Row(it.id, it.type == TransactionType.Incoming) },
-    balancesByUnit = balancesByUnit,
-    satBalance = balance,
+    rows = rows.map {
+        HomeSnapshot.Row(
+            id = it.id,
+            isIncoming = it.type == TransactionType.Incoming,
+            isConfirmed = it.status == TransactionStatus.Completed,
+        )
+    },
+    balance = balance,
 )
 
 /** Recent's rows as the wallet lists them right now. */
@@ -423,14 +409,5 @@ internal fun homeReceiptAnnouncement(
     formatter: AmountFormatter = AmountFormatter(),
 ): String {
     if (hideBalances) return "Payment received"
-    val totals = LinkedHashMap<String, Long>()
-    receipts.forEach { totals[it.unitKey] = (totals[it.unitKey] ?: 0L) + it.amount }
-    val amounts = totals.map { (unit, amount) ->
-        if (unit == "sat") {
-            formatter.satsParts(amount, useBitcoinSymbol = false).spoken
-        } else {
-            CurrencyAmount(amount, CurrencyRegistry.currencyForMintUnit(unit)).formatted()
-        }
-    }
-    return "Received " + amounts.joinToString(" and ")
+    return "Received " + formatter.satsParts(receipts.sumOf { it.amount }, useBitcoinSymbol = false).spoken
 }

@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 /**
  * A row in a single-choice group: title, optional explanatory line, and a
@@ -34,6 +35,12 @@ fun SelectionRow(
     modifier: Modifier = Modifier,
     description: String? = null,
     enabled: Boolean = true,
+    /**
+     * A value at the row's end, before the checkmark (a fee, a balance).
+     * Rows that carry one always hold the checkmark's room, so the values
+     * line up whichever row is chosen.
+     */
+    trailingValue: String? = null,
 ) {
     val contentAlpha = if (enabled) 1f else 0.38f
     Row(
@@ -69,11 +76,19 @@ fun SelectionRow(
                 )
             }
         }
-        if (selected) {
+        if (trailingValue != null) {
+            Text(
+                text = trailingValue,
+                style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                maxLines = 1,
+            )
+        }
+        if (selected || trailingValue != null) {
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
+                tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) contentAlpha else 0f),
                 modifier = Modifier.size(CashuTheme.spacing.loose),
             )
         }

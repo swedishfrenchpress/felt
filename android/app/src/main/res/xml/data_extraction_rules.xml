@@ -2,10 +2,10 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="secure_store.xml" />
-        <exclude domain="file" path="cashu-kotlin/" />
+        <exclude domain="file" path="felt-wallet/" />
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="secure_store.xml" />
-        <exclude domain="file" path="cashu-kotlin/" />
+        <exclude domain="file" path="felt-wallet/" />
     </device-transfer>
 </data-extraction-rules>

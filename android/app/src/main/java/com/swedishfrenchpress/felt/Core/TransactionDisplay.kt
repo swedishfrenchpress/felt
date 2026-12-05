@@ -1,13 +1,8 @@
 package com.swedishfrenchpress.felt.Core
 
-import java.net.URI
-import com.swedishfrenchpress.felt.Models.MintInfo
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyAmount
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyRegistry
 
 data class TransactionDetailField(
     val label: String,
@@ -17,185 +12,56 @@ data class TransactionDetailField(
     val copyValue: String? = null,
 )
 
+/**
+ * The words for a transaction, in one place, so a row and the receipt it
+ * opens read identically (PRODUCT.md, History and transaction detail).
+ */
 object TransactionDisplay {
-    // Kind-first, capitalized kind, lowercase verb — single source of truth for
-    // rows, the detail title AND title search, so a row and the sheet it opens
-    // read identically. [mints] names a transfer's destination; a mint the
-    // wallet no longer holds is named by its host (iOS `displayTitle(mints:)`).
-    fun title(transaction: WalletTransaction, mints: List<MintInfo> = emptyList()): String = when {
-        // Neither received nor sent: both ends are the user's own mints, so
-        // the row says where the ecash went.
-        transaction.transfer != null -> transaction.transfer.destinationMintUrl.let { url ->
-            "Transfer to ${heldMintName(url, mints) ?: mintHost(url.trim())}"
-        }
-        transaction.isPendingReceiveToken -> "Ecash to claim"
-        else -> when (transaction.kind) {
-            TransactionKind.Lightning -> when {
-                transaction.type != TransactionType.Incoming -> "Lightning paid"
-                // Nothing has been received while the invoice awaits payment.
-                transaction.isUnpaidInvoice -> "Lightning invoice"
-                else -> "Lightning received"
-            }
-            TransactionKind.Onchain -> when {
-                transaction.type != TransactionType.Incoming -> "Bitcoin sent"
-                transaction.isUnfundedAddress -> "Bitcoin address"
-                // Not received until the ecash is in the wallet, whatever a
-                // block explorer says about the transaction.
-                transaction.isPendingOnchainDeposit -> "Receiving Bitcoin"
-                else -> "Bitcoin received"
-            }
-            TransactionKind.Ecash -> if (transaction.type == TransactionType.Incoming) {
-                "Ecash received"
-            } else {
-                "Ecash sent"
-            }
-        }
+    const val PendingStatus = "Pending"
+    const val ConfirmedStatus = "Confirmed"
+
+    fun title(transaction: WalletTransaction): String = when {
+        transaction.isSelfTransfer -> "Sent to yourself"
+        transaction.type == TransactionType.Outgoing -> "Bitcoin sent"
+        // Not received until it is in a block, whatever the mempool says.
+        transaction.isPending -> "Receiving Bitcoin"
+        else -> "Bitcoin received"
     }
 
     /**
-     * The line under a row's title. A deposit still on its way says so in
-     * place of its time, because its muted amount alone was being missed.
+     * The line under a row's title. A payment waiting for its first block
+     * says so in place of its time.
      */
     fun rowSubtitle(transaction: WalletTransaction, relativeTime: String): String =
-        if (transaction.isPendingOnchainDeposit) transaction.statusNote ?: "Pending" else relativeTime
+        if (transaction.isPending) PendingStatus else relativeTime
 
-    // Explicit, monochrome lifecycle text in the shared receipt inspector.
-    fun statusText(transaction: WalletTransaction): String = when {
-        // Says which leg is outstanding while the transfer is in flight.
-        transaction.transfer != null ->
-            if (transaction.status == TransactionStatus.Completed) "Completed" else transaction.displayStatusText
-        else -> when (transaction.status) {
-            TransactionStatus.Completed -> when (transaction.kind) {
-                TransactionKind.Ecash -> "Claimed"
-                TransactionKind.Lightning -> "Paid"
-                TransactionKind.Onchain -> "Confirmed"
-            }
-            // An incoming deposit names its stage — the same words its History
-            // row and the receive sheet use (DESIGN.md → On-chain receive status).
-            TransactionStatus.Pending ->
-                transaction.statusNote?.takeIf {
-                    transaction.kind == TransactionKind.Onchain && transaction.type == TransactionType.Incoming
-                } ?: "Pending"
-            TransactionStatus.Failed -> "Failed"
-            TransactionStatus.Expired -> "Expired"
-        }
-    }
-
-    fun qrContent(transaction: WalletTransaction): String? =
-        transaction.token ?: transaction.invoice
-
-    /** Live incoming requests share Receive; funded addresses and payments retain receipts. */
-    fun liveReceiveQuoteId(transaction: WalletTransaction): String? =
-        (transaction.quoteId ?: transaction.id).takeIf {
-            transaction.transfer == null && transaction.type == TransactionType.Incoming &&
-                transaction.kind != TransactionKind.Ecash && showsQr(transaction)
-        }
-
-    /** Pending artifacts retain their QR. Settled offers live in request details, not receipts. */
-    fun showsQr(transaction: WalletTransaction): Boolean = when (transaction.kind) {
-        TransactionKind.Ecash ->
-            !transaction.token.isNullOrEmpty() &&
-                transaction.type == TransactionType.Outgoing &&
-                transaction.status == TransactionStatus.Pending
-        TransactionKind.Lightning ->
-            !transaction.invoice.isNullOrEmpty() &&
-                transaction.status == TransactionStatus.Pending
-        // A deposit address is a live request only until money is seen; a
-        // funded address is not handed out again, so its receipt retires the QR.
-        TransactionKind.Onchain ->
-            !transaction.invoice.isNullOrEmpty() &&
-                transaction.status == TransactionStatus.Pending &&
-                (transaction.type == TransactionType.Outgoing || transaction.isUnfundedAddress)
+    fun statusText(transaction: WalletTransaction): String = when (transaction.status) {
+        TransactionStatus.Pending -> PendingStatus
+        TransactionStatus.Completed -> ConfirmedStatus
     }
 
     /**
-     * Keep re-checking the quote while this receipt is open. Separate from the
-     * QR: a deposit in the mempool has no QR but is still on its way.
+     * The receipt's rows: status, date, the network fee of a payment this
+     * wallet sent, then the address and the transaction ID in the fixed
+     * 8…6 form, each copying its full value.
      */
-    fun monitorsWhileOpen(transaction: WalletTransaction): Boolean =
-        transaction.mintQuoteIdForStatusRefresh != null && transaction.status == TransactionStatus.Pending
-
-    /**
-     * Settled-ecash receipt carve-out: a completed ecash transaction keeps a
-     * passive Copy of the raw token as a record — never the QR or Share.
-     */
-    fun copyableContent(transaction: WalletTransaction): String? = when {
-        showsQr(transaction) -> qrContent(transaction)
-        transaction.kind == TransactionKind.Ecash &&
-            transaction.status == TransactionStatus.Completed -> transaction.token
-        else -> null
-    }
-
-    fun qrLabel(transaction: WalletTransaction): String = when (transaction.kind) {
-        TransactionKind.Ecash -> "Ecash token"
-        TransactionKind.Lightning -> "Payment request"
-        TransactionKind.Onchain -> "Bitcoin address"
-    }
-
-    // Detail rows follow the iOS canon: Status first (monochrome), Date, then
-    // conditional essentials — Fee when > 0, Mint, Lightning payment proof,
-    // or on-chain Address/Transaction ID. Type/Direction/Unit rows stay dropped;
-    // amounts and fees already carry their native unit. A transfer names its
-    // two mints as From and To instead. [mintName] resolves a mint URL to the
-    // name the wallet knows it by; the host is the fallback.
-    fun detailFields(
-        transaction: WalletTransaction,
-        mintName: (String) -> String = ::mintHost,
-    ): List<TransactionDetailField> =
+    fun detailFields(transaction: WalletTransaction, formatFee: (Long) -> String): List<TransactionDetailField> =
         buildList {
             add(TransactionDetailField("Status", statusText(transaction)))
-            add(TransactionDetailField("Date", formatDetailDate(transaction.dateEpochMillis)))
-            if (transaction.fee > 0) add(TransactionDetailField("Fee", formatNativeAmount(transaction.fee, transaction.unit)))
-            transaction.transfer?.let { transfer ->
-                // Both ends are the user's own mints; the Lightning payment
-                // between them is plumbing, so its proof is not shown.
-                add(TransactionDetailField("From", mintName(transfer.sourceMintUrl)))
-                add(TransactionDetailField("To", mintName(transfer.destinationMintUrl)))
-                return@buildList
+            add(TransactionDetailField("Date", DateDisplay().dateAndTime(transaction.dateEpochMillis)))
+            if (transaction.type == TransactionType.Outgoing && transaction.fee > 0) {
+                add(TransactionDetailField("Network fee", formatFee(transaction.fee)))
             }
-            transaction.mintUrl?.let { add(TransactionDetailField("Mint", mintName(it))) }
-            val descriptionHash = transaction.descriptionHash
-            if (descriptionHash != null) {
-                add(TransactionDetailField("Hash", middleTruncated(descriptionHash), copyValue = descriptionHash))
-            } else {
-                transaction.displayDescription
-                    ?.takeIf { it.isNotBlank() }
-                    ?.let { add(TransactionDetailField("Memo", it)) }
+            transaction.address?.let {
+                add(TransactionDetailField("Address", middleTruncated(it), copyValue = it))
             }
-            if (transaction.kind == TransactionKind.Onchain) {
-                // Address/txid are reference blobs — show the decoder's standard
-                // 8…6 short form; tap-to-copy carries the full value.
-                transaction.invoice?.let {
-                    add(TransactionDetailField("Address", middleTruncated(it), copyValue = it))
-                }
-                transaction.preimage?.let {
-                    add(TransactionDetailField("Transaction ID", middleTruncated(it), copyValue = it))
-                }
-            } else {
-                transaction.preimage?.let {
-                    add(TransactionDetailField("Payment Proof", middleTruncated(it), copyValue = it))
-                }
-            }
+            add(TransactionDetailField("Transaction ID", middleTruncated(transaction.id), copyValue = transaction.id))
         }
 
-    /** `prefix(8)…suffix(6)` middle-truncation, the decoder's convention for
-     *  opaque destination blobs; short strings pass through untouched. */
-    internal fun middleTruncated(value: String): String =
+    /**
+     * `prefix(8)…suffix(6)`, the one cut every address and transaction ID
+     * gets; short strings pass through untouched.
+     */
+    fun middleTruncated(value: String): String =
         if (value.length > 16) "${value.take(8)}…${value.takeLast(6)}" else value
-
-    internal fun formatNativeAmount(amount: Long, unit: String): String =
-        if (CurrencyRegistry.isSatoshiUnit(unit)) {
-            "$amount sat"
-        } else {
-            CurrencyAmount(amount, CurrencyRegistry.currencyForMintUnit(unit)).formatted()
-        }
-
-    // "Dec 30, 2026 at 2:09 PM", on the phone's clock (iOS TransactionDetailView).
-    private fun formatDetailDate(epochMillis: Long): String = DateDisplay().dateAndTime(epochMillis)
-
-    private fun mintHost(url: String): String =
-        runCatching { URI.create(url).host }
-            .getOrNull()
-            ?.takeIf { it.isNotBlank() }
-            ?: url
 }

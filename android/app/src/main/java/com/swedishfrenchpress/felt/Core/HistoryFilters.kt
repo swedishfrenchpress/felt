@@ -45,24 +45,6 @@ fun paginateTransactions(
     return transactions.subList(start, minOf(start + pageSize, transactions.size))
 }
 
-fun pendingTokenRefreshMessage(claimedCount: Int): String =
-    if (claimedCount == 1) {
-        "1 pending token was claimed."
-    } else if (claimedCount > 1) {
-        "$claimedCount pending tokens were claimed."
-    } else {
-        "No pending token changes."
-    }
-
-fun pendingMintQuoteRefreshMessage(mintedCount: Int): String =
-    if (mintedCount == 1) {
-        "1 paid quote was minted."
-    } else if (mintedCount > 1) {
-        "$mintedCount paid quotes were minted."
-    } else {
-        "No pending quote changes."
-    }
-
 fun groupTransactionsByDate(
     transactions: List<WalletTransaction>,
     nowEpochMillis: Long,

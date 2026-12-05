@@ -9,16 +9,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.AmountParts
-import com.swedishfrenchpress.felt.Core.displayMintUnitAmount
+import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
-import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 internal data class PaymentConfirmationAmountPresentation(
@@ -29,7 +25,6 @@ internal data class PaymentConfirmationAmountPresentation(
 
 internal fun paymentConfirmationAmountPresentation(
     amount: Long,
-    unit: String,
     preferredPrimary: String,
     showFiat: Boolean,
     btcPrice: Double?,
@@ -37,9 +32,8 @@ internal fun paymentConfirmationAmountPresentation(
     useBitcoinSymbol: Boolean,
     formatter: AmountFormatter = AmountFormatter(),
 ): PaymentConfirmationAmountPresentation {
-    val display = formatter.displayMintUnitAmount(
-        amount = amount,
-        unit = unit,
+    val display = formatter.displayText(
+        amountSats = amount,
         preferredPrimary = preferredPrimary,
         showFiat = showFiat,
         btcPrice = btcPrice,
@@ -70,7 +64,6 @@ internal fun paymentConfirmationAmountPresentation(
 @Composable
 internal fun PaymentConfirmationAmount(
     amount: Long,
-    unit: String,
     preferredPrimary: String,
     showFiat: Boolean,
     btcPrice: Double?,
@@ -81,7 +74,6 @@ internal fun PaymentConfirmationAmount(
 ) {
     val presentation = paymentConfirmationAmountPresentation(
         amount = amount,
-        unit = unit,
         preferredPrimary = preferredPrimary,
         showFiat = showFiat,
         btcPrice = btcPrice,
@@ -96,7 +88,6 @@ internal fun PaymentConfirmationAmount(
 internal fun PaymentConfirmationAmount(
     presentation: PaymentConfirmationAmountPresentation,
     modifier: Modifier = Modifier,
-    generatedReceipt: Boolean = false,
 ) {
     Column(
         modifier = modifier.clearAndSetSemantics {
@@ -105,37 +96,18 @@ internal fun PaymentConfirmationAmount(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
-        if (generatedReceipt) {
-            // A generated token's amount sits under its code at the receipt's
-            // compact size, as History's receipt and iOS draw it.
-            AmountHero(
-                parts = AmountParts.parse(presentation.primary),
-                scale = AmountScale.Compact,
-                animated = false,
-            )
-        } else {
-            // Entry, review and the status face share one hero size (iOS
-            // keeps `.amountHero` through review too), so the amount holds
-            // its size from the keypad to completion.
-            AmountHero(
-                parts = AmountParts.parse(presentation.primary),
-                scale = AmountScale.Hero,
-                animated = false,
-            )
-        }
+        // Entry, review and the status face share one hero size, so the
+        // amount holds its size from the keypad to completion.
+        AmountHero(
+            parts = AmountParts.parse(presentation.primary),
+            scale = AmountScale.Hero,
+            animated = false,
+        )
         // The conversion is plain secondary text under the amount, as on iOS.
-        // Under a generated token it takes the History receipt's size.
         presentation.alternate?.let { alternate ->
             Text(
                 text = alternate,
-                style = if (generatedReceipt) {
-                    MaterialTheme.typography.bodyLarge
-                        .atSize(18.sp, leading = LeadingLabel)
-                        .copy(fontWeight = FontWeight.Medium)
-                        .withMonoDigits()
-                } else {
-                    MaterialTheme.typography.labelLarge.withMonoDigits()
-                },
+                style = MaterialTheme.typography.labelLarge.withMonoDigits(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }

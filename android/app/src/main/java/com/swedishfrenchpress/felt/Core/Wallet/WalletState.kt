@@ -1,15 +1,15 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Models.MintInfo
-import com.swedishfrenchpress.felt.Models.PendingReceiveToken
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
 /**
  * Sanitized startup failure shown before a wallet runtime is available.
  *
- * Startup errors can originate in CDK/FFI, secure storage, or SQLite. Keep the
- * implementation detail out of UI state and always pair the explanation with
- * an action the welcome screen can perform.
+ * Startup errors can originate in the wallet engine, secure storage, or
+ * SQLite. Keep the implementation detail out of UI state and always pair the
+ * explanation with an action the welcome screen can perform.
  */
 data class WalletStartupFailure(
     val message: String,
@@ -29,25 +29,32 @@ internal fun walletStartupFailure(hasStoredWallet: Boolean): WalletStartupFailur
     }
 
 data class WalletState(
+    /**
+     * Satoshis that can be spent: confirmed coins plus our own unconfirmed
+     * change. An incoming payment is not in here until it confirms.
+     */
     val balance: Long = 0,
     val isInitialized: Boolean = false,
-    /** True once the encrypted seed and local CDK repository are ready. */
+    /** True once the encrypted seed and the wallet's local store are ready. */
     val isRuntimeReady: Boolean = false,
     val needsOnboarding: Boolean = true,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val startupFailure: WalletStartupFailure? = null,
-    // Per-unit totals across mints ("sat" included). The primary balance model
-    // stays sat-denominated; there is deliberately no global active unit — unit
-    // selection lives per flow, matching iOS.
-    val balancesByUnit: Map<String, Long> = emptyMap(),
-    val mints: List<MintInfo> = emptyList(),
-    val activeMint: MintInfo? = null,
     val transactions: List<WalletTransaction> = emptyList(),
-    val pendingReceiveTokens: List<PendingReceiveToken> = emptyList(),
     val transactionUpdateVersion: Long = 0,
+    val network: BitcoinNetwork = BitcoinNetwork.Bitcoin,
+    /** The next unused receive address; null until the wallet is open. */
+    val receiveAddress: ReceiveAddress? = null,
+    /** False while 20 or more revealed addresses are unused. */
+    val canUseNewAddress: Boolean = false,
+    /**
+     * The last sync could not reach the server, so the balance and history
+     * on screen may be out of date.
+     */
+    val isOutOfDate: Boolean = false,
 ) {
-    /** True when any unit — sat or not — holds a spendable balance. */
-    val hasAnyBalance: Boolean
-        get() = balance > 0 || balancesByUnit.values.any { it > 0 }
+    /** Something is waiting for its first block, so the wallet syncs more often. */
+    val hasUnconfirmed: Boolean
+        get() = transactions.any { it.isPending }
 }

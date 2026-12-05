@@ -3,51 +3,41 @@ package com.swedishfrenchpress.felt.ui.navigation
 /**
  * Compose Navigation routes.
  *
- * Top-level tab routes are bare strings used as `NavController` `startDestination`s and tab keys.
- * Pushed detail destinations take typed arguments embedded in the route path.
+ * The three tab routes are bare strings used as `NavController` destinations
+ * and tab keys. History and Settings are pushed over the Wallet tab.
  *
- * Send/Receive flows and Scanner/Contactless are intentionally NOT routes:
- * flows are modal bottom sheets (`ui.shell.WalletFlowSheetHost`) and camera
- * surfaces are shell overlays (`ui.shell.CashuApp`).
+ * The Send sheet and the scanner are intentionally NOT routes: the sheet is a
+ * modal bottom sheet (`ui.shell.WalletFlowSheetHost`) and the camera is a
+ * shell overlay (`ui.shell.CashuApp`).
  */
 object Routes {
-    // Top-level tabs
+    // Tabs
+    const val RECEIVE = "receive"
     const val HOME = "home"
-    const val HISTORY = "history"
-    const val MINTS = "mints"
+    const val SEND = "send"
 
-    // With arguments
-    const val MINT_DETAIL = "mints/{mintUrl}"
-    // Keep the legacy `fresh` query in the route pattern so restored back stacks
-    // from earlier builds continue to resolve. Success behavior is now uniform.
-    const val CASHU_REQUEST_DETAIL = "request/{requestId}?fresh={fresh}"
+    // Pushed from the Wallet tab
+    const val HISTORY = "history"
 
     // Wallet settings and sub-screens
     const val SETTINGS = "settings"
     const val SETTINGS_BACKUP_RESTORE = "settings/backup-restore"
     const val SETTINGS_RESTORE = "settings/backup-restore/restore"
-    const val SETTINGS_RECOVER_DEPOSIT = "settings/backup-restore/recover-deposit"
     const val SETTINGS_APP_LOCK = "settings/app-lock"
-    const val SETTINGS_CONTACTLESS = "settings/contactless"
-    const val SETTINGS_LIGHTNING = "settings/lightning"
-    const val SETTINGS_P2PK = "settings/p2pk"
-    const val SETTINGS_P2PK_ADVANCED = "settings/p2pk/advanced"
-    const val SETTINGS_P2PK_KEY = "settings/p2pk/key/{keyId}"
-    const val SETTINGS_NOSTR = "settings/nostr"
-    const val SETTINGS_NWC = "settings/nostr/wallet-connect"
-    const val SETTINGS_PRIVACY = "settings/privacy"
+    const val SETTINGS_SERVER = "settings/server"
     const val SETTINGS_LICENSES = "settings/licenses"
 
-    /** Top tabs in display order. */
+    /** Tabs in display order: Receive, Wallet, Send. */
     val TopTabs: List<TopTab> = listOf(
+        TopTab.Receive,
         TopTab.Home,
-        TopTab.History,
-        TopTab.Mints,
+        TopTab.Send,
     )
 }
 
+/** [label] is the tab's accessibility label; the bar shows icons only. */
 enum class TopTab(val route: String, val label: String) {
+    Receive(Routes.RECEIVE, "Receive"),
     Home(Routes.HOME, "Wallet"),
-    History(Routes.HISTORY, "History"),
-    Mints(Routes.MINTS, "Mints"),
+    Send(Routes.SEND, "Send"),
 }

@@ -1,31 +1,75 @@
 package com.swedishfrenchpress.felt.Core
 
 import java.security.MessageDigest
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
+/**
+ * Checks a Bitcoin address and says which networks it belongs to, without the
+ * wallet engine, so typing, pasting and scanning can be judged at once. The
+ * engine checks the address again before it builds a transaction.
+ */
 object BitcoinAddressValidator {
+    /** The networks an address format is valid on. */
+    enum class AddressFamily {
+        /** `bc1…`, `1…`, `3…`. */
+        Mainnet,
+
+        /** `tb1…`: testnet and signet share it. */
+        TestBech32,
+
+        /** `bcrt1…`. */
+        RegtestBech32,
+
+        /** `m…`, `n…`, `2…`: testnet, signet and regtest share the legacy forms. */
+        TestBase58;
+
+        fun matches(network: BitcoinNetwork): Boolean = when (this) {
+            Mainnet -> network == BitcoinNetwork.Bitcoin
+            TestBech32 -> network == BitcoinNetwork.Signet
+            RegtestBech32 -> network == BitcoinNetwork.Regtest
+            TestBase58 -> network != BitcoinNetwork.Bitcoin
+        }
+    }
+
     private const val base58Alphabet = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
     private const val bech32Alphabet = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
     private val bech32Generator = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
-    private val base58VersionBytes = setOf(0x00, 0x05, 0x6f, 0xc4)
-    private val bech32Hrp = setOf("bc", "tb", "bcrt")
     private val base58Values = base58Alphabet.withIndex().associate { it.value to it.index }
     private val bech32Values = bech32Alphabet.withIndex().associate { it.value to it.index }
 
-    fun isValidAddress(address: String): Boolean {
+    fun isValidAddress(address: String): Boolean = family(address) != null
+
+    fun isValidAddress(address: String, network: BitcoinNetwork): Boolean =
+        family(address)?.matches(network) == true
+
+    /** Null when [address] is not a Bitcoin address on any network. */
+    fun family(address: String): AddressFamily? {
         val trimmed = address.trim()
-        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() } || trimmed.contains("@")) return false
-        return isValidBech32Address(trimmed) || isValidBase58CheckAddress(trimmed)
+        if (trimmed.isEmpty() || trimmed.any { it.isWhitespace() }) return null
+        return bech32Family(trimmed) ?: base58Family(trimmed)
     }
 
-    private fun isValidBase58CheckAddress(address: String): Boolean {
-        val decoded = decodeBase58(address) ?: return false
-        if (decoded.size != 25) return false
+    /**
+     * The address as the wallet stores and shows it: a SegWit address in
+     * lower case (QR codes carry them in capitals), anything else untouched.
+     */
+    fun normalized(address: String): String {
+        val trimmed = address.trim()
+        return if (bech32Family(trimmed) != null) trimmed.lowercase() else trimmed
+    }
+
+    private fun base58Family(address: String): AddressFamily? {
+        val decoded = decodeBase58(address) ?: return null
+        if (decoded.size != 25) return null
         val payload = decoded.take(21).map { it.toByte() }.toByteArray()
         val checksum = decoded.takeLast(4)
-        val version = payload.firstOrNull()?.toInt()?.and(0xff) ?: return false
-        if (version !in base58VersionBytes) return false
         val secondHash = sha256(sha256(payload)).map { it.toInt().and(0xff) }
-        return secondHash.take(4) == checksum
+        if (secondHash.take(4) != checksum) return null
+        return when (payload.first().toInt().and(0xff)) {
+            0x00, 0x05 -> AddressFamily.Mainnet
+            0x6f, 0xc4 -> AddressFamily.TestBase58
+            else -> null
+        }
     }
 
     private fun decodeBase58(address: String): List<Int>? {
@@ -47,34 +91,41 @@ object BitcoinAddressValidator {
         return List(leadingZeroes) { 0 } + bytes
     }
 
-    private fun isValidBech32Address(address: String): Boolean {
-        if (address.any { it.code < 33 || it.code > 126 }) return false
+    private fun bech32Family(address: String): AddressFamily? {
+        if (address.any { it.code < 33 || it.code > 126 }) return null
         val hasLowercase = address.any { it.isLowerCase() }
         val hasUppercase = address.any { it.isUpperCase() }
-        if (hasLowercase && hasUppercase) return false
+        if (hasLowercase && hasUppercase) return null
 
         val lower = address.lowercase()
         val separator = lower.lastIndexOf('1')
-        if (separator < 1) return false
+        if (separator < 1) return null
         val hrp = lower.substring(0, separator)
+        val family = when (hrp) {
+            "bc" -> AddressFamily.Mainnet
+            "tb" -> AddressFamily.TestBech32
+            "bcrt" -> AddressFamily.RegtestBech32
+            else -> return null
+        }
         val dataPart = lower.substring(separator + 1)
-        if (hrp !in bech32Hrp || dataPart.length < 7) return false
-        val dataValues = dataPart.map { bech32Values[it] ?: return false }
+        if (dataPart.length < 7) return null
+        val dataValues = dataPart.map { bech32Values[it] ?: return null }
         val checksum = bech32Polymod(hrpExpand(hrp) + dataValues)
         val encodingIsBech32 = checksum == 1
         val encodingIsBech32m = checksum == 0x2bc830a3
-        if (!encodingIsBech32 && !encodingIsBech32m) return false
+        if (!encodingIsBech32 && !encodingIsBech32m) return null
 
         val witnessData = dataValues.dropLast(6)
-        val version = witnessData.firstOrNull() ?: return false
-        if (version > 16) return false
-        val program = convertBits(witnessData.drop(1), fromBits = 5, toBits = 8, pad = false) ?: return false
-        if (program.size !in 2..40) return false
-        return if (version == 0) {
+        val version = witnessData.firstOrNull() ?: return null
+        if (version > 16) return null
+        val program = convertBits(witnessData.drop(1), fromBits = 5, toBits = 8) ?: return null
+        if (program.size !in 2..40) return null
+        val valid = if (version == 0) {
             encodingIsBech32 && (program.size == 20 || program.size == 32)
         } else {
             encodingIsBech32m
         }
+        return family.takeIf { valid }
     }
 
     private fun hrpExpand(hrp: String): List<Int> {
@@ -94,7 +145,8 @@ object BitcoinAddressValidator {
         return checksum
     }
 
-    private fun convertBits(data: List<Int>, fromBits: Int, toBits: Int, pad: Boolean): List<Int>? {
+    /** Regroups 5-bit words into bytes; null when the padding is not zero. */
+    private fun convertBits(data: List<Int>, fromBits: Int, toBits: Int): List<Int>? {
         var accumulator = 0
         var bits = 0
         val result = mutableListOf<Int>()
@@ -109,11 +161,7 @@ object BitcoinAddressValidator {
                 result += (accumulator shr bits) and maxValue
             }
         }
-        if (pad) {
-            if (bits > 0) result += (accumulator shl (toBits - bits)) and maxValue
-        } else if (bits >= fromBits || ((accumulator shl (toBits - bits)) and maxValue) != 0) {
-            return null
-        }
+        if (bits >= fromBits || ((accumulator shl (toBits - bits)) and maxValue) != 0) return null
         return result
     }
 

@@ -6,6 +6,9 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
+import com.swedishfrenchpress.felt.BuildConfig
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.ui.shell.CashuApp
 
 class MainActivity : FragmentActivity() {
@@ -20,7 +23,7 @@ class MainActivity : FragmentActivity() {
         // New links delivered to the running activity are handled below.
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            CashuApp(containerFlow = (application as CashuWalletApplication).container)
+            CashuApp(containerFlow = (application as FeltApplication).container)
         }
     }
 
@@ -31,8 +34,37 @@ class MainActivity : FragmentActivity() {
     }
 
     private fun handleIntent(intent: Intent?) {
-        if (intent?.action == Intent.ACTION_VIEW) {
-            (application as CashuWalletApplication).handleDeepLink(intent.dataString)
-        }
+        val application = application as FeltApplication
+        if (BuildConfig.DEBUG) application.handleDebugLaunch(intent?.debugLaunch())
+        if (intent?.action == Intent.ACTION_VIEW) application.handleDeepLink(intent.dataString)
+    }
+
+    /**
+     * Debug builds read a known state from the launch command, for example:
+     * `am start -n <package>/.App.MainActivity --es felt.network signet`.
+     * Null when the intent carries none of the extras.
+     */
+    private fun Intent.debugLaunch(): DebugLaunch? {
+        val launch = DebugLaunch(
+            network = BitcoinNetwork.fromId(getStringExtra(EXTRA_NETWORK)),
+            serverUrl = getStringExtra(EXTRA_SERVER_URL)?.trim()?.takeIf { it.isNotEmpty() },
+            mnemonic = getStringExtra(EXTRA_MNEMONIC)?.trim()?.takeIf { it.isNotEmpty() },
+            reset = getBooleanExtra(EXTRA_RESET, false),
+        )
+        return launch.takeIf { it != DebugLaunch() }
+    }
+
+    companion object {
+        /** `bitcoin`, `signet` or `regtest`. */
+        const val EXTRA_NETWORK = "felt.network"
+
+        /** An Esplora URL for that network, or `default`. */
+        const val EXTRA_SERVER_URL = "felt.serverUrl"
+
+        /** Twelve words: restores this seed and skips onboarding. */
+        const val EXTRA_MNEMONIC = "felt.mnemonic"
+
+        /** `true` deletes the wallet on the device before anything else. */
+        const val EXTRA_RESET = "felt.reset"
     }
 }

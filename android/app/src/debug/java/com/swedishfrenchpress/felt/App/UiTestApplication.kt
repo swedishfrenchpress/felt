@@ -7,7 +7,7 @@ package com.swedishfrenchpress.felt.App
  * instrumentation test installs its deterministic fixture before launching
  * MainActivity, eliminating races with production startup.
  */
-class UiTestApplication : CashuWalletApplication() {
+class UiTestApplication : FeltApplication() {
     override val createContainerAutomatically: Boolean = false
 
     fun installContainer(container: AppContainer) {

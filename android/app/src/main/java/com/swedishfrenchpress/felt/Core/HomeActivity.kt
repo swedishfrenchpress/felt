@@ -1,13 +1,8 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Models.TransactionKind
-import com.swedishfrenchpress.felt.Models.TransactionStatus
-import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
-/**
- * Recent includes completed payments and funds awaiting settlement or reclaim.
- */
+/** Recent activity: the latest transactions, pending ones included. */
 internal fun recentPaymentTransactions(
     transactions: List<WalletTransaction>,
     limit: Int,
@@ -15,13 +10,6 @@ internal fun recentPaymentTransactions(
     .asSequence()
     // Recent is a keyed lazy list; a repeated id there is a launch-time crash.
     .distinctBy { it.id }
-    // An in-flight deposit is money moving; an address nothing has reached
-    // yet is only a request, like an unpaid invoice.
-    .filter {
-        it.status == TransactionStatus.Completed ||
-            (it.kind == TransactionKind.Ecash && it.type == TransactionType.Outgoing && it.status == TransactionStatus.Pending) ||
-            (it.kind == TransactionKind.Onchain && it.status == TransactionStatus.Pending && !it.isUnfundedAddress)
-    }
     .sortedByDescending { it.dateEpochMillis }
     .take(limit.coerceAtLeast(0))
     .toList()

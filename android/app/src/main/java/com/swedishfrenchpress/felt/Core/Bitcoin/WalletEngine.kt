@@ -1,0 +1,194 @@
+package com.swedishfrenchpress.felt.Core.Bitcoin
+
+/**
+ * The wallet underneath the app: one BIP84 wallet on one network, one SQLite
+ * store and one Esplora server. Everything the app knows about the chain
+ * comes through here, in types of its own, so nothing above this file
+ * touches the Bitcoin Dev Kit.
+ *
+ * Every call runs off the main thread and one at a time, and every applied
+ * update is persisted before the call returns (PRODUCT.md, Wallet rules).
+ */
+interface WalletEngine {
+    /** A new 12-word seed phrase. */
+    suspend fun generateMnemonic(): String
+
+    /** Whether [mnemonic] is a valid BIP39 phrase, checksum included. */
+    suspend fun isValidMnemonic(mnemonic: String): Boolean
+
+    /**
+     * Opens the wallet for [mnemonic] on [network], creating it when there is
+     * none. A stored file that does not belong to this seed or network is
+     * deleted and replaced, and the result says so.
+     */
+    suspend fun open(mnemonic: String, network: BitcoinNetwork, serverUrl: String): WalletOpenResult
+
+    suspend fun close()
+
+    /** Removes the stored wallet of every network. The wallet must be closed. */
+    suspend fun deleteStoredWallets()
+
+    /** Points the open wallet at another Esplora server. */
+    suspend fun setServer(serverUrl: String)
+
+    /** Whether an Esplora server answers at [serverUrl]. */
+    suspend fun canReachServer(serverUrl: String): Boolean
+
+    suspend fun snapshot(): WalletSnapshot
+
+    /** A scan of every address, with a stop gap of 20. Used after a restore. */
+    suspend fun fullScan(): WalletSyncResult
+
+    /** A sync of the addresses the wallet has revealed so far. */
+    suspend fun sync(): WalletSyncResult
+
+    /** A sync of one receive address only, for the Receive tab's poll. */
+    suspend fun syncReceiveAddress(index: Int): WalletSyncResult
+
+    /**
+     * Reveals the next receive address. Null while 20 or more revealed
+     * addresses are unused, so the wallet never runs past the gap a restore
+     * scans.
+     */
+    suspend fun revealNextReceiveAddress(): ReceiveAddress?
+
+    /** The server's fee estimates as rates per speed; null when it has none. */
+    suspend fun feeRates(): FeeRates?
+
+    /**
+     * Builds, without signing, the transaction [draft] describes at each
+     * speed, so the review can show the exact fee of each. Replaces whatever
+     * was prepared before.
+     */
+    suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation>
+
+    /** Signs and broadcasts once. See [SendOutcome] for what can come back. */
+    suspend fun send(prepared: PreparedSend): SendOutcome
+}
+
+data class WalletOpenResult(
+    /** The stored wallet did not match and was replaced: it needs a full scan. */
+    val replacedStoredWallet: Boolean,
+)
+
+data class ReceiveAddress(
+    /** Position on the external keychain, `m/84'/coin'/0'/0/index`. */
+    val index: Int,
+    val address: String,
+)
+
+data class WalletSnapshot(
+    /**
+     * What can be spent now: confirmed coins plus our own unconfirmed change.
+     * An incoming payment is not in here until its first confirmation.
+     */
+    val balanceSats: Long,
+    val transactions: List<ChainTransaction>,
+    /** The next unused receive address. */
+    val receiveAddress: ReceiveAddress,
+    val canRevealReceiveAddress: Boolean,
+)
+
+data class WalletSyncResult(
+    val snapshot: WalletSnapshot,
+    /** Incoming payments this update confirmed, for the home arrival. */
+    val confirmedReceipts: List<ConfirmedReceipt>,
+)
+
+data class ConfirmedReceipt(val txid: String, val amountSats: Long)
+
+/** Who an output pays, as far as this wallet can tell. */
+enum class OutputOwner {
+    /** One of our receive addresses. */
+    Receive,
+
+    /** One of our change addresses. */
+    Change,
+
+    /** Somebody else. */
+    Other,
+}
+
+data class ChainOutput(
+    val valueSats: Long,
+    /** Null for an output with no address form, such as OP_RETURN. */
+    val address: String?,
+    val owner: OutputOwner,
+    /** The receive keychain index, for an output that is [OutputOwner.Receive]. */
+    val receiveIndex: Int? = null,
+)
+
+/** One transaction as the wallet engine sees it. */
+data class ChainTransaction(
+    val txid: String,
+    /** The total of our coins this transaction spends. */
+    val sentSats: Long,
+    /** The total it pays to our addresses, change included. */
+    val receivedSats: Long,
+    /** Null when the inputs are not ours and the fee cannot be known. */
+    val feeSats: Long?,
+    val isConfirmed: Boolean,
+    /** The time of its block, once it is in one. */
+    val confirmationTimeSeconds: Long?,
+    /** When it was last seen waiting in the mempool. */
+    val lastSeenSeconds: Long?,
+    val outputs: List<ChainOutput>,
+)
+
+sealed interface SendAmount {
+    data class Exact(val sats: Long) : SendAmount
+
+    /** Everything spendable, less the fee. */
+    data object Max : SendAmount
+}
+
+data class SendDraft(val address: String, val amount: SendAmount)
+
+/** A transaction built and ready to sign. */
+data class PreparedSend(
+    /** Names the unsigned transaction the engine is holding. */
+    val id: Long,
+    val address: String,
+    /** What the recipient gets. */
+    val amountSats: Long,
+    /** The exact fee of this transaction. */
+    val feeSats: Long,
+) {
+    val totalSats: Long get() = amountSats + feeSats
+}
+
+sealed interface SendPreparation {
+    data class Ready(val prepared: PreparedSend) : SendPreparation
+    data class Failed(val reason: SendProblem) : SendPreparation
+}
+
+enum class SendProblem(val message: String) {
+    InsufficientFunds("Not enough bitcoin to cover the network fee"),
+    Dust("Amount is too small to send"),
+    WrongNetwork(BitcoinRequestCopy.WrongNetwork),
+    InvalidAddress(BitcoinRequestCopy.NotBitcoin),
+    Other("Couldn't prepare this payment. Try again in a moment."),
+}
+
+sealed interface SendOutcome {
+    /** The server took the transaction and the wallet now holds it. */
+    data class Sent(val txid: String) : SendOutcome
+
+    /** The server refused it, or never had it. Nothing was spent. */
+    data class Failed(val reason: SendFailure) : SendOutcome
+
+    /**
+     * The broadcast went out but nothing came back, and the server could not
+     * be asked afterwards. The wallet holds the transaction as pending so its
+     * coins cannot be spent a second time; the next sync settles what happened.
+     */
+    data class Unconfirmed(val txid: String) : SendOutcome
+}
+
+enum class SendFailure {
+    /** The review went stale: the prepared transaction is gone. */
+    Expired,
+    Signing,
+    Rejected,
+    Unreachable,
+}

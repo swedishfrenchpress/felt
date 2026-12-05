@@ -25,72 +25,65 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.swedishfrenchpress.felt.Core.MnemonicInput
-import com.swedishfrenchpress.felt.Core.NostrMintBackupService
 import com.swedishfrenchpress.felt.Core.WalletManager
-import com.swedishfrenchpress.felt.Models.MintInfo
+import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
-import com.swedishfrenchpress.felt.ui.restore.RestoreMintsStep
-import com.swedishfrenchpress.felt.ui.restore.RestoreProgressStep
+import com.swedishfrenchpress.felt.ui.restore.RestoreScanStep
 import com.swedishfrenchpress.felt.ui.restore.RestoreSeedStep
 import com.swedishfrenchpress.felt.ui.restore.restoreSeedInstallErrorMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
-private sealed interface InAppRestoreStep {
-    data object Seed : InAppRestoreStep
-    data class Mints(val mnemonic: String) : InAppRestoreStep
-    data class Progress(
-        val mnemonic: String,
-        val mintUrls: List<String>,
-        val previews: Map<String, MintInfo>,
-    ) : InAppRestoreStep
-}
+private enum class InAppRestoreStep { Seed, Scan }
 
 /**
- * In-app restore wizard (iOS `RestoreWalletView`): seed → mints → progress.
- * Navigation back chevron on seed/mints; progress is forward-only.
+ * In-app restore (iOS `RestoreWalletView`): the seed phrase, then the scan.
+ * A back arrow on the seed step; the scan is forward-only.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RestoreWalletScreen(
     walletManager: WalletManager,
-    nostrMintBackupService: NostrMintBackupService,
     onClose: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    var step: InAppRestoreStep by remember { mutableStateOf(InAppRestoreStep.Seed) }
+    var step by remember { mutableStateOf(InAppRestoreStep.Seed) }
     var restoring by remember { mutableStateOf(false) }
     var restoreGeneration by remember { mutableStateOf(0L) }
     var seedError by remember { mutableStateOf<String?>(null) }
+    var pendingReplacement by remember { mutableStateOf<String?>(null) }
+
+    fun install(normalized: String) {
+        if (restoring) return
+        val generation = ++restoreGeneration
+        scope.launch {
+            restoring = true
+            seedError = null
+            try {
+                walletManager.initializeRestoredWallet(normalized)
+                if (restoreGeneration == generation) step = InAppRestoreStep.Scan
+            } catch (t: Throwable) {
+                if (t is CancellationException) throw t
+                if (restoreGeneration == generation) {
+                    seedError = restoreSeedInstallErrorMessage(t)
+                }
+            } finally {
+                if (restoreGeneration == generation) {
+                    restoring = false
+                }
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = { Text("Restore", style = MaterialTheme.typography.titleMedium) },
                 navigationIcon = {
-                    // Forward-only on progress (iOS hides the back chevron).
-                    if (step !is InAppRestoreStep.Progress) {
-                        IconButton(
-                            onClick = {
-                                when (step) {
-                                    InAppRestoreStep.Seed -> onClose()
-                                    is InAppRestoreStep.Mints -> {
-                                        seedError = null
-                                        step = InAppRestoreStep.Seed
-                                    }
-                                    is InAppRestoreStep.Progress -> Unit
-                                }
-                            },
-                            enabled = !restoring,
-                        ) {
-                            ToolbarIcon(
-                                Icons.AutoMirrored.Outlined.ArrowBack,
-                                contentDescription = if (step is InAppRestoreStep.Seed) {
-                                    "Back"
-                                } else {
-                                    "Back to seed phrase"
-                                },
-                            )
+                    // Forward-only on the scan: the wallet is already replaced.
+                    if (step == InAppRestoreStep.Seed) {
+                        IconButton(onClick = onClose, enabled = !restoring) {
+                            ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
                         }
                     }
                 },
@@ -111,56 +104,26 @@ fun RestoreWalletScreen(
         ) { current ->
             when (current) {
                 InAppRestoreStep.Seed -> RestoreSeedStep(
-                                        restoring = restoring,
+                    restoring = restoring,
                     errorText = seedError,
                     onClearError = { seedError = null },
                     onBack = null,
                     onValidateChecksum = { walletManager.validateMnemonic(it) },
                     onNext = { mnemonic ->
-                        if (!restoring) {
-                            val generation = ++restoreGeneration
-                            scope.launch {
-                                restoring = true
-                                seedError = null
-                                val normalized = MnemonicInput.normalize(mnemonic)
-                                try {
-                                    walletManager.initializeRestoredWallet(normalized)
-                                    if (restoreGeneration == generation) {
-                                        step = InAppRestoreStep.Mints(normalized)
-                                    }
-                                } catch (t: Throwable) {
-                                    if (t is CancellationException) throw t
-                                    if (restoreGeneration == generation) {
-                                        seedError = restoreSeedInstallErrorMessage(t)
-                                    }
-                                } finally {
-                                    if (restoreGeneration == generation) {
-                                        restoring = false
-                                    }
-                                }
-                            }
+                        val normalized = MnemonicInput.normalize(mnemonic)
+                        // Another seed takes this wallet's place for good, so
+                        // that is asked first. The same seed only rescans.
+                        if (normalized == walletManager.backupMnemonic()) {
+                            install(normalized)
+                        } else {
+                            pendingReplacement = normalized
                         }
                     },
                 )
 
-                is InAppRestoreStep.Mints -> RestoreMintsStep(
-                                        walletManager = walletManager,
-                    nostrMintBackupService = nostrMintBackupService,
-                    onBack = {
-                        seedError = null
-                        step = InAppRestoreStep.Seed
-                    },
-                    showBottomBack = false,
-                    onRestore = { mintUrls, previews ->
-                        step = InAppRestoreStep.Progress(current.mnemonic, mintUrls, previews)
-                    },
-                )
-
-                is InAppRestoreStep.Progress -> RestoreProgressStep(
-                                        walletManager = walletManager,
-                    mintUrls = current.mintUrls,
-                    stagedPreviews = current.previews,
-                    onContinue = {
+                InAppRestoreStep.Scan -> RestoreScanStep(
+                    walletManager = walletManager,
+                    onFound = {
                         scope.launch {
                             try {
                                 walletManager.completeRestore()
@@ -174,5 +137,20 @@ fun RestoreWalletScreen(
                 )
             }
         }
+    }
+
+    pendingReplacement?.let { normalized ->
+        ActionConfirmationSheet(
+            title = "Replace this wallet?",
+            message = "Restoring puts another wallet in this one's place. Make sure you have backed up " +
+                "this wallet's seed phrase before continuing. This cannot be undone.",
+            actionLabel = "Replace",
+            destructive = true,
+            onConfirm = {
+                pendingReplacement = null
+                install(normalized)
+            },
+            onDismiss = { pendingReplacement = null },
+        )
     }
 }

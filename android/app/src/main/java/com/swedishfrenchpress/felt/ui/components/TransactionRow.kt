@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -19,7 +18,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -57,10 +55,9 @@ data class TransactionRowModel(
 
 /**
  * Canonical timeline row. Leading muted directional arrow (direction is the
- * arrow's orientation, never colour); kind is named in the title. The amount is
- * the ledger signal: received is green with a plus, sent is primary with no
- * sign, and failed/pending/expired are muted with no sign. Failed uses an X.
- * Status remains in accessibility semantics without adding another visible line.
+ * arrow's orientation, never colour); the title says what happened. The amount
+ * is the ledger signal: a confirmed incoming payment is green with a plus, a
+ * sent one is primary with no sign, and anything pending is muted with no sign.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -73,10 +70,9 @@ fun TransactionRow(
 ) {
     val tx = model.transaction
     val incoming = tx.type == TransactionType.Incoming
-    val isTransfer = tx.transfer != null
-    val unsettled = tx.isUnsettled
+    val isTransfer = tx.isSelfTransfer
     val amountColor = when {
-        unsettled || tx.status == TransactionStatus.Failed -> MaterialTheme.colorScheme.onSurfaceVariant
+        tx.isPending -> MaterialTheme.colorScheme.onSurfaceVariant
         // Match iOS TransactionAmountColumn's .green ledger amounts.
         incoming -> CashuTheme.colors.received
         else -> MaterialTheme.colorScheme.onSurface
@@ -87,17 +83,13 @@ fun TransactionRow(
         tx.status == TransactionStatus.Completed && incoming -> "+${model.primaryAmount}"
         else -> model.primaryAmount
     }
-    // An unfunded deposit address has no amount yet: no trailing element, like
-    // an any-amount Cashu Request that is still waiting.
-    val showsAmount = !tx.isUnfundedAddress
-    val semanticAmount = (if (hidden) AmountFormatter.HiddenAmountLabel else amountText).takeIf { showsAmount }
     val semanticParts = listOfNotNull(
         model.title,
-        // A transfer is neither; its title already says what it is.
+        // Sent to yourself is neither; its title already says what it is.
         if (isTransfer) null else if (incoming) "Incoming" else "Outgoing",
-        tx.displayStatusText,
-        semanticAmount,
-        model.secondaryAmount?.takeIf { showsAmount && !hidden },
+        TransactionDisplay.statusText(tx),
+        if (hidden) AmountFormatter.HiddenAmountLabel else amountText,
+        model.secondaryAmount?.takeIf { !hidden },
         model.timestamp,
     )
     // The row's own description already says "Amount hidden"; keep the
@@ -120,7 +112,7 @@ fun TransactionRow(
             // breathe between rows without going sparse.
             .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
         icon = {
-            DirectionIcon(incoming = incoming, isTransfer = isTransfer, isFailed = tx.status == TransactionStatus.Failed)
+            DirectionIcon(incoming = incoming, isTransfer = isTransfer)
         },
         title = {
             Text(
@@ -134,7 +126,7 @@ fun TransactionRow(
         },
         subtitle = {
             Text(
-                // A deposit still on its way says so where its time sits; the time
+                // A payment still on its way says so where its time sits; the time
                 // stays in the spoken label (iOS `TransactionRowView` parity).
                 text = TransactionDisplay.rowSubtitle(tx, model.timestamp),
                 style = MaterialTheme.typography.bodySmall,
@@ -142,7 +134,7 @@ fun TransactionRow(
             )
         },
         amount = {
-            if (showsAmount) Box(amountSemantics) {
+            Box(amountSemantics) {
                 AmountText(
                     text = amountText,
                     style = MaterialTheme.typography.bodyLarge
@@ -155,7 +147,7 @@ fun TransactionRow(
             }
         },
         secondaryAmount = {
-            if (showsAmount && model.secondaryAmount != null) Box(amountSemantics) {
+            if (model.secondaryAmount != null) Box(amountSemantics) {
                 AmountText(
                     // A no-break space, not nothing: the line keeps its height
                     // and the fiat value fades out rather than snapping away.
@@ -245,16 +237,14 @@ private fun LedgerRowLayout(
 }
 
 /**
- * Muted directional arrow, or failure X, on a soft neutral circle (iOS
- * TransactionIcon). A transfer between the user's own mints is neither
- * received nor sent, so it takes a two-way arrow.
+ * Muted directional arrow on a soft neutral circle (iOS TransactionIcon). A
+ * payment the wallet sent to itself is neither received nor sent, so it takes
+ * a two-way arrow.
  */
 @Composable
-internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false, isFailed: Boolean = false) {
+internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false) {
     val (glyph, description) = when {
-        // The row already announces failure; keep the X decorative.
-        isFailed -> Icons.Filled.Close to null
-        // The title already opens with "Transfer"; the glyph adds nothing to hear.
+        // The title already says "Sent to yourself"; the glyph adds nothing to hear.
         isTransfer -> Icons.Filled.SwapHoriz to null
         incoming -> Icons.Filled.ArrowDownward to "Incoming"
         else -> Icons.Filled.ArrowUpward to "Outgoing"
@@ -272,8 +262,7 @@ internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false, isFai
             imageVector = glyph,
             contentDescription = description,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(DirectionIconSize)
-                .then(if (isFailed) Modifier.testTag("transaction-failure-icon") else Modifier),
+            modifier = Modifier.size(DirectionIconSize),
         )
     }
 }

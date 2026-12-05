@@ -90,7 +90,7 @@ enum class PaymentStatusPhase { Processing, Success, Failure }
  * beat — a single bounce and a blur-to-sharp materialize; nothing else
  * springs, and failure stays deliberately still.
  * Success/failure require an explicit Done tap; processing shows no actions.
- * Callers may pass [rows] (InspectorRow metadata — Amount/Fee/Mint, the iOS
+ * Callers may pass [rows] (InspectorRow metadata — To/Amount/Fee, the iOS
  * payment detail rows). Set [showRowsDuringProcessing] when the row set must
  * stay anchored across processing, success, and failure.
  */
@@ -104,27 +104,22 @@ fun PaymentStatusScreen(
     onDone: (() -> Unit)? = null,
     rows: (@Composable ColumnScope.() -> Unit)? = null,
     showRowsDuringProcessing: Boolean = false,
-    // The mint accepted the payment for asynchronous settlement (NUT-05) and
-    // pays out in the background. The success face then must not claim
-    // completion: the glyph becomes a pending clock instead of the green
-    // check, with no celebration bounce (iOS parity).
-    settlementPending: Boolean = false,
-    // The payment left the wallet but the mint hasn't confirmed its outcome,
-    // so the funds are held, not lost. The failure face then must not claim
-    // failure: the glyph becomes the same pending clock (iOS parity).
-    awaitingMint: Boolean = false,
+    // The payment went out but nobody could be asked whether it arrived.
+    // The failure face then must not claim failure: its glyph becomes the
+    // pending clock.
+    awaitingConfirmation: Boolean = false,
     successAmount: String? = null,
     // For a caller that narrates its stages in [detail] while processing: each
     // new line fades in with the amount slot's fade instead of replacing the
     // last in place.
     fadesProcessingDetail: Boolean = false,
     // A failure that spent nothing and only asks the user to look again (a
-    // quote that lapsed, a mint that can't take part): the orange triangle
+    // review that went stale): the orange triangle
     // instead of the red X, with the warning haptic rather than Reject (iOS
     // `isCaution`). Failure only.
     caution: Boolean = false,
-    // An action above Done once the flow has succeeded (Transfer's "Pay
-    // invoice"). Setting the label reserves its slot in every phase so the
+    // An action above Done once the flow has succeeded (Send's "View in
+    // History"). Setting the label reserves its slot in every phase so the
     // hero never shifts when it appears; it shows only at success, and only
     // while [onSuccessAction] is non-null.
     successActionLabel: String? = null,
@@ -137,9 +132,9 @@ fun PaymentStatusScreen(
     // Celebration-mount gate (DESIGN.md §6 animation 6): a terminal MOUNTED
     // already at Success — a payment landing while a waiting face was up —
     // stages its entrance: glyph beat at ~100ms, title band, then rows + Done.
-    // Failure and settlement-pending mounts stay deliberately still, and the
+    // Failure mounts stay deliberately still, and the
     // morph path (mounted at Processing) keeps its phase-driven choreography.
-    val mountedCelebrating = remember { phase == PaymentStatusPhase.Success && !settlementPending }
+    val mountedCelebrating = remember { phase == PaymentStatusPhase.Success }
     val staged = mountedCelebrating && !reducedMotion && !inspectionMode
     var entered by remember { mutableStateOf(!staged) }
     LaunchedEffect(Unit) {
@@ -246,7 +241,7 @@ fun PaymentStatusScreen(
                             } else {
                                 fadeIn(tween(CashuMotion.StatusFadeInMs)) + scaleIn(
                                     animationSpec = spring(
-                                        dampingRatio = if (targetState == PaymentStatusPhase.Success && !settlementPending) {
+                                        dampingRatio = if (targetState == PaymentStatusPhase.Success) {
                                             0.7f
                                         } else {
                                             Spring.DampingRatioNoBouncy
@@ -269,18 +264,7 @@ fun PaymentStatusScreen(
                                     size = SpinnerSize,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
-                                PaymentStatusPhase.Success -> if (settlementPending) {
-                                    // Async settlement isn't the celebration
-                                    // beat: a pending clock, entering like the
-                                    // failure glyph — no bounce, no green
-                                    // check yet.
-                                    StatusCircleGlyph(
-                                        kind = StatusGlyphKind.Pending,
-                                        contentDescription = "Pending",
-                                        tint = CashuTheme.colors.pending,
-                                        modifier = Modifier.size(StatusGlyphSize),
-                                    )
-                                } else {
+                                PaymentStatusPhase.Success -> {
                                     // Two delivery paths for one §6 recipe:
                                     // the morph bounces off the phase change;
                                     // a celebration MOUNT stages off `entered`
@@ -324,7 +308,7 @@ fun PaymentStatusScreen(
                                             ),
                                     )
                                 }
-                                PaymentStatusPhase.Failure -> if (awaitingMint) {
+                                PaymentStatusPhase.Failure -> if (awaitingConfirmation) {
                                     // Unconfirmed, not failed: the pending clock.
                                     StatusCircleGlyph(
                                         kind = StatusGlyphKind.Pending,
@@ -396,7 +380,7 @@ fun PaymentStatusScreen(
                         AnimatedContent(
                             targetState = StatusSubline(
                                 amount = successAmount?.takeIf {
-                                    phase == PaymentStatusPhase.Success && !settlementPending && it.isNotBlank()
+                                    phase == PaymentStatusPhase.Success && it.isNotBlank()
                                 },
                                 processingDetail = detail.takeIf {
                                     fadesProcessingDetail && phase == PaymentStatusPhase.Processing

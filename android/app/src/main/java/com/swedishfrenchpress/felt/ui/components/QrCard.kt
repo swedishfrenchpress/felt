@@ -31,23 +31,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Views.Components.QRCodeView
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 /**
- * White-cushioned wrapper around the legacy QRCodeView (which is off-limits per memory).
- * Long-press exposes a Copy / Share dropdown — the Share-At-Top toolbar still owns the
- * primary share affordance per UX_SPEC §0. The 20dp corner comes from the M3 'large'
- * shape token; 16dp padding cushions the QR off the white surface.
+ * White-cushioned QR code. A tap copies [content]; a long press offers Copy
+ * and Share. The 20dp corner comes from the M3 'large' shape token; 16dp
+ * padding cushions the code off the white surface.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -55,16 +52,15 @@ fun QrCard(
     content: String,
     modifier: Modifier = Modifier,
     size: Dp = 280.dp,
-    showQrControls: Boolean = false,
-    staticOnly: Boolean = false,
     loading: Boolean = false,
-    shareSubject: String = "Cashu",
+    /** What a tap or the menu's Copy puts on the clipboard; [content] by default. */
+    copyText: String = content,
+    shareSubject: String = "Bitcoin address",
     confirmationMessage: String = "Copied",
 ) {
     val context = LocalContext.current
-    val clipboard = LocalClipboardManager.current
     val haptics = LocalHapticFeedback.current
-    val confirmationToastController = LocalConfirmationToastController.current
+    val copy = rememberCopyAction()
     var menuOpen by remember { mutableStateOf(false) }
     val qrAlpha by animateFloatAsState(
         targetValue = if (loading) 0.25f else 1f,
@@ -88,12 +84,12 @@ fun QrCard(
                 }
                 .combinedClickable(
                     enabled = !loading,
-                    onClick = {},
+                    onClick = { copy(copyText, confirmationMessage) },
+                    onClickLabel = "Copy",
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                         menuOpen = true
                     },
-                    onClickLabel = null,
                     onLongClickLabel = "Show options",
                 )
                 .padding(CashuTheme.spacing.comfortable)
@@ -103,8 +99,6 @@ fun QrCard(
             QRCodeView(
                 content = content,
                 modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
-                showControls = showQrControls,
-                staticOnly = staticOnly,
             )
             if (loading) {
                 LoadingIndicator(
@@ -123,8 +117,7 @@ fun QrCard(
                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                 onClick = {
                     menuOpen = false
-                    clipboard.setText(AnnotatedString(content))
-                    confirmationToastController?.show(confirmationMessage)
+                    copy(copyText, confirmationMessage)
                 },
             )
             DropdownMenuItem(
