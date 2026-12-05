@@ -341,7 +341,7 @@ final class WalletEngineTests: XCTestCase {
                 _ = try await engine.broadcast(id: id)
                 XCTFail("A payment that was already sent went out again")
             } catch {
-                XCTAssertEqual(error as? WalletError, .notSent)
+                XCTAssertEqual(error as? WalletError, .reviewExpired)
             }
         }
     }

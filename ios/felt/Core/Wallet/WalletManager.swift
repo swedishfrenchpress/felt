@@ -241,6 +241,9 @@ final class WalletManager: ObservableObject {
             needsFullScan = true
         }
         publish(opened.snapshot, announcingArrivals: false)
+        // Ready before the first sync starts, so Receive never waits behind
+        // a slow or unreachable server for an address it already knows.
+        await loadReceiveAddress()
     }
 
     // MARK: - Wallet setup
@@ -283,6 +286,8 @@ final class WalletManager: ObservableObject {
         needsFullScan = false
         isServerUnreachable = false
         publish(snapshot, announcingArrivals: false)
+        // The scan may have found the first addresses already used.
+        await loadReceiveAddress()
     }
 
     private func install(mnemonic phrase: String, freshSeed: Bool) async throws {
@@ -412,6 +417,7 @@ final class WalletManager: ObservableObject {
                     let snapshot = try await self.engine.fullScan()
                     self.needsFullScan = false
                     self.publish(snapshot, announcingArrivals: false)
+                    await self.loadReceiveAddress()
                 } else {
                     self.publish(try await self.engine.sync(), announcingArrivals: true)
                 }

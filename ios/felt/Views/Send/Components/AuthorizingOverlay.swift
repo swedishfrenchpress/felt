@@ -227,12 +227,14 @@ struct PaymentStatusView: View {
         } footer: {
             VStack(spacing: 0) {
                 actionButton
-                if onViewHistory != nil, !awaitingNetwork {
+                // Held on every face, shown on one: the button above keeps the
+                // same place whichever way the payment ends.
+                if onViewHistory != nil {
                     historyLink
                 }
             }
             .padding(.horizontal)
-            .padding(.bottom, onViewHistory != nil && !awaitingNetwork ? 0 : 16)
+            .padding(.bottom, onViewHistory != nil ? 0 : 16)
             // Rides beat 3 as opacity only — the hit target never moves,
             // and opacity keeps hit-testing, so Done works from frame 1.
             .opacity(bandVisible ? 1 : 0)

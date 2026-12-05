@@ -173,8 +173,10 @@ struct ReceiveView: View {
         .accessibilityIdentifier("receive-screen")
         .onAppear { isOnScreen = true }
         .onDisappear { isOnScreen = false }
-        .onChange(of: isTabVisible, initial: true) { _, visible in
-            if visible { tabDidOpen() } else { tabDidClose() }
+        .onChange(of: isTabVisible, initial: true) { wasVisible, visible in
+            // The first pass reports the tab as not yet showing; that is not
+            // someone leaving it.
+            if visible { tabDidOpen() } else if wasVisible { tabDidClose() }
         }
         .onChange(of: watchedAddress, initial: true) { _, watched in
             walletManager.watchedReceiveAddress = watched

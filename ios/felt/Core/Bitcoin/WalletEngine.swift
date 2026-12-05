@@ -527,7 +527,7 @@ actor WalletEngine {
     func broadcast(id: UUID) throws -> BroadcastOutcome {
         let wallet = try requireWallet()
         let client = try requireClient()
-        guard let entry = prepared[id] else { throw WalletError.notSent }
+        guard let entry = prepared[id] else { throw WalletError.reviewExpired }
         prepared.removeAll()
         let txid = entry.send.txid
 
@@ -692,7 +692,7 @@ actor WalletEngine {
     /// does, without a server.
     func admitPreparedForTesting(id: UUID) throws {
         let wallet = try requireWallet()
-        guard let entry = prepared[id] else { throw WalletError.notSent }
+        guard let entry = prepared[id] else { throw WalletError.reviewExpired }
         prepared.removeAll()
         try admit(entry.transaction, txid: entry.send.txid, to: wallet)
     }
