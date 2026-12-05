@@ -64,6 +64,7 @@ import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Models.WalletTransaction
+import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.GhostButton
@@ -224,6 +225,7 @@ fun HomeScreen(
                             .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
                         EmptyState(
                             icon = Icons.Outlined.Inbox,
+                            artwork = Artwork.Ball,
                             title = "No Activity Yet",
                             supporting = "Your recent payments will show up here.",
                             // Fades out as a wallet's first row fades in.
@@ -298,8 +300,8 @@ fun HomeScreen(
 }
 
 // Floor for the empty-state slot when the pinned header dominates the viewport
-// (large font scales); keeps the tray glyph + copy visible and scrollable.
-private val EMPTY_STATE_MIN_HEIGHT = 240.dp
+// (large font scales); keeps the illustration + copy visible and scrollable.
+private val EMPTY_STATE_MIN_HEIGHT = 280.dp
 
 /** SubcomposeLayout slots for the Home screen. */
 private enum class HomeSlot { Pinned, Body }

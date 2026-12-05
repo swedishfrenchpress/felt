@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -74,6 +75,7 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
+import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.CashuSearchBar
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.IconSwap
@@ -256,7 +258,11 @@ fun HistoryScreen(
                         hasQuery = query.isNotBlank(),
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxWidth(),
+                            .fillMaxWidth()
+                            // A search that finds nothing is read with the
+                            // keyboard up: center in the room above it, so
+                            // the picture and its title stay in view.
+                            .imePadding(),
                     )
                 } else {
                     val listState = rememberLazyListState()
@@ -364,8 +370,16 @@ private fun HistoryEmptyState(
             "Your first payment will show up here.",
         )
     }
+    // One object each (PRODUCT.md, Artwork): a search that found nothing, a
+    // filter nothing matches, and a wallet with no payments yet.
+    val artwork = when {
+        hasQuery -> Artwork.Magnifier
+        filter != HistoryFilter.All -> Artwork.Pot
+        else -> Artwork.Hourglass
+    }
     EmptyState(
         icon = icon,
+        artwork = artwork,
         title = title,
         supporting = supporting,
         modifier = modifier,
