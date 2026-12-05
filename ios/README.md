@@ -41,7 +41,8 @@ xcodebuild -project felt.xcodeproj -scheme felt \
 ```
 
 `feltTests` are unit tests and need no network. `feltUITests` drive the app
-offline, with a known seed and no server.
+offline, with a known seed and no server; pass `TEST_RUNNER_FELT_SCREENSHOT_DIR`
+to have the screenshot journey save each screen to a folder.
 
 ## Project layout
 
@@ -84,7 +85,24 @@ xcrun simctl launch booted com.swedishfrenchpress.felt
 ```
 
 `UITEST_NETWORK=regtest` with `UITEST_SERVER_URL=http://localhost:3000` points
-the app at a local Esplora server.
+the app at a local Esplora server. A launch with `UITEST_SEED_WALLET=1` installs
+the wallet afresh every time, so add `UITEST_SEED_SCAN=1` for it to find its
+coins.
+
+## A real payment on Regtest
+
+With the local network in `dev/regtest` running and a seed that holds confirmed
+coins there, one UI test sends a real payment through the app. It is skipped
+unless it is given the seed and an address to pay, and it mines nothing:
+
+```sh
+TEST_RUNNER_FELT_REGTEST_SEED="twelve words …" \
+TEST_RUNNER_FELT_REGTEST_SEND_TO=bcrt1q… \
+xcodebuild -project felt.xcodeproj -scheme felt \
+  -destination 'platform=iOS Simulator,name=iPhone 17 Pro' \
+  -derivedDataPath DerivedData -parallel-testing-enabled NO \
+  -only-testing:feltUITests/RegtestJourneyUITests test
+```
 
 ## Reinstall and onboarding
 
