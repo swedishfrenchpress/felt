@@ -9,61 +9,44 @@ class WalletFlowHandoffCoordinatorTest {
         val events = mutableListOf<Any>()
         val coordinator = WalletFlowHandoffCoordinator()
 
-        coordinator.request(FlowHandoffDestination.Scanner(ScannerTarget.Auto)) {
+        coordinator.request(FlowHandoffDestination.Scanner) {
             events += "close-sheet"
         }
-
         assertEquals(listOf<Any>("close-sheet"), events)
 
         coordinator.completeDismissal { events += it }
-
-        assertEquals(
-            listOf("close-sheet", FlowHandoffDestination.Scanner(ScannerTarget.Auto)),
-            events,
-        )
+        assertEquals(listOf("close-sheet", FlowHandoffDestination.Scanner), events)
     }
 
     @Test
-    fun completedHandoffIsConsumedExactlyOnceWithPayloadIntact() {
+    fun completedHandoffIsConsumedExactlyOnce() {
         val dispatched = mutableListOf<FlowHandoffDestination>()
         val coordinator = WalletFlowHandoffCoordinator()
+        coordinator.request(FlowHandoffDestination.History) {}
 
-        coordinator.request(FlowHandoffDestination.ReceiveDetail("cashuAeyJ0b2tlbiI")) {}
         repeat(2) {
             coordinator.completeDismissal { dispatched += it }
         }
 
-        assertEquals(
-            listOf<FlowHandoffDestination>(
-                FlowHandoffDestination.ReceiveDetail("cashuAeyJ0b2tlbiI"),
-            ),
-            dispatched,
-        )
+        assertEquals(listOf(FlowHandoffDestination.History), dispatched)
     }
 
     @Test
     fun secondRequestBeforeDismissalReplacesTheFirst() {
         val dispatched = mutableListOf<FlowHandoffDestination>()
         val coordinator = WalletFlowHandoffCoordinator()
+        coordinator.request(FlowHandoffDestination.Scanner) {}
+        coordinator.request(FlowHandoffDestination.Wallet) {}
 
-        coordinator.request(FlowHandoffDestination.Scanner(ScannerTarget.Auto)) {}
-        coordinator.request(FlowHandoffDestination.Scanner(ScannerTarget.P2pkLock)) {}
         coordinator.completeDismissal { dispatched += it }
 
-        assertEquals(
-            listOf<FlowHandoffDestination>(
-                FlowHandoffDestination.Scanner(ScannerTarget.P2pkLock),
-            ),
-            dispatched,
-        )
+        assertEquals(listOf(FlowHandoffDestination.Wallet), dispatched)
     }
 
     @Test
     fun plainDismissalDispatchesNothing() {
         val dispatched = mutableListOf<FlowHandoffDestination>()
-
         WalletFlowHandoffCoordinator().completeDismissal { dispatched += it }
-
         assertEquals(emptyList<FlowHandoffDestination>(), dispatched)
     }
 }

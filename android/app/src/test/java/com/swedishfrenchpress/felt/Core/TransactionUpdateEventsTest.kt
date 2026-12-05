@@ -1,7 +1,5 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Models.PendingReceiveToken
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -25,10 +23,8 @@ class TransactionUpdateEventsTest {
     @Test
     fun initialEmptyLoadIncrementsVersionToMarkHistoryReady() {
         val initial = WalletState(isRuntimeReady = true, transactionUpdateVersion = 0)
-        val afterFirstLoad = initial.withLoadedTransactions(
-            loadedTransactions = emptyList(),
-            loadedPendingReceiveTokens = emptyList(),
-        )
+
+        val afterFirstLoad = initial.withLoadedTransactions(emptyList())
 
         assertEquals(1L, afterFirstLoad.transactionUpdateVersion)
     }
@@ -36,48 +32,27 @@ class TransactionUpdateEventsTest {
     @Test
     fun identicalReloadLeavesVersionAndStateReferenceUnchanged() {
         val tx = sampleTransaction(id = "tx-1", status = TransactionStatus.Completed)
-        val pending = samplePendingToken(tokenId = "tok-1")
-        val initial = WalletState(isRuntimeReady = true)
-
-        val afterFirstLoad = initial.withLoadedTransactions(
-            loadedTransactions = listOf(tx),
-            loadedPendingReceiveTokens = listOf(pending),
-        )
+        val afterFirstLoad = WalletState(isRuntimeReady = true).withLoadedTransactions(listOf(tx))
         assertEquals(1L, afterFirstLoad.transactionUpdateVersion)
 
-        val afterIdenticalReload = afterFirstLoad.withLoadedTransactions(
-            loadedTransactions = listOf(tx.copy()),
-            loadedPendingReceiveTokens = listOf(pending.copy()),
-        )
+        val afterIdenticalReload = afterFirstLoad.withLoadedTransactions(listOf(tx.copy()))
+
         assertEquals(1L, afterIdenticalReload.transactionUpdateVersion)
         assertSame(afterFirstLoad, afterIdenticalReload)
     }
 
     @Test
-    fun transactionOrPendingTokenChangeIncrementsVersion() {
+    fun aTransactionChangeIncrementsVersion() {
         val pendingTx = sampleTransaction(id = "tx-1", status = TransactionStatus.Pending)
         val completedTx = pendingTx.copy(status = TransactionStatus.Completed)
-        val pendingToken = samplePendingToken(tokenId = "tok-1")
-
-        val loaded = WalletState(isRuntimeReady = true).withLoadedTransactions(
-            loadedTransactions = listOf(pendingTx),
-            loadedPendingReceiveTokens = emptyList(),
-        )
+        val loaded = WalletState(isRuntimeReady = true).withLoadedTransactions(listOf(pendingTx))
         assertEquals(1L, loaded.transactionUpdateVersion)
 
-        val afterTxChange = loaded.withLoadedTransactions(
-            loadedTransactions = listOf(completedTx),
-            loadedPendingReceiveTokens = emptyList(),
-        )
+        val afterTxChange = loaded.withLoadedTransactions(listOf(completedTx))
+
         assertEquals(2L, afterTxChange.transactionUpdateVersion)
         assertNotSame(loaded, afterTxChange)
-
-        val afterPendingTokenAdded = afterTxChange.withLoadedTransactions(
-            loadedTransactions = listOf(completedTx),
-            loadedPendingReceiveTokens = listOf(pendingToken),
-        )
-        assertEquals(3L, afterPendingTokenAdded.transactionUpdateVersion)
-        assertEquals(listOf(pendingToken), afterPendingTokenAdded.pendingReceiveTokens)
+        assertEquals(listOf(completedTx), afterTxChange.transactions)
     }
 
     @Test
@@ -89,17 +64,11 @@ class TransactionUpdateEventsTest {
             transactionUpdateVersion = Long.MAX_VALUE,
         )
 
-        val unchanged = atMax.withLoadedTransactions(
-            loadedTransactions = listOf(tx),
-            loadedPendingReceiveTokens = emptyList(),
-        )
+        val unchanged = atMax.withLoadedTransactions(listOf(tx))
         assertEquals(Long.MAX_VALUE, unchanged.transactionUpdateVersion)
         assertSame(atMax, unchanged)
 
-        val changed = atMax.withLoadedTransactions(
-            loadedTransactions = emptyList(),
-            loadedPendingReceiveTokens = emptyList(),
-        )
+        val changed = atMax.withLoadedTransactions(emptyList())
         assertEquals(1L, changed.transactionUpdateVersion)
     }
 
@@ -107,18 +76,7 @@ class TransactionUpdateEventsTest {
         id = id,
         amount = 21,
         type = TransactionType.Incoming,
-        kind = TransactionKind.Lightning,
-        dateEpochMillis = 1_750_000_000_000L,
+        dateEpochMillis = 1_000,
         status = status,
-        mintUrl = "https://mint.example.com",
-    )
-
-    private fun samplePendingToken(tokenId: String) = PendingReceiveToken(
-        tokenId = tokenId,
-        token = "cashuAexample",
-        amount = 100,
-        dateEpochMillis = 1_750_000_000_000L,
-        mintUrl = "https://mint.example.com",
     )
 }
-

@@ -4,7 +4,6 @@ import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import java.util.Locale
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PaymentConfirmationAmountTest {
@@ -14,7 +13,6 @@ class PaymentConfirmationAmountTest {
     fun satsPrimaryLeadsAndTalkBackIncludesFiatAlternate() {
         val presentation = paymentConfirmationAmountPresentation(
             amount = 100_000,
-            unit = "sat",
             preferredPrimary = AmountDisplayPrimary.Sats.rawValue,
             showFiat = true,
             btcPrice = 20_000.0,
@@ -35,7 +33,6 @@ class PaymentConfirmationAmountTest {
     fun fiatPrimaryLeadsAndTalkBackIncludesSatsAlternate() {
         val presentation = paymentConfirmationAmountPresentation(
             amount = 100_000,
-            unit = "sat",
             preferredPrimary = AmountDisplayPrimary.Fiat.rawValue,
             showFiat = true,
             btcPrice = 20_000.0,
@@ -50,23 +47,5 @@ class PaymentConfirmationAmountTest {
             "Payment amount, $20.00. Alternate value, 100,000 sat",
             presentation.talkBackDescription,
         )
-    }
-
-    @Test
-    fun nonSatRequestStaysInItsNativeUnitWithoutBitcoinConversion() {
-        val presentation = paymentConfirmationAmountPresentation(
-            amount = 1_234,
-            unit = "usd",
-            preferredPrimary = AmountDisplayPrimary.Sats.rawValue,
-            showFiat = true,
-            btcPrice = 20_000.0,
-            currencyCode = "USD",
-            useBitcoinSymbol = false,
-            formatter = formatter,
-        )
-
-        assertEquals("$12.34", presentation.primary)
-        assertNull(presentation.alternate)
-        assertEquals("Payment amount, $12.34", presentation.talkBackDescription)
     }
 }

@@ -1,7 +1,5 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyAmount
-import com.swedishfrenchpress.felt.Core.Protocols.CurrencyRegistry
 import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -207,18 +205,6 @@ class AmountFormatterTest {
     }
 
     @Test
-    fun entryPartsSeparateTheMintUnitCode() {
-        val parts = formatter.entryParts(
-            raw = "12.50",
-            isSat = false,
-            unit = "usd",
-            useBitcoinSymbol = false,
-        )
-        assertEquals("12.50", parts.value)
-        assertEquals(AmountParts.Affix.Suffix("USD"), parts.affix)
-    }
-
-    @Test
     fun entryFiatPartsSeparateTheCurrencySymbol() {
         val parts = formatter.entryFiatParts(raw = "1234.50", currencyCode = "USD")
         assertEquals("1,234.50", parts.value)
@@ -285,20 +271,5 @@ class AmountFormatterTest {
         } finally {
             Locale.setDefault(originalLocale)
         }
-    }
-
-    @Test
-    fun currencyAmountCachedFormattersRespectLocaleAndDecimals() {
-        assertEquals("₿12,345", CurrencyAmount.sats(12_345).formatted(locale = Locale.US))
-        assertEquals("₿12.345", CurrencyAmount.sats(12_345).formatted(locale = Locale.GERMANY))
-        assertEquals("$1,234.56", CurrencyAmount.usdCents(123_456).formatted(locale = Locale.US))
-        assertEquals("$1.234,56", CurrencyAmount.usdCents(123_456).formatted(locale = Locale.GERMANY))
-        assertEquals(
-            "4,200 PTS",
-            CurrencyAmount(4_200, CurrencyRegistry.currencyForMintUnit("pts")).formatted(locale = Locale.US),
-        )
-        // Re-check earlier cached entries after interleaved locales and fraction digits.
-        assertEquals("$1,234.56", CurrencyAmount.usdCents(123_456).formatted(locale = Locale.US))
-        assertEquals("₿12,345", CurrencyAmount.sats(12_345).formatted(locale = Locale.US))
     }
 }

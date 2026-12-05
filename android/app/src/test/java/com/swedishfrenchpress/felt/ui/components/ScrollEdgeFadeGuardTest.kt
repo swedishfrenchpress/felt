@@ -53,7 +53,7 @@ class ScrollEdgeFadeGuardTest {
         /** The fades that predate the rule (DESIGN-ANDROID.md, the charter). */
         val ALLOWED = mapOf(
             "home/HomeScreen.kt" to 1,
-            "restore/RestoreWalletFlow.kt" to 3,
+            "restore/RestoreWalletFlow.kt" to 1,
         )
 
         // A call, not the `fun Modifier.scrollEdgeFade(` declaration.

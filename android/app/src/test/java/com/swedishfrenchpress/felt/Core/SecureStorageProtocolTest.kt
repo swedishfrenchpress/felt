@@ -2,13 +2,9 @@ package com.swedishfrenchpress.felt.Core
 
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
 import com.swedishfrenchpress.felt.Core.Protocols.deleteMnemonic
-import com.swedishfrenchpress.felt.Core.Protocols.deleteNostrPrivateKey
 import com.swedishfrenchpress.felt.Core.Protocols.hasMnemonic
-import com.swedishfrenchpress.felt.Core.Protocols.hasNostrPrivateKey
 import com.swedishfrenchpress.felt.Core.Protocols.loadMnemonic
-import com.swedishfrenchpress.felt.Core.Protocols.loadNostrPrivateKey
 import com.swedishfrenchpress.felt.Core.Protocols.saveMnemonic
-import com.swedishfrenchpress.felt.Core.Protocols.saveNostrPrivateKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -32,21 +28,6 @@ class SecureStorageProtocolTest {
 
         assertFalse(storage.hasMnemonic())
         assertNull(storage.loadMnemonic())
-    }
-
-    @Test
-    fun nostrPrivateKeyConvenienceMethodsUseSwiftCompatibleKey() {
-        val storage = MemorySecureStorage()
-
-        storage.saveNostrPrivateKey("abcdef")
-
-        assertTrue(storage.hasNostrPrivateKey())
-        assertEquals("abcdef", storage.loadNostrPrivateKey())
-
-        storage.deleteNostrPrivateKey()
-
-        assertFalse(storage.hasNostrPrivateKey())
-        assertNull(storage.loadNostrPrivateKey())
     }
 
     private class MemorySecureStorage : SecureStorage {

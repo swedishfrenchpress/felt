@@ -1,0 +1,88 @@
+package com.swedishfrenchpress.felt.testing
+
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
+import com.swedishfrenchpress.felt.Core.SettingsPersistence
+import com.swedishfrenchpress.felt.Core.WalletCache
+import com.swedishfrenchpress.felt.Models.WalletTransaction
+
+/** The seed store, in memory. */
+class MemorySecureStorage : SecureStorage {
+    private val values = mutableMapOf<String, String>()
+
+    override fun loadString(key: String): String? = values[key]
+
+    override fun saveString(key: String, value: String) {
+        values[key] = value
+    }
+
+    override fun delete(key: String) {
+        values.remove(key)
+    }
+
+    override fun contains(key: String): Boolean = key in values
+}
+
+/** The wallet's cache, in memory. */
+class MemoryWalletCache : WalletCache {
+    override var balance: Long = 0L
+    private var transactions = emptyList<WalletTransaction>()
+    private var firstSeen = emptyMap<String, Long>()
+    override var pendingFullScanNetworks: Set<String> = emptySet()
+
+    override fun loadTransactions(): List<WalletTransaction> = transactions
+
+    override fun saveTransactions(transactions: List<WalletTransaction>) {
+        this.transactions = transactions
+    }
+
+    override fun loadFirstSeen(): Map<String, Long> = firstSeen
+
+    override fun saveFirstSeen(firstSeen: Map<String, Long>) {
+        this.firstSeen = firstSeen
+    }
+
+    override fun removeAllWalletData() {
+        balance = 0L
+        transactions = emptyList()
+        firstSeen = emptyMap()
+        pendingFullScanNetworks = emptySet()
+    }
+}
+
+/** Settings, in memory, with the same defaults as the real store. */
+class MemorySettings : SettingsPersistence {
+    override var useBitcoinSymbol = true
+    override var showFiatBalance = false
+    override var bitcoinPriceCurrency = "USD"
+    override var amountDisplayPrimary = "fiat"
+    override var homeBalancePrimary = "sats"
+    override var hideBalances = false
+    override var appLockEnabled = false
+    override var onboardingCompleted = false
+    override var walletRestoreIncomplete = false
+    override var networkId: String? = null
+    override var priceEnabled = false
+    override var priceCurrencyCode = "USD"
+    private val serverUrls = mutableMapOf<BitcoinNetwork, String>()
+    private val prices = mutableMapOf<String, Double>()
+    private val priceDates = mutableMapOf<String, Long>()
+
+    override fun serverUrl(network: BitcoinNetwork): String? = serverUrls[network]
+
+    override fun setServerUrl(network: BitcoinNetwork, url: String?) {
+        if (url == null) serverUrls.remove(network) else serverUrls[network] = url
+    }
+
+    override fun cachedPrice(currency: String): Double? = prices[currency.uppercase()]
+
+    override fun setCachedPrice(price: Double, currency: String) {
+        prices[currency.uppercase()] = price
+    }
+
+    override fun cachedPriceDate(currency: String): Long? = priceDates[currency.uppercase()]
+
+    override fun setCachedPriceDate(epochMillis: Long, currency: String) {
+        priceDates[currency.uppercase()] = epochMillis
+    }
+}

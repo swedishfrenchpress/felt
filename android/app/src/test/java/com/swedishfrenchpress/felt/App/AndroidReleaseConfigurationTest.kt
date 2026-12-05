@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.App
 
 import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
+import com.swedishfrenchpress.felt.Core.Bitcoin.BdkWalletEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -11,7 +12,7 @@ class AndroidReleaseConfigurationTest {
     private val androidNamespace = "http://schemas.android.com/apk/res/android"
 
     @Test
-    fun manifestDisablesBackupAndSentryAutoInit() {
+    fun manifestDisablesBackup() {
         val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
         val application = manifest.documentElement
             .getElementsByTagName("application")
@@ -23,18 +24,38 @@ class AndroidReleaseConfigurationTest {
         val cleartextTraffic = application.getAttributeNS(androidNamespace, "usesCleartextTraffic")
         assertTrue(cleartextTraffic.isBlank() || cleartextTraffic == "false")
 
-        val mainActivity = application.getElementsByTagName("activity")
-            .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
-            .first { it.getAttributeNS(androidNamespace, "name") == ".App.MainActivity" }
+        val mainActivity = mainActivity(application)
         val backInvokedAtApp = application.getAttributeNS(androidNamespace, "enableOnBackInvokedCallback")
         val backInvokedAtActivity = mainActivity.getAttributeNS(androidNamespace, "enableOnBackInvokedCallback")
         assertTrue(backInvokedAtApp == "true" || backInvokedAtActivity == "true")
+    }
 
-        val metaData = application.getElementsByTagName("meta-data")
-        val sentryAutoInit = (0 until metaData.length)
-            .map { metaData.item(it) as Element }
-            .first { it.getAttributeNS(androidNamespace, "name") == "io.sentry.auto-init" }
-        assertEquals("false", sentryAutoInit.getAttributeNS(androidNamespace, "value"))
+    @Test
+    fun theAppAnswersBitcoinLinksAndNothingElse() {
+        val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
+        val application = manifest.documentElement.getElementsByTagName("application").item(0) as Element
+        val schemes = mainActivity(application).getElementsByTagName("data")
+            .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
+            .map { it.getAttributeNS(androidNamespace, "scheme") }
+        assertEquals(listOf("bitcoin"), schemes)
+    }
+
+    @Test
+    fun theAppAsksOnlyForTheNetworkTheCameraAndHaptics() {
+        val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
+        val permissions = manifest.documentElement.getElementsByTagName("uses-permission")
+            .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
+            .map { it.getAttributeNS(androidNamespace, "name") }
+        assertEquals(
+            setOf(
+                "android.permission.INTERNET",
+                "android.permission.CAMERA",
+                "android.permission.VIBRATE",
+            ),
+            permissions.toSet(),
+        )
+        // No background service of any kind: the card emulation one is gone.
+        assertEquals(0, manifest.documentElement.getElementsByTagName("service").length)
     }
 
     @Test
@@ -46,9 +67,11 @@ class AndroidReleaseConfigurationTest {
         )
 
         assertContainsExclusion(backupRules.documentElement, domain = "sharedpref", path = "secure_store.xml")
-        assertContainsExclusion(backupRules.documentElement, domain = "file", path = "cashu-kotlin/")
+        assertContainsExclusion(backupRules.documentElement, domain = "file", path = "felt-wallet/")
         assertContainsExclusion(dataExtractionRules.documentElement, domain = "sharedpref", path = "secure_store.xml")
-        assertContainsExclusion(dataExtractionRules.documentElement, domain = "file", path = "cashu-kotlin/")
+        assertContainsExclusion(dataExtractionRules.documentElement, domain = "file", path = "felt-wallet/")
+        // The rules name the folder the wallet engine really writes to.
+        assertEquals("felt-wallet", BdkWalletEngine.DIRECTORY_NAME)
     }
 
     @Test
@@ -62,16 +85,10 @@ class AndroidReleaseConfigurationTest {
         assertTrue(source.contains("fun SecureWindowEffect"))
     }
 
-    @Test
-    fun sentryServiceChecksOptInBeforeStarting() {
-        val source = sourceFile(
-            "src/main/java/com/swedishfrenchpress/felt/Core/SentryService.kt",
-            "app/src/main/java/com/swedishfrenchpress/felt/Core/SentryService.kt",
-        ).readText()
-
-        assertTrue(source.contains("if (!isEnabled()"))
-        assertTrue(source.contains("gateway.start(BuildConfig.SENTRY_DSN)"))
-    }
+    private fun mainActivity(application: Element): Element =
+        application.getElementsByTagName("activity")
+            .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
+            .first { it.getAttributeNS(androidNamespace, "name") == ".App.MainActivity" }
 
     private fun assertContainsExclusion(root: Element, domain: String, path: String) {
         val excludes = root.getElementsByTagName("exclude")

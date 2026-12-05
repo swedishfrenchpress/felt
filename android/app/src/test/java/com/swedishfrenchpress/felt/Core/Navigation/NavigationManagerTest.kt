@@ -6,39 +6,30 @@ import org.junit.Test
 
 class NavigationManagerTest {
     @Test
-    fun cashuTokenDeepLinkRoutesToReceive() {
-        val result = NavigationManager.routeForDeepLink("cashu:cashuA-test-token")
-
-        assertEquals(CashuRoute.Receive, result?.route)
-        assertEquals("cashuA-test-token", result?.payload)
+    fun aBitcoinLinkWaitsForTheShell() {
+        val manager = NavigationManager()
+        manager.handleDeepLink(" bitcoin:bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu?amount=0.001 ")
+        assertEquals(
+            "bitcoin:bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu?amount=0.001",
+            manager.pendingDeepLink.value,
+        )
+        manager.consumeDeepLink()
+        assertNull(manager.pendingDeepLink.value)
     }
 
     @Test
-    fun cashuSlashedTokenDeepLinkRoutesToReceive() {
-        val result = NavigationManager.routeForDeepLink("cashu://cashuB-test-token")
-
-        assertEquals(CashuRoute.Receive, result?.route)
-        assertEquals("cashuB-test-token", result?.payload)
+    fun theSchemeIsCaseInsensitive() {
+        val manager = NavigationManager()
+        manager.handleDeepLink("BITCOIN:BC1QCR8TE4KR609GCAWUTMRZA0J4XV80JY8Z306FYU")
+        assertEquals("BITCOIN:BC1QCR8TE4KR609GCAWUTMRZA0J4XV80JY8Z306FYU", manager.pendingDeepLink.value)
     }
 
     @Test
-    fun percentEncodedCashuDeepLinkIsDecoded() {
-        val result = NavigationManager.routeForDeepLink("cashu:cashuA%2Dtest%2Dtoken")
-
-        assertEquals(CashuRoute.Receive, result?.route)
-        assertEquals("cashuA-test-token", result?.payload)
-    }
-
-    @Test
-    fun cashuPaymentRequestDeepLinkRoutesToSend() {
-        val result = NavigationManager.routeForDeepLink("cashu:creqa-test-request")
-
-        assertEquals(CashuRoute.Send, result?.route)
-        assertEquals("creqa-test-request", result?.payload)
-    }
-
-    @Test
-    fun invalidCashuDeepLinkIsIgnored() {
-        assertNull(NavigationManager.routeForDeepLink("cashu:not-a-supported-payload"))
+    fun anyOtherLinkIsIgnored() {
+        val manager = NavigationManager()
+        listOf("cashu:cashuA-test-token", "lightning:lnbc1", "https://example.com", "", null).forEach {
+            manager.handleDeepLink(it)
+            assertNull(manager.pendingDeepLink.value)
+        }
     }
 }

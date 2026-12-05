@@ -1,64 +1,77 @@
 package com.swedishfrenchpress.felt.Core
 
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.testing.MemorySettings
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsManagerTest {
     @Test
-    fun cashuRequestPrivacyDefaultsMatchIos() {
+    fun defaults() {
         val defaults = SettingsState()
-
-        assertEquals(true, defaults.enablePaymentRequests)
-        assertEquals(true, defaults.receivePaymentRequestsAutomatically)
         assertEquals(AmountDisplayPrimary.Sats.rawValue, defaults.homeBalancePrimary)
+        assertFalse("balances are shown by default", defaults.hideBalances)
+        assertFalse(defaults.appLockEnabled)
+        assertEquals(BitcoinNetwork.Bitcoin, defaults.network)
+        assertEquals("https://mempool.space/api", defaults.serverUrl)
+        assertTrue(defaults.usesDefaultServer)
     }
 
     @Test
-    fun balancesAreShownByDefault() {
-        assertEquals(false, SettingsState().hideBalances)
+    fun aReleaseBuildIsAlwaysOnBitcoinWhateverWasStored() {
+        val store = MemorySettings().apply { networkId = "regtest" }
+        val release = SettingsManager(store, allowsNetworkChoice = false)
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals("https://mempool.space/api", release.state.value.serverUrl)
+
+        release.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals("regtest", store.networkId)
     }
 
     @Test
-    fun p2pkSendNormalizationAcceptsXOnlyHex() {
-        val xOnly = "a".repeat(64)
+    fun aDebugBuildCanSwitchNetworkAndEachHasItsOwnDefaultServer() {
+        val debug = SettingsManager(MemorySettings(), allowsNetworkChoice = true)
+        assertEquals(BitcoinNetwork.Bitcoin, debug.state.value.network)
 
-        assertEquals(
-            "02$xOnly",
-            SettingsManager.normalizeP2PKPublicKeyForSend(xOnly),
-        )
+        debug.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(BitcoinNetwork.Signet, debug.state.value.network)
+        assertEquals("https://mempool.space/signet/api", debug.state.value.serverUrl)
+
+        debug.setNetwork(BitcoinNetwork.Regtest)
+        assertEquals("http://10.0.2.2:3000", debug.state.value.serverUrl)
     }
 
     @Test
-    fun p2pkSendNormalizationAcceptsCompressedHex() {
-        val compressed = "03${"b".repeat(64)}"
+    fun aCustomServerIsKeptPerNetworkAndUseDefaultRestoresIt() {
+        val debug = SettingsManager(MemorySettings(), allowsNetworkChoice = true)
+        debug.setServerUrl(" https://esplora.example.com/api/ ")
+        assertEquals("https://esplora.example.com/api", debug.state.value.serverUrl)
+        assertFalse(debug.state.value.usesDefaultServer)
 
-        assertEquals(
-            compressed,
-            SettingsManager.normalizeP2PKPublicKeyForSend(" $compressed "),
-        )
+        // Another network does not inherit it.
+        debug.setNetwork(BitcoinNetwork.Signet)
+        assertTrue(debug.state.value.usesDefaultServer)
+        debug.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals("https://esplora.example.com/api", debug.state.value.serverUrl)
+
+        debug.setServerUrl(null)
+        assertEquals("https://mempool.space/api", debug.state.value.serverUrl)
+        assertTrue(debug.state.value.usesDefaultServer)
     }
 
     @Test
-    fun p2pkSendNormalizationRejectsInvalidKeys() {
-        assertThrows(IllegalArgumentException::class.java) {
-            SettingsManager.normalizeP2PKPublicKeyForSend("04${"c".repeat(64)}")
-        }
-    }
-
-    @Test
-    fun p2pkSendNormalizationTreatsBlankAsAbsent() {
-        assertNull(SettingsManager.normalizeP2PKPublicKeyForSend(" "))
-    }
-
-    @Test
-    fun p2pkComparisonNormalizationDropsCompressedPrefix() {
-        val xOnly = "d".repeat(64)
-
-        assertEquals(
-            xOnly,
-            SettingsManager.normalizeP2PKPublicKeyForComparison("02$xOnly"),
-        )
+    fun theHomeBalanceCycleWritesPrimaryAndPrivateTogether() {
+        val manager = SettingsManager(MemorySettings())
+        manager.applyHomeBalanceStep(HomeBalanceStep.Fiat)
+        assertEquals(AmountDisplayPrimary.Fiat.rawValue, manager.state.value.homeBalancePrimary)
+        manager.applyHomeBalanceStep(HomeBalanceStep.Hidden)
+        assertTrue(manager.state.value.hideBalances)
+        assertEquals(AmountDisplayPrimary.Fiat.rawValue, manager.state.value.homeBalancePrimary)
+        manager.applyHomeBalanceStep(HomeBalanceStep.Unit)
+        assertFalse(manager.state.value.hideBalances)
+        assertEquals(AmountDisplayPrimary.Sats.rawValue, manager.state.value.homeBalancePrimary)
     }
 }

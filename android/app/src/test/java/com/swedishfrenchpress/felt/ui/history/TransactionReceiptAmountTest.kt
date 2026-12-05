@@ -2,7 +2,6 @@ package com.swedishfrenchpress.felt.ui.history
 
 import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountFormatter
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -11,12 +10,11 @@ import org.junit.Test
 
 class TransactionReceiptAmountTest {
     @Test
-    fun lightningReceiptUsesHomeFiatPreference() {
+    fun receiptUsesHomeFiatPreference() {
         val transaction = WalletTransaction(
-            id = "lightning-receive",
+            id = "receive",
             amount = 1,
             type = TransactionType.Incoming,
-            kind = TransactionKind.Lightning,
             dateEpochMillis = 0,
             status = TransactionStatus.Completed,
         )

@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.Views.Components
 
-import com.swedishfrenchpress.felt.Core.AnimatedUrDecodeUpdate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -33,89 +32,45 @@ class ScannerPermissionStateTest {
     @Test
     fun frameProcessorCompletesOncePerSessionAndRearmsOnNewSession() {
         val processor = ScannerFrameProcessor()
-        var resetCount = 0
+        val address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
 
-        val first = processor.process(
-            sessionId = 1,
-            rawCode = "  cashuAfirst  ",
-            receiveUrPart = { error("Non-UR payload should not invoke UR decoder") },
-            resetUrDecoder = { resetCount += 1 },
-        )
-        assertEquals(ScannerFrameOutcome.Completed(sessionId = 1, content = "cashuAfirst"), first)
-        assertEquals(1, resetCount)
+        val first = processor.process(sessionId = 1, rawCode = "  $address  ", rejection = { null })
+        assertEquals(ScannerFrameOutcome.Completed(sessionId = 1, content = address), first)
 
         // Duplicate frames in the same session are dropped off-main.
-        val duplicate = processor.process(
-            sessionId = 1,
-            rawCode = "cashuAfirst",
-            receiveUrPart = { error("Duplicate frame should be dropped") },
-            resetUrDecoder = { resetCount += 1 },
-        )
-        assertNull(duplicate)
-        assertEquals(1, resetCount)
+        assertNull(processor.process(sessionId = 1, rawCode = address, rejection = { error("already done") }))
 
         // Rapidly reopening bumps sessionId, immediately re-arming processing.
-        val reopened = processor.process(
-            sessionId = 2,
-            rawCode = "cashuAsecond",
-            receiveUrPart = { error("Non-UR payload should not invoke UR decoder") },
-            resetUrDecoder = { resetCount += 1 },
-        )
-        assertEquals(ScannerFrameOutcome.Completed(sessionId = 2, content = "cashuAsecond"), reopened)
-        assertEquals(2, resetCount)
+        val reopened = processor.process(sessionId = 2, rawCode = address, rejection = { null })
+        assertEquals(ScannerFrameOutcome.Completed(sessionId = 2, content = address), reopened)
     }
 
     @Test
-    fun frameProcessorStreamsAnimatedUrProgressAndCompletesOnce() {
+    fun aRefusedCodeIsSaidOnceAndTheCameraKeepsLooking() {
         val processor = ScannerFrameProcessor()
-        val updates = ArrayDeque(
-            listOf(
-                AnimatedUrDecodeUpdate(content = null, progress = 0.5f),
-                AnimatedUrDecodeUpdate(content = null, progress = 0.5f, errorMessage = "Bad frame"),
-                AnimatedUrDecodeUpdate(content = "cashuAdecoded", progress = 1f),
-            ),
-        )
+        val refuse: (String) -> String? = { code -> "Not a Bitcoin address".takeUnless { code.startsWith("bc1") } }
 
-        val progress = processor.process(
-            sessionId = 1,
-            rawCode = "ur:bytes/1-2/abc",
-            receiveUrPart = { updates.removeFirst() },
-            resetUrDecoder = {},
-        )
+        val refused = processor.process(sessionId = 1, rawCode = "lnbc1invoice", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Rejected(sessionId = 1, message = "Not a Bitcoin address"), refused)
+
+        // The camera delivers the same code many times a second.
+        assertNull(processor.process(sessionId = 1, rawCode = "lnbc1invoice", rejection = { error("judged twice") }))
+
+        // Another code is judged afresh, and a good one still ends the scan.
+        val other = processor.process(sessionId = 1, rawCode = "https://example.com", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Rejected(sessionId = 1, message = "Not a Bitcoin address"), other)
+        val accepted = processor.process(sessionId = 1, rawCode = "bc1qgood", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Completed(sessionId = 1, content = "bc1qgood"), accepted)
+    }
+
+    @Test
+    fun aCodeRefusedInOneOpeningIsJudgedAgainInTheNext() {
+        val processor = ScannerFrameProcessor()
+        val refuse: (String) -> String? = { "Not a Bitcoin address" }
+        processor.process(sessionId = 1, rawCode = "hello", rejection = refuse)
         assertEquals(
-            ScannerFrameOutcome.Progress(sessionId = 1, progress = 0.5f, errorMessage = null),
-            progress,
+            ScannerFrameOutcome.Rejected(sessionId = 2, message = "Not a Bitcoin address"),
+            processor.process(sessionId = 2, rawCode = "hello", rejection = refuse),
         )
-
-        val frameError = processor.process(
-            sessionId = 1,
-            rawCode = "ur:bytes/bad",
-            receiveUrPart = { updates.removeFirst() },
-            resetUrDecoder = {},
-        )
-        assertEquals(
-            ScannerFrameOutcome.Progress(sessionId = 1, progress = 0.5f, errorMessage = "Bad frame"),
-            frameError,
-        )
-
-        val completed = processor.process(
-            sessionId = 1,
-            rawCode = "ur:bytes/2-2/def",
-            receiveUrPart = { updates.removeFirst() },
-            resetUrDecoder = {},
-        )
-        assertEquals(
-            ScannerFrameOutcome.Completed(sessionId = 1, content = "cashuAdecoded"),
-            completed,
-        )
-
-        // Trailing UR frames in the same session do not re-enter the decoder.
-        val trailing = processor.process(
-            sessionId = 1,
-            rawCode = "ur:bytes/1-2/abc",
-            receiveUrPart = { error("Trailing frame after completion should be ignored") },
-            resetUrDecoder = {},
-        )
-        assertNull(trailing)
     }
 }

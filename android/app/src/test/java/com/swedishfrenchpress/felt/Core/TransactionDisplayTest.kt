@@ -1,337 +1,101 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Models.MintInfo
-import com.swedishfrenchpress.felt.Models.MintTransferLeg
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
+/** History's words, as PRODUCT.md's table states them. */
 class TransactionDisplayTest {
     // Detail rows carry a date, which needs ICU.
     @get:Rule
     val icu = IcuDatePatternsRule()
 
-    @Test
-    fun outgoingLightningTransactionUsesPaymentLabels() {
-        val paymentProof = "0123456789abcdef0123456789abcdef"
-        val transaction = transaction(
-            kind = TransactionKind.Lightning,
-            type = TransactionType.Outgoing,
-            invoice = "lnbc1test",
-            preimage = paymentProof,
-            fee = 2,
-        )
-
-        assertEquals("Lightning paid", TransactionDisplay.title(transaction))
-        assertEquals("Paid", TransactionDisplay.statusText(transaction))
-        assertEquals("lnbc1test", TransactionDisplay.qrContent(transaction))
-
-        // Detail canon: monochrome Status row first, Date second, Fee when > 0.
-        // Payment proof is retained as a useful receipt detail.
-        val fields = TransactionDisplay.detailFields(transaction)
-        assertEquals("Status", fields.first().label)
-        assertEquals("Date", fields[1].label)
-        assertTrue(fields.any { it.label == "Fee" && it.value == "2 sat" })
-        assertTrue(
-            fields.any {
-                it.label == "Payment Proof" &&
-                    it.value == "01234567…abcdef" &&
-                    it.copyValue == paymentProof
-            },
-        )
-    }
-
-    @Test
-    fun incomingEcashHistoryDisplaysSettledFee() {
-        // Incoming CDK rows carry the fee recorded by settlement. History must
-        // render that value directly rather than any earlier receive preview.
-        val transaction = transaction(
-            kind = TransactionKind.Ecash,
-            type = TransactionType.Incoming,
-            fee = 7,
-        )
-
-        val fields = TransactionDisplay.detailFields(transaction)
-
-        assertTrue(fields.any { it.label == "Fee" && it.value == "7 sat" })
-        assertTrue(fields.none { it.label == "Fee" && it.value == "3 sat" })
-    }
-
-    @Test
-    fun unpaidInvoiceTitlesAsInvoiceUntilPaid() {
-        val unpaid = transaction(
-            kind = TransactionKind.Lightning,
-            type = TransactionType.Incoming,
-            invoice = "lnbc1test",
-        ).copy(status = TransactionStatus.Pending, isUnpaidInvoice = true)
-
-        assertEquals("Lightning invoice", TransactionDisplay.title(unpaid))
-        assertEquals("Lightning received", TransactionDisplay.title(unpaid.copy(isUnpaidInvoice = false)))
-    }
-
-    @Test
-    fun expiredInvoiceRetiresQrAndReadsExpired() {
-        val expired = transaction(
-            kind = TransactionKind.Lightning,
-            type = TransactionType.Incoming,
-            invoice = "lnbc1test",
-        ).copy(status = TransactionStatus.Expired, isUnpaidInvoice = true)
-
-        assertEquals("Lightning invoice", TransactionDisplay.title(expired))
-        assertEquals("Expired", TransactionDisplay.statusText(expired))
-        assertTrue(!TransactionDisplay.showsQr(expired))
-        assertEquals(null, TransactionDisplay.copyableContent(expired))
-    }
-
-    @Test
-    fun settledArtifactsAreNotScannableButEcashKeepsCopyReceipt() {
-        val settledEcash = transaction(
-            kind = TransactionKind.Ecash,
-            type = TransactionType.Outgoing,
-            token = "cashu-token",
-        )
-        assertTrue(!TransactionDisplay.showsQr(settledEcash))
-        assertEquals("cashu-token", TransactionDisplay.copyableContent(settledEcash))
-
-        val pendingEcash = settledEcash.copy(status = TransactionStatus.Pending)
-        assertTrue(TransactionDisplay.showsQr(pendingEcash))
-
-        val pendingIncomingEcash = pendingEcash.copy(type = TransactionType.Incoming)
-        assertTrue(!TransactionDisplay.showsQr(pendingIncomingEcash))
-        assertEquals(null, TransactionDisplay.copyableContent(pendingIncomingEcash))
-
-        val reusableOffer = transaction(
-            kind = TransactionKind.Lightning,
-            type = TransactionType.Incoming,
-            invoice = "lno1offer",
-        )
-        assertTrue(!TransactionDisplay.showsQr(reusableOffer))
-        assertEquals(null, TransactionDisplay.copyableContent(reusableOffer))
-    }
-
-    @Test
-    fun confirmedOnchainReceiveRetiresQrAndKeepsAddressInDetails() {
-        val pending = transaction(
-            kind = TransactionKind.Onchain,
-            type = TransactionType.Incoming,
-            invoice = "bc1qreceived",
-        ).copy(status = TransactionStatus.Pending, isUnfundedAddress = true)
-        assertTrue(TransactionDisplay.showsQr(pending))
-        assertEquals("bc1qreceived", TransactionDisplay.copyableContent(pending))
-        assertEquals("Bitcoin address", TransactionDisplay.qrLabel(pending))
-
-        // Once money is seen the address is no longer handed out: no QR, but
-        // the receipt keeps checking while it is open.
-        val inMempool = pending.copy(isUnfundedAddress = false, amount = 2_317, quoteId = "q",
-            statusNote = "Pending")
-        assertTrue(!TransactionDisplay.showsQr(inMempool))
-        assertTrue(TransactionDisplay.monitorsWhileOpen(inMempool))
-        assertEquals("Pending", TransactionDisplay.statusText(inMempool))
-        // Not received until the ecash is in the wallet: the row says so in place of its time.
-        assertEquals("Receiving Bitcoin", TransactionDisplay.title(inMempool))
-        assertEquals("Pending", TransactionDisplay.rowSubtitle(inMempool, "5 min ago"))
-        assertEquals("5 min ago", TransactionDisplay.rowSubtitle(pending, "5 min ago"))
-
-        val received = pending.copy(
-            status = TransactionStatus.Completed,
-            preimage = "txid",
-        )
-        assertTrue(!TransactionDisplay.showsQr(received))
-        assertEquals(null, TransactionDisplay.copyableContent(received))
-        val fields = TransactionDisplay.detailFields(received)
-        assertTrue(fields.any { it.label == "Address" && it.copyValue == "bc1qreceived" })
-        assertTrue(fields.any { it.label == "Transaction ID" && it.copyValue == "txid" })
-    }
-
-    @Test
-    fun onchainPreimageIsShownAsTransactionId() {
-        val transaction = transaction(
-            kind = TransactionKind.Onchain,
-            type = TransactionType.Outgoing,
-            invoice = "bc1qaddress",
-            preimage = "txid",
-        )
-
-        val fields = TransactionDisplay.detailFields(transaction)
-
-        assertEquals("Bitcoin sent", TransactionDisplay.title(transaction))
-        assertTrue(fields.any { it.label == "Address" && it.value == "bc1qaddress" })
-        assertTrue(fields.any { it.label == "Transaction ID" && it.value == "txid" })
-    }
-
-    @Test
-    fun tokenTakesPrecedenceForQrContent() {
-        val transaction = transaction(
-            kind = TransactionKind.Ecash,
-            type = TransactionType.Outgoing,
-            token = "cashu-token",
-            invoice = "request",
-        )
-
-        assertEquals("cashu-token", TransactionDisplay.qrContent(transaction))
-        assertEquals("Ecash token", TransactionDisplay.qrLabel(transaction))
-    }
-
-    @Test
-    fun memoAppearsInHistoryDetailsOnlyWhenPresent() {
-        val withMemo = transaction(
-            kind = TransactionKind.Ecash,
-            type = TransactionType.Incoming,
-            memo = "Coffee from Alice",
-        )
-        val withoutMemo = withMemo.copy(memo = null)
-
-        assertTrue(
-            TransactionDisplay.detailFields(withMemo)
-                .any { it.label == "Memo" && it.value == "Coffee from Alice" },
-        )
-        assertTrue(TransactionDisplay.detailFields(withoutMemo).none { it.label == "Memo" })
-    }
-
-    /**
-     * A transfer's detail names its two mints and nothing about the Lightning
-     * payment that carried it: no Mint row, no payment proof, no description.
-     */
-    @Test
-    fun transferDetailNamesBothMintsAndHidesThePaymentPlumbing() {
-        val transfer = transaction(
-            kind = TransactionKind.Lightning,
-            type = TransactionType.Outgoing,
-            preimage = "0123456789abcdef0123456789abcdef",
-            fee = 2,
-        ).copy(
-            transfer = MintTransferLeg(
-                recordId = "transfer",
-                sourceMintUrl = "https://source.example",
-                destinationMintUrl = "https://destination.example",
-                destinationQuoteId = "mint-quote",
-            ),
-        )
-
-        val fields = TransactionDisplay.detailFields(transfer) { url ->
-            if (url == "https://source.example") "Source" else "Destination"
-        }
-
-        assertEquals(listOf("Status", "Date", "Fee", "From", "To"), fields.map { it.label })
-        assertEquals("Completed", fields.first().value)
-        assertEquals(listOf("Source", "Destination"), fields.takeLast(2).map { it.value })
-        assertTrue(fields.none { it.copyValue != null })
-        assertEquals(
-            listOf("Status", "Date", "From", "To"),
-            TransactionDisplay.detailFields(transfer.copy(fee = 0)).map { it.label },
-        )
-    }
-
-    /** A transfer is titled by where the ecash went, as the wallet names that mint. */
-    @Test
-    fun transferTitleNamesTheDestinationMint() {
-        val transfer = transaction(kind = TransactionKind.Lightning, type = TransactionType.Outgoing).copy(
-            transfer = MintTransferLeg("transfer", "https://source.example", "https://destination.example", "mint-quote"),
-        )
-        val mints = listOf(
-            MintInfo(url = "https://source.example", name = "Source"),
-            // Spelled as the wallet stored it, not as the record did.
-            MintInfo(url = "https://Destination.example/", name = "  Destination Mint "),
-        )
-
-        assertEquals("Transfer to Destination Mint", TransactionDisplay.title(transfer, mints))
-    }
-
-    /**
-     * A destination the wallet no longer holds is named by its host, never by
-     * a raw URL (iOS `MintInfo.displayName`), and a blank name counts as none.
-     */
-    @Test
-    fun transferTitleFallsBackToTheDestinationHost() {
-        val transfer = transaction(kind = TransactionKind.Lightning, type = TransactionType.Outgoing).copy(
-            transfer = MintTransferLeg("transfer", "https://source.example", "https://destination.example:3338/v1", "q"),
-        )
-
-        assertEquals("Transfer to destination.example", TransactionDisplay.title(transfer))
-        assertEquals(
-            "Transfer to destination.example",
-            TransactionDisplay.title(
-                transfer,
-                listOf(MintInfo(url = "https://destination.example:3338/v1", name = " ")),
-            ),
-        )
-        // Only a row with a transfer leg is retitled.
-        assertEquals("Lightning paid", TransactionDisplay.title(transfer.copy(transfer = null), emptyList()))
-    }
-
-    /** While a transfer is in flight its Status says which leg is outstanding. */
-    @Test
-    fun transferStatusNamesTheOutstandingLeg() {
-        val transfer = transaction(kind = TransactionKind.Lightning, type = TransactionType.Outgoing).copy(
-            transfer = MintTransferLeg("transfer", "https://source.example", "https://destination.example", "mint-quote"),
-        )
-
-        assertEquals("Completed", TransactionDisplay.statusText(transfer))
-        assertEquals(
-            "Arriving at Destination",
-            TransactionDisplay.statusText(
-                transfer.copy(status = TransactionStatus.Pending, statusNote = "Arriving at Destination"),
-            ),
-        )
-        assertEquals("Pending", TransactionDisplay.statusText(transfer.copy(status = TransactionStatus.Pending)))
-        assertEquals("Failed", TransactionDisplay.statusText(transfer.copy(status = TransactionStatus.Failed)))
-    }
-
-    @Test
-    fun paymentCodesFollowDirectionAndLifecycleForEveryRail() {
-        TransactionKind.entries.forEach { kind ->
-            TransactionType.entries.forEach { direction ->
-                TransactionStatus.entries.forEach { status ->
-                    val tx = transaction(kind = kind, type = direction,
-                        token = if (kind == TransactionKind.Ecash) "cashu-token" else null,
-                        invoice = if (kind == TransactionKind.Ecash) null else "one-shot-request",
-                    ).copy(status = status)
-                    // An incoming deposit address keeps its QR only while
-                    // unfunded (covered above); a funded one is never reused.
-                    val expected = status == TransactionStatus.Pending &&
-                        if (kind == TransactionKind.Lightning) true
-                        else direction == TransactionType.Outgoing
-                    assertEquals("$kind $direction $status", expected, TransactionDisplay.showsQr(tx))
-                }
-            }
-        }
-    }
-
-    @Test
-    fun settledAndFailedOfferReceiptsRetireWhilePendingOutgoingArtifactsRemainAvailable() {
-        val offer = transaction(kind = TransactionKind.Lightning, type = TransactionType.Incoming,
-            invoice = "LNO1offer")
-        assertTrue(!TransactionDisplay.showsQr(offer))
-        assertTrue(!TransactionDisplay.showsQr(offer.copy(status = TransactionStatus.Failed)))
-        assertTrue(TransactionDisplay.showsQr(offer.copy(type = TransactionType.Outgoing,
-            status = TransactionStatus.Pending)))
-    }
+    private val address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+    private val txid = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b"
 
     private fun transaction(
-        kind: TransactionKind,
         type: TransactionType,
-        token: String? = null,
-        invoice: String? = null,
-        preimage: String? = null,
+        status: TransactionStatus,
         fee: Long = 0,
-        memo: String? = null,
+        selfTransfer: Boolean = false,
     ) = WalletTransaction(
-        id = "tx",
-        amount = 10,
+        id = txid,
+        amount = 21_000,
         type = type,
-        kind = kind,
-        dateEpochMillis = 1_700_000_000,
-        status = TransactionStatus.Completed,
-        mintUrl = "https://mint.example.com",
-        preimage = preimage,
-        token = token,
-        invoice = invoice,
+        dateEpochMillis = 1_800_000_000_000,
+        status = status,
         fee = fee,
-        memo = memo,
+        address = address,
+        isSelfTransfer = selfTransfer,
     )
+
+    @Test
+    fun anIncomingPaymentIsReceivingUntilItIsInABlock() {
+        val pending = transaction(TransactionType.Incoming, TransactionStatus.Pending)
+        assertEquals("Receiving Bitcoin", TransactionDisplay.title(pending))
+        assertEquals("Pending", TransactionDisplay.rowSubtitle(pending, "5m ago"))
+        assertEquals("Pending", TransactionDisplay.statusText(pending))
+
+        val confirmed = transaction(TransactionType.Incoming, TransactionStatus.Completed)
+        assertEquals("Bitcoin received", TransactionDisplay.title(confirmed))
+        // No status on a confirmed row: its time is back.
+        assertEquals("5m ago", TransactionDisplay.rowSubtitle(confirmed, "5m ago"))
+        assertEquals("Confirmed", TransactionDisplay.statusText(confirmed))
+    }
+
+    @Test
+    fun anOutgoingPaymentIsSentWhetherOrNotItIsInABlock() {
+        val pending = transaction(TransactionType.Outgoing, TransactionStatus.Pending, fee = 300)
+        assertEquals("Bitcoin sent", TransactionDisplay.title(pending))
+        assertEquals("Pending", TransactionDisplay.rowSubtitle(pending, "now"))
+
+        val confirmed = pending.copy(status = TransactionStatus.Completed)
+        assertEquals("Bitcoin sent", TransactionDisplay.title(confirmed))
+        assertEquals("now", TransactionDisplay.rowSubtitle(confirmed, "now"))
+    }
+
+    @Test
+    fun aPaymentWhoseEveryOutputIsOursIsSentToYourself() {
+        val pending = transaction(TransactionType.Outgoing, TransactionStatus.Pending, fee = 300, selfTransfer = true)
+        assertEquals("Sent to yourself", TransactionDisplay.title(pending))
+        assertEquals("Pending", TransactionDisplay.rowSubtitle(pending, "now"))
+        assertEquals("Sent to yourself", TransactionDisplay.title(pending.copy(status = TransactionStatus.Completed)))
+    }
+
+    @Test
+    fun theReceiptListsStatusDateFeeAddressAndTransactionId() {
+        val sent = transaction(TransactionType.Outgoing, TransactionStatus.Completed, fee = 300)
+        val fields = TransactionDisplay.detailFields(sent) { "$it sat" }
+
+        assertEquals(listOf("Status", "Date", "Network fee", "Address", "Transaction ID"), fields.map { it.label })
+        assertEquals("Confirmed", fields[0].value)
+        assertEquals("300 sat", fields[2].value)
+        // The fixed first 8, ellipsis, last 6 cut; the copy carries it whole.
+        assertEquals("bc1qcr8t…306fyu", fields[3].value)
+        assertEquals(address, fields[3].copyValue)
+        assertEquals("4a5e1e4b…eda33b", fields[4].value)
+        assertEquals(txid, fields[4].copyValue)
+        assertNull("only the opaque strings copy", fields[0].copyValue)
+    }
+
+    @Test
+    fun aPaymentReceivedShowsNoNetworkFee() {
+        val received = transaction(TransactionType.Incoming, TransactionStatus.Completed)
+        val labels = TransactionDisplay.detailFields(received) { "$it sat" }.map { it.label }
+        assertEquals(listOf("Status", "Date", "Address", "Transaction ID"), labels)
+    }
+
+    @Test
+    fun opaqueStringsAlwaysGetTheSameCut() {
+        assertEquals("bc1qcr8t…306fyu", TransactionDisplay.middleTruncated(address))
+        assertEquals("4a5e1e4b…eda33b", TransactionDisplay.middleTruncated(txid))
+        // Nothing to cut from a string that already fits.
+        assertEquals("short", TransactionDisplay.middleTruncated("short"))
+        assertTrue(TransactionDisplay.middleTruncated(address).length == 15)
+    }
 }

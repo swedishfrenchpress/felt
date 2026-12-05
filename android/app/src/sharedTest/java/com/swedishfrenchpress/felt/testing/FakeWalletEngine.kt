@@ -1,0 +1,356 @@
+package com.swedishfrenchpress.felt.testing
+
+import java.io.IOException
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.ChainOutput
+import com.swedishfrenchpress.felt.Core.Bitcoin.ChainTransaction
+import com.swedishfrenchpress.felt.Core.Bitcoin.ConfirmedReceipt
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
+import com.swedishfrenchpress.felt.Core.Bitcoin.OutputOwner
+import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
+import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletOpenResult
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSnapshot
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSyncResult
+import com.swedishfrenchpress.felt.Core.Bip39WordList
+
+/**
+ * A wallet engine with no chain behind it, for unit tests and UI journeys.
+ * It keeps the same promises as the real one (a prepared transaction is sent
+ * at most once, a sync reports what it confirmed) and lets a test decide
+ * what the chain does next.
+ */
+class FakeWalletEngine(
+    var balanceSats: Long = 0L,
+    transactions: List<ChainTransaction> = emptyList(),
+) : WalletEngine {
+    val transactions = transactions.toMutableList()
+
+    /** False makes every call that needs the server fail, as offline does. */
+    var serverReachable = true
+
+    /** Null means the server has no fee estimates to give. */
+    var feeRates: FeeRates? = FeeRates(
+        mapOf(FeeSpeed.Fast to 5_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 250L),
+    )
+
+    /** What the next broadcast comes back with; a sent payment when null. */
+    var nextSendOutcome: ((PreparedSend) -> SendOutcome)? = null
+
+    /** Makes the next [open] report a stored wallet it had to replace. */
+    var replaceStoredWalletOnOpen = false
+
+    var isOpen = false
+        private set
+    var network = BitcoinNetwork.Bitcoin
+        private set
+    var serverUrl: String? = null
+        private set
+    var mnemonic: String? = null
+        private set
+    var openCount = 0
+        private set
+    var fullScanCount = 0
+        private set
+    var syncCount = 0
+        private set
+    var addressSyncs = mutableListOf<Int>()
+        private set
+    var broadcastCount = 0
+        private set
+    var storedWalletsDeleted = 0
+        private set
+
+    private var revealedAddresses = 1
+    private val usedAddresses = mutableSetOf<Int>()
+    private val prepared = mutableMapOf<Long, PreparedSend>()
+    private var lastPreparedId = 0L
+    private val pendingReceipts = mutableListOf<ConfirmedReceipt>()
+    private var nextTxNumber = 0
+
+    override suspend fun generateMnemonic(): String = TEST_MNEMONIC
+
+    override suspend fun isValidMnemonic(mnemonic: String): Boolean {
+        val words = mnemonic.trim().split(' ')
+        return words.size == 12 && words.all { it in Bip39WordList.words } && mnemonic != INVALID_CHECKSUM_MNEMONIC
+    }
+
+    override suspend fun open(mnemonic: String, network: BitcoinNetwork, serverUrl: String): WalletOpenResult {
+        openCount += 1
+        isOpen = true
+        this.mnemonic = mnemonic
+        this.network = network
+        this.serverUrl = serverUrl
+        return WalletOpenResult(replacedStoredWallet = replaceStoredWalletOnOpen.also { replaceStoredWalletOnOpen = false })
+    }
+
+    override suspend fun close() {
+        isOpen = false
+        prepared.clear()
+    }
+
+    override suspend fun deleteStoredWallets() {
+        check(!isOpen) { "The wallet must be closed first." }
+        storedWalletsDeleted += 1
+        balanceSats = 0L
+        transactions.clear()
+        revealedAddresses = 1
+        usedAddresses.clear()
+    }
+
+    override suspend fun setServer(serverUrl: String) {
+        this.serverUrl = serverUrl
+    }
+
+    override suspend fun canReachServer(serverUrl: String): Boolean = serverReachable
+
+    override suspend fun snapshot(): WalletSnapshot {
+        check(isOpen) { "The wallet is not open." }
+        val unused = (0 until revealedAddresses).firstOrNull { it !in usedAddresses }
+            ?: revealedAddresses.also { revealedAddresses += 1 }
+        return WalletSnapshot(
+            balanceSats = balanceSats,
+            transactions = transactions.toList(),
+            receiveAddress = ReceiveAddress(unused, address(unused)),
+            canRevealReceiveAddress = unusedCount() < UNUSED_ADDRESS_LIMIT,
+        )
+    }
+
+    override suspend fun fullScan(): WalletSyncResult {
+        requireServer()
+        fullScanCount += 1
+        // A restore's history is not news: nothing in it is announced.
+        pendingReceipts.clear()
+        return WalletSyncResult(snapshot(), emptyList())
+    }
+
+    override suspend fun sync(): WalletSyncResult {
+        requireServer()
+        syncCount += 1
+        return WalletSyncResult(snapshot(), pendingReceipts.toList().also { pendingReceipts.clear() })
+    }
+
+    override suspend fun syncReceiveAddress(index: Int): WalletSyncResult {
+        requireServer()
+        addressSyncs += index
+        return WalletSyncResult(snapshot(), pendingReceipts.toList().also { pendingReceipts.clear() })
+    }
+
+    override suspend fun revealNextReceiveAddress(): ReceiveAddress? {
+        if (unusedCount() >= UNUSED_ADDRESS_LIMIT) return null
+        val index = revealedAddresses
+        revealedAddresses += 1
+        return ReceiveAddress(index, address(index))
+    }
+
+    override suspend fun feeRates(): FeeRates? {
+        requireServer()
+        return feeRates
+    }
+
+    override suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation> {
+        prepared.clear()
+        return FeeSpeed.entries.associateWith { speed ->
+            val fee = rates.satPerKwu(speed) * TRANSACTION_VBYTES / 250
+            when (val amount = draft.amount) {
+                is SendAmount.Exact -> when {
+                    amount.sats < DUST_LIMIT_SATS -> SendPreparation.Failed(SendProblem.Dust)
+                    amount.sats + fee > balanceSats -> SendPreparation.Failed(SendProblem.InsufficientFunds)
+                    else -> ready(draft.address, amount.sats, fee)
+                }
+                SendAmount.Max -> if (balanceSats - fee < DUST_LIMIT_SATS) {
+                    SendPreparation.Failed(SendProblem.InsufficientFunds)
+                } else {
+                    ready(draft.address, balanceSats - fee, fee)
+                }
+            }
+        }
+    }
+
+    override suspend fun send(prepared: PreparedSend): SendOutcome {
+        // Taken out first, as the real engine does: never broadcast twice.
+        this.prepared.remove(prepared.id)
+            ?: return SendOutcome.Failed(com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure.Expired)
+        this.prepared.clear()
+        broadcastCount += 1
+        val outcome = nextSendOutcome?.invoke(prepared).also { nextSendOutcome = null }
+            ?: SendOutcome.Sent(txid())
+        val held = when (outcome) {
+            is SendOutcome.Sent -> outcome.txid
+            is SendOutcome.Unconfirmed -> outcome.txid
+            is SendOutcome.Failed -> null
+        }
+        if (held != null) {
+            val change = balanceSats - prepared.totalSats
+            transactions += ChainTransaction(
+                txid = held,
+                sentSats = balanceSats,
+                receivedSats = change,
+                feeSats = prepared.feeSats,
+                isConfirmed = false,
+                confirmationTimeSeconds = null,
+                lastSeenSeconds = NOW_SECONDS,
+                outputs = listOfNotNull(
+                    ChainOutput(prepared.amountSats, prepared.address, OutputOwner.Other),
+                    ChainOutput(change, CHANGE_ADDRESS, OutputOwner.Change).takeIf { change > 0 },
+                ),
+            )
+            balanceSats = change
+        }
+        return outcome
+    }
+
+    // region What the chain does next
+
+    /**
+     * A payment of [amountSats] reaches receive address [index]. Unconfirmed
+     * it shows as a row only; the balance waits for [confirm].
+     */
+    fun receive(amountSats: Long, index: Int = 0, confirmed: Boolean = false): String {
+        val txid = txid()
+        usedAddresses += index
+        if (index >= revealedAddresses) revealedAddresses = index + 1
+        transactions += ChainTransaction(
+            txid = txid,
+            sentSats = 0L,
+            receivedSats = amountSats,
+            feeSats = null,
+            isConfirmed = false,
+            confirmationTimeSeconds = null,
+            lastSeenSeconds = NOW_SECONDS,
+            outputs = listOf(ChainOutput(amountSats, address(index), OutputOwner.Receive, receiveIndex = index)),
+        )
+        if (confirmed) confirm(txid)
+        return txid
+    }
+
+    /** A confirmed payment this wallet made earlier, already in its history. */
+    fun spend(amountSats: Long, feeSats: Long, to: String): String {
+        val txid = txid()
+        val change = balanceSats - amountSats - feeSats
+        transactions += ChainTransaction(
+            txid = txid,
+            sentSats = balanceSats,
+            receivedSats = change,
+            feeSats = feeSats,
+            isConfirmed = true,
+            confirmationTimeSeconds = NOW_SECONDS + 1_200,
+            lastSeenSeconds = null,
+            outputs = listOfNotNull(
+                ChainOutput(amountSats, to, OutputOwner.Other),
+                ChainOutput(change, CHANGE_ADDRESS, OutputOwner.Change).takeIf { change > 0 },
+            ),
+        )
+        balanceSats = change
+        return txid
+    }
+
+    /** The transaction gets its first block; the next sync announces a receipt for it. */
+    fun confirm(txid: String) {
+        val index = transactions.indexOfFirst { it.txid == txid }
+        val transaction = transactions[index]
+        if (transaction.isConfirmed) return
+        transactions[index] = transaction.copy(
+            isConfirmed = true,
+            confirmationTimeSeconds = NOW_SECONDS + 600,
+            lastSeenSeconds = null,
+        )
+        val net = transaction.receivedSats - transaction.sentSats
+        if (net > 0L) {
+            balanceSats += net
+            pendingReceipts += ConfirmedReceipt(txid, net)
+        }
+    }
+
+    // endregion
+
+    fun address(index: Int): String = FakeAddresses.receive(network, index)
+
+    private fun ready(address: String, amount: Long, fee: Long): SendPreparation {
+        val send = PreparedSend(++lastPreparedId, address, amount, fee)
+        prepared[send.id] = send
+        return SendPreparation.Ready(send)
+    }
+
+    private fun unusedCount(): Int = (0 until revealedAddresses).count { it !in usedAddresses }
+
+    private fun requireServer() {
+        if (!serverReachable) throw IOException("Esplora: connection refused")
+    }
+
+    private fun txid(): String = "%064x".format(0xfe17_0000L + nextTxNumber++)
+
+    companion object {
+        const val TEST_MNEMONIC =
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+
+        /** Twelve real words whose checksum does not hold. */
+        const val INVALID_CHECKSUM_MNEMONIC =
+            "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon"
+        const val NOW_SECONDS = 1_780_000_000L
+        const val CHANGE_ADDRESS = "bc1q8c6fshw2dlwun7ekn9qwf37cu2rn755upcp6el"
+        private const val UNUSED_ADDRESS_LIMIT = 20
+        private const val TRANSACTION_VBYTES = 141L
+        private const val DUST_LIMIT_SATS = 294L
+    }
+}
+
+/** Well-formed native SegWit addresses for a network, by index. */
+object FakeAddresses {
+    private const val ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
+    private val generator = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
+
+    fun receive(network: BitcoinNetwork, index: Int): String {
+        val hrp = when (network) {
+            BitcoinNetwork.Bitcoin -> "bc"
+            BitcoinNetwork.Signet -> "tb"
+            BitcoinNetwork.Regtest -> "bcrt"
+        }
+        // A 20-byte program that only says which index it is.
+        val program = ByteArray(20) { position -> ((index * 31 + position * 7 + 1) and 0xff).toByte() }
+        val data = listOf(0) + convertBits(program)
+        val checksum = checksum(hrp, data)
+        return hrp + "1" + (data + checksum).joinToString("") { ALPHABET[it].toString() }
+    }
+
+    private fun convertBits(bytes: ByteArray): List<Int> {
+        var accumulator = 0
+        var bits = 0
+        val result = mutableListOf<Int>()
+        for (byte in bytes) {
+            accumulator = (accumulator shl 8) or (byte.toInt() and 0xff)
+            bits += 8
+            while (bits >= 5) {
+                bits -= 5
+                result += (accumulator shr bits) and 31
+            }
+        }
+        if (bits > 0) result += (accumulator shl (5 - bits)) and 31
+        return result
+    }
+
+    private fun checksum(hrp: String, data: List<Int>): List<Int> {
+        val values = hrp.map { it.code shr 5 } + listOf(0) + hrp.map { it.code and 31 } + data + List(6) { 0 }
+        val polymod = polymod(values) xor 1
+        return (0 until 6).map { (polymod shr (5 * (5 - it))) and 31 }
+    }
+
+    private fun polymod(values: List<Int>): Int {
+        var checksum = 1
+        for (value in values) {
+            val top = checksum shr 25
+            checksum = ((checksum and 0x1ffffff) shl 5) xor value
+            for (index in 0 until 5) {
+                if (((top shr index) and 1) == 1) checksum = checksum xor generator[index]
+            }
+        }
+        return checksum
+    }
+}

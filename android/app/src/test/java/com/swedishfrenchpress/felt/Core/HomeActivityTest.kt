@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.Core
 
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -9,24 +8,22 @@ import org.junit.Test
 
 class HomeActivityTest {
     @Test
-    fun showsPendingOutgoingEcashAlongsideCompletedPayments() {
+    fun showsTheLatestTransactionsPendingOnesIncluded() {
         val transactions = listOf(
-            transaction("received-via-request", TransactionStatus.Completed, 20, TransactionType.Incoming)
-                .copy(cashuRequestId = "request"),
-            transaction("pending-request", TransactionStatus.Pending, 50),
-            transaction("pending-receive", TransactionStatus.Pending, 70, TransactionType.Incoming),
-            transaction("failed", TransactionStatus.Failed, 40),
+            transaction("received", TransactionStatus.Completed, 20, TransactionType.Incoming),
+            transaction("receiving", TransactionStatus.Pending, 70, TransactionType.Incoming),
             transaction("sent", TransactionStatus.Completed, 30),
-            transaction("expired", TransactionStatus.Expired, 60),
+            transaction("sending", TransactionStatus.Pending, 60),
         )
 
-        val recent = recentPaymentTransactions(transactions, limit = 5)
-
-        assertEquals(listOf("pending-request", "sent", "received-via-request"), recent.map { it.id })
+        assertEquals(
+            listOf("receiving", "sending", "sent", "received"),
+            recentPaymentTransactions(transactions, limit = 5).map { it.id },
+        )
     }
 
     @Test
-    fun appliesTheRecentLimitAfterFilteringAndSorting() {
+    fun appliesTheRecentLimitAfterSorting() {
         val transactions = listOf(
             transaction("old", TransactionStatus.Completed, 10),
             transaction("new", TransactionStatus.Completed, 30),
@@ -37,6 +34,7 @@ class HomeActivityTest {
             listOf("new", "middle"),
             recentPaymentTransactions(transactions, limit = 2).map { it.id },
         )
+        assertEquals(emptyList<WalletTransaction>(), recentPaymentTransactions(transactions, limit = 0))
     }
 
     @Test
@@ -52,20 +50,6 @@ class HomeActivityTest {
         )
     }
 
-    @Test
-    fun includesPendingOnchainInBothDirectionsButExcludesFailedOnchain() {
-        val incoming = transaction("deposit", TransactionStatus.Pending, 30, TransactionType.Incoming)
-            .copy(kind = TransactionKind.Onchain)
-        val outgoing = transaction("send", TransactionStatus.Pending, 20)
-            .copy(kind = TransactionKind.Onchain)
-        val failed = outgoing.copy(id = "failed", status = TransactionStatus.Failed)
-        val settled = incoming.copy(status = TransactionStatus.Completed)
-
-        assertEquals(listOf("deposit", "send"), recentPaymentTransactions(listOf(outgoing, failed, incoming), 5).map { it.id })
-        assertEquals(listOf("deposit"), recentPaymentTransactions(listOf(settled, outgoing), 1).map { it.id })
-        assertEquals(emptyList<WalletTransaction>(), recentPaymentTransactions(listOf(incoming), 0))
-    }
-
     private fun transaction(
         id: String,
         status: TransactionStatus,
@@ -75,7 +59,6 @@ class HomeActivityTest {
         id = id,
         amount = 1,
         type = type,
-        kind = TransactionKind.Ecash,
         dateEpochMillis = dateEpochMillis,
         status = status,
     )

@@ -1,14 +1,5 @@
 package com.swedishfrenchpress.felt.ui.home
 
-import com.swedishfrenchpress.felt.Core.HistoryFilter
-import com.swedishfrenchpress.felt.Models.CashuRequest
-import com.swedishfrenchpress.felt.Models.CashuRequestPayment
-import com.swedishfrenchpress.felt.Models.TransactionKind
-import com.swedishfrenchpress.felt.Models.TransactionStatus
-import com.swedishfrenchpress.felt.Models.TransactionType
-import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.history.HistoryItem
-import com.swedishfrenchpress.felt.ui.history.unifiedFiltered
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -23,7 +14,7 @@ import org.junit.Test
 class HomeArrivalLedgerTest {
     private val base = snapshot(listOf("old" to true), sats = 1_000)
     private val landed = snapshot(listOf("new" to true, "old" to true), sats = 3_500)
-    private val paid = HomeReceipt(2_500, "sat", homeOwned = true)
+    private val paid = HomeReceipt(2_500)
 
     @Test
     fun `home mirrors the wallet until the first load`() {
@@ -56,9 +47,33 @@ class HomeArrivalLedgerTest {
         assertNull("the balance alone doesn't play", ledger.takeBeat())
 
         ledger.update(landed, loaded = true)
-        assertEquals(HomeBeat(landed, mapOf("sat" to 2_500L), listOf(paid)), ledger.takeBeat())
+        assertEquals(HomeBeat(landed, 2_500L, listOf(paid)), ledger.takeBeat())
         assertEquals(landed, ledger.shown)
         assertFalse(ledger.hasPendingBeat)
+    }
+
+    @Test
+    fun `a payment already listed as pending waits for its row to confirm`() {
+        // On chain a payment's row is there from the moment the network sees
+        // it; the receipt comes when it gets its first block.
+        val seen = snapshot(listOf("new" to true, "old" to true), sats = 1_000, pending = setOf("new"))
+        val ledger = HomeArrivalLedger(HomePresence.OnScreen).apply { update(seen, loaded = true) }
+
+        ledger.receive(paid)
+        assertTrue("the pending row is not the row it waits for", ledger.isAwaitingRow)
+        assertNull(ledger.takeBeat())
+
+        ledger.update(landed, loaded = true)
+        assertFalse(ledger.isAwaitingRow)
+        assertEquals(HomeBeat(landed, 2_500L, listOf(paid)), ledger.takeBeat())
+    }
+
+    @Test
+    fun `a pending payment appearing is a row change with no plus N`() {
+        val ledger = loaded(HomePresence.OnScreen)
+        val seen = snapshot(listOf("new" to true, "old" to true), sats = 1_000, pending = setOf("new"))
+        ledger.update(seen, loaded = true)
+        assertEquals(HomeBeat(seen, 0L, emptyList()), ledger.takeBeat())
     }
 
     @Test
@@ -70,7 +85,7 @@ class HomeArrivalLedgerTest {
         assertNull("+N never shows under a balance that hasn't moved", ledger.takeBeat())
 
         ledger.update(landed, loaded = true)
-        assertEquals(HomeBeat(landed, mapOf("sat" to 2_500L), emptyList()), ledger.takeBeat())
+        assertEquals(HomeBeat(landed, 2_500L, emptyList()), ledger.takeBeat())
     }
 
     @Test
@@ -84,17 +99,17 @@ class HomeArrivalLedgerTest {
 
         val rolled = snapshot(listOf("old" to true), sats = 3_500)
         ledger.update(rolled, loaded = true)
-        assertEquals(HomeBeat(rolled, emptyMap(), emptyList()), ledger.takeBeat())
+        assertEquals(HomeBeat(rolled, 0L, emptyList()), ledger.takeBeat())
     }
 
     @Test
     fun `back-to-back receipts sum into one beat`() {
         val ledger = loaded(HomePresence.OnScreen)
-        ledger.receive(HomeReceipt(1_000, "sat", homeOwned = true))
-        ledger.receive(HomeReceipt(1_500, "sat", homeOwned = true))
+        ledger.receive(HomeReceipt(1_000))
+        ledger.receive(HomeReceipt(1_500))
         ledger.update(landed, loaded = true)
         val beat = ledger.takeBeat()
-        assertEquals(mapOf("sat" to 2_500L), beat?.deltas)
+        assertEquals(2_500L, beat?.delta)
         assertEquals(2, beat?.confirmations?.size)
     }
 
@@ -106,12 +121,11 @@ class HomeArrivalLedgerTest {
         assertFalse(ledger.hasPendingBeat)
 
         assertEquals("the haptic plays when the money lands", listOf(paid), ledger.receive(paid))
-        assertEquals("the sheet confirmed it", emptyList<HomeReceipt>(), ledger.receive(HomeReceipt(700, "sat", homeOwned = false)))
 
         assertEquals(emptyList<HomeReceipt>(), ledger.setPresence(HomePresence.OnScreen))
         assertEquals(
-            "the replay shows +N only for what no sheet confirmed, and doesn't buzz twice",
-            HomeBeat(landed, mapOf("sat" to 2_500L), emptyList()),
+            "the replay shows +N and doesn't buzz twice",
+            HomeBeat(landed, 2_500L, emptyList()),
             ledger.takeBeat(),
         )
     }
@@ -122,18 +136,18 @@ class HomeArrivalLedgerTest {
         val sent = snapshot(listOf("send" to false, "old" to true), sats = 400)
         ledger.update(sent, loaded = true)
         ledger.setPresence(HomePresence.OnScreen)
-        assertEquals(HomeBeat(sent, emptyMap(), emptyList()), ledger.takeBeat())
+        assertEquals(HomeBeat(sent, 0L, emptyList()), ledger.takeBeat())
     }
 
     @Test
     fun `replay drops plus N where the balance fell`() {
         val ledger = loaded(HomePresence.Covered)
-        ledger.receive(HomeReceipt(13, "sat", homeOwned = true))
+        ledger.receive(HomeReceipt(13))
         // The receipt landed during a send of 14, so the balance fell by 1.
         val sentAndPaid = snapshot(listOf("send" to false, "paid" to true, "old" to true), sats = 999)
         ledger.update(sentAndPaid, loaded = true)
         ledger.setPresence(HomePresence.OnScreen)
-        assertEquals(HomeBeat(sentAndPaid, emptyMap(), emptyList()), ledger.takeBeat())
+        assertEquals(HomeBeat(sentAndPaid, 0L, emptyList()), ledger.takeBeat())
     }
 
     @Test
@@ -144,11 +158,11 @@ class HomeArrivalLedgerTest {
 
         ledger.update(landed, loaded = true)
         ledger.setPresence(HomePresence.OnScreen)
-        assertEquals(HomeBeat(landed, mapOf("sat" to 2_500L), emptyList()), ledger.takeBeat())
+        assertEquals(HomeBeat(landed, 2_500L, emptyList()), ledger.takeBeat())
     }
 
     @Test
-    fun `history tab takes changes silently`() {
+    fun `history takes changes silently`() {
         val ledger = loaded(HomePresence.Covered)
         ledger.receive(paid)
         ledger.setPresence(HomePresence.SeenElsewhere)
@@ -163,47 +177,17 @@ class HomeArrivalLedgerTest {
     }
 
     @Test
-    fun `plus N is kept per unit`() {
-        val ledger = loaded(HomePresence.OnScreen)
-        val euros = HomeReceipt(500, "EUR", homeOwned = true)
-        ledger.receive(euros)
-        ledger.receive(paid)
-        ledger.update(landed.copy(balancesByUnit = landed.balancesByUnit + ("eur" to 500L)), loaded = true)
-        val beat = ledger.takeBeat()
-        assertEquals(mapOf("eur" to 500L, "sat" to 2_500L), beat?.deltas)
-        assertEquals(listOf(euros, paid), beat?.confirmations)
-    }
-
-    @Test
-    fun `announcement sums each unit`() {
+    fun `announcement sums the receipts`() {
         assertEquals("Received 2,500 sat", homeReceiptAnnouncement(listOf(paid), hideBalances = false))
         assertEquals(
             "Received 2,500 sat",
-            homeReceiptAnnouncement(
-                listOf(HomeReceipt(1_000, "sat", homeOwned = true), HomeReceipt(1_500, "SAT", homeOwned = true)),
-                hideBalances = false,
-            ),
+            homeReceiptAnnouncement(listOf(HomeReceipt(1_000), HomeReceipt(1_500)), hideBalances = false),
         )
     }
 
     @Test
     fun `hidden announcement confirms payment without amount`() {
         assertEquals("Payment received", homeReceiptAnnouncement(listOf(paid), hideBalances = true))
-    }
-
-    @Test
-    fun `hidden announcement is the same for multiple currencies`() {
-        val receipts = listOf(paid, HomeReceipt(789, "usd", homeOwned = true))
-        assertEquals("Payment received", homeReceiptAnnouncement(receipts, hideBalances = true))
-    }
-
-    @Test
-    fun `announcement uses current visibility for the same receipts`() {
-        val receipts = listOf(HomeReceipt(789, "usd", homeOwned = true))
-        val visible = homeReceiptAnnouncement(receipts, hideBalances = false)
-        assertEquals("Received \$7.89", visible)
-        assertEquals("Payment received", homeReceiptAnnouncement(receipts, hideBalances = true))
-        assertEquals(visible, homeReceiptAnnouncement(receipts, hideBalances = false))
     }
 
     private fun loaded(presence: HomePresence) = HomeArrivalLedger(presence).apply {
@@ -221,29 +205,29 @@ class HomeArrivalCoordinatorTest {
         coordinator.setPresence(HomePresence.OnScreen)
         coordinator.update(snapshot(listOf("old" to true), sats = 1_000), emptyList(), loaded = true)
 
-        // Receipt, then balance, then the row, as the mint-quote sync publishes them.
-        val paid = HomeReceipt(2_500, "sat", homeOwned = true)
+        // Receipt, then balance, then the row: the pieces may land apart.
+        val paid = HomeReceipt(2_500)
         coordinator.receive(paid)
         coordinator.update(snapshot(listOf("old" to true), sats = 3_500), emptyList(), loaded = true)
         delay(80)
         assertTrue("the beat waits for the row", confirmed.isEmpty())
-        assertEquals(1_000L, coordinator.shown?.satBalance)
+        assertEquals(1_000L, coordinator.shown?.balance)
 
         val landed = snapshot(listOf("new" to true, "old" to true), sats = 3_500)
         coordinator.update(landed, emptyList(), loaded = true)
         delay(120)
         assertEquals(landed, coordinator.shown)
-        assertEquals(mapOf("sat" to 2_500L), coordinator.receivedDeltas)
+        assertEquals(2_500L, coordinator.receivedDelta)
         assertEquals(listOf(listOf(paid)), confirmed)
 
         // A second receipt while "+N" shows adds to it.
         coordinator.receive(paid)
         coordinator.update(snapshot(listOf("new2" to true, "new" to true, "old" to true), sats = 6_000), emptyList(), loaded = true)
         delay(120)
-        assertEquals(mapOf("sat" to 5_000L), coordinator.receivedDeltas)
+        assertEquals(5_000L, coordinator.receivedDelta)
 
         coordinator.setPresence(HomePresence.Covered)
-        assertEquals("leaving Home clears the +N", emptyMap<String, Long>(), coordinator.receivedDeltas)
+        assertNull("leaving Home clears the +N", coordinator.receivedDelta)
         scope.cancel()
     }
 
@@ -256,63 +240,27 @@ class HomeArrivalCoordinatorTest {
         coordinator.setPresence(HomePresence.OnScreen)
         coordinator.update(snapshot(listOf("old" to true), sats = 1_000), emptyList(), loaded = true)
 
-        val paid = HomeReceipt(2_500, "sat", homeOwned = true)
+        val paid = HomeReceipt(2_500)
         coordinator.receive(paid)
         delay(250)
-        assertEquals("the haptic doesn't wait on a slow mint", listOf(listOf(paid)), confirmed)
-        assertEquals(emptyMap<String, Long>(), coordinator.receivedDeltas)
+        assertEquals("the haptic doesn't wait on a late row", listOf(listOf(paid)), confirmed)
+        assertNull(coordinator.receivedDelta)
 
         val landed = snapshot(listOf("new" to true, "old" to true), sats = 3_500)
         coordinator.update(landed, emptyList(), loaded = true)
         delay(150)
         assertEquals(landed, coordinator.shown)
-        assertEquals(mapOf("sat" to 2_500L), coordinator.receivedDeltas)
+        assertEquals(2_500L, coordinator.receivedDelta)
         assertEquals(1, confirmed.size)
         scope.cancel()
     }
 }
 
-class HistoryRequestActivityTest {
-    @Test
-    fun `a request that just got paid sorts by its latest payment`() {
-        val older = WalletTransaction(
-            id = "older",
-            amount = 10,
-            type = TransactionType.Outgoing,
-            kind = TransactionKind.Ecash,
-            dateEpochMillis = 3_000,
-            status = TransactionStatus.Completed,
-        )
-        val paidAt = WalletTransaction(
-            id = "tx1",
-            amount = 21,
-            type = TransactionType.Incoming,
-            kind = TransactionKind.Ecash,
-            dateEpochMillis = 5_000,
-            status = TransactionStatus.Completed,
-        )
-        val request = CashuRequest(
-            id = "request",
-            encoded = "creqA",
-            createdAtEpochMillis = 1_000,
-            receivedPayments = listOf(CashuRequestPayment("tx1", amount = 21, receivedAtEpochMillis = 9_000)),
-        )
-
-        val items = unifiedFiltered(listOf(older, paidAt), listOf(request), HistoryFilter.All, query = "")
-        assertEquals(listOf("req:request", "tx:older"), items.map { it.key })
-        assertEquals(
-            "the wallet's own payment time wins over when it was linked",
-            5_000L,
-            (items.first() as HistoryItem.Req).activityEpochMillis,
-        )
-
-        val unpaid = request.copy(receivedPayments = emptyList())
-        assertEquals(1_000L, unpaid.lastActivityEpochMillis(emptyMap()))
-    }
-}
-
-private fun snapshot(rows: List<Pair<String, Boolean>>, sats: Long) = HomeSnapshot(
-    rows = rows.map { (id, incoming) -> HomeSnapshot.Row(id, incoming) },
-    balancesByUnit = mapOf("sat" to sats),
-    satBalance = sats,
+private fun snapshot(
+    rows: List<Pair<String, Boolean>>,
+    sats: Long,
+    pending: Set<String> = emptySet(),
+) = HomeSnapshot(
+    rows = rows.map { (id, incoming) -> HomeSnapshot.Row(id, incoming, isConfirmed = id !in pending) },
+    balance = sats,
 )

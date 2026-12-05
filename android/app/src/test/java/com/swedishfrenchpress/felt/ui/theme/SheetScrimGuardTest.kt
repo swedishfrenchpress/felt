@@ -39,7 +39,7 @@ class SheetScrimGuardTest {
     @Test
     fun `the scan finds the sheets it is guarding`() {
         val calls = sources().sumOf { (_, text) -> sheetCalls(text).size }
-        assertTrue("expected to find ModalBottomSheet calls, found $calls", calls >= 10)
+        assertTrue("expected to find ModalBottomSheet calls, found $calls", calls >= 3)
     }
 
     private val uiRoot: File =

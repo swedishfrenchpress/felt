@@ -1,5 +1,3 @@
-import org.gradle.api.tasks.testing.Test
-
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -76,11 +74,16 @@ android {
         }
     }
 
-    sourceSets.getByName("androidTest").assets.srcDir("../../CI/fixtures")
+    // Test doubles the JVM unit tests and the device tests both use.
+    sourceSets.getByName("test").java.srcDir("src/sharedTest/java")
+    sourceSets.getByName("androidTest").java.srcDir("src/sharedTest/java")
 
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
         animationsDisabled = true
+        // The app logs through android.util.Log, which the JVM unit tests
+        // only have as a stub.
+        unitTests.isReturnDefaultValues = true
         managedDevices {
             localDevices {
                 create("pixel2Api35") {
@@ -157,26 +160,4 @@ dependencies {
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     screenshotTestImplementation(libs.screenshot.validation.api)
     screenshotTestImplementation(libs.androidx.compose.ui.tooling)
-}
-
-tasks.register<Test>("androidLocalMintIntegrationTest") {
-    group = "verification"
-    description = "Runs Android JVM integration coverage against local Nutshell/CDK test mints."
-    val debugUnitTest = tasks.named<Test>("testDebugUnitTest")
-    dependsOn("compileDebugUnitTestKotlin", "compileDebugUnitTestJavaWithJavac", "processDebugUnitTestJavaRes")
-    shouldRunAfter(debugUnitTest)
-    testClassesDirs = debugUnitTest.get().testClassesDirs
-    classpath = debugUnitTest.get().classpath
-    systemProperty("cashu.localMintIntegration", "true")
-    systemProperty(
-        "cashu.nutshellMintUrl",
-        providers.gradleProperty("nutshellMintUrl").getOrElse("http://localhost:3338"),
-    )
-    systemProperty(
-        "cashu.cdkMintUrl",
-        providers.gradleProperty("cdkMintUrl").getOrElse("http://localhost:3339"),
-    )
-    filter {
-        includeTestsMatching("com.swedishfrenchpress.felt.liveintegration.*")
-    }
 }

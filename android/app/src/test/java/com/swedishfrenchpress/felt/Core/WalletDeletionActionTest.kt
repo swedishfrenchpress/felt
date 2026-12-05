@@ -21,7 +21,7 @@ class WalletDeletionActionTest {
         jobs.removeAt(0)(this)
         assertFalse(action.running.value)
         assertNotNull(action.error.value)
-        assertEquals("private storage detail", action.error.value)
+        assertEquals("The wallet couldn't finish that action. Try again in a moment.", action.error.value)
         action.submit()
         assertNull(action.error.value)
         jobs.removeAt(0)(this)

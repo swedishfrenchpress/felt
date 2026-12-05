@@ -10,7 +10,6 @@ class ShellIdleGateTest {
         assertTrue(
             shellIsIdleForInterrupt(
                 isRuntimeReady = true,
-                receiveDetailVisible = false,
                 flowActive = false,
                 scannerVisible = false,
                 locked = false,
@@ -21,55 +20,16 @@ class ShellIdleGateTest {
     @Test
     fun anyBusySurfaceDefersInterrupts() {
         assertFalse(
-            shellIsIdleForInterrupt(
-                isRuntimeReady = false,
-                receiveDetailVisible = false,
-                flowActive = false,
-                scannerVisible = false,
-                locked = false,
-            ),
+            shellIsIdleForInterrupt(isRuntimeReady = false, flowActive = false, scannerVisible = false, locked = false),
         )
         assertFalse(
-            shellIsIdleForInterrupt(
-                isRuntimeReady = true,
-                receiveDetailVisible = true,
-                flowActive = false,
-                scannerVisible = false,
-                locked = false,
-            ),
+            shellIsIdleForInterrupt(isRuntimeReady = true, flowActive = true, scannerVisible = false, locked = false),
         )
         assertFalse(
-            shellIsIdleForInterrupt(
-                isRuntimeReady = true,
-                receiveDetailVisible = false,
-                flowActive = true,
-                scannerVisible = false,
-                locked = false,
-            ),
+            shellIsIdleForInterrupt(isRuntimeReady = true, flowActive = false, scannerVisible = true, locked = false),
         )
         assertFalse(
-            shellIsIdleForInterrupt(
-                isRuntimeReady = true,
-                receiveDetailVisible = false,
-                flowActive = false,
-                scannerVisible = true,
-                locked = false,
-            ),
+            shellIsIdleForInterrupt(isRuntimeReady = true, flowActive = false, scannerVisible = false, locked = true),
         )
-        assertFalse(
-            shellIsIdleForInterrupt(
-                isRuntimeReady = true,
-                receiveDetailVisible = false,
-                flowActive = false,
-                scannerVisible = false,
-                locked = true,
-            ),
-        )
-    }
-
-    @Test
-    fun p2pkQuickActionsAreGatedToP2pkLockScannerOnly() {
-        assertFalse(shouldProvideP2pkQuickActions(ScannerTarget.Auto))
-        assertTrue(shouldProvideP2pkQuickActions(ScannerTarget.P2pkLock))
     }
 }
