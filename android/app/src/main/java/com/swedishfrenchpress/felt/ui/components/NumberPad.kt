@@ -166,22 +166,10 @@ fun NumberPad(
 }
 
 /**
- * The height [NumberPadFooter] takes at ordinary text sizes with keys
- * [keyHeight] tall: the pad, the button, the gaps around it and the navigation
- * inset. The pad grows its keys to [NumberPadPreferredKeyHeight] whenever it is
- * given the room, so a screen that has to decide what else fits above it
- * budgets against that height, not the minimum.
- */
-@Composable
-internal fun numberPadFooterHeight(keyHeight: Dp): Dp =
-    keyHeight * 4 + KeyGap * 3 + CashuTheme.spacing.comfortable * 2 + ButtonMinHeight +
-        WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-
-/**
  * Holds [room] back for the amount cell above an amount-entry footer. A column
  * measures the footer before its weighted amount cell, so on a short screen
  * the keys give up height, down to their 48dp minimum, before the amount's
- * note line is squeezed out (Transfer budgets its pad the same way).
+ * note line is squeezed out.
  */
 fun Modifier.leavingRoomAbove(room: Dp): Modifier = layout { measurable, constraints ->
     val maxHeight = if (constraints.hasBoundedHeight) {

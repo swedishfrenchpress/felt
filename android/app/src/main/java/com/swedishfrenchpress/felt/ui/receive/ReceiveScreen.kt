@@ -66,6 +66,7 @@ import com.swedishfrenchpress.felt.ui.components.PaymentDetailContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.QrCard
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.components.TabBarActionInset
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.onchainDepositSpoken
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
@@ -178,7 +179,7 @@ fun ReceiveScreen(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 actions = {
-                    Box {
+                    Box(modifier = Modifier.padding(end = TabBarActionInset)) {
                         IconButton(
                             onClick = { menuOpen = true },
                             enabled = address != null,

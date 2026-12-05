@@ -93,32 +93,12 @@ class AmountFormatter(
     }
 
     /**
-     * Inline display string for a *live* amount-entry hero — the unit is baked
-     * into the number (`₿1,234` / `1,234 sat`) exactly like iOS
-     * `AmountFormatter.entryPrimary`, so entry screens need no separate unit
-     * caption. Sats parse-then-format (which adds grouping); non-sat units keep
-     * the typed fraction verbatim and append the unit code.
+     * Inline display string for a *live* bitcoin amount entry. The unit is
+     * baked into the number (`₿1,234` / `1,234 sat`), so entry screens need
+     * no separate unit caption. Parse-then-format, which adds grouping.
      */
-    fun entryDisplay(
-        raw: String,
-        isSat: Boolean,
-        unit: String,
-        useBitcoinSymbol: Boolean,
-    ): String = entryParts(raw, isSat, unit, useBitcoinSymbol).joined
-
-    /** The live entry hero, decomposed for typesetting. */
-    fun entryParts(
-        raw: String,
-        isSat: Boolean,
-        unit: String,
-        useBitcoinSymbol: Boolean,
-    ): AmountParts {
-        if (isSat) return satsParts(raw.toLongOrNull() ?: 0L, useBitcoinSymbol = useBitcoinSymbol)
-        return AmountParts(
-            value = partialNumber(raw),
-            affix = AmountParts.Affix.Suffix(unit.uppercase()),
-        )
-    }
+    fun entryDisplay(raw: String, useBitcoinSymbol: Boolean): String =
+        satsParts(raw.toLongOrNull() ?: 0L, useBitcoinSymbol = useBitcoinSymbol).joined
 
     /**
      * The numerals of a partially typed amount, grouped but unwrapped.
@@ -345,8 +325,8 @@ data class AmountParts(val value: String, val affix: Affix) {
          *
          * A compatibility shim, not the preferred path — producers that know
          * the unit should say so structurally. It exists because
-         * [AmountDisplayText] can be constructed by hand (mint-unit amounts,
-         * previews, tests), and without it those values would silently render
+         * [AmountDisplayText] can be constructed by hand (previews, tests),
+         * and without it those values would silently render
          * with the unit at full size and ink while every other amount in the
          * app was subordinating it. A quiet inconsistency is worse than a
          * conservative parse.

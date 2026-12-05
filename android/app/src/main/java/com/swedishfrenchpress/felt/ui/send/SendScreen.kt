@@ -72,6 +72,7 @@ import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.AmountNote
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.NumberPadFooter
+import com.swedishfrenchpress.felt.ui.components.TabBarActionInset
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.amountHeroHeight
 import com.swedishfrenchpress.felt.ui.components.bitcoinAmountText
@@ -173,7 +174,9 @@ internal fun SendScreen(
                 actions = {
                     IconButton(
                         onClick = onScan,
-                        modifier = Modifier.testTag(UiTestTags.SendScan),
+                        modifier = Modifier
+                            .padding(end = TabBarActionInset)
+                            .testTag(UiTestTags.SendScan),
                     ) {
                         ToolbarIcon(
                             imageVector = Icons.Outlined.QrCodeScanner,

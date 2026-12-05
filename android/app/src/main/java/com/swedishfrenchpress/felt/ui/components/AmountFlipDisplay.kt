@@ -58,8 +58,8 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
  * rather than assigning the affordance to a separate icon or support-line button.
  *
  * When [entryRaw] is set, the primary line follows the typed keypad string
- * (partial decimals included) while the secondary line keeps the mint-unit
- * alternate — matching iOS live entry on Receive / Send.
+ * (partial decimals included) while the secondary line keeps the other
+ * unit's value — matching iOS live entry on Receive / Send.
  *
  * When no fiat price is available the control is omitted and the amount renders
  * plain in sats.
@@ -172,7 +172,7 @@ fun AmountFlipDisplay(
             if (entryRaw != null) {
                 // Entry mode: the parent re-expresses [entryRaw] on flip, so animate
                 // the resulting string directly. Re-deriving the same raw under the
-                // opposite unit would briefly mint-unit-misread fiat digits as sats.
+                // opposite unit would briefly misread fiat digits as sats.
                 AmountHero(
                     parts = display.primaryParts,
                     scale = entryScale,
@@ -339,8 +339,8 @@ fun entryNoteRoom(note: AmountNote?, width: Dp): Dp {
 /**
  * The largest entry rung whose amount and [noteRoom] fit in [height], for a
  * screen whose amount cell is all the room it has. A short cell steps the
- * amount down rather than squeezing its note line out (Transfer budgets the
- * same way; iOS picks with ViewThatFits). Below Compact the keypad gives up
+ * amount down rather than squeezing its note line out (iOS picks with
+ * ViewThatFits). Below Compact the keypad gives up
  * height instead: see [leavingRoomAbove].
  */
 @Composable
@@ -351,7 +351,7 @@ fun fittingEntryScale(height: Dp, noteRoom: Dp): AmountScale =
 
 /**
  * Live keypad presentation for sat-denominated entry. Primary follows the typed
- * raw string; secondary always keeps the mint-unit alternate when a BTC price
+ * raw string; secondary always keeps the other unit's value when a BTC price
  * is loaded (including "$0.00"), matching iOS `CurrencyAmountDisplay` entry mode.
  */
 internal fun AmountFormatter.entryDisplayText(
@@ -385,12 +385,7 @@ internal fun AmountFormatter.entryDisplayText(
             effectivePrimary = effective,
         )
         AmountDisplayPrimary.Sats -> AmountDisplayText(
-            primary = entryDisplay(
-                raw = primaryRaw,
-                isSat = true,
-                unit = "sat",
-                useBitcoinSymbol = useBitcoinSymbol,
-            ),
+            primary = entryDisplay(raw = primaryRaw, useBitcoinSymbol = useBitcoinSymbol),
             secondary = fiatSecondary,
             effectivePrimary = effective,
         )

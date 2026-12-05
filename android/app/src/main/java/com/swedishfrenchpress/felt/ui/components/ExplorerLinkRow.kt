@@ -25,9 +25,8 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 private val EXPLORER_GLYPH_SIZE = 18.dp
 
 /**
- * Whole-row tappable external link to a block explorer — shared by the
- * transaction detail and on-chain receive screens. iOS parity:
- * `ReceiveLightningView.explorerLinkRow`.
+ * Whole-row tappable external link to a block explorer, at the end of a
+ * transaction's detail rows.
  */
 @Composable
 fun ExplorerLinkRow(

@@ -4,15 +4,41 @@ import android.content.Context
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
 
+/**
+ * Where settings are kept. An interface so the wallet's rules can be tested
+ * without Android's storage behind them.
+ */
+interface SettingsPersistence : PriceSettingsStore {
+    var useBitcoinSymbol: Boolean
+    var amountDisplayPrimary: String
+    var homeBalancePrimary: String
+
+    /** Private mode for the home balance and the History list. */
+    var hideBalances: Boolean
+    var appLockEnabled: Boolean
+    var onboardingCompleted: Boolean
+    var walletRestoreIncomplete: Boolean
+
+    /** The stored network id; null until a debug build chooses one. */
+    var networkId: String?
+
+    /** The custom Esplora server for [network]; null means its default. */
+    fun serverUrl(network: BitcoinNetwork): String?
+    fun setServerUrl(network: BitcoinNetwork, url: String?)
+
+    /** Runs [block] against one consistent read of the store. */
+    fun <T> withReadSnapshot(block: () -> T): T = block()
+}
+
 class SettingsStore(
     context: Context,
     storeName: String = "settings_store",
-) : PriceSettingsStore {
+) : SettingsPersistence {
     private val store = DataStorePreferenceStore(context.applicationContext, storeName)
 
-    internal fun <T> withReadSnapshot(block: () -> T): T = store.withReadSnapshot(block)
+    override fun <T> withReadSnapshot(block: () -> T): T = store.withReadSnapshot(block)
 
-    var useBitcoinSymbol: Boolean
+    override var useBitcoinSymbol: Boolean
         get() = store.boolean(StorageKeys.settingsUseBitcoinSymbol, true)
         set(value) = store.putBoolean(StorageKeys.settingsUseBitcoinSymbol, value)
 
@@ -24,41 +50,38 @@ class SettingsStore(
         get() = store.string(StorageKeys.settingsBitcoinPriceCurrency) ?: "USD"
         set(value) = store.putString(StorageKeys.settingsBitcoinPriceCurrency, value)
 
-    var amountDisplayPrimary: String
+    override var amountDisplayPrimary: String
         get() = store.string(StorageKeys.settingsAmountDisplayPrimary) ?: "fiat"
         set(value) = store.putString(StorageKeys.settingsAmountDisplayPrimary, value)
 
-    var homeBalancePrimary: String
+    override var homeBalancePrimary: String
         get() = store.string(StorageKeys.settingsHomeBalancePrimary) ?: "sats"
         set(value) = store.putString(StorageKeys.settingsHomeBalancePrimary, value)
 
-    /** Private mode for the home balance and the History list. */
-    var hideBalances: Boolean
+    override var hideBalances: Boolean
         get() = store.boolean(StorageKeys.settingsHideBalances, false)
         set(value) = store.putBoolean(StorageKeys.settingsHideBalances, value)
 
-    var appLockEnabled: Boolean
+    override var appLockEnabled: Boolean
         get() = store.boolean(StorageKeys.settingsAppLockEnabled, false)
         set(value) = store.putBoolean(StorageKeys.settingsAppLockEnabled, value)
 
-    var onboardingCompleted: Boolean
+    override var onboardingCompleted: Boolean
         get() = store.boolean(StorageKeys.onboardingCompleted, false)
         set(value) = store.putBoolean(StorageKeys.onboardingCompleted, value)
 
-    var walletRestoreIncomplete: Boolean
+    override var walletRestoreIncomplete: Boolean
         get() = store.boolean(StorageKeys.walletRestoreIncomplete, false)
         set(value) = store.putBoolean(StorageKeys.walletRestoreIncomplete, value)
 
-    /** The stored network id; null until a debug build chooses one. */
-    var networkId: String?
+    override var networkId: String?
         get() = store.string(StorageKeys.settingsNetwork)
         set(value) = store.putString(StorageKeys.settingsNetwork, value)
 
-    /** The custom Esplora server for [network]; null means its default. */
-    fun serverUrl(network: BitcoinNetwork): String? =
+    override fun serverUrl(network: BitcoinNetwork): String? =
         store.string(StorageKeys.settingsServerUrl(network))
 
-    fun setServerUrl(network: BitcoinNetwork, url: String?) =
+    override fun setServerUrl(network: BitcoinNetwork, url: String?) =
         store.putString(StorageKeys.settingsServerUrl(network), url)
 
     override var priceEnabled: Boolean

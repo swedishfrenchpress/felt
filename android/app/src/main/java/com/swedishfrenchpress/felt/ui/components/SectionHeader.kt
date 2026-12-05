@@ -15,7 +15,7 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
  *  carved out (Android value documented as 16dp).
  *
  *  [contentPadding] exists for hosts that already own their horizontal gutter and
- *  vertical rhythm (the connect-a-mint sheet); leave it defaulted everywhere else. */
+ *  vertical rhythm; leave it defaulted everywhere else. */
 @Composable
 fun SectionHeader(
     text: String,

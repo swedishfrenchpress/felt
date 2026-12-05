@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -37,7 +38,10 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSnapshot
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSyncResult
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
-import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
+import com.swedishfrenchpress.felt.Core.Protocols.deleteMnemonic
+import com.swedishfrenchpress.felt.Core.Protocols.hasMnemonic
+import com.swedishfrenchpress.felt.Core.Protocols.loadMnemonic
+import com.swedishfrenchpress.felt.Core.Protocols.saveMnemonic
 
 /**
  * A known state to launch a debug build into, from the command line or a UI
@@ -66,12 +70,14 @@ class WalletManager(
     /** False in deterministic UI tests, which sync only when a test asks. */
     private val syncsAutomatically: Boolean = true,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    /** Where the wallet's own background work runs; the main thread in the app. */
+    scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
     private val exceptionHandler = CoroutineExceptionHandler { _, error ->
         AppLogger.wallet.error("Unhandled wallet coroutine error", error)
         update { copy(isLoading = false, errorMessage = error.message ?: error::class.simpleName) }
     }
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + exceptionHandler)
+    private val scope = scope + exceptionHandler
     private val mutableState = MutableStateFlow(WalletState(network = settingsManager.state.value.network))
     val state: StateFlow<WalletState> = mutableState.asStateFlow()
     private val mutableReceivedPayments = MutableSharedFlow<ReceivedPaymentEvent>(
@@ -93,7 +99,7 @@ class WalletManager(
         walletMutex.withLock {
             if (mutableState.value.isRuntimeReady) return@withLock
             withContext(Dispatchers.IO) {
-                val hasStoredWallet = secureStorage.contains(StorageKeys.secureWalletMnemonic)
+                val hasStoredWallet = secureStorage.hasMnemonic()
                 // The last balance and history go on screen before the seed
                 // is decrypted or the wallet's store is opened.
                 if (hasStoredWallet) {
@@ -103,7 +109,7 @@ class WalletManager(
                 }
                 runCatching {
                     if (hasStoredWallet) {
-                        val mnemonic = checkNotNull(secureStorage.loadString(StorageKeys.secureWalletMnemonic)) {
+                        val mnemonic = checkNotNull(secureStorage.loadMnemonic()) {
                             "Stored wallet seed could not be decrypted."
                         }
                         openWallet(mnemonic)
@@ -149,7 +155,7 @@ class WalletManager(
         // Onboarding resumed after process death: the same seed is already
         // installed, so there is nothing to do.
         if (mutableState.value.isRuntimeReady &&
-            secureStorage.loadString(StorageKeys.secureWalletMnemonic) == normalized
+            secureStorage.loadMnemonic() == normalized
         ) {
             return
         }
@@ -165,14 +171,14 @@ class WalletManager(
         if (settingsManager.onboardingCompleted || settingsManager.walletRestoreIncomplete) {
             null
         } else {
-            secureStorage.loadString(StorageKeys.secureWalletMnemonic)
+            secureStorage.loadMnemonic()
         }
     }
 
     /** True when a restore installed its seed and never finished its scan. */
     val hasUnfinishedRestore: Boolean
         get() = settingsManager.walletRestoreIncomplete &&
-            secureStorage.contains(StorageKeys.secureWalletMnemonic)
+            secureStorage.hasMnemonic()
 
     /**
      * First half of a restore: install the seed. [WalletState.needsOnboarding]
@@ -184,7 +190,7 @@ class WalletManager(
         val normalized = requireValidMnemonic(mnemonic)
         val keepOnboarding = mutableState.value.needsOnboarding
         withLoading {
-            if (secureStorage.loadString(StorageKeys.secureWalletMnemonic) == normalized &&
+            if (secureStorage.loadMnemonic() == normalized &&
                 mutableState.value.isRuntimeReady
             ) {
                 // The wallet on this phone already is this seed: keep its
@@ -230,7 +236,7 @@ class WalletManager(
                 stopSyncLoop()
                 engine.close()
                 engine.deleteStoredWallets()
-                secureStorage.delete(StorageKeys.secureWalletMnemonic)
+                secureStorage.deleteMnemonic()
                 walletStore.removeAllWalletData()
                 settingsManager.onboardingCompleted = false
                 settingsManager.walletRestoreIncomplete = false
@@ -246,7 +252,7 @@ class WalletManager(
         }
     }
 
-    fun backupMnemonic(): String? = secureStorage.loadString(StorageKeys.secureWalletMnemonic)
+    fun backupMnemonic(): String? = secureStorage.loadMnemonic()
 
     fun clearError() = update { copy(errorMessage = null, startupFailure = null) }
 
@@ -430,7 +436,7 @@ class WalletManager(
                     isOutOfDate = false,
                 ).withLoadedTransactions(emptyList())
             }
-            secureStorage.loadString(StorageKeys.secureWalletMnemonic)?.let { openWallet(it) }
+            secureStorage.loadMnemonic()?.let { openWallet(it) }
         }
         onAppEnteredForeground()
     }
@@ -444,7 +450,7 @@ class WalletManager(
     /** Debug builds only. See [DebugLaunch]. */
     suspend fun applyDebugLaunch(launch: DebugLaunch) {
         if (!settingsManager.canChooseNetwork) return
-        if (launch.reset && secureStorage.contains(StorageKeys.secureWalletMnemonic)) deleteWallet()
+        if (launch.reset && secureStorage.hasMnemonic()) deleteWallet()
         launch.network?.let { setNetwork(it) }
         launch.serverUrl?.let { url ->
             settingsManager.setServerUrl(url.takeUnless { it.equals("default", ignoreCase = true) })
@@ -452,7 +458,7 @@ class WalletManager(
         }
         launch.mnemonic?.let { mnemonic ->
             val normalized = MnemonicInput.normalize(mnemonic)
-            if (secureStorage.loadString(StorageKeys.secureWalletMnemonic) != normalized) {
+            if (secureStorage.loadMnemonic() != normalized) {
                 withLoading { installWallet(requireValidMnemonic(normalized), needsOnboarding = false, restoring = true) }
             }
             // The scan it owes runs with the first sync, behind the wallet.
@@ -489,7 +495,7 @@ class WalletManager(
                 if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
             settingsManager.walletRestoreIncomplete = restoring
             settingsManager.onboardingCompleted = !needsOnboarding
-            secureStorage.saveString(StorageKeys.secureWalletMnemonic, mnemonic)
+            secureStorage.saveMnemonic(mnemonic)
             update {
                 WalletState(
                     isInitialized = true,

@@ -46,7 +46,7 @@ object CashuMotion {
     const val SpinnerPeriodMs = 900
 
     /**
-     * Soft fade-through between sibling tabs (Wallet / History / Mints).
+     * Soft fade-through between sibling tabs (Receive / Wallet / Send).
      * Outgoing empties in [TabFadeOutMs]; incoming settles over [TabFadeInMs]
      * after that delay, scaling from [TabFadeInitialScale].
      */

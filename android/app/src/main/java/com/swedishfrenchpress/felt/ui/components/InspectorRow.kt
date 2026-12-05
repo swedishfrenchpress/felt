@@ -73,8 +73,8 @@ internal fun Modifier.paymentDetailWidth(): Modifier = fillMaxWidth()
  * @param loading skeleton fill-in (iOS `.redacted(.placeholder)` on confirm fee
  *   rows): while true a quiet placeholder bar holds the value slot, then the
  *   real value crossfades in place when it lands.
- * @param secondaryValue optional caption beneath the value (iOS mint detail's
- *   fiat conversion under the sat balance), always quiet onSurfaceVariant.
+ * @param secondaryValue optional caption beneath the value (the speed under
+ *   a network fee), always quiet onSurfaceVariant.
  */
 @Composable
 fun InspectorRow(
@@ -224,8 +224,8 @@ private fun InspectorRowContent(
             Box(modifier = Modifier.weight(1f), contentAlignment = if (stacked) Alignment.CenterStart else Alignment.CenterEnd) {
                 SkeletonValue(loading = loading) {
                     Column(horizontalAlignment = if (stacked) Alignment.Start else Alignment.End) {
-                        // Stacked, a long value wraps: a mint's host at its dots and
-                        // hyphens, not mid-word.
+                        // Stacked, a long value wraps: a server's host at its dots
+                        // and hyphens, not mid-word.
                         val drawnValue = if (stacked) withHostBreaks(value) else value
                         Text(
                             text = drawnValue,
@@ -273,103 +273,3 @@ private fun InspectorRowContent(
     }
 }
 
-
-/** Prose belongs to the inspector, with a native reader for longer descriptions. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun DescriptionDetailRow(
-    description: String,
-    label: String = "Description",
-    style: InspectorRowStyle = InspectorRowStyle.Payment,
-) {
-    var overflowing by remember(description) { mutableStateOf(false) }
-    var showFullDescription by remember(description) { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val previewLines = if (LocalCompactPaymentDetails.current || configuration.orientation == Configuration.ORIENTATION_LANDSCAPE ||
-        configuration.fontScale > 1.3f) 1 else 3
-
-    Column(
-        modifier = (if (style == InspectorRowStyle.Payment) Modifier.paymentDetailWidth() else Modifier.fillMaxWidth()).padding(
-            horizontal = CashuTheme.spacing.comfortable,
-            vertical = if (style == InspectorRowStyle.Payment) CashuTheme.spacing.snug else CashuTheme.spacing.default,
-        ),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-    ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant)
-            if (overflowing) {
-                TextButton(onClick = { showFullDescription = true }) { Text("Read more") }
-            }
-        }
-        SelectionContainer {
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = previewLines,
-                overflow = TextOverflow.Ellipsis,
-                onTextLayout = { overflowing = it.hasVisualOverflow },
-                modifier = Modifier.testTag("payment-description-preview"),
-            )
-        }
-    }
-    if (showFullDescription) {
-        ModalBottomSheet(
-            onDismissRequest = { showFullDescription = false },
-            scrimColor = CashuTheme.colors.sheetScrim,
-            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .navigationBarsPadding()
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(bottom = CashuTheme.spacing.section),
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
-            ) {
-                SheetHeader(title = label)
-                SelectionContainer {
-                    Text(description, style = MaterialTheme.typography.bodyLarge)
-                }
-                PrimaryButton("Done", onClick = { showFullDescription = false })
-            }
-        }
-    }
-}
-
-/**
- * A row that opens something else ("Details ›", "Payment 1 ›"). It has no value
- * to stack under its label, so unlike [InspectorRow] it stays on one line at
- * every font scale — the chevron never drops onto a line of its own (iOS keeps
- * these on one line at accessibility sizes too). Styled like a History row.
- */
-@Composable
-fun DisclosureRow(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .clickable(onClick = onClick)
-            .padding(horizontal = CashuTheme.spacing.comfortable, vertical = CashuTheme.spacing.default),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.weight(1f),
-        )
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(InspectorEditHintSize),
-        )
-    }
-}

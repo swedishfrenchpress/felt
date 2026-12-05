@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
 // Pill-shaped, indicator-less filled field — the M3 search-bar look. Used wherever
-// the input filters a list rather than capturing data (history, mint discovery).
+// the input filters a list rather than capturing data (history).
 private val SearchBarShape = RoundedCornerShape(percent = 50)
 private val SearchIconSize = 20.dp
 

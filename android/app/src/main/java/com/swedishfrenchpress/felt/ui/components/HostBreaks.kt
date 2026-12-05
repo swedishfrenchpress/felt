@@ -8,8 +8,8 @@ import androidx.compose.ui.text.AnnotatedString
 /**
  * [text] with somewhere to wrap inside each web address it holds: a
  * zero-width space before each dot and after each hyphen between letters, so
- * "mint.northwind-industries-holdings.example.com" wraps as
- * "mint.northwind-industries-" / "holdings" / ".example.com" rather than
+ * "node.northwind-industries-holdings.example.com" wraps as
+ * "node.northwind-industries-" / "holdings" / ".example.com" rather than
  * mid-word ("industr" / "ies"). Android's line breaker otherwise splits a long
  * host wherever the line runs out. A sentence's own full stops, and the dots in
  * numbers ("1.4.0", "2.5"), are left alone.

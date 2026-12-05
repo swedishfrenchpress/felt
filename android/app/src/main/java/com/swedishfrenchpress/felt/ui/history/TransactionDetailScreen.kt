@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
@@ -90,7 +91,10 @@ fun TransactionReceiptSheet(
     val current = lastKnown
 
     val title = TransactionDisplay.title(current)
-    val fields = remember(current, settings.useBitcoinSymbol) {
+    // The date follows the phone's clock setting, so a switch between the
+    // 12 and 24-hour clock rewrites an open detail.
+    val uses24HourClock = DateDisplay.systemUses24HourClock
+    val fields = remember(current, settings.useBitcoinSymbol, uses24HourClock) {
         TransactionDisplay.detailFields(current) { fee ->
             formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
         }

@@ -118,10 +118,9 @@ data class SeedEntryNotice(val text: String, val severity: NoticeSeverity)
 // ---------------------------------------------------------------------------
 
 /**
- * Compose holder around the immutable [SeedPhraseEntry], following this file
- * family's existing idiom (`RestoreMintsStagingState`, `RestoreProgressState`).
- * The BIP-39 checksum is deliberately not in here: it needs the CDK, and the
- * host owns that.
+ * Compose holder around the immutable [SeedPhraseEntry]. The BIP-39 checksum
+ * is deliberately not in here: it needs the wallet engine, and the host owns
+ * that.
  */
 @Stable
 class SeedPhraseEntryState(initial: SeedPhraseEntry = SeedPhraseEntry()) {
@@ -222,7 +221,7 @@ fun SeedWordEntryField(
     var hasAutoFocused by remember { mutableStateOf(false) }
     LaunchedEffect(autoFocus, state.isReviewing) {
         // Word-by-word entry is keyboard-driven, so the field autofocuses — a
-        // deliberate exception to the "land calm" rule the mint step keeps.
+        // deliberate exception to the "land calm" rule other steps keep.
         // But not on the first frame: the IME's own animation overlapping the
         // stage swap read as two fighting motions (device review 2026-08-08).
         // Let the swap land, then the keyboard rises as its own clean motion.

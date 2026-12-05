@@ -23,6 +23,7 @@ import org.bitcoindevkit.Persister
 import org.bitcoindevkit.Psbt
 import org.bitcoindevkit.Transaction
 import org.bitcoindevkit.TxBuilder
+import org.bitcoindevkit.Txid
 import org.bitcoindevkit.UnconfirmedTx
 import org.bitcoindevkit.Update
 import org.bitcoindevkit.Wallet
@@ -226,18 +227,19 @@ class BdkWalletEngine(
             AppLogger.wallet.error("Broadcast did not complete", error)
             // The call failed, which is not the same as the payment failing:
             // ask the server whether it has the transaction before saying so.
-            val known = runCatching { current.client.getTx(txid) != null }
-            return@onLane when {
-                known.getOrNull() == true -> {
+            return@onLane when (current.serverHas(txid, lookAgain = !error.isServerAnswer)) {
+                true -> {
                     current.hold(transaction)
                     SendOutcome.Sent(txid.toString())
                 }
-                known.isSuccess -> SendOutcome.Failed(
+                false -> SendOutcome.Failed(
                     if (error.isServerAnswer) SendFailure.Rejected else SendFailure.Unreachable,
                 )
-                // The server refused it outright, so it never left.
-                error.isServerAnswer -> SendOutcome.Failed(SendFailure.Rejected)
-                else -> {
+                // The server could not be asked. If it refused the broadcast
+                // outright the transaction never left; otherwise nobody knows.
+                null -> if (error.isServerAnswer) {
+                    SendOutcome.Failed(SendFailure.Rejected)
+                } else {
                     current.hold(transaction)
                     SendOutcome.Unconfirmed(txid.toString())
                 }
@@ -245,6 +247,25 @@ class BdkWalletEngine(
         }
         current.hold(transaction)
         SendOutcome.Sent(txid.toString())
+    }
+
+    /**
+     * Whether the server has [txid]: null when it could not be asked. After a
+     * broadcast whose outcome is unknown, one "no" is not taken at its word.
+     * A server behind a load balancer can need a moment to show a transaction
+     * it has just accepted, so it is asked once more before "nothing was sent".
+     */
+    private fun Session.serverHas(txid: Txid, lookAgain: Boolean): Boolean? {
+        repeat(if (lookAgain) 2 else 1) { attempt ->
+            if (attempt > 0) Thread.sleep(BROADCAST_RECHECK_DELAY_MS)
+            val found = try {
+                client.getTx(txid) != null
+            } catch (error: EsploraException) {
+                return null
+            }
+            if (found) return true
+        }
+        return false
     }
 
     /** Adds a transaction we broadcast to the wallet at once, and persists it. */
@@ -420,6 +441,11 @@ class BdkWalletEngine(
         private const val STOP_GAP = 20uL
         private const val PARALLEL_REQUESTS = 4uL
         private const val UNUSED_ADDRESS_LIMIT = 20
-        private const val SERVER_TIMEOUT_SECONDS = 30uL
+        /**
+         * For one whole request, not one read. An address with a long history
+         * can take a public server well over half a minute to answer.
+         */
+        private const val SERVER_TIMEOUT_SECONDS = 90uL
+        private const val BROADCAST_RECHECK_DELAY_MS = 2_000L
     }
 }

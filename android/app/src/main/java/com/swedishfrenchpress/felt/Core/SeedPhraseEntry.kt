@@ -10,8 +10,8 @@ package com.swedishfrenchpress.felt.Core
  * separate draft. That single source of truth is what makes the CTA arm on a
  * valid but uncommitted last word without any extra bookkeeping.
  *
- * BIP-39 checksum validation lives outside this type: it needs the CDK, and this
- * type stays pure. Callers run the checksum once [isComplete] turns true and
+ * BIP-39 checksum validation lives outside this type: it needs the wallet
+ * engine, and this type stays pure. Callers run the checksum once [isComplete] turns true and
  * call [reviewing] when it fails.
  */
 data class SeedPhraseEntry(

@@ -87,7 +87,7 @@ fun TextStyle.withMonoDigits(): TextStyle =
 
 /**
  * Slashed zero, for the monospaced roles — a `0` beside an `O` in a mnemonic
- * word, token id, npub or Lightning address is a transcription error waiting to
+ * word, address or transaction ID is a transcription error waiting to
  * happen.
  *
  * Reached through **`ss09`, not the standard `zero` feature**: Geist ships no
@@ -284,7 +284,7 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
             .atSize(19.sp, leading = 1.26f, trackingEm = t.sheetTitle)
             .copy(fontWeight = FontWeight.SemiBold),
 
-        // iOS uses a 17pt semibold supporting amount and a 15pt mint row.
+        // iOS uses a 17pt semibold supporting amount.
         amountSecondary = m3.bodyLarge
             .atSize(17.sp, leading = LeadingLabel)
             .copy(fontWeight = FontWeight.SemiBold)

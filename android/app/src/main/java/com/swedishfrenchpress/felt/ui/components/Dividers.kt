@@ -16,7 +16,7 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 private val HairlineThickness = 0.5.dp
 
 /**
- * Single hairline used to separate rows on canvas screens (History, Settings root, Mints).
+ * Single hairline used to separate rows on canvas screens (History, Settings root).
  * 28dp leading inset (spacing.page) aligns with the icon column by default;
  * trailing inset matches row content padding so the line doesn't kiss the screen edge.
  */

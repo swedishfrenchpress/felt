@@ -89,7 +89,7 @@ internal val DarkInkColorScheme = darkColorScheme(
     // Solid red (Material Red 400), not the desaturated Red 200 that read as
     // pink on the black canvas. Matches the 300/400 tonal weight of the dark
     // received-green / pending-orange, and stays clearly red for destructive
-    // affordances (Remove mint, swipe-to-delete) while keeping AA contrast.
+    // affordances (Delete Wallet) while keeping AA contrast.
     error = Color(0xFFEF5350),
     onError = Color(0xFF4E0002),
     errorContainer = Color(0xFF8C1D18),
@@ -120,8 +120,8 @@ data class CashuColors(
     // state hues remain fills, never normal-size text or meaningful line icons.
     val onPendingContainer: Color,
     val onReceivedContainer: Color,
-    // A caution said in words with no glyph: the note under an amount, a note
-    // after detail rows, a mint's problem on Transfer. Never red, and never a
+    // A caution said in words with no glyph: the note under an amount or
+    // under a field. Never red, and never a
     // custom amber: no orange is both native and legible as text on white, so
     // light mode writes it in the plain ink (as iOS does) and leaves the orange
     // to the glyphs. Dark mode carries systemOrange itself.

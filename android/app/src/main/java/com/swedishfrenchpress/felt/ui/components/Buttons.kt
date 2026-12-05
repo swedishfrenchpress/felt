@@ -141,9 +141,9 @@ fun neutralActionButtonColors(): ButtonColors = ButtonDefaults.buttonColors(
  * expressive loading indicator.
  *
  * Pass [colors] to override. Inverted ink (`ButtonDefaults.buttonColors()`) is
- * used only where a sheet's CTA is that sheet's single irreversible commit:
- * Add Mint, and the Nostr / P2PK key sheets. Every payment CTA — Pay, Receive —
- * stays on this neutral fill, matching iOS's non-prominent glass capsule.
+ * used only where a sheet's CTA is that sheet's single irreversible commit.
+ * Every payment CTA stays on this neutral fill, matching iOS's non-prominent
+ * glass capsule.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -374,7 +374,7 @@ fun GhostButton(
         }
         if (animatedLabel) {
             // Opt-in in-place label cross-fade (the onboarding chassis'
-            // tertiary slot swaps "What is ecash?" ↔ "Back" ↔ "Skip for now").
+            // tertiary slot swaps its label as the steps change).
             // clip = false: the default clipping size animation would crop a
             // wide outgoing label mid-fade. Center: the default TopStart would
             // still walk both labels sideways while the box springs between the

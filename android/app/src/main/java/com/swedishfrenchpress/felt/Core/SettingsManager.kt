@@ -21,7 +21,7 @@ data class SettingsState(
 )
 
 class SettingsManager(
-    private val settingsStore: SettingsStore,
+    private val settingsStore: SettingsPersistence,
     /**
      * Whether this build may leave Bitcoin mainnet. Release builds never can,
      * whatever was stored (PRODUCT.md, Networks).
