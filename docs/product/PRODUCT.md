@@ -4,121 +4,271 @@
 
 product
 
+## What felt is
+
+felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
+on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
+and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
+
+It started as a fork of the Cashu Me native wallet and keeps that app's
+interface: the same type, motion, sheets, rows and amount display. The wallet
+underneath is the Bitcoin Dev Kit (BDK) instead of the Cashu Dev Kit.
+
 ## Users
 
-Bitcoiners who are new to Cashu. They already understand self-custody, Lightning,
-and seed phrases, but ecash is unfamiliar — they're not sure what's custodial,
-what a "mint" is, or whether tokens can disappear. They pick up Cashu Wallet on
-iPhone to try the privacy properties without breaking anything.
-
-Job-to-be-done: receive, hold, and send sats privately across mints, with enough
-guardrails that the first real transaction feels safe rather than scary.
-
-Secondary users — experienced Cashu power users running multi-mint, P2PK, NWC,
-NPC — get the same surfaces; expert features live one tap deeper instead of
-crowding the default flow.
-
-## Product Purpose
-
-A privacy-first iOS wallet for Cashu ecash (NUT-18 receive over Nostr), Lightning
-(BOLT11 + BOLT12 offers), on-chain Bitcoin, and NFC contactless payments. Success
-looks like: a newcomer can mint their first token, send it, and redeem it back
-without consulting external docs, and an expert can manage multiple mints, swap,
-hand out reusable Cashu Requests, and recover from seed without feeling that the
-app is hiding things from them.
-
-It exists because the existing wallets in the space are either web-first
-(constrained UX, no NFC, no Keychain, no native Nostr inbox), or do not treat
-Cashu's privacy model with native-iOS care. Cashu Requests — a sender-pulls,
-relay-mediated receive primitive — are a first-class surface here precisely
-because they are the most ecash-native thing about ecash: a receiver can publish
-an address-shaped artifact (QR or copy string) that does not leak to any single
-mint, custodian, or Lightning node.
+People who want to hold their own bitcoin without learning a wallet. They know
+what a seed phrase is. They should never need to know what a UTXO, a descriptor
+or a derivation path is.
 
 ## Brand Personality
 
-**Quiet · Precise · Native.**
+**Quiet, precise, native.**
 
 Voice: factual, brief, never breathless. Buttons say what they do. Errors say
 what broke and what to try next. Numbers are numbers, not decorated with emoji
 or marketing language.
 
-Emotional goal: the calm of using a well-built Apple utility. The user should
-feel that the app is competent and not trying to impress them, the same energy
-as Wallet.app, Notes, Things 3, Bear. Sophistication shows through restraint,
-not flourish.
+Emotional goal: the calm of using a well-built Apple utility. Sophistication
+shows through restraint, not flourish.
 
-Reference lane: tech-minimal, HIG-native. Liquid Glass on iOS 26+ where it
-clarifies hierarchy; quiet fallbacks below. Monochrome with semantic color only
-for state (green confirmed, red error, orange pending, and even pending is
-muted to a clock badge, never a loud pill).
+Reference lane: tech-minimal and platform-native. Liquid Glass on iOS 26 and
+later where it clarifies hierarchy, Material 3 Expressive on Android. Monochrome
+with semantic color only for state: green for a confirmed incoming payment, red
+for an error, and a muted clock badge for pending.
 
 ## Anti-references
 
-What this should explicitly NOT look or feel like:
-
-- **Gamified crypto consumer apps** — MetaMask, Coinbase Wallet, Trust Wallet.
-  No animated logos, no achievement empty states, no "You earned X!" toasts, no
-  NFT carousels, no swap-screen confetti. Money is not a game.
-- **Hero-metric SaaS dashboards** — no big-number-with-tiny-label panels,
-  no "transactions this month" vanity surfaces, no card grids of stats. This is
-  a wallet, not analytics.
-- **Neon-on-black "crypto default" aesthetic** — no glowing borders, no
-  holographic gradients, no monospace numerals just to look technical, no neon
-  green/cyan/magenta on black. Dark mode is a system theme, not a brand statement.
-- **Heavy custom branding** — no mascots, no illustrated empty states, no
-  signature gradients, no brand-stamped patterns. The app should not fight iOS
-  for visual attention.
+- Gamified crypto apps: no animated logos, achievement states, confetti or
+  "You earned" toasts.
+- Dashboards: no stat cards, no vanity metrics.
+- Neon on black: dark mode is a system theme, not a brand statement.
+- Heavy branding: no mascots, illustrated empty states or signature gradients.
 
 ## Design Principles
 
-1. **Native before novel.** When iOS has a pattern that fits (sheets, bottom
-   action buttons, semantic separators, system materials, navigation
-   destinations inside a sheet) use it. Reach for a custom solution only when
-   the native one demonstrably fails the task.
-2. **Restraint scales further than flourish.** Monochrome surfaces with one
-   accent role per state will read clearly in a year; gradients and decorative
-   color will look dated in six months. Default to quiet.
-3. **Teach the mental model, don't lecture.** Newcomers don't know what a mint
-   is, or what makes a Cashu Request different from a Lightning invoice. The
-   product reveals concepts through use (first send, first redeem, first
-   multi-mint moment, first request that collects two payments) never through
-   a wall of explanatory copy.
-4. **Numbers are sacred.** Balances, amounts, fees, and unit toggles get the
-   typographic care of a stopwatch face: tabular figures, numeric content
-   transitions, no animations that obscure what the value just changed to. A
-   balance never jumps frames; it slides digit-by-digit.
-5. **Quiet pending, clear final.** Intermediate states (pending, signing,
-   in-flight, waiting-for-payment) are muted on purpose so confirmed states
-   land with weight. A confirmed *incoming* transaction is the only thing on
-   the row that gets to be green; a confirmed *outgoing* one stays in
-   `Color.primary`. Pending is always an orange clock badge over secondary
-   text, never a saturated pill.
-6. **In-sheet flow swaps cross-fade; cross-screen flows push.** When a single
-   sheet has two faces of the same task (e.g. "paste a token" → "show a fresh
-   Cashu Request") the swap is a 0.25s opacity cross-fade inside the sheet,
-   not a `NavigationLink` push. Push navigation is reserved for content-detail
-   relationships (history row → transaction detail). The sheet is the unit of
-   intent; the cross-fade keeps the unit intact.
+1. **Native before novel.** Use the platform's pattern when one fits.
+2. **Restraint scales further than flourish.** Default to quiet.
+3. **Numbers are sacred.** Balances, amounts and fees use tabular figures and
+   numeric transitions. A balance never jumps frames.
+4. **Quiet pending, clear final.** Pending states are muted so confirmed states
+   land with weight. A confirmed incoming payment is the only green thing on
+   its row.
+5. **In-sheet flow swaps cross-fade, cross-screen flows push.** Two faces of
+   the same task swap with a 0.25 s cross-fade inside the sheet. Push is for
+   content and detail (history row to transaction detail).
+6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
+   UTXO count or a fee rate in sats per vByte in the default flow.
 
-## Accessibility & Inclusion
+## Navigation
 
-Commit: **full Apple HIG accessibility** as the floor, not the ceiling.
+A bottom tab bar with three icon-only tabs, in this order:
 
-- **Dynamic Type** — every surface, including primary actions and balance
-  readouts, must lay out from xSmall through AX5. No truncation of money values
-  at any size.
-- **VoiceOver** — every actionable control has a meaningful label and (where
-  state isn't obvious from the label) a hint. Balance and status changes are
-  announced.
-- **Reduce Motion** — the named custom animations (row stagger, badge
-  symbol-replace, chooser cascade, press feedback, sheet cross-fade,
-  payment-received celebration, waiting-pulse) honor
-  `accessibilityReduceMotion`. Existing code does not yet check this everywhere;
-  new code must.
-- **Contrast** — WCAG 2.2 AA contrast in both light and dark modes for all
-  text and interactive surfaces, AAA for critical-numeric surfaces (balance,
-  amount-being-sent) where reasonable.
-- **Color blindness** — never encode state with color alone; pair every
-  semantic color with shape, icon, or copy (e.g. checkmark + green, clock +
-  muted).
+| Position | Tab | Icon | Accessibility label |
+|---|---|---|---|
+| Left | Receive | down arrow | Receive |
+| Middle | Wallet (home) | Bitcoin sign | Wallet |
+| Right | Send | up arrow | Send |
+
+The app opens on the Wallet tab. Receive and Send are full pages, not sheets.
+There is no History tab and no Mints tab.
+
+- iOS: native `TabView`. Icons `arrow.down`, `bitcoinsign`, `arrow.up`.
+- Android: Material 3 `NavigationBar`. Icons `ArrowDownward`,
+  `CurrencyBitcoin`, `ArrowUpward`, with content descriptions and no text
+  labels.
+
+Settings (gear) and Scan (viewfinder) stay in the Wallet tab's top corners,
+where Cashu Me has them. The Send tab also has a Scan button in its top bar.
+
+## Screens
+
+### Wallet tab
+
+- The balance hero. Tapping it cycles bitcoin, fiat, hidden, as in Cashu Me.
+- "Recent activity" with the latest transactions and "View all", which opens
+  History.
+- Pull to refresh syncs the wallet.
+- The Receive and Send buttons that Cashu Me shows under the balance are gone.
+  The tabs replace them.
+- When the server cannot be reached, a quiet notice says the balance may be out
+  of date. The last known balance and history stay on screen.
+
+### Receive tab
+
+Shows a Bitcoin address ready to be paid, with no steps before it.
+
+- The QR code of the current address, and the address under it in the fixed
+  `first 8…last 6` form. Tapping the QR or the address copies the full address.
+- Actions: Copy, Share, Request amount.
+- An overflow menu holds "Use new address".
+- "Request amount" opens the amount keypad. With an amount set, the QR encodes
+  a `bitcoin:` request for that amount and the amount shows with the address.
+  Clearing the amount returns to the plain address.
+- When a payment to the shown address is seen on the network, the amount takes
+  the QR's place with "Receiving Bitcoin" and "Pending". This is the deposit
+  takeover Cashu Me already has for on-chain deposits. After that, the tab
+  hands out a fresh address the next time it is opened.
+
+### Send tab
+
+Amount first, then the address, then a review.
+
+1. **Amount.** The tab itself shows the amount hero, the fiat line and the
+   keypad, with Max and a Continue button. Continue is disabled at zero and
+   when the amount is more than the spendable balance, with the note "Not
+   enough bitcoin".
+2. **Send to.** A sheet with the address field, the clipboard suggestion, and
+   "Scan QR code". An invalid entry says "Not a Bitcoin address". An address
+   for another network says "This address is for a different Bitcoin network".
+3. **Review.** The same sheet cross-fades to the review face: To, Amount,
+   Network fee, Total. Tapping Network fee offers three speeds:
+
+   | Speed | Detail | Confirmation target |
+   |---|---|---|
+   | Fast | About 10 minutes | 1 block |
+   | Normal | About 1 hour | 6 blocks |
+   | Slow | About 1 day | 144 blocks |
+
+   Normal is selected by default. Each speed shows its fee as an amount, never
+   as a rate.
+4. **Sending and result.** The commit button sends. The sheet shows "Sending",
+   then "Bitcoin sent" with Done and "View in History", or the failure with
+   Try Again. Done closes the sheet, clears the Send tab, and returns to the
+   Wallet tab.
+
+When the address is already known (a scanned or pasted address, or a
+`bitcoin:` link), the Send tab shows it in the pinned To row, and Continue goes
+straight to Review. When the scanned request also carries an amount, the app
+opens Review directly.
+
+Max sends everything spendable. The amount shown is the balance minus the fee
+at the selected speed, and it updates when the speed changes.
+
+### History and transaction detail
+
+History lists every transaction, newest first. A row opens the transaction
+detail: status, amount, network fee (for sent payments), date, the address,
+the transaction ID in `first 8…last 6` form with copy, and "View transaction
+in block explorer".
+
+| Situation | Row title | Status |
+|---|---|---|
+| Incoming, not yet in a block | Receiving Bitcoin | Pending |
+| Incoming, confirmed | Bitcoin received | none |
+| Outgoing, not yet in a block | Bitcoin sent | Pending |
+| Outgoing, confirmed | Bitcoin sent | none |
+| Every output is ours | Sent to yourself | as above |
+
+### Scanner
+
+Reads a plain Bitcoin address or a `bitcoin:` request (BIP21). Anything else
+(a Lightning invoice, an ecash token, a web link) gets "Not a Bitcoin address".
+
+### Onboarding
+
+Welcome, then Create or Restore.
+
+- Create makes a new 12-word seed phrase and walks through the backup step
+  Cashu Me already has.
+- Restore takes 12 words, or offers the cloud backup when one exists, then
+  shows "Looking for your bitcoin" while the wallet scans. A failure to reach
+  the server offers Try Again.
+- The mint steps are gone.
+
+### Settings
+
+- Backup: view the seed phrase, the optional cloud backup of the seed (iCloud
+  Keychain on iPhone, Google's backup on Android, off by default), restore.
+- Security: app lock with Face ID, fingerprint or passcode.
+- Display: theme, fiat currency, bitcoin unit.
+- Server: the Esplora server felt asks about your addresses. Default
+  `https://mempool.space/api`. A custom URL is checked before it is saved
+  ("Couldn't connect to this server"), and "Use default" restores it. The
+  screen explains: "felt asks this server about your addresses. Use your own
+  server for more privacy."
+- Delete wallet.
+- Debug builds only: a Network choice (Bitcoin, Signet, Regtest).
+
+## Wallet rules
+
+These rules are the same on both platforms.
+
+**Seed and keys.** One BIP39 seed of 12 words, no passphrase, stored in the
+iOS Keychain or the Android Keystore-backed store, exactly where Cashu Me
+stores its seed. Addresses are native SegWit (BIP84, `bc1q`): external
+keychain `m/84'/0'/0'/0/*`, change keychain `m/84'/0'/0'/1/*` (coin type `1'`
+off mainnet).
+
+**Storage.** BDK's SQLite store, one file per network, in the app's private
+storage and left out of cloud backups. If the file does not match the seed or
+the network, delete it, create the wallet again, and run a full scan.
+
+**Balance.** The balance on screen is what can be spent: confirmed coins plus
+our own unconfirmed change (BDK `trustedSpendable`). An incoming payment is
+not added until its first confirmation. Until then it appears as a "Receiving
+Bitcoin" row.
+
+**Sync.** All chain data comes from one Esplora server.
+
+- After Restore: a full scan with a stop gap of 20.
+- After Create: no scan is needed. The wallet is new.
+- Otherwise a sync of the revealed addresses: when the app comes to the
+  foreground, on pull to refresh, right after a send, every 60 seconds while
+  the app is open and something is unconfirmed, and every 3 minutes otherwise.
+- While the Receive tab is on screen: every 10 seconds, a sync of only the
+  shown address.
+- Every applied update is persisted before the UI is told about it.
+- BDK calls never run on the main thread, and never two at a time.
+
+**Receive addresses.** The Receive tab shows the next unused external address.
+"Use new address" reveals the next one. It is unavailable while 20 or more
+revealed addresses are unused, so the wallet never runs past the gap a restore
+scans.
+
+**Fees.** Fee rates come from the server's fee estimates for 1, 6 and 144
+blocks, with a floor of 1 sat/vB. If the estimates cannot be loaded, the
+review says "Couldn't load network fees" with Try Again. The app never guesses
+a fee. The fee shown is the exact fee of a transaction built for that speed.
+
+**Sending.** Build, sign, and broadcast once. After a successful broadcast the
+transaction is added to the wallet at once, so the balance and the history
+update without waiting for the next sync. If the broadcast call fails in a way
+that leaves the outcome unknown (a timeout, a dropped connection), ask the
+server whether it has the transaction before reporting a failure. A
+transaction is never broadcast twice.
+
+- "Not enough bitcoin to cover the network fee" when amount plus fee exceeds
+  the spendable balance.
+- "Amount is too small to send" when the output would be dust.
+- Sending to one of our own addresses is allowed.
+
+**Requests (BIP21).** `bitcoin:<address>?amount=<BTC>`. The scheme is
+case-insensitive. `amount` is in whole bitcoin with up to eight decimals.
+`label` and `message` are ignored. A `lightning=` parameter is ignored and the
+on-chain address is used. A request with an unknown `req-` parameter is
+rejected as unsupported.
+
+**Networks.** Bitcoin mainnet in release builds. Debug builds can switch to
+Signet (`https://mempool.space/signet/api`) or Regtest (a local Esplora URL).
+An address for another network is always rejected.
+
+**Block explorer.** mempool.space, matched to the network.
+
+**Fiat.** Prices come from the same public price feed Cashu Me uses. Fiat is a
+display aid. Every amount is stored and sent in satoshis.
+
+## Out of scope for the first version
+
+Lightning, ecash, multiple wallets, a seed passphrase, Taproot addresses,
+hardware wallets, coin control, speeding up a stuck payment (fee bumping),
+labels, and push notifications.
+
+## Accessibility and Inclusion
+
+- **Dynamic Type and font scale**: every surface lays out at every size. Money
+  values are never truncated.
+- **VoiceOver and TalkBack**: every control has a label, and a hint where its
+  state is not obvious. Balance and status changes are announced.
+- **Reduce Motion**: every custom animation honors the system setting.
+- **Contrast**: WCAG 2.2 AA in light and dark.
+- **Color**: state is never shown by color alone.
