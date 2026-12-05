@@ -15,7 +15,6 @@ import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.*
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -37,8 +36,8 @@ class PrivateBalanceJourneyTest {
         enableUsd(app)
 
         robot.awaitTag(UiTestTags.WalletScreen)
-            .tapDescription("Balance: 500 sats")
-            .tapDescription("Balance: \$0.50")
+            .tapDescription("Balance: 50,000 sats")
+            .tapDescription("Balance: \$50.00")
             .awaitDescription(HomeBalanceCycle.HiddenLabel)
         assertTrue(SettingsStore(ApplicationProvider.getApplicationContext()).hideBalances)
         // Recent rows show the asterisks alone: no sign, whatever the direction.
@@ -52,22 +51,22 @@ class PrivateBalanceJourneyTest {
         app.scenario.recreate()
         robot.awaitTag(UiTestTags.WalletScreen).awaitDescription(HomeBalanceCycle.HiddenLabel)
 
-        robot.tapText("History").awaitTag(UiTestTags.HistoryScreen)
+        robot.tapTag(UiTestTags.WalletViewAll).awaitTag(UiTestTags.HistoryScreen)
         assertNoFixtureAmounts()
         compose.onAllNodesWithContentDescription(AmountFormatter.HiddenAmountLabel, substring = true)
             .onFirst()
             .assertExists()
         // Opening a transaction is deliberate, so its detail shows the amount.
-        robot.tapTag(UiTestTags.transactionRow("fixture-incoming"))
+        robot.tapTag(UiTestTags.transactionRow(app.history.receivedTxid))
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         compose.onAllNodes(
-            showsOrReads("120") and hasAnyAncestor(hasTestTag(UiTestTags.TransactionReceiptSheet)),
+            showsOrReads("62,000") and hasAnyAncestor(hasTestTag(UiTestTags.TransactionReceiptSheet)),
             useUnmergedTree = true,
         ).onFirst().assertExists()
 
-        robot.pressSystemBack().tapText("Wallet")
+        robot.pressSystemBack().tapDescription("Back").awaitTag(UiTestTags.WalletScreen)
             .tapDescription(HomeBalanceCycle.HiddenLabel)
-            .awaitDescription("Balance: 500 sats")
+            .awaitDescription("Balance: 50,000 sats")
         val store = SettingsStore(ApplicationProvider.getApplicationContext())
         assertFalse(store.hideBalances)
         // Leaving private lands on bitcoin, not on the fiat it was entered from.
@@ -78,40 +77,11 @@ class PrivateBalanceJourneyTest {
         fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory)
         robot.awaitTag(UiTestTags.WalletScreen)
         compose.onNode(hasClickLabel("Hide balance")).assertExists()
-        robot.tapDescription("Balance: 500 sats")
+        robot.tapDescription("Balance: 50,000 sats")
             .awaitDescription(HomeBalanceCycle.HiddenLabel)
         compose.onNode(hasClickLabel("Show balance in sats")).assertExists()
         robot.tapDescription(HomeBalanceCycle.HiddenLabel)
-            .awaitDescription("Balance: 500 sats")
-    }
-
-    @Test fun oneSwitchHidesEveryUnitPage() {
-        val app = AppTestFixture.launch(FixtureMode.FundedWithHistory, supportedUnits = listOf("sat", "usd"))
-        fixture = app
-        val fake = app.fakeGateway!!
-        runBlocking {
-            fake.ensureWallet(FakeWalletGateway.TestMintUrl, "usd")
-            fake.setUnitBalance(FakeWalletGateway.TestMintUrl, "usd", 1000)
-            app.container.walletManager.refreshBalance()
-        }
-        robot.awaitTag(UiTestTags.WalletScreen)
-        // The pager composes both pages; the USD one sits off-screen to the right.
-        awaitDescriptionCount("Balance: \$10.00", 1)
-        robot.tapDescription("Balance: 500 sats")
-        // One switch hides both pages, so swiping while private stays private.
-        awaitDescriptionCount(HomeBalanceCycle.HiddenLabel, 2)
-        // The USD page cycles unit ↔ private and names its own unit.
-        compose.onNode(hasClickLabel("Show balance in USD"))
-            .performSemanticsAction(SemanticsActions.OnClick)
-        awaitDescriptionCount("Balance: \$10.00", 1)
-        robot.awaitDescription("Balance: 500 sats")
-    }
-
-    private fun awaitDescriptionCount(description: String, count: Int) {
-        compose.waitUntil(DefaultTimeout) {
-            compose.onAllNodesWithContentDescription(description, useUnmergedTree = true)
-                .fetchSemanticsNodes().size == count
-        }
+            .awaitDescription("Balance: 50,000 sats")
     }
 
     private fun enableUsd(app: LaunchedFixture) {
@@ -123,9 +93,9 @@ class PrivateBalanceJourneyTest {
         compose.waitUntil(DefaultTimeout) { app.container.priceService.state.value.btcPrice == 100_000.0 }
     }
 
-    /** The fixture's 500 sat balance and its 120/30 sat history never show while private. */
+    /** The fixture's balance and the amounts in its history never show while private. */
     private fun assertNoFixtureAmounts() {
-        for (amount in listOf("500", "120", "₿30", "\$0.")) {
+        for (amount in listOf("50,000", "62,000", "11,500", "2,100", "\$")) {
             compose.onAllNodes(showsOrReads(amount), useUnmergedTree = true).assertCountEquals(0)
         }
     }

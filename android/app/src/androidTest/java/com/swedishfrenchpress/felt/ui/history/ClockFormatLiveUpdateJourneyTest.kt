@@ -2,37 +2,25 @@ package com.swedishfrenchpress.felt.ui.history
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Models.TransactionKind
-import com.swedishfrenchpress.felt.Models.TransactionStatus
-import com.swedishfrenchpress.felt.Models.TransactionType
-import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.AppTestFixture
-import com.swedishfrenchpress.felt.test.fixtures.FakeWalletGateway
 import com.swedishfrenchpress.felt.test.fixtures.FixtureMode
 import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import java.time.LocalDate
-import java.time.LocalTime
 import java.time.ZoneId
-import java.time.ZonedDateTime
 
 /**
  * Verifies on a real device that toggling [DateDisplay.systemUses24HourClock]
- * redraws open [TransactionReceiptSheet] and [TransactionTechnicalDetailsSheet]
- * timestamps live, as well as History rows using a shared [DateDisplay].
+ * redraws the date of an open [TransactionReceiptSheet] live.
  */
 @RunWith(AndroidJUnit4::class)
 class ClockFormatLiveUpdateJourneyTest {
@@ -42,64 +30,31 @@ class ClockFormatLiveUpdateJourneyTest {
     private val robot by lazy { WalletJourneyRobot(compose) }
 
     @Test
-    fun togglingSystemClockUpdatesOpenReceiptAndTechnicalDetailsSheetsLive() {
+    fun togglingSystemClockUpdatesTheOpenTransactionDetailLive() {
         val previousClock = DateDisplay.systemUses24HourClock
-        // Pick an afternoon time in the device's local zone so 12h and 24h always differ.
-        val zone = ZoneId.systemDefault()
-        val afternoonYesterday = ZonedDateTime.of(
-            LocalDate.now(zone).minusDays(1),
-            LocalTime.of(14, 9, 5),
-            zone,
-        ).toInstant().toEpochMilli()
-
-        val expected24DateTime = DateDisplay(uses24HourClock = true, zone = zone).dateAndTime(afternoonYesterday)
-        val expected12DateTime = DateDisplay(uses24HourClock = false, zone = zone).dateAndTime(afternoonYesterday)
-        val expected24Seconds = DateDisplay(uses24HourClock = true, zone = zone).dateAndTimeWithSeconds(afternoonYesterday)
-        val expected12Seconds = DateDisplay(uses24HourClock = false, zone = zone).dateAndTimeWithSeconds(afternoonYesterday)
-        assertNotEquals(expected24DateTime, expected12DateTime)
-        assertNotEquals(expected24Seconds, expected12Seconds)
-
         try {
-            launched = AppTestFixture.launch(FixtureMode.SeededWithMint)
-            val fixture = launched!!
+            val fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory).also { launched = it }
             robot.awaitTag(UiTestTags.WalletScreen)
 
+            val zone = ZoneId.systemDefault()
+            val date = fixture.container.walletManager.state.value.transactions
+                .first { it.id == fixture.history.sentTxid }
+                .dateEpochMillis
+            val expected24 = DateDisplay(uses24HourClock = true, zone = zone).dateAndTime(date)
+            val expected12 = DateDisplay(uses24HourClock = false, zone = zone).dateAndTime(date)
+            assertNotEquals(expected24, expected12)
+
             compose.runOnIdle { DateDisplay.systemUses24HourClock = true }
-
-            val tx = WalletTransaction(
-                id = "clock-toggle-tx",
-                amount = 2_100L,
-                type = TransactionType.Incoming,
-                kind = TransactionKind.Lightning,
-                dateEpochMillis = afternoonYesterday,
-                status = TransactionStatus.Completed,
-                mintUrl = FakeWalletGateway.TestMintUrl,
-            )
-            fixture.fakeGateway!!.addTransaction(tx)
-            runBlocking { fixture.container.walletManager.loadTransactions() }
-
-            // Open History (verifies shared DateDisplay in HistoryScreen) and tap the row.
-            robot.tapText("History")
+            robot.tapTag(UiTestTags.WalletViewAll)
                 .awaitTag(UiTestTags.HistoryScreen)
-                .tapTag(UiTestTags.transactionRow(tx.id))
+                .tapTag(UiTestTags.transactionRow(fixture.history.sentTxid))
                 .awaitTag(UiTestTags.TransactionReceiptSheet)
+            compose.onNodeWithText(expected24).performScrollTo().assertIsDisplayed()
 
-            compose.onNodeWithText(expected24DateTime).performScrollTo().assertIsDisplayed()
-
-            // Toggle to 12-hour while the receipt sheet remains open.
+            // Toggle to 12-hour while the detail stays open.
             compose.runOnIdle { DateDisplay.systemUses24HourClock = false }
             compose.waitForIdle()
-            compose.onNodeWithText(expected12DateTime).performScrollTo().assertIsDisplayed()
-
-            // Open Technical Details sheet and verify 12-hour with seconds.
-            compose.onNodeWithTag(UiTestTags.HistoryTransactionDetails).performScrollTo().performClick()
-            compose.waitForIdle()
-            compose.onNodeWithText(expected12Seconds).performScrollTo().assertIsDisplayed()
-
-            // Toggle back to 24-hour while Technical Details stays open.
-            compose.runOnIdle { DateDisplay.systemUses24HourClock = true }
-            compose.waitForIdle()
-            compose.onNodeWithText(expected24Seconds).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText(expected12).performScrollTo().assertIsDisplayed()
         } finally {
             DateDisplay.systemUses24HourClock = previousClock
         }

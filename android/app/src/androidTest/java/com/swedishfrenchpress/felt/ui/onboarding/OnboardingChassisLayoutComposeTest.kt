@@ -122,7 +122,6 @@ class OnboardingChassisLayoutComposeTest {
                             retryingStartup = false,
                             errorText = null,
                             onRetryStartup = {},
-                            onInfo = {},
                         )
                     }
                 }
@@ -160,7 +159,7 @@ class OnboardingChassisLayoutComposeTest {
         assertEquals(
             "Welcome's title should start on the same line as a step that draws a back button",
             titleTopInFrame("frame-step", "Restore wallet."),
-            titleTopInFrame("frame-welcome", "Private cash."),
+            titleTopInFrame("frame-welcome", "Your bitcoin."),
             2f,
         )
     }

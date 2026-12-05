@@ -36,9 +36,6 @@ import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
-import com.swedishfrenchpress.felt.Models.CashuRequest
-import com.swedishfrenchpress.felt.Models.CashuRequestPayment
-import com.swedishfrenchpress.felt.Models.TransactionKind
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -75,9 +72,8 @@ class AccessibilitySemanticsComposeTest {
                     modifier = Modifier.testTag("balanceDisplay"),
                 )
                 QrCard(
-                    content = "cashuA-test-token",
+                    content = "bitcoin:bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
                     modifier = Modifier.testTag("qrCard"),
-                    staticOnly = true,
                 )
                 NumberPad(
                     amount = "123",
@@ -90,11 +86,10 @@ class AccessibilitySemanticsComposeTest {
                             id = "tx-accessibility",
                             amount = 21,
                             type = TransactionType.Incoming,
-                            kind = TransactionKind.Ecash,
                             dateEpochMillis = 0L,
                             status = TransactionStatus.Completed,
                         ),
-                        title = "Received ecash",
+                        title = "Bitcoin received",
                         timestamp = "Today",
                         primaryAmount = "21 sat",
                         secondaryAmount = "\$0.01",
@@ -129,7 +124,7 @@ class AccessibilitySemanticsComposeTest {
             .performScrollTo()
             .assertIsDisplayed()
             .assertHasClickAction()
-        compose.onNodeWithContentDescription("Received ecash, Incoming, Completed, +21 sat, \$0.01, Today")
+        compose.onNodeWithContentDescription("Bitcoin received, Incoming, Confirmed, +21 sat, \$0.01, Today")
             .performScrollTo()
             .assertHasClickAction()
             .performClick()
@@ -220,22 +215,15 @@ class AccessibilitySemanticsComposeTest {
             id = "tx-hidden",
             amount = 21,
             type = TransactionType.Incoming,
-            kind = TransactionKind.Ecash,
             dateEpochMillis = 0L,
             status = TransactionStatus.Completed,
         )
         val visible = TransactionRowModel(
             transaction = tx,
-            title = "Received ecash",
+            title = "Bitcoin received",
             timestamp = "Today",
             primaryAmount = "21 sat",
             secondaryAmount = "\$0.01",
-        )
-        val request = CashuRequest(
-            id = "req-hidden",
-            encoded = "creqA-test",
-            amount = 21,
-            receivedPayments = listOf(CashuRequestPayment("tx-hidden", 21, 0L)),
         )
         compose.setCashuContent {
             Column(Modifier.width(360.dp)) {
@@ -245,29 +233,16 @@ class AccessibilitySemanticsComposeTest {
                     onClick = {},
                     modifier = Modifier.testTag("hiddenRow"),
                 )
-                CashuRequestRow(
-                    request = request,
-                    timestamp = "Today",
-                    primaryAmountText = "21 sat",
-                    secondaryAmountText = "\$0.01",
-                    onClick = {},
-                    amountHidden = true,
-                    modifier = Modifier.testTag("hiddenRequest"),
-                )
             }
         }
 
-        compose.onNodeWithContentDescription("Received ecash, Incoming, Completed, Amount hidden, Today")
+        compose.onNodeWithContentDescription("Bitcoin received, Incoming, Confirmed, Amount hidden, Today")
             .assertIsDisplayed()
         // The asterisks stand alone: no sign, whatever the direction.
         compose.onAllNodes(within("hiddenRow") and hasText("****"), useUnmergedTree = true)
             .assertCountEquals(1)
         compose.onAllNodes(within("hiddenRow") and hasDigits(), useUnmergedTree = true)
             .assertCountEquals(0)
-        compose.onAllNodes(within("hiddenRequest") and hasDigits(), useUnmergedTree = true)
-            .assertCountEquals(0)
-        compose.onNodeWithTag("hiddenRequest")
-            .assert(hasContentDescriptionPart(AmountFormatter.HiddenAmountLabel))
         assertEquals(
             compose.onNodeWithTag("visibleRow").getBoundsInRoot().height,
             compose.onNodeWithTag("hiddenRow").getBoundsInRoot().height,
@@ -282,10 +257,6 @@ class AccessibilitySemanticsComposeTest {
         val texts = node.config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
         val descriptions = node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
         (texts + descriptions).any { text -> text.any(Char::isDigit) }
-    }
-
-    private fun hasContentDescriptionPart(part: String) = SemanticsMatcher("description includes \"$part\"") { node ->
-        node.config.getOrNull(SemanticsProperties.ContentDescription).orEmpty().any { it.contains(part) }
     }
 
     private fun within(tag: String) = hasTestTag(tag) or hasAnyAncestor(hasTestTag(tag))

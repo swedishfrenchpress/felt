@@ -4,44 +4,49 @@ import android.content.Intent
 import android.net.Uri
 import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
-import androidx.test.platform.app.InstrumentationRegistry
 import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.App.AppContainerDependencies
 import com.swedishfrenchpress.felt.App.MainActivity
 import com.swedishfrenchpress.felt.App.UiRuntimePolicy
 import com.swedishfrenchpress.felt.App.UiTestApplication
-import com.swedishfrenchpress.felt.Core.CDK.CdkWalletGatewayImpl
-import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.AppLockManager
-import com.swedishfrenchpress.felt.Core.NPCClient
-import com.swedishfrenchpress.felt.Core.NPCQuote
-import com.swedishfrenchpress.felt.Core.NPCService
-import android.content.Context
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.Dispatchers
-import com.swedishfrenchpress.felt.Models.TransactionKind
-import com.swedishfrenchpress.felt.Models.PaymentMethodKind
-import com.swedishfrenchpress.felt.Models.TransactionStatus
-import com.swedishfrenchpress.felt.Models.TransactionType
-import com.swedishfrenchpress.felt.Models.WalletTransaction
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.PriceService
+import com.swedishfrenchpress.felt.testing.FakeAddresses
+import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import kotlinx.coroutines.runBlocking
 
 enum class FixtureMode {
+    /** No wallet on the phone: the app opens on onboarding. */
     EmptyWallet,
-    SeededWithoutMint,
-    SeededWithMint,
+
+    /** A wallet that has never been paid. */
+    Seeded,
+
+    /** A wallet with a balance, two confirmed payments and one pending one. */
     FundedWithHistory,
-    LiveSeededWithoutMint,
-    LiveLocalMint,
-    LivePayments,
 }
+
+/** The transaction IDs of a [FixtureMode.FundedWithHistory] wallet. */
+data class FixtureHistory(
+    val receivedTxid: String,
+    val sentTxid: String,
+    val pendingTxid: String,
+)
 
 data class LaunchedFixture(
     val scenario: ActivityScenario<MainActivity>,
     val container: AppContainer,
-    val fakeGateway: FakeWalletGateway?,
+    val engine: FakeWalletEngine,
+    private val fundedHistory: FixtureHistory?,
 ) : AutoCloseable {
+    val history: FixtureHistory
+        get() = checkNotNull(fundedHistory) { "Only a funded fixture has a history." }
+
+
+    /** Runs the sync the app would run on its own schedule. */
+    fun sync() = runBlocking { container.walletManager.refresh() }
+
     override fun close() {
         scenario.close()
     }
@@ -49,94 +54,35 @@ data class LaunchedFixture(
 
 /**
  * Installs a fixture before MainActivity exists, then launches the production
- * activity and Compose tree. No fake screen is rendered at any point.
+ * activity and Compose tree. No fake screen is rendered at any point; only
+ * the chain behind the wallet is in memory.
  */
 object AppTestFixture {
+    /** Somebody else's address on Bitcoin mainnet, for sends. */
+    val RecipientAddress: String = FakeAddresses.receive(BitcoinNetwork.Bitcoin, 900)
+
+    const val FundedBalance = 50_000L
+    const val ReceivedAmount = 62_000L
+    const val SentAmount = 11_500L
+    const val SentFee = 500L
+    const val PendingAmount = 2_100L
+
     fun launch(
         mode: FixtureMode,
         deepLink: String? = null,
-        supportedMintMethods: List<PaymentMethodKind> = listOf(PaymentMethodKind.Bolt11),
-        paymentMintUrl: String? = null,
         authenticate: (suspend (String) -> Boolean)? = null,
-        supportedUnits: List<String> = listOf("sat"),
-        supportsAmountlessBolt11Melt: Boolean? = null,
-        npcQuotes: () -> List<NPCQuote> = { emptyList() },
-        mnemonic: String? = null,
+        configure: (FakeWalletEngine) -> Unit = {},
     ): LaunchedFixture {
         val application = ApplicationProvider.getApplicationContext<UiTestApplication>()
-        val usesLiveGateway = mode == FixtureMode.LiveLocalMint ||
-            mode == FixtureMode.LiveSeededWithoutMint || mode == FixtureMode.LivePayments
-        val mintUrl = if (mode == FixtureMode.LivePayments) {
-            requireNotNull(paymentMintUrl) { "Live payments require an isolated local mint" }
-        } else if (usesLiveGateway) {
-            InstrumentationRegistry.getArguments()
-                .getString("cashu.nutshellMintUrl")
-                ?.trim()
-                ?.trimEnd('/')
-                .orEmpty()
-                .ifBlank { FakeWalletGateway.TestMintUrl }
-        } else {
-            FakeWalletGateway.TestMintUrl
-        }
-
-        val history = listOf(
-            WalletTransaction(
-                id = "fixture-incoming",
-                amount = 120,
-                type = TransactionType.Incoming,
-                kind = TransactionKind.Lightning,
-                dateEpochMillis = 1_750_000_000_000,
-                memo = "Test deposit",
-                status = TransactionStatus.Completed,
-                mintUrl = mintUrl,
-                invoice = "lnbc120n1fixture",
-            ),
-            WalletTransaction(
-                id = "fixture-outgoing",
-                amount = 30,
-                type = TransactionType.Outgoing,
-                kind = TransactionKind.Ecash,
-                dateEpochMillis = 1_749_999_000_000,
-                memo = "Test payment",
-                status = TransactionStatus.Completed,
-                mintUrl = mintUrl,
-                fee = 1,
-            ),
-        )
-        val fake = if (usesLiveGateway) {
-            null
-        } else {
-            FakeWalletGateway(
-                supportedMintMethods = supportedMintMethods,
-                supportedUnits = supportedUnits,
-                supportsAmountlessBolt11Melt = supportsAmountlessBolt11Melt,
-                initialBalances = if (mode == FixtureMode.FundedWithHistory) {
-                    mapOf(mintUrl to 500L)
-                } else {
-                    emptyMap()
-                },
-                initialTransactions = if (mode == FixtureMode.FundedWithHistory) history else emptyList(),
-            )
-        }
+        val engine = FakeWalletEngine()
+        configure(engine)
         val dependencies = AppContainerDependencies(
-            runtimePolicy = if (mode == FixtureMode.LivePayments) {
-                UiRuntimePolicy.DeterministicTest.copy(runStartupMaintenance = true, pollQuotesInForeground = true)
-            } else UiRuntimePolicy.DeterministicTest,
-            walletGateway = { fake ?: CdkWalletGatewayImpl() },
-            npcService = { context, settings ->
-                NPCService(
-                    prefs = context.getSharedPreferences("npc_store", Context.MODE_PRIVATE),
-                    settingsState = settings.state,
-                    scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
-                    makeClient = { _, _ -> object : NPCClient {
-                        override suspend fun getQuotes() = npcQuotes()
-                        override suspend fun setMintUrl(mintUrl: String) = mintUrl
-                        override fun close() = Unit
-                    } },
-                )
-            },
+            runtimePolicy = UiRuntimePolicy.DeterministicTest,
+            walletEngine = { engine },
             appLockManager = { context, settings ->
-                AppLockManager(context, settings,
+                AppLockManager(
+                    context,
+                    settings,
                     authenticationAvailable = if (authenticate != null) ({ true }) else null,
                     authenticationPrompt = authenticate,
                 )
@@ -151,21 +97,16 @@ object AppTestFixture {
         )
         val container = AppContainer(application, dependencies)
 
+        var history: FixtureHistory? = null
         runBlocking {
             container.walletManager.initialize()
             if (mode != FixtureMode.EmptyWallet) {
-                val walletMnemonic = mnemonic ?: if (mode == FixtureMode.LivePayments) {
-                    CdkWalletGatewayImpl().generateMnemonic()
-                } else FakeWalletGateway.FixedMnemonic
-                container.walletManager.createNewWalletFromMnemonic(walletMnemonic)
+                container.walletManager.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+                container.walletManager.completeOnboarding()
             }
-            if (mode == FixtureMode.SeededWithMint ||
-                mode == FixtureMode.FundedWithHistory ||
-                mode == FixtureMode.LiveLocalMint || mode == FixtureMode.LivePayments
-            ) {
-                container.walletManager.addMint(mintUrl)
-                container.walletManager.refreshBalance()
-                container.walletManager.loadTransactions()
+            if (mode == FixtureMode.FundedWithHistory) {
+                history = engine.fund()
+                container.walletManager.refresh()
             }
         }
         application.installContainer(container)
@@ -181,7 +122,19 @@ object AppTestFixture {
         return LaunchedFixture(
             scenario = scenario,
             container = container,
-            fakeGateway = fake,
+            engine = engine,
+            fundedHistory = history,
         )
     }
+
+    /**
+     * 62,000 sats received and confirmed, 12,000 of them spent again (11,500
+     * sent and a 500 sat fee), and 2,100 more on their way: a balance of
+     * 50,000 with the pending payment not yet in it.
+     */
+    private fun FakeWalletEngine.fund() = FixtureHistory(
+        receivedTxid = receive(ReceivedAmount, index = 0, confirmed = true),
+        sentTxid = spend(amountSats = SentAmount, feeSats = SentFee, to = RecipientAddress),
+        pendingTxid = receive(PendingAmount, index = 1),
+    )
 }

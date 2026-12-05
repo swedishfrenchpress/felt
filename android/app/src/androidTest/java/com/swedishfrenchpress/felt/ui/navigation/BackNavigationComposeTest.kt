@@ -49,33 +49,4 @@ class BackNavigationComposeTest {
         }
         compose.runOnIdle { assertEquals(1, sheetDismissals) }
     }
-
-    /** Shell back closes the topmost activity-window overlay first. */
-    @Test
-    fun shellBackDispatchesTopmostOverlay() {
-        val receiveDetailVisible = mutableStateOf(true)
-        var observed: ShellBackAction? = null
-
-        compose.setCashuContent {
-            BackHandler(enabled = true) {
-                observed = shellBackAction(
-                    receiveDetailVisible = receiveDetailVisible.value,
-                    scannerVisible = true,
-                )
-            }
-            Text("Shell back harness")
-        }
-
-        compose.activityRule.scenario.onActivity {
-            it.onBackPressedDispatcher.onBackPressed()
-        }
-        compose.runOnIdle { assertEquals(ShellBackAction.CloseReceiveDetail, observed) }
-
-        compose.runOnIdle { receiveDetailVisible.value = false }
-        compose.waitForIdle()
-        compose.activityRule.scenario.onActivity {
-            it.onBackPressedDispatcher.onBackPressed()
-        }
-        compose.runOnIdle { assertEquals(ShellBackAction.CloseScanner, observed) }
-    }
 }

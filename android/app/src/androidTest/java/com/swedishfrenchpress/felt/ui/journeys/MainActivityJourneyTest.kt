@@ -1,24 +1,24 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.compose.ui.test.assertTextEquals
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.test.Compatibility
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.AppTestFixture
-import com.swedishfrenchpress.felt.test.fixtures.FakeWalletGateway
 import com.swedishfrenchpress.felt.test.fixtures.FixtureMode
 import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
+import com.swedishfrenchpress.felt.testing.FakeAddresses
+import com.swedishfrenchpress.felt.testing.FakeWalletEngine
+import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -39,169 +39,89 @@ class MainActivityJourneyTest {
     private var launched: LaunchedFixture? = null
 
     @Test
-    fun createWalletRevealAndAcknowledgeSeedSkipMintReachWallet() {
-        launch(FixtureMode.EmptyWallet)
+    fun createWalletRevealAndAcknowledgeSeedReachWallet() {
+        val app = launch(FixtureMode.EmptyWallet)
 
-        robot.completeCreateWalletToFirstMint()
-            .tapTag(UiTestTags.SkipMint)
-            .awaitTag(UiTestTags.WalletScreen)
-            .awaitText("Add a mint to get started")
+        robot.completeCreateWallet()
+            .awaitText("No Activity Yet")
+        // A new wallet has no history to look for, so it never scans.
+        assertEquals(0, app.engine.fullScanCount)
+        assertFalse(app.container.walletManager.state.value.needsOnboarding)
     }
 
     @Test
-    fun createWalletAddCustomMintAndVerifyMintsTab() {
-        launch(FixtureMode.EmptyWallet)
+    fun restoreFromOnboardingLooksForBitcoinThenOpensTheWallet() {
+        val app = launch(FixtureMode.EmptyWallet)
 
-        robot.completeCreateWalletToFirstMint()
-            .tapTag(UiTestTags.AddCustomMint)
-            .typeIntoTag(UiTestTags.CustomMintUrl, FakeWalletGateway.TestMintUrl)
-            .tapDescription("Add mint")
-            .awaitText("Nutshell UI Test Mint")
-            .tapTag(UiTestTags.ContinueWithMint)
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapText("Restore Wallet")
+            .tapText("Use Seed Phrase")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Continue")
             .awaitTag(UiTestTags.WalletScreen)
-            .tapText("Mints")
-            .awaitTag(UiTestTags.MintsScreen)
-            .awaitText("Nutshell UI Test Mint")
+        assertEquals(1, app.engine.fullScanCount)
+        assertEquals(FakeWalletEngine.TEST_MNEMONIC, app.engine.mnemonic)
     }
 
     @Test
-    fun addingCustomMintFromFooterDoesNotFinishOnboarding() {
-        launch(FixtureMode.EmptyWallet)
-        robot.completeCreateWalletToFirstMint()
-            .tapTag(UiTestTags.AddCustomMint)
-            .typeIntoTag(UiTestTags.CustomMintUrl, FakeWalletGateway.TestMintUrl)
-        compose.onNodeWithTag(UiTestTags.ContinueWithMint).assertTextEquals("Add mint")
-        robot.tapTag(UiTestTags.ContinueWithMint)
-            .awaitText("Nutshell UI Test Mint")
-        compose.onNodeWithTag(UiTestTags.ContinueWithMint).assertTextEquals("Continue")
-        compose.onNodeWithTag(UiTestTags.WalletScreen).assertDoesNotExist()
-        robot.tapTag(UiTestTags.ContinueWithMint).awaitTag(UiTestTags.WalletScreen)
+    fun restoreThatCannotReachTheServerOffersTryAgain() {
+        val app = launch(FixtureMode.EmptyWallet) { it.serverReachable = false }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapText("Restore Wallet")
+            .tapText("Use Seed Phrase")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Continue")
+            .awaitText("Looking for your bitcoin")
+            .awaitText("Couldn't reach the server", substring = true)
+        assertEquals(0, app.engine.fullScanCount)
+        // The wallet is installed but onboarding is not over until it has looked.
+        assertTrue(app.container.walletManager.state.value.needsOnboarding)
+
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapText("Try Again").awaitTag(UiTestTags.WalletScreen)
+        assertEquals(1, app.engine.fullScanCount)
     }
 
     @Test
     @Compatibility
-    fun navigateWalletHistoryMintsWalletAndVerifyFreshEmptyStates() {
-        launch(FixtureMode.SeededWithoutMint)
+    fun bottomBarOpensOnWalletAndReachesReceiveAndSend() {
+        val app = launch(FixtureMode.Seeded)
 
         robot.awaitTag(UiTestTags.WalletScreen)
-            .awaitText("Add a mint to get started")
-            .tapText("History")
-            .awaitTag(UiTestTags.HistoryScreen)
             .awaitText("No Activity Yet")
-            .tapText("Mints")
-            .awaitTag(UiTestTags.MintsScreen)
-            .awaitText("Add mint")
-            .tapText("Wallet")
+            .tapTab(Routes.RECEIVE)
+            .awaitTag(UiTestTags.ReceiveScreen)
+            .awaitText("Request amount")
+            .tapTab(Routes.SEND)
+            .awaitTag(UiTestTags.SendScreen)
+            .awaitText("Continue")
+            .tapTab(Routes.HOME)
             .awaitTag(UiTestTags.WalletScreen)
+        // With nothing entered there is nothing to continue with.
+        robot.tapTab(Routes.SEND)
+        compose.onNodeWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertIsNotEnabled()
+        assertEquals(0, app.engine.broadcastCount)
     }
 
     @Test
-    fun sendWithoutMintOffersConnectMintAndUnwindsStepsWithBack() {
-        launch(FixtureMode.SeededWithoutMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            // Send is tappable without a mint: the sheet answers with the
-            // connect-a-mint surface instead of the button sitting dead.
-            .tapTag(UiTestTags.WalletSend)
-            .awaitTag(UiTestTags.ConnectMintSheet)
-            .awaitText("Add a mint first")
-            // "Add by URL" pushes a step inside the same sheet…
-            .tapTag(UiTestTags.ConnectMintAddCustom)
-            .awaitTag(UiTestTags.AddMintUrl)
-            .assertTextDoesNotExist("Add a mint first")
-            // …so back unwinds to the picker before the sheet sees it.
-            .pressSystemBack()
-            .awaitText("Add a mint first")
-            .pressSystemBack()
-            .assertTagDoesNotExist(UiTestTags.ConnectMintSheet)
-            .awaitTag(UiTestTags.WalletScreen)
-    }
-
-    @Test
-    fun walletEmptyStateAddMintOpensTheSameSurfaceWithoutTheHeadline() {
-        launch(FixtureMode.SeededWithoutMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            // No mint means no mint chip — iOS shows nothing here either.
-            .assertTextDoesNotExist("No mint")
-            .awaitText("Add a mint to get started")
-            .tapText("Add mint")
-            .awaitTag(UiTestTags.ConnectMintSheet)
-            .awaitText("Mints issue the ecash you send and receive. Add one to get started.")
-            // The CTA and the sheet title already say "Add mint"; a third
-            // restatement is exactly the header stacking this redesign removed.
-            .assertTextDoesNotExist("Add a mint first")
-    }
-
-    @Test
-    fun openAndDismissReceiveWithSystemBack() {
-        launch(FixtureMode.SeededWithMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            .tapText("Receive")
-            .awaitTag(UiTestTags.ReceiveSheet)
-            .awaitText("Paste a Cashu token")
-            .pressSystemBack()
-            .assertTagDoesNotExist(UiTestTags.ReceiveSheet)
-            .awaitTag(UiTestTags.WalletScreen)
-    }
-
-    @Test
-    fun receiveWithoutMintCreatesAnyMintRequestAndExplainsBitcoinRequirement() {
-        launch(FixtureMode.SeededWithoutMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            .tapText("Receive")
-            .awaitTag(UiTestTags.ReceiveSheet)
-            .awaitText("Mint needed")
-        compose.onNodeWithContentDescription("Bitcoin. Receive over Lightning or on-chain").assertIsNotEnabled()
-        robot.tapDescription("Ecash. Create a Cashu request")
-            .awaitText("Any mint")
-    }
-
-    @Test
-    fun newEcashRequestDoesNotPinTheActiveMint() {
-        launch(FixtureMode.SeededWithMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            .tapText("Receive")
-            .awaitTag(UiTestTags.ReceiveSheet)
-            .tapDescription("Ecash. Create a Cashu request")
-            .awaitText("Any mint")
-    }
-
-    @Test
-    fun receiveBitcoinOpensLightningAmountFlow() {
-        launch(FixtureMode.SeededWithMint)
-
-        robot.awaitTag(UiTestTags.WalletScreen)
-            .tapText("Receive")
-            .awaitTag(UiTestTags.ReceiveSheet)
-            .tapDescription("Bitcoin. Receive over Lightning or on-chain")
-            .awaitTag(UiTestTags.ReceiveLightningScreen)
-            .awaitDescription("Close")
-            .awaitText("Create invoice")
-    }
-
-    @Test
-    fun settingsSubscreenRoundTripReturnsToSelectedWalletTab() {
-        launch(FixtureMode.SeededWithoutMint)
+    fun settingsSubscreenRoundTripReturnsToTheWalletTab() {
+        launch(FixtureMode.Seeded)
 
         robot.awaitTag(UiTestTags.WalletScreen)
             .tapDescription("Settings")
             .awaitTag(UiTestTags.SettingsScreen)
             .tapText("Backup & Restore")
-            .awaitText("Backup & Restore")
+            .awaitText("Backup seed phrase")
             .tapDescription("Back")
             .awaitTag(UiTestTags.SettingsScreen)
             .tapDescription("Back")
             .awaitTag(UiTestTags.WalletScreen)
-        compose.onNodeWithText("Wallet").assertIsDisplayed()
     }
 
     @Test
     fun settingsPersistAcrossActivityRecreationAndDeleteCanCancel() {
-        val fixture = launch(FixtureMode.SeededWithoutMint)
+        val fixture = launch(FixtureMode.Seeded)
         val initialUseBitcoinSymbol =
             fixture.container.settingsManager.state.value.useBitcoinSymbol
 
@@ -223,23 +143,51 @@ class MainActivityJourneyTest {
             !initialUseBitcoinSymbol,
             fixture.container.settingsManager.state.value.useBitcoinSymbol,
         )
+        // Cancel left the wallet where it was.
+        assertTrue(fixture.engine.isOpen)
+        assertFalse(fixture.container.walletManager.state.value.needsOnboarding)
     }
 
     @Test
-    fun cashuDeepLinkRoutesToReceiveAndBackReturnsToWallet() {
+    fun bitcoinLinkWithoutAmountPinsItsAddressOnTheSendTab() {
+        launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:${AppTestFixture.RecipientAddress}")
+
+        robot.awaitTag(UiTestTags.SendScreen)
+            .awaitTag(UiTestTags.SendRecipient)
+            .awaitDescription("Recipient ${AppTestFixture.RecipientAddress}")
+            // The address is set; what is missing is the amount.
+            .assertTagDoesNotExist(UiTestTags.SendSheet)
+            .tapDescription("Remove address")
+            .assertTagDoesNotExist(UiTestTags.SendRecipient)
+    }
+
+    @Test
+    fun bitcoinLinkWithAnAmountOpensTheReview() {
         launch(
-            mode = FixtureMode.SeededWithMint,
-            deepLink = "cashu:${FakeWalletGateway.DeterministicToken}",
+            FixtureMode.FundedWithHistory,
+            deepLink = "bitcoin:${AppTestFixture.RecipientAddress}?amount=0.00012",
         )
 
-        robot.awaitText("Receive Ecash")
-            .pressSystemBack()
-            .awaitTag(UiTestTags.WalletScreen)
+        robot.awaitTag(UiTestTags.SendSheet)
+            .awaitTag(UiTestTags.SendPaymentSubmit)
+            .awaitText("Send ₿12,000")
+            .awaitText("Network fee")
+            .awaitText("Total")
+    }
+
+    @Test
+    fun bitcoinLinkForAnotherNetworkIsRefusedWithAReason() {
+        val signetAddress = FakeAddresses.receive(BitcoinNetwork.Signet, 7)
+        launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:$signetAddress")
+
+        robot.awaitText("This address is for a different Bitcoin network")
+            .assertTagDoesNotExist(UiTestTags.SendSheet)
+            .assertTagDoesNotExist(UiTestTags.SendRecipient)
     }
 
     @Test
     fun scannerCanCloseAfterCameraPermissionDenyAndAllow() {
-        launch(FixtureMode.SeededWithoutMint)
+        launch(FixtureMode.Seeded)
 
         robot.awaitTag(UiTestTags.WalletScreen)
             .tapTag(UiTestTags.WalletScan)
@@ -262,22 +210,25 @@ class MainActivityJourneyTest {
 
     @Test
     @Compatibility
-    fun criticalWalletTabsPassAutomatedAccessibilityChecks() {
+    fun theThreeTabsAndHistoryPassAutomatedAccessibilityChecks() {
         compose.enableAccessibilityChecks()
-        launch(FixtureMode.SeededWithoutMint)
+        launch(FixtureMode.FundedWithHistory)
 
         robot.awaitTag(UiTestTags.WalletScreen)
-            .tapText("History")
+            .tapTab(Routes.RECEIVE)
+            .awaitTag(UiTestTags.ReceiveScreen)
+            .tapTab(Routes.SEND)
+            .awaitTag(UiTestTags.SendScreen)
+            .tapTab(Routes.HOME)
+            .awaitTag(UiTestTags.WalletScreen)
+            // One final framework action on the last critical screen.
+            .tapTag(UiTestTags.WalletViewAll)
             .awaitTag(UiTestTags.HistoryScreen)
-            .tapText("Mints")
-            .awaitTag(UiTestTags.MintsScreen)
-        // Trigger one final framework action on the last critical screen.
-        compose.onNodeWithText("Add mint").performClick()
-        robot.awaitTag(UiTestTags.AddMintSheet)
     }
 
     private fun launch(
         mode: FixtureMode,
         deepLink: String? = null,
-    ): LaunchedFixture = AppTestFixture.launch(mode, deepLink).also { launched = it }
+        configure: (FakeWalletEngine) -> Unit = {},
+    ): LaunchedFixture = AppTestFixture.launch(mode, deepLink, configure = configure).also { launched = it }
 }

@@ -18,7 +18,10 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.ui.setCashuContent
-import com.swedishfrenchpress.felt.ui.shell.WalletFlow
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
+import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.ui.send.FeeSpeedSheet
 import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -38,13 +41,25 @@ class SheetMotionComposeTest {
     // Exercise real interpolation even when the test device disables animations.
     @get:Rule val compose = createComposeRule(effectContext = durationScale)
 
+    private val preparations: Map<FeeSpeed, SendPreparation> = FeeSpeed.entries.associateWith { speed ->
+        SendPreparation.Ready(
+            PreparedSend(
+                id = speed.ordinal.toLong(),
+                address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
+                amountSats = 2_500,
+                feeSats = 100L * (FeeSpeed.entries.size - speed.ordinal),
+            ),
+        )
+    }
+
     @Test
-    fun unitSelectionWaitsForDismissalAndRepeatedTapsSelectOnlyOnce() {
-        val selected = mutableListOf<String>()
+    fun feeSpeedSelectionWaitsForDismissalAndRepeatedTapsSelectOnlyOnce() {
+        val selected = mutableListOf<FeeSpeed>()
         compose.setCashuContent {
-            UnitPickerSheet(
-                units = listOf("sat", "usd"),
-                selectedUnit = "sat",
+            FeeSpeedSheet(
+                preparations = preparations,
+                selected = FeeSpeed.Normal,
+                formatFee = { "$it sat" },
                 onSelect = { selected += it },
                 onDismiss = {},
             )
@@ -52,52 +67,31 @@ class SheetMotionComposeTest {
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
 
-        compose.onNodeWithText("USD").performClick()
-        compose.onNodeWithText("SAT").performClick()
+        compose.onNodeWithText("Fast").performClick()
+        compose.onNodeWithText("Slow").performClick()
         compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle { assertTrue(selected.isEmpty()) }
 
         compose.mainClock.advanceTimeBy(2_000)
-        compose.runOnIdle { assertEquals(listOf("usd"), selected) }
-    }
-
-    @Test
-    fun anyMintSelectionAlsoWaitsForDismissal() {
-        var selections = 0
-        compose.setCashuContent {
-            MintPickerSheet(
-                mints = emptyList(),
-                activeMintUrl = null,
-                allowAnyMint = true,
-                onSelect = { assertEquals(null, it); selections++ },
-                onDismiss = {},
-            )
-        }
-        compose.waitForIdle()
-        compose.mainClock.autoAdvance = false
-
-        compose.onNodeWithText("Any mint").performClick()
-        compose.mainClock.advanceTimeBy(32)
-        compose.runOnIdle { assertEquals(0, selections) }
-        compose.mainClock.advanceTimeBy(2_000)
-        compose.runOnIdle { assertEquals(1, selections) }
+        compose.runOnIdle { assertEquals(listOf(FeeSpeed.Fast), selected) }
     }
 
     @Test
     fun disabledAnimationsStillDeliverTheSelection() {
         durationScale.scaleFactor = 0f
-        val selected = mutableListOf<String>()
+        val selected = mutableListOf<FeeSpeed>()
         compose.setCashuContent {
-            UnitPickerSheet(
-                units = listOf("sat", "usd"),
-                selectedUnit = "sat",
+            FeeSpeedSheet(
+                preparations = preparations,
+                selected = FeeSpeed.Normal,
+                formatFee = { "$it sat" },
                 onSelect = { selected += it },
                 onDismiss = {},
             )
         }
-        compose.onNodeWithText("USD").performClick()
+        compose.onNodeWithText("Fast").performClick()
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(listOf("usd"), selected) }
+        compose.runOnIdle { assertEquals(listOf(FeeSpeed.Fast), selected) }
     }
 
     @Test
@@ -153,12 +147,12 @@ class SheetMotionComposeTest {
         var dismissals = 0
         compose.setCashuContent {
             WalletFlowSheetHost(
-                flow = WalletFlow.Send,
+                visible = true,
                 dismissLocked = true,
                 onBackdropVisibilityChanged = {},
                 onDismissed = { dismissals++ },
                 snackbarHostState = remember { SnackbarHostState() },
-            ) { _, close ->
+            ) { close ->
                 PrimaryButton(text = "Close payment", onClick = close)
             }
         }

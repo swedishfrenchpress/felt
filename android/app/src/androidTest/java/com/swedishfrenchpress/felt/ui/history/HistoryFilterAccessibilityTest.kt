@@ -3,9 +3,9 @@ package com.swedishfrenchpress.felt.ui.history
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
-import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
@@ -20,13 +20,15 @@ import org.junit.runner.RunWith
 class HistoryFilterAccessibilityTest {
     @get:Rule val compose = createEmptyComposeRule()
     @Test fun filterAnnouncesEverySelection() {
-        AppTestFixture.launch(FixtureMode.SeededWithoutMint).use {
-            WalletJourneyRobot(compose).awaitTag(UiTestTags.WalletScreen).tapText("History")
+        AppTestFixture.launch(FixtureMode.FundedWithHistory).use {
+            WalletJourneyRobot(compose).awaitTag(UiTestTags.WalletScreen).tapTag(UiTestTags.WalletViewAll)
             val control = compose.onNodeWithContentDescription("Filter transactions")
             control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "All"))
             for ((label, spoken) in listOf("Pending" to "Pending only", "Completed" to "Completed only", "All" to "All")) {
                 control.performClick()
-                compose.onNodeWithText(label).performClick()
+                // The menu's own item: a pending row says "Pending" too.
+                compose.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
+                    .performClick()
                 control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, spoken))
             }
         }

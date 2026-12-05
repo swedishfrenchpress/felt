@@ -77,7 +77,6 @@ class OnboardingAsciiFieldLayoutComposeTest {
                 OnboardingAsciiBackdrop(
                     visible = step == Step.Welcome || step == Step.RestoreMethod,
                     vault = vault,
-                    conceptSheetOpen = false,
                     chassisHeightPx = 460,
                     staticTime = 0f,
                     modifier = Modifier.matchParentSize(),
@@ -121,7 +120,6 @@ class OnboardingAsciiFieldLayoutComposeTest {
                 OnboardingAsciiBackdrop(
                     visible = true,
                     vault = false,
-                    conceptSheetOpen = false,
                     chassisHeightPx = 460,
                     staticTime = 0f,
                     modifier = Modifier.matchParentSize(),

@@ -5,17 +5,21 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso.pressBack
+import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 class WalletJourneyRobot(
     private val compose: ComposeTestRule,
@@ -60,6 +64,20 @@ class WalletJourneyRobot(
             substring = substring,
             useUnmergedTree = true,
         ).performClick()
+        return this
+    }
+
+    /**
+     * Taps the one enabled button with this label. For a label that a hidden
+     * placeholder repeats: the status screen keeps an unseen copy of its
+     * second button to hold the layout, and only the merged tree leaves it out.
+     */
+    fun tapButton(text: String): WalletJourneyRobot {
+        val matcher = hasText(text) and hasClickAction() and isEnabled()
+        compose.waitUntil(DefaultTimeout) {
+            compose.onAllNodes(matcher).fetchSemanticsNodes().size == 1
+        }
+        compose.onNode(matcher).performClick()
         return this
     }
 
@@ -149,15 +167,34 @@ class WalletJourneyRobot(
         return this
     }
 
-    fun completeCreateWalletToFirstMint(): WalletJourneyRobot {
-        awaitTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.OnboardingRoot)
-            .tapTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.CreateWallet)
+    /** Create Wallet, reveal and acknowledge the seed, and land on the Wallet tab. */
+    fun completeCreateWallet(): WalletJourneyRobot {
+        awaitTag(UiTestTags.OnboardingRoot)
+            .tapTag(UiTestTags.CreateWallet)
             .awaitText("Your seed phrase", substring = true)
-            .tapTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.RevealSeed)
-            .awaitTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.SeedPhrase)
-            .tapTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.AcknowledgeSeed)
-            .tapTag(com.swedishfrenchpress.felt.ui.testing.UiTestTags.SeedSaved)
-            .awaitText("Pick your", substring = true)
+            .tapTag(UiTestTags.RevealSeed)
+            .awaitTag(UiTestTags.SeedPhrase)
+            .tapTag(UiTestTags.AcknowledgeSeed)
+            .tapTag(UiTestTags.SeedSaved)
+            .awaitTag(UiTestTags.WalletScreen)
+        return this
+    }
+
+    /** A bottom-bar tab, by its route. The bar has icons only, so text cannot find it. */
+    fun tapTab(route: String): WalletJourneyRobot = tapTag(UiTestTags.tab(route))
+
+    /** Types an amount on the keypad, one key at a time. */
+    fun tapKeys(digits: String): WalletJourneyRobot {
+        digits.forEach { tapDescription(it.toString()) }
+        return this
+    }
+
+    /** Enters the twelve words on a seed entry step, one field commit per word. */
+    fun enterSeedPhrase(mnemonic: String): WalletJourneyRobot {
+        for (word in mnemonic.split(" ")) {
+            typeIntoTag(UiTestTags.SeedWordField, word)
+            compose.onNodeWithTag(UiTestTags.SeedWordField, useUnmergedTree = true).performImeAction()
+        }
         return this
     }
 

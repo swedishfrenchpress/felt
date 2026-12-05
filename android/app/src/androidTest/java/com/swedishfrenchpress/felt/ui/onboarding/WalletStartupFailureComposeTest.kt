@@ -42,7 +42,6 @@ class WalletStartupFailureComposeTest {
                     retryingStartup = false,
                     errorText = null,
                     onRetryStartup = { retries += 1 },
-                    onInfo = {},
                 )
             }
         }

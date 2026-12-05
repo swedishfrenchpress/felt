@@ -23,7 +23,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.ui.setCashuContent
-import com.swedishfrenchpress.felt.ui.shell.WalletFlow
 import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,29 +41,28 @@ class PaymentSheetSurfaceComposeTest {
         var dismissals = 0
         compose.setCashuContent(darkTheme = dark) {
             WalletFlowSheetHost(
-                flow = WalletFlow.Send,
-                compactContent = compact.value,
+                visible = true,
                 dismissLocked = false,
                 onBackdropVisibilityChanged = {},
                 onDismissed = { dismissals++ },
                 snackbarHostState = remember { SnackbarHostState() },
-            ) { _, close ->
+            ) { close ->
                 if (compact.value) {
                     Column(Modifier.fillMaxWidth().height(300.dp).testTag("payment-surface-probe")) {
                         SheetHeader(title = "Send")
-                        Text("Scan")
-                        Text("Ecash")
+                        Text("To")
+                        Text("Amount")
                         PrimaryButton("Continue", onClick = { compact.value = false })
                     }
                 } else {
                     PaymentStatusScreen(
                         modifier = Modifier.testTag("payment-surface-probe"),
                         phase = PaymentStatusPhase.Success,
-                        title = "Payment sent",
+                        title = "Bitcoin sent",
                         successAmount = "27,237 sat",
                         rows = {
-                            InspectorRow("Mint", "Example mint")
-                            InspectorRow("Fees", "2 sat")
+                            InspectorRow("To", "bc1qcr8t…306fyu")
+                            InspectorRow("Network fee", "282 sat")
                         },
                         onDone = close,
                     )
@@ -88,6 +86,6 @@ class PaymentSheetSurfaceComposeTest {
     private fun capture(name: String) {
         compose.waitForIdle()
         compose.onNodeWithTag("payment-surface-probe").captureToImage()
-            .asAndroidBitmap().writeToTestStorage("cashu-surface-$name")
+            .asAndroidBitmap().writeToTestStorage("felt-surface-$name")
     }
 }
