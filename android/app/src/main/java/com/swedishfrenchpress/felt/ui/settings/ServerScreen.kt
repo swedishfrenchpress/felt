@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.settings
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,7 +13,12 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -30,6 +36,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,7 +63,8 @@ internal object ServerCopy {
 /**
  * Settings, Server: the Esplora server the wallet asks about its addresses.
  * A custom URL is checked before it is saved, and "Use default" puts the
- * network's own server back.
+ * network's own server back. The network's public servers are offered by
+ * name in a menu at the end of the field.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -71,23 +80,29 @@ fun ServerScreen(
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
 
+    var publicServersOpen by remember { mutableStateOf(false) }
+
     val trimmed = url.trim().trimEnd('/')
     val changed = trimmed.isNotEmpty() && trimmed != settings.serverUrl
-    val save: () -> Unit = save@{
-        if (!changed || checking) return@save
+    // Checks an address and saves it when a server answers there.
+    val saveAddress: (String) -> Unit = saveAddress@{ address ->
+        val wanted = address.trim().trimEnd('/')
+        if (wanted.isEmpty() || wanted == settings.serverUrl || checking) return@saveAddress
         keyboardController?.hide()
         checking = true
         error = null
         scope.launch {
             try {
                 // The network's own address is its default, not a custom one.
-                val custom = trimmed.takeUnless { it == settings.network.defaultServerUrl }
+                val custom = wanted.takeUnless { it == settings.network.defaultServerUrl }
                 if (!walletManager.setServer(custom)) error = ServerCopy.Unreachable
             } finally {
                 checking = false
             }
         }
     }
+    val save: () -> Unit = { saveAddress(url) }
+    val publicServers = settings.network.publicServers
 
     Scaffold(
         modifier = Modifier.testTag(UiTestTags.ServerScreen),
@@ -134,6 +149,51 @@ fun ServerScreen(
                     imeAction = ImeAction.Done,
                 ),
                 keyboardActions = KeyboardActions(onDone = { save() }),
+                // The public servers, by name: choosing one fills the field
+                // and saves it through the same check as typing it.
+                trailingIcon = if (publicServers.isEmpty()) {
+                    null
+                } else {
+                    {
+                        Box {
+                            IconButton(
+                                onClick = { publicServersOpen = true },
+                                enabled = !checking,
+                                modifier = Modifier.testTag(UiTestTags.ServerPublicServers),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.UnfoldMore,
+                                    contentDescription = "Public servers",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            DropdownMenu(
+                                expanded = publicServersOpen,
+                                onDismissRequest = { publicServersOpen = false },
+                                shape = MaterialTheme.shapes.large,
+                            ) {
+                                publicServers.forEach { server ->
+                                    val inUse = server.url == settings.serverUrl
+                                    DropdownMenuItem(
+                                        text = { Text(server.name) },
+                                        modifier = Modifier.semantics { selected = inUse },
+                                        onClick = {
+                                            publicServersOpen = false
+                                            url = server.url
+                                            error = null
+                                            saveAddress(server.url)
+                                        },
+                                        trailingIcon = if (inUse) {
+                                            { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                        } else {
+                                            null
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                },
             )
             // The line the check's answer is said on is always there, so an
             // answer landing seconds after Save never moves Save.

@@ -70,4 +70,44 @@ class WalletPreferencesJourneyTest {
         robot.awaitTag(UiTestTags.SettingsScreen).awaitTextWithinTag(UiTestTags.SettingsTheme, "Dark")
         assertEquals("dark", SettingsStore(ApplicationProvider.getApplicationContext()).appearance)
     }
+
+    /**
+     * The Server screen offers the network's public servers by name in a
+     * menu at the end of the address field. Choosing one fills the field and
+     * saves it through the same check as typing it.
+     */
+    @Test fun aPublicServerIsChosenByNameAndSavedThroughTheSameCheck() {
+        val app = settings()
+        val manager = app.container.settingsManager
+        robot.tapTag(UiTestTags.SettingsServer).awaitTag(UiTestTags.ServerScreen)
+        assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
+
+        // The default first, with the mark on the one in use.
+        robot.tapTag(UiTestTags.ServerPublicServers).awaitText("blockstream.info").awaitText("mempool.space")
+        compose.onNode(hasText("blockstream.info") and isSelected()).assertExists()
+        compose.onNode(hasText("mempool.space") and isSelected()).assertDoesNotExist()
+
+        // A server that does not answer is refused like a typed one, and the
+        // field keeps what was chosen.
+        compose.runOnIdle { app.engine.serverReachable = false }
+        robot.tapText("mempool.space").awaitText("Couldn't connect to this server")
+        compose.onNodeWithTag(UiTestTags.ServerUrl).assertTextContains("https://mempool.space/api")
+        assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
+
+        // One that answers is saved, and is the marked one from then on.
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapTag(UiTestTags.ServerPublicServers).tapText("mempool.space")
+        compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
+            manager.state.value.serverUrl == "https://mempool.space/api"
+        }
+        assertFalse(manager.state.value.usesDefaultServer)
+        assertEquals("https://mempool.space/api", app.engine.serverUrl)
+        robot.tapTag(UiTestTags.ServerPublicServers)
+        compose.onNode(hasText("mempool.space") and isSelected()).assertExists()
+
+        // Choosing the default again is "Use default": nothing custom is kept.
+        robot.tapText("blockstream.info")
+        compose.waitUntil(WalletJourneyRobot.DefaultTimeout) { manager.state.value.usesDefaultServer }
+        assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
+    }
 }

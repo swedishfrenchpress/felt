@@ -62,6 +62,7 @@ object UiTestTags {
     const val ServerUrl = "felt.server.url"
     const val ServerSave = "felt.server.save"
     const val ServerUseDefault = "felt.server.use-default"
+    const val ServerPublicServers = "felt.server.public-servers"
 
     /** A bottom-bar tab, by its route: `felt.tab.receive`, `felt.tab.home`, `felt.tab.send`. */
     fun tab(route: String): String = "felt.tab.$route"

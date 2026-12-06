@@ -49,8 +49,21 @@ enum class BitcoinNetwork(
     /** A transaction's page in the block explorer. */
     fun transactionUrl(txid: String): String? = explorerBaseUrl?.let { "$it/tx/$txid" }
 
+    /**
+     * The public servers the Server screen offers by name: the default
+     * first, then its backup. None where there is no public server.
+     */
+    val publicServers: List<PublicServer>
+        get() = listOfNotNull(defaultServerUrl, backupServerUrl)
+            .takeIf { backupServerUrl != null }
+            .orEmpty()
+            .map { url -> PublicServer(name = url.substringAfter("://").substringBefore("/"), url = url) }
+
     companion object {
         fun fromId(id: String?): BitcoinNetwork? =
             entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
     }
 }
+
+/** A public Esplora server, as the Server screen names it. */
+data class PublicServer(val name: String, val url: String)
