@@ -29,6 +29,9 @@ struct VaultIntroView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Named before the button is added: on the whole screen it would
+        // replace the button's own identifier.
+        .accessibilityIdentifier("vault-intro")
         .safeAreaInset(edge: .bottom) {
             Button("Move bitcoin in", action: onMoveIn)
                 .glassButton(prominent: true)
@@ -37,6 +40,5 @@ struct VaultIntroView: View {
                 .accessibilityIdentifier("vault-move-in")
         }
         .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("vault-intro")
     }
 }

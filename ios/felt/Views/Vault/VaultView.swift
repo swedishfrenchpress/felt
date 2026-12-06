@@ -48,6 +48,9 @@ struct VaultView: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
+        // Named before the button is added: on the whole screen it would
+        // replace the button's own identifier.
+        .accessibilityIdentifier("vault-screen")
         .safeAreaInset(edge: .bottom) {
             action
                 .padding(.horizontal, 24)
@@ -55,7 +58,6 @@ struct VaultView: View {
         }
         .navigationTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
-        .accessibilityIdentifier("vault-screen")
     }
 
     /// What matters about the vault right now, in one line.

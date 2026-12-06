@@ -11,6 +11,7 @@ enum VaultCatalogPage: String {
     case opening = "vault-opening"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
+    case demo = "vault-demo"
 }
 
 struct VaultCatalogView: View {
@@ -62,8 +63,79 @@ struct VaultCatalogView: View {
                 vault(.movingOut)
             case .movedOut:
                 vault(.movedOut)
+            case .demo:
+                VaultPreviewView()
             }
         }
+    }
+}
+
+/// The vault's screens to tap through on a phone before the real vault
+/// exists: made-up amounts on a made-up clock. No bitcoin moves.
+struct VaultPreviewView: View {
+    @State private var status: VaultStatus?
+    @State private var clock: Task<Void, Never>?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Group {
+            if let status {
+                VaultView(status: status, onMoveOut: open, onCancel: cancel, onDone: finish)
+            } else {
+                VaultIntroView(onMoveIn: moveIn)
+            }
+        }
+        .onDisappear { clock?.cancel() }
+    }
+
+    private func sample(_ stage: VaultStatus.Stage) -> VaultStatus {
+        VaultStatus(
+            stage: stage,
+            amount: 15_000,
+            fee: 2_122,
+            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
+        )
+    }
+
+    /// A block arrives after three seconds.
+    private func moveIn() {
+        status = sample(.movingIn)
+        run {
+            try await Task.sleep(for: .seconds(3))
+            status = sample(.protected)
+        }
+    }
+
+    /// The search counts for eight seconds, then the payment takes three more.
+    private func open() {
+        run {
+            var tries: UInt64 = 0
+            status = sample(.opening(tries: tries))
+            for _ in 0..<32 {
+                try await Task.sleep(for: .milliseconds(250))
+                tries += 6_250_000 + UInt64.random(in: 0..<400_000)
+                status = sample(.opening(tries: tries))
+            }
+            status = sample(.movingOut)
+            try await Task.sleep(for: .seconds(3))
+            status = sample(.movedOut)
+        }
+    }
+
+    private func cancel() {
+        clock?.cancel()
+        status = sample(.protected)
+    }
+
+    private func finish() {
+        clock?.cancel()
+        status = nil
+        dismiss()
+    }
+
+    private func run(_ work: @escaping @MainActor () async throws -> Void) {
+        clock?.cancel()
+        clock = Task { @MainActor in try? await work() }
     }
 }
 #endif

@@ -47,6 +47,15 @@ struct SettingsView: View {
                     #endif
                 }
 
+                #if DEBUG
+                // Until the vault is real: its screens with made-up amounts.
+                sectionGroup(title: "Preview") {
+                    navRow("Quantum vault", icon: "lock", identifier: "settings-vault-preview") {
+                        VaultPreviewView()
+                    }
+                }
+                #endif
+
                 sectionGroup(title: "Danger") {
                     Button(role: .destructive) {
                         HapticFeedback.selection()
