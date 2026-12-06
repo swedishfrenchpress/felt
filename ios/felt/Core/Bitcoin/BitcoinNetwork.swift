@@ -57,6 +57,20 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
         }
     }
 
+    /// The public servers the Server screen offers by name, the default first.
+    var publicServers: [PublicServer] {
+        switch self {
+        case .bitcoin:
+            [PublicServer(name: "blockstream.info", url: "https://blockstream.info/api"),
+             PublicServer(name: "mempool.space", url: "https://mempool.space/api")]
+        case .signet:
+            [PublicServer(name: "mempool.space", url: "https://mempool.space/signet/api"),
+             PublicServer(name: "blockstream.info", url: "https://blockstream.info/signet/api")]
+        case .regtest:
+            []
+        }
+    }
+
     /// mempool.space for this network. A local Regtest has no public explorer.
     private var explorerBaseURL: String? {
         switch self {
@@ -75,6 +89,13 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
 
     /// The networks the Network setting offers: all of them, in every build.
     static var available: [BitcoinNetwork] { allCases }
+}
+
+/// A public Esplora server, as the Server screen names it.
+struct PublicServer: Equatable, Identifiable {
+    let name: String
+    let url: String
+    var id: String { url }
 }
 
 /// An opaque string (address, transaction ID) cut to its first 8 and last 6

@@ -6,6 +6,8 @@ struct VaultView: View {
     let status: VaultStatus
     /// Why moving back did not go through, if it did not.
     var notice: String?
+    /// Where the payment being waited on can be looked up.
+    var explorerURL: URL?
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
@@ -35,17 +37,34 @@ struct VaultView: View {
                     .padding(.top, 36)
                     .padding(.horizontal, 24)
 
-                // The one thing to do while the search runs. It sits under
-                // everything else, so nothing moves when it comes and goes.
-                Text("Keep felt open while your iPhone searches.")
-                    .cashuText(.body)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 32)
-                    .padding(.horizontal, 24)
-                    .opacity(isSearching ? 1 : 0)
-                    .accessibilityHidden(!isSearching)
+                // Under everything else, so nothing above moves when these
+                // come and go: the payment while a block is waited for, and
+                // the one thing to do while the search runs.
+                if let payment = status.payment {
+                    paymentRows(payment)
+                        .padding(.top, 20)
+                        .padding(.horizontal, 20)
+                } else {
+                    Text("Keep felt open while your iPhone searches.")
+                        .cashuText(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 32)
+                        .padding(.horizontal, 24)
+                        .opacity(isSearching ? 1 : 0)
+                        .accessibilityHidden(!isSearching)
+                }
+
+                // What is going on, in plain words, for whoever wants it.
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeader(title: "What is happening")
+                        .padding(.bottom, 18)
+                    VaultFactList(facts: VaultExplainer.facts(for: status, useBitcoinSymbol: settings.useBitcoinSymbol))
+                }
+                .padding(.top, 28)
+                .padding(.horizontal, 24)
+                .accessibilityIdentifier("vault-explainer")
             }
             .padding(.bottom, 24)
         }
@@ -53,19 +72,70 @@ struct VaultView: View {
         // Named before the button is added: on the whole screen it would
         // replace the button's own identifier.
         .accessibilityIdentifier("vault-screen")
-        .safeAreaInset(edge: .bottom) {
+        // The explanation runs on behind the button under the system's
+        // soft scroll edge, as the details do on the payment screens.
+        .softBottomBar {
             VStack(spacing: 12) {
                 if let notice {
                     InlineNotice(message: notice, severity: .error)
                         .accessibilityIdentifier("vault-notice")
                 }
                 action
+                    .opaqueInBar()
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
+            .padding(.top, 8)
             .padding(.bottom, 8)
         }
         .navigationTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    /// The payment a block is waited for, as its receipt would show it: when
+    /// it went out, when to expect it, what it paid, and where to look it up.
+    private func paymentRows(_ payment: VaultStatus.Payment) -> some View {
+        VStack(spacing: 0) {
+            PaymentMetadataRow(
+                label: "Sent", value: payment.sentAt.formatted(date: .omitted, time: .shortened), layout: .history
+            )
+            if let wait = payment.usualWait {
+                // Looked at again every half minute, so "late" counts up by itself.
+                TimelineView(.periodic(from: .now, by: 30)) { context in
+                    let due = payment.sentAt.addingTimeInterval(wait)
+                    let late = Int(context.date.timeIntervalSince(due) / 60)
+                    PaymentDetailPair(label: "Expected by") {
+                        Text(late >= 1 ? Self.lateText(minutes: late) : due.formatted(date: .omitted, time: .shortened))
+                            .fontWeight(.regular)
+                            .foregroundStyle(late >= 1 ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
+                    }
+                    .paymentDetailRow(layout: .history)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityIdentifier("vault-expected")
+                }
+            }
+            if payment.fee > 0 {
+                PaymentMetadataRow(label: "Network fee", value: sats(payment.fee), layout: .history)
+            }
+            PaymentMetadataRow(
+                label: "Transaction ID", value: OpaqueString.middleTruncated(payment.id), layout: .history,
+                symbol: "doc.on.doc", hint: "Copies the transaction ID to clipboard"
+            ) {
+                UIPasteboard.general.string = payment.id
+                HapticFeedback.notification(.success)
+                ConfirmationToast.show("Copied transaction ID")
+            }
+            .accessibilityIdentifier("vault-transaction-id")
+            if let explorerURL {
+                PaymentExplorerLink(label: "View transaction in block explorer", url: explorerURL, layout: .history)
+                    .accessibilityIdentifier("vault-explorer")
+            }
+        }
+    }
+
+    /// "16 min late", "2 h late".
+    static func lateText(minutes: Int) -> String {
+        minutes < 90 ? "\(minutes) min late" : "\(minutes / 60) h late"
     }
 
     /// What matters about the vault right now, in one line.
@@ -102,11 +172,15 @@ struct VaultView: View {
     @ViewBuilder
     private var action: some View {
         switch status.stage {
-        case .movingIn, .protected:
+        case .movingIn:
+            // Nothing can be done until the payment in is in a block, so no
+            // button is shown switched off. The rows above say where it is.
+            EmptyView()
+        case .protected:
+            // Every button here is the app's quiet filled one, as Send's
+            // "Continue" and "Done" are: none of them shouts.
             Button("Move back to wallet", action: onMoveOut)
-                .glassButton(prominent: true)
-                // The payment in must be in a block before the vault can be opened.
-                .disabled(status.stage != .protected)
+                .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-move-out")
         case .opening:
             Button("Cancel", role: .cancel, action: onCancel)
@@ -114,7 +188,7 @@ struct VaultView: View {
                 .accessibilityIdentifier("vault-cancel")
         case .movingOut, .movedOut:
             Button("Done", action: onDone)
-                .glassButton(prominent: true)
+                .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-done")
         }
     }

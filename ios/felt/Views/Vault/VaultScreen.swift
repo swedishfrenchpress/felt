@@ -14,6 +14,9 @@ struct VaultScreen: View {
                 VaultView(
                     status: status,
                     notice: vault.errorMessage,
+                    explorerURL: status.payment.flatMap {
+                        walletManager.network.transactionExplorerURL(txid: $0.id)
+                    },
                     onMoveOut: vault.moveBack,
                     onCancel: vault.cancelSearch,
                     onDone: {

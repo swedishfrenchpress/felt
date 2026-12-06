@@ -105,6 +105,12 @@ final class BitcoinNetworkTests: XCTestCase {
         XCTAssertEqual(BitcoinNetwork.bitcoin.backupServerURL, "https://mempool.space/api")
         XCTAssertEqual(BitcoinNetwork.signet.backupServerURL, "https://blockstream.info/signet/api")
         XCTAssertNil(BitcoinNetwork.regtest.backupServerURL)
+        // The Server screen's list starts with the default and holds the backup.
+        for network in [BitcoinNetwork.bitcoin, .signet] {
+            XCTAssertEqual(network.publicServers.first?.url, network.defaultServerURL)
+            XCTAssertTrue(network.publicServers.contains { $0.url == network.backupServerURL })
+        }
+        XCTAssertEqual(BitcoinNetwork.regtest.publicServers, [])
         XCTAssertEqual(BitcoinNetwork.signet.defaultServerURL, "https://mempool.space/signet/api")
         XCTAssertEqual(BitcoinNetwork.regtest.defaultServerURL, "http://localhost:3000")
     }

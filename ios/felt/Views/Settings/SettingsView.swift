@@ -441,6 +441,33 @@ struct ServerSettingsView: View {
                             .accessibilityLabel("Server address")
                             .accessibilityIdentifier("server-url-field")
 
+                        // The public servers, by name: choosing one fills the
+                        // field and saves it through the same check.
+                        if walletManager.network.publicServers.count > 1 {
+                            Menu {
+                                ForEach(walletManager.network.publicServers) { server in
+                                    Button {
+                                        choose(server)
+                                    } label: {
+                                        if WalletEngine.normalizedServerURL(walletManager.serverURL) == server.url {
+                                            Label(server.name, systemImage: "checkmark")
+                                        } else {
+                                            Text(server.name)
+                                        }
+                                    }
+                                }
+                            } label: {
+                                Image(systemName: "chevron.up.chevron.down")
+                                    .font(.footnote.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .disabled(isChecking)
+                            .accessibilityLabel("Public servers")
+                            .accessibilityIdentifier("server-presets")
+                        }
+
                         if isChecking {
                             ProgressView()
                                 .controlSize(.small)
@@ -534,6 +561,11 @@ struct ServerSettingsView: View {
                 errorMessage = Self.unreachableMessage
             }
         }
+    }
+
+    private func choose(_ server: PublicServer) {
+        urlInput = server.url
+        save()
     }
 
     private func useDefault() {

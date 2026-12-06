@@ -41,6 +41,9 @@ final class VaultManager: ObservableObject {
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
     private var feeEstimate: UInt64?
+    private var feeRates: FeeRates?
+    /// How long each payment the vault has waited on usually takes, by transaction ID.
+    private var usualWaits: [String: TimeInterval] = [:]
     private var made: (key: String, vault: Vault)?
 
     // MARK: - Following the wallet
@@ -101,9 +104,35 @@ final class VaultManager: ObservableObject {
         } else {
             stage = coin.isConfirmed ? .protected : .movingIn
         }
+        // While a block is waited for, the screen shows the payment itself.
+        var payment: VaultStatus.Payment?
+        if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
+            let row = wallet.transactions.first { $0.id == id }
+            let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
+            let wait = await usualWait(forTransaction: id, fee: fee)
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            payment = VaultStatus.Payment(id: id, sentAt: row?.date ?? Date(), fee: fee, usualWait: wait)
+        }
         status = VaultStatus(
-            stage: stage, amount: coin.amount, fee: record.fee ?? feeEstimate ?? 0, address: vault.address
+            stage: stage, payment: payment, amount: coin.amount,
+            fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
+            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits
         )
+    }
+
+    /// How long a payment that paid this fee usually waits: about ten minutes
+    /// at the fast rate, an hour at the normal one, a day below that. `nil`
+    /// when the fee or the going rates are not known.
+    private func usualWait(forTransaction txid: String, fee: UInt64) async -> TimeInterval? {
+        if let known = usualWaits[txid] { return known }
+        guard fee > 0, let wallet else { return nil }
+        if feeRates == nil { feeRates = try? await wallet.loadFeeRates() }
+        guard let rates = feeRates,
+              let size = try? await wallet.engine.virtualSize(ofTransaction: txid), size > 0 else { return nil }
+        let rate = Double(fee) / Double(size)
+        let wait: TimeInterval = rate >= rates.fast ? 10 * 60 : (rate >= rates.normal ? 60 * 60 : 24 * 60 * 60)
+        usualWaits[txid] = wait
+        return wait
     }
 
     // MARK: - Moving in
@@ -178,7 +207,8 @@ final class VaultManager: ObservableObject {
                     isSearching = false
                     UIApplication.shared.isIdleTimerDisabled = false
                 }
-                status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address)
+                status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address,
+            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits)
                 let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
                 let spend = try await vault.spend(funding: funding, to: .address(destination), fee: fee) { [weak self] progress in
                     let tries = progress.tries
@@ -191,7 +221,8 @@ final class VaultManager: ObservableObject {
             }
 
             holdsResult = true
-            status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address)
+            status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
+            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits)
             _ = try await wallet.engine.broadcastRaw(raw)
             await wallet.sync()
         } catch is CancellationError {

@@ -18,13 +18,32 @@ struct VaultStatus: Equatable {
         case movedOut
     }
 
+    /// The payment the vault is waiting on a block for: the one moving bitcoin
+    /// in, or the vault's own spend moving it back.
+    struct Payment: Equatable {
+        /// Its transaction ID.
+        var id: String
+        var sentAt: Date
+        /// What it paid in network fees, in sat. Zero when not known.
+        var fee: UInt64
+        /// How long a payment at that fee usually waits for its block, when
+        /// it can be told from the fees others are paying.
+        var usualWait: TimeInterval?
+    }
+
     var stage: Stage
+    /// Set while the vault waits on a block.
+    var payment: Payment?
     /// What the vault holds, in sat.
     var amount: UInt64
     /// What moving out costs, in sat. The vault's spend is about seven times
     /// the size of an ordinary payment.
     var fee: UInt64
     var address: String
+    /// The tries the search for the vault's spend takes on average, and the
+    /// odds against someone else reusing its secrets, as a power of two.
+    var expectedTries: Double = 0
+    var forgeryBits: Double = 0
 
     /// What comes back to the wallet.
     var received: UInt64 { amount > fee ? amount - fee : 0 }

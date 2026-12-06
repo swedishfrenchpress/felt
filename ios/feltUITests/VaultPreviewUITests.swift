@@ -17,11 +17,13 @@ final class VaultPreviewUITests: XCTestCase {
         XCTAssertTrue(moveIn.waitForExistence(timeout: 15))
         moveIn.tap()
 
+        // While the payment in waits for its block the screen shows that
+        // payment, and no button it could not act on.
+        XCTAssertTrue(app.buttons["vault-transaction-id"].waitForExistence(timeout: 5))
         let moveOut = app.buttons["vault-move-out"]
-        XCTAssertTrue(moveOut.waitForExistence(timeout: 5))
-        XCTAssertFalse(moveOut.isEnabled, "the vault cannot be opened before its payment in is in a block")
-        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: moveOut)
-        wait(for: [enabled], timeout: 10)
+        XCTAssertFalse(moveOut.exists, "the vault cannot be opened before its payment in is in a block")
+        XCTAssertTrue(moveOut.waitForExistence(timeout: 10))
+        XCTAssertTrue(moveOut.isEnabled)
         return moveOut
     }
 

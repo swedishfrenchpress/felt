@@ -20,14 +20,25 @@ struct VaultCatalogView: View {
     private func sample(_ stage: VaultStatus.Stage) -> VaultStatus {
         VaultStatus(
             stage: stage,
+            payment: stage == .movingIn || stage == .movingOut
+                ? VaultStatus.Payment(
+                    id: "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f",
+                    sentAt: Date().addingTimeInterval(stage == .movingIn ? -26 * 60 : -2 * 60),
+                    fee: stage == .movingIn ? 153 : 2_122, usualWait: 10 * 60
+                )
+                : nil,
             amount: 15_000,
             fee: 2_122,
-            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
+            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
+            expectedTries: 14_484_520, forgeryBits: 72.09
         )
     }
 
     private func vault(_ stage: VaultStatus.Stage) -> some View {
-        VaultView(status: sample(stage), onMoveOut: {}, onCancel: {}, onDone: {})
+        VaultView(
+            status: sample(stage), explorerURL: URL(string: "https://mempool.space"),
+            onMoveOut: {}, onCancel: {}, onDone: {}
+        )
     }
 
     var body: some View {
@@ -91,9 +102,17 @@ struct VaultPreviewView: View {
     private func sample(_ stage: VaultStatus.Stage) -> VaultStatus {
         VaultStatus(
             stage: stage,
+            payment: stage == .movingIn || stage == .movingOut
+                ? VaultStatus.Payment(
+                    id: "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f",
+                    sentAt: Date().addingTimeInterval(stage == .movingIn ? -26 * 60 : -2 * 60),
+                    fee: stage == .movingIn ? 153 : 2_122, usualWait: 10 * 60
+                )
+                : nil,
             amount: 15_000,
             fee: 2_122,
-            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
+            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
+            expectedTries: 14_484_520, forgeryBits: 72.09
         )
     }
 

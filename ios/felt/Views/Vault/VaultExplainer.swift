@@ -1,0 +1,120 @@
+import Foundation
+
+/// What is happening to the vault right now and what to expect next, in plain
+/// words, for each stage. The facts are Espresso's design (PQSB) as felt uses
+/// it: 79 secrets behind the vault's address, nine shown to spend it, a search
+/// for the one transaction they fit.
+enum VaultExplainer {
+    static func facts(for status: VaultStatus, useBitcoinSymbol: Bool) -> [VaultFact] {
+        let fee = AmountFormatter.sats(status.fee, useBitcoinSymbol: useBitcoinSymbol)
+        let back = AmountFormatter.sats(status.received, useBitcoinSymbol: useBitcoinSymbol)
+        let tries = triesText(status.expectedTries)
+
+        switch status.stage {
+        case .movingIn:
+            return [
+                VaultFact(
+                    mark: .symbol("clock"),
+                    title: "Your bitcoin is on its way in",
+                    detail: "This is an ordinary payment from your wallet to the vault's address. It is waiting for a miner to put it in a block, which takes about ten minutes when the fee is right."
+                ),
+                VaultFact(
+                    mark: .symbol("lock"),
+                    title: "The vault is locked by hashes",
+                    detail: "Its address stands for a script that holds the fingerprints of 79 secrets. Only this wallet can work those secrets out, from your 12 words. No signature guards it, so there is no signature for a quantum computer to forge."
+                ),
+                VaultFact(
+                    mark: .symbol("checkmark"),
+                    title: "What happens next",
+                    detail: "Once the payment is in a block, the vault is protected and you can move the bitcoin back whenever you like. You can leave felt in the meantime. Nothing here needs you."
+                ),
+            ]
+        case .protected:
+            return [
+                VaultFact(
+                    mark: .symbol("lock"),
+                    title: "Your bitcoin is in the vault",
+                    detail: "It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them."
+                ),
+                VaultFact(
+                    mark: .symbol("magnifyingglass"),
+                    title: "Moving back starts with a search",
+                    detail: "Which nine secrets are needed depends on the exact transaction, so your iPhone tries transactions until it finds one that nine of them fit: \(tries) tries on average. Then it sends that one."
+                ),
+                VaultFact(
+                    mark: .text("7×"),
+                    title: status.fee > 0 ? "It will cost about \(fee)" : "It costs more than a normal payment",
+                    detail: "The transaction that opens the vault is about seven times the size of an ordinary one. Its fee is set generously up front, because it cannot be raised later."
+                ),
+                VaultFact(
+                    mark: .text("1×"),
+                    title: "Everything moves back at once",
+                    detail: "A vault is used a single time. The next time you move bitcoin in, felt makes a new one."
+                ),
+            ]
+        case .opening:
+            return [
+                VaultFact(
+                    mark: .symbol("magnifyingglass"),
+                    title: "Your iPhone is searching",
+                    detail: "It changes a counter inside the transaction, which changes nothing about where the bitcoin goes, and checks whether nine of the vault's secrets fit. It takes \(tries) tries on average. Some searches take a few times longer; that is luck, not a fault."
+                ),
+                VaultFact(
+                    mark: .symbol("hand.raised"),
+                    title: "Nothing has been sent yet",
+                    detail: "Cancel is safe. The bitcoin stays in the vault and you can start again."
+                ),
+            ]
+        case .movingOut:
+            return [
+                VaultFact(
+                    mark: .symbol("clock"),
+                    title: "The vault's payment is on the network",
+                    detail: status.fee > 0
+                        ? "It is waiting for a block. \(back) will arrive in your wallet: what the vault held, less the \(fee) fee."
+                        : "It is waiting for a block. The bitcoin arrives in your wallet when it gets one."
+                ),
+                VaultFact(
+                    mark: .symbol("lock.open"),
+                    title: "Nine secrets are now public",
+                    detail: "They were shown to open the vault, and they fit this one transaction. To send the bitcoin anywhere else, someone would need another transaction the same nine fit. The odds of that are about one in \(oddsText(bits: status.forgeryBits)) for each try, and they only have until this payment is in a block."
+                ),
+                VaultFact(
+                    mark: .symbol("checkmark"),
+                    title: "What happens next",
+                    detail: "When it is in a block, the bitcoin is ordinary bitcoin in your wallet again and this vault is used up. If it takes long, fees have risen since it was sent; it goes through when they come back down."
+                ),
+            ]
+        case .movedOut:
+            return [
+                VaultFact(
+                    mark: .symbol("checkmark"),
+                    title: "Back in your wallet",
+                    detail: "The bitcoin is ordinary bitcoin again, and this vault is used up. felt makes a new vault the next time you move bitcoin in."
+                ),
+            ]
+        }
+    }
+
+    /// "about 14 million", "about 3.7 billion".
+    static func triesText(_ tries: Double) -> String {
+        if tries >= 1_000_000_000 {
+            return "about \((tries / 1_000_000_000).formatted(.number.precision(.fractionLength(0...1)))) billion"
+        }
+        if tries >= 1_000_000 {
+            return "about \(Int((tries / 1_000_000).rounded(.down))) million"
+        }
+        return "about \(Int(tries / 1_000).formatted()) thousand"
+    }
+
+    /// Two to the power of `bits`, said in words a person can hold.
+    static func oddsText(bits: Double) -> String {
+        let names = ["", "thousand", "million", "billion", "trillion", "quadrillion", "quintillion",
+                     "sextillion", "septillion", "octillion", "nonillion"]
+        let digits = bits * log10(2)
+        let group = min(Int(digits / 3), names.count - 1)
+        let lead = pow(10, digits - Double(group * 3))
+        let number = lead >= 10 ? "\(Int(lead.rounded()))" : lead.formatted(.number.precision(.fractionLength(0...1)))
+        return group == 0 ? number : "\(number) \(names[group])"
+    }
+}

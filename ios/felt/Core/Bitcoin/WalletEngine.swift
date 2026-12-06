@@ -525,6 +525,15 @@ actor WalletEngine {
         return nil
     }
 
+    /// The size in virtual bytes of a transaction the wallet knows, to work
+    /// out what it paid for each of them.
+    func virtualSize(ofTransaction txid: String) throws -> UInt64? {
+        let wallet = try requireWallet()
+        return wallet.transactions()
+            .first { $0.transaction.computeTxid().description == txid }?
+            .transaction.vsize()
+    }
+
     private static func isConfirmed(_ entry: CanonicalTx) -> Bool {
         if case .confirmed = entry.chainPosition { return true }
         return false

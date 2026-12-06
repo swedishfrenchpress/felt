@@ -47,17 +47,19 @@ struct VaultIntroView: View {
         // Named before the button is added: on the whole screen it would
         // replace the button's own identifier.
         .accessibilityIdentifier("vault-intro")
-        .safeAreaInset(edge: .bottom) {
+        .softBottomBar {
             VStack(spacing: 12) {
                 switch way {
                 case .moveIn:
                     Button("Move bitcoin in", action: onMoveIn)
-                        .glassButton(prominent: true)
+                        .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .accessibilityIdentifier("vault-move-in")
                 case .receive(let note):
                     self.note(note)
                     Button("Receive bitcoin", action: onReceive)
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .accessibilityIdentifier("vault-receive")
                 case .waiting(let note):
                     HStack(spacing: 8) {
@@ -67,7 +69,9 @@ struct VaultIntroView: View {
                     .padding(.vertical, 18)
                 }
             }
+            .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
+            .padding(.top, 8)
             .padding(.bottom, 8)
         }
         .navigationBarTitleDisplayMode(.inline)

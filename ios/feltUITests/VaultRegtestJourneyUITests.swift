@@ -62,13 +62,16 @@ final class VaultRegtestJourneyUITests: UITestBase {
 
         // Back on the vault: the bitcoin is on its way in, and cannot be moved back yet.
         let moveBack = app.buttons["vault-move-out"]
-        XCTAssertTrue(moveBack.waitForExistence(timeout: 30), "The vault should show the bitcoin moving in")
-        XCTAssertFalse(moveBack.isEnabled)
+        XCTAssertTrue(
+            app.buttons["vault-transaction-id"].waitForExistence(timeout: 30),
+            "The vault should show the payment moving in"
+        )
+        XCTAssertFalse(moveBack.exists, "Nothing can be moved back before the payment in is in a block")
         saveScreenshot("vault-4-moving-in")
 
         // A block later it is protected.
-        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: moveBack)
-        wait(for: [enabled], timeout: 240)
+        XCTAssertTrue(moveBack.waitForExistence(timeout: 240))
+        XCTAssertTrue(moveBack.isEnabled)
         saveScreenshot("vault-5-protected")
 
         // The phone finds the vault's spend and sends it.
