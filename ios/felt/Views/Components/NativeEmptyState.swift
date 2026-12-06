@@ -11,6 +11,8 @@ enum Artwork: String {
     case magnifier = "ArtworkMagnifier"
     /// An empty flower pot. Nothing here.
     case pot = "ArtworkPot"
+    /// A padlock. The quantum vault.
+    case padlock = "ArtworkPadlock"
 }
 
 // MARK: - Native Empty State

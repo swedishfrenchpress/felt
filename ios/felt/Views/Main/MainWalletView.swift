@@ -454,7 +454,11 @@ struct MainWalletView: View {
                         Color.clear
                     }
                 }
-                .containerRelativeFrame(.vertical)
+                // The room left under the vault's row, so the picture sits in
+                // the middle of it and not pushed down against the tab bar.
+                .containerRelativeFrame(.vertical) { height, _ in
+                    max(height - Self.vaultSectionHeight, 280)
+                }
                 .padding(.horizontal, 16)
             } else {
                 recentList(items)
@@ -502,6 +506,9 @@ struct MainWalletView: View {
             .accessibilityIdentifier("wallet-view-all")
         }
     }
+
+    /// About what the Vault header and its row take up, at ordinary text sizes.
+    private static let vaultSectionHeight: CGFloat = 150
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)

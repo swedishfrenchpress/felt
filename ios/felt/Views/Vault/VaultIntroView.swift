@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The vault before its first use: what it is, what to know, and the way in.
+/// The vault with nothing in it: the app's empty state (a chrome object, a
+/// title, one line), then what to know, and the way in.
 struct VaultIntroView: View {
     /// What the wallet can do about the vault right now. The button always
     /// does something: it is never shown switched off. Only moving in is the
@@ -22,21 +23,35 @@ struct VaultIntroView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                VaultMark(size: 60)
-                    .padding(.top, 12)
+                // The same sizes and type as `NativeEmptyState` at full screen,
+                // so this and the Wallet tab's empty state are one family.
+                VStack(spacing: 12) {
+                    Image(Artwork.padlock.rawValue)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: 140, height: 140)
+                        .accessibilityHidden(true)
+                    VStack(spacing: 4) {
+                        Text("Nothing in the Vault")
+                            .font(.title2.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
+                        Text("Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. It moves in, and back out, all at once.")
+                            .font(.body)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .padding(.horizontal, 8)
+                .padding(.top, 20)
+                .frame(maxWidth: .infinity)
 
-                Text("Quantum vault")
-                    .cashuText(.title)
-                    .padding(.top, 20)
-                    .accessibilityAddTraits(.isHeader)
-
-                Text("Bitcoin in the vault is locked by hashes, not by a signature a quantum computer could forge. It moves in, and back out, all at once.")
-                    .cashuText(.body)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 8)
-
+                SectionHeader(title: "What to know")
+                    .padding(.top, 36)
+                    .padding(.bottom, 18)
                 VaultFactList(facts: VaultFact.beforeFirstUse)
-                    .padding(.top, 30)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
