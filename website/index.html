@@ -196,8 +196,8 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
         <div class="answer"><p>No. felt is an ordinary Bitcoin wallet. The quantum-safe part is the vault, which Espresso's tools make and spend. felt is where the coins arrive afterwards, and from then on they are ordinary bitcoin.</p></div>
       </details>
       <details>
-        <summary>Why can't felt make the vault itself?</summary>
-        <div class="answer"><p>felt is built on the Bitcoin Dev Kit, which has no way to describe the vault's script, and the search for a spend runs on a graphics chip. Espresso's code also has no licence yet, so it cannot be copied into felt. For now the vault is made and spent on a computer, and felt is the wallet that receives.</p></div>
+        <summary>Can felt make the vault itself?</summary>
+        <div class="answer"><p>Yes, the iPhone app can. It has a quantum vault built in: you move bitcoin in, and later move it back, all on the phone. Its engine was written for felt from Espresso's published design and does not contain their code, because their repository has no licence yet. The test guide on this page uses Espresso's own tools on a computer instead, which is how you check felt against their original.</p></div>
       </details>
       <details>
         <summary>Do I need a particular computer?</summary>
