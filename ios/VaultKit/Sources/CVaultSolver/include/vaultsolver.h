@@ -115,6 +115,15 @@ int vk_search(const vk_table *table, const vk_digest *digests,
 void vk_digests_at(const vk_digest *digests, uint32_t count, uint32_t locktime,
                    int mode, uint64_t out[][4]);
 
+/*
+ * For tests: digests 0 and 1 of consecutive locktimes, starting at
+ * `locktime`, computed the way the side-by-side search computes them. Fills
+ * z0[k] and z1[k] for k below the returned count, which is at most 16, and 0
+ * when this build or these digests have no side-by-side path.
+ */
+uint32_t vk_side_by_side_digests(const vk_digest *digests, uint32_t locktime,
+                                 uint64_t z0[16][4], uint64_t z1[16][4]);
+
 /* A flag one thread raises and others read. */
 void vk_flag_set(int32_t *flag, int32_t value);
 int32_t vk_flag_get(const int32_t *flag);

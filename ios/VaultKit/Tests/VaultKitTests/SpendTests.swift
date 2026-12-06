@@ -95,6 +95,46 @@ final class SpendTests: XCTestCase {
         }
     }
 
+    /// The same for the path that hashes several tries side by side: every
+    /// lane's two digests are the reference's, for digests of any alignment.
+    func testSideBySideDigestsMatchTheReference() throws {
+        typealias Number = (UInt64, UInt64, UInt64, UInt64)
+        var checked = 0
+        for level in VaultLevel.allCases {
+            let test = try Self.makeCase(level: level, seed: 5)
+            let sequenceIndexes: [UInt32] = [0, 3, 2_147_483_647]
+            for sequenceIndex in sequenceIndexes {
+                let jobs = test.plan.digestJobs(sequenceIndex: sequenceIndex)
+                // Every pair of neighbouring digests stands in for digests 0 and 1: their locktimes sit at
+                // different places in the block, so every way of patching the locktime in is exercised.
+                for first in 0..<(jobs.count - 1) {
+                    let pair = [jobs[first], jobs[first + 1]]
+                    let locktimes: [UInt32] = [500_000_000, 500_000_250, 777_777_777, 1_036_870_900]
+                    for locktime in locktimes {
+                        var z0 = [Number](repeating: (0, 0, 0, 0), count: 16)
+                        var z1 = [Number](repeating: (0, 0, 0, 0), count: 16)
+                        let lanes = Int(vk_side_by_side_digests(pair, locktime, &z0, &z1))
+                        if lanes == 0 {
+                            #if arch(arm64)
+                            XCTAssertGreaterThan(pair.map(\.lock_offset).max()!, 60, "only a locktime that crosses into the next block has no side-by-side path")
+                            #endif
+                            continue
+                        }
+                        for lane in 0..<lanes {
+                            let expected = test.plan.digests(sequenceIndex: sequenceIndex, locktime: locktime + UInt32(lane)).map { U256(bigEndian: $0)! }
+                            XCTAssertEqual(U256(l0: z0[lane].0, l1: z0[lane].1, l2: z0[lane].2, l3: z0[lane].3), expected[first], "digest \(first), lane \(lane)")
+                            XCTAssertEqual(U256(l0: z1[lane].0, l1: z1[lane].1, l2: z1[lane].2, l3: z1[lane].3), expected[first + 1], "digest \(first + 1), lane \(lane)")
+                            checked += 1
+                        }
+                    }
+                }
+            }
+        }
+        #if arch(arm64)
+        XCTAssertGreaterThan(checked, 1_000)
+        #endif
+    }
+
     func testLevel72SpendIsFound() async throws {
         let test = try Self.makeCase(level: .level72, seed: 4)
         let started = Date()

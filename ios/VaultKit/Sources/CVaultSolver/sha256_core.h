@@ -143,10 +143,17 @@ typedef struct {
 
 #define VK_EACH_LANE for (l = 0; l < VK_LANES; l++)
 
+/* The new words of a step, without its rounds. */
+#define VK_LANES_WORDS(now, next, third, fourth)                               \
+    do {                                                                       \
+        VK_EACH_LANE b.now[l] = vsha256su1q_u32(vsha256su0q_u32(b.now[l], b.next[l]), b.third[l], b.fourth[l]); \
+    } while (0)
+
+/* Step i; its rounds are left out when i is one of the first `done` steps. */
 #define VK_LANES_STEP(i, now, next, third, fourth)                             \
     do {                                                                       \
-        VK_EACH_LANE VK_ROUNDS(i, abcd[l], efgh[l], b.now[l]);                 \
-        VK_EACH_LANE b.now[l] = vsha256su1q_u32(vsha256su0q_u32(b.now[l], b.next[l]), b.third[l], b.fourth[l]); \
+        if ((i) >= done) { VK_EACH_LANE VK_ROUNDS(i, abcd[l], efgh[l], b.now[l]); } \
+        VK_LANES_WORDS(now, next, third, fourth);                              \
     } while (0)
 
 #define VK_LANES_ROUNDS(i, now)                                                \
@@ -154,14 +161,29 @@ typedef struct {
         VK_EACH_LANE VK_ROUNDS(i, abcd[l], efgh[l], b.now[l]);                 \
     } while (0)
 
-VK_INLINE void vk_compress_arm_lanes(vk_lanes_state *state, const vk_lanes_block *block)
+/*
+ * Compresses one block in every lane. `state` holds each lane's state on
+ * entry and its new state on return.
+ *
+ * `done` and `after` serve blocks whose first words are the same in every
+ * try. The rounds of the first `done` steps (0 to 3) then give the same
+ * result every time, so they are run once beforehand: `after_abcd` and
+ * `after_efgh` are the state after them, and this function starts from there.
+ * The block's words are still all needed, for the later words they make.
+ * With `done` 0 the two are not read.
+ */
+VK_INLINE void vk_compress_arm_lanes(vk_lanes_state *state, const vk_lanes_block *block,
+                                     const int done, const uint32x4_t after_abcd, const uint32x4_t after_efgh)
 {
     /* Copies in local variables, so that nothing is read back from memory between steps. */
     uint32x4_t abcd[VK_LANES], efgh[VK_LANES];
     vk_lanes_block b = *block;
     int l;
 
-    VK_EACH_LANE { abcd[l] = state->abcd[l]; efgh[l] = state->efgh[l]; }
+    VK_EACH_LANE {
+        abcd[l] = done > 0 ? after_abcd : state->abcd[l];
+        efgh[l] = done > 0 ? after_efgh : state->efgh[l];
+    }
 
     VK_LANES_STEP(0, m0, m1, m2, m3);
     VK_LANES_STEP(1, m1, m2, m3, m0);
