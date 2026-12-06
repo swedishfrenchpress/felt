@@ -51,10 +51,16 @@ struct VaultRow: View {
         case .protected, .opening:
             BlockFace(kind: .vault, size: 36)
         case nil, .movedOut:
-            Image(Artwork.padlock.rawValue)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
+            // Empty: the glass block with nothing in it, unlocked. A grid
+            // would be speckle at this size.
+            ZStack {
+                BlockFace(kind: .waiting(fill: 0), size: 36)
+                Image(systemName: "lock.open.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: 10)
+            }
         }
     }
 

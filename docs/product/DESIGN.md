@@ -1507,8 +1507,12 @@ shows the next block beside the last three.
   green check stood, since the payment is not in a block yet and green and the
   bounce belong to the moment it lands; and the vault's row on the Wallet tab
   shows the vault's own block in small (glass filling while bitcoin moves,
-  the locked vault block while protected). Left alone on purpose: the chrome
-  artwork on empty screens (felt's brand family, where nothing is happening),
+  the locked vault block while protected, and when empty an empty glass block
+  with an open lock). The empty vault screen's mark is the padlock grid, open
+  (`PadlockGrid`): the same 79 cells that close into the guarding grid once
+  bitcoin is protected, the user's pick from four directions; it replaced the
+  chrome padlock there. Left alone on purpose: the chrome artwork on the
+  wallet's own empty screens (felt's brand family, where nothing is happening),
   History rows' direction arrows, and the green checks on restore and in
   Settings, which are not payments.
 - **Android:** not yet. See the parity checklist.

@@ -538,6 +538,48 @@ private struct VaultGuardGrid: View {
     }
 }
 
+/// The vault's 79 secrets with its padlock drawn in them, still: the empty
+/// vault's mark. Open, the shackle's right leg is lifted clear of the body;
+/// once bitcoin is in and protected, the guarding grid shows it closed.
+struct PadlockGrid: View {
+    var open = true
+    /// The grid's tone, and the padlock's, one step brighter.
+    var rest = 0.2
+    var lock = 0.55
+
+    static let openRows = [
+        "...###...",
+        "..#...#..",
+        "..#...#..",
+        "..#......",
+        ".#######.",
+        ".###.###.",
+        ".###.###.",
+        ".#######.",
+        ".........",
+    ]
+
+    var body: some View {
+        Canvas { canvas, area in
+            let pitch = min(area.width, area.height) / 9
+            let cell = pitch * 0.62
+            let origin = CGPoint(x: (area.width - pitch * 9) / 2, y: (area.height - pitch * 9) / 2)
+            let rows = open ? Self.openRows : VaultGuardGrid.lockRows
+            for index in 0..<VaultGuardGrid.count {
+                let (row, column) = VaultGuardGrid.position(index)
+                let isLock = Array(rows[row])[column] == "#"
+                let rect = CGRect(
+                    x: origin.x + (CGFloat(column) + 0.5) * pitch - cell / 2,
+                    y: origin.y + (CGFloat(row) + 0.5) * pitch - cell / 2,
+                    width: cell, height: cell
+                )
+                canvas.fill(Path(roundedRect: rect, cornerRadius: cell * 0.28), with: .color(.primary.opacity(isLock ? lock : rest)))
+            }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
 /// The vault's 79 secrets while the phone searches: the same rounded squares
 /// as the guarding grid, the short last row centred. A few flicker; once the
 /// spend is found the nine it shows stay lit, green.

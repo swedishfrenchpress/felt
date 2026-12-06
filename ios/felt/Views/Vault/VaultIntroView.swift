@@ -28,10 +28,10 @@ struct VaultIntroView: View {
                 // The same sizes and type as `NativeEmptyState` at full screen,
                 // so this and the Wallet tab's empty state are one family.
                 VStack(spacing: 12) {
-                    Image(Artwork.padlock.rawValue)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFit()
+                    // The vault's padlock grid, open: the same 79 cells close
+                    // into the guarding grid once bitcoin is in and protected.
+                    PadlockGrid(open: true)
+                        .frame(width: 115, height: 115)
                         .frame(width: 140, height: 140)
                         .accessibilityHidden(true)
                     VStack(spacing: 4) {
