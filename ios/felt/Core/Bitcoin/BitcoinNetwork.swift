@@ -36,9 +36,24 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// has not set their own.
     var defaultServerURL: String {
         switch self {
-        case .bitcoin: "https://mempool.space/api"
+        // Blockstream's server first: mempool.space turns away a wallet that
+        // asks about many addresses at once, and from some networks it is slow
+        // to connect to at all. It is the backup instead.
+        case .bitcoin: "https://blockstream.info/api"
         case .signet: "https://mempool.space/signet/api"
         case .regtest: "http://localhost:3000"
+        }
+    }
+
+    /// Asked in the default server's place when that one does not answer, so
+    /// one company's bad evening does not leave the wallet blind. Only a
+    /// wallet on the default server uses it: a server someone chose for
+    /// themselves is never swapped for another.
+    var backupServerURL: String? {
+        switch self {
+        case .bitcoin: "https://mempool.space/api"
+        case .signet: "https://blockstream.info/signet/api"
+        case .regtest: nil
         }
     }
 

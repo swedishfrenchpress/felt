@@ -82,7 +82,7 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.navigationBars["Server"].waitForExistence(timeout: 5))
         let field = app.textFields["server-url-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, "https://mempool.space/api")
+        XCTAssertEqual(field.value as? String, "https://blockstream.info/api")
         XCTAssertTrue(app.staticTexts[
             "felt asks this server about your addresses. Use your own server for more privacy."
         ].exists)

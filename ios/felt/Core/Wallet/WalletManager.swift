@@ -127,13 +127,29 @@ final class WalletManager: ObservableObject {
 
     // MARK: - Initialization
 
+    /// The servers to ask when the wallet's own does not answer: the
+    /// network's backup while the wallet is on the default server, none when
+    /// the user chose a server.
+    static func standardBackupServers(network: BitcoinNetwork, server: String) -> [String] {
+        guard WalletEngine.normalizedServerURL(server) == network.defaultServerURL,
+              let backup = network.backupServerURL else { return [] }
+        return [backup]
+    }
+
+    private let backupServers: (BitcoinNetwork, String) -> [String]
+    /// The server being asked in the wallet's own server's place, after that
+    /// one failed to answer. `nil` while the wallet's own is in use.
+    private(set) var standInServer: String?
+
     init(
         engine: WalletEngine = WalletEngine(),
         settingsStore: SettingsStore = .shared,
         defaults: UserDefaults = .standard,
         keychainService: KeychainService = KeychainService(),
-        storeDirectory: URL = WalletManager.defaultStoreDirectory
+        storeDirectory: URL = WalletManager.defaultStoreDirectory,
+        backupServers: @escaping (BitcoinNetwork, String) -> [String] = WalletManager.standardBackupServers
     ) {
+        self.backupServers = backupServers
         self.engine = engine
         self.settingsStore = settingsStore
         self.defaults = defaults
@@ -381,6 +397,32 @@ final class WalletManager: ObservableObject {
         walletSession += 1
         stopSyncing()
         syncTask = nil
+        // The engine opens on the wallet's own server again.
+        standInServer = nil
+    }
+
+    /// Asks the server for the wallet's payments. When the wallet's own
+    /// server does not answer and there is another to ask, that one is asked
+    /// at once and kept until it fails in its turn, so one server's trouble
+    /// is not the wallet's.
+    private func askServer(scanning: Bool, session: Int) async throws -> WalletSnapshot {
+        do {
+            return try await scanning ? engine.fullScan() : engine.sync()
+        } catch WalletError.serverUnreachable {
+            guard walletSession == session, let other = otherServer() else { throw WalletError.serverUnreachable }
+            await engine.setServer(url: other)
+            guard walletSession == session else { throw WalletError.serverUnreachable }
+            standInServer = WalletEngine.normalizedServerURL(other) == WalletEngine.normalizedServerURL(serverURL)
+                ? nil : other
+            return try await scanning ? engine.fullScan() : engine.sync()
+        }
+    }
+
+    /// The server to try after the one in use failed: the stand-in when the
+    /// wallet's own failed, the wallet's own when the stand-in did.
+    private func otherServer() -> String? {
+        if standInServer != nil { return serverURL }
+        return backupServers(network, serverURL).first
     }
 
     private func resetPublishedWallet() {
@@ -462,9 +504,7 @@ final class WalletManager: ObservableObject {
             do {
                 let owesFullScan = self.needsFullScan
                 let scanning = owesFullScan || lookingFromScratch
-                let snapshot = scanning
-                    ? try await self.engine.fullScan()
-                    : try await self.engine.sync()
+                let snapshot = try await self.askServer(scanning: scanning, session: session)
                 guard self.walletSession == session else { return }
                 if owesFullScan { self.needsFullScan = false }
                 // A restore's history is not news: nothing in it is announced.
@@ -622,6 +662,7 @@ final class WalletManager: ObservableObject {
     private func applyServer(_ url: String, stored: String?) async {
         settingsStore.setServerURL(stored, network: network)
         serverURL = url
+        standInServer = nil
         await engine.setServer(url: url)
         await sync()
     }

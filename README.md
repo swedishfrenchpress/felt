@@ -21,7 +21,8 @@ accounts, no mints and no Lightning.
 
 Both apps use the [Bitcoin Dev Kit](https://github.com/bitcoindevkit/bdk)
 through its Swift and Kotlin bindings. Addresses are native SegWit (BIP84).
-Chain data comes from an Esplora server, `mempool.space` by default. You can
+Chain data comes from an Esplora server, `blockstream.info` by default with
+`mempool.space` as its backup. You can
 point felt at your own server in Settings, which keeps your addresses from
 being seen by anyone else's.
 
