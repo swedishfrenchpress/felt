@@ -84,6 +84,78 @@ enum CashuMotion {
     /// The glow's slow turn while it is on screen: once every 140 seconds.
     static let espressoGlowTurn: Animation = .linear(duration: 140).repeatForever(autoreverses: false)
 
+    // MARK: Button labels
+
+    /// A button's word giving way to another in place ("Copy" to "Copied"):
+    /// the old word blurs out quickly, the new one comes into focus a beat later.
+    static let labelOut: Animation = .easeOut(duration: 0.16)
+    static let labelIn: Animation = .smooth(duration: 0.26).delay(0.06)
+
+    // MARK: Copy reading
+
+    /// One reading through the Receive tab's code and address when the address
+    /// is copied (DESIGN.md §6, "Copy reading"). The code's squares open into
+    /// the rounded cells of the vault's grid, row by row from the top, while
+    /// the address lights group by group; a faint tick plays for each group.
+    /// One clock drives the code, the address and the ticks, so they stay in
+    /// step. iPhone only for now: Android's Copy still swaps its word.
+    enum CopyReading {
+        /// How much later each group of the address starts than the one before.
+        static let stride: TimeInterval = 0.03
+        /// How long one group, or one row of the code, takes to rise and settle.
+        static let cellLength: TimeInterval = 0.28
+        /// The share of `cellLength` spent rising; the rest settles back.
+        static let rise = 0.22
+        /// A module at its peak is the vault grid's cell: 58% of its pitch,
+        /// with corners at 28% of its side.
+        static let peakCellSize = 0.58
+        static let peakCornerRatio = 0.28
+        /// The ticks: faint, and the last one, the end of the address, firmer.
+        static let tickIntensity: Float = 0.28
+        static let lastTickIntensity: Float = 0.5
+        static let tickSharpness: Float = 0.85
+
+        /// Starts fast, so the first cell moves as the first tick lands.
+        private static let riseCurve = UnitCurve.bezier(
+            startControlPoint: UnitPoint(x: 0.23, y: 1),
+            endControlPoint: UnitPoint(x: 0.32, y: 1)
+        )
+        private static let settleCurve = UnitCurve.easeInOut
+
+        /// From the first group starting to the last one settling.
+        static func duration(groups: Int) -> TimeInterval {
+            stride * Double(max(groups - 1, 0)) + cellLength
+        }
+
+        /// How far a cell is lifted, from 0 at rest to 1 at its peak, given how
+        /// far it is through its own `cellLength`.
+        static func lift(_ progress: Double) -> Double {
+            guard progress > 0, progress < 1 else { return 0 }
+            if progress < rise { return riseCurve.value(at: progress / rise) }
+            return 1 - settleCurve.value(at: (progress - rise) / (1 - rise))
+        }
+
+        /// The lift of one group of the address, `elapsed` into the reading.
+        static func groupLift(at elapsed: TimeInterval, group: Int) -> Double {
+            lift((elapsed - Double(group) * stride) / cellLength)
+        }
+
+        /// The lift of one row of the code. The rows start over the same span
+        /// as the groups, top row with the first group and bottom row with the
+        /// last, so the code and the address are read together.
+        static func rowLift(at elapsed: TimeInterval, row: Int, rows: Int, groups: Int) -> Double {
+            let span = stride * Double(max(groups - 1, 0))
+            let start = rows > 1 ? Double(row) / Double(rows - 1) * span : 0
+            return lift((elapsed - start) / cellLength)
+        }
+
+        /// When each tick plays, from the start of the reading: one per group,
+        /// as that group starts to light.
+        static func tickTimes(groups: Int) -> [TimeInterval] {
+            (0..<max(groups, 0)).map { Double($0) * stride }
+        }
+    }
+
     // MARK: One of a kind
 
     /// The single bounce in the app: a payment landing.

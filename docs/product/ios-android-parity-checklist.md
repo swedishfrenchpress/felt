@@ -289,6 +289,8 @@ These are important, but they belong in dedicated security/privacy, design-syste
 
 - [x] **[P2 · iOS → Android] Animate restore progress in shared restore components.** Material motion animates per-mint state changes and the recovered total, preserves trailing alignment, and can be interrupted. Reduced motion replaces values immediately. **Verification:** Native interruption and reduced-motion regressions, Android unit/lint/build checks, and local transition-recording review passed.
 
+- [ ] **[P2 · iOS → Android] Read the address when it is copied on the Receive tab.** iOS plays the copy reading (DESIGN.md §6, motion 10): the code opens into the vault grid's cells row by row while the address lights group by group, with a faint tick per group, and Copy reads "Copied" with no check. Android still swaps its word and plays the stock `CONTEXT_CLICK`. **Done when:** Android reads the code and the address from one clock on the same timing (a `VibrationEffect` composition of low ticks 30 ms apart), never restarts a reading mid-way, and collapses to one light tick with reduced motion.
+
 ## Completed and verified in the baseline
 
 - [x] **[P1 · iOS → Android] Surface wallet startup failures on onboarding.** Android presents initialization failures with user-facing recovery.

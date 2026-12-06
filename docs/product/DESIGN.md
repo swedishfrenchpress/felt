@@ -221,11 +221,11 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   detail needs separation. Home and History activity rows use spacing alone.
   No card stacks, no nested containers — with one narrow, documented exception
   for the seed cards (The Seed Card Exception, §5).
-- Motion is exponential ease-out, in the 180–350ms range. Nine named animations
+- Motion is exponential ease-out, in the 180–350ms range. Ten named animations
   carry the full vocabulary: row stagger, badge symbol-replace, chooser cascade,
   press feedback, sheet cross-fade (in-sheet flow swap), payment-received
-  celebration, active progress, route swap and block arrival. Nothing
-  decorative beyond that.
+  celebration, active progress, route swap, block arrival and copy reading.
+  Nothing decorative beyond that.
 - One inspector pattern for editable detail rows (Cashu Request → Mint, Amount):
   secondary label + trailing value (regular weight, adaptive wrapping) + trailing
   `pencil` hint glyph. Tap opens a `.medium`-detent sub-sheet rather than pushing
@@ -2037,8 +2037,8 @@ artifact-display sheet makes it a learnable habit, not a per-screen guess.
 
 ## 6. Motion Vocabulary
 
-Nine named animations carry the entire system. New custom motion must justify
-why none of these fit before it earns its own name. All eight honor
+Ten named animations carry the entire system. New custom motion must justify
+why none of these fit before it earns its own name. All ten honor
 `accessibilityReduceMotion` (existing code is not yet uniformly compliant; new
 code must be).
 
@@ -2164,6 +2164,31 @@ code must be).
    secrets flicker five times slower. None of the eight fit: this is the one
    place a row of objects re-orders itself while the user watches, because a
    block arrived.
+10. **Copy reading** *(added 2026-12-06, iPhone only for now)* — copying the
+   Receive tab's address (Copy, a tap on the code, a tap on the address, or
+   the code's menu) reads it once: the code's squares open into the rounded
+   cells of the vault's padlock grid row by row from the top, while the
+   address's groups light one after another, left to right, a soft
+   `tertiarySystemFill` behind each and its ink at full strength, then settle
+   back. One clock drives both, so the code and the address are read
+   together: a group every 30 ms, each group or row rising over the first 22%
+   of 280 ms on the strong ease-out (0.23, 1, 0.32, 1) and settling on
+   ease-in-out; 0.58 s for an 11-group address. At its peak a module is the
+   padlock grid's cell, 58% of its pitch with corners at 28% of its side. The
+   haptic is a Core Haptics ratchet, one faint transient per group as it
+   starts to light (intensity 0.28, the last 0.5, sharpness 0.85), in place
+   of the stock success notification. Copy's word gives way to "Copied" with
+   no check, the old word blurring out on `CashuMotion.labelOut` (0.16 s) and
+   the new one coming into focus on `labelIn` (0.26 s, 0.06 s later). A copy
+   while the reading runs copies again and keeps "Copied" up, but never
+   restarts the reading or its ticks. The code is drawn module by module only
+   while it is read; at rest it is the plain image. Reduce Motion: nothing is
+   read, one light impact plays and the word fades. Values live in
+   `CashuMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
+   above fit: this is the one moment the code and the address are shown to be
+   the same thing, and the user picked it from prototyped directions
+   (Read-through, over Dot check, Cells and Read-back). Android still swaps
+   its word with the stock haptic; see the parity checklist.
 
 **Allowed easings.** `.smooth(duration:)` for entrances and reflows.
 `.snappy(duration:)` for state flips and presses (.09 / .18 / .25 / .28 / .35
