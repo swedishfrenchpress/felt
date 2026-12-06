@@ -66,6 +66,10 @@ class FakeWalletEngine(
     var waitingForServer = 0
         private set
 
+    /** How many times the server has been asked anything, answered or not. */
+    var serverQuestions = 0
+        private set
+
     var isOpen = false
         private set
     var network = BitcoinNetwork.Bitcoin
@@ -143,6 +147,7 @@ class FakeWalletEngine(
      * for as long as the wallet that asked stays open.
      */
     private suspend fun askServer() {
+        serverQuestions += 1
         val asked = generation
         heldAnswers?.let { held ->
             waitingForServer += 1

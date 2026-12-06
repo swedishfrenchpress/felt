@@ -75,6 +75,8 @@ class WalletManager(
     /** Whether [applyDebugLaunch] does anything. Only in a debug build. */
     private val allowsDebugLaunch: Boolean = false,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    /** The wait between timed syncs, in milliseconds; a test stands in for the clock. */
+    private val waitBetweenSyncs: suspend (Long) -> Unit = { delay(it) },
     /** Where the wallet's own background work runs; the main thread in the app. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
@@ -333,17 +335,18 @@ class WalletManager(
     }
 
     /**
-     * The app came to the foreground: sync, then keep syncing every 60
-     * seconds while something is unconfirmed and every 3 minutes otherwise.
+     * The app came to the foreground: sync, then keep syncing at the pace
+     * [syncIntervalMillis] gives for the wallet as it stands. A change that
+     * calls for another pace starts the wait again at that pace.
      */
     fun onAppEnteredForeground() {
         if (!syncsAutomatically || !isWalletOpen || showsSampleActivity) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()
-            state.map { it.hasUnconfirmed }.distinctUntilChanged().collectLatest { unconfirmed ->
+            state.map { syncIntervalMillis(it) }.distinctUntilChanged().collectLatest { interval ->
                 while (true) {
-                    delay(if (unconfirmed) UNCONFIRMED_SYNC_INTERVAL_MS else IDLE_SYNC_INTERVAL_MS)
+                    waitBetweenSyncs(interval)
                     syncQuietly()
                 }
             }
@@ -733,8 +736,24 @@ class WalletManager(
         scope.launch { block() }
     }
 
-    private companion object {
-        const val UNCONFIRMED_SYNC_INTERVAL_MS = 60_000L
+    internal companion object {
+        /**
+         * After a sync the server did not answer. Three minutes of "Couldn't
+         * reach the server" is too long to leave someone waiting on a payment.
+         */
+        const val RETRY_SYNC_INTERVAL_MS = 15_000L
+
+        /** While the wallet is waiting on something: a block, or its first payment. */
+        const val WAITING_SYNC_INTERVAL_MS = 60_000L
         const val IDLE_SYNC_INTERVAL_MS = 180_000L
+
+        /** How long to leave before the next timed sync, as the wallet stands (PRODUCT.md, Sync). */
+        fun syncIntervalMillis(state: WalletState): Long = when {
+            state.isOutOfDate -> RETRY_SYNC_INTERVAL_MS
+            // A wallet with nothing in it yet is most likely waiting for its
+            // first payment, so it looks as often as one waiting on a block.
+            state.hasUnconfirmed || state.transactions.isEmpty() -> WAITING_SYNC_INTERVAL_MS
+            else -> IDLE_SYNC_INTERVAL_MS
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
+import com.swedishfrenchpress.felt.Core.Bitcoin.TransactionMapping
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
 import com.swedishfrenchpress.felt.Core.ReceivedPaymentEvent
@@ -15,20 +16,24 @@ import com.swedishfrenchpress.felt.Core.SampleActivity
 import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.WalletState
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import com.swedishfrenchpress.felt.testing.MemorySecureStorage
 import com.swedishfrenchpress.felt.testing.MemorySettings
 import com.swedishfrenchpress.felt.testing.MemoryWalletCache
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -60,6 +65,18 @@ class WalletManagerTest {
         syncsAutomatically = false,
         allowsDebugLaunch = true,
         nowMillis = { 1_800_000_000_000L },
+        scope = scope,
+    )
+
+    /** The wallet with its schedule on, and [pauses] standing in for the clock between syncs. */
+    private fun timedManager(pauses: Pauses) = WalletManager(
+        secureStorage = storage,
+        walletStore = cache,
+        settingsManager = settings,
+        engine = engine,
+        syncsAutomatically = true,
+        nowMillis = { 1_800_000_000_000L },
+        waitBetweenSyncs = pauses::pause,
         scope = scope,
     )
 
@@ -530,6 +547,98 @@ class WalletManagerTest {
     }
 
     /**
+     * PRODUCT.md, Sync: after a sync the server did not answer, the wallet
+     * tries again 15 seconds later, so "Couldn't reach the server" never sits
+     * for minutes.
+     */
+    @Test
+    fun afterASyncTheServerDidNotAnswerTheWalletTriesAgainFifteenSecondsLater() = runBlocking {
+        val pauses = Pauses()
+        val wallet = timedManager(pauses)
+        engine.serverReachable = false
+        wallet.initialize()
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeOnboarding()
+
+        pauses.awaitWaitOf(15_000)
+        assertTrue(wallet.state.value.isOutOfDate)
+
+        // Still no answer: it keeps asking at that pace.
+        val asked = engine.serverQuestions
+        pauses.pass()
+        pauses.awaitWaitOf(15_000)
+        assertEquals(asked + 1, engine.serverQuestions)
+        assertTrue(wallet.state.value.isOutOfDate)
+
+        // The server is back: the next try clears the notice, and the
+        // wallet goes back to its ordinary pace.
+        engine.serverReachable = true
+        pauses.pass()
+        pauses.awaitWaitOf(60_000)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    /**
+     * PRODUCT.md, Sync: every 60 seconds while something is unconfirmed or
+     * the wallet has no payments yet, and every 3 minutes otherwise.
+     */
+    @Test
+    fun theWalletSyncsEveryMinuteWhileItWaitsOnSomethingAndEveryThreeOtherwise() = runBlocking {
+        val pauses = Pauses()
+        val wallet = timedManager(pauses)
+        wallet.initialize()
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeOnboarding()
+
+        // Nothing in it yet: it is most likely waiting for its first payment.
+        pauses.awaitWaitOf(60_000)
+        assertTrue(wallet.state.value.transactions.isEmpty())
+
+        // A payment that has its block: nothing to wait on.
+        engine.receive(40_000, confirmed = true)
+        pauses.pass()
+        pauses.awaitWaitOf(180_000)
+        assertEquals(40_000L, wallet.state.value.balance)
+
+        // One on its way in: back to every minute until it confirms.
+        val arriving = engine.receive(5_000)
+        pauses.pass()
+        pauses.awaitWaitOf(60_000)
+        assertTrue(wallet.state.value.hasUnconfirmed)
+
+        engine.confirm(arriving)
+        pauses.pass()
+        pauses.awaitWaitOf(180_000)
+        assertFalse(wallet.state.value.hasUnconfirmed)
+    }
+
+    @Test
+    fun theSyncPaceFollowsTheWalletAsItStands() {
+        val settled = TransactionMapping.walletTransaction(
+            FakeWalletEngine().run {
+                receive(40_000, confirmed = true)
+                transactions.single()
+            },
+            firstSeenMillis = null,
+        )
+        val arriving = TransactionMapping.walletTransaction(
+            FakeWalletEngine().run {
+                receive(5_000)
+                transactions.single()
+            },
+            firstSeenMillis = 1_800_000_000_000L,
+        )
+        fun interval(state: WalletState) = WalletManager.syncIntervalMillis(state)
+
+        assertEquals(60_000L, interval(WalletState()))
+        assertEquals(180_000L, interval(WalletState(transactions = listOf(settled))))
+        assertEquals(60_000L, interval(WalletState(transactions = listOf(settled, arriving))))
+        // Not reaching the server outranks the rest, whatever the wallet holds.
+        assertEquals(15_000L, interval(WalletState(isOutOfDate = true)))
+        assertEquals(15_000L, interval(WalletState(transactions = listOf(settled), isOutOfDate = true)))
+    }
+
+    /**
      * PRODUCT.md, Sync: the wallet is never held while the server is waited
      * on. Deleting it answers at once, the sync that was waiting ends there,
      * and nothing is said about a wallet that is gone.
@@ -770,6 +879,42 @@ class WalletManagerTest {
         } catch (_: IllegalArgumentException) {
         }
         assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
+    }
+
+    /**
+     * Stands in for the clock between timed syncs: it notes how long the
+     * wallet asked to wait, and the wait lasts until the test lets it pass.
+     */
+    private class Pauses {
+        private val waiting = CopyOnWriteArrayList<Pair<Long, CompletableDeferred<Unit>>>()
+
+        suspend fun pause(milliseconds: Long) {
+            val wait = milliseconds to CompletableDeferred<Unit>()
+            waiting += wait
+            try {
+                wait.second.await()
+            } finally {
+                waiting -= wait
+            }
+        }
+
+        /** Returns once the wallet has settled into one wait of [milliseconds]. */
+        suspend fun awaitWaitOf(milliseconds: Long) {
+            try {
+                withTimeout(2_000) {
+                    while (waiting.map { it.first } != listOf(milliseconds)) delay(5)
+                }
+            } catch (timeout: TimeoutCancellationException) {
+                fail("expected one wait of $milliseconds ms, found ${waiting.map { it.first }}")
+            }
+        }
+
+        /** The wait in progress runs out. */
+        suspend fun pass() {
+            val passed = waiting.toList()
+            passed.forEach { it.second.complete(Unit) }
+            withTimeout(2_000) { while (waiting.any { it in passed }) delay(5) }
+        }
     }
 
     private companion object {
