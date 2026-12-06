@@ -76,6 +76,7 @@ where they can they show live data.
 | Wallet tab, no activity yet | The newest blocks and the upcoming one, live, no words |
 | Quantum vault, nothing in it | The padlock grid, open |
 | History, no activity, no results, no matches | The system glyph, with a title and a line |
+| Send tab, nothing to spend | An empty glass block with the Send arrow in its cells, with a title and a line |
 
 A picture that shows live data stands alone. One that shows no data keeps its
 title and the line under it.
@@ -163,7 +164,9 @@ Amount first, then the address, then a review.
 1. **Amount.** The tab itself shows the amount hero, the fiat line and the
    keypad, with Max and a Continue button. Continue is disabled at zero and
    when the amount is more than the spendable balance, with the note "Not
-   enough bitcoin".
+   enough bitcoin". With nothing spendable, the amount stays at zero and the
+   keypad gives way to an empty state, "No Bitcoin to Send", with "Enter an
+   amount" in Continue's place to bring the keypad back.
 2. **Send to.** A sheet with the address field, the clipboard suggestion, and
    "Scan QR code". An invalid entry says "Not a Bitcoin address". An address
    for another network says "This address is for a different Bitcoin network".

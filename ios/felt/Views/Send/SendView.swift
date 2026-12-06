@@ -30,6 +30,9 @@ struct SendView: View {
     @State private var showsScanner = false
     /// A scan taken on this tab, held until its scanner has closed.
     @State private var scannedRequest: BitcoinRequest?
+    /// "Enter an amount" was tapped on the empty state, so the keypad shows
+    /// although there is nothing to spend.
+    @State private var entersAmount = false
     @ObservedObject private var vault = VaultManager.shared
 
     // MARK: Amount
@@ -43,6 +46,14 @@ struct SendView: View {
     private var amountSats: UInt64 {
         if isUsingMax { return walletManager.balance }
         return requestedSats ?? AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
+    }
+
+    /// Nothing to spend and nothing started: the keypad gives way to the
+    /// empty state. Only once the wallet's history has been read, so a funded
+    /// wallet never flashes it on launch.
+    private var showsEmptyState: Bool {
+        walletManager.hasLoadedTransactions && walletManager.balance == 0
+            && destination == nil && amountString.isEmpty && !isUsingMax && !entersAmount
     }
 
     private var exceedsBalance: Bool {
@@ -86,6 +97,7 @@ struct SendView: View {
                 .scrollIndicators(.hidden)
             }
             .animation(CashuMotion.reflow, value: destination)
+            .animation(CashuMotion.crossFade, value: showsEmptyState)
             .navigationTitle("Send")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -137,6 +149,10 @@ struct SendView: View {
             }
             amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
         }
+        .onChange(of: isSelected) { _, selected in
+            // Leaving with nothing typed puts the empty state back for next time.
+            if !selected, amountString.isEmpty { entersAmount = false }
+        }
         .onChange(of: walletManager.balance) { _, balance in
             // Max means the whole balance, whatever it becomes.
             if isUsingMax {
@@ -182,41 +198,66 @@ struct SendView: View {
                     .transition(.opacity)
             }
 
-            Spacer(minLength: 0)
-
-            SpendableBalanceRow(
-                balanceText: AmountFormatter.sats(
-                    walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
-                ),
-                onUseMax: walletManager.balance > 0 ? useMax : nil,
-                isUsingMax: isUsingMax
-            )
-            // Aligned to the number pad below, not the CTA.
-            .padding(.horizontal, NumberPadMetrics.gutter)
-            .padding(.bottom, 8)
-
-            NumberPadAmountInput(amountString: Binding(
-                get: { amountString },
-                set: { value in
-                    // Typing takes over from Max, and from an
-                    // amount a request asked for.
-                    isUsingMax = false
-                    requestedSats = nil
-                    amountString = value
+            // The two faces under the amount trade places by cross-fade; the
+            // amount itself never moves.
+            if showsEmptyState {
+                Group {
+                    Spacer(minLength: 24)
+                    SendEmptyState()
+                    Spacer(minLength: 24)
+                    Button {
+                        HapticFeedback.selection()
+                        entersAmount = true
+                    } label: {
+                        Text("Enter an amount")
+                    }
+                    .flatSheetSecondaryButton()
+                    .accessibilityIdentifier("send-enter-amount")
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
                 }
-            ), unit: entryUnit)
-            .padding(.horizontal, NumberPadMetrics.gutter)
+                .transition(.opacity)
+            } else {
+                Group {
+                    Spacer(minLength: 0)
 
-            Button(action: continueFromAmount) {
-                Text("Continue")
+                    SpendableBalanceRow(
+                        balanceText: AmountFormatter.sats(
+                            walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                        ),
+                        onUseMax: walletManager.balance > 0 ? useMax : nil,
+                        isUsingMax: isUsingMax
+                    )
+                    // Aligned to the number pad below, not the CTA.
+                    .padding(.horizontal, NumberPadMetrics.gutter)
+                    .padding(.bottom, 8)
+
+                    NumberPadAmountInput(amountString: Binding(
+                        get: { amountString },
+                        set: { value in
+                            // Typing takes over from Max, and from an
+                            // amount a request asked for.
+                            isUsingMax = false
+                            requestedSats = nil
+                            amountString = value
+                        }
+                    ), unit: entryUnit)
+                    .padding(.horizontal, NumberPadMetrics.gutter)
+
+                    Button(action: continueFromAmount) {
+                        Text("Continue")
+                    }
+                    // Quiet tonal fill: the amount is not the commit.
+                    .flatSheetSecondaryButton()
+                    .disabled(!canContinue)
+                    .accessibilityIdentifier("send-continue")
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
+                }
+                .transition(.opacity)
             }
-            // Quiet tonal fill: the amount is not the commit.
-            .flatSheetSecondaryButton()
-            .disabled(!canContinue)
-            .accessibilityIdentifier("send-continue")
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
         }
     }
 
@@ -318,6 +359,7 @@ struct SendView: View {
         isUsingMax = false
         requestedSats = nil
         destination = nil
+        entersAmount = false
         if showingHistory {
             navigationManager.openHistory()
         } else {

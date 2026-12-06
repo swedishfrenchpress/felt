@@ -106,18 +106,33 @@ final class MainTabUITests: UITestBase {
 
     // MARK: Send
 
-    func testSendOpensOnTheAmountWithContinueOffAtZero() {
+    func testSendAtZeroShowsTheEmptyBlockAndStillTakesAnAmount() {
         tapTab("Send")
         XCTAssertTrue(app.navigationBars["Send"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["send-scan-button"].exists)
+        // Nothing to spend: the empty state stands where the keypad would.
+        let empty = app.descendants(matching: .any)["send-empty-state"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        XCTAssertTrue(empty.label.contains("No Bitcoin to Send"), empty.label)
+        XCTAssertFalse(app.buttons["5"].exists, "The keypad waits behind Enter an amount")
+        XCTAssertFalse(app.buttons["send-continue"].exists)
+
+        tapWhenReady(app.buttons["send-enter-amount"])
         let cont = app.buttons["send-continue"]
         XCTAssertTrue(cont.waitForExistence(timeout: 5))
         XCTAssertFalse(cont.isEnabled, "Nothing to send at zero")
         XCTAssertFalse(app.buttons["send-max"].exists, "An empty wallet has no Max")
+        XCTAssertFalse(empty.exists)
+
+        // Leaving with nothing typed brings the empty state back.
+        tapTab("Wallet")
+        tapTab("Send")
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
     }
 
     func testAmountOverTheBalanceSaysNotEnoughBitcoin() {
         tapTab("Send")
+        tapWhenReady(app.buttons["send-enter-amount"], timeout: 10)
         tapWhenReady(app.buttons["5"], timeout: 10)
         XCTAssertTrue(app.staticTexts["Not enough bitcoin"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["send-continue"].isEnabled)

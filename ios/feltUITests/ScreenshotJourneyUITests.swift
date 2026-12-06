@@ -73,6 +73,12 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("23-receive-copied")
 
         tapTab("Send")
+        // A wallet with nothing spendable yet opens on the empty state.
+        let enterAmount = app.buttons["send-enter-amount"]
+        if enterAmount.waitForExistence(timeout: 3) {
+            saveScreenshot("29-send-empty")
+            enterAmount.tap()
+        }
         XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 10))
         saveScreenshot("30-send")
         for key in ["9", "9", "9", "9", "9", "9", "9"] { tapWhenReady(app.buttons[key]) }
