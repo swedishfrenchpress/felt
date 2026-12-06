@@ -225,8 +225,8 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
 }
 .walk-text { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 14px; }
 .walk-text > p { color: var(--dim); }
-/* App names in a step stand out by colour, not weight: bold is kept for warnings. */
-.walk-text > p strong { color: var(--ink); font-weight: inherit; }
+/* App names in a step read as plain text: no bold, no colour. Bold is kept for the one warning. */
+.walk-text > p strong { font-weight: inherit; }
 .walk-shot { grid-column: 2; grid-row: 1; }
 /* A dotted outline set out into the margin, so its text lines up with the step's text above it. */
 .under {
@@ -275,7 +275,7 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
 .steps .body { display: flex; flex-direction: column; gap: 14px; }
 .steps .body > h3 { margin-bottom: -8px; }
 .steps .body > p { color: var(--dim); }
-.steps .body > p strong { color: var(--ink); font-weight: inherit; }
+.steps .body > p strong { font-weight: inherit; }
 .steps .body > p strong.warn { font-weight: 600; }
 
 .cmd { background: var(--fill); border-radius: 14px; display: flex; align-items: flex-start; gap: 8px; padding: 10px; }
