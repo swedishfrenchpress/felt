@@ -7,6 +7,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URL
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
@@ -373,11 +374,18 @@ class BdkWalletEngineInstrumentedTest {
         assertTrue(scanned.confirmedReceipts.isEmpty())
         assertTrue(engine.sync().snapshot.transactions.isEmpty())
 
-        // Regtest has no fee market: 5, 2 and 1 sat/vB.
+        // A regtest node has no fee market until it has seen enough blocks
+        // with payments in them: until then 5, 2 and 1 sat/vB stand in. Once
+        // it has estimates of its own they are used, as any server's are.
         val rates = checkNotNull(engine.feeRates())
-        assertEquals(1_250L, rates.satPerKwu(FeeSpeed.Fast))
-        assertEquals(500L, rates.satPerKwu(FeeSpeed.Normal))
-        assertEquals(250L, rates.satPerKwu(FeeSpeed.Slow))
+        val serverHasNoEstimates = URL("$url/fee-estimates").readText().trim() == "{}"
+        if (serverHasNoEstimates) {
+            assertEquals(1_250L, rates.satPerKwu(FeeSpeed.Fast))
+            assertEquals(500L, rates.satPerKwu(FeeSpeed.Normal))
+            assertEquals(250L, rates.satPerKwu(FeeSpeed.Slow))
+        } else {
+            assertTrue(FeeSpeed.entries.all { rates.satPerKwu(it) >= 250L })
+        }
     }
 
     /**
