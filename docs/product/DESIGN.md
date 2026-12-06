@@ -196,6 +196,18 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 
 **Key Characteristics:**
 
+- **New drawings use the block style; the chrome artwork is the old style.**
+  The block style is the block card's faces (glass with rising liquid and a
+  lit line, the grey mined block, the green block with a check, the
+  inverted-ink block with a lock) and the padlock grid's rounded cells (62%
+  of the pitch, corners at 28% of the cell, a shape drawn one tone brighter).
+  Never use the chrome artwork (crystal ball, padlock, magnifier, hourglass,
+  pot, or the rose shader in `dev/artwork`) for anything new; it stays only
+  on screens that already show it. Before choosing a style, read `main`'s
+  latest commits and this file, never an unmerged branch (`tulip-theme` is
+  an exploration, not the current style).
+  Why: the user's own words; the chrome is the old style and the blocks are
+  the new one.
 - Semantic-only palette. Zero custom color extensions. `Color.primary`,
   `Color.secondary`, `Color.accentColor` plus three state hues (green, orange, red).
 - Inverted-ink `AccentColor`: pure black in light mode, pure white in dark mode.
@@ -1234,6 +1246,20 @@ section. Defined in `HistoryView.swift` → `cashuRequestRow(request:, staggerIn
   Nostr settings hub reads as one family with Locked Ecash. New settings inputs
   should follow that input surface, not `.roundedBorder`.* Any remaining
   `.roundedBorder` fields are legacy.
+- **Scan on Send to** *(2026-12-06, iOS)*: a glass block the address
+  field's height, set beside the field on its line (`ScanBlockButton`), in
+  place of the "Scan QR code" row with its `qrcode.viewfinder` glyph, which
+  read as an outdated pattern. The block is the block card's waiting glass
+  (`secondarySystemFill` frame, corners at 22%, a face inset 12.5%) with a
+  nine by nine QR of the padlock grid's cells on its face: finders at 90%
+  ink, data at 55%, the rest at 10%. Its cells search in as the vault's
+  secrets do, then every 5.2 s the liquid's lit line rises through the face
+  over 1.1 s, lighting the cells it crosses. Reduce Motion: it stands still.
+  No words; VoiceOver reads "Scan QR code". The sheet under the field stays
+  empty. The user picked Beside from four directions prototyped side by side
+  (Block, Cells, Beside, Eye) in `dev/prototypes/send-scan`.
+  Why: the row was a generic system pattern; the block is felt's own
+  drawing and keeps Scan within reach without taking the sheet.
 - **Amount entry**: never a raw TextField. The dedicated
   `ios/CashuWallet/Views/Components/AmountEntryView.swift` view owns this — a
   full-screen canvas with `CurrencyAmountDisplay`, fiat-primary toggle, mint
@@ -1512,9 +1538,9 @@ shows the next block beside the last three.
   with an open lock). The empty vault screen's mark is the padlock grid, open
   (`PadlockGrid`): the same 79 cells that close into the guarding grid once
   bitcoin is protected, the user's pick from four directions; it replaced the
-  chrome padlock there. Left alone on purpose: the chrome artwork on the
-  wallet's own empty screens (felt's brand family, where nothing is happening),
-  except Home's (below), History rows' direction arrows, and the green checks
+  chrome padlock there. Left alone on purpose: the old chrome artwork on the
+  wallet's own empty screens, kept only where it already is and never used
+  for new work (Key Characteristics, §1), except Home's (below), History rows' direction arrows, and the green checks
   on restore and in Settings, which are not payments.
   *(Amended 2026-12-06: Home's empty state shows the newest blocks, not the
   crystal ball; the user's pick from three directions.)*
@@ -1628,6 +1654,23 @@ colors — never emoji, never `PaymentMethodKind.symbol` glyphs. *Carve-out
 avatar in `CurrencyPickerSheet`, and only there — clipped inside the circular
 `CurrencyAvatar` so it reads as a contained flag chip (the Family idiom), not
 loose inline emoji. Everywhere else the no-emoji rule stands.
+*Carve-out (flow entry points, 2026-12-06):* see The Drawn-Entry Rule.
+
+**The Drawn-Entry Rule.** An entry point inside a flow sheet (Send to,
+Receive) is never a system list row of SF Symbol, title, subtitle and
+chevron. It is drawn in the block style and set where the hand already is,
+as Scan on Send to is (`ScanBlockButton`, beside the address field; §5
+Inputs). Toolbar utility buttons (the Wallet and Send tabs' scan buttons)
+keep their SF Symbols.
+Why: in the user's words, the row is "an outdated UI pattern. We have our
+own illustration and design language."
+
+**The Picture-Is-the-Label Rule.** A control drawn in the block style whose
+picture says what it does (a QR for Scan) has no visible label. The words
+live only in its accessibility label ("Scan QR code"). This is the control's
+side of the empty-state rule (§5 Empty states): a picture that already says
+it takes no words.
+Why: the user's own words, "it's clear enough it means scan."
 
 **The Plain-Button Rule.** Utility actions (close `xmark`, copy, refresh,
 chevron disclosure) use `.buttonStyle(.plain)` with an SF Symbol. They do not
