@@ -203,90 +203,120 @@ VK_INLINE int vk_first_position(const vk_table *table, const uint64_t z0[4], con
 
 #if VK_HAVE_ARM_SHA
 
-/* Where a digest's locktime lands in its tail, worked out once per search. */
+/*
+ * A digest laid out for VK_LANES tries at once. Used when the four locktime
+ * bytes lie inside the tail's first block (lock_offset <= 60), which holds for
+ * every digest of the lock; otherwise the search goes one try at a time.
+ */
 typedef struct {
-    uint32x4_t tail[8];     /* the tail's words, locktime bytes zero */
-    uint32x4_t in_first[8]; /* all ones in the word that takes the locktime's leading bytes */
-    uint32x4_t in_next[8];  /* all ones in the word that takes the rest, if it spills over */
-    uint32_t shift;         /* 8 times the locktime's byte offset inside its first word */
+    uint32x4_t tail[8];   /* the tail's words, locktime bytes zero */
+    uint32x4_t lead_mask; /* all ones in the word of vector `vector` that takes the locktime's leading bytes */
+    uint32x4_t rest_here; /* all ones in the word of the same vector that takes the rest, if it is there */
+    uint32x4_t rest_next; /* all ones in the first word of the next vector, if the rest is there */
+    uint32_t vector;      /* which of the first block's four vectors holds the leading bytes */
+    uint32_t shift;       /* 8 times the locktime's byte offset inside its word */
     uint32x4_t mid_abcd, mid_efgh;
     uint32_t blocks;
 } vk_wide_digest;
 
-static void vk_wide_prepare(const vk_digest *digest, vk_wide_digest *wide)
+/* Returns 0 when the digest cannot be laid out this way. */
+static int vk_wide_prepare(const vk_digest *digest, vk_wide_digest *wide)
 {
-    uint32_t word = digest->lock_offset >> 2;
-    uint32_t first[32], next[32];
+    const uint32_t word = digest->lock_offset >> 2;
+    uint32_t lead[4] = { 0, 0, 0, 0 }, here[4] = { 0, 0, 0, 0 }, next[4] = { 0, 0, 0, 0 };
     int v;
 
-    memset(first, 0, sizeof first);
-    memset(next, 0, sizeof next);
-    first[word] = 0xffffffffu;
+    if (digest->lock_offset > 60) return 0;
+    wide->vector = word >> 2;
     wide->shift = 8 * (digest->lock_offset & 3);
-    if (wide->shift != 0) next[word + 1] = 0xffffffffu;
-    for (v = 0; v < 8; v++) {
-        wide->tail[v] = vld1q_u32(digest->tail + 4 * v);
-        wide->in_first[v] = vld1q_u32(first + 4 * v);
-        wide->in_next[v] = vld1q_u32(next + 4 * v);
+    lead[word & 3] = 0xffffffffu;
+    if (wide->shift != 0) {
+        if ((word & 3) < 3) here[(word & 3) + 1] = 0xffffffffu; else next[0] = 0xffffffffu;
     }
+    wide->lead_mask = vld1q_u32(lead);
+    wide->rest_here = vld1q_u32(here);
+    wide->rest_next = vld1q_u32(next);
+    for (v = 0; v < 8; v++) wide->tail[v] = vld1q_u32(digest->tail + 4 * v);
     wide->mid_abcd = vld1q_u32(digest->mid);
     wide->mid_efgh = vld1q_u32(digest->mid + 4);
     wide->blocks = digest->tail_blocks;
+    return 1;
 }
 
-/* The digests of VK_LANES locktimes, locktime, locktime + 1, ..., as numbers. */
-VK_INLINE void vk_wide_digest_numbers(const vk_wide_digest *wide, uint32_t locktime, uint64_t out[VK_LANES][4])
+/*
+ * SHA-256(SHA-256(preimage)) for the locktimes locktime, locktime + 1, ...,
+ * one in each lane, left as SHA-256 states. `vector` is wide->vector, passed
+ * as a constant so that each of its four values gets its own straight code.
+ */
+VK_INLINE void vk_wide_hash(const vk_wide_digest *wide, const uint32_t vector, uint32_t locktime, vk_lanes_state *state)
 {
-    vk_lanes_state state;
-    uint32x4_t m[VK_LANES][4];
-    uint32x4_t lead[VK_LANES], rest[VK_LANES];
+    vk_lanes_block block;
     const uint32x4_t iv_abcd = vld1q_u32(VK_IV), iv_efgh = vld1q_u32(VK_IV + 4);
     const uint32_t pad_words[8] = { 0x80000000u, 0, 0, 0, 0, 0, 0, 256 };
     const uint32x4_t pad_a = vld1q_u32(pad_words), pad_b = vld1q_u32(pad_words + 4);
-    int l, v;
+    int l;
 
     for (l = 0; l < VK_LANES; l++) {
         /* Byte-swapped, the locktime's first serialized byte leads the word. */
         const uint32_t swapped = __builtin_bswap32(locktime + (uint32_t)l);
-        lead[l] = vdupq_n_u32(swapped >> wide->shift);
-        rest[l] = vdupq_n_u32(wide->shift ? swapped << (32 - wide->shift) : 0);
-        state.abcd[l] = wide->mid_abcd;
-        state.efgh[l] = wide->mid_efgh;
-        for (v = 0; v < 4; v++) {
-            m[l][v] = vorrq_u32(wide->tail[v],
-                                vorrq_u32(vandq_u32(lead[l], wide->in_first[v]),
-                                          vandq_u32(rest[l], wide->in_next[v])));
-        }
+        const uint32x4_t lead = vdupq_n_u32(swapped >> wide->shift);
+        const uint32x4_t rest = vdupq_n_u32(wide->shift ? swapped << (32 - wide->shift) : 0);
+        const uint32x4_t here = vorrq_u32(vandq_u32(lead, wide->lead_mask), vandq_u32(rest, wide->rest_here));
+        const uint32x4_t next = vandq_u32(rest, wide->rest_next);
+        block.m0[l] = vector == 0 ? vorrq_u32(wide->tail[0], here) : wide->tail[0];
+        block.m1[l] = vector == 1 ? vorrq_u32(wide->tail[1], here) : vector == 0 ? vorrq_u32(wide->tail[1], next) : wide->tail[1];
+        block.m2[l] = vector == 2 ? vorrq_u32(wide->tail[2], here) : vector == 1 ? vorrq_u32(wide->tail[2], next) : wide->tail[2];
+        block.m3[l] = vector == 3 ? vorrq_u32(wide->tail[3], here) : vector == 2 ? vorrq_u32(wide->tail[3], next) : wide->tail[3];
+        state->abcd[l] = wide->mid_abcd;
+        state->efgh[l] = wide->mid_efgh;
     }
-    vk_compress_arm_lanes(&state, m);
+    vk_compress_arm_lanes(state, &block);
 
     if (wide->blocks == 2) {
+        /* The second block holds no locktime byte: it is the same in every lane. */
         for (l = 0; l < VK_LANES; l++) {
-            for (v = 0; v < 4; v++) {
-                m[l][v] = vorrq_u32(wide->tail[4 + v],
-                                    vorrq_u32(vandq_u32(lead[l], wide->in_first[4 + v]),
-                                              vandq_u32(rest[l], wide->in_next[4 + v])));
-            }
+            block.m0[l] = wide->tail[4];
+            block.m1[l] = wide->tail[5];
+            block.m2[l] = wide->tail[6];
+            block.m3[l] = wide->tail[7];
         }
-        vk_compress_arm_lanes(&state, m);
+        vk_compress_arm_lanes(state, &block);
     }
 
+    /* The second hash: one block holding the first hash and its padding. */
     for (l = 0; l < VK_LANES; l++) {
-        m[l][0] = state.abcd[l];
-        m[l][1] = state.efgh[l];
-        m[l][2] = pad_a;
-        m[l][3] = pad_b;
-        state.abcd[l] = iv_abcd;
-        state.efgh[l] = iv_efgh;
+        block.m0[l] = state->abcd[l];
+        block.m1[l] = state->efgh[l];
+        block.m2[l] = pad_a;
+        block.m3[l] = pad_b;
+        state->abcd[l] = iv_abcd;
+        state->efgh[l] = iv_efgh;
     }
-    vk_compress_arm_lanes(&state, m);
+    vk_compress_arm_lanes(state, &block);
+}
 
-    for (l = 0; l < VK_LANES; l++) {
-        uint32_t words[8];
-        vst1q_u32(words, state.abcd[l]);
-        vst1q_u32(words + 4, state.efgh[l]);
-        vk_state_to_number(words, out[l]);
+static void vk_wide_hash_any(const vk_wide_digest *wide, uint32_t locktime, vk_lanes_state *state)
+{
+    switch (wide->vector) {
+    case 0: vk_wide_hash(wide, 0, locktime, state); break;
+    case 1: vk_wide_hash(wide, 1, locktime, state); break;
+    case 2: vk_wide_hash(wide, 2, locktime, state); break;
+    default: vk_wide_hash(wide, 3, locktime, state); break;
     }
+}
+
+/* The most significant 64 bits of a lane's hash taken as a number. */
+VK_INLINE uint64_t vk_lane_top(const vk_lanes_state *state, int lane)
+{
+    return ((uint64_t)vgetq_lane_u32(state->abcd[lane], 0) << 32) | vgetq_lane_u32(state->abcd[lane], 1);
+}
+
+VK_INLINE void vk_lane_number(const vk_lanes_state *state, int lane, uint64_t out[4])
+{
+    uint32_t words[8];
+    vst1q_u32(words, state->abcd[lane]);
+    vst1q_u32(words + 4, state->efgh[lane]);
+    vk_state_to_number(words, out);
 }
 
 #endif
@@ -303,33 +333,54 @@ int vk_search(const vk_table *table, const vk_digest *digests,
     uint32_t n = 0;
 
 #if VK_HAVE_ARM_SHA
-    if (mode == VK_AUTO) {
-        vk_wide_digest wide0, wide1;
-        vk_wide_prepare(&digests[0], &wide0);
-        vk_wide_prepare(&digests[1], &wide1);
+    vk_wide_digest wide0, wide1;
+    if (mode == VK_AUTO && vk_wide_prepare(&digests[0], &wide0) && vk_wide_prepare(&digests[1], &wide1)) {
+        /*
+         * A quick look before the exact test. With a = top(z1) - top(z0) on
+         * the most significant 64 bits alone, the most significant 64 bits of
+         * d = 2 (z1 - z0) mod q are 2a + e with e from -3 to 2: one borrow
+         * from the lower limbs, doubled; the bit shifted up from below; and
+         * one carry or borrow from the multiples of 2^256 - q that the
+         * reductions add. So the slice of d by its top bits is the slice of
+         * 2a or a neighbour, and a try can be dropped when neither the slice
+         * of 2a nor its two neighbours has a window.
+         */
+        uint8_t near[VK_FILTER_SIZE];
+        uint32_t i;
+        for (i = 0; i < VK_FILTER_SIZE; i++) {
+            near[i] = table->filter[i] | table->filter[(i + 1) % VK_FILTER_SIZE] |
+                      table->filter[(i + VK_FILTER_SIZE - 1) % VK_FILTER_SIZE];
+        }
 
         while (count - n >= VK_LANES) {
-            uint64_t z0[VK_LANES][4], z1[VK_LANES][4];
+            vk_lanes_state s0, s1;
             int l;
 
             if ((n % VK_STOP_EVERY) < VK_LANES && stop && vk_flag_get(stop)) {
                 *tries = n;
                 return VK_STOPPED;
             }
-            vk_wide_digest_numbers(&wide0, first + n, z0);
-            vk_wide_digest_numbers(&wide1, first + n, z1);
+            vk_wide_hash_any(&wide0, first + n, &s0);
+            vk_wide_hash_any(&wide1, first + n, &s1);
             for (l = 0; l < VK_LANES; l++) {
-                int window = vk_first_position(table, z0[l], z1[l]);
-                if (window >= 0 &&
-                    vk_finish_try(table, digests, first + n + (uint32_t)l, VK_SINGLE, z1[l], window, hit)) {
-                    *tries = (uint64_t)n + (uint64_t)l + 1;
-                    return VK_FOUND;
+                const uint64_t twice = (vk_lane_top(&s1, l) - vk_lane_top(&s0, l)) << 1;
+                if (near[twice >> (64 - VK_FILTER_BITS)]) {
+                    uint64_t z0[4], z1[4];
+                    int window;
+                    vk_lane_number(&s0, l, z0);
+                    vk_lane_number(&s1, l, z1);
+                    window = vk_first_position(table, z0, z1);
+                    if (window >= 0 &&
+                        vk_finish_try(table, digests, first + n + (uint32_t)l, VK_SINGLE, z1, window, hit)) {
+                        *tries = (uint64_t)n + (uint64_t)l + 1;
+                        return VK_FOUND;
+                    }
                 }
             }
             n += VK_LANES;
         }
-        mode = VK_SINGLE;
     }
+    if (mode == VK_AUTO) mode = VK_SINGLE;
 #endif
 
     for (; n < count; n++) {

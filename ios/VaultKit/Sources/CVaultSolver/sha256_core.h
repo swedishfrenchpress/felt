@@ -69,40 +69,63 @@ VK_INLINE void vk_compress_portable(uint32_t state[8], const uint32_t block[16])
 
 /*
  * A block is four vectors of four words. Step i runs rounds 4i to 4i + 3 on
- * the words W[4i .. 4i + 3], which sit in m[i mod 4], and then replaces them
- * with W[4i + 16 .. 4i + 19] for the step four later.
+ * the words W[4i .. 4i + 3], which sit in the vector `now`, and then replaces
+ * them with W[4i + 16 .. 4i + 19] for the step four later. The last four
+ * steps need no new words.
+ *
+ * The sixteen steps are written out one by one, with every value in a named
+ * variable. Left as a loop over an array the compiler keeps the words in
+ * memory, and a block takes half as long again.
  */
+#define VK_ROUNDS(i, abcd, efgh, now)                                          \
+    do {                                                                       \
+        const uint32x4_t wk_ = vaddq_u32(now, vld1q_u32(VK_K + 4 * (i)));      \
+        const uint32x4_t before_ = abcd;                                       \
+        abcd = vsha256hq_u32(abcd, efgh, wk_);                                 \
+        efgh = vsha256h2q_u32(efgh, before_, wk_);                             \
+    } while (0)
+
+#define VK_STEP(i, abcd, efgh, now, next, third, fourth)                       \
+    do {                                                                       \
+        VK_ROUNDS(i, abcd, efgh, now);                                         \
+        now = vsha256su1q_u32(vsha256su0q_u32(now, next), third, fourth);      \
+    } while (0)
+
 VK_INLINE void vk_compress_arm(uint32_t state[8], const uint32_t block[16])
 {
     uint32x4_t abcd = vld1q_u32(state);
     uint32x4_t efgh = vld1q_u32(state + 4);
     const uint32x4_t abcd_in = abcd, efgh_in = efgh;
-    uint32x4_t m[4];
-    int i;
+    uint32x4_t m0 = vld1q_u32(block);
+    uint32x4_t m1 = vld1q_u32(block + 4);
+    uint32x4_t m2 = vld1q_u32(block + 8);
+    uint32x4_t m3 = vld1q_u32(block + 12);
 
-    m[0] = vld1q_u32(block);
-    m[1] = vld1q_u32(block + 4);
-    m[2] = vld1q_u32(block + 8);
-    m[3] = vld1q_u32(block + 12);
+    VK_STEP(0, abcd, efgh, m0, m1, m2, m3);
+    VK_STEP(1, abcd, efgh, m1, m2, m3, m0);
+    VK_STEP(2, abcd, efgh, m2, m3, m0, m1);
+    VK_STEP(3, abcd, efgh, m3, m0, m1, m2);
+    VK_STEP(4, abcd, efgh, m0, m1, m2, m3);
+    VK_STEP(5, abcd, efgh, m1, m2, m3, m0);
+    VK_STEP(6, abcd, efgh, m2, m3, m0, m1);
+    VK_STEP(7, abcd, efgh, m3, m0, m1, m2);
+    VK_STEP(8, abcd, efgh, m0, m1, m2, m3);
+    VK_STEP(9, abcd, efgh, m1, m2, m3, m0);
+    VK_STEP(10, abcd, efgh, m2, m3, m0, m1);
+    VK_STEP(11, abcd, efgh, m3, m0, m1, m2);
+    VK_ROUNDS(12, abcd, efgh, m0);
+    VK_ROUNDS(13, abcd, efgh, m1);
+    VK_ROUNDS(14, abcd, efgh, m2);
+    VK_ROUNDS(15, abcd, efgh, m3);
 
-    for (i = 0; i < 16; i++) {
-        const uint32x4_t wk = vaddq_u32(m[i & 3], vld1q_u32(VK_K + 4 * i));
-        const uint32x4_t before = abcd;
-        abcd = vsha256hq_u32(abcd, efgh, wk);
-        efgh = vsha256h2q_u32(efgh, before, wk);
-        if (i < 12) {
-            m[i & 3] = vsha256su1q_u32(vsha256su0q_u32(m[i & 3], m[(i + 1) & 3]),
-                                       m[(i + 2) & 3], m[(i + 3) & 3]);
-        }
-    }
     vst1q_u32(state, vaddq_u32(abcd, abcd_in));
     vst1q_u32(state + 4, vaddq_u32(efgh, efgh_in));
 }
 
 /*
- * The same on VK_LANES independent blocks at once. One block's rounds wait on
- * each other, so a core that can start several SHA-256 instructions in a
- * cycle sits partly idle on one block; side by side they fill it.
+ * The same on VK_LANES independent blocks at once. The rounds of one block
+ * wait on each other, and the core has room to run several blocks' rounds in
+ * the same cycles: side by side, eight blocks take little longer than one.
  */
 #ifndef VK_LANES
 #define VK_LANES 4
@@ -113,29 +136,53 @@ typedef struct {
     uint32x4_t efgh[VK_LANES];
 } vk_lanes_state;
 
-VK_INLINE void vk_compress_arm_lanes(vk_lanes_state *s, uint32x4_t m[VK_LANES][4])
-{
-    vk_lanes_state in = *s;
-    int i, l;
+/* One block's four message vectors for each lane. */
+typedef struct {
+    uint32x4_t m0[VK_LANES], m1[VK_LANES], m2[VK_LANES], m3[VK_LANES];
+} vk_lanes_block;
 
-    for (i = 0; i < 16; i++) {
-        const uint32x4_t k = vld1q_u32(VK_K + 4 * i);
-        for (l = 0; l < VK_LANES; l++) {
-            const uint32x4_t wk = vaddq_u32(m[l][i & 3], k);
-            const uint32x4_t before = s->abcd[l];
-            s->abcd[l] = vsha256hq_u32(s->abcd[l], s->efgh[l], wk);
-            s->efgh[l] = vsha256h2q_u32(s->efgh[l], before, wk);
-        }
-        if (i < 12) {
-            for (l = 0; l < VK_LANES; l++) {
-                m[l][i & 3] = vsha256su1q_u32(vsha256su0q_u32(m[l][i & 3], m[l][(i + 1) & 3]),
-                                              m[l][(i + 2) & 3], m[l][(i + 3) & 3]);
-            }
-        }
-    }
-    for (l = 0; l < VK_LANES; l++) {
-        s->abcd[l] = vaddq_u32(s->abcd[l], in.abcd[l]);
-        s->efgh[l] = vaddq_u32(s->efgh[l], in.efgh[l]);
+#define VK_EACH_LANE for (l = 0; l < VK_LANES; l++)
+
+#define VK_LANES_STEP(i, now, next, third, fourth)                             \
+    do {                                                                       \
+        VK_EACH_LANE VK_ROUNDS(i, abcd[l], efgh[l], b.now[l]);                 \
+        VK_EACH_LANE b.now[l] = vsha256su1q_u32(vsha256su0q_u32(b.now[l], b.next[l]), b.third[l], b.fourth[l]); \
+    } while (0)
+
+#define VK_LANES_ROUNDS(i, now)                                                \
+    do {                                                                       \
+        VK_EACH_LANE VK_ROUNDS(i, abcd[l], efgh[l], b.now[l]);                 \
+    } while (0)
+
+VK_INLINE void vk_compress_arm_lanes(vk_lanes_state *state, const vk_lanes_block *block)
+{
+    /* Copies in local variables, so that nothing is read back from memory between steps. */
+    uint32x4_t abcd[VK_LANES], efgh[VK_LANES];
+    vk_lanes_block b = *block;
+    int l;
+
+    VK_EACH_LANE { abcd[l] = state->abcd[l]; efgh[l] = state->efgh[l]; }
+
+    VK_LANES_STEP(0, m0, m1, m2, m3);
+    VK_LANES_STEP(1, m1, m2, m3, m0);
+    VK_LANES_STEP(2, m2, m3, m0, m1);
+    VK_LANES_STEP(3, m3, m0, m1, m2);
+    VK_LANES_STEP(4, m0, m1, m2, m3);
+    VK_LANES_STEP(5, m1, m2, m3, m0);
+    VK_LANES_STEP(6, m2, m3, m0, m1);
+    VK_LANES_STEP(7, m3, m0, m1, m2);
+    VK_LANES_STEP(8, m0, m1, m2, m3);
+    VK_LANES_STEP(9, m1, m2, m3, m0);
+    VK_LANES_STEP(10, m2, m3, m0, m1);
+    VK_LANES_STEP(11, m3, m0, m1, m2);
+    VK_LANES_ROUNDS(12, m0);
+    VK_LANES_ROUNDS(13, m1);
+    VK_LANES_ROUNDS(14, m2);
+    VK_LANES_ROUNDS(15, m3);
+
+    VK_EACH_LANE {
+        state->abcd[l] = vaddq_u32(abcd[l], state->abcd[l]);
+        state->efgh[l] = vaddq_u32(efgh[l], state->efgh[l]);
     }
 }
 #else
