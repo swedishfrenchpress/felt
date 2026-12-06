@@ -51,9 +51,16 @@ enum BroadcastOutcome: Equatable, Sendable {
 /// Owns the BDK wallet, its SQLite store and the Esplora client.
 ///
 /// Every BDK call in the app goes through here. The actor runs on its own
-/// serial queue, so those calls (many of them blocking network requests) never
-/// touch the main thread, never tie up Swift's shared thread pool, and never
-/// run two at a time.
+/// serial queue, so calls on the wallet and its store never touch the main
+/// thread, never tie up Swift's shared thread pool, and never run two at a
+/// time.
+///
+/// A call to the server blocks until the server answers or the request times
+/// out, which can be half a minute. Those calls run on a queue of their own,
+/// off the actor, so the wallet is never held while the network is waited on:
+/// it can be read, closed or deleted at once. Conversations with the server
+/// still take turns, one at a time in the order they were asked for, and an
+/// answer is only used if the wallet that asked is still the one open.
 actor WalletEngine {
     enum Storage: Sendable {
         case sqlite(URL)
@@ -84,6 +91,20 @@ actor WalletEngine {
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
     }
+
+    /// Where the blocking calls to the server run. See `askServer`.
+    private static let serverQueue = DispatchQueue(
+        label: "com.swedishfrenchpress.felt.wallet-server",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+
+    /// Counts every open and close. Work that waited for the server compares
+    /// it with the count it started under: when they differ, the wallet it
+    /// started with is gone, and what the server said is dropped.
+    private var session = 0
+    private var turnTaken = false
+    private var waitingForTurn: [CheckedContinuation<Void, Never>] = []
 
     private var wallet: Wallet?
     private var persister: Persister?
@@ -177,8 +198,16 @@ actor WalletEngine {
         return Opened(snapshot: makeSnapshot(), createdStore: createdStore)
     }
 
-    /// Releases the wallet and its store.
+    /// Releases the wallet and its store. Never waits for the server: whatever
+    /// was being asked on this wallet's behalf is left to finish by itself,
+    /// and its answer is dropped.
     func close() {
+        session += 1
+        turnTaken = false
+        let waiting = waitingForTurn
+        waitingForTurn.removeAll()
+        waiting.forEach { $0.resume() }
+
         prepared.removeAll()
         recentlySent.removeAll()
         wallet = nil
@@ -228,15 +257,61 @@ actor WalletEngine {
 
     // MARK: - Server
 
-    func setServer(url: String) {
+    /// Waits until no other conversation with the server is under way, so
+    /// they run as they always have: one at a time, in the order asked for.
+    /// Returns the session the turn belongs to, to hand back to `endTurn`.
+    /// Throws when the wallet was closed during the wait.
+    private func takeTurn() async throws -> Int {
+        let asked = session
+        if turnTaken {
+            await withCheckedContinuation { waitingForTurn.append($0) }
+        } else {
+            turnTaken = true
+        }
+        guard session == asked else { throw WalletError.notInitialized }
+        return asked
+    }
+
+    private func endTurn(_ turn: Int) {
+        // A turn taken before a close ended with that close.
+        guard turn == session else { return }
+        if waitingForTurn.isEmpty {
+            turnTaken = false
+        } else {
+            waitingForTurn.removeFirst().resume()
+        }
+    }
+
+    /// Runs a blocking call to the server off the actor. The caller is
+    /// suspended, not blocked: the wallet stays free while the server is
+    /// waited on.
+    private static func askServer<Answer: Sendable>(
+        _ call: @escaping @Sendable () throws -> Answer
+    ) async throws -> Answer {
+        try await withCheckedThrowingContinuation { continuation in
+            serverQueue.async {
+                continuation.resume(with: Result { try call() })
+            }
+        }
+    }
+
+    func setServer(url: String) async {
+        guard let turn = try? await takeTurn() else { return }
+        defer { endTurn(turn) }
         client = Self.makeClient(url: url)
     }
 
     /// True when `url` answers as an Esplora server for this wallet's chain.
-    func canConnect(to url: String) -> Bool {
+    func canConnect(to url: String) async -> Bool {
+        guard let turn = try? await takeTurn() else { return false }
+        defer { endTurn(turn) }
         let candidate = EsploraClient(url: Self.normalizedServerURL(url), proxy: nil, timeout: 10)
-        guard let genesis = try? candidate.getBlockHash(blockHeight: 0),
-              (try? candidate.getHeight()) != nil else { return false }
+        let answer = try? await Self.askServer { () -> BlockHash in
+            let genesis = try candidate.getBlockHash(blockHeight: 0)
+            _ = try candidate.getHeight()
+            return genesis
+        }
+        guard let genesis = answer, session == turn else { return false }
         // A server for another network would feed the wallet a chain it
         // cannot connect to its own.
         guard let ours = wallet?.checkpoints().first(where: { $0.height == 0 }) else { return true }
@@ -299,48 +374,61 @@ actor WalletEngine {
 
     /// Looks for the wallet's coins from scratch, stopping after 20 unused
     /// addresses in a row. For a restored seed.
-    func fullScan() throws -> WalletSnapshot {
-        let wallet = try requireWallet()
-        let client = try requireClient()
-        do {
-            let request = try wallet.startFullScan().build()
-            let update = try client.fullScan(
-                request: request,
-                stopGap: UInt64(Self.stopGap),
-                parallelRequests: Self.parallelRequests
-            )
-            try apply(update)
-        } catch {
-            throw Self.syncError(error)
-        }
-        return makeSnapshot()
+    func fullScan() async throws -> WalletSnapshot {
+        try await serverRound(
+            asking: { try $0.startFullScan().build() },
+            fetch: { client, request in
+                try client.fullScan(
+                    request: request,
+                    stopGap: UInt64(Self.stopGap),
+                    parallelRequests: Self.parallelRequests
+                )
+            }
+        )
     }
 
     /// Asks the server about every address the wallet has handed out.
-    func sync() throws -> WalletSnapshot {
-        let wallet = try requireWallet()
-        let client = try requireClient()
-        do {
-            let request = try wallet.startSyncWithRevealedSpks().build()
-            let update = try client.sync(request: request, parallelRequests: Self.parallelRequests)
-            try apply(update)
-        } catch {
-            throw Self.syncError(error)
-        }
-        return makeSnapshot()
+    func sync() async throws -> WalletSnapshot {
+        try await serverRound(
+            asking: { try $0.startSyncWithRevealedSpks().build() },
+            fetch: { client, request in
+                try client.sync(request: request, parallelRequests: Self.parallelRequests)
+            }
+        )
     }
 
     /// Asks the server about one receive address only: the Receive tab's
     /// frequent check while its QR is on screen.
-    func syncAddress(index: UInt32) throws -> WalletSnapshot {
-        let wallet = try requireWallet()
-        let client = try requireClient()
+    func syncAddress(index: UInt32) async throws -> WalletSnapshot {
+        try await serverRound(
+            asking: {
+                try $0.startSyncWithSpkIndices(externalIndices: [index], internalIndices: []).build()
+            },
+            fetch: { client, request in
+                try client.sync(request: request, parallelRequests: 1)
+            }
+        )
+    }
+
+    /// One round with the server. The question is put together from the
+    /// wallet here on the actor, the server is asked off it, and the answer
+    /// is applied back here.
+    ///
+    /// The wallet may be closed, deleted or replaced while the server is
+    /// waited on. The answer then belongs to no wallet: it is dropped, never
+    /// applied to whatever is open now, and nothing is written to disk.
+    private func serverRound<Request: Sendable>(
+        asking question: (Wallet) throws -> Request,
+        fetch: @escaping @Sendable (EsploraClient, Request) throws -> Update
+    ) async throws -> WalletSnapshot {
         do {
-            let request = try wallet
-                .startSyncWithSpkIndices(externalIndices: [index], internalIndices: [])
-                .build()
-            let update = try client.sync(request: request, parallelRequests: 1)
-            try apply(update)
+            let turn = try await takeTurn()
+            defer { endTurn(turn) }
+            let client = try requireClient()
+            let request = try question(requireWallet())
+            let answer = try await Self.askServer { try fetch(client, request) }
+            guard session == turn else { throw WalletError.notInitialized }
+            try apply(answer)
         } catch {
             throw Self.syncError(error)
         }
@@ -396,13 +484,18 @@ actor WalletEngine {
     // MARK: - Fees
 
     /// The server's estimates: confirmation target in blocks to sat/vB.
-    func feeEstimates() throws -> [UInt16: Double] {
+    func feeEstimates() async throws -> [UInt16: Double] {
+        let turn = try await takeTurn()
+        defer { endTurn(turn) }
         let client = try requireClient()
+        let estimates: [UInt16: Double]
         do {
-            return try client.getFeeEstimates()
+            estimates = try await Self.askServer { try client.getFeeEstimates() }
         } catch {
             throw WalletError.serverUnreachable
         }
+        guard session == turn else { throw WalletError.notInitialized }
+        return estimates
     }
 
     // MARK: - Sending
@@ -414,9 +507,17 @@ actor WalletEngine {
         address: String,
         amount: SendAmount,
         rates: FeeRates
-    ) -> [FeeSpeed: Result<PreparedSend, WalletError>] {
-        prepared.removeAll()
+    ) async -> [FeeSpeed: Result<PreparedSend, WalletError>] {
         var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
+        // In turn with the server calls: a payment on its way to the server
+        // is not in the wallet yet, and a new one must not be built from the
+        // same coins meanwhile.
+        guard let turn = try? await takeTurn() else {
+            for speed in FeeSpeed.allCases { results[speed] = .failure(.notInitialized) }
+            return results
+        }
+        defer { endTurn(turn) }
+        prepared.removeAll()
         for speed in FeeSpeed.allCases {
             do {
                 let send = try prepareOne(
@@ -524,7 +625,10 @@ actor WalletEngine {
     }
 
     /// Drops the transactions built for a review that was closed.
-    func discardPrepared() {
+    func discardPrepared() async {
+        // In turn, so it never overtakes the review it follows.
+        guard let turn = try? await takeTurn() else { return }
+        defer { endTurn(turn) }
         prepared.removeAll()
     }
 
@@ -540,31 +644,52 @@ actor WalletEngine {
     /// arrived must not look unsent, or its coins could be paid out a second
     /// time. The same transaction is never sent a second time, and every
     /// transaction built beside it is dropped.
-    func broadcast(id: UUID) throws -> BroadcastOutcome {
-        let wallet = try requireWallet()
+    func broadcast(id: UUID) async throws -> BroadcastOutcome {
+        let turn = try await takeTurn()
+        defer { endTurn(turn) }
+        _ = try requireWallet()
         let client = try requireClient()
         guard let entry = prepared[id] else { throw WalletError.reviewExpired }
         prepared.removeAll()
+        let transaction = entry.transaction
         let txid = entry.send.txid
 
+        let answer = try await Self.askServer { Self.send(transaction, with: client) }
+        // The wallet was deleted or replaced while its payment was on the
+        // way. There is no wallet left to keep the payment in.
+        guard session == turn else { throw WalletError.notInitialized }
+        let wallet = try requireWallet()
+
+        switch answer {
+        case .rejected:
+            throw WalletError.broadcastRejected
+        case .unknown:
+            admit(transaction, txid: txid, to: wallet)
+            return .unconfirmed(txid: txid)
+        case .accepted:
+            admit(transaction, txid: txid, to: wallet)
+            return .sent(txid: txid)
+        }
+    }
+
+    private enum BroadcastAnswer: Sendable { case accepted, rejected, unknown }
+
+    /// Hands the transaction to the server, once, and says what is known of
+    /// it afterwards. Blocks; runs off the actor.
+    private static func send(_ transaction: Transaction, with client: EsploraClient) -> BroadcastAnswer {
         do {
-            try client.broadcast(transaction: entry.transaction)
+            try client.broadcast(transaction: transaction)
+            return .accepted
         } catch {
-            switch Self.broadcastFailure(error) {
+            switch broadcastFailure(error) {
             case .alreadyKnown:
-                break
+                return .accepted
             case .rejected:
-                throw WalletError.broadcastRejected
+                return .rejected
             case .unknown:
-                guard serverHas(entry.transaction, client: client) else {
-                    admit(entry.transaction, txid: txid, to: wallet)
-                    return .unconfirmed(txid: txid)
-                }
+                return serverHas(transaction, client: client) ? .accepted : .unknown
             }
         }
-
-        admit(entry.transaction, txid: txid, to: wallet)
-        return .sent(txid: txid)
     }
 
     /// Adds a payment this wallet sent to its own records. The payment is
@@ -600,7 +725,7 @@ actor WalletEngine {
     /// soon after a request that may have reached it proves nothing: several
     /// machines can answer for one server, and they do not all learn of a new
     /// transaction at the same moment.
-    private func serverHas(_ transaction: Transaction, client: EsploraClient) -> Bool {
+    private static func serverHas(_ transaction: Transaction, client: EsploraClient) -> Bool {
         let txid = transaction.computeTxid()
         for attempt in 0..<3 {
             if attempt > 0 { Thread.sleep(forTimeInterval: 1.5) }

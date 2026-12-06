@@ -3,8 +3,14 @@ import Security
 
 /// Secure storage for the mnemonic seed phrase using iOS Keychain
 class KeychainService: SecureStorageProtocol {
-    private let serviceName = "com.swedishfrenchpress.felt"
+    private let serviceName: String
     private let mnemonicKey = StorageKeys.Secure.mnemonic
+
+    /// Tests name a service of their own, so they never read or delete the
+    /// seed of the wallet installed beside them.
+    init(serviceName: String = "com.swedishfrenchpress.felt") {
+        self.serviceName = serviceName
+    }
     
     // MARK: - Mnemonic Operations
     

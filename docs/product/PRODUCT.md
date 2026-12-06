@@ -257,7 +257,13 @@ Bitcoin" row.
 - While the Receive tab is on screen: every 10 seconds, a sync of only the
   shown address.
 - Every applied update is persisted before the UI is told about it.
-- BDK calls never run on the main thread, and never two at a time.
+- BDK calls never run on the main thread. Calls on the wallet and its store
+  never run two at a time, and neither do conversations with the server.
+- The wallet is never held while the server is waited on. Deleting it,
+  replacing it, changing network or showing an address answers at once, even
+  when the server takes its full timeout to answer.
+- An answer that arrives for a wallet that has since been deleted or replaced
+  is dropped: it is not applied, not written to disk and not shown.
 
 **Receive addresses.** The Receive tab shows the next unused external address.
 "Use new address" reveals the next one. It is unavailable while 20 or more

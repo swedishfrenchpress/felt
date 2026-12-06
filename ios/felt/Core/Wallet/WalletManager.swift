@@ -84,9 +84,10 @@ final class WalletManager: ObservableObject {
     // MARK: - State
 
     let engine: WalletEngine
-    let keychainService = KeychainService()
+    let keychainService: KeychainService
     private let settingsStore: SettingsStore
     private let defaults: UserDefaults
+    private let storeDirectory: URL
     private(set) var mnemonic: String?
     private var hasInitialized = false
 
@@ -97,6 +98,11 @@ final class WalletManager: ObservableObject {
     private var syncLoopTask: Task<Void, Never>?
     private var syncTask: Task<Void, Never>?
     private var lastSyncAttempt: Date = .distantPast
+
+    /// Counts every time the open wallet is deleted, replaced or moved to
+    /// another network. The server can take half a minute to answer; what it
+    /// says is published only if the wallet that asked is still the one open.
+    private var walletSession = 0
 
     /// While something is unconfirmed the wallet looks again every minute;
     /// otherwise every three.
@@ -112,11 +118,15 @@ final class WalletManager: ObservableObject {
     init(
         engine: WalletEngine = WalletEngine(),
         settingsStore: SettingsStore = .shared,
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        keychainService: KeychainService = KeychainService(),
+        storeDirectory: URL = WalletManager.defaultStoreDirectory
     ) {
         self.engine = engine
         self.settingsStore = settingsStore
         self.defaults = defaults
+        self.keychainService = keychainService
+        self.storeDirectory = storeDirectory
         let network = Self.launchNetwork(settingsStore: settingsStore)
         self.network = network
         self.serverURL = IntegrationTestConfig.serverURL
@@ -195,11 +205,13 @@ final class WalletManager: ObservableObject {
 
     /// The wallet's stores live in Application Support, out of iCloud and
     /// device backups: chain data is rebuilt from the seed.
-    static func storeURL(for network: BitcoinNetwork) -> URL {
-        let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return support
+    nonisolated static var defaultStoreDirectory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("wallet", isDirectory: true)
-            .appendingPathComponent(network.databaseFilename)
+    }
+
+    func storeURL(for network: BitcoinNetwork) -> URL {
+        storeDirectory.appendingPathComponent(network.databaseFilename)
     }
 
     private var needsFullScan: Bool {
@@ -231,7 +243,7 @@ final class WalletManager: ObservableObject {
         let opened = try await engine.open(
             mnemonic: mnemonic,
             network: network,
-            storage: .sqlite(Self.storeURL(for: network)),
+            storage: .sqlite(storeURL(for: network)),
             serverURL: serverURL
         )
         if freshSeed {
@@ -282,7 +294,9 @@ final class WalletManager: ObservableObject {
             needsFullScan = false
             return
         }
+        let session = walletSession
         let snapshot = try await engine.fullScan()
+        guard walletSession == session else { throw WalletError.notInitialized }
         needsFullScan = false
         isServerUnreachable = false
         publish(snapshot, announcingArrivals: false)
@@ -291,10 +305,10 @@ final class WalletManager: ObservableObject {
     }
 
     private func install(mnemonic phrase: String, freshSeed: Bool) async throws {
-        stopSyncing()
+        endWalletSession()
         await engine.close()
         for network in BitcoinNetwork.allCases {
-            await engine.deleteStore(at: Self.storeURL(for: network))
+            await engine.deleteStore(at: storeURL(for: network))
         }
         clearWalletDefaults()
         resetPublishedWallet()
@@ -327,13 +341,15 @@ final class WalletManager: ObservableObject {
         startSyncing()
     }
 
+    /// Deletes the wallet from this device and returns to onboarding. Never
+    /// waits for the server: closing the engine drops whatever it was asking.
     func deleteWallet() async throws {
         isLoading = true
         defer { isLoading = false }
-        stopSyncing()
+        endWalletSession()
         await engine.close()
         for network in BitcoinNetwork.allCases {
-            await engine.deleteStore(at: Self.storeURL(for: network))
+            await engine.deleteStore(at: storeURL(for: network))
         }
         try keychainService.deleteMnemonic()
         clearWalletDefaults()
@@ -344,6 +360,15 @@ final class WalletManager: ObservableObject {
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true
+    }
+
+    /// The open wallet is going away. From here on nothing asked of the
+    /// server on its behalf is published, and nothing waits for an answer it
+    /// was still owed.
+    private func endWalletSession() {
+        walletSession += 1
+        stopSyncing()
+        syncTask = nil
     }
 
     private func resetPublishedWallet() {
@@ -420,30 +445,32 @@ final class WalletManager: ObservableObject {
             await syncTask.value
             return
         }
+        let session = walletSession
         let task = Task { [weak self] in
             guard let self else { return }
             self.lastSyncAttempt = Date()
             do {
-                if self.needsFullScan {
-                    // A restore's history is not news: nothing in it is announced.
-                    let snapshot = try await self.engine.fullScan()
-                    self.needsFullScan = false
-                    self.publish(snapshot, announcingArrivals: false)
-                    await self.loadReceiveAddress()
-                } else if lookingFromScratch {
-                    self.publish(try await self.engine.fullScan(), announcingArrivals: true)
-                    await self.loadReceiveAddress()
-                } else {
-                    self.publish(try await self.engine.sync(), announcingArrivals: true)
-                }
+                let owesFullScan = self.needsFullScan
+                let scanning = owesFullScan || lookingFromScratch
+                let snapshot = scanning
+                    ? try await self.engine.fullScan()
+                    : try await self.engine.sync()
+                guard self.walletSession == session else { return }
+                if owesFullScan { self.needsFullScan = false }
+                // A restore's history is not news: nothing in it is announced.
+                self.publish(snapshot, announcingArrivals: !owesFullScan)
                 self.isServerUnreachable = false
+                // A scan may have found the first addresses already used.
+                if scanning { await self.loadReceiveAddress() }
             } catch {
+                guard self.walletSession == session else { return }
                 self.isServerUnreachable = true
             }
         }
         syncTask = task
         await task.value
-        syncTask = nil
+        // A wallet opened since has a sync of its own to keep track of.
+        if syncTask == task { syncTask = nil }
     }
 
     /// Publishes what the engine returned. The engine has already written it
@@ -478,14 +505,18 @@ final class WalletManager: ObservableObject {
     /// user asked for while it is still unused, otherwise the next unused one.
     func loadReceiveAddress() async {
         guard mnemonic != nil else { return }
-        guard let address = try? await engine.receiveAddress(pinnedIndex: pinnedReceiveIndex) else { return }
+        let session = walletSession
+        guard let address = try? await engine.receiveAddress(pinnedIndex: pinnedReceiveIndex),
+              walletSession == session else { return }
         if address.index != pinnedReceiveIndex { pinnedReceiveIndex = nil }
         if receiveAddress != address { receiveAddress = address }
     }
 
     /// "Use new address": reveals the next address and shows it from now on.
     func useNewAddress() async {
-        guard let address = try? await engine.revealNewAddress() else { return }
+        let session = walletSession
+        guard let address = try? await engine.revealNewAddress(),
+              walletSession == session else { return }
         pinnedReceiveIndex = address.index
         receiveAddress = address
     }
@@ -494,7 +525,9 @@ final class WalletManager: ObservableObject {
     /// asks the server about the shown address only.
     func pollReceiveAddress() async {
         guard let index = receiveAddress?.index, IntegrationTestConfig.shouldSyncWithServer else { return }
-        guard let snapshot = try? await engine.syncAddress(index: index) else { return }
+        let session = walletSession
+        guard let snapshot = try? await engine.syncAddress(index: index),
+              walletSession == session else { return }
         publish(snapshot, announcingArrivals: true)
     }
 
@@ -535,8 +568,9 @@ final class WalletManager: ObservableObject {
     /// Sends a prepared payment. On return the wallet already holds it, so
     /// the balance and history are right before the next sync.
     func broadcast(_ send: PreparedSend) async throws -> BroadcastOutcome {
+        let session = walletSession
         let outcome = try await engine.broadcast(id: send.id)
-        if let snapshot = try? await engine.snapshot() {
+        if let snapshot = try? await engine.snapshot(), walletSession == session {
             publish(snapshot, announcingArrivals: false)
         }
         Task { [weak self] in
@@ -564,7 +598,8 @@ final class WalletManager: ObservableObject {
         let normalized = WalletEngine.normalizedServerURL(url)
         guard let parsed = URL(string: normalized), let scheme = parsed.scheme?.lowercased(),
               scheme == "https" || scheme == "http", parsed.host != nil else { return false }
-        guard await engine.canConnect(to: normalized) else { return false }
+        let session = walletSession
+        guard await engine.canConnect(to: normalized), walletSession == session else { return false }
         await applyServer(normalized, stored: normalized == network.defaultServerURL ? nil : normalized)
         return true
     }
@@ -588,8 +623,7 @@ final class WalletManager: ObservableObject {
     func setNetwork(_ newNetwork: BitcoinNetwork) async {
         guard newNetwork != network, BitcoinNetwork.available.contains(newNetwork),
               let mnemonic else { return }
-        stopSyncing()
-        await syncTask?.value
+        endWalletSession()
         await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
