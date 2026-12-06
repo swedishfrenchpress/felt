@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import androidx.activity.compose.BackHandler
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.animation.AnimatedContent
@@ -40,7 +41,9 @@ private enum class InAppRestoreStep { Seed, Scan }
 
 /**
  * In-app restore (iOS `RestoreWalletView`): the seed phrase, then the scan.
- * A back arrow on the seed step; the scan is forward-only.
+ * Going back, by the arrow, the back button or the back gesture, is allowed
+ * on the seed step. It is held once the wallet is being replaced: while the
+ * seed is being installed, and through the scan, which is forward-only.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,6 +81,11 @@ fun RestoreWalletScreen(
             }
         }
     }
+
+    // The system's back follows the arrow: where there is none, or it is
+    // disabled, back does nothing either. Leaving in the middle would walk
+    // away from a wallet that is half replaced.
+    BackHandler(enabled = step != InAppRestoreStep.Seed || restoring) {}
 
     Scaffold(
         topBar = {

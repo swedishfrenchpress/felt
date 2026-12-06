@@ -1,9 +1,15 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure
@@ -19,6 +25,7 @@ import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -213,6 +220,39 @@ class SendJourneyTest {
     }
 
     /** Enters an amount and the fixture's recipient, and waits on the review. */
+    @Test
+    fun aKeypadKeyAnswersTheInstantItIsTouched() {
+        launch()
+        robot.tapTab(Routes.SEND).awaitTag(UiTestTags.SendScreen)
+        compose.waitForIdle()
+        val key = compose.onNodeWithContentDescription("5", useUnmergedTree = true)
+        val resting = key.captureToImage().brightness()
+
+        // A page that scrolls holds every press back for a tenth of a second,
+        // to see whether it starts a scroll. The Send page does not scroll,
+        // so well inside that time the key is already dim under the finger.
+        compose.mainClock.autoAdvance = false
+        key.performTouchInput { down(center) }
+        compose.mainClock.advanceTimeBy(60)
+        val pressed = key.captureToImage().brightness()
+        key.performTouchInput { up() }
+        compose.mainClock.autoAdvance = true
+
+        assertTrue("resting $resting, pressed $pressed", pressed < resting * 0.85)
+        // And the press typed its digit.
+        robot.awaitDescription("Send amount: 5 sats")
+    }
+
+    /** How much light a picture gives off: the sum of its pixels' brightness. */
+    private fun ImageBitmap.brightness(): Double {
+        val pixels = toPixelMap()
+        var total = 0.0
+        for (y in 0 until pixels.height) {
+            for (x in 0 until pixels.width) total += pixels[x, y].luminance()
+        }
+        return total
+    }
+
     private fun review(
         amountKeys: String,
         awaitSubmit: Boolean = true,
