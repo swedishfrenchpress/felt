@@ -102,8 +102,9 @@ body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.55 -apple-system,
 .bf{position:relative}.bf svg{width:100%;height:100%;overflow:visible}
 .bf.k-mined svg,.bf.k-yours svg,.bf.k-vault svg{filter:drop-shadow(0 3px 5px var(--sh))}
 .bf .mk{font:600 11px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--l1);fill-opacity:.8}
-.halo{position:absolute;left:50%;top:50%;width:220px;height:124px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;-webkit-mask-image:radial-gradient(closest-side,#000 35%,transparent);mask-image:radial-gradient(closest-side,#000 35%,transparent);opacity:.5;filter:blur(5px) saturate(.9)}
-.dark .halo{mix-blend-mode:screen;opacity:.55}
+.halo{position:absolute;left:50%;top:50%;width:330px;height:150px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;-webkit-mask-image:radial-gradient(closest-side,#000 50%,transparent);mask-image:radial-gradient(closest-side,#000 50%,transparent);opacity:.7;filter:blur(2.5px) saturate(.95)}
+.dark .halo{mix-blend-mode:screen;opacity:.85}
+.halo .loop{position:absolute;inset:0}
 .loop{position:relative;overflow:hidden}.loop>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 
 /* Film */
@@ -449,7 +450,7 @@ const Chrome = {
     const G = getGL(); const P = 108;
     const slab = document.createElement('canvas'); slab.width = slab.height = P * DPR; const sctx = slab.getContext('2d');
     let ver = -1;
-    const ink = getComputedStyle(phone).getPropertyValue('--l1').trim();
+    const ink = getComputedStyle(o.host || phone).getPropertyValue('--l1').trim();
     // The grid stays plain ink; the padlock's own cells, and any that blink, are chrome.
     return makeGuard((ctx, r, a, x) => {
       ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.w, r.r);
@@ -486,7 +487,7 @@ const Bloom = {
         <path d="${BUD}" fill="none" stroke="var(--l1)" stroke-opacity=".12"/>`;
     } else if (k === 'vault') {
       art = `${stem('var(--g2)')}<path d="${BUD}" fill="var(--l1)"/>
-        <path d="M28 27v-3a4 4 0 0 1 8 0v3" fill="none" stroke="var(--bg)" stroke-width="2.2"/><rect x="25.5" y="26.5" width="13" height="10" rx="2.4" fill="var(--bg)"/>`;
+        <path d="M29 28v-2.5C29 21.5 35 21.5 35 25.5V28" fill="none" stroke="var(--bg)" stroke-width="1.9"/><rect x="26.75" y="27.5" width="10.5" height="8.5" rx="2" fill="var(--bg)"/>`;
     } else {
       const yours = k === 'yours';
       const side = yours ? 'var(--pink2)' : 'var(--bm1)', mid = yours ? `url(#${id})` : 'var(--bm2)';
@@ -514,7 +515,7 @@ const Bloom = {
   },
   backdrop() { const w = h('<div class="halo"></div>'); w.append(loopOf(dark() ? CLIPS.white : CLIPS.pink)); return w; },
   guard(o) {
-    const cs = getComputedStyle(phone); const ink = cs.getPropertyValue('--l1').trim(), pink = cs.getPropertyValue('--pink2').trim();
+    const cs = getComputedStyle(o.host || phone); const ink = cs.getPropertyValue('--l1').trim(), pink = cs.getPropertyValue('--pink2').trim();
     return makeGuard((ctx, r, a, x) => {
       ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.w / 2); const s = r.w * 1.3 / 36; ctx.scale(s, s); ctx.translate(-32, -26);
       ctx.globalAlpha = a; ctx.fillStyle = x.lit ? pink : ink; ctx.fill(budPath);
@@ -565,7 +566,7 @@ const Film = {
   guard(o) {
     const v = vid(CLIPS.poppy); stash.append(v); play(v);
     const img = new Image(); img.src = CLIPS.poppy.poster; let had = false;
-    const cs = getComputedStyle(phone); const ink = cs.getPropertyValue('--l1').trim();
+    const cs = getComputedStyle(o.host || phone); const ink = cs.getPropertyValue('--l1').trim();
     const g = makeGuard((ctx, r, a) => {
       const src = !rm() && v.readyState >= 2 ? v : img.complete && img.naturalWidth ? img : null;
       ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.w, r.r);
@@ -620,7 +621,7 @@ class Card {
       if (this.skin.backdrop) L.append(this.skin.backdrop());
       const solo = h('<div class="solo"></div>'); solo.append(this.skin.face(72, { kind: 'yours', id: 'settled', time: s.settledAt }, {}).el); L.append(solo);
     } else if (s.scene === 'guard') {
-      this.guard = this.skin.guard({ delay }); L.append(this.guard.el);
+      this.guard = this.skin.guard({ delay, host: this.el }); L.append(this.guard.el);
     } else { this.cols = new Map(); this.stripEl = L; }
     this.sceneEl.append(L); this.layer = L; this.scene = s.scene;
     if (!first) {
@@ -745,13 +746,12 @@ function stories() {
 }
 
 // ---------- the harness ----------
-let timers = [], card = null;
-function run() {
-  timers.forEach((t) => { clearTimeout(t); clearInterval(t); }); timers = [];
-  for (const v of stash.querySelectorAll('video')) v.pause();
-  const skin = SKINS[S.variant], st = stories()[S.state];
-  phone.className = `phone ${S.scheme} v-${skin.key}${S.rm ? ' rm' : ''}`;
-  phone.replaceChildren(h(`<div class="screen">
+// Runs one state's story on one phone; returns a function that stops it.
+function runPhone(el, skin, state) {
+  const timers = [];
+  const st = stories()[state];
+  el.className = `phone ${S.scheme} v-${skin.key}${S.rm ? ' rm' : ''}`;
+  el.replaceChildren(h(`<div class="screen">
     <div class="status"><span>9:41</span><span class="bat"></span></div>
     <div class="nav"><span></span><span class="nt">${st.screen.nav}</span><span class="done">Done</span></div>
     <div class="amt"><div class="big"><span class="n">${st.screen.amount}</span><span class="u">sats</span></div><div class="fiat">${st.screen.fiat}</div></div>
@@ -760,9 +760,9 @@ function run() {
     <div class="rows">${st.screen.rows.map(([a, b]) => `<div class="row"><span>${a}</span><span class="v">${b}</span></div>`).join('')}</div>
   </div>`));
   if (skin.start) skin.start();
-  card = new Card(skin);
-  phone.querySelector('.cardslot').append(card.el);
-  phone.querySelector('.fcred').textContent = skin.credit ? skin.credit(S.state) : '';
+  const card = new Card(skin);
+  el.querySelector('.cardslot').append(card.el);
+  el.querySelector('.fcred').textContent = skin.credit ? skin.credit(state) : '';
   let snap = null;
   for (const [ms, fn] of st.steps) {
     const go = () => { snap = fn(snap); card.show(snap); snap = { ...snap, pulse: false }; };
@@ -770,6 +770,13 @@ function run() {
   }
   if (st.every) timers.push(setInterval(() => { if (snap && snap.scene === 'guard') { snap = st.every[1](snap); card.show(snap); snap = { ...snap, pulse: false }; } }, st.every[0]));
   timers.push(setInterval(() => card.tick(), 1000));
+  return () => timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+}
+let stop = () => {};
+function run() {
+  stop();
+  for (const v of stash.querySelectorAll('video')) v.pause();
+  stop = runPhone(phone, SKINS[S.variant], S.state);
 }
 
 function about() {
