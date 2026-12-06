@@ -17,6 +17,9 @@ enum VaultExplainer {
         return URL(string: "https://quantum.espressosys.com/#\(txid)") ?? publicListURL
     }
 
+    /// The line under the amount while the found spend is handed to the network.
+    static let sendingLine = "Sending to the network"
+
     static func publicListLabel(hasSpend: Bool) -> String {
         hasSpend ? "Your spend on Espresso's explorer" : "Espresso's public list of vault spends"
     }
@@ -91,6 +94,14 @@ enum VaultExplainer {
                     mark: .symbol("hand.raised"),
                     title: "Nothing has been sent yet",
                     detail: "Cancel is safe. The bitcoin stays in the vault and you can start again."
+                ),
+            ]
+        case .sending:
+            return [
+                VaultFact(
+                    mark: .symbol("clock"),
+                    title: "Sending it to the network",
+                    detail: "Your phone found the one transaction that opens the vault and is handing it to the network. Until the network takes it, the bitcoin is still in the vault. If the network cannot be reached, the same transaction is sent the next time."
                 ),
             ]
         case .movingOut:

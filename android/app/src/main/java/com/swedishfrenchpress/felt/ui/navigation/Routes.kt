@@ -4,7 +4,7 @@ package com.swedishfrenchpress.felt.ui.navigation
  * Compose Navigation routes.
  *
  * The three tab routes are bare strings used as `NavController` destinations
- * and tab keys. History and Settings are pushed over the Wallet tab.
+ * and tab keys. History, the vault and Settings are pushed over the Wallet tab.
  *
  * The Send sheet and the scanner are intentionally NOT routes: the sheet is a
  * modal bottom sheet (`ui.shell.WalletFlowSheetHost`) and the camera is a
@@ -18,6 +18,7 @@ object Routes {
 
     // Pushed from the Wallet tab
     const val HISTORY = "history"
+    const val VAULT = "vault"
 
     // Wallet settings and sub-screens
     const val SETTINGS = "settings"

@@ -14,6 +14,8 @@ struct VaultIntroView: View {
         case receive(note: String)
         /// Bitcoin is on its way to the wallet: nothing to do but wait.
         case waiting(note: String)
+        /// The wallet's records have not been read yet: nothing is offered.
+        case unknown
     }
 
     var way: Way = .moveIn
@@ -90,6 +92,8 @@ struct VaultIntroView: View {
                         self.note(note)
                     }
                     .padding(.vertical, 18)
+                case .unknown:
+                    EmptyView()
                 }
             }
             .frame(maxWidth: .infinity)

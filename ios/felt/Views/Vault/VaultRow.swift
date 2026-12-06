@@ -46,7 +46,7 @@ struct VaultRow: View {
     @ViewBuilder
     private var mark: some View {
         switch status?.stage {
-        case .movingIn, .movingOut:
+        case .movingIn, .movingOut, .sending:
             BlockFace(kind: .waiting(fill: fill), size: 36)
         case .protected, .opening:
             BlockFace(kind: .vault, size: 36)
@@ -77,7 +77,7 @@ struct VaultRow: View {
         case nil, .movedOut: "Empty"
         case .movingIn: "Moving in"
         case .protected: "Protected"
-        case .opening: "Opening"
+        case .opening, .sending: "Opening"
         case .movingOut: "Moving out"
         }
     }

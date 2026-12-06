@@ -1481,7 +1481,8 @@ shows the next block beside the last three.
   secondary) with room kept for two lines, 4pt below the stage. At the
   largest sizes the number drops under the stage. Stages: Waiting for a
   block, Pending, Confirmed, Received, Moving in, Protected, Searching,
-  Moving out, Back in your wallet. Numbers: "in 6 min", "16 min late",
+  Sending (the vault's spend found and being handed to the network, with no
+  time promised until the server has it), Moving out, Back in your wallet. Numbers: "in 6 min", "16 min late",
   "Block 978,930", "5 blocks", "3.2 million", or the settled date. The time is
   said once, so it is not also under the waiting block.
 - **Faces** are system greys (`systemGray3`–`systemGray6`, chosen per

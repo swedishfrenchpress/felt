@@ -112,6 +112,27 @@ class Vault internal constructor(
     }
 
     /**
+     * Says, without searching, whether `spend` would take this request: it
+     * throws what `spend` refuses a request with before its search starts (a
+     * fee as large as the amount, a payment too small to relay, a fee below
+     * the lowest rate, a destination it cannot pay), and otherwise does
+     * nothing.
+     *
+     * For the app that stores a request before its first search, as the
+     * rules ask: a request the engine refuses was never searched, so no
+     * spend exists for it, and it must not be stored as the vault's one
+     * request. Ask here first.
+     */
+    fun requireSpendable(
+        funding: VaultFunding,
+        destination: VaultDestination,
+        fee: ULong,
+        options: VaultSpendOptions = VaultSpendOptions(),
+    ) {
+        SpendPlan(this, funding, destination, fee, options)
+    }
+
+    /**
      * Checks a raw spend of this vault the way `spend` checks its own result
      * before returning it: the script is run on the witness with real
      * signature verification, the relay limits are applied, and the

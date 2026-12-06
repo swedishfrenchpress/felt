@@ -11,6 +11,7 @@ enum VaultCatalogPage: String {
     case protected = "vault-protected"
     case guarding = "vault-guarding"
     case opening = "vault-opening"
+    case sending = "vault-sending"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
     case demo = "vault-demo"
@@ -41,7 +42,7 @@ enum VaultSamples {
         )
         switch stage {
         case .movingIn: break
-        case .protected, .opening: status.inHeight = tip - 1
+        case .protected, .opening, .sending: status.inHeight = tip - 1
         case .movingOut: status.inHeight = tip - 2
         case .movedOut: status.inHeight = tip - 3; status.outHeight = tip
         }
@@ -99,6 +100,8 @@ struct VaultCatalogView: View {
                 )
             case .opening:
                 vault(.opening(tries: 3_204_518))
+            case .sending:
+                vault(.sending)
             case .movingOut:
                 vault(.movingOut)
             case .movedOut:

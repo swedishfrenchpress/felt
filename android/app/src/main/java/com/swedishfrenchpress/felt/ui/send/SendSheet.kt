@@ -68,9 +68,12 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.GhostButton
@@ -146,6 +149,7 @@ internal object SendCopy {
 @Composable
 internal fun SendSheet(
     walletManager: WalletManager,
+    vaultManager: VaultManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
     flow: SendFlowState,
@@ -160,6 +164,7 @@ internal fun SendSheet(
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
+    val vaultState by vaultManager.state.collectAsState()
     val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
@@ -288,6 +293,7 @@ internal fun SendSheet(
             if (current != null) {
                 SendStatusTerminal(
                     status = current,
+                    toVault = vaultState.isNamedVault(current.prepared.address),
                     formatter = formatter,
                     useBitcoinSymbol = settings.useBitcoinSymbol,
                     onDone = onFinished,
@@ -333,6 +339,18 @@ internal fun SendSheet(
 
                         SendSheetStep.Review -> ReviewFace(
                             recipient = recipient.orEmpty(),
+                            toVault = recipient != null && vaultState.isNamedVault(recipient),
+                            // A payment that reached the review some other way
+                            // than the Send tab's Continue (a link that names
+                            // its amount) is held to the vault's rules here.
+                            vaultProblem = { amountSats ->
+                                VaultSendRule.note(vaultState, recipient, amountSats) {
+                                    formatter.formatWalletSats(it, settings.useBitcoinSymbol)
+                                } ?: SendProblem.Other.message.takeIf {
+                                    // The vault's own records have not been read yet.
+                                    !VaultSendRule.allows(vaultState, recipient, amountSats, walletState.transactions)
+                                }
+                            },
                             state = review,
                             speed = speed,
                             onPickSpeed = { feePickerOpen = true },
@@ -455,6 +473,10 @@ private fun SendToFace(
 @Composable
 private fun ReviewFace(
     recipient: String,
+    /** The recipient is the wallet's own vault: it is named, and it is not for copying. */
+    toVault: Boolean,
+    /** What stops this amount from going into the vault, if anything does. */
+    vaultProblem: (amountSats: Long) -> String?,
     state: ReviewState,
     speed: FeeSpeed,
     onPickSpeed: () -> Unit,
@@ -470,8 +492,10 @@ private fun ReviewFace(
 ) {
     val copy = rememberCopyAction()
     val selected = (state as? ReviewState.Ready)?.preparations?.get(speed)
-    val prepared = (selected as? SendPreparation.Ready)?.prepared
-    val problem = (selected as? SendPreparation.Failed)?.reason
+    val built = (selected as? SendPreparation.Ready)?.prepared
+    val vaultRefusal = built?.let { vaultProblem(it.amountSats) }
+    val prepared = built.takeIf { vaultRefusal == null }
+    val problem = vaultRefusal ?: (selected as? SendPreparation.Failed)?.reason?.message
     // Status-face skeleton: a fixed top fraction, a hero band that swaps the
     // amount, the spinner or a caution in place, the rows beneath, and the
     // action pinned at the bottom.
@@ -507,7 +531,7 @@ private fun ReviewFace(
                             color = MaterialTheme.colorScheme.primary,
                         )
                         state == ReviewState.FeesUnavailable -> ConfirmCautionFace(SendCopy.FeesUnavailable)
-                        problem != null -> ConfirmCautionFace(problem.message)
+                        problem != null -> ConfirmCautionFace(problem)
                         prepared != null -> PaymentConfirmationAmount(
                             amount = prepared.amountSats,
                             preferredPrimary = preferredPrimary,
@@ -525,13 +549,17 @@ private fun ReviewFace(
                             .fillMaxWidth()
                             .padding(top = CashuTheme.spacing.snug),
                     ) {
-                        InspectorRow(
-                            label = "To",
-                            value = TransactionDisplay.middleTruncated(recipient),
-                            valueMonospaced = true,
-                            onClick = { copy(recipient, COPIED_ADDRESS_MESSAGE) },
-                            trailingIcon = Icons.Outlined.ContentCopy,
-                        )
+                        if (toVault) {
+                            InspectorRow(label = "To", value = VaultSendRule.RECIPIENT)
+                        } else {
+                            InspectorRow(
+                                label = "To",
+                                value = TransactionDisplay.middleTruncated(recipient),
+                                valueMonospaced = true,
+                                onClick = { copy(recipient, COPIED_ADDRESS_MESSAGE) },
+                                trailingIcon = Icons.Outlined.ContentCopy,
+                            )
+                        }
                         InspectorRow(
                             label = "Amount",
                             value = formatter.formatWalletSats(prepared.amountSats, useBitcoinSymbol),
@@ -628,6 +656,7 @@ internal fun ConfirmCautionFace(message: String) {
 @Composable
 private fun SendStatusTerminal(
     status: SendStatus,
+    toVault: Boolean,
     formatter: AmountFormatter,
     useBitcoinSymbol: Boolean,
     onDone: () -> Unit,
@@ -673,8 +702,8 @@ private fun SendStatusTerminal(
         rows = {
             InspectorRow(
                 label = "To",
-                value = TransactionDisplay.middleTruncated(prepared.address),
-                valueMonospaced = true,
+                value = if (toVault) VaultSendRule.RECIPIENT else TransactionDisplay.middleTruncated(prepared.address),
+                valueMonospaced = !toVault,
             )
             if (status !is SendStatus.Sent) {
                 InspectorRow(

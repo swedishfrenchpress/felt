@@ -15,6 +15,18 @@ open class FeltApplication : Application() {
     private val mutableContainer = MutableStateFlow<AppContainer?>(null)
     val container: StateFlow<AppContainer?> = mutableContainer.asStateFlow()
 
+    private val mutableDebugCatalog = MutableStateFlow<String?>(null)
+
+    /**
+     * Debug builds only: the page of made-up screens the launch command asked
+     * for, shown in the app's place. See `VaultCatalogPage`.
+     */
+    val debugCatalog: StateFlow<String?> = mutableDebugCatalog.asStateFlow()
+
+    fun showDebugCatalog(page: String?) {
+        mutableDebugCatalog.value = page
+    }
+
     @Volatile
     private var pendingDeepLink: String? = null
 

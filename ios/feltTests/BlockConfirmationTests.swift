@@ -200,6 +200,14 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(movedOut.title, "Back in your wallet")
     }
 
+    func testASpendBeingHandedToTheNetworkPromisesNoTimeYet() {
+        let sending = BlockConfirmation(story: vault(.sending, inHeight: 978_930), blocks: chain(tip: 978_930), now: now)
+        XCTAssertEqual(sending.items[0].id, "out", "the same block that waits once the server has it")
+        XCTAssertEqual(sending.items[0].kind, .waiting(fill: 0))
+        XCTAssertEqual(sending.title, "Sending")
+        XCTAssertEqual(sending.key, "")
+    }
+
     func testTheVaultGuardsOnceItsBlockHasLeftTheStrip() {
         let three = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_933), now: now)
         XCTAssertEqual(three.scene, .strip)

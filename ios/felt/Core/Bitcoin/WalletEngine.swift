@@ -545,9 +545,11 @@ actor WalletEngine {
     }
 
     /// Hands the server a transaction made outside the wallet: a vault's
-    /// spend. It pays this wallet, so it is taken into the wallet's records
-    /// as a payment on its way in. Sending the same transaction again is
-    /// harmless: a server that already has it says so, and that counts as sent.
+    /// spend. It pays this wallet, so once the server has it, it is taken
+    /// into the wallet's records as a payment on its way in. When that is not
+    /// known it is left out, and `.unconfirmed` says so. Sending the same
+    /// transaction again is harmless: a server that already has it says so,
+    /// and that counts as sent.
     func broadcastRaw(_ raw: Data) async throws -> BroadcastOutcome {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
@@ -569,7 +571,8 @@ actor WalletEngine {
         case .rejected:
             throw WalletError.broadcastRejected
         case .unknown:
-            admit(transaction, txid: txid, to: wallet)
+            // Not put into the wallet's records: it may never have left this
+            // phone, and its maker sends the same bytes again.
             return .unconfirmed(txid: txid)
         case .accepted:
             admit(transaction, txid: txid, to: wallet)

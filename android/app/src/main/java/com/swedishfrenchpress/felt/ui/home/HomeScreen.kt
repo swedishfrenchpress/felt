@@ -40,6 +40,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -51,6 +52,7 @@ import com.swedishfrenchpress.felt.Core.HomeBalanceStep
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.displayText
@@ -73,6 +75,7 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.vault.VaultRow
 
 internal const val PREPARING_WALLET_LABEL = "Preparing wallet…"
 
@@ -87,11 +90,13 @@ internal const val SERVER_NOTICE_SPOKEN = "Couldn't reach the server. Your balan
 @Composable
 fun HomeScreen(
     walletManager: WalletManager,
+    vaultManager: VaultManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
     onOpenHistory: () -> Unit,
     onOpenTransaction: (WalletTransaction) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenVault: () -> Unit,
     onScan: () -> Unit,
     contentPadding: PaddingValues,
     arrival: HomeArrivalCoordinator,
@@ -99,10 +104,35 @@ fun HomeScreen(
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
+    val vaultState by vaultManager.state.collectAsState()
     val formatter = remember { AmountFormatter() }
     val haptics = rememberWalletHaptics()
     val scope = rememberCoroutineScope()
     var refreshing by remember { mutableStateOf(false) }
+
+    // Always there once the wallet is open, so the vault can be found before
+    // the wallet holds anything to put in it.
+    // `measured` is the copy measured for the room below it, never placed:
+    // it carries no test tag, so tests find the one row in the list.
+    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (walletState.isRuntimeReady) {
+        { measured ->
+            Column {
+                SectionHeader(text = "Vault")
+                VaultRow(
+                    status = vaultState.status,
+                    amount = vaultState.status?.let { formatter.formatWalletSats(it.amount, settings.useBitcoinSymbol) },
+                    amountHidden = settings.hideBalances,
+                    onClick = {
+                        haptics.perform(WalletHaptic.Selection)
+                        onOpenVault()
+                    },
+                    modifier = if (measured) Modifier else Modifier.testTag(UiTestTags.WalletVaultRow),
+                )
+            }
+        }
+    } else {
+        null
+    }
 
     // The balance and rows as home shows them: held while something covers
     // home, then moved in one beat by the shell's HomeArrivalCoordinator.
@@ -198,6 +228,14 @@ fun HomeScreen(
         val pinnedTopPx = pinned.height
         val pinnedTopDp = pinnedTopPx.toDp()
         val viewportHeight = constraints.maxHeight.toDp()
+        // The vault's section is measured too, never assumed: the empty
+        // state takes the room left under it, so its picture sits in the
+        // middle of that room from the first frame.
+        // The copy measured here is never placed, and TalkBack never reads it.
+        val vaultSectionDp = vaultSection?.let { section ->
+            subcompose(HomeSlot.VaultMeasure) { Box(Modifier.clearAndSetSemantics {}) { section(true) } }.first()
+                .measure(constraints.copy(minHeight = 0)).height.toDp()
+        } ?: 0.dp
 
         // Scrolling body sits behind the pinned top with a soft fade-mask at the
         // top edge so rows dissolve into the pinned region as they scroll up,
@@ -213,6 +251,9 @@ fun HomeScreen(
                     bottom = CashuTheme.spacing.section,
                 ),
             ) {
+                if (vaultSection != null) {
+                    item(key = "vault", contentType = "vault") { vaultSection(false) }
+                }
                 item(key = "section-header", contentType = "section-header") {
                     // Fades in with a wallet's first row instead of popping.
                     AnimatedVisibility(
@@ -228,8 +269,9 @@ fun HomeScreen(
                         // A single quiet tray empty state, centered in the region
                         // below the pinned header, sized from the measured
                         // header, not a hardcoded height.
-                        val emptyHeight = (viewportHeight - pinnedTopDp - CashuTheme.spacing.section)
-                            .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
+                        val emptyHeight =
+                            (viewportHeight - pinnedTopDp - vaultSectionDp - CashuTheme.spacing.section)
+                                .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
                         EmptyState(
                             icon = Icons.Outlined.Inbox,
                             artwork = Artwork.Ball,
@@ -311,7 +353,7 @@ fun HomeScreen(
 private val EMPTY_STATE_MIN_HEIGHT = 280.dp
 
 /** SubcomposeLayout slots for the Home screen. */
-private enum class HomeSlot { Pinned, Body }
+private enum class HomeSlot { Pinned, VaultMeasure, Body }
 
 @Composable
 private fun PinnedTop(

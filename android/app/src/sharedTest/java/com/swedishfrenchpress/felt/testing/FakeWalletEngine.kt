@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.testing
 
 import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.ChainOutput
@@ -10,6 +11,8 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.OutputOwner
 import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
+import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
@@ -97,6 +100,19 @@ class FakeWalletEngine(
     var storedWalletsDeleted = 0
         private set
 
+    /** Every transaction handed to [broadcastRaw], sent or not, in order. */
+    val rawBroadcasts = mutableListOf<ByteArray>()
+
+    /** What the next [broadcastRaw] comes back with, whatever the transaction; taken by the server when null. */
+    var nextRawBroadcastOutcome: RawBroadcastOutcome? = null
+
+    /** Runs when [broadcastRaw] is called, before anything is sent. */
+    var beforeRawBroadcast: ((ByteArray) -> Unit)? = null
+
+    /** Which transaction spent a coin, by `txid:vout`. */
+    private val spenders = mutableMapOf<String, String>()
+    private val virtualSizes = mutableMapOf<String, Long>()
+
     /** Counts every close, as the real engine does. */
     private var generation = 0
     private var heldAnswers: CompletableDeferred<Unit>? = null
@@ -173,6 +189,7 @@ class FakeWalletEngine(
         storedWalletsDeleted += 1
         balanceSats = 0L
         transactions.clear()
+        spenders.clear()
         revealedAddresses = 1
         usedAddresses.clear()
     }
@@ -287,6 +304,77 @@ class FakeWalletEngine(
         return outcome
     }
 
+    // region Vault
+
+    override suspend fun coinPaying(script: ByteArray): ScriptCoin? {
+        check(isOpen) { "The wallet is not open." }
+        val address = FakeAddresses.segwit(network, script) ?: return null
+        for (transaction in transactions) {
+            val vout = transaction.outputs.indexOfFirst { it.address == address }
+            if (vout < 0) continue
+            val spender = spenders["${transaction.txid}:$vout"]?.let { id -> transactions.firstOrNull { it.txid == id } }
+            return ScriptCoin(
+                txid = transaction.txid,
+                vout = vout,
+                amountSats = transaction.outputs[vout].valueSats,
+                isConfirmed = transaction.isConfirmed,
+                spentBy = spender?.txid,
+                isSpendConfirmed = spender?.isConfirmed == true,
+            )
+        }
+        return null
+    }
+
+    override suspend fun virtualSize(txid: String): Long? {
+        check(isOpen) { "The wallet is not open." }
+        if (transactions.none { it.txid == txid }) return null
+        return virtualSizes[txid] ?: TRANSACTION_VBYTES
+    }
+
+    /**
+     * Takes a real transaction, such as a vault's spend: reads what it spends
+     * and what it pays from its bytes, as a server and the wallet would. A
+     * server that cannot be reached leaves nothing in the wallet.
+     */
+    override suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome {
+        check(isOpen) { "The wallet is not open." }
+        rawBroadcasts += transaction.copyOf()
+        beforeRawBroadcast?.invoke(transaction)
+        nextRawBroadcastOutcome?.also { nextRawBroadcastOutcome = null }?.let { return it }
+        if (!serverReachable || serverUrl in deadServers) return RawBroadcastOutcome.Unknown
+        val parsed = RawTransaction.parse(transaction) ?: return RawBroadcastOutcome.Rejected
+        // Sending the same transaction again is harmless: the server has it.
+        if (transactions.any { it.txid == parsed.txid }) return RawBroadcastOutcome.Sent(parsed.txid)
+        // A coin is spent once: a second, different spend of it is refused.
+        if (parsed.inputs.any { it in spenders }) return RawBroadcastOutcome.Rejected
+        parsed.inputs.forEach { spenders[it] = parsed.txid }
+        virtualSizes[parsed.txid] = parsed.virtualSize
+        val outputs = parsed.outputs.map { (value, script) ->
+            val address = FakeAddresses.segwit(network, script)
+            val index = (0 until revealedAddresses).firstOrNull { address(it) == address }
+            if (index != null) usedAddresses += index
+            ChainOutput(
+                valueSats = value,
+                address = address,
+                owner = if (index != null) OutputOwner.Receive else OutputOwner.Other,
+                receiveIndex = index,
+            )
+        }
+        transactions += ChainTransaction(
+            txid = parsed.txid,
+            sentSats = 0L,
+            receivedSats = outputs.filter { it.owner == OutputOwner.Receive }.sumOf { it.valueSats },
+            feeSats = null,
+            isConfirmed = false,
+            confirmationTimeSeconds = null,
+            lastSeenSeconds = NOW_SECONDS,
+            outputs = outputs,
+        )
+        return RawBroadcastOutcome.Sent(parsed.txid)
+    }
+
+    // endregion
+
     // region What the chain does next
 
     /**
@@ -349,6 +437,16 @@ class FakeWalletEngine(
         }
     }
 
+    /**
+     * The network lets go of a transaction that never got its block, as a
+     * sync shows once the server no longer lists it. A coin it spent is
+     * unspent again.
+     */
+    fun drop(txid: String) {
+        transactions.removeAll { it.txid == txid && !it.isConfirmed }
+        spenders.entries.removeAll { it.value == txid }
+    }
+
     // endregion
 
     fun address(index: Int): String = FakeAddresses.receive(network, index)
@@ -378,19 +476,89 @@ class FakeWalletEngine(
     }
 }
 
+/**
+ * A transaction read from its bytes, as far as the fake chain needs it: its
+ * ID, the coins it spends and what it pays.
+ */
+private class RawTransaction(
+    val txid: String,
+    /** The coins it spends, each as `txid:vout`. */
+    val inputs: List<String>,
+    /** What it pays: satoshis and the script paid. */
+    val outputs: List<Pair<Long, ByteArray>>,
+    val virtualSize: Long,
+) {
+    companion object {
+        fun parse(raw: ByteArray): RawTransaction? = runCatching {
+            var at = 4
+            val hasWitness = raw[4].toInt() == 0 && raw[5].toInt() == 1
+            if (hasWitness) at += 2
+            val bodyStart = at
+            fun number(bytes: Int): Long {
+                var value = 0L
+                for (index in 0 until bytes) value = value or ((raw[at + index].toLong() and 0xff) shl (8 * index))
+                at += bytes
+                return value
+            }
+            fun count(): Int = when (val first = number(1).toInt()) {
+                0xfd -> number(2).toInt()
+                0xfe -> number(4).toInt()
+                0xff -> error("too many")
+                else -> first
+            }
+            val inputs = List(count()) {
+                val txid = raw.copyOfRange(at, at + 32).reversedArray().joinToString("") { "%02x".format(it) }
+                at += 32
+                val vout = number(4)
+                // Its unlocking script and its sequence number are passed over.
+                val scriptLength = count()
+                at += scriptLength + 4
+                "$txid:$vout"
+            }
+            val outputs = List(count()) {
+                val value = number(8)
+                val length = count()
+                val script = raw.copyOfRange(at, at + length)
+                at += length
+                value to script
+            }
+            // The ID is the hash of the transaction without its witness.
+            val body = raw.copyOfRange(0, 4) + raw.copyOfRange(bodyStart, at) + raw.copyOfRange(raw.size - 4, raw.size)
+            val sha = MessageDigest.getInstance("SHA-256")
+            val txid = sha.digest(sha.digest(body)).reversedArray().joinToString("") { "%02x".format(it) }
+            RawTransaction(txid, inputs, outputs, virtualSize = (body.size * 3L + raw.size + 3) / 4)
+        }.getOrNull()
+    }
+}
+
 /** Well-formed native SegWit addresses for a network, by index. */
 object FakeAddresses {
     private const val ALPHABET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
     private val generator = intArrayOf(0x3b6a57b2, 0x26508e6d, 0x1ea119fa, 0x3d4233dd, 0x2a1462b3)
 
+    private fun prefix(network: BitcoinNetwork): String = when (network) {
+        BitcoinNetwork.Bitcoin -> "bc"
+        BitcoinNetwork.Signet -> "tb"
+        BitcoinNetwork.Regtest -> "bcrt"
+    }
+
     fun receive(network: BitcoinNetwork, index: Int): String {
-        val hrp = when (network) {
-            BitcoinNetwork.Bitcoin -> "bc"
-            BitcoinNetwork.Signet -> "tb"
-            BitcoinNetwork.Regtest -> "bcrt"
-        }
         // A 20-byte program that only says which index it is.
         val program = ByteArray(20) { position -> ((index * 31 + position * 7 + 1) and 0xff).toByte() }
+        return encode(prefix(network), program)
+    }
+
+    /**
+     * The address of a native SegWit script of version 0 (`OP_0` and a
+     * program of 20 or 32 bytes): a wallet address, or a vault. Null for any
+     * other script.
+     */
+    fun segwit(network: BitcoinNetwork, script: ByteArray): String? {
+        if (script.size !in setOf(22, 34) || script[0].toInt() != 0 || script[1].toInt() != script.size - 2) return null
+        return encode(prefix(network), script.copyOfRange(2, script.size))
+    }
+
+    private fun encode(hrp: String, program: ByteArray): String {
         val data = listOf(0) + convertBits(program)
         val checksum = checksum(hrp, data)
         return hrp + "1" + (data + checksum).joinToString("") { ALPHABET[it].toString() }

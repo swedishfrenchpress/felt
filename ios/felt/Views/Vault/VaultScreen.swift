@@ -46,7 +46,11 @@ struct VaultScreen: View {
     /// The vault is filled from the wallet's own balance, so a wallet with
     /// too little has to receive bitcoin first, and wait for it to be in a block.
     private var way: VaultIntroView.Way {
-        guard walletManager.balance < vault.minimumAmount else { return .moveIn }
+        // Moving in is offered only for a vault read empty from the payments
+        // on screen now: never, for a moment after a restore, one already used.
+        guard walletManager.balance < vault.minimumAmount else {
+            return vault.addressForMovingIn() != nil ? .moveIn : .unknown
+        }
         if hasBitcoinOnItsWay {
             return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
         }
@@ -69,7 +73,7 @@ struct VaultScreen: View {
     private var isWaitingOnTheNetwork: Bool {
         switch vault.status?.stage {
         case .movingIn, .movingOut: true
-        case .protected, .opening, .movedOut: false
+        case .protected, .opening, .sending, .movedOut: false
         case nil: walletManager.balance < vault.minimumAmount
         }
     }

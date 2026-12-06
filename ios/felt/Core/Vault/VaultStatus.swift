@@ -12,6 +12,9 @@ struct VaultStatus: Equatable {
         case protected
         /// The phone is looking for the one transaction that opens the vault.
         case opening(tries: UInt64)
+        /// The spend is found and kept, and is being handed to the network.
+        /// Not yet on its way: it may never leave the phone.
+        case sending
         /// The vault's spend is sent and waiting for a block.
         case movingOut
         /// The spend is in a block and the bitcoin is back in the wallet.
@@ -62,13 +65,14 @@ struct VaultStatus: Equatable {
         case .movingIn: stage = .movingIn
         case .protected: stage = .protected
         case .opening(let count): stage = .searching; tries = count
+        case .sending: stage = .sending
         case .movingOut: stage = .movingOut
         case .movedOut: stage = .movedOut
         }
         return .vault(BlockConfirmation.Vault(
             stage: stage, sentAt: payment?.sentAt, expectedWait: payment?.usualWait,
             inHeight: inHeight, outHeight: outHeight, tries: tries, expectedTries: expectedTries,
-            amount: self.stage == .movingOut ? received : amount
+            amount: self.stage == .movingOut || self.stage == .sending ? received : amount
         ))
     }
 }

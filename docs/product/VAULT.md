@@ -2,7 +2,7 @@
 
 This is the source of truth for what the vault does in the app, for anyone
 writing about it (the website, a guide, release notes). It describes the iPhone
-app as of 6 December 2026.
+and Android apps as of 6 December 2026.
 
 ## In one paragraph
 
@@ -15,14 +15,15 @@ opens it. No computer, no terminal, and none of Espresso's tools are needed.
 The vault's design is PQSB, Practical Quantum Safe Bitcoin, by Espresso
 Systems (<https://github.com/EspressoSystems/PQSB>): a standard P2WSH script
 that today's nodes relay and mine, so it needs no change to Bitcoin. felt does
-not contain Espresso's code. Its engine (`ios/VaultKit`) was written for felt
+not contain Espresso's code. Its engine (`ios/VaultKit`, and the same engine in Kotlin in
+`android/vaultkit`) was written for felt
 from their published design, and its output is checked against their tools and
 against Bitcoin Core's consensus library.
 
 ## What a person does
 
 1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
-   there once the wallet holds bitcoin.
+   always there.
 2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
    more) and send. This is felt's ordinary Send screen with "Quantum vault" as
    the recipient.
@@ -30,7 +31,9 @@ against Bitcoin Core's consensus library.
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
    one transaction that opens the vault, then sends it. Keep felt open while
-   it searches.
+   it searches. The screen says "Sending to the network" until the network
+   has taken it; if the network cannot be reached, the vault stays as it was
+   and the same transaction is sent the next time.
 5. **Wait for one more block.** The bitcoin is back in the wallet, less the
    network fee.
 
@@ -52,6 +55,9 @@ a block is waited for, and what is happening in plain words.
   an ordinary payment: about 2,100 sat at 2 sat/vB. felt never pays less than
   2 sat/vB for it, because the fee cannot be raised afterwards.
 - **The least it takes is 10,000 sat,** so that what comes back is worth the fee.
+- **A used vault is never paid again.** Moving in is offered only once the
+  wallet's own payments show the vault empty, and Send refuses the address of
+  a vault already used ("This vault was used already").
 - **Moving back takes a moment.** The search is the phone trying transactions
   until one fits nine of the vault's 79 secrets.
 - **Your 12 words cover the vault.** Its secrets are worked out from the words,
@@ -94,6 +100,12 @@ Shown:
   the relay limits, its model, Bitcoin Core's consensus library, the rebuilt
   script, the arrangements and the lengths.
 
+- The whole flow in the Android app, on an emulator on regtest, four times:
+  20,000 sat moved in, a block, the spend found on the device in 1 to 3
+  seconds, 17,878 sat back in the wallet. A spend found with no network was
+  kept, not shown as sent, and sent again unchanged once the network was back.
+  Bitcoin Core's consensus library accepted the spends.
+
 Not shown yet:
 
 - How long the search takes on an iPhone. Nobody timed the first one.
@@ -102,8 +114,9 @@ Not shown yet:
 
 ## What it is not
 
-- **Not on Android.** The vault is in the iPhone app only. The Android app is
-  the wallet without it.
+- **Not yet tried on a real Android phone.** The Android app has the vault and
+  has moved bitcoin in and back on an emulator on regtest; it has not been used
+  on a phone or on mainnet.
 - **Not Espresso's tool.** Their tool makes a vault on a computer, is paid from
   any wallet, and spends to any address. In felt the vault lives inside the
   wallet: it is paid from the felt balance and pays back to the felt wallet.

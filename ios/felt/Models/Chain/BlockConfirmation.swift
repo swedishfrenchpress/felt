@@ -42,7 +42,7 @@ struct BlockConfirmation: Equatable {
 
     struct Vault: Equatable {
         enum Stage: Equatable {
-            case movingIn, protected, searching, movingOut, movedOut
+            case movingIn, protected, searching, sending, movingOut, movedOut
         }
         var stage: Stage
         /// The payment being waited on, while one is.
@@ -242,6 +242,12 @@ struct BlockConfirmation: Equatable {
                 detail = (vault.expectedTries > 0
                     ? "About \(VaultExplainer.triesText(vault.expectedTries).replacingOccurrences(of: "about ", with: "")) tries on average. "
                     : "") + "Keep felt open."
+            case .sending:
+                // Found and kept, being handed to the network: not on its way
+                // until the server has it, so no time is promised yet.
+                lead = ("out", .waiting(fill: 0), "Out of vault", nil, nil, vault.amount)
+                title = "Sending"
+                detail = "Handing the vault's spend to the network. Nothing has left your iPhone until it does."
             case .movingOut:
                 lead = ("out", .waiting(fill: 0), "Out of vault", vault.sentAt, vault.expectedWait, vault.amount)
                 title = "Moving out"

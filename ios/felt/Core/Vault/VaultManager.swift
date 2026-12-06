@@ -32,11 +32,22 @@ final class VaultManager: ObservableObject {
     @Published private(set) var status: VaultStatus?
     /// Why the last attempt to move bitcoin back did not go through.
     @Published var errorMessage: String?
+    /// The wallet's payments as they were when its records were read and
+    /// showed no payment into the current vault. `nil` until then: nothing is
+    /// known, and nothing may be paid in.
+    @Published private(set) var emptyAt: [WalletTransaction]?
+    /// Addresses of this wallet's vaults seen used while the app ran. A vault
+    /// is used once: a payment still being typed to one of them is refused.
+    @Published private(set) var usedAddresses: Set<String> = []
 
     private weak var wallet: WalletManager?
     private var watching: AnyCancellable?
     private var moveBackTask: Task<Void, Never>?
     private var isSearching = false
+    /// The found spend is being handed to the network.
+    private var isSending = false
+    /// The wallet and network `usedAddresses` belong to.
+    private var usedOwner = ""
     /// The spend went out in this session, so its result stays on screen
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
@@ -62,75 +73,136 @@ final class VaultManager: ObservableObject {
     func refresh() async {
         guard let wallet, let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else {
             status = nil
+            emptyAt = nil
+            usedAddresses = []
+            usedOwner = ""
             return
         }
         let network = wallet.network
+        // The payments this look is made from. Moving in is offered only
+        // while the wallet still shows exactly these.
+        let seen = wallet.transactions
+        let owner = "\(Self.walletTag(mnemonic)).\(network.rawValue)"
+        if usedOwner != owner {
+            usedOwner = owner
+            usedAddresses = []
+        }
         var record = load(mnemonic: mnemonic, network: network)
-        guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index) else {
-            status = nil
-            return
-        }
-        let coin = try? await wallet.engine.coin(paying: vault.scriptPubKey)
-        // The wallet may have been deleted or switched while it was asked.
-        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-        guard let coin else {
-            if !isSearching { status = nil }
-            // Known before the first payment in, for the least it may be.
-            if feeEstimate == nil { feeEstimate = await estimateFee(for: vault) }
-            return
-        }
-
-        if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
-            // Used up. The next vault takes its place.
-            record = Record(index: record.index + 1)
-            save(record, mnemonic: mnemonic, network: network)
-            feeEstimate = nil
-            status = nil
-            return
-        }
-        if record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
-            feeEstimate = await estimateFee(for: vault)
+        // Past every vault the wallet's payments show used, to the one in use
+        // or the next empty one. After a restore there can be several.
+        while true {
+            guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index) else {
+                status = nil
+                emptyAt = nil
+                return
+            }
+            let coin: ScriptCoin?
+            do {
+                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
+            } catch {
+                // Not known: nothing is offered until it is.
+                emptyAt = nil
+                return
+            }
+            // The wallet may have been deleted or switched while it was asked.
             guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-        }
+            guard let coin else {
+                if !isSearching, !isSending {
+                    status = nil
+                    emptyAt = seen
+                }
+                // Known before the first payment in, for the least it may be.
+                if feeEstimate == nil { feeEstimate = await estimateFee(for: vault) }
+                return
+            }
+            emptyAt = nil
 
-        let stage: VaultStatus.Stage
-        if coin.spentBy != nil {
-            stage = coin.isSpendConfirmed ? .movedOut : .movingOut
-        } else if isSearching, case .opening = status?.stage {
+            if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
+                // Used up. The next vault takes its place.
+                usedAddresses.insert(vault.address)
+                record = Record(index: record.index + 1)
+                save(record, mnemonic: mnemonic, network: network)
+                feeEstimate = nil
+                status = nil
+                continue
+            }
+            if record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
+                feeEstimate = await estimateFee(for: vault)
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            }
+
+            let stage: VaultStatus.Stage
+            if coin.spentBy != nil {
+                stage = coin.isSpendConfirmed ? .movedOut : .movingOut
+            } else if isSending {
+                // Being handed to the network: the screen says so until the server answers.
+                return
+            } else if isSearching, case .opening = status?.stage {
+                return
+            } else {
+                stage = coin.isConfirmed ? .protected : .movingIn
+            }
+            // While a block is waited for, the screen shows the payment itself.
+            var payment: VaultStatus.Payment?
+            if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
+                let row = wallet.transactions.first { $0.id == id }
+                let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
+                let wait = await wallet.usualWait(forTransaction: id, fee: fee)
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                payment = VaultStatus.Payment(id: id, sentAt: row?.date ?? Date(), fee: fee, usualWait: wait)
+            }
+            status = VaultStatus(
+                stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
+                fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
+                expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
+                inHeight: height(coin.txid, in: wallet), outHeight: height(coin.spentBy, in: wallet)
+            )
             return
-        } else {
-            stage = coin.isConfirmed ? .protected : .movingIn
         }
-        // While a block is waited for, the screen shows the payment itself.
-        var payment: VaultStatus.Payment?
-        if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
-            let row = wallet.transactions.first { $0.id == id }
-            let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
-            let wait = await wallet.usualWait(forTransaction: id, fee: fee)
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-            payment = VaultStatus.Payment(id: id, sentAt: row?.date ?? Date(), fee: fee, usualWait: wait)
-        }
-        let height = { (id: String?) in id.flatMap { id in wallet.transactions.first { $0.id == id }?.confirmedHeight } }
-        status = VaultStatus(
-            stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
-            fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
-            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
-            inHeight: height(coin.txid), outHeight: height(coin.spentBy)
-        )
+    }
+
+    /// The height of the block a transaction of this wallet is in, for the block card.
+    private func height(_ txid: String?, in wallet: WalletManager) -> UInt32? {
+        txid.flatMap { id in wallet.transactions.first { $0.id == id }?.confirmedHeight }
     }
 
     // MARK: - Moving in
 
     /// The address to pay to move bitcoin in. `nil` while the vault holds
-    /// bitcoin: a vault takes one payment.
+    /// bitcoin: a vault takes one payment. `nil` too unless the wallet's
+    /// records were read and showed the vault empty, from exactly the payments
+    /// the wallet shows now. Right after a restore the wallet's history
+    /// arrives a moment before the vault is read again from it, and in that
+    /// moment the vault on hand may be one the history shows was used. A used
+    /// vault is never offered for a payment.
     func addressForMovingIn() -> String? {
-        guard status == nil, let vault = currentVault() else { return nil }
+        guard status == nil, let wallet, let emptyAt, emptyAt == wallet.transactions,
+              let vault = currentVault() else { return nil }
         return vault.address
     }
 
     /// True for the address of the wallet's current vault.
     func isVault(_ address: String) -> Bool {
         currentVault()?.address == address
+    }
+
+    /// True for the address of a vault this wallet was seen to use already.
+    func isUsedVault(_ address: String) -> Bool {
+        usedAddresses.contains(address)
+    }
+
+    /// True for the current vault or a used one: either is named "Quantum vault" on screen.
+    func isNamedVault(_ address: String) -> Bool {
+        isVault(address) || isUsedVault(address)
+    }
+
+    /// Whether this amount may be paid to this address as far as the vault
+    /// is concerned: always, to anyone else; into the vault only while it is
+    /// known to be empty, and only an amount worth moving back.
+    func allowsPayment(to address: String, amount: UInt64) -> Bool {
+        if isUsedVault(address) { return false }
+        guard isVault(address) else { return true }
+        return addressForMovingIn() == address && amount >= minimumAmount
     }
 
     // MARK: - Moving back
@@ -193,7 +265,7 @@ final class VaultManager: ObservableObject {
                 }
                 status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address,
             expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
-            inHeight: wallet.transactions.first { $0.id == coin.txid }?.confirmedHeight)
+            inHeight: height(coin.txid, in: wallet))
                 let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
                 let spend = try await vault.spend(funding: funding, to: .address(destination), fee: fee) { [weak self] progress in
                     let tries = progress.tries
@@ -205,11 +277,30 @@ final class VaultManager: ObservableObject {
                 save(record, mnemonic: mnemonic, network: network)
             }
 
-            holdsResult = true
-            status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
-            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits)
-            _ = try await wallet.engine.broadcastRaw(raw)
-            await wallet.sync()
+            // Shown as on its way only once the server has taken it: until
+            // then it may never leave this phone (no network, say), and the
+            // screen says it is being sent, with nothing to press.
+            isSending = true
+            defer { isSending = false }
+            status = VaultStatus(stage: .sending, amount: coin.amount, fee: fee, address: vault.address,
+                                 expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
+                                 inHeight: height(coin.txid, in: wallet))
+            switch try await wallet.engine.broadcastRaw(raw) {
+            case .sent:
+                holdsResult = true
+                if status?.stage == .sending {
+                    status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
+                                         expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
+                                         inHeight: height(coin.txid, in: wallet))
+                }
+                isSending = false
+                await wallet.sync()
+            case .unconfirmed:
+                // It may never have left this phone, so it is not shown as on
+                // its way. The same bytes are sent the next time.
+                holdsResult = false
+                errorMessage = Self.notKnownSent
+            }
         } catch is CancellationError {
             // Stopped by the user. Nothing was sent.
         } catch WalletError.feesUnavailable {
@@ -223,6 +314,8 @@ final class VaultManager: ObservableObject {
         }
         await refresh()
     }
+
+    static let notKnownSent = "Couldn't reach the server, so the payment may not have gone out. Try again."
 
     private func searched(_ tries: UInt64) {
         guard isSearching, var current = status, case .opening = current.stage else { return }

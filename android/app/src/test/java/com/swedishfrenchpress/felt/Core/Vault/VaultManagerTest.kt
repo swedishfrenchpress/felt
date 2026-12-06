@@ -1,0 +1,741 @@
+package com.swedishfrenchpress.felt.Core.Vault
+
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
+import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager.Companion.toHex
+import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.testing.FakeWalletEngine
+import com.swedishfrenchpress.felt.testing.MemorySecureStorage
+import com.swedishfrenchpress.felt.testing.MemorySettings
+import com.swedishfrenchpress.felt.testing.MemoryVaultStore
+import com.swedishfrenchpress.felt.testing.MemoryWalletCache
+import com.swedishfrenchpress.felt.vaultkit.Vault
+import com.swedishfrenchpress.felt.vaultkit.VaultDestination
+import com.swedishfrenchpress.felt.vaultkit.VaultEntropy
+import com.swedishfrenchpress.felt.vaultkit.VaultFunding
+import com.swedishfrenchpress.felt.vaultkit.VaultLevel
+import com.swedishfrenchpress.felt.vaultkit.VaultNetwork
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * The rules the vault's manager keeps (docs/product/VAULT.md, and the engine's
+ * "What the app has to get right"): one vault at a time, each used once; its
+ * state read from the wallet's own transactions; one spend, decided once,
+ * saved before it is sent and sent again as it is.
+ *
+ * The wallet is the real `WalletManager` over a chain in memory, and the
+ * engine is the real one, at level 64 so that a search takes a moment and not
+ * seconds. The app's level is 72: only the length of the search differs.
+ */
+class VaultManagerTest {
+    private val engine = FakeWalletEngine()
+    private val storage = MemorySecureStorage()
+    private val settings = SettingsManager(MemorySettings())
+    private val store = MemoryVaultStore()
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+    private val wallet = WalletManager(
+        secureStorage = storage,
+        walletStore = MemoryWalletCache(),
+        settingsManager = settings,
+        engine = engine,
+        syncsAutomatically = false,
+        nowMillis = { NOW },
+        scope = scope,
+    )
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun manager(
+        level: VaultLevel = VaultLevel.LEVEL_64,
+        store: VaultRecordStore = this.store,
+    ) = VaultManager(
+        wallet = wallet,
+        store = store,
+        level = level,
+        scope = scope,
+        // Only the search runs on threads of its own: everything else
+        // happens where it is asked for, so a test reads what it just caused.
+        workContext = Dispatchers.Unconfined,
+        nowMillis = { NOW },
+    ).also { it.start() }
+
+    /** A wallet with [sats] in it, confirmed, and fees of [fastSatPerVb] at the fast speed. */
+    private suspend fun fundedWallet(sats: Long = 200_000L, fastSatPerVb: Double = 2.0) {
+        fees(fastSatPerVb)
+        wallet.initialize()
+        wallet.initializeNewWalletForOnboarding(WORDS)
+        wallet.completeOnboarding()
+        engine.receive(sats, confirmed = true)
+        wallet.sync()
+    }
+
+    private fun fees(fastSatPerVb: Double, normalSatPerVb: Double = 1.0) {
+        engine.feeRates = FeeRates(
+            mapOf(
+                FeeSpeed.Fast to (fastSatPerVb * 250).toLong(),
+                FeeSpeed.Normal to (normalSatPerVb * 250).toLong(),
+                FeeSpeed.Slow to 250L,
+            ),
+        )
+    }
+
+    /** The vault of the test's words on mainnet, made here from the words alone. */
+    private fun vaultOfTheWords(index: Int, level: VaultLevel = VaultLevel.LEVEL_64, network: VaultNetwork = VaultNetwork.BITCOIN) =
+        Vault(VaultEntropy.fromWords(WORDS, network, index), level, network)
+
+    /** Pays [sats] into the vault, as the Send screen does, and returns the payment's ID. */
+    private suspend fun moveIn(vault: VaultManager, sats: Long, speed: FeeSpeed = FeeSpeed.Normal): String {
+        val address = checkNotNull(vault.state.value.addressForMovingIn) { "The vault takes no payment now." }
+        val rates = checkNotNull(wallet.feeRates())
+        val prepared = (wallet.prepareSend(SendDraft(address, SendAmount.Exact(sats)), rates).getValue(speed) as SendPreparation.Ready).prepared
+        val sent = wallet.send(prepared) as SendOutcome.Sent
+        return sent.txid
+    }
+
+    private suspend fun confirm(txid: String) {
+        engine.confirm(txid)
+        wallet.sync()
+    }
+
+    /** A vault holding [sats], in a block. */
+    private suspend fun protectedVault(vault: VaultManager, sats: Long = 20_000L): String {
+        val txid = moveIn(vault, sats)
+        confirm(txid)
+        assertEquals(VaultStatus.Stage.Protected, vault.state.value.status?.stage)
+        return txid
+    }
+
+    private suspend fun VaultManager.await(what: String, condition: (VaultState) -> Boolean): VaultState = try {
+        withTimeout(60_000) { state.first(condition) }
+    } catch (error: Exception) {
+        throw AssertionError("Timed out waiting for $what. The vault is ${state.value}", error)
+    }
+
+    /** Moves back and waits until the attempt is over, one way or the other. */
+    private suspend fun VaultManager.moveBackAndWait(): VaultState {
+        val before = engine.rawBroadcasts.size
+        moveBack()
+        return await("the attempt to move back to end") { current ->
+            val stage = current.status?.stage
+            val sent = stage == VaultStatus.Stage.MovingOut && current.status?.payment != null
+            val refused = stage == VaultStatus.Stage.Protected && current.errorMessage != null
+            sent || refused || (stage == null && engine.rawBroadcasts.size > before)
+        }
+    }
+
+    private fun expectedFee(vault: Vault, fastSatPerVb: Double): Long {
+        val size = vault.spendVirtualSize(VaultDestination.Address(checkNotNull(wallet.state.value.receiveAddress).address))
+        return Math.ceil(maxOf(fastSatPerVb, 2.0) * size).toLong()
+    }
+
+    // region The vault and its words
+
+    @Test
+    fun theVaultIsTheOneTheWalletsWordsGive() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+
+        assertEquals(vaultOfTheWords(index = 0).address, vault.state.value.address)
+        assertNull(vault.state.value.status)
+        // The same as the iPhone app's call, by the engine's pinned vector.
+        assertEquals(
+            "ae83ca99e4f5bfa7dc2f3145e9b76a055606de10445fb27077c08e2c4f3a8338",
+            VaultManager.entropy(WORDS, BitcoinNetwork.Bitcoin, 0).toHex(),
+        )
+        assertEquals(VaultLevel.LEVEL_72, VaultManager.LEVEL)
+    }
+
+    @Test
+    fun aWalletThatIsNotOpenHasNoVault() = runBlocking<Unit> {
+        val vault = manager()
+        assertEquals(VaultState(), vault.state.value)
+        vault.moveBack()
+        assertEquals(VaultState(), vault.state.value)
+
+        fundedWallet()
+        assertNotNull(vault.state.value.address)
+
+        wallet.deleteWallet()
+        assertEquals(VaultState(), vault.state.value)
+    }
+
+    @Test
+    fun everyNetworkHasItsOwnVault() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        val onBitcoin = vault.state.value.address
+
+        wallet.setNetwork(BitcoinNetwork.Signet)
+
+        assertEquals(vaultOfTheWords(index = 0, network = VaultNetwork.SIGNET).address, vault.state.value.address)
+        assertNotEquals(onBitcoin, vault.state.value.address)
+        assertNull("Signet's vault holds nothing", vault.state.value.status)
+    }
+
+    // endregion
+
+    // region The fee and the least amount
+
+    @Test
+    fun theFeeIsTheFastRateAndNeverUnderTwoSatsAVirtualByte() {
+        fun rates(fast: Double) = FeeRates(
+            mapOf(FeeSpeed.Fast to Math.ceil(fast * 250).toLong(), FeeSpeed.Normal to 250L, FeeSpeed.Slow to 250L),
+        )
+        assertEquals(2.0, VaultManager.MINIMUM_FEE_RATE, 0.0)
+        // Under the floor, the floor.
+        assertEquals(2_122L, VaultManager.fee(rates(1.0), 1_061))
+        assertEquals(2_122L, VaultManager.fee(rates(2.0), 1_061))
+        // Over it, the fast rate, rounded up to a whole satoshi.
+        assertEquals(2_653L, VaultManager.fee(rates(2.5), 1_061))
+        assertEquals(21_220L, VaultManager.fee(rates(20.0), 1_061))
+        assertEquals(1_072L, VaultManager.fee(rates(1.01), 536))
+    }
+
+    @Test
+    fun theLeastToMoveInIsTenThousandSatOrThreeTimesTheFee() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 1.0)
+        val vault = manager()
+        val fee = expectedFee(vaultOfTheWords(0), fastSatPerVb = 1.0)
+
+        assertEquals(fee, vault.state.value.feeEstimate)
+        assertTrue("three times $fee is under the floor", fee * 3 < 10_000L)
+        assertEquals(10_000L, vault.state.value.minimumAmount)
+        assertEquals(10_000L, VaultState().minimumAmount)
+        assertEquals(63_660L, VaultState(feeEstimate = 21_220L).minimumAmount)
+        assertEquals(10_002L, VaultState(feeEstimate = 3_334L).minimumAmount)
+    }
+
+    @Test
+    fun whenFeesAreHighTheLeastToMoveInIsThreeTimesTheFee() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 20.0)
+        val vault = manager()
+        val fee = expectedFee(vaultOfTheWords(0), fastSatPerVb = 20.0)
+
+        assertEquals(fee, vault.state.value.feeEstimate)
+        assertEquals(fee * 3, vault.state.value.minimumAmount)
+    }
+
+    // endregion
+
+    // region Its state is read from the wallet's transactions
+
+    @Test
+    fun nothingMayBePaidInUntilTheWalletsRecordsWereRead() = runBlocking<Unit> {
+        val vault = manager()
+        assertNull(vault.state.value.addressForMovingIn)
+
+        fundedWallet()
+
+        assertTrue(vault.state.value.isKnownEmpty)
+        assertEquals(vault.state.value.address, vault.state.value.addressForMovingIn)
+        assertTrue(vault.state.value.isVault(checkNotNull(vault.state.value.address)))
+        assertFalse(vault.state.value.isVault(engine.address(0)))
+    }
+
+    @Test
+    fun aPaymentInShowsAsMovingInThenProtected() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+
+        val txid = moveIn(vault, 20_000L)
+
+        val movingIn = checkNotNull(vault.state.value.status)
+        assertEquals(VaultStatus.Stage.MovingIn, movingIn.stage)
+        assertEquals(20_000L, movingIn.amount)
+        assertEquals(0, movingIn.lifeStop)
+        assertNull(movingIn.spendId)
+        // The payment a block is waited for, as its receipt would show it.
+        val payment = checkNotNull(movingIn.payment)
+        assertEquals(txid, payment.id)
+        assertEquals(wallet.state.value.transactions.first { it.id == txid }.fee, payment.fee)
+        assertTrue(payment.fee > 0)
+        assertEquals(wallet.state.value.transactions.first { it.id == txid }.dateEpochMillis, payment.sentAtMillis)
+        // Paid at the normal rate: about an hour.
+        assertEquals(60 * 60 * 1000L, payment.usualWaitMillis)
+
+        confirm(txid)
+
+        val safe = checkNotNull(vault.state.value.status)
+        assertEquals(VaultStatus.Stage.Protected, safe.stage)
+        assertEquals(1, safe.lifeStop)
+        assertNull("nothing is waited for", safe.payment)
+        assertEquals(expectedFee(vaultOfTheWords(0), 2.0), safe.fee)
+        assertEquals(20_000L - safe.fee, safe.received)
+        assertEquals(VaultLevel.LEVEL_64.expectedTries, safe.expectedTries, 0.0)
+    }
+
+    @Test
+    fun aVaultTakesOnePayment() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        val address = checkNotNull(vault.state.value.addressForMovingIn)
+
+        val txid = moveIn(vault, 20_000L)
+
+        assertNull("moving in", vault.state.value.addressForMovingIn)
+        assertTrue(vault.state.value.isVault(address))
+        assertFalse(vault.state.value.isKnownEmpty)
+        confirm(txid)
+        assertNull("protected", vault.state.value.addressForMovingIn)
+    }
+
+    @Test
+    fun onlyTheVaultsNumberIsKeptUntilMovingBackBegins() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        assertTrue("nothing was written: ${store.writes}", store.writes.isEmpty())
+
+        // Another start of the app, and then another phone: the same state,
+        // from the wallet's transactions alone.
+        val restarted = manager()
+        assertEquals(vault.state.value.status, restarted.state.value.status)
+        val elsewhere = manager(store = MemoryVaultStore())
+        assertEquals(VaultStatus.Stage.Protected, elsewhere.state.value.status?.stage)
+        assertEquals(20_000L, elsewhere.state.value.status?.amount)
+    }
+
+    // endregion
+
+    // region Moving back
+
+    @Test
+    fun movingBackDecidesItsSpendSavesItThenSendsIt() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager()
+        val funding = protectedVault(vault, sats = 20_000L)
+        val destination = checkNotNull(wallet.state.value.receiveAddress).address
+        val fee = expectedFee(vaultOfTheWords(0), fastSatPerVb = 3.0)
+        val balanceBefore = wallet.state.value.balance
+
+        // What is on disk at the moment the spend is handed to the server.
+        var keptWhenSent: VaultRecord? = null
+        engine.beforeRawBroadcast = { keptWhenSent = store.record }
+
+        val sent = vault.moveBackAndWait()
+
+        val raw = engine.rawBroadcasts.single()
+        assertEquals("the spend is saved before it is sent", raw.toHex(), keptWhenSent?.spendHex)
+        assertEquals(VaultRecord(index = 0, destination = destination, fee = fee, spendHex = raw.toHex()), store.record)
+        // The request was kept before the search, and the spend added to it.
+        assertEquals(
+            listOf(VaultRecord(0, destination, fee), VaultRecord(0, destination, fee, raw.toHex())),
+            store.writes,
+        )
+        // It is the spend the engine gives for that request, and it passes the engine's check.
+        val made = vaultOfTheWords(0)
+        val coin = VaultFunding.of(funding, 0u, 20_000uL)
+        made.check(raw, coin, VaultDestination.Address(destination), fee.toULong())
+        assertEquals(made.spend(coin, VaultDestination.Address(destination), fee.toULong()).rawTransactionHex, raw.toHex())
+
+        // On its way: the wallet sees the spend, which pays it.
+        val status = checkNotNull(sent.status)
+        assertEquals(VaultStatus.Stage.MovingOut, status.stage)
+        assertEquals(2, status.lifeStop)
+        assertNull(sent.errorMessage)
+        val spendId = checkNotNull(status.spendId)
+        assertEquals(spendId, status.payment?.id)
+        assertEquals(fee, status.payment?.fee)
+        assertEquals(fee, status.fee)
+        assertEquals(20_000L - fee, status.received)
+        // It paid the fast rate: about ten minutes.
+        assertEquals(10 * 60 * 1000L, status.payment?.usualWaitMillis)
+        val arriving = wallet.state.value.transactions.first { it.id == spendId }
+        assertEquals(20_000L - fee, arriving.amount)
+        assertTrue(arriving.isPendingIncoming)
+
+        // In a block: back in the wallet, and still on screen until Done.
+        confirm(spendId)
+        assertEquals(VaultStatus.Stage.MovedOut, vault.state.value.status?.stage)
+        assertEquals(3, vault.state.value.status?.lifeStop)
+        assertEquals(balanceBefore + 20_000L - fee, wallet.state.value.balance)
+        wallet.sync()
+        assertEquals("a sync does not take the result away", VaultStatus.Stage.MovedOut, vault.state.value.status?.stage)
+
+        vault.finish()
+        vault.await("the next vault") { it.status == null && it.isKnownEmpty }
+    }
+
+    @Test
+    fun aUsedVaultMakesWayForTheNextOne() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        val first = checkNotNull(vault.state.value.addressForMovingIn)
+        protectedVault(vault)
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+        confirm(spendId)
+
+        vault.finish()
+        val next = vault.await("the next vault") { it.status == null && it.isKnownEmpty }
+
+        assertEquals(VaultRecord(index = 1), store.record)
+        assertEquals(vaultOfTheWords(index = 1).address, next.addressForMovingIn)
+        assertNotEquals(first, next.addressForMovingIn)
+        assertFalse("the used vault is not the vault any more", next.isVault(first))
+
+        // And it works as the first did.
+        protectedVault(vault, sats = 15_000L)
+        assertEquals(15_000L, vault.state.value.status?.amount)
+    }
+
+    @Test
+    fun aRestoreOnAnotherPhonePassesOverEveryUsedVault() = runBlocking<Unit> {
+        fundedWallet()
+        val here = manager()
+        repeat(2) {
+            protectedVault(here)
+            confirm(checkNotNull(here.moveBackAndWait().status?.spendId))
+            here.finish()
+            here.await("the next vault") { it.status == null && it.isKnownEmpty }
+        }
+        protectedVault(here, sats = 30_000L)
+
+        // Another phone knows the words and the wallet's transactions, and nothing else.
+        val elsewhere = MemoryVaultStore()
+        val there = manager(store = elsewhere)
+
+        assertEquals(VaultStatus.Stage.Protected, there.state.value.status?.stage)
+        assertEquals(30_000L, there.state.value.status?.amount)
+        assertEquals(vaultOfTheWords(index = 2).address, there.state.value.address)
+        assertEquals(VaultRecord(index = 2), elsewhere.record)
+        assertNull("a vault that holds bitcoin takes no second payment", there.state.value.addressForMovingIn)
+        // Every address it ever offered on the way was passed over in one look.
+        assertFalse(there.state.value.isVault(vaultOfTheWords(index = 0).address))
+        assertFalse(there.state.value.isVault(vaultOfTheWords(index = 1).address))
+        // And a Send screen still holding one of them is refused.
+        val used = vaultOfTheWords(index = 0).address
+        assertEquals(
+            setOf(used, vaultOfTheWords(index = 1).address),
+            there.state.value.usedAddresses,
+        )
+        val transactions = wallet.state.value.transactions
+        assertFalse(VaultSendRule.allows(there.state.value, used, 50_000L, transactions))
+        assertEquals(VaultSendRule.ALREADY_USED, VaultSendRule.note(there.state.value, used, 50_000L) { "$it" })
+    }
+
+    @Test
+    fun anEmptyVaultIsOfferedOnlyForTheHistoryItWasReadFrom() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        val read = vault.await("the vault read empty") { it.isKnownEmpty }
+        val address = checkNotNull(read.addressForMovingIn)
+        assertEquals(address, read.addressForMovingIn(wallet.state.value.transactions))
+
+        // The wallet's history moves on before the vault is read again from
+        // it, as it does right after a restore: nothing is offered until then.
+        val newer = wallet.state.value.transactions + wallet.state.value.transactions.first().copy(id = "f".repeat(64))
+        assertNull(read.addressForMovingIn(newer))
+        assertEquals(VaultWay.Unknown, VaultWay.of(200_000L, newer, read) { "$it" })
+        assertFalse(VaultSendRule.allows(read, address, 20_000L, newer))
+        assertTrue(VaultSendRule.allows(read, address, 20_000L, wallet.state.value.transactions))
+    }
+
+    @Test
+    fun aSpendThatLeftOnAnotherStartOfTheAppIsNotShownAgainOnceItIsInABlock() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+
+        // The app is started again while the spend waits for its block.
+        val restarted = manager()
+        assertEquals(VaultStatus.Stage.MovingOut, restarted.state.value.status?.stage)
+        assertEquals(spendId, restarted.state.value.status?.payment?.id)
+        restarted.moveBack()
+        assertEquals("a vault on its way out cannot be moved back again", 1, engine.rawBroadcasts.size)
+
+        confirm(spendId)
+
+        restarted.await("the next vault") { it.status == null && it.isKnownEmpty }
+        assertEquals(vaultOfTheWords(index = 1).address, restarted.state.value.address)
+    }
+
+    @Test
+    fun whereItPaysAndWhatItPaysAreDecidedOnce() = runBlocking<Unit> {
+        // Level 80: a search that does not end by itself, so stopping it is certain.
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+        val destination = checkNotNull(wallet.state.value.receiveAddress).address
+        val fee = expectedFee(vaultOfTheWords(0, VaultLevel.LEVEL_80), fastSatPerVb = 3.0)
+
+        vault.moveBack()
+
+        val opening = vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
+        assertEquals(2, opening.status?.lifeStop)
+        assertEquals(fee, opening.status?.fee)
+        assertEquals("kept before the search", VaultRecord(0, destination, fee), store.record)
+        vault.moveBack()
+
+        vault.cancelSearch()
+
+        vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertNull("stopping is not a failure", vault.state.value.errorMessage)
+        assertTrue("nothing was sent", engine.rawBroadcasts.isEmpty())
+        assertEquals(VaultRecord(0, destination, fee), store.record)
+
+        // Fees double and the wallet moves on to another address: the vault's
+        // one spend is still the one that was decided.
+        fees(fastSatPerVb = 6.0)
+        engine.receive(5_000L, index = checkNotNull(wallet.state.value.receiveAddress).index, confirmed = true)
+        wallet.sync()
+        assertNotEquals(destination, wallet.state.value.receiveAddress?.address)
+        assertEquals(fee, vault.state.value.status?.fee)
+
+        vault.moveBack()
+        vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
+        assertEquals(VaultRecord(0, destination, fee), store.record)
+        assertEquals(1, store.writes.size)
+        vault.cancelSearch()
+        vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertTrue(engine.rawBroadcasts.isEmpty())
+    }
+
+    @Test
+    fun theSearchCountsItsTriesOnScreen() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+
+        vault.moveBack()
+
+        val counting = vault.await("tries") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { tries -> tries > 0 } == true }
+        assertEquals(VaultLevel.LEVEL_80.expectedTries, counting.status?.expectedTries ?: 0.0, 0.0)
+        // The wallet syncing meanwhile does not take the search off the screen.
+        wallet.sync()
+        vault.refresh()
+        assertTrue(vault.state.value.status?.stage is VaultStatus.Stage.Opening)
+        vault.cancelSearch()
+        vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+    }
+
+    @Test
+    fun movingBackTwiceAtOnceSendsOnce() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        vault.moveBack()
+        vault.moveBack()
+        vault.await("the spend on its way") { it.status?.stage == VaultStatus.Stage.MovingOut && it.status?.payment != null }
+        vault.moveBack()
+
+        assertEquals(1, engine.rawBroadcasts.size)
+        assertEquals(2, store.writes.size)
+    }
+
+    // endregion
+
+    // region A spend that did not go out
+
+    /**
+     * No network: the spend may never have left the phone. It is not shown
+     * as on its way, and it is not in the wallet's history. It is kept, and
+     * the next attempt sends the same bytes, whatever has changed since.
+     */
+    @Test
+    fun aSpendNotKnownToBeSentIsNotOnItsWayAndIsSentAgainAsItIs() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager()
+        protectedVault(vault)
+        val history = wallet.state.value.transactions
+
+        engine.nextRawBroadcastOutcome = RawBroadcastOutcome.Unknown
+        var whileSending: VaultStatus.Stage? = null
+        engine.beforeRawBroadcast = { whileSending = vault.state.value.status?.stage }
+        val tried = CopyOnWriteArrayList<VaultStatus.Stage?>()
+        val following: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) { vault.state.collect { tried += it.status?.stage } }
+        val failed = vault.moveBackAndWait()
+        following.cancel()
+        engine.beforeRawBroadcast = null
+
+        // Never shown on its way: being sent while the server is asked, then back in the vault.
+        assertEquals(VaultStatus.Stage.Sending, whileSending)
+        assertTrue("never on its way: $tried", VaultStatus.Stage.MovingOut !in tried)
+        assertEquals(VaultStatus.Stage.Protected, failed.status?.stage)
+        assertEquals(VaultManager.NOT_KNOWN_SENT, failed.errorMessage)
+        assertNull(failed.status?.spendId)
+        assertEquals("nothing new in the wallet's history", history, wallet.state.value.transactions)
+        val kept = checkNotNull(store.record?.spendHex)
+        assertEquals(kept, engine.rawBroadcasts.single().toHex())
+        val record = store.record
+        val writes = store.writes.size
+
+        // Fees have doubled and the wallet has moved on to another address.
+        fees(fastSatPerVb = 6.0)
+        engine.receive(5_000L, index = checkNotNull(wallet.state.value.receiveAddress).index, confirmed = true)
+        wallet.sync()
+
+        val stages = CopyOnWriteArrayList<VaultStatus.Stage?>()
+        val watching: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) { vault.state.collect { stages += it.status?.stage } }
+        val sent = vault.moveBackAndWait()
+        watching.cancel()
+
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertNull("the notice is gone", sent.errorMessage)
+        assertEquals(2, engine.rawBroadcasts.size)
+        assertArrayEquals("the same bytes", engine.rawBroadcasts[0], engine.rawBroadcasts[1])
+        assertTrue("nothing was searched for again: $stages", stages.none { it is VaultStatus.Stage.Opening })
+        assertEquals("nothing was decided again", record, store.record)
+        assertEquals(writes, store.writes.size)
+    }
+
+    /** The same after the app was closed in between: the spend is on disk. */
+    @Test
+    fun aKeptSpendIsSentAgainAfterTheAppWasClosed() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        engine.nextRawBroadcastOutcome = RawBroadcastOutcome.Unknown
+        vault.moveBackAndWait()
+        fees(fastSatPerVb = 9.0)
+
+        val restarted = manager()
+        assertEquals(VaultStatus.Stage.Protected, restarted.state.value.status?.stage)
+        val sent = restarted.moveBackAndWait()
+
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertArrayEquals(engine.rawBroadcasts[0], engine.rawBroadcasts[1])
+        assertEquals(2, store.writes.size)
+    }
+
+    /** The answer was lost but the spend did arrive: the wallet's next sync shows it. */
+    @Test
+    fun aSpendThatArrivedAfterAllShowsOnceTheWalletSeesIt() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        engine.nextRawBroadcastOutcome = RawBroadcastOutcome.Unknown
+        val failed = vault.moveBackAndWait()
+        assertEquals(VaultManager.NOT_KNOWN_SENT, failed.errorMessage)
+
+        // The server had it all along.
+        engine.broadcastRaw(engine.rawBroadcasts.single())
+        wallet.sync()
+
+        val seen = vault.state.value
+        assertEquals(VaultStatus.Stage.MovingOut, seen.status?.stage)
+        assertNotNull(seen.status?.payment)
+        assertNull("it is out: the notice is gone", seen.errorMessage)
+    }
+
+    @Test
+    fun aRefusedSpendLeavesTheBitcoinInTheVaultAndIsTheSameSpendNextTime() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        engine.nextRawBroadcastOutcome = RawBroadcastOutcome.Rejected
+        val refused = vault.moveBackAndWait()
+
+        assertEquals(VaultStatus.Stage.Protected, refused.status?.stage)
+        assertEquals(VaultManager.REJECTED, refused.errorMessage)
+        assertEquals(
+            "The network did not take the payment. The bitcoin is still in the vault. Try again later.",
+            refused.errorMessage,
+        )
+
+        val sent = vault.moveBackAndWait()
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertArrayEquals(engine.rawBroadcasts[0], engine.rawBroadcasts[1])
+    }
+
+    /** A spend the network let go of is sent again as it is: never a second, different one. */
+    @Test
+    fun aSpendTheNetworkDroppedIsSentAgainAsItIs() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+
+        engine.drop(spendId)
+        wallet.sync()
+        assertEquals(VaultStatus.Stage.Protected, vault.state.value.status?.stage)
+        fees(fastSatPerVb = 12.0)
+
+        val again = vault.moveBackAndWait()
+        assertEquals(spendId, again.status?.spendId)
+        assertArrayEquals(engine.rawBroadcasts[0], engine.rawBroadcasts[1])
+    }
+
+    @Test
+    fun withoutFeeEstimatesNothingIsDecidedAndNothingSearched() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        engine.feeRates = null
+        val failed = vault.moveBackAndWait()
+
+        assertEquals("Couldn't load network fees. Try again.", failed.errorMessage)
+        assertEquals(VaultStatus.Stage.Protected, failed.status?.stage)
+        assertTrue(store.writes.isEmpty())
+        assertTrue(engine.rawBroadcasts.isEmpty())
+
+        fees(fastSatPerVb = 2.0)
+        assertEquals(VaultStatus.Stage.MovingOut, vault.moveBackAndWait().status?.stage)
+    }
+
+    /**
+     * Fees rose until moving back would cost as much as the vault holds. The
+     * engine refuses that before any search, so it is not kept as the
+     * vault's one spend, and a later attempt at lower fees goes through.
+     */
+    @Test
+    fun aRequestTheEngineRefusesIsNotKeptAsTheVaultsOneSpend() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 2.0)
+        val vault = manager()
+        protectedVault(vault, sats = 10_000L)
+
+        fees(fastSatPerVb = 20.0)
+        val refused = vault.moveBackAndWait()
+
+        assertEquals("The fee is as large as the amount in the vault.", refused.errorMessage)
+        assertEquals(VaultStatus.Stage.Protected, refused.status?.stage)
+        assertTrue("nothing was kept: ${store.writes}", store.writes.isEmpty())
+        assertTrue(engine.rawBroadcasts.isEmpty())
+
+        fees(fastSatPerVb = 2.0)
+        val sent = vault.moveBackAndWait()
+
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertEquals(expectedFee(vaultOfTheWords(0), 2.0), store.record?.fee)
+    }
+
+    // endregion
+
+    private companion object {
+        /** A BIP39 test phrase, not the one the app's other tests install. */
+        const val WORDS = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        const val NOW = 1_800_000_000_000L
+    }
+}

@@ -131,6 +131,8 @@ struct VaultView: View {
         case .protected, .opening:
             // The tries are counted in the card.
             status.fee > 0 ? "\(sats(status.fee)) to move back" : "Protected"
+        case .sending:
+            VaultExplainer.sendingLine
         case .movingOut:
             status.fee > 0 ? "\(sats(status.received)) on its way to your wallet" : "On its way to your wallet"
         case .movedOut:
@@ -141,9 +143,10 @@ struct VaultView: View {
     @ViewBuilder
     private var action: some View {
         switch status.stage {
-        case .movingIn:
-            // Nothing can be done until the payment in is in a block, so no
-            // button is shown switched off. The rows above say where it is.
+        case .movingIn, .sending:
+            // Nothing can be done until the payment in is in a block, or
+            // while the spend is handed to the network, so no button is
+            // shown switched off. The rows above say where it is.
             EmptyView()
         case .protected:
             // Every button here is the app's quiet filled one, as Send's

@@ -48,6 +48,7 @@ internal fun WalletScaffold(
     sendFlow: SendFlowState,
     onScan: () -> Unit,
     onSendContinue: () -> Unit,
+    onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
     onReceiptSheetChanged: (Boolean) -> Unit,
     navController: NavHostController = rememberNavController(),
@@ -89,6 +90,7 @@ internal fun WalletScaffold(
             sendFlow = sendFlow,
             onScan = onScan,
             onSendContinue = onSendContinue,
+            onMoveIntoVault = onMoveIntoVault,
             homeArrival = homeArrival,
             onReceiptSheetChanged = onReceiptSheetChanged,
         )

@@ -10,6 +10,8 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsStore
+import com.swedishfrenchpress.felt.Core.Vault.VaultRecordStore
+import com.swedishfrenchpress.felt.Core.Vault.VaultStore
 import com.swedishfrenchpress.felt.Core.WalletCache
 import com.swedishfrenchpress.felt.Core.WalletStore
 
@@ -48,6 +50,7 @@ data class AppContainerDependencies(
     },
     val secureStorage: (Context) -> SecureStorage = { AndroidSecureStorage(it) },
     val walletStore: (Context) -> WalletCache = { WalletStore(it) },
+    val vaultStore: (Context) -> VaultRecordStore = { VaultStore(it) },
     val settingsStore: (Context) -> SettingsStore = { SettingsStore(it) },
     val priceService: (SettingsStore) -> PriceService = { PriceService(it) },
     val appLockManager: (Context, SettingsManager) -> AppLockManager = { context, settings ->

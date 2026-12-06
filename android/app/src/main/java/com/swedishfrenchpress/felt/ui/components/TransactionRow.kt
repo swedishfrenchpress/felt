@@ -39,7 +39,7 @@ import kotlin.math.roundToInt
 
 // Leading muted directional arrow on a soft circle. Glyph slightly larger
 // than half the 40dp circle for clearer direction without growing the pad.
-private val DirectionIconCircle = 40.dp
+internal val DirectionIconCircle = 40.dp
 private val DirectionIconSize = 24.dp
 
 data class TransactionRowModel(
@@ -181,7 +181,7 @@ fun TransactionRow(
  * amount or a time too long even for that is drawn smaller until it fits.
  */
 @Composable
-private fun LedgerRowLayout(
+internal fun LedgerRowLayout(
     icon: @Composable () -> Unit,
     title: @Composable () -> Unit,
     subtitle: @Composable () -> Unit,

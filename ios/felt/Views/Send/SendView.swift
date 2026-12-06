@@ -51,6 +51,7 @@ struct SendView: View {
 
     private var canContinue: Bool {
         walletManager.isRuntimeReady && amountSats > 0 && !exceedsBalance && vaultNote == nil
+            && destination.map { vault.allowsPayment(to: $0.address, amount: amountSats) } ?? true
     }
 
     private var amountNote: AmountNote? {
@@ -61,7 +62,9 @@ struct SendView: View {
     /// What stops a payment into the vault. A vault takes one payment, and it
     /// has to be worth the fee of moving it back.
     private var vaultNote: String? {
-        guard let destination, vault.isVault(destination.address) else { return nil }
+        guard let destination else { return nil }
+        if vault.isUsedVault(destination.address) { return "This vault was used already" }
+        guard vault.isVault(destination.address) else { return nil }
         if vault.status != nil { return "The vault already holds bitcoin" }
         guard amountSats > 0, amountSats < vault.minimumAmount else { return nil }
         let least = AmountFormatter.sats(vault.minimumAmount, useBitcoinSymbol: settings.useBitcoinSymbol)
@@ -229,7 +232,7 @@ struct SendView: View {
                 Text("To")
                     .cashuText(.textLink)
                     .foregroundStyle(.secondary)
-                Text(vault.isVault(destination.address)
+                Text(vault.isNamedVault(destination.address)
                      ? "Quantum vault" : OpaqueString.middleTruncated(destination.address))
                     // Inside `cashuText`: a role applies its own line limit
                     // next to the text, which would win over one added after.
@@ -854,7 +857,7 @@ struct SendSheet: View {
         if let send = sent ?? selectedSend {
             rows.append(.init(
                 label: "To",
-                value: VaultManager.shared.isVault(send.address)
+                value: VaultManager.shared.isNamedVault(send.address)
                     ? "Quantum vault" : OpaqueString.middleTruncated(send.address)
             ))
             rows.append(.init(label: "Amount", isAmount: true, value: format(send.amount)))

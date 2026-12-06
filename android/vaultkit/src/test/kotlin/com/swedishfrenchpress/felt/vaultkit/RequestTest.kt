@@ -17,6 +17,33 @@ class RequestTest {
 
     private val destination = VaultDestination.Address(TEST_DESTINATION)
 
+    /**
+     * A request can be asked about without a search: what `spend` would
+     * refuse it with is thrown at once, and a good request passes, and is
+     * the request `spend` then takes.
+     */
+    @Test
+    fun aRequestIsRefusedWithoutASearch() {
+        val vault = vault()
+        val funding = funding(vault)
+        vault.requireSpendable(funding, destination, 2_200uL)
+        expectError<VaultError.FeeExceedsAmount> { vault.requireSpendable(funding, destination, 50_000uL) }
+        expectError<VaultError.FeeExceedsAmount> { vault.requireSpendable(funding, destination, 60_000uL) }
+        val small = expectError<VaultError.PaymentTooSmall> { vault.requireSpendable(funding, destination, 49_900uL) }
+        assertEquals(294uL, small.minimum)
+        val low = expectError<VaultError.FeeTooLow> { vault.requireSpendable(funding, destination, 500uL) }
+        assertEquals(vault.spendVirtualSize(destination).toULong(), low.minimum)
+        vault.requireSpendable(funding, destination, 500uL, VaultSpendOptions(minimumFeeRate = 0.25))
+        expectError<VaultError.DestinationIsTheVault> { vault.requireSpendable(funding, VaultDestination.Address(vault.address), 2_200uL) }
+        expectError<VaultError.AddressOnAnotherNetwork> {
+            vault.requireSpendable(funding, VaultDestination.Address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"), 2_200uL)
+        }
+        // Each of these is what `spend` says too, before it searches.
+        expectError<VaultError.FeeExceedsAmount> { vault.spend(funding, destination, 50_000uL) }
+        expectError<VaultError.PaymentTooSmall> { vault.spend(funding, destination, 49_900uL) }
+        expectError<VaultError.FeeTooLow> { vault.spend(funding, destination, 500uL) }
+    }
+
     @Test
     fun entropyMustBe32Bytes() {
         for (count in listOf(0, 16, 31, 33, 64)) {

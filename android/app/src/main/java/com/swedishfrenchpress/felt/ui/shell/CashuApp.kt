@@ -71,6 +71,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.R
 import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequest
@@ -107,6 +108,8 @@ import com.swedishfrenchpress.felt.ui.send.SendSheetStep
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import com.swedishfrenchpress.felt.ui.vault.VaultCatalog
+import com.swedishfrenchpress.felt.ui.vault.VaultCatalogPage
 
 /**
  * Top-level entry.
@@ -120,8 +123,18 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
  * is a native modal bottom sheet hosted by [WalletFlowSheetHost].
  */
 @Composable
-fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
+fun CashuApp(
+    containerFlow: StateFlow<AppContainer?>,
+    /** Debug builds only: a page of made-up screens to show in the app's place. */
+    debugCatalog: StateFlow<String?>? = null,
+    onCloseDebugCatalog: () -> Unit = {},
+) {
     val container by containerFlow.collectAsState()
+    val catalogPage = if (BuildConfig.DEBUG) {
+        debugCatalog?.collectAsState()?.value?.let(VaultCatalogPage::fromId)
+    } else {
+        null
+    }
     // Until the settings are read the app follows the phone, as the launch
     // screen already does.
     val appearance = container?.settingsManager?.state?.collectAsState()?.value?.appearance
@@ -141,6 +154,12 @@ fun CashuApp(containerFlow: StateFlow<AppContainer?>) {
             ) {
                 if (container == null) {
                     LoadingScreen()
+                } else if (catalogPage != null) {
+                    VaultCatalog(
+                        page = catalogPage,
+                        useBitcoinSymbol = checkNotNull(container).settingsManager.state.collectAsState().value.useBitcoinSymbol,
+                        onClose = onCloseDebugCatalog,
+                    )
                 } else {
                     CashuAppContent(container = checkNotNull(container))
                 }
@@ -461,6 +480,10 @@ private fun AuthenticatedShell(container: AppContainer) {
             sendFlow = sendFlow,
             onScan = { if (isRuntimeReadyRef) scannerTarget = ScannerTarget.Wallet },
             onSendContinue = openSendSheet,
+            // Moving in is an ordinary payment to the vault's address, so it
+            // uses the Send tab: the amount, the review and the fee are the
+            // ones the wallet already has.
+            onMoveIntoVault = { address -> acceptRequest(BitcoinRequest(address = address)) },
             homeArrival = homeArrival,
             onReceiptSheetChanged = { receiptSheetOpen = it },
             navController = navController,
@@ -533,8 +556,12 @@ private fun AuthenticatedShell(container: AppContainer) {
                 when (destination) {
                     FlowHandoffDestination.Scanner -> scannerTarget = ScannerTarget.SendSheet
                     FlowHandoffDestination.Wallet -> {
+                        // A payment into the vault returns to the vault, which
+                        // now shows it moving in.
+                        val paidTheVault = sendFlow.recipient?.let(container.vaultManager.state.value::isVault) == true
                         sendFlow.clear()
                         navController.navigateToTab(TopTab.Home)
+                        if (paidTheVault) navController.navigate(Routes.VAULT) { launchSingleTop = true }
                     }
                     FlowHandoffDestination.History -> {
                         sendFlow.clear()
@@ -548,6 +575,7 @@ private fun AuthenticatedShell(container: AppContainer) {
     ) { close ->
         SendSheet(
             walletManager = container.walletManager,
+            vaultManager = container.vaultManager,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             flow = sendFlow,

@@ -328,6 +328,42 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertEqual(snapshot.balance, 100_000 - 30_000 - send.fee)
     }
 
+    /// A vault's spend the server may never have received is left out of the
+    /// wallet's records: shown there, it would read as on its way while it may
+    /// never have left the phone. The vault sends the same bytes again.
+    func testAVaultSpendWithNoAnswerIsNotRecorded() async throws {
+        server = try FakeEsploraServer()
+        server.answerBroadcasts(.hangUp)
+        let engine = WalletEngine()
+        try await openWallet(engine)
+        let script = try await engine.scriptForTesting(change: false, index: 1)
+        let spend = TestWallet.transaction(paying: 17_878, to: script, seed: 7)
+        let txid = TestWallet.txid(of: spend)
+
+        let outcome = try await engine.broadcastRaw(spend)
+
+        XCTAssertEqual(outcome, .unconfirmed(txid: txid))
+        let snapshot = try await engine.snapshot()
+        XCTAssertNil(snapshot.transactions.first { $0.id == txid }, "Not shown as on its way")
+    }
+
+    /// A vault's spend the server took is in the wallet's records at once.
+    func testAVaultSpendTheServerTookIsRecorded() async throws {
+        server = try FakeEsploraServer()
+        server.answerBroadcasts(.accept)
+        let engine = WalletEngine()
+        try await openWallet(engine)
+        let script = try await engine.scriptForTesting(change: false, index: 1)
+        let spend = TestWallet.transaction(paying: 17_878, to: script, seed: 7)
+        let txid = TestWallet.txid(of: spend)
+
+        let outcome = try await engine.broadcastRaw(spend)
+
+        XCTAssertEqual(outcome, .sent(txid: txid))
+        let snapshot = try await engine.snapshot()
+        XCTAssertNotNil(snapshot.transactions.first { $0.id == txid })
+    }
+
     /// While a payment is on its way to the server it is not in the wallet
     /// yet. A review opened in that moment must wait, or it would be built
     /// from the coins that payment spends.

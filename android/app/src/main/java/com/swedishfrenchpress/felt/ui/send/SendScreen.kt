@@ -67,6 +67,8 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.AmountNote
@@ -102,6 +104,7 @@ private val ClearGlyphSize = 24.dp
 @Composable
 internal fun SendScreen(
     walletManager: WalletManager,
+    vaultManager: VaultManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
     flow: SendFlowState,
@@ -112,6 +115,7 @@ internal fun SendScreen(
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
+    val vaultState by vaultManager.state.collectAsState()
     val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
     val copy = rememberCopyAction()
@@ -135,6 +139,11 @@ internal fun SendScreen(
     val enteredSats = SendAmountEntry.amountSats(flow.amountRaw, entryContext)
     val validation = SendAmountEntry.validation(enteredSats, balance)
     val insufficient = validation == SendAmountValidation.InsufficientBalance && !flow.usesMax
+    // What stops a payment into the vault: it takes one payment, and it has
+    // to be worth the fee of moving it back.
+    val vaultNote = VaultSendRule.note(vaultState, flow.recipient, enteredSats) {
+        formatter.formatWalletSats(it, settings.useBitcoinSymbol)
+    }
 
     // Max shows what the recipient gets: everything spendable, less the fee
     // at the normal speed. Asking takes the server's fee estimates, so the
@@ -194,7 +203,7 @@ internal fun SendScreen(
             )
         },
     ) { padding ->
-        val note = SendAmountEntry.InsufficientBalanceNote.takeIf { insufficient }
+        val note = (SendAmountEntry.InsufficientBalanceNote.takeIf { insufficient } ?: vaultNote)
             ?.let { AmountNote(it, NoticeSeverity.Caution) }
         BoxWithConstraints(
             modifier = Modifier
@@ -268,6 +277,7 @@ internal fun SendScreen(
                             flow.recipient?.let { lastRecipient = it }
                             PinnedToRow(
                                 address = lastRecipient,
+                                isVault = vaultState.isNamedVault(lastRecipient),
                                 onCopy = { copy(lastRecipient, COPIED_ADDRESS_MESSAGE) },
                                 onClear = { flow.recipient = null },
                                 modifier = Modifier.padding(top = toRowGap),
@@ -300,7 +310,8 @@ internal fun SendScreen(
                     ),
                     decimals = if (entryContext.primary == AmountDisplayPrimary.Fiat) 2 else 0,
                     buttonEnabled = walletState.isRuntimeReady && !findingMax &&
-                        (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)),
+                        (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)) &&
+                        VaultSendRule.allows(vaultState, flow.recipient, enteredSats, walletState.transactions),
                     buttonModifier = Modifier.testTag(UiTestTags.SendContinue),
                 )
             }
@@ -315,10 +326,13 @@ internal fun SendScreen(
 @Composable
 private fun PinnedToRow(
     address: String,
+    /** The address is the wallet's own vault: it is named, and it is not for copying. */
+    isVault: Boolean,
     onCopy: () -> Unit,
     onClear: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val shown = if (isVault) VaultSendRule.RECIPIENT else TransactionDisplay.middleTruncated(address)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
@@ -332,16 +346,25 @@ private fun PinnedToRow(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .heightIn(min = MinimumTouchTarget)
-                .clickable(role = Role.Button, onClickLabel = "Copy address", onClick = onCopy)
-                // One "Recipient …" announcement, not "To" then the value.
-                .clearAndSetSemantics {
-                    contentDescription = "Recipient $address"
-                    role = Role.Button
-                    onClick(label = "Copy address") {
-                        onCopy()
-                        true
-                    }
-                },
+                .then(
+                    if (isVault) {
+                        // A vault takes one payment, from this wallet: its
+                        // address is not handed out.
+                        Modifier.clearAndSetSemantics { contentDescription = "Recipient ${VaultSendRule.RECIPIENT}" }
+                    } else {
+                        Modifier
+                            .clickable(role = Role.Button, onClickLabel = "Copy address", onClick = onCopy)
+                            // One "Recipient …" announcement, not "To" then the value.
+                            .clearAndSetSemantics {
+                                contentDescription = "Recipient $address"
+                                role = Role.Button
+                                onClick(label = "Copy address") {
+                                    onCopy()
+                                    true
+                                }
+                            }
+                    },
+                ),
         ) {
             Text(
                 text = "To",
@@ -350,7 +373,7 @@ private fun PinnedToRow(
             )
             Spacer(Modifier.width(CashuTheme.spacing.snug))
             Text(
-                text = TransactionDisplay.middleTruncated(address),
+                text = shown,
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,

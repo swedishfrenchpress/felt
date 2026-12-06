@@ -24,7 +24,12 @@ class MainActivity : FragmentActivity() {
         // New links delivered to the running activity are handled below.
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
-            CashuApp(containerFlow = (application as FeltApplication).container)
+            val app = application as FeltApplication
+            CashuApp(
+                containerFlow = app.container,
+                debugCatalog = app.debugCatalog,
+                onCloseDebugCatalog = { app.showDebugCatalog(null) },
+            )
         }
     }
 
@@ -37,6 +42,7 @@ class MainActivity : FragmentActivity() {
     private fun handleIntent(intent: Intent?) {
         val application = application as FeltApplication
         if (BuildConfig.DEBUG) application.handleDebugLaunch(intent?.debugLaunch())
+        if (BuildConfig.DEBUG) application.showDebugCatalog(intent?.debugCatalog())
         if (intent?.action == Intent.ACTION_VIEW) application.handleDeepLink(intent.dataString)
     }
 
@@ -56,6 +62,9 @@ class MainActivity : FragmentActivity() {
         return launch.takeIf { it != DebugLaunch() }
     }
 
+    /** The vault catalog page the launch command asked for, if any. See [EXTRA_CATALOG]. */
+    private fun Intent.debugCatalog(): String? = getStringExtra(EXTRA_CATALOG)?.trim()?.takeIf { it.isNotEmpty() }
+
     companion object {
         /** `bitcoin`, `signet` or `regtest`. */
         const val EXTRA_NETWORK = "felt.network"
@@ -74,5 +83,12 @@ class MainActivity : FragmentActivity() {
          * history over the wallet, until the app is stopped.
          */
         const val EXTRA_SAMPLE_ACTIVITY = "felt.sampleActivity"
+
+        /**
+         * A page of the vault's screens with made-up states, shown in the
+         * app's place: `vault-row`, `vault-intro`, `vault-protected` and the
+         * others in `VaultCatalogPage`.
+         */
+        const val EXTRA_CATALOG = "felt.catalog"
     }
 }

@@ -96,9 +96,10 @@ that is not felt.
 - **Not audited.** Neither the design nor felt's engine.
 - **Not Espresso's code, and not endorsed by them.** felt's engine was written
   for felt from their published design. Nothing of theirs is copied into it.
-- **Not on Android yet.** The vault is in the iPhone app. The Android engine is
-  written and gives the same vaults and the same spends as the iPhone one; its
-  screens are not in the Android app yet.
+- **Not yet tried on a real Android phone.** The Android app has the vault, with
+  an engine that gives the same vaults and the same spends as the iPhone one.
+  It has moved bitcoin in and back on an emulator on a private test network,
+  not yet on a phone or on mainnet.
 
 The full description, with the numbers, is in
 [`docs/product/VAULT.md`](docs/product/VAULT.md).
