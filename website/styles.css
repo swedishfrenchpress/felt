@@ -162,9 +162,10 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
 .limits { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; color: var(--dim); }
 
 /* ── Screens ────────────────────────────────────────────────── */
+/* No shadow: a light outline is enough to show where the white screen ends. */
 .phone {
   border-radius: 13% / 6%;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06), 0 30px 60px -24px rgba(0, 0, 0, 0.32);
+  box-shadow: 0 0 0 1px var(--fill-2);
   overflow: hidden;
   background: #fff;
 }
@@ -173,7 +174,47 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
 .shots figcaption { text-align: center; margin-inline: auto; }
 @media (max-width: 560px) { .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
 
-/* ── Guide ──────────────────────────────────────────────────── */
+/* ── Guide: the in-app walk-through ─────────────────────────── */
+/* Text on the left at reading width, the screen it describes on the right. */
+.guide { --walk-text: 34rem; --walk-shot: 260px; --walk-gap: clamp(32px, 6vw, 88px); }
+.guide-intro, .walk, .other-route { max-width: calc(var(--walk-text) + var(--walk-gap) + var(--walk-shot)); margin-inline: auto; }
+.walk { list-style: none; padding: 0; margin-top: 64px; margin-bottom: 0; display: flex; flex-direction: column; gap: clamp(56px, 8vw, 96px); }
+.walk > li {
+  display: grid; grid-template-columns: minmax(0, var(--walk-text)) var(--walk-shot);
+  column-gap: var(--walk-gap); align-items: center;
+}
+.walk-text { grid-column: 1; grid-row: 1; display: flex; flex-direction: column; gap: 14px; }
+.walk-text > p { color: var(--dim); }
+.walk-text > p strong { color: var(--ink); }
+.walk-shot { grid-column: 2; grid-row: 1; }
+.under { margin-top: 6px; padding: 18px 22px; border-radius: 18px; background: var(--fill); }
+.under b { display: block; font-weight: 600; margin-bottom: 4px; }
+.under p { color: var(--dim); }
+.under sup { font-size: 0.7em; line-height: 0; }
+@media (max-width: 760px) {
+  .walk > li { grid-template-columns: minmax(0, 1fr); row-gap: 28px; }
+  .walk-shot { grid-row: 2; grid-column: 1; width: min(260px, 72%); margin-inline: auto; }
+}
+
+.other-route { margin-top: clamp(72px, 10vw, 120px); background: var(--fill); border-radius: 18px; }
+.other-route summary {
+  list-style: none; cursor: pointer; padding: 22px 64px 22px 24px; position: relative; font-weight: 600;
+}
+.other-route summary::-webkit-details-marker { display: none; }
+.other-route summary::after, .other-route summary::before {
+  content: ""; position: absolute; right: 26px; top: 50%; width: 14px; height: 2px; background: var(--ink);
+  transition: transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.other-route summary::before { transform: rotate(90deg); }
+.other-route[open] summary::before { transform: rotate(0deg); }
+@media (prefers-reduced-motion: reduce) { .other-route summary::before { transition: none; } }
+.other-body { padding: 0 24px 28px; max-width: calc(var(--measure) + 48px); }
+.other-body > p { color: var(--dim); }
+.other-body .steps > li { margin-top: 32px; }
+.other-body .cmd { background: #fff; }
+.other-body .cmd button { background: var(--fill); }
+
+/* ── Guide: steps with commands ─────────────────────────────── */
 .part { margin-top: 64px; }
 .part + .part { margin-top: 96px; }
 .part-title { font-size: var(--t-lg); line-height: 1.3; }

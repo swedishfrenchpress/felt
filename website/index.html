@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>felt: a wallet for testing quantum-safe bitcoin</title>
-<meta name="description" content="felt is a simple Bitcoin wallet for iPhone and Android, built to receive a spend from Espresso's quantum-safe vault. For research and education only.">
+<meta name="description" content="felt is a simple Bitcoin wallet with Espresso's quantum-safe vault built in. Move a little bitcoin into the vault and back, all on your iPhone. For research and education only.">
 <meta name="color-scheme" content="light">
 <meta name="theme-color" content="#0b0b0c">
 <link rel="icon" href="img/favicon.png" type="image/png">
@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..800&display=swap">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -29,25 +29,25 @@
       <img src="img/icon.png" width="132" height="132" alt="felt's app icon: a crystal ball with roses inside">
     </div>
     <h1>Test the<br><span class="nowrap">quantum-safe</span><br>vault</h1>
-    <p class="lede">felt is a simple Bitcoin wallet for iPhone and Android. This research build is the receiving end of one experiment: spending bitcoin out of Espresso's quantum-safe vault, which unlocks with hashes instead of a signature, and watching it arrive in an ordinary wallet.</p>
+    <p class="lede">felt is a simple Bitcoin wallet. On iPhone, this research build has Espresso's quantum-safe vault built in: move a little bitcoin into a vault that unlocks with hashes instead of a signature, then move it back, all in the app.</p>
     <div class="downloads">
       <a class="btn" data-link="testflight" href="#"><small>iPhone</small><b>Join the TestFlight</b></a>
       <a class="btn light" data-link="apk" href="#"><small>Android</small><b>Download the APK</b></a>
     </div>
-    <p class="under-buttons"><a href="#guide">Read the guide</a> first. It takes about 15 minutes.</p>
+    <p class="under-buttons"><a href="#guide">Read the guide</a> first. It takes about half an hour, most of it waiting for blocks.</p>
   </header>
 
   <!-- ─────────────────────────────── What this is -->
   <section id="what" class="wrap centered">
-    <h2>Three places,<br>two payments</h2>
+    <h2>One wallet,<br>two payments</h2>
     <div class="prose">
-      <p class="lede">You pay a little bitcoin into a vault. You spend it back out to felt. That is the whole test.</p>
-      <p class="dim">The vault is <a href="https://quantum.espressosys.com">PQSB</a>, Practical Quantum Safe Bitcoin, from Espresso Systems. It is a standard P2WSH script that today's nodes already relay and mine, so it needs no soft fork. Their tools make the vault and spend it. felt is only the wallet the coins come back to, which shows that to the rest of the network a quantum-safe spend is ordinary bitcoin.</p>
+      <p class="lede">You move a little bitcoin into a vault. You move it back out. That is the whole test, and felt does both.</p>
+      <p class="dim">The vault is <a href="https://quantum.espressosys.com">PQSB</a>, Practical Quantum Safe Bitcoin, from Espresso Systems. It is a standard P2WSH script that today's nodes already relay and mine, so it needs no soft fork. felt makes the vault from your 12 words, pays into it, finds the one transaction that opens it, and receives the bitcoin back like any other payment.</p>
     </div>
-    <div class="flow" aria-label="The test in three places">
-      <div><span class="dot" aria-hidden="true"></span><b>Your wallet</b><span>Pays the vault once, 10,000 to 20,000 sat, from any wallet you already use.</span></div>
-      <div><span class="dot" aria-hidden="true"></span><b>The vault</b><span>Guarded by hashes, not a signature. Spends once, to felt.</span></div>
-      <div><span class="dot solid" aria-hidden="true"></span><b>felt</b><span>Receives the spend like any other payment.</span></div>
+    <div class="flow" aria-label="The test in three stops">
+      <div><span class="dot" aria-hidden="true"></span><b>Move in</b><span>felt pays the vault once from your balance, an ordinary payment.</span></div>
+      <div><span class="dot" aria-hidden="true"></span><b>Protected</b><span>Guarded by hashes, not a signature. Spends once, all of it.</span></div>
+      <div><span class="dot solid" aria-hidden="true"></span><b>Move out</b><span>Your iPhone finds the vault's one spend and sends it back to felt.</span></div>
     </div>
   </section>
 
@@ -57,17 +57,17 @@
     <div class="split">
       <div class="prose">
         <p><strong>The worry.</strong> <span class="dim">Ordinary bitcoin is guarded by an elliptic-curve signature. Spending shows your public key, and a large enough quantum computer could work out the private key from it and sign a different payment before yours confirms. No such machine exists today.</span></p>
-        <p><strong>The vault.</strong> <span class="dim">A vault is guarded by hashes instead, the one-way scrambling that mining already runs on. Hash-based signatures are the family of cryptography believed to hold up against both quantum computers and new code-breaking methods. The vault's script commits to the hashes of 79 secrets. The secrets themselves stay in a file on your computer.</span></p>
-        <p><strong>Spending.</strong> <span class="dim">Bitcoin Script cannot read the transaction it approves, so it cannot check a hash-based signature directly. Instead, the vault's script turns the transaction's fingerprint into nine slots, and a secret fits a slot only by a fluke of arithmetic. Your computer changes the transaction's locktime, which does not affect who gets paid, and tries again: about 3.7 billion tries on average, checking each against all 79 secrets with a sorted lookup, until all nine slots are filled. Those nine secrets, published with the transaction, take the place of a signature. The paper calls this an introspection signature.</span></p>
+        <p><strong>The vault.</strong> <span class="dim">A vault is guarded by hashes instead, the one-way scrambling that mining already runs on. Hash-based signatures are the family of cryptography believed to hold up against both quantum computers and new code-breaking methods. The vault's script commits to the hashes of 79 secrets. felt works the secrets out from your 12 words whenever it needs them, and never stores them.</span></p>
+        <p><strong>Spending.</strong> <span class="dim">Bitcoin Script cannot read the transaction it approves, so it cannot check a hash-based signature directly. Instead, the vault's script turns the transaction's fingerprint into nine slots, and a secret fits a slot only by a fluke of arithmetic. Your iPhone changes the transaction's locktime, which does not affect who gets paid, and tries again: about 14.5 million tries on average, checking each against all 79 secrets with a sorted lookup, until all nine slots are filled. Those nine secrets, published with the transaction, take the place of a signature. The paper calls this an introspection signature.</span></p>
         <p><strong>Why a thief cannot follow.</strong> <span class="dim">Everyone sees your nine secrets once you spend. To redirect the coins, a thief needs a different transaction whose nine slots are filled by those same nine. You drew from 79. They have nine, and only until your spend is in a block, about ten minutes.</span></p>
         <dl class="figures">
-          <div><dt>Time to find your spend</dt><dd>About a second on an NVIDIA RTX 5090, about a minute on a MacBook M3, a minute or two on four CPU cores.</dd></div>
-          <div><dt>A thief's odds</dt><dd>At level 80, about 2<sup>80</sup> tries on ordinary computers, or about a trillion steps on a quantum computer, all before your spend confirms.</dd></div>
+          <div><dt>Time to find your spend</dt><dd>Seconds on a recent iPhone. felt uses level 72, about 14.5 million tries on average. One search in twenty takes three times as long: that is luck, not a fault.</dd></div>
+          <div><dt>A thief's odds</dt><dd>At level 72, about one in 2<sup>72</sup> for each transaction they try, and only until your spend is in a block. Espresso's own tools default to level 80, which takes about 256 times longer to search.</dd></div>
           <div><dt>Size and fee</dt><dd>About 1,060 vB, seven times a normal payment: about 2,100 sat at 2 sat/vB.</dd></div>
         </dl>
         <p><strong>What it does not claim.</strong> <span class="dim">These are the authors' own limits.</span></p>
         <ul class="limits">
-          <li>The security levels describe the spend window. A stronger level takes longer to sign: about half an hour at level 91.</li>
+          <li>The security levels describe the spend window. A stronger level takes longer to sign: about half an hour at level 91. felt picks 72 so the search fits on a phone.</li>
           <li>The mathematics is machine-checked in <a href="https://github.com/EspressoSystems/PQSB/tree/main/pqsb-lean">Lean</a>. The scripts themselves are not, and nothing here is audited.</li>
           <li>Coins are protected only while they sit in the vault. Once they land in felt, they are ordinary bitcoin again.</li>
         </ul>
@@ -97,31 +97,87 @@
   </section>
 
   <!-- ─────────────────────────────── Guide -->
-  <section id="guide" class="wrap narrow">
-    <h2>How to test it</h2>
-    <p class="lede">Two parts. The first is on your phone and anyone can do it. The second needs a computer with a terminal: Linux, macOS, or Windows through WSL. The search runs on an NVIDIA graphics card, on Apple silicon, or on the CPU, whichever is fastest.</p>
-
-    <div class="part">
-      <h3 class="part-title">Part one: your phone</h3>
-      <ol class="steps">
-        <li><div class="body">
-          <h3>Install felt</h3>
-          <p>On iPhone, join the TestFlight. On Android, download the APK, and when Android asks, allow your browser to install apps.</p>
-        </div></li>
-        <li><div class="body">
-            <h3>Make a wallet that is yours</h3>
-            <p>Tap <strong>Create Wallet</strong> and write the 12 words on paper. Real bitcoin will land here, and the words are the only way back to it.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Copy your address</h3>
-          <p>Open the <strong>Receive</strong> tab and tap the address to copy it. It starts with <code>bc1q</code>. This is where the vault will pay.</p>
-        </div></li>
-      </ol>
+  <section id="guide" class="wrap guide">
+    <div class="guide-intro">
+      <h2>How to test it</h2>
+      <p class="lede">On iPhone, the whole test happens in felt. Each step shows the screen you will see, then what is happening underneath.</p>
     </div>
 
-    <div class="part">
-      <h3 class="part-title">Part two: the vault, on a computer</h3>
-      <ol class="steps">
+    <ol class="walk">
+      <li>
+        <div class="walk-text">
+          <h3>Make a wallet that is yours</h3>
+          <p>Join the TestFlight, open felt, tap <strong>Create Wallet</strong> and write the 12 words on paper. Real bitcoin will land here.</p>
+          <div class="under"><b>What is happening</b><p>Your 12 words are the wallet and the vault. felt works out each vault's 79 secrets from them, so there is no extra file to back up: restore the words in felt and your vault comes back with them.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <div class="walk-text">
+          <h3>Receive a little bitcoin</h3>
+          <p>Open <strong>Receive</strong>, copy the address that starts with <code>bc1q</code>, and send it 20,000 to 30,000 sat from any wallet you already use. Wait for it to show as <strong>Bitcoin received</strong>.</p>
+          <div class="under"><b>What is happening</b><p>The vault is filled from felt's own balance. It takes 10,000 sat or more, and at least three times what moving back will cost, so the test is worth its fee.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <figure class="walk-shot"><div class="phone"><img src="img/vault-wallet.png" width="640" height="1391" alt="felt's Wallet tab: a 125,000 sat balance, a Vault section with a Quantum vault row marked Not in use, and recent activity below." loading="lazy"></div></figure>
+        <div class="walk-text">
+          <h3>Open the vault</h3>
+          <p>On the <strong>Wallet</strong> tab, under <strong>Vault</strong>, tap <strong>Quantum vault</strong>. The row says <strong>Not in use</strong> until bitcoin moves in.</p>
+          <div class="under"><b>What is happening</b><p>Nothing yet. felt has already worked out your first vault: 79 secrets from your words, and an address that commits to their hashes.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <figure class="walk-shot"><div class="phone"><img src="img/vault-intro.png" width="640" height="1391" alt="The Quantum vault screen before first use: three things to know, that moving back costs more, takes a moment, and is experimental, above a Move bitcoin in button." loading="lazy"></div></figure>
+        <div class="walk-text">
+          <h3>Move bitcoin in</h3>
+          <p>Read the three things to know, then tap <strong>Move bitcoin in</strong>. felt opens Send with the vault's address filled in. Choose the amount, review it, and send.</p>
+          <div class="under"><b>What is happening</b><p>This is an ordinary payment, at an ordinary fee, to a P2WSH address. That address stands for the vault's script, which holds the hashes of the 79 secrets and nothing else. It is longer than felt's own addresses because it commits to a whole script rather than one key.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <figure class="walk-shot"><div class="phone"><img src="img/vault-protected.png" width="640" height="1391" alt="The vault holding 15,000 sat, 2,122 sat to move back. A tracker shows Moved in done and Protected as the current stop, above a Move back to wallet button." loading="lazy"></div></figure>
+        <div class="walk-text">
+          <h3>Wait for Protected</h3>
+          <p>The tracker reads <strong>Moving in</strong> until the payment is in a block, about ten minutes, then <strong>Protected</strong>. The line under the amount says what moving back will cost. You can leave felt in the meantime.</p>
+          <div class="under"><b>What is happening</b><p>The bitcoin now sits behind hashes alone. There is no public key on chain for a quantum computer to attack, and no signature to forge. The only way out is to show nine of the 79 secrets, and only your wallet can work them out.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <figure class="walk-shot"><div class="phone"><img src="img/vault-opening.png" width="640" height="1391" alt="The vault searching: 9,874,312 tries so far. The tracker shows Moving out as the current stop, with Keep felt open while your iPhone searches, and a Cancel button." loading="lazy"></div></figure>
+        <div class="walk-text">
+          <h3>Move it back</h3>
+          <p>Tap <strong>Move back to wallet</strong> and keep felt open. The count under the amount climbs while your iPhone searches, usually for a few seconds. <strong>Cancel</strong> is safe: nothing has been sent, and the bitcoin stays in the vault.</p>
+          <div class="under"><b>What is happening</b><p>Which nine secrets can open the vault depends on the exact transaction. Your iPhone changes a counter inside it, which changes nothing about where the bitcoin goes, and checks whether nine of the secrets fit. It takes about 14.5 million tries on average. The nine that fit become the spend's proof, in place of a signature.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <figure class="walk-shot"><div class="phone"><img src="img/vault-moved-out.png" width="640" height="1391" alt="The vault after its spend: 12,878 sat back in your wallet, every stop on the tracker done, and a Done button." loading="lazy"></div></figure>
+        <div class="walk-text">
+          <h3>Watch it come back</h3>
+          <p>felt sends the spend as soon as it is found. The tracker reads <strong>Moving out</strong>, then <strong>Moved out</strong> once it is in a block. What the vault held, less the fee, is back in your wallet. Tap <strong>Done</strong>.</p>
+          <div class="under"><b>What is happening</b><p>The nine secrets are public now, but they fit this one transaction. To send the bitcoin anywhere else, a thief would need another transaction the same nine fit, about one chance in 2<sup>72</sup> for each try, and only until your spend is in a block. After that it is ordinary bitcoin again, and this vault is used up. The next time you move bitcoin in, felt makes a new one.</p></div>
+        </div>
+      </li>
+
+      <li>
+        <div class="walk-text">
+          <h3>See it for yourself</h3>
+          <p>Look up your spend on <a href="https://mempool.space">mempool.space</a>. It has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com">Espresso's public list of vault spends</a>, which rechecks every one.</p>
+        </div>
+      </li>
+    </ol>
+
+    <details class="other-route">
+      <summary>On Android, or with Espresso's own tools</summary>
+      <div class="other-body">
+        <p>The vault is not in felt for Android yet. There, felt is the wallet the vault pays back to, and the vault is made and spent on a computer with Espresso's tools: Linux, macOS, or Windows through WSL. The search runs on an NVIDIA graphics card, on Apple silicon, or on the CPU. Make a wallet in felt, open <strong>Receive</strong> and copy its <code>bc1q</code> address, then follow these steps.</p>
+        <ol class="steps">
         <li><div class="body">
           <h3>Get Espresso's tools</h3>
           <p>Clone their repository into your home folder and follow its README to build it. The last command starts their app in your browser. It has three tabs, Setup secrets, Fund PQSB vault and Spend PQSB, and a How it works tab.</p>
@@ -143,7 +199,7 @@ python3 tools/pqsb_app.py</pre><button type="button">Copy</button></div>
         </div></li>
         <li><div class="body">
           <h3>Build the spend to felt</h3>
-          <p>On <strong>Spend PQSB</strong>, paste felt's address from part one into <strong>Pay to</strong>, leave the fee at 2 sat/vB, and press <strong>Search and build the spend</strong>. The search takes about a minute on a MacBook or a second on an NVIDIA card; the Output panel shows its progress. The finished spend is saved as <code>LOCK.spend.hex</code>. Nothing is sent yet.</p>
+          <p>On <strong>Spend PQSB</strong>, paste felt's address into <strong>Pay to</strong>, leave the fee at 2 sat/vB, and press <strong>Search and build the spend</strong>. The search takes about a minute on a MacBook or a second on an NVIDIA card; the Output panel shows its progress. The finished spend is saved as <code>LOCK.spend.hex</code>. Nothing is sent yet.</p>
           <p class="note"><b>Read felt's address twice.</b> The address is part of the transaction the search solves for, so the result fits that address only. Once the spend is built, the vault will not build a different one.</p>
         </div></li>
         <li><div class="body">
@@ -171,7 +227,8 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
             <p>On mempool.space, the spend has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com">Espresso's public list of vault spends</a>, which rechecks every one.</p>
         </div></li>
       </ol>
-    </div>
+      </div>
+    </details>
   </section>
 
   <!-- ─────────────────────────────── Know this -->
@@ -179,10 +236,11 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
     <h2>What you should know</h2>
     <ul class="facts">
       <li><b>This is real bitcoin</b><span>The test runs on Bitcoin's main network. Use an amount you would be fine never seeing again.</span></li>
-      <li><b>felt itself is not quantum-safe</b><span>Only the vault is. Coins that land in felt are guarded by an ordinary signature, like any other wallet.</span></li>
-      <li><b>One vault, one spend</b><span>Each vault takes one payment in and one spend out. For another go, make a new vault.</span></li>
-      <li><b>The secrets file is the money</b><span>Lose <code>LOCK.json</code> and the coins are gone. Share it and they can be taken. Back it up before you pay the vault.</span></li>
-      <li><b>It costs more than a normal payment</b><span>A vault spend is about 1,060 vB against about 140 for a normal payment, so it pays about seven times the fee.</span></li>
+      <li><b>Only the vault is quantum-safe</b><span>Bitcoin is protected only while it sits in the vault. The rest of your balance, and anything that comes back, is guarded by an ordinary signature like any other wallet.</span></li>
+      <li><b>One vault, one spend</b><span>Each vault takes one payment in and one spend out, all of it at once. The next time you move bitcoin in, felt makes a new vault.</span></li>
+      <li><b>Your 12 words open the vault</b><span>felt works the vault's secrets out from your words. Lose them and the vault is lost with the rest of the wallet. Other wallets cannot open a felt vault: restore the words in felt.</span></li>
+      <li><b>Keep felt open while it searches</b><span>The search runs on your iPhone. If you leave felt before it finishes, nothing is sent; tap <strong>Move back to wallet</strong> again.</span></li>
+      <li><b>It costs more than a normal payment</b><span>A vault spend is about 1,060 vB against about 140 for a normal payment, so it pays about seven times the fee. felt sets that fee generously up front, because it cannot be raised afterwards.</span></li>
       <li><b>Nothing here is audited</b><span>Espresso calls PQSB research. Its first SegWit spend was mined in block 978,456. felt's research build has not been reviewed for real use either.</span></li>
     </ul>
   </section>
@@ -193,15 +251,15 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
     <div class="faq">
       <details>
         <summary>Does felt protect my bitcoin from quantum computers?</summary>
-        <div class="answer"><p>No. felt is an ordinary Bitcoin wallet. The quantum-safe part is the vault, which Espresso's tools make and spend. felt is where the coins arrive afterwards, and from then on they are ordinary bitcoin.</p></div>
+        <div class="answer"><p>Only what is in the vault, and only while it is there. The rest of felt is an ordinary Bitcoin wallet, and bitcoin that moves back out of the vault is ordinary bitcoin again.</p></div>
       </details>
       <details>
-        <summary>Why can't felt make the vault itself?</summary>
-        <div class="answer"><p>felt is built on the Bitcoin Dev Kit, which has no way to describe the vault's script, and the search for a spend runs on a graphics chip. Espresso's code also has no licence yet, so it cannot be copied into felt. For now the vault is made and spent on a computer, and felt is the wallet that receives.</p></div>
+        <summary>Where are the vault's secrets kept?</summary>
+        <div class="answer"><p>Nowhere. felt works them out from your 12 words and the vault's number each time it needs them, and never writes them down. That is why the words alone bring a vault back, and why the words must stay private.</p></div>
       </details>
       <details>
-        <summary>Do I need a particular computer?</summary>
-        <div class="answer"><p>No. Espresso's tools run on Linux, macOS, and Windows through WSL. The search uses an NVIDIA graphics card if you have one, which takes under a second, then Apple silicon's graphics chip, about a minute, then the CPU, a minute or two on four cores.</p></div>
+        <summary>Do I need a computer?</summary>
+        <div class="answer"><p>Not on iPhone: the vault is in the app. On Android it is not yet, so the vault is made and spent with Espresso's tools on Linux, macOS, or Windows through WSL, and felt receives. There the search takes under a second on an NVIDIA graphics card, about a minute on Apple silicon, or a minute or two on four CPU cores.</p></div>
       </details>
       <details>
         <summary>Can I keep my savings in felt?</summary>
@@ -209,7 +267,7 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
       </details>
       <details>
         <summary>How much will the test cost?</summary>
-        <div class="answer"><p>The amount you put in the vault comes back to you, less the spend's fee: about 2,100 sat at 2 sat/vB. Your own wallet charges its usual fee for the payment in.</p></div>
+        <div class="answer"><p>Two fees. Moving in is an ordinary payment at an ordinary fee. Moving back pays for a spend seven times the usual size: about 2,100 sat at 2 sat/vB, more when the network is busy. felt shows that cost on the vault's screen before you move back.</p></div>
       </details>
       <details>
         <summary>Can a quantum computer steal bitcoin today?</summary>
