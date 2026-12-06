@@ -10,19 +10,31 @@ enum class BitcoinNetwork(
     val displayName: String,
     /** The Esplora server asked about this network's addresses by default. */
     val defaultServerUrl: String,
+    /**
+     * Asked in the default server's place when that one does not answer, so
+     * one company's bad evening does not leave the wallet blind. Only a
+     * wallet on the default server uses it: a server someone chose for
+     * themselves is never swapped for another. Null where there is none.
+     */
+    val backupServerUrl: String?,
     /** mempool.space for this network; null where no public explorer exists. */
     val explorerBaseUrl: String?,
 ) {
     Bitcoin(
         id = "bitcoin",
         displayName = "Bitcoin",
-        defaultServerUrl = "https://mempool.space/api",
+        // Blockstream's server first: mempool.space turns away a wallet that
+        // asks about many addresses at once, and from some networks it is
+        // slow to connect to at all. It is the backup instead.
+        defaultServerUrl = "https://blockstream.info/api",
+        backupServerUrl = "https://mempool.space/api",
         explorerBaseUrl = "https://mempool.space",
     ),
     Signet(
         id = "signet",
         displayName = "Signet",
         defaultServerUrl = "https://mempool.space/signet/api",
+        backupServerUrl = "https://blockstream.info/signet/api",
         explorerBaseUrl = "https://mempool.space/signet",
     ),
     Regtest(
@@ -30,6 +42,7 @@ enum class BitcoinNetwork(
         displayName = "Regtest",
         // The host machine's port 3000, as an Android emulator reaches it.
         defaultServerUrl = "http://10.0.2.2:3000",
+        backupServerUrl = null,
         explorerBaseUrl = null,
     );
 

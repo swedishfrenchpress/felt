@@ -77,6 +77,11 @@ class WalletManager(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     /** The wait between timed syncs, in milliseconds; a test stands in for the clock. */
     private val waitBetweenSyncs: suspend (Long) -> Unit = { delay(it) },
+    /**
+     * The servers to ask when the wallet's own does not answer, given the
+     * network and the server in use. See [standardBackupServers].
+     */
+    private val backupServers: (BitcoinNetwork, String) -> List<String> = ::standardBackupServers,
     /** Where the wallet's own background work runs; the main thread in the app. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
 ) {
@@ -116,6 +121,15 @@ class WalletManager(
      * before the wipe or never started.
      */
     private val publishMutex = Mutex()
+
+    /**
+     * The server being asked in the wallet's own server's place, after that
+     * one failed to answer. Null while the wallet's own is in use. The stored
+     * server setting is never changed by this.
+     */
+    @Volatile
+    internal var standInServer: String? = null
+        private set
 
     /**
      * Debug builds only: a made-up balance and history are on screen. The
@@ -239,7 +253,7 @@ class WalletManager(
     suspend fun scanRestoredWallet() {
         val session = walletSession.get()
         val network = mutableState.value.network
-        val result = syncMutex.withLock { engine.fullScan() }
+        val result = syncMutex.withLock { askServer(session) { engine.fullScan() } }
         ifStillOpen(session) {
             walletStore.pendingFullScanNetworks -= network.id
             show(result.snapshot)
@@ -298,6 +312,40 @@ class WalletManager(
     private fun endWalletSession() {
         walletSession.incrementAndGet()
         stopSyncLoop()
+        // The engine opens on the wallet's own server again.
+        standInServer = null
+    }
+
+    /**
+     * Asks the server with [ask]. When the wallet's own server does not
+     * answer and there is another to ask, that one is asked at once and kept
+     * until it fails in its turn, so one server's trouble is not the
+     * wallet's. Throws only when neither answered.
+     */
+    private suspend fun askServer(session: Int, ask: suspend () -> WalletSyncResult): WalletSyncResult = try {
+        ask()
+    } catch (error: Exception) {
+        // Cancelled, or the wallet is closed: that is not the server failing.
+        if (error is IllegalStateException) throw error
+        val own = settingsManager.state.value.serverUrl
+        val other = otherServer() ?: throw error
+        if (session != walletSession.get()) throw error
+        engine.setServer(other)
+        // Deleted, replaced, moved, or given another server while that was
+        // done: the wallet as it is now asks for itself.
+        if (session != walletSession.get() || settingsManager.state.value.serverUrl != own) throw error
+        standInServer = other.takeUnless { it == own }
+        ask()
+    }
+
+    /**
+     * The server to try after the one in use failed: the backup when the
+     * wallet's own failed, the wallet's own when the backup did.
+     */
+    private fun otherServer(): String? {
+        val settings = settingsManager.state.value
+        if (standInServer != null) return settings.serverUrl
+        return backupServers(settings.network, settings.serverUrl).firstOrNull()
     }
 
     /**
@@ -392,11 +440,13 @@ class WalletManager(
         val network = mutableState.value.network
         try {
             val owesScan = network.id in walletStore.pendingFullScanNetworks
-            val result = when {
-                // A restore's history is not news: nothing in it is announced.
-                owesScan -> engine.fullScan()
-                fromScratch -> engine.fullScan(announceReceipts = true)
-                else -> engine.sync()
+            val result = askServer(session) {
+                when {
+                    // A restore's history is not news: nothing in it is announced.
+                    owesScan -> engine.fullScan()
+                    fromScratch -> engine.fullScan(announceReceipts = true)
+                    else -> engine.sync()
+                }
             }
             ifStillOpen(session) {
                 if (owesScan) walletStore.pendingFullScanNetworks -= network.id
@@ -548,6 +598,8 @@ class WalletManager(
 
     private suspend fun applyServer() {
         if (!isWalletOpen) return
+        // The wallet is on its own server again, whatever stood in for it.
+        standInServer = null
         engine.setServer(settingsManager.state.value.serverUrl)
         if (syncsAutomatically) scope.launch { syncQuietly() }
     }
@@ -746,6 +798,14 @@ class WalletManager(
         /** While the wallet is waiting on something: a block, or its first payment. */
         const val WAITING_SYNC_INTERVAL_MS = 60_000L
         const val IDLE_SYNC_INTERVAL_MS = 180_000L
+
+        /**
+         * The servers to ask when the wallet's own does not answer: the
+         * network's backup while the wallet is on the default server, none
+         * when the user chose a server.
+         */
+        fun standardBackupServers(network: BitcoinNetwork, serverUrl: String): List<String> =
+            listOfNotNull(network.backupServerUrl.takeIf { serverUrl.trim().trimEnd('/') == network.defaultServerUrl })
 
         /** How long to leave before the next timed sync, as the wallet stands (PRODUCT.md, Sync). */
         fun syncIntervalMillis(state: WalletState): Long = when {

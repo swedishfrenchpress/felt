@@ -38,6 +38,12 @@ class FakeWalletEngine(
     /** False makes every call that needs the server fail, as offline does. */
     var serverReachable = true
 
+    /** Servers that do not answer, while the others do. */
+    val deadServers = mutableSetOf<String>()
+
+    /** The server each question went to, answered or not, in order. */
+    val serversAsked = mutableListOf<String?>()
+
     /** Null means the server has no fee estimates to give. */
     var feeRates: FeeRates? = FeeRates(
         mapOf(FeeSpeed.Fast to 5_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 250L),
@@ -146,8 +152,9 @@ class FakeWalletEngine(
      * Waits for the server as the real engine does: off the wallet, and only
      * for as long as the wallet that asked stays open.
      */
-    private suspend fun askServer() {
+    private suspend fun askServer(server: String? = serverUrl) {
         serverQuestions += 1
+        serversAsked += server
         val asked = generation
         heldAnswers?.let { held ->
             waitingForServer += 1
@@ -158,7 +165,7 @@ class FakeWalletEngine(
             }
         }
         if (asked != generation) throw WalletClosedException()
-        requireServer()
+        if (!serverReachable || server in deadServers) throw IOException("Esplora: connection refused")
     }
 
     override suspend fun deleteStoredWallets() {
@@ -175,7 +182,7 @@ class FakeWalletEngine(
     }
 
     override suspend fun canReachServer(serverUrl: String): Boolean = try {
-        askServer()
+        askServer(serverUrl)
         true
     } catch (error: Exception) {
         false
@@ -353,10 +360,6 @@ class FakeWalletEngine(
     }
 
     private fun unusedCount(): Int = (0 until revealedAddresses).count { it !in usedAddresses }
-
-    private fun requireServer() {
-        if (!serverReachable) throw IOException("Esplora: connection refused")
-    }
 
     private fun txid(): String = "%064x".format(0xfe17_0000L + nextTxNumber++)
 

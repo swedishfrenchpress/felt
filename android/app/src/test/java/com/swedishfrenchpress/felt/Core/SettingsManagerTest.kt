@@ -16,7 +16,7 @@ class SettingsManagerTest {
         assertFalse(defaults.appLockEnabled)
         assertEquals("the theme follows the phone by default", AppAppearance.System, defaults.appearance)
         assertEquals(BitcoinNetwork.Bitcoin, defaults.network)
-        assertEquals("https://mempool.space/api", defaults.serverUrl)
+        assertEquals("https://blockstream.info/api", defaults.serverUrl)
         assertTrue(defaults.usesDefaultServer)
     }
 
@@ -44,7 +44,7 @@ class SettingsManagerTest {
         val store = MemorySettings()
         val manager = SettingsManager(store)
         assertEquals(BitcoinNetwork.Bitcoin, manager.state.value.network)
-        assertEquals("https://mempool.space/api", manager.state.value.serverUrl)
+        assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
 
         manager.setNetwork(BitcoinNetwork.Signet)
         assertEquals(BitcoinNetwork.Signet, manager.state.value.network)
@@ -84,7 +84,7 @@ class SettingsManagerTest {
         assertEquals("https://esplora.example.com/api", manager.state.value.serverUrl)
 
         manager.setServerUrl(null)
-        assertEquals("https://mempool.space/api", manager.state.value.serverUrl)
+        assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
         assertTrue(manager.state.value.usesDefaultServer)
     }
 

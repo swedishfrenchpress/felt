@@ -68,7 +68,11 @@ class WalletManagerTest {
         scope = scope,
     )
 
-    /** The wallet with its schedule on, and [pauses] standing in for the clock between syncs. */
+    /**
+     * The wallet with its schedule on, and [pauses] standing in for the clock
+     * between syncs. It has one server and no backup, so each try is one
+     * question.
+     */
     private fun timedManager(pauses: Pauses) = WalletManager(
         secureStorage = storage,
         walletStore = cache,
@@ -77,6 +81,7 @@ class WalletManagerTest {
         syncsAutomatically = true,
         nowMillis = { 1_800_000_000_000L },
         waitBetweenSyncs = pauses::pause,
+        backupServers = { _, _ -> emptyList() },
         scope = scope,
     )
 
@@ -515,7 +520,7 @@ class WalletManagerTest {
         engine.serverReachable = false
         assertFalse(wallet.setServer("https://nobody.example.com/api"))
         assertTrue(settings.state.value.usesDefaultServer)
-        assertEquals("https://mempool.space/api", engine.serverUrl)
+        assertEquals("https://blockstream.info/api", engine.serverUrl)
 
         engine.serverReachable = true
         assertTrue(wallet.setServer("https://esplora.example.com/api/"))
@@ -526,7 +531,152 @@ class WalletManagerTest {
         engine.serverReachable = false
         assertTrue(wallet.setServer(null))
         assertTrue(settings.state.value.usesDefaultServer)
-        assertEquals("https://mempool.space/api", engine.serverUrl)
+        assertEquals("https://blockstream.info/api", engine.serverUrl)
+    }
+
+    /**
+     * PRODUCT.md, Settings, Server: while the wallet is on the default
+     * server and it does not answer, the backup is asked at once and kept
+     * until it fails in its turn. The stored setting is not changed.
+     */
+    @Test
+    fun theBackupIsAskedWhenTheWalletsServerDoesNotAnswerAndItsPaymentShows() = runBlocking {
+        val wallet = createdWallet()
+        engine.receive(50_000, confirmed = true)
+        engine.deadServers += BLOCKSTREAM
+
+        wallet.sync()
+
+        assertEquals(50_000L, wallet.state.value.balance)
+        assertEquals(1, wallet.state.value.transactions.size)
+        assertFalse("one server answered, so nothing is wrong", wallet.state.value.isOutOfDate)
+        assertEquals(listOf<String?>(BLOCKSTREAM, MEMPOOL), engine.serversAsked)
+        assertEquals(MEMPOOL, wallet.standInServer)
+        // The wallet's own server setting is untouched.
+        assertEquals(BLOCKSTREAM, settings.state.value.serverUrl)
+        assertTrue(settings.state.value.usesDefaultServer)
+        assertNull(settingsStore.serverUrl(BitcoinNetwork.Bitcoin))
+
+        // It stays with the backup: the server that failed is not asked again
+        // while the backup answers.
+        wallet.sync()
+        assertEquals(listOf<String?>(BLOCKSTREAM, MEMPOOL, MEMPOOL), engine.serversAsked)
+
+        // The backup fails in its turn: back to the wallet's own.
+        engine.deadServers.clear()
+        engine.deadServers += MEMPOOL
+        wallet.sync()
+        assertEquals(listOf<String?>(BLOCKSTREAM, MEMPOOL, MEMPOOL, MEMPOOL, BLOCKSTREAM), engine.serversAsked)
+        assertNull(wallet.standInServer)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    @Test
+    fun couldntReachTheServerMeansNeitherTheWalletsServerNorItsBackupAnswered() = runBlocking {
+        val wallet = createdWallet()
+        engine.deadServers += listOf(BLOCKSTREAM, MEMPOOL)
+
+        wallet.sync()
+
+        assertTrue(wallet.state.value.isOutOfDate)
+        assertEquals(listOf<String?>(BLOCKSTREAM, MEMPOOL), engine.serversAsked)
+
+        // Either one coming back is enough.
+        engine.deadServers -= BLOCKSTREAM
+        wallet.sync()
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    @Test
+    fun withNoBackupTheWalletSaysItCannotReachTheServerAndNoOtherIsAsked() = runBlocking {
+        val wallet = createdWallet()
+        wallet.setNetwork(BitcoinNetwork.Regtest)
+        engine.receive(50_000, confirmed = true)
+        engine.deadServers += REGTEST
+
+        wallet.sync()
+
+        assertTrue(wallet.state.value.isOutOfDate)
+        assertTrue(wallet.state.value.transactions.isEmpty())
+        assertNull(wallet.standInServer)
+        assertEquals("a server nobody chose was never asked", listOf<String?>(REGTEST), engine.serversAsked)
+        assertEquals(REGTEST, engine.serverUrl)
+    }
+
+    @Test
+    fun aServerTheUserChoseHasNoBackup() = runBlocking {
+        assertEquals(listOf(MEMPOOL), WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, BLOCKSTREAM))
+        assertEquals(listOf(MEMPOOL), WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, "$BLOCKSTREAM/"))
+        assertEquals(
+            listOf("https://blockstream.info/signet/api"),
+            WalletManager.standardBackupServers(BitcoinNetwork.Signet, "https://mempool.space/signet/api"),
+        )
+        assertEquals(
+            emptyList<String>(),
+            WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, "https://my-own-server.example/api"),
+        )
+        // The backup is nobody's backup when it is the server someone chose.
+        assertEquals(emptyList<String>(), WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, MEMPOOL))
+        assertEquals(emptyList<String>(), WalletManager.standardBackupServers(BitcoinNetwork.Regtest, REGTEST))
+
+        // And in the wallet: a chosen server that stops answering is the
+        // only one asked.
+        val own = "https://my-own-server.example/api"
+        val wallet = createdWallet()
+        assertTrue(wallet.setServer(own))
+        engine.serversAsked.clear()
+        engine.deadServers += own
+
+        wallet.sync()
+
+        assertTrue(wallet.state.value.isOutOfDate)
+        assertEquals(listOf<String?>(own), engine.serversAsked)
+        assertNull(wallet.standInServer)
+        assertEquals(own, engine.serverUrl)
+    }
+
+    /**
+     * A new wallet session (delete, replace, network change, the user
+     * saving a server) starts on the wallet's own server again.
+     */
+    @Test
+    fun aNewWalletSessionStartsOnTheWalletsOwnServerAgain() = runBlocking {
+        suspend fun WalletManager.fallBackToTheBackup() {
+            engine.deadServers += BLOCKSTREAM
+            sync()
+            assertEquals(MEMPOOL, standInServer)
+            assertEquals(MEMPOOL, engine.serverUrl)
+            engine.deadServers.clear()
+        }
+        val wallet = createdWallet()
+
+        // The network is changed, and changed back.
+        wallet.fallBackToTheBackup()
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertNull(wallet.standInServer)
+        assertEquals("https://mempool.space/signet/api", engine.serverUrl)
+        wallet.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals(BLOCKSTREAM, engine.serverUrl)
+
+        // The user saves a server, here the default again.
+        wallet.fallBackToTheBackup()
+        assertTrue(wallet.setServer(null))
+        assertNull(wallet.standInServer)
+        assertEquals(BLOCKSTREAM, engine.serverUrl)
+
+        // The wallet is replaced.
+        wallet.fallBackToTheBackup()
+        wallet.initializeRestoredWallet(OTHER_MNEMONIC)
+        assertNull(wallet.standInServer)
+        assertEquals(BLOCKSTREAM, engine.serverUrl)
+
+        // The wallet is deleted and a new one made.
+        wallet.completeRestore()
+        wallet.fallBackToTheBackup()
+        wallet.deleteWallet()
+        assertNull(wallet.standInServer)
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        assertEquals(BLOCKSTREAM, engine.serverUrl)
     }
 
     @Test
@@ -918,6 +1068,10 @@ class WalletManagerTest {
     }
 
     private companion object {
+        const val BLOCKSTREAM = "https://blockstream.info/api"
+        const val MEMPOOL = "https://mempool.space/api"
+        const val REGTEST = "http://10.0.2.2:3000"
+
         /** A second valid seed phrase, for a wallet that replaces another. */
         const val OTHER_MNEMONIC = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     }
