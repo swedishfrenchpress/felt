@@ -10,6 +10,7 @@ struct TransactionDetailView: View {
     private let seed: WalletTransaction
     @ObservedObject var settings = SettingsManager.shared
     @ObservedObject private var priceService = PriceService.shared
+    @ObservedObject private var espresso = EspressoChecks.shared
 
     @State private var contentHeight: CGFloat = 0
     /// How long a payment this wallet made usually waits for its block.
@@ -39,6 +40,14 @@ struct TransactionDetailView: View {
             .contentFitMeasured { contentHeight = $0 }
         }
         .accessibilityIdentifier("transaction-detail")
+        .task(id: "espresso.\(seed.id).\(espressoNeedsLookUp)") {
+            // Only for a vault's spend that is in a block and not yet found,
+            // and only while its receipt is open: at most once a minute.
+            while espressoNeedsLookUp, !Task.isCancelled {
+                await espresso.lookUp()
+                try? await Task.sleep(for: .seconds(EspressoChecks.interval))
+            }
+        }
         .task(id: seed.id) {
             guard transaction.isUnsettled, transaction.type == .outgoing else { return }
             expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee)
@@ -96,6 +105,29 @@ struct TransactionDetailView: View {
                 }
             }
             .padding(.horizontal, 4)
+
+            // A vault's payments: what Espresso's own list says about the
+            // vault, once its bitcoin is moving back out.
+            if let espressoState {
+                EspressoCheckSection(
+                    state: espressoState,
+                    isLooking: espresso.isLooking,
+                    onLookAgain: { Task { await espresso.lookUp(force: true) } }
+                )
+            }
+        }
+    }
+
+    /// Bitcoin's main network only: Espresso lists nothing else.
+    private var espressoState: EspressoChecks.State? {
+        guard walletManager.network == .bitcoin else { return nil }
+        return espresso.state(forTransaction: transaction.id)
+    }
+
+    private var espressoNeedsLookUp: Bool {
+        switch espressoState {
+        case .looking?, .notListed?: true
+        default: false
         }
     }
 

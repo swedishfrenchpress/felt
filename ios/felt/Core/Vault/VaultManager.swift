@@ -72,6 +72,7 @@ final class VaultManager: ObservableObject {
     /// Reads the vault's state from the wallet's record of its payments.
     func refresh() async {
         guard let wallet, let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else {
+            EspressoChecks.shared.use(owner: nil, network: .bitcoin)
             status = nil
             emptyAt = nil
             usedAddresses = []
@@ -87,7 +88,10 @@ final class VaultManager: ObservableObject {
             usedOwner = owner
             usedAddresses = []
         }
+        EspressoChecks.shared.use(owner: owner, network: network)
         var record = load(mnemonic: mnemonic, network: network)
+        await registerEarlierVaults(mnemonic: mnemonic, network: network, below: record.index, owner: owner, wallet: wallet)
+        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
         // Past every vault the wallet's payments show used, to the one in use
         // or the next empty one. After a restore there can be several.
         while true {
@@ -116,6 +120,15 @@ final class VaultManager: ObservableObject {
                 return
             }
             emptyAt = nil
+
+            // From its spend on, Espresso can check the vault: kept, with
+            // the payment in, for the vault screen and both receipts.
+            if let spend = coin.spentBy {
+                EspressoChecks.shared.watch(
+                    funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
+                    spendHeight: height(spend, in: wallet)
+                )
+            }
 
             if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
                 // Used up. The next vault takes its place.
@@ -159,6 +172,37 @@ final class VaultManager: ObservableObject {
             )
             return
         }
+    }
+
+    /// Wallets whose earlier vaults were handed to `EspressoChecks` this run.
+    private var espressoRegistered: Set<String> = []
+
+    /// The vaults this wallet used before the current one, handed to
+    /// `EspressoChecks` once per wallet each run, so their receipts show
+    /// Espresso's check too: a vault used up before Espresso's record was
+    /// kept, or one found again after a restore. Bitcoin's main network only.
+    private func registerEarlierVaults(
+        mnemonic: String, network: BitcoinNetwork, below index: Int, owner: String, wallet: WalletManager
+    ) async {
+        guard index > 0, EspressoChecks.shared.isFollowing, !espressoRegistered.contains(owner) else { return }
+        for earlier in 0..<index {
+            guard let vault = vault(mnemonic: mnemonic, network: network, index: earlier) else { continue }
+            let coin: ScriptCoin?
+            do {
+                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
+            } catch {
+                // Not known now: tried again on the next look.
+                return
+            }
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            if let coin, let spend = coin.spentBy {
+                EspressoChecks.shared.watch(
+                    funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
+                    spendHeight: height(spend, in: wallet)
+                )
+            }
+        }
+        espressoRegistered.insert(owner)
     }
 
     /// The height of the block a transaction of this wallet is in, for the block card.

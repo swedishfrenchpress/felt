@@ -14,6 +14,7 @@ enum VaultCatalogPage: String {
     case sending = "vault-sending"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
+    case espresso = "vault-espresso"
     case demo = "vault-demo"
 }
 
@@ -50,6 +51,50 @@ enum VaultSamples {
     }
 }
 
+extension VaultSamples {
+    /// What Espresso's list says at each stage: waiting while the spend is
+    /// on its way, checked once it is back.
+    static func espresso(_ stage: VaultStatus.Stage) -> EspressoChecks.State? {
+        switch stage {
+        case .movingOut: .waitingForBlock
+        case .movedOut: espressoCheck.map { .checked($0) }
+        default: nil
+        }
+    }
+
+    /// Modelled on a real level-72 entry in Espresso's list, with made-up transactions.
+    static let espressoCheck: EspressoCheck? = {
+        let json = """
+        {"version":1,"chain":"main","updated":1796590735,"start_height":978243,
+         "tip":{"height":979065,"hash":"00000000000000000001d38d31a10e7f27be4b6c49efa19b455b971c82ab6620"},
+         "entries":[
+          {"id":"c81d:funding:0","txid":"c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41e6a28f7b3c05e","kind":"funding","n":0,
+           "mode":"segwit","layout":"p2wsh-pins","level":72,"height":978925,"position":442,"time":1796570412,
+           "block_hash":"000000000000000000017f3be0a95c2d84e61b7f09ac3d52e8b4f10c6a97d2b5",
+           "miner":{"tag":"Mined by AntPool","pool":"AntPool"},"fee":312,"vsize":189,"fee_rate":1.65,"value":50000,
+           "spent_by":{"txid":"4b1f09c2e7a35d6810f2c4b9a7e06d13c58b2f7a9e41d0c63b85f27e19ad04c7","input":0,"height":978931},
+           "derived":true,"details":{},"checks":{"script_hash":true},"ok":true},
+          {"id":"4b1f:spend:0","txid":"4b1f09c2e7a35d6810f2c4b9a7e06d13c58b2f7a9e41d0c63b85f27e19ad04c7","kind":"spend","n":0,
+           "mode":"segwit","layout":"p2wsh-pins","level":72,"D":[57,59,59,59,59,59,59,59,59],"forgery_bits":72.09,
+           "script_bytes":1985,"script_ops":201,"script_sha256":"7d02c4e9a1b85f36e0d94c7b12a8f5e39c60b1d47e2a83f95c0d6b18e47a2f3c",
+           "height":978931,"block_hash":"00000000000000000000a41f7c2e9b5d38016fe4c92b7a05d1e3f86b2c49d0e7","position":1277,
+           "time":1796574120,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},"fee":2120,"vsize":1060,"fee_rate":2.0,
+           "value":50000,"out_value":47880,"funding":{"txid":"c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41e6a28f7b3c05e","vout":0,"height":978925},
+           "checks":{"script_hash":true,"relay":true,"model":true,"consensus":true,"rebuilt":true,"arrangements":true,"t_lengths":true},
+           "ok":true,"details":{"witness_items":51,"witness_bytes":3854,"model":"accepted","arrangements":120,"cutoff":120,
+           "forgery_bits_spend":72.09,"t_lengths":[57,59,59,59,59,59,59,59,59]}}
+         ],"mempool":[]}
+        """
+        guard let index = try? EspressoIndex.decode(Data(json.utf8)),
+              case .listed(let check) = index.outcome(
+                  spend: "4b1f09c2e7a35d6810f2c4b9a7e06d13c58b2f7a9e41d0c63b85f27e19ad04c7",
+                  funding: "c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41e6a28f7b3c05e",
+                  spendHeight: 978_931
+              ) else { return nil }
+        return check
+    }()
+}
+
 struct VaultCatalogView: View {
     let page: VaultCatalogPage
 
@@ -58,6 +103,7 @@ struct VaultCatalogView: View {
             status: VaultSamples.status(stage, late: late), blocks: CatalogSamples.blocks(tip: VaultSamples.tip),
             explorerURL: URL(string: "https://mempool.space"),
             publicListURL: VaultExplainer.publicListURL,
+            espresso: VaultSamples.espresso(stage),
             onMoveOut: {}, onCancel: {}, onDone: {}
         )
     }
@@ -106,6 +152,23 @@ struct VaultCatalogView: View {
                 vault(.movingOut)
             case .movedOut:
                 vault(.movedOut)
+            case .espresso:
+                // Espresso's section in each state, open.
+                ScrollView {
+                    VStack(spacing: 20) {
+                        if let check = VaultSamples.espressoCheck {
+                            EspressoCheckSection(state: .checked(check), startsOpen: true)
+                        }
+                        EspressoCheckSection(state: .waitingForBlock, startsOpen: true)
+                        EspressoCheckSection(
+                            state: .notListed(lookedAt: Date().addingTimeInterval(-60), scannedPast: false, unreachable: false),
+                            startsOpen: true
+                        )
+                    }
+                    .padding(20)
+                }
+                .navigationTitle("Espresso's check")
+                .navigationBarTitleDisplayMode(.inline)
             case .demo:
                 VaultPreviewView()
             }

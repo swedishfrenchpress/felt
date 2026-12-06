@@ -1594,6 +1594,63 @@ shows the next block beside the last three.
   case. Prototype: `dev/prototypes/home-empty-state` (Blocks).
 - **Android:** not yet. See the parity checklist.
 
+### Espresso's check
+
+*Added 2026-12-06, iOS.* What Espresso Systems' public list of vault spends
+says about a vault, as a section that opens: a second opinion that does not
+come from this app. The user picked its look ("Current", a slowly turning glow
+of Espresso's sunburst) from five prototyped side by side, over four calmer
+refinements, after a review that argued against the endless turn.
+
+- **Where:** on the vault screen from the moment the bitcoin moves back out
+  (Moving out, Back in your wallet), in place of the "See for yourself" link,
+  and on the receipts of both of the vault's payments: the spend out from the
+  moment it is sent, the payment in only once Espresso has checked the vault.
+  Never while the bitcoin is moving in or protected: a vault's lock is written
+  out on the chain only when it is spent, so before that no one can check it.
+  The protected stage says so in "What is happening" ("Hidden until you move
+  it back"). Bitcoin's main network only.
+- **States, said in the line under the title:** "Once its block comes" (the
+  spend is not in a block; Espresso checks only mined spends), "Looking at
+  Espresso's list", "Not on their list yet" (with Look again; their list is
+  rebuilt about once a block), "Not on Espresso's list" (the list has read past
+  the spend's block without it), "Couldn't reach Espresso's list", "Passed all
+  7 checks", and, in red with no glow, "N of 7 checks did not pass". Waiting
+  states list what Espresso will check as empty circles.
+- **Open:** a plain sentence of what Espresso did, the checks in plain words
+  with green checks (or red crosses), Strength, Spend, Mined by, Vault made and
+  when their list was updated, then **Statistics for nerds**: everything the
+  list holds about the spend, the lock, the payment in, each check by its own
+  name, and the list itself, codes in the mono face and selectable, with "Copy
+  Espresso's entries as JSON". It ends with where it came from and an
+  underlined "Open it in Espresso's explorer", which is the only thing that
+  tells anyone which transaction was looked up.
+- **The glow:** Espresso's sunburst (`EspressoMark`, drawn from the mark in
+  their wordmark) sits behind the section's top right, 250 pt, partly cropped:
+  a blurred copy (26 pt) at 70% under a sharp copy at 16%. Grey until Espresso
+  has checked the vault. Closed it shows at 45% once checked; opening blooms it
+  to full (opacity over 0.42 s ease-out; scale from 0.9 and a 10° turn over
+  0.7 s on a strong ease-out) and tints the section Espresso's cream. It turns
+  once every 140 s while on screen. Reduce Motion: no turn, no scale or turn
+  on opening, only the fade.
+- **The Espresso Exception** to the Semantic-Only Rule: Espresso's own brown
+  (#b67237, #e0a06b in dark), tan and cream (`EspressoPalette`), used only
+  behind their own mark in this section. Nothing else in the app uses them.
+- **Data:** `EspressoChecks` downloads <https://quantum.espressosys.com/index.json>
+  (about 1 MB, the whole list, so nothing says which vault is ours) only while
+  a vault's spend is in a block and not yet found in it, and only while its
+  vault screen or receipt is open: at most once a minute, with the list's
+  version tag so an unchanged list is not downloaded again (the last copy is
+  kept in memory and compared with any spend mined since); Look again reads it
+  at once, and so does a spend never yet compared with the list. Only a spend
+  Espresso lists at its block counts, never one in their list of unmined
+  spends. Once found, the result is kept under the wallet's own prefix and
+  never downloaded again; deleting the wallet deletes it. Vaults used before
+  this record existed are registered once per run from the wallet's own
+  payments. A listing whose checks felt cannot read says "Couldn't read
+  Espresso's checks", with no glow: never passed on nothing.
+- **Android:** not yet. See the parity checklist.
+
 ### Notifications
 
 - **Received delta beat** (home screen): when `cashuTokenReceived` fires, the
