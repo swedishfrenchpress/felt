@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..800&display=swap">
-<link rel="stylesheet" href="styles.css?v=20">
+<link rel="stylesheet" href="styles.css?v=22">
 </head>
 <body>
 
@@ -42,7 +42,7 @@
     <h2>One wallet,<br>two payments</h2>
     <div class="prose">
       <p class="lede">You move a little bitcoin into a vault. You move it back out. That is the whole test, and felt does both.</p>
-      <p class="dim">The vault is <a href="https://quantum.espressosys.com">PQSB</a>, Practical Quantum Safe Bitcoin, from Espresso Systems. It is a standard P2WSH script that today's nodes already relay and mine, so it needs no soft fork. felt makes the vault from your 12 words, pays into it, finds the one transaction that opens it, and receives the bitcoin back like any other payment.</p>
+      <p class="dim">The vault is <a href="https://quantum.espressosys.com" data-picture="img/links/pqsb.webp">PQSB</a>, Practical Quantum Safe Bitcoin, from Espresso Systems. It is a standard P2WSH script that today's nodes already relay and mine, so it needs no soft fork. felt makes the vault from your 12 words, pays into it, finds the one transaction that opens it, and receives the bitcoin back like any other payment.</p>
     </div>
     <div class="flow" aria-label="The test in three stops">
       <div><span class="dot" aria-hidden="true"></span><b>Move in</b><span>felt pays the vault once from your balance, an ordinary payment.</span></div>
@@ -68,10 +68,10 @@
         <p><strong>What it does not claim.</strong> <span class="dim">These are the authors' own limits.</span></p>
         <ul class="limits">
           <li>The security levels describe the spend window. A stronger level takes longer to sign: about half an hour at level 91. felt picks 72 so the search fits on a phone.</li>
-          <li>The mathematics is machine-checked in <a href="https://github.com/EspressoSystems/PQSB/tree/main/pqsb-lean">Lean</a>. The scripts themselves are not, and nothing here is audited.</li>
+          <li>The mathematics is machine-checked in <a href="https://github.com/EspressoSystems/PQSB/tree/main/pqsb-lean" data-picture="img/links/pqsb-lean.webp">Lean</a>. The scripts themselves are not, and nothing here is audited.</li>
           <li>Coins are protected only while they sit in the vault. Once they land in felt, they are ordinary bitcoin again.</li>
         </ul>
-        <p class="dim">Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">interactive walkthrough</a>, the <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a> and the <a href="https://github.com/EspressoSystems/PQSB">code</a>.</p>
+        <p class="dim">Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works" data-picture="img/links/pqsb-how-it-works.webp">interactive walkthrough</a>, the <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper" data-picture="img/links/pqsb-paper.webp">paper</a> and the <a href="https://github.com/EspressoSystems/PQSB" data-picture="img/links/pqsb-github.webp">code</a>.</p>
       </div>
       <figure class="sticky-figure">
         <div class="secrets" id="secrets" role="img" aria-label="79 squares, nine of them filled in"></div>
@@ -168,7 +168,7 @@
       <li>
         <div class="walk-text">
           <h3>See it for yourself</h3>
-          <p>Look up your spend on <a href="https://mempool.space">mempool.space</a>. It has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com">Espresso's public list of vault spends</a>, which rechecks every one.</p>
+          <p>Look up your spend on <a href="https://mempool.space" data-picture="img/links/mempool.webp">mempool.space</a>. It has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com" data-picture="img/links/pqsb.webp">Espresso's public list of vault spends</a>, which rechecks every one.</p>
         </div>
       </li>
     </ol>
@@ -189,7 +189,7 @@ python3 tools/pqsb_app.py</pre><button type="button">Copy</button></div>
         <li><div class="body">
           <h3>Set up secrets, then back them up</h3>
           <p>Choose <strong>SegWit PQSB</strong>, <strong>Mainnet</strong> and 80 bits, then press <strong>Set up secrets</strong>. Each vault is a folder in <code>~/pqsb</code>: <code>vault-01</code>, then <code>vault-02</code>, and so on. The app shows the folder at the top right and opens on the newest vault that has not been spent, so it may already say the secrets are set up.</p>
-          <p>The secrets are one file in that folder, <code>LOCK.json</code>. <strong>If it is lost, the coins are lost. Anyone who has it can take them.</strong> Copy the whole folder somewhere safe before you pay the vault.</p>
+          <p>The secrets are one file in that folder, <code>LOCK.json</code>. <strong class="warn">If it is lost, the coins are lost. Anyone who has it can take them.</strong> Copy the whole folder somewhere safe before you pay the vault.</p>
         </div></li>
         <li><div class="body">
           <h3>Pay the vault, once</h3>
@@ -215,7 +215,7 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
         </div></li>
         <li><div class="body">
           <h3>Send it</h3>
-          <p>This is the one step that cannot be undone. On <strong>Spend PQSB</strong>, press <strong>Copy hex</strong> and paste it into <a href="https://mempool.space/tx/push">mempool.space/tx/push</a>, or run this in the vault's folder:</p>
+          <p>This is the one step that cannot be undone. On <strong>Spend PQSB</strong>, press <strong>Copy hex</strong> and paste it into <a href="https://mempool.space/tx/push" data-picture="img/links/mempool-push.webp">mempool.space/tx/push</a>, or run this in the vault's folder:</p>
           <div class="cmd"><pre>tr -d '\n\r ' &lt; LOCK.spend.hex \
   | curl -sS -X POST --data-binary @- \
     https://mempool.space/api/tx; echo</pre><button type="button">Copy</button></div>
@@ -224,7 +224,7 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
         <li><div class="body">
             <h3>Watch it arrive</h3>
             <p>Keep felt's Receive tab open. Within seconds it shows <strong>Receiving Bitcoin</strong>, then <strong>Bitcoin received</strong> after the next block, in green on the Wallet tab.</p>
-            <p>On mempool.space, the spend has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com">Espresso's public list of vault spends</a>, which rechecks every one.</p>
+            <p>On mempool.space, the spend has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com" data-picture="img/links/pqsb.webp">Espresso's public list of vault spends</a>, which rechecks every one.</p>
         </div></li>
       </ol>
       </div>
@@ -293,7 +293,7 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
     <h2>Credits</h2>
     <div class="prose">
       <p class="lede">The vault is not ours. felt only gives you a wallet to try it with.</p>
-      <p class="dim"><strong>Practical Quantum Safe Bitcoin</strong> was developed at <a href="https://espressosys.com">Espresso Systems</a> by the product researcher who publishes as gets, with CEO Ben Fisch, a professor of computer science at Yale, and Chief Scientist Benedikt Bünz, a professor of computer science at NYU. Read their <a href="https://x.com/EspressoSys/status/2128882010231918709">announcement</a> and <a href="https://x.com/benafisch/status/2128895138852122881">Ben Fisch's thread</a>.</p>
+      <p class="dim"><strong>Practical Quantum Safe Bitcoin</strong> was developed at <a href="https://espressosys.com" data-picture="img/links/espresso.webp">Espresso Systems</a> by the product researcher who publishes as gets, with CEO Ben Fisch, a professor of computer science at Yale, and Chief Scientist Benedikt Bünz, a professor of computer science at NYU. Read their <a href="https://x.com/EspressoSys/status/2128882010231918709">announcement</a> and <a href="https://x.com/benafisch/status/2128895138852122881">Ben Fisch's thread</a>.</p>
       <p class="dim">It builds on earlier work: QSB by Avihu Levy at StarkWare, PQB from Fireblocks, and research by Robin Linus. <a href="https://x.com/mononaut">mononaut</a> spotted Espresso's first SegWit test spend in the mempool before anyone had said a word about it.</p>
     </div>
   </section>
@@ -313,9 +313,9 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
   <div class="foot">
     <span>felt, research build. MIT licence.</span>
     <nav>
-      <a href="https://github.com/swedishfrenchpress/felt">Source</a>
-      <a href="https://quantum.espressosys.com">Espresso's quantum vault</a>
-      <a href="https://github.com/EspressoSystems/PQSB">PQSB on GitHub</a>
+      <a href="https://github.com/swedishfrenchpress/felt" data-picture="img/links/felt-github.webp">Source</a>
+      <a href="https://quantum.espressosys.com" data-picture="img/links/pqsb.webp">Espresso's quantum vault</a>
+      <a href="https://github.com/EspressoSystems/PQSB" data-picture="img/links/pqsb-github.webp">PQSB on GitHub</a>
     </nav>
   </div>
 </footer>
@@ -396,5 +396,6 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
     });
   });
 </script>
+<script src="picture-hover.js?v=2" defer></script>
 </body>
 </html>
