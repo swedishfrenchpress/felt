@@ -34,6 +34,8 @@ struct VaultStatus: Equatable {
     var stage: Stage
     /// Set while the vault waits on a block.
     var payment: Payment?
+    /// The transaction that opened the vault, once there is one.
+    var spendID: String?
     /// What the vault holds, in sat.
     var amount: UInt64
     /// What moving out costs, in sat. The vault's spend is about seven times

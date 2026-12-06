@@ -10,6 +10,17 @@ enum VaultExplainer {
     /// Bitcoin's main network only.
     static let publicListURL = URL(string: "https://quantum.espressosys.com")
 
+    /// Their page for one vault spend: the list opens straight on it, with
+    /// the checks they ran. Their page takes the transaction ID after a `#`.
+    static func publicListURL(forSpend txid: String?) -> URL? {
+        guard let txid, !txid.isEmpty else { return publicListURL }
+        return URL(string: "https://quantum.espressosys.com/#\(txid)") ?? publicListURL
+    }
+
+    static func publicListLabel(hasSpend: Bool) -> String {
+        hasSpend ? "Your spend on Espresso's explorer" : "Espresso's public list of vault spends"
+    }
+
     /// The words under the link to it, for the stage the vault is in.
     static func publicListNote(for stage: VaultStatus.Stage?) -> String {
         switch stage {

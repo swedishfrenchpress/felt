@@ -57,7 +57,8 @@ struct VaultScreen: View {
 
     /// Espresso's explorer lists Bitcoin's main network only.
     private var publicListURL: URL? {
-        walletManager.network == .bitcoin ? VaultExplainer.publicListURL : nil
+        walletManager.network == .bitcoin
+            ? VaultExplainer.publicListURL(forSpend: vault.status?.spendID) : nil
     }
 
     private var hasBitcoinOnItsWay: Bool {

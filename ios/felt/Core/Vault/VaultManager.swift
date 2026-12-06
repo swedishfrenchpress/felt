@@ -114,7 +114,7 @@ final class VaultManager: ObservableObject {
             payment = VaultStatus.Payment(id: id, sentAt: row?.date ?? Date(), fee: fee, usualWait: wait)
         }
         status = VaultStatus(
-            stage: stage, payment: payment, amount: coin.amount,
+            stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
             fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
             expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits
         )

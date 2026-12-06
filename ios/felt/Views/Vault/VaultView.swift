@@ -69,7 +69,10 @@ struct VaultView: View {
                 .accessibilityIdentifier("vault-explainer")
 
                 if let publicListURL {
-                    VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage))
+                    VaultPublicList(
+                        label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
+                        url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
+                    )
                         .padding(.top, 28)
                         .padding(.horizontal, 20)
                 }
@@ -209,6 +212,7 @@ struct VaultView: View {
 /// The way out of the app to a record of vault spends that is not ours:
 /// Espresso's public explorer, with a line saying what it is.
 struct VaultPublicList: View {
+    var label = VaultExplainer.publicListLabel(hasSpend: false)
     let url: URL
     let note: String
 
@@ -217,7 +221,7 @@ struct VaultPublicList: View {
             SectionHeader(title: "See for yourself")
                 .padding(.horizontal, 4)
                 .padding(.bottom, 6)
-            PaymentExplorerLink(label: "Espresso's public list of vault spends", url: url, layout: .history)
+            PaymentExplorerLink(label: label, url: url, layout: .history)
                 .accessibilityIdentifier("vault-public-list")
             Text(note)
                 .cashuText(.metadata)
