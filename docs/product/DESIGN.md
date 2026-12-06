@@ -195,6 +195,18 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 
 **Key Characteristics:**
 
+- **New drawings use the block style; the chrome artwork is the old style.**
+  The block style is the block card's faces (glass with rising liquid and a
+  lit line, the grey mined block, the green block with a check, the
+  inverted-ink block with a lock) and the padlock grid's rounded cells (62%
+  of the pitch, corners at 28% of the cell, a shape drawn one tone brighter).
+  Never use the chrome artwork (crystal ball, padlock, magnifier, hourglass,
+  pot, or the rose shader in `dev/artwork`) for anything new; it stays only
+  on screens that already show it. Before choosing a style, read `main`'s
+  latest commits and this file, never an unmerged branch (`tulip-theme` is
+  an exploration, not the current style).
+  Why: the user's own words; the chrome is the old style and the blocks are
+  the new one.
 - Semantic-only palette. Zero custom color extensions. `Color.primary`,
   `Color.secondary`, `Color.accentColor` plus three state hues (green, orange, red).
 - Inverted-ink `AccentColor`: pure black in light mode, pure white in dark mode.
@@ -1527,9 +1539,9 @@ shows the next block beside the last three.
   with an open lock). The empty vault screen's mark is the padlock grid, open
   (`PadlockGrid`): the same 79 cells that close into the guarding grid once
   bitcoin is protected, the user's pick from four directions; it replaced the
-  chrome padlock there. Left alone on purpose: the chrome artwork on the
-  wallet's own empty screens (felt's brand family, where nothing is happening),
-  except Home's (below), History rows' direction arrows, and the green checks
+  chrome padlock there. Left alone on purpose: the old chrome artwork on the
+  wallet's own empty screens, kept only where it already is and never used
+  for new work (Key Characteristics, §1), except Home's (below), History rows' direction arrows, and the green checks
   on restore and in Settings, which are not payments.
   *(Amended 2026-12-06: Home's empty state shows the newest blocks, not the
   crystal ball; the user's pick from three directions.)*
@@ -1643,6 +1655,23 @@ colors — never emoji, never `PaymentMethodKind.symbol` glyphs. *Carve-out
 avatar in `CurrencyPickerSheet`, and only there — clipped inside the circular
 `CurrencyAvatar` so it reads as a contained flag chip (the Family idiom), not
 loose inline emoji. Everywhere else the no-emoji rule stands.
+*Carve-out (flow entry points, 2026-12-06):* see The Drawn-Entry Rule.
+
+**The Drawn-Entry Rule.** An entry point inside a flow sheet (Send to,
+Receive) is never a system list row of SF Symbol, title, subtitle and
+chevron. It is drawn in the block style and set where the hand already is,
+as Scan on Send to is (`ScanBlockButton`, beside the address field; §5
+Inputs). Toolbar utility buttons (the Wallet and Send tabs' scan buttons)
+keep their SF Symbols.
+Why: in the user's words, the row is "an outdated UI pattern. We have our
+own illustration and design language."
+
+**The Picture-Is-the-Label Rule.** A control drawn in the block style whose
+picture says what it does (a QR for Scan) has no visible label. The words
+live only in its accessibility label ("Scan QR code"). This is the control's
+side of the empty-state rule (§5 Empty states): a picture that already says
+it takes no words.
+Why: the user's own words, "it's clear enough it means scan."
 
 **The Plain-Button Rule.** Utility actions (close `xmark`, copy, refresh,
 chevron disclosure) use `.buttonStyle(.plain)` with an SF Symbol. They do not
