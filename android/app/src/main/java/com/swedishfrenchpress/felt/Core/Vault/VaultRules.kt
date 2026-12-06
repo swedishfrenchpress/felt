@@ -9,7 +9,7 @@ object VaultSendRule {
 
     const val ALREADY_HOLDS = "The vault already holds bitcoin"
 
-    /** Android only: for an address of a vault the wallet's history shows was used. */
+    /** For an address of a vault the wallet's history shows was used. */
     const val ALREADY_USED = "This vault was used already"
 
     /**

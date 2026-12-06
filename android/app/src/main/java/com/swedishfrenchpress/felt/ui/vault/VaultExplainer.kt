@@ -45,9 +45,8 @@ object VaultExplainer {
     }
 
     /**
-     * Android only: the line under the amount while the found spend is
-     * handed to the network. The iPhone app says it is on its way from here;
-     * this app waits until the server has taken it.
+     * The line under the amount while the found spend is handed to the
+     * network. It is called on its way only once the server has taken it.
      */
     const val SENDING_LINE = "Sending to the network"
 
@@ -127,7 +126,6 @@ object VaultExplainer {
                     detail = "Cancel is safe. The bitcoin stays in the vault and you can start again.",
                 ),
             )
-            // Android only, as SENDING_LINE is.
             VaultStatus.Stage.Sending -> listOf(
                 VaultFact(
                     mark = VaultFact.Mark.Clock,

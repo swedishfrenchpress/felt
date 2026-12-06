@@ -41,8 +41,7 @@ data class VaultStatus(
 
         /**
          * The spend is found and kept, and is being handed to the network.
-         * Not yet on its way: it may never leave the phone. Android only;
-         * the iPhone app shows [MovingOut] from here.
+         * Not yet on its way: it may never leave the phone.
          */
         data object Sending : Stage
 
