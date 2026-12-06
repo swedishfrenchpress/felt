@@ -17,6 +17,8 @@ struct VaultIntroView: View {
     }
 
     var way: Way = .moveIn
+    /// Espresso's public list of vault spends, where it applies.
+    var publicListURL: URL?
     let onMoveIn: () -> Void
     var onReceive: () -> Void = {}
 
@@ -52,6 +54,12 @@ struct VaultIntroView: View {
                     .padding(.top, 36)
                     .padding(.bottom, 18)
                 VaultFactList(facts: VaultFact.beforeFirstUse)
+
+                if let publicListURL {
+                    VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: nil))
+                        .padding(.top, 32)
+                        .padding(.horizontal, -4)
+                }
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)

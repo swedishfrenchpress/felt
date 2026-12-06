@@ -17,6 +17,7 @@ struct VaultScreen: View {
                     explorerURL: status.payment.flatMap {
                         walletManager.network.transactionExplorerURL(txid: $0.id)
                     },
+                    publicListURL: publicListURL,
                     onMoveOut: vault.moveBack,
                     onCancel: vault.cancelSearch,
                     onDone: {
@@ -25,7 +26,7 @@ struct VaultScreen: View {
                     }
                 )
             } else {
-                VaultIntroView(way: way, onMoveIn: moveIn, onReceive: receive)
+                VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
             }
         }
         .task {
@@ -52,6 +53,11 @@ struct VaultScreen: View {
             vault.minimumAmount, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol
         )
         return .receive(note: "The vault is filled from your wallet. It takes \(least) or more.")
+    }
+
+    /// Espresso's explorer lists Bitcoin's main network only.
+    private var publicListURL: URL? {
+        walletManager.network == .bitcoin ? VaultExplainer.publicListURL : nil
     }
 
     private var hasBitcoinOnItsWay: Bool {

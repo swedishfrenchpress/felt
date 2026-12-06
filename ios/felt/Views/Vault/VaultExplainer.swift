@@ -5,6 +5,23 @@ import Foundation
 /// it: 79 secrets behind the vault's address, nine shown to spend it, a search
 /// for the one transaction they fit.
 enum VaultExplainer {
+    /// Espresso's own explorer: every vault spend it finds on Bitcoin, each
+    /// one checked again by them. A source that is not this app. It lists
+    /// Bitcoin's main network only.
+    static let publicListURL = URL(string: "https://quantum.espressosys.com")
+
+    /// The words under the link to it, for the stage the vault is in.
+    static func publicListNote(for stage: VaultStatus.Stage?) -> String {
+        switch stage {
+        case .movingOut:
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. Yours should appear there once it is in a block."
+        case .movedOut:
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. Yours should be among them within a day."
+        default:
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. It is a record that does not come from this app."
+        }
+    }
+
     static func facts(for status: VaultStatus, useBitcoinSymbol: Bool) -> [VaultFact] {
         let fee = AmountFormatter.sats(status.fee, useBitcoinSymbol: useBitcoinSymbol)
         let back = AmountFormatter.sats(status.received, useBitcoinSymbol: useBitcoinSymbol)

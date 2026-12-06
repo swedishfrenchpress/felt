@@ -8,6 +8,8 @@ struct VaultView: View {
     var notice: String?
     /// Where the payment being waited on can be looked up.
     var explorerURL: URL?
+    /// Espresso's public list of vault spends, where it applies (Bitcoin's main network).
+    var publicListURL: URL?
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
@@ -65,6 +67,12 @@ struct VaultView: View {
                 .padding(.top, 28)
                 .padding(.horizontal, 24)
                 .accessibilityIdentifier("vault-explainer")
+
+                if let publicListURL {
+                    VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage))
+                        .padding(.top, 28)
+                        .padding(.horizontal, 20)
+                }
             }
             .padding(.bottom, 24)
         }
@@ -195,5 +203,28 @@ struct VaultView: View {
 
     private func sats(_ amount: UInt64) -> String {
         AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
+    }
+}
+
+/// The way out of the app to a record of vault spends that is not ours:
+/// Espresso's public explorer, with a line saying what it is.
+struct VaultPublicList: View {
+    let url: URL
+    let note: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "See for yourself")
+                .padding(.horizontal, 4)
+                .padding(.bottom, 6)
+            PaymentExplorerLink(label: "Espresso's public list of vault spends", url: url, layout: .history)
+                .accessibilityIdentifier("vault-public-list")
+            Text(note)
+                .cashuText(.metadata)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 4)
+                .padding(.top, 2)
+        }
     }
 }

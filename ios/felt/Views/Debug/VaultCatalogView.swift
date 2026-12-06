@@ -37,6 +37,7 @@ struct VaultCatalogView: View {
     private func vault(_ stage: VaultStatus.Stage) -> some View {
         VaultView(
             status: sample(stage), explorerURL: URL(string: "https://mempool.space"),
+            publicListURL: VaultExplainer.publicListURL,
             onMoveOut: {}, onCancel: {}, onDone: {}
         )
     }
