@@ -68,6 +68,22 @@ enum CashuMotion {
     /// The strip giving way to the settled block or the vault's guarding grid.
     static let blockScene: Animation = .smooth(duration: 0.5)
 
+    // MARK: Sections that open
+
+    /// A section opening or folding in place, its content fading in as it grows.
+    static let disclosure: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.26)
+
+    // MARK: Espresso's check (DESIGN.md, "Espresso's check")
+
+    /// The section taking or losing Espresso's cream tint as it opens or folds.
+    static let espressoTint: Animation = .easeOut(duration: 0.3)
+    /// Espresso's glow brightening or dimming as the section opens or folds.
+    static let espressoGlowFade: Animation = .easeOut(duration: 0.42)
+    /// The glow growing from 0.9 and turning upright as the section opens.
+    static let espressoGlowBloom: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.7)
+    /// The glow's slow turn while it is on screen: once every 140 seconds.
+    static let espressoGlowTurn: Animation = .linear(duration: 140).repeatForever(autoreverses: false)
+
     // MARK: One of a kind
 
     /// The single bounce in the app: a payment landing.

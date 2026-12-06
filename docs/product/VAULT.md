@@ -47,6 +47,27 @@ vault's 79 secrets, the spend waiting for its block, and the spend's block in
 green once the bitcoin is back. Under the card are the payment's details while
 a block is waited for, and what is happening in plain words.
 
+## Espresso's check
+
+Once the bitcoin is moving back out, the vault screen has a section, "Checked
+by Espresso", that opens. Espresso Systems, who designed the vault, list every
+vault spend they find on Bitcoin and check each one again with their own
+tools; felt reads their public list and shows what it says about this vault:
+each check in plain words, the strength they measured, the block and the
+miner, and Statistics for nerds with everything their list holds. Their
+sunburst glows behind it in their colours once they have checked it. The same
+section is on the receipts of the payment out and, once checked, the payment in.
+
+It cannot come sooner. A vault's lock is written out on the chain only when it
+is spent, so while the bitcoin is protected no one can inspect it, Espresso
+included; the screen says so. Their list is rebuilt about once a block, so a
+spend can take a few minutes after its block to appear. Bitcoin's main network
+only. felt downloads the whole list, so nothing tells Espresso which vault is
+yours, unless you open their explorer from the link.
+
+The section shows Espresso's logo. Ask them before shipping it, as with
+presenting the vault as theirs (below).
+
 ## Things a person should know
 
 - **It moves in and back out all at once.** A vault is used once. felt makes a

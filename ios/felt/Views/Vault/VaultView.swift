@@ -12,6 +12,11 @@ struct VaultView: View {
     var explorerURL: URL?
     /// Espresso's public list of vault spends, where it applies (Bitcoin's main network).
     var publicListURL: URL?
+    /// What Espresso's list says about the vault's spend, from the moment its
+    /// bitcoin moves back out. Takes the place of the link to their list.
+    var espresso: EspressoChecks.State?
+    var isLookingUpEspresso = false
+    var onLookAgain: () -> Void = {}
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
@@ -62,7 +67,11 @@ struct VaultView: View {
                 .padding(.horizontal, 24)
                 .accessibilityIdentifier("vault-explainer")
 
-                if let publicListURL {
+                if let espresso {
+                    EspressoCheckSection(state: espresso, isLooking: isLookingUpEspresso, onLookAgain: onLookAgain)
+                        .padding(.top, 28)
+                        .padding(.horizontal, 20)
+                } else if let publicListURL {
                     VaultPublicList(
                         label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
                         url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
