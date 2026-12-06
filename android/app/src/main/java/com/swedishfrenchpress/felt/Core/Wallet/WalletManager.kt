@@ -267,10 +267,23 @@ class WalletManager(
 
     // region Sync
 
-    /** Pull to refresh: sync now, and wait for it. */
-    suspend fun refresh() {
+    /** A sync of the revealed addresses, now, and waited for. */
+    suspend fun sync() {
         if (!isWalletOpen || showsSampleActivity) return
         syncMutex.withLock { syncNow() }
+    }
+
+    /**
+     * Pull to refresh. Looks for the wallet's coins from scratch, with a full
+     * scan, instead of asking only about the addresses this copy has handed
+     * out, so a payment to an address another copy of the same wallet handed
+     * out (the seed restored on a second phone, or in another app) is found
+     * too. A sync already under way was not from scratch: this waits for it
+     * to finish first.
+     */
+    suspend fun refresh() {
+        if (!isWalletOpen || showsSampleActivity) return
+        syncMutex.withLock { syncNow(fromScratch = true) }
     }
 
     /**
@@ -319,14 +332,20 @@ class WalletManager(
         }
     }
 
-    /** Call with [syncMutex] held. A wallet that owes a full scan gets one. */
-    private suspend fun syncNow() {
+    /**
+     * Call with [syncMutex] held. A wallet that owes a full scan gets one,
+     * and [fromScratch] asks for one that announces what it finds confirmed.
+     * Every result carries the next unused receive address with it.
+     */
+    private suspend fun syncNow(fromScratch: Boolean = false) {
         val network = mutableState.value.network
         try {
-            val result = if (network.id in walletStore.pendingFullScanNetworks) {
-                engine.fullScan().also { walletStore.pendingFullScanNetworks -= network.id }
-            } else {
-                engine.sync()
+            val result = when {
+                // A restore's history is not news: nothing in it is announced.
+                network.id in walletStore.pendingFullScanNetworks ->
+                    engine.fullScan().also { walletStore.pendingFullScanNetworks -= network.id }
+                fromScratch -> engine.fullScan(announceReceipts = true)
+                else -> engine.sync()
             }
             accept(result)
             update { copy(isOutOfDate = false) }

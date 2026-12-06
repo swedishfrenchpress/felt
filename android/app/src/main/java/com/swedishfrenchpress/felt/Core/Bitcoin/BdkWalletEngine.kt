@@ -124,12 +124,11 @@ class BdkWalletEngine(
 
     override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }
 
-    override suspend fun fullScan(): WalletSyncResult = onLane {
+    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = onLane {
         val current = requireSession()
         val request = current.wallet.startFullScan().build()
         val update = current.client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS)
-        // A restore's history is not news: nothing in it is announced.
-        current.apply(update, announceReceipts = false)
+        current.apply(update, announceReceipts)
     }
 
     override suspend fun sync(): WalletSyncResult = onLane {

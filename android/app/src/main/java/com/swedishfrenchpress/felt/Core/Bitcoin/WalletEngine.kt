@@ -36,8 +36,13 @@ interface WalletEngine {
 
     suspend fun snapshot(): WalletSnapshot
 
-    /** A scan of every address, with a stop gap of 20. Used after a restore. */
-    suspend fun fullScan(): WalletSyncResult
+    /**
+     * A scan of every address, with a stop gap of 20. After a restore, whose
+     * history is not news, nothing is announced. Pull to refresh scans again
+     * with [announceReceipts], and hears of the payments that confirmed
+     * since, as a sync does.
+     */
+    suspend fun fullScan(announceReceipts: Boolean = false): WalletSyncResult
 
     /** A sync of the addresses the wallet has revealed so far. */
     suspend fun sync(): WalletSyncResult

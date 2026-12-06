@@ -54,6 +54,9 @@ class FakeWalletEngine(
     /** Makes the next [open] report a stored wallet it had to replace. */
     var replaceStoredWalletOnOpen = false
 
+    /** Runs inside the next [sync], before it answers: a sync that takes a while. */
+    var beforeSyncReturns: (suspend () -> Unit)? = null
+
     var isOpen = false
         private set
     var network = BitcoinNetwork.Bitcoin
@@ -130,18 +133,20 @@ class FakeWalletEngine(
         )
     }
 
-    override suspend fun fullScan(): WalletSyncResult {
+    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult {
         requireServer()
         fullScanCount += 1
         chainAtNextScan?.also { chainAtNextScan = null }?.invoke(this)
         // A restore's history is not news: nothing in it is announced.
+        val receipts = pendingReceipts.toList().takeIf { announceReceipts }.orEmpty()
         pendingReceipts.clear()
-        return WalletSyncResult(snapshot(), emptyList())
+        return WalletSyncResult(snapshot(), receipts)
     }
 
     override suspend fun sync(): WalletSyncResult {
         requireServer()
         syncCount += 1
+        beforeSyncReturns?.also { beforeSyncReturns = null }?.invoke()
         return WalletSyncResult(snapshot(), pendingReceipts.toList().also { pendingReceipts.clear() })
     }
 
