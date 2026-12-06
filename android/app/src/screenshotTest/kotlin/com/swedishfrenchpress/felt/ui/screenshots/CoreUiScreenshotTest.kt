@@ -98,6 +98,36 @@ fun balanceHeaderLongScreenshot() {
     }
 }
 
+/**
+ * The largest balance there can be, every bitcoin there will ever be, at the
+ * largest text size on a small phone: still whole, with its unit, its line
+ * under it and nothing cut off. An amount is never shortened with an ellipsis.
+ */
+@PreviewTest
+@Preview(name = "balance-every-bitcoin", widthDp = 390, heightDp = 180, showBackground = true)
+@Preview(
+    name = "balance-every-bitcoin-large-text",
+    widthDp = 320,
+    heightDp = 260,
+    fontScale = 2f,
+    showBackground = true,
+)
+@Composable
+fun balanceHeaderEveryBitcoinScreenshot() {
+    PreviewFrame(contentPadding = 16.dp) {
+        BalanceDisplay(
+            amount = AmountDisplayText(
+                primary = "2,099,999,997,690,000 sat",
+                secondary = null,
+                effectivePrimary = AmountDisplayPrimary.Sats,
+            ),
+            statusMessage = "Couldn't reach the server",
+            primaryMaxWidth = 256.dp,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
 @PreviewTest
 @Preview(name = "amount-entry", widthDp = 390, heightDp = 180, showBackground = true)
 @Composable

@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.test
 
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -174,6 +175,22 @@ class WalletJourneyRobot(
                 .isEmpty()
         }
         return this
+    }
+
+    /** Where the node with this tag sits in its window, once the screen has settled. */
+    fun boundsOfTag(tag: String): Rect {
+        awaitTag(tag)
+        compose.waitForIdle()
+        return compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
+    }
+
+    /** Where the node with this text sits in its window, once the screen has settled. */
+    fun boundsOfText(text: String, substring: Boolean = false): Rect {
+        awaitText(text, substring)
+        compose.waitForIdle()
+        return compose.onNodeWithText(text, substring = substring, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInWindow
     }
 
     /** Create Wallet, reveal and acknowledge the seed, and land on the Wallet tab. */

@@ -3,7 +3,9 @@ package com.swedishfrenchpress.felt.ui.components
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -14,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,23 +27,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
-/** Status-line height (titleMedium / delta / empty reserve). */
-val BalanceHeroStatusHeight: Dp = 24.dp
+/**
+ * Status-line height (titleMedium / delta / empty reserve): the line's own
+ * height, so it holds one line at every text size.
+ */
+@Composable
+fun balanceHeroStatusHeight(): Dp =
+    with(LocalDensity.current) { MaterialTheme.typography.titleMedium.lineHeight.toDp() }
 
 /**
  * The hero column's reserved height: primary line box + micro gap + status.
@@ -52,7 +70,13 @@ val BalanceHeroStatusHeight: Dp = 24.dp
  * box that was sized for the default.
  */
 @Composable
-fun balanceHeroHeight(): Dp = amountHeroHeight(AmountScale.Hero) + 4.dp + BalanceHeroStatusHeight
+fun balanceHeroHeight(): Dp = amountHeroHeight(AmountScale.Hero) + 4.dp + balanceHeroStatusHeight()
+
+/**
+ * How far a status message may shrink to stay on its one line. Far enough
+ * that the server notice is whole at the largest text size on a small phone.
+ */
+private const val StatusMinScale = 0.5f
 
 /** What occupies the status line under the hero number. */
 private sealed interface BalanceStatusLine {
@@ -60,7 +84,7 @@ private sealed interface BalanceStatusLine {
     data class Delta(val text: String) : BalanceStatusLine
 
     /** A wallet lifecycle message that takes precedence over the regular sub-amount. */
-    data class Status(val text: String) : BalanceStatusLine
+    data class Status(val text: String, val spoken: String?, val testTag: String?) : BalanceStatusLine
 
     /** The regular fiat/secondary sub-amount. */
     data class Secondary(val text: String) : BalanceStatusLine
@@ -80,8 +104,13 @@ private sealed interface BalanceStatusLine {
  *   it takes over the secondary slot with the sanctioned celebration spring
  *   (scale 0.9 + fade in, fade out), then the fiat line fades back. Same slot,
  *   so the swap never reflows the balance.
- * @param statusMessage wallet lifecycle copy, such as runtime preparation,
- *   shown ahead of the regular secondary amount.
+ * @param statusMessage wallet lifecycle copy, such as runtime preparation or
+ *   a server that cannot be reached, shown ahead of the regular secondary
+ *   amount. Always one line: the slot's height is fixed, so a message is
+ *   drawn a little smaller before it would wrap.
+ * @param statusSpoken what TalkBack reads in place of [statusMessage], when
+ *   the line is the short form of a longer thought.
+ * @param statusTestTag names the status line for UI journeys.
  * @param onPrimaryClick advances the home balance tap cycle. The balance is
  *   tappable whenever this is set, with or without a fiat line, because the
  *   cycle always has private mode to go to.
@@ -99,6 +128,8 @@ fun BalanceDisplay(
     padding: PaddingValues = PaddingValues(),
     receivedDelta: String? = null,
     statusMessage: String? = null,
+    statusSpoken: String? = null,
+    statusTestTag: String? = null,
     onPrimaryClick: (() -> Unit)? = null,
     primaryClickLabel: String? = null,
     hidden: Boolean = false,
@@ -139,12 +170,12 @@ fun BalanceDisplay(
         )
         val statusLine: BalanceStatusLine = when {
             receivedDelta != null -> BalanceStatusLine.Delta(receivedDelta)
-            statusMessage != null -> BalanceStatusLine.Status(statusMessage)
+            statusMessage != null -> BalanceStatusLine.Status(statusMessage, statusSpoken, statusTestTag)
             !hidden && amount.secondary != null -> BalanceStatusLine.Secondary(amount.secondary)
             else -> BalanceStatusLine.None
         }
         Box(
-            modifier = Modifier.height(BalanceHeroStatusHeight),
+            modifier = Modifier.height(balanceHeroStatusHeight()),
             contentAlignment = Alignment.Center,
         ) {
             AnimatedContent(
@@ -170,8 +201,13 @@ fun BalanceDisplay(
                     } else {
                         fadeIn(quietSpec())
                     }
+                    // The lines trade places where they stand: the slot takes
+                    // the new line's size at once and both stay centred, so
+                    // a wider line never slides in from the side.
                     enter.togetherWith(fadeOut(quietSpec()))
+                        .using(SizeTransform(clip = false) { _, _ -> snap() })
                 },
+                contentAlignment = Alignment.Center,
                 // Every fiat value shares one slot, so a new value reaches the
                 // same rolling text instead of fading in a fresh one.
                 contentKey = { line -> if (line is BalanceStatusLine.Secondary) BalanceStatusLine.Secondary::class else line },
@@ -188,12 +224,34 @@ fun BalanceDisplay(
                                 .copy(fontWeight = FontWeight.SemiBold),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                    is BalanceStatusLine.Status ->
+                    is BalanceStatusLine.Status -> {
+                        val style = MaterialTheme.typography.titleMedium
                         Text(
                             text = line.text,
-                            style = MaterialTheme.typography.titleMedium,
+                            style = style,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            // One line, kept off the screen's edges: the
+                            // slot's height is fixed, so a long message is
+                            // drawn smaller instead of wrapping.
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                            autoSize = style.shrinkingToFit(StatusMinScale),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = HeroAmountMetrics.SideInset)
+                                // Only the width decides its size: measured
+                                // against the slot's exact height, a line
+                                // that fits was shrunk all the same.
+                                .wrapContentHeight(unbounded = true)
+                                .then(line.testTag?.let { Modifier.testTag(it) } ?: Modifier)
+                                .semantics {
+                                    liveRegion = LiveRegionMode.Polite
+                                    line.spoken?.let { contentDescription = it }
+                                },
                         )
+                    }
                     is BalanceStatusLine.Secondary ->
                         AmountText(
                             text = line.text,
