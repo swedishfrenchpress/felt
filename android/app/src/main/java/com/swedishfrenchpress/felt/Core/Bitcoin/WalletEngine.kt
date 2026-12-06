@@ -6,8 +6,17 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
  * comes through here, in types of its own, so nothing above this file
  * touches the Bitcoin Dev Kit.
  *
- * Every call runs off the main thread and one at a time, and every applied
- * update is persisted before the call returns (PRODUCT.md, Wallet rules).
+ * Every call runs off the main thread. Calls on the wallet and its store
+ * never run two at a time, and neither do conversations with the server,
+ * which take turns in the order they were asked for. Every applied update is
+ * persisted before the call returns (PRODUCT.md, Wallet rules).
+ *
+ * The wallet is never held while the server is waited on: [close],
+ * [deleteStoredWallets], [open], [snapshot] and [revealNextReceiveAddress]
+ * answer at once whatever the server is doing. A call that was waiting for
+ * the server when its wallet was closed ends there with
+ * [WalletClosedException], and the answer it was owed is dropped: never
+ * applied, never written.
  */
 interface WalletEngine {
     /** A new 12-word seed phrase. */
@@ -23,6 +32,7 @@ interface WalletEngine {
      */
     suspend fun open(mnemonic: String, network: BitcoinNetwork, serverUrl: String): WalletOpenResult
 
+    /** Closes the wallet and its store. Never waits for the server. */
     suspend fun close()
 
     /** Removes the stored wallet of every network. The wallet must be closed. */
@@ -76,6 +86,13 @@ interface WalletEngine {
     /** Signs and broadcasts once. See [SendOutcome] for what can come back. */
     suspend fun send(prepared: PreparedSend): SendOutcome
 }
+
+/**
+ * The wallet was closed, deleted or replaced while a call was waiting for its
+ * turn or for the server. Whatever the server says now belongs to no wallet:
+ * the engine drops it, and the caller shows nothing for it.
+ */
+class WalletClosedException : IllegalStateException("The wallet is not open.")
 
 data class WalletOpenResult(
     /** The stored wallet did not match and was replaced: it needs a full scan. */

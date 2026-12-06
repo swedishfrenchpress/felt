@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core
 
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -98,6 +99,21 @@ class WalletManager(
     /** One sync at a time; the timer skips its turn when one is running. */
     private val syncMutex = Mutex()
     private var syncLoopJob: Job? = null
+
+    /**
+     * Counts every time the open wallet is deleted, replaced or moved to
+     * another network. The server can take half a minute to answer; what it
+     * says is shown only if the wallet that asked is still the one open
+     * (PRODUCT.md, Sync).
+     */
+    private val walletSession = AtomicInteger(0)
+
+    /**
+     * Held while a result is cached and shown, and while a wallet's data is
+     * wiped, so an answer for a wallet that is going away is either finished
+     * before the wipe or never started.
+     */
+    private val publishMutex = Mutex()
 
     /**
      * Debug builds only: a made-up balance and history are on screen. The
@@ -219,10 +235,14 @@ class WalletManager(
      * the server cannot be reached, so the screen can offer Try Again.
      */
     suspend fun scanRestoredWallet() {
+        val session = walletSession.get()
+        val network = mutableState.value.network
         val result = syncMutex.withLock { engine.fullScan() }
-        walletStore.pendingFullScanNetworks -= mutableState.value.network.id
-        publish(result.snapshot)
-        update { copy(isOutOfDate = false) }
+        ifStillOpen(session) {
+            walletStore.pendingFullScanNetworks -= network.id
+            show(result.snapshot)
+            update { copy(isOutOfDate = false) }
+        }
     }
 
     /** The restore's scan is done: leave onboarding, if this was first launch. */
@@ -241,26 +261,50 @@ class WalletManager(
         copy(errorMessage = "Couldn't finish restore. Your recovered wallet is still available. Try again.")
     }
 
+    /**
+     * Deletes the wallet from this phone and returns to onboarding. Never
+     * waits for the server: closing the engine drops whatever it was asking.
+     */
     suspend fun deleteWallet() {
         withLoading {
             walletMutex.withLock {
-                stopSyncLoop()
+                endWalletSession()
                 engine.close()
                 engine.deleteStoredWallets()
                 secureStorage.deleteMnemonic()
-                walletStore.removeAllWalletData()
-                settingsManager.onboardingCompleted = false
-                settingsManager.walletRestoreIncomplete = false
-                update {
-                    WalletState(
-                        isInitialized = true,
-                        isRuntimeReady = true,
-                        needsOnboarding = true,
-                        network = network,
-                    )
+                publishMutex.withLock {
+                    walletStore.removeAllWalletData()
+                    settingsManager.onboardingCompleted = false
+                    settingsManager.walletRestoreIncomplete = false
+                    update {
+                        WalletState(
+                            isInitialized = true,
+                            isRuntimeReady = true,
+                            needsOnboarding = true,
+                            network = network,
+                        )
+                    }
                 }
             }
         }
+    }
+
+    /**
+     * The open wallet is going away. From here on nothing asked of the
+     * server on its behalf is shown or cached.
+     */
+    private fun endWalletSession() {
+        walletSession.incrementAndGet()
+        stopSyncLoop()
+    }
+
+    /**
+     * Runs [block] only while the wallet that [session] counts is still the
+     * one open, and keeps it from being wiped until [block] is done. Null
+     * when that wallet has been deleted, replaced or moved since.
+     */
+    private suspend fun <T> ifStillOpen(session: Int, block: suspend () -> T): T? = publishMutex.withLock {
+        if (session == walletSession.get()) block() else null
     }
 
     fun backupMnemonic(): String? = secureStorage.loadMnemonic()
@@ -311,13 +355,14 @@ class WalletManager(
     /** The Receive tab's poll: a sync of the one address it is showing. */
     suspend fun pollReceiveAddress(index: Int) {
         if (!isWalletOpen || showsSampleActivity) return
+        val session = walletSession.get()
         try {
             val result = syncMutex.withLock { engine.syncReceiveAddress(index) }
-            accept(result)
+            ifStillOpen(session) { accept(result) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            AppLogger.wallet.error("Receive address poll failed", error)
+            if (session == walletSession.get()) AppLogger.wallet.error("Receive address poll failed", error)
         }
     }
 
@@ -340,28 +385,38 @@ class WalletManager(
      * Every result carries the next unused receive address with it.
      */
     private suspend fun syncNow(fromScratch: Boolean = false) {
+        val session = walletSession.get()
         val network = mutableState.value.network
         try {
+            val owesScan = network.id in walletStore.pendingFullScanNetworks
             val result = when {
                 // A restore's history is not news: nothing in it is announced.
-                network.id in walletStore.pendingFullScanNetworks ->
-                    engine.fullScan().also { walletStore.pendingFullScanNetworks -= network.id }
+                owesScan -> engine.fullScan()
                 fromScratch -> engine.fullScan(announceReceipts = true)
                 else -> engine.sync()
             }
-            accept(result)
-            update { copy(isOutOfDate = false) }
+            ifStillOpen(session) {
+                if (owesScan) walletStore.pendingFullScanNetworks -= network.id
+                accept(result)
+                update { copy(isOutOfDate = false) }
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
-            AppLogger.wallet.error("Wallet sync failed", error)
-            update { copy(isOutOfDate = true) }
+            // The wallet that asked is gone: there is nobody to tell.
+            ifStillOpen(session) {
+                AppLogger.wallet.error("Wallet sync failed", error)
+                update { copy(isOutOfDate = true) }
+            }
         }
     }
 
-    /** The engine has persisted this already; now the screens may know. */
+    /**
+     * The engine has persisted this already; now the screens may know. Call
+     * inside [ifStillOpen].
+     */
     private suspend fun accept(result: WalletSyncResult) {
-        publish(result.snapshot)
+        show(result.snapshot)
         result.confirmedReceipts.forEach { receipt ->
             mutableReceivedPayments.tryEmit(ReceivedPaymentEvent(receipt.amountSats))
         }
@@ -382,8 +437,9 @@ class WalletManager(
      * address stays the lowest one nobody has paid yet.
      */
     suspend fun useNewReceiveAddress(): ReceiveAddress? {
+        val session = walletSession.get()
         val revealed = engine.revealNextReceiveAddress()
-        publish(engine.snapshot())
+        publish(engine.snapshot(), session)
         return revealed
     }
 
@@ -426,9 +482,12 @@ class WalletManager(
      * loses track of a payment it made.
      */
     suspend fun send(prepared: PreparedSend): SendOutcome = withContext(NonCancellable) {
+        val session = walletSession.get()
         val outcome = engine.send(prepared)
         if (outcome is SendOutcome.Sent || outcome is SendOutcome.Unconfirmed) {
-            publish(engine.snapshot())
+            // The wallet may be deleted in the very moment the payment
+            // lands: then there is nothing left to show it in.
+            ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
             if (syncsAutomatically) scope.launch { syncQuietly() }
         }
         outcome
@@ -444,7 +503,11 @@ class WalletManager(
      */
     suspend fun setServer(url: String?): Boolean {
         val custom = url?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        val session = walletSession.get()
         if (custom != null && !engine.canReachServer(custom)) return false
+        // The check can take a while. A wallet opened since, or the same one
+        // on another network, has a server setting of its own.
+        if (session != walletSession.get()) return false
         settingsManager.setServerUrl(custom)
         applyServer()
         return true
@@ -457,20 +520,23 @@ class WalletManager(
     suspend fun setNetwork(network: BitcoinNetwork) {
         if (network == mutableState.value.network) return
         walletMutex.withLock {
-            stopSyncLoop()
-            settingsManager.setNetwork(network)
-            // The cached balance and history belong to the network just left.
-            walletStore.balance = 0
-            walletStore.saveTransactions(emptyList())
-            walletStore.saveFirstSeen(emptyMap())
-            update {
-                copy(
-                    network = network,
-                    balance = 0,
-                    receiveAddress = null,
-                    canUseNewAddress = false,
-                    isOutOfDate = false,
-                ).withLoadedTransactions(emptyList())
+            endWalletSession()
+            engine.close()
+            publishMutex.withLock {
+                settingsManager.setNetwork(network)
+                // The cached balance and history belong to the network just left.
+                walletStore.balance = 0
+                walletStore.saveTransactions(emptyList())
+                walletStore.saveFirstSeen(emptyMap())
+                update {
+                    copy(
+                        network = network,
+                        balance = 0,
+                        receiveAddress = null,
+                        canUseNewAddress = false,
+                        isOutOfDate = false,
+                    ).withLoadedTransactions(emptyList())
+                }
             }
             secureStorage.loadMnemonic()?.let { openWallet(it) }
         }
@@ -539,35 +605,38 @@ class WalletManager(
      */
     private suspend fun installWallet(mnemonic: String, needsOnboarding: Boolean, restoring: Boolean) =
         walletMutex.withLock {
-            stopSyncLoop()
+            endWalletSession()
             update { copy(isRuntimeReady = false) }
             engine.close()
             engine.deleteStoredWallets()
-            walletStore.removeAllWalletData()
-            // After Restore every network owes a full scan; after Create
-            // none does, because the wallet is new.
-            walletStore.pendingFullScanNetworks =
-                if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
-            settingsManager.walletRestoreIncomplete = restoring
-            settingsManager.onboardingCompleted = !needsOnboarding
-            secureStorage.saveMnemonic(mnemonic)
-            update {
-                WalletState(
-                    isInitialized = true,
-                    needsOnboarding = needsOnboarding,
-                    isLoading = isLoading,
-                    network = network,
-                )
+            publishMutex.withLock {
+                walletStore.removeAllWalletData()
+                // After Restore every network owes a full scan; after Create
+                // none does, because the wallet is new.
+                walletStore.pendingFullScanNetworks =
+                    if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
+                settingsManager.walletRestoreIncomplete = restoring
+                settingsManager.onboardingCompleted = !needsOnboarding
+                secureStorage.saveMnemonic(mnemonic)
+                update {
+                    WalletState(
+                        isInitialized = true,
+                        needsOnboarding = needsOnboarding,
+                        isLoading = isLoading,
+                        network = network,
+                    )
+                }
             }
             openWallet(mnemonic)
             update { copy(isRuntimeReady = true) }
         }
 
     private suspend fun openWallet(mnemonic: String) {
+        val session = walletSession.get()
         val settings = settingsManager.state.value
         val opened = engine.open(mnemonic, settings.network, settings.serverUrl)
         if (opened.replacedStoredWallet) walletStore.pendingFullScanNetworks += settings.network.id
-        publish(engine.snapshot())
+        publish(engine.snapshot(), session)
     }
 
     private fun loadCachedState(needsOnboarding: Boolean) {
@@ -583,8 +652,19 @@ class WalletManager(
         }
     }
 
-    /** Turns the engine's snapshot into what the screens show, and caches it. */
-    private suspend fun publish(snapshot: WalletSnapshot) {
+    /**
+     * Shows and caches [snapshot], unless the wallet [session] counts has
+     * been deleted, replaced or moved since it was asked for.
+     */
+    private suspend fun publish(snapshot: WalletSnapshot, session: Int) {
+        ifStillOpen(session) { show(snapshot) }
+    }
+
+    /**
+     * Turns the engine's snapshot into what the screens show, and caches it.
+     * Call inside [ifStillOpen].
+     */
+    private suspend fun show(snapshot: WalletSnapshot) {
         if (showsSampleActivity) {
             // The made-up balance and history stay; only the address is real.
             update {

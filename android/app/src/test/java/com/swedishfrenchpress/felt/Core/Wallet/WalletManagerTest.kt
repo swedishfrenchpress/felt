@@ -27,9 +27,11 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -527,6 +529,108 @@ class WalletManagerTest {
         assertTrue(checkNotNull(wallet.state.value.receiveAddress).address.startsWith("tb1"))
     }
 
+    /**
+     * PRODUCT.md, Sync: the wallet is never held while the server is waited
+     * on. Deleting it answers at once, the sync that was waiting ends there,
+     * and nothing is said about a wallet that is gone.
+     */
+    @Test
+    fun deletingTheWalletDoesNotWaitForAServerThatNeverAnswers() = runBlocking {
+        val wallet = createdWallet()
+        engine.receive(40_000, confirmed = true)
+        wallet.sync()
+        engine.holdServerAnswers()
+        val sync = scope.launch { wallet.sync() }
+        assertEquals(1, engine.waitingForServer)
+
+        withTimeout(1_000) { wallet.deleteWallet() }
+
+        assertTrue(wallet.state.value.needsOnboarding)
+        assertFalse(engine.isOpen)
+        withTimeout(1_000) { sync.join() }
+        assertEquals(0, engine.waitingForServer)
+        assertFalse("a wallet that is gone cannot be out of date", wallet.state.value.isOutOfDate)
+        assertEquals(0L, wallet.state.value.balance)
+        assertTrue(wallet.state.value.transactions.isEmpty())
+        assertEquals(0L, cache.balance)
+
+        // A wallet made straight away is not kept waiting by the one before.
+        engine.releaseServerAnswers()
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeOnboarding()
+        val syncs = engine.syncCount
+        withTimeout(1_000) { wallet.sync() }
+        assertEquals(syncs + 1, engine.syncCount)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    /**
+     * PRODUCT.md, Sync: an answer that arrives for a wallet that has been
+     * deleted or replaced is dropped. Here the answer is ready just as the
+     * wallet moves to another network, and is heard of afterwards.
+     */
+    @Test
+    fun anAnswerThatArrivesForAWalletThatWasReplacedIsNeverShown() = runBlocking {
+        val wallet = createdWallet()
+        val (events, collecting) = wallet.collectReceipts()
+        val late = CompletableDeferred<Unit>()
+        engine.beforeSyncReturns = {
+            late.await()
+            engine.receive(40_000, confirmed = true)
+        }
+        val sync = scope.launch { wallet.sync() }
+
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        late.complete(Unit)
+        withTimeout(1_000) { sync.join() }
+
+        assertEquals(BitcoinNetwork.Signet, wallet.state.value.network)
+        assertEquals(0L, wallet.state.value.balance)
+        assertTrue(wallet.state.value.transactions.isEmpty())
+        assertTrue("nothing is announced", events.isEmpty())
+        assertFalse(wallet.state.value.isOutOfDate)
+        // Nothing was written either.
+        assertEquals(0L, cache.balance)
+        assertTrue(cache.loadTransactions().isEmpty())
+        collecting.cancel()
+    }
+
+    @Test
+    fun aRestoreStillOwesItsScanWhenAnEarlierWalletsScanAnswersLate() = runBlocking {
+        val wallet = manager()
+        wallet.initialize()
+        wallet.initializeRestoredWallet(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeRestore()
+        engine.holdServerAnswers()
+        val sync = scope.launch { wallet.sync() }
+        assertEquals(1, engine.waitingForServer)
+
+        // Another seed is restored over it while its scan waits on the server.
+        wallet.initializeRestoredWallet(OTHER_MNEMONIC)
+        withTimeout(1_000) { sync.join() }
+
+        assertTrue(
+            "the new wallet's own scan is still owed",
+            BitcoinNetwork.Bitcoin.id in cache.pendingFullScanNetworks,
+        )
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    @Test
+    fun aServerCheckThatEndsAfterTheWalletMovedSavesNothing() = runBlocking {
+        val wallet = createdWallet()
+        engine.holdServerAnswers()
+        val saved = scope.async { wallet.setServer("https://esplora.example.com/api") }
+        assertEquals(1, engine.waitingForServer)
+
+        wallet.setNetwork(BitcoinNetwork.Signet)
+
+        assertFalse(withTimeout(1_000) { saved.await() })
+        assertTrue(settings.state.value.usesDefaultServer)
+        wallet.setNetwork(BitcoinNetwork.Bitcoin)
+        assertTrue(settings.state.value.usesDefaultServer)
+    }
+
     @Test
     fun deletingTheWalletRemovesTheSeedTheStoreAndTheCache() = runBlocking {
         val wallet = createdWallet()
@@ -666,5 +770,10 @@ class WalletManagerTest {
         } catch (_: IllegalArgumentException) {
         }
         assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
+    }
+
+    private companion object {
+        /** A second valid seed phrase, for a wallet that replaces another. */
+        const val OTHER_MNEMONIC = "legal winner thank year wave sausage worth useful legal winner thank yellow"
     }
 }

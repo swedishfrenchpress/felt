@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.testing
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.ChainOutput
 import com.swedishfrenchpress.felt.Core.Bitcoin.ChainTransaction
@@ -15,6 +16,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletClosedException
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletOpenResult
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSnapshot
@@ -54,8 +56,15 @@ class FakeWalletEngine(
     /** Makes the next [open] report a stored wallet it had to replace. */
     var replaceStoredWalletOnOpen = false
 
-    /** Runs inside the next [sync], before it answers: a sync that takes a while. */
+    /**
+     * Runs inside the next [sync], once the server has answered and before
+     * the caller hears of it: a sync whose answer is ready but late.
+     */
     var beforeSyncReturns: (suspend () -> Unit)? = null
+
+    /** How many calls are waiting for the server now. See [holdServerAnswers]. */
+    var waitingForServer = 0
+        private set
 
     var isOpen = false
         private set
@@ -77,6 +86,10 @@ class FakeWalletEngine(
         private set
     var storedWalletsDeleted = 0
         private set
+
+    /** Counts every close, as the real engine does. */
+    private var generation = 0
+    private var heldAnswers: CompletableDeferred<Unit>? = null
 
     private var revealedAddresses = 1
     private val usedAddresses = mutableSetOf<Int>()
@@ -104,6 +117,43 @@ class FakeWalletEngine(
     override suspend fun close() {
         isOpen = false
         prepared.clear()
+        generation += 1
+        // Whoever waited for the server with this wallet stops waiting. The
+        // server is no quicker for the next one.
+        heldAnswers?.let { held ->
+            heldAnswers = CompletableDeferred()
+            held.complete(Unit)
+        }
+    }
+
+    /**
+     * From now on the server says nothing until [releaseServerAnswers]: every
+     * call that needs it waits, as with a server that is slow or silent.
+     */
+    fun holdServerAnswers() {
+        heldAnswers = CompletableDeferred()
+    }
+
+    fun releaseServerAnswers() {
+        heldAnswers?.also { heldAnswers = null }?.complete(Unit)
+    }
+
+    /**
+     * Waits for the server as the real engine does: off the wallet, and only
+     * for as long as the wallet that asked stays open.
+     */
+    private suspend fun askServer() {
+        val asked = generation
+        heldAnswers?.let { held ->
+            waitingForServer += 1
+            try {
+                held.await()
+            } finally {
+                waitingForServer -= 1
+            }
+        }
+        if (asked != generation) throw WalletClosedException()
+        requireServer()
     }
 
     override suspend fun deleteStoredWallets() {
@@ -119,7 +169,12 @@ class FakeWalletEngine(
         this.serverUrl = serverUrl
     }
 
-    override suspend fun canReachServer(serverUrl: String): Boolean = serverReachable
+    override suspend fun canReachServer(serverUrl: String): Boolean = try {
+        askServer()
+        true
+    } catch (error: Exception) {
+        false
+    }
 
     override suspend fun snapshot(): WalletSnapshot {
         check(isOpen) { "The wallet is not open." }
@@ -134,7 +189,7 @@ class FakeWalletEngine(
     }
 
     override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult {
-        requireServer()
+        askServer()
         fullScanCount += 1
         chainAtNextScan?.also { chainAtNextScan = null }?.invoke(this)
         // A restore's history is not news: nothing in it is announced.
@@ -144,14 +199,14 @@ class FakeWalletEngine(
     }
 
     override suspend fun sync(): WalletSyncResult {
-        requireServer()
+        askServer()
         syncCount += 1
         beforeSyncReturns?.also { beforeSyncReturns = null }?.invoke()
         return WalletSyncResult(snapshot(), pendingReceipts.toList().also { pendingReceipts.clear() })
     }
 
     override suspend fun syncReceiveAddress(index: Int): WalletSyncResult {
-        requireServer()
+        askServer()
         addressSyncs += index
         return WalletSyncResult(snapshot(), pendingReceipts.toList().also { pendingReceipts.clear() })
     }
@@ -164,7 +219,7 @@ class FakeWalletEngine(
     }
 
     override suspend fun feeRates(): FeeRates? {
-        requireServer()
+        askServer()
         return feeRates
     }
 

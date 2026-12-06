@@ -3,6 +3,9 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
 import java.io.File
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.Executors
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
 import org.bitcoindevkit.Address
@@ -17,12 +20,14 @@ import org.bitcoindevkit.EsploraClient
 import org.bitcoindevkit.EsploraException
 import org.bitcoindevkit.EvictedTx
 import org.bitcoindevkit.FeeRate
+import org.bitcoindevkit.FullScanRequest
 import org.bitcoindevkit.KeychainKind
 import org.bitcoindevkit.Mnemonic
 import org.bitcoindevkit.Network
 import org.bitcoindevkit.NetworkKind
 import org.bitcoindevkit.Persister
 import org.bitcoindevkit.Psbt
+import org.bitcoindevkit.SyncRequest
 import org.bitcoindevkit.Transaction
 import org.bitcoindevkit.TxBuilder
 import org.bitcoindevkit.Txid
@@ -35,17 +40,41 @@ import com.swedishfrenchpress.felt.Core.AppLogger
 
 /**
  * [WalletEngine] on the Bitcoin Dev Kit. It owns the BDK `Wallet`, its SQLite
- * `Persister` and the `EsploraClient`, and runs every BDK call on one thread
- * of its own, so no two ever overlap and none reaches the main thread.
+ * `Persister` and the `EsploraClient`.
+ *
+ * Every call on the wallet and its store runs on one thread of the engine's
+ * own, so no two ever overlap and none reaches the main thread. Nothing on
+ * that thread waits for the server: a question is put together from the
+ * wallet there, the server is asked on another thread, and the answer is
+ * applied back on the wallet's. So the wallet is never held while the server
+ * is waited on (PRODUCT.md, Sync): closing it, deleting it or showing an
+ * address answers at once, even when the server takes its full timeout.
+ *
+ * Conversations with the server still take turns, in the order they were
+ * asked for, so a payment is reviewed and sent in that order and no two
+ * rounds overlap.
+ *
+ * The wallet may be closed, deleted or replaced while the server is waited
+ * on. The answer then belongs to no wallet: it is dropped, never applied to
+ * whatever is open now, and nothing is written to disk.
  */
 class BdkWalletEngine(
     /** Private app storage for the wallet files; left out of cloud backups. */
     private val directory: File,
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000 },
 ) : WalletEngine {
+    /** The wallet's own thread. */
     private val lane = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "felt-wallet").apply { isDaemon = true }
     }.asCoroutineDispatcher()
+
+    /**
+     * Where the calls to the server block, off the wallet's thread. A call a
+     * closed wallet left behind runs out here by itself and holds up nobody.
+     */
+    private val serverThreads = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "felt-server").apply { isDaemon = true }
+    }
 
     private class Session(
         val network: BitcoinNetwork,
@@ -64,7 +93,94 @@ class BdkWalletEngine(
     private var lastPreparedId = 0L
     private val recentlySent = mutableListOf<SentPayment>()
 
+    /**
+     * Counts every close, so each open wallet has a number of its own. A turn
+     * with the server remembers the number it was taken under; when the
+     * numbers differ on the way back, the wallet that asked is gone.
+     */
+    private var generation = 0L
+
+    /** Whether a conversation with the server is under way, and who waits behind it. */
+    private var turnTaken = false
+    private val waitingForTurn = ArrayDeque<CompletableDeferred<Unit>>()
+
+    /** The answers the open wallet is still owed. A close stops waiting for them. */
+    private val owedAnswers = mutableSetOf<CompletableDeferred<Result<Any?>>>()
+
     private suspend fun <T> onLane(block: () -> T): T = withContext(lane) { block() }
+
+    // region Turns with the server
+
+    /**
+     * Runs [block] on the wallet's thread once no other conversation with the
+     * server is under way. [block] is handed the turn it runs under, to check
+     * with [requireStillOpen] after it has waited for the server.
+     */
+    private suspend fun <T> inTurn(block: suspend (turn: Long) -> T): T = withContext(lane) {
+        val turn = takeTurn()
+        try {
+            block(turn)
+        } finally {
+            endTurn(turn)
+        }
+    }
+
+    /**
+     * Waits until no other conversation with the server is under way, so
+     * they run as they always have: one at a time, in the order asked for.
+     * Throws when the wallet was closed during the wait.
+     */
+    private suspend fun takeTurn(): Long {
+        val asked = generation
+        if (turnTaken) {
+            val gate = CompletableDeferred<Unit>()
+            waitingForTurn.addLast(gate)
+            try {
+                gate.await()
+            } catch (cancellation: CancellationException) {
+                // Whoever asked has gone away. If the turn had just been
+                // handed over, it goes on to the next in line.
+                if (!waitingForTurn.remove(gate)) endTurn(asked)
+                throw cancellation
+            }
+        } else {
+            turnTaken = true
+        }
+        requireStillOpen(asked)
+        return asked
+    }
+
+    private fun endTurn(turn: Long) {
+        // A turn taken before a close ended with that close.
+        if (turn != generation) return
+        val next = waitingForTurn.removeFirstOrNull()
+        if (next == null) turnTaken = false else next.complete(Unit)
+    }
+
+    /** Throws when the wallet [turn] was taken for has been closed since. */
+    private fun requireStillOpen(turn: Long) {
+        if (turn != generation) throw WalletClosedException()
+    }
+
+    /**
+     * Runs a blocking call to the server off the wallet's thread, which is
+     * free meanwhile. If the wallet is closed before the server answers, the
+     * wait ends there with [WalletClosedException]; the call is left to
+     * finish by itself and what it brings back is dropped.
+     */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> askServer(call: () -> T): T {
+        val answer = CompletableDeferred<Result<Any?>>()
+        owedAnswers += answer
+        serverThreads.execute { answer.complete(runCatching { call() }) }
+        try {
+            return answer.await().getOrThrow() as T
+        } finally {
+            owedAnswers -= answer
+        }
+    }
+
+    // endregion
 
     override suspend fun generateMnemonic(): String = onLane {
         Mnemonic(WordCount.WORDS12).toString()
@@ -112,45 +228,77 @@ class BdkWalletEngine(
         BitcoinNetwork.entries.forEach { deleteDatabase(databaseFile(it)) }
     }
 
-    override suspend fun setServer(serverUrl: String) = onLane {
-        val current = requireSession()
-        current.client.destroy()
-        current.client = client(serverUrl)
+    override suspend fun setServer(serverUrl: String) {
+        try {
+            // In turn, so the server is never changed under a conversation.
+            inTurn {
+                val current = requireSession()
+                current.client.destroy()
+                current.client = client(serverUrl)
+            }
+        } catch (closed: WalletClosedException) {
+            // The wallet went away while this waited: it has no server to change.
+        }
     }
 
-    override suspend fun canReachServer(serverUrl: String): Boolean = onLane {
-        // The first block the open wallet knows; every chain has its own.
-        val ours = session?.wallet?.checkpoints()?.firstOrNull { it.height == 0u }?.hash
-        runCatching {
-            client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { candidate ->
-                candidate.getHeight()
-                // A server for another network would feed the wallet a chain
-                // it cannot connect to its own.
-                val theirs = candidate.getBlockHash(0u)
-                ours == null || theirs == ours
+    override suspend fun canReachServer(serverUrl: String): Boolean = try {
+        inTurn { turn ->
+            // The first block the open wallet knows; every chain has its own.
+            val ours = session?.wallet?.checkpoints()?.firstOrNull { it.height == 0u }?.hash
+            val theirs = askServer {
+                client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { candidate ->
+                    candidate.getHeight()
+                    candidate.getBlockHash(0u)
+                }
             }
-        }.getOrDefault(false)
+            requireStillOpen(turn)
+            // A server for another network would feed the wallet a chain it
+            // cannot connect to its own.
+            ours == null || theirs == ours
+        }
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        false
     }
 
     override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }
 
-    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = onLane {
+    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = serverRound(
+        announceReceipts,
+        asking = { wallet -> wallet.startFullScan().build() },
+        fetch = { client, request: FullScanRequest -> client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS) },
+    )
+
+    override suspend fun sync(): WalletSyncResult = serverRound(
+        announceReceipts = true,
+        asking = { wallet -> wallet.startSyncWithRevealedSpks().build() },
+        fetch = { client, request: SyncRequest -> client.sync(request, PARALLEL_REQUESTS) },
+    )
+
+    override suspend fun syncReceiveAddress(index: Int): WalletSyncResult = serverRound(
+        announceReceipts = true,
+        asking = { wallet -> wallet.startSyncWithSpkIndices(externalIndices = listOf(index.toUInt())).build() },
+        fetch = { client, request: SyncRequest -> client.sync(request, 1uL) },
+    )
+
+    /**
+     * One round with the server. The question is put together from the
+     * wallet here on its thread, the server is asked off it, and the answer
+     * is applied back here, unless the wallet that asked has been closed
+     * meanwhile.
+     */
+    private suspend fun <Request> serverRound(
+        announceReceipts: Boolean,
+        asking: (Wallet) -> Request,
+        fetch: (EsploraClient, Request) -> Update,
+    ): WalletSyncResult = inTurn { turn ->
         val current = requireSession()
-        val request = current.wallet.startFullScan().build()
-        val update = current.client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS)
+        val client = current.client
+        val request = asking(current.wallet)
+        val update = askServer { fetch(client, request) }
+        requireStillOpen(turn)
         current.apply(update, announceReceipts)
-    }
-
-    override suspend fun sync(): WalletSyncResult = onLane {
-        val current = requireSession()
-        val request = current.wallet.startSyncWithRevealedSpks().build()
-        current.apply(current.client.sync(request, PARALLEL_REQUESTS), announceReceipts = true)
-    }
-
-    override suspend fun syncReceiveAddress(index: Int): WalletSyncResult = onLane {
-        val current = requireSession()
-        val request = current.wallet.startSyncWithSpkIndices(externalIndices = listOf(index.toUInt())).build()
-        current.apply(current.client.sync(request, 1uL), announceReceipts = true)
     }
 
     override suspend fun revealNextReceiveAddress(): ReceiveAddress? = onLane {
@@ -161,22 +309,28 @@ class BdkWalletEngine(
         ReceiveAddress(revealed.index.toInt(), revealed.address.toString())
     }
 
-    override suspend fun feeRates(): FeeRates? = onLane {
+    override suspend fun feeRates(): FeeRates? = inTurn { turn ->
         val current = requireSession()
+        val client = current.client
+        val network = current.network
         val estimates = try {
-            current.client.getFeeEstimates().entries.associate { it.key.toInt() to it.value }
+            askServer { client.getFeeEstimates().entries.associate { it.key.toInt() to it.value } }
         } catch (error: EsploraException) {
             // Regtest falls back to fixed rates when its server has none.
-            if (current.network != BitcoinNetwork.Regtest) throw error
+            if (network != BitcoinNetwork.Regtest) throw error
             emptyMap()
         }
-        FeeEstimates.select(estimates, current.network)
+        requireStillOpen(turn)
+        FeeEstimates.select(estimates, network)
     }
 
     override suspend fun prepareSend(
         draft: SendDraft,
         rates: FeeRates,
-    ): Map<FeeSpeed, SendPreparation> = onLane {
+    ): Map<FeeSpeed, SendPreparation> = inTurn {
+        // In turn with the server calls: a payment on its way to the server
+        // is not in the wallet yet, and a new one must not be built from the
+        // same coins meanwhile.
         val current = requireSession()
         discardPrepared()
         val script = try {
@@ -187,7 +341,7 @@ class BdkWalletEngine(
             } else {
                 SendProblem.InvalidAddress
             }
-            return@onLane FeeSpeed.entries.associateWith { SendPreparation.Failed(problem) }
+            return@inTurn FeeSpeed.entries.associateWith { SendPreparation.Failed(problem) }
         }
         // The balance leaves out a payment still on its way in, so a
         // transaction must not spend one either. Our own unconfirmed change
@@ -234,40 +388,69 @@ class BdkWalletEngine(
         }
     }
 
-    override suspend fun send(prepared: PreparedSend): SendOutcome = onLane {
-        val current = requireSession()
-        // Taken out before anything else, so a second call for the same
-        // review can never sign or broadcast again.
-        val psbt = preparedPsbts.remove(prepared.id) ?: return@onLane SendOutcome.Failed(SendFailure.Expired)
-        discardPrepared()
-        val transaction = try {
-            if (!current.wallet.sign(psbt)) return@onLane SendOutcome.Failed(SendFailure.Signing)
-            psbt.extractTx()
-        } catch (error: Exception) {
-            AppLogger.wallet.error("Signing a transaction failed", error)
-            return@onLane SendOutcome.Failed(SendFailure.Signing)
-        }
-        val txid = transaction.computeTxid()
-        try {
-            current.client.broadcast(transaction)
-        } catch (error: Exception) {
-            AppLogger.wallet.error("Broadcast did not complete", error)
-            val response = error as? EsploraException.HttpResponse
-            when (BroadcastFailure.of(response?.status?.toInt(), response?.errorMessage)) {
-                // The server has it from before: that is a payment sent.
-                BroadcastFailure.AlreadyKnown -> Unit
-                BroadcastFailure.Rejected -> return@onLane SendOutcome.Failed(SendFailure.Rejected)
+    /**
+     * Once a payment is signed it is seen through to its end whatever becomes
+     * of the caller: a signed transaction that may have reached the server
+     * must end up in the wallet. Only closing the wallet ends the wait.
+     */
+    override suspend fun send(prepared: PreparedSend): SendOutcome = withContext(NonCancellable) {
+        inTurn { turn ->
+            val current = requireSession()
+            // Taken out before anything else, so a second call for the same
+            // review can never sign or broadcast again.
+            val psbt = preparedPsbts.remove(prepared.id) ?: return@inTurn SendOutcome.Failed(SendFailure.Expired)
+            discardPrepared()
+            val transaction = try {
+                if (!current.wallet.sign(psbt)) return@inTurn SendOutcome.Failed(SendFailure.Signing)
+                psbt.extractTx()
+            } catch (error: Exception) {
+                AppLogger.wallet.error("Signing a transaction failed", error)
+                return@inTurn SendOutcome.Failed(SendFailure.Signing)
+            }
+            val txid = transaction.computeTxid()
+            val client = current.client
+            val answer = askServer { broadcast(transaction, txid, client) }
+            // The wallet was deleted or replaced while its payment was on the
+            // way. There is no wallet left to keep the payment in.
+            requireStillOpen(turn)
+            when (answer) {
+                BroadcastAnswer.Rejected -> SendOutcome.Failed(SendFailure.Rejected)
                 // Nothing came back that says either way. A signed
                 // transaction that may have arrived must never look unsent,
                 // or its coins could be paid out a second time.
-                BroadcastFailure.Unknown -> if (!current.serverHas(txid)) {
+                BroadcastAnswer.Unknown -> {
                     current.admit(transaction)
-                    return@onLane SendOutcome.Unconfirmed(txid.toString())
+                    SendOutcome.Unconfirmed(txid.toString())
+                }
+                BroadcastAnswer.Accepted -> {
+                    current.admit(transaction)
+                    SendOutcome.Sent(txid.toString())
                 }
             }
         }
-        current.admit(transaction)
-        SendOutcome.Sent(txid.toString())
+    }
+
+    private enum class BroadcastAnswer { Accepted, Rejected, Unknown }
+
+    /**
+     * Hands the transaction to the server, once, and says what is known of
+     * it afterwards. Blocks; runs off the wallet's thread.
+     */
+    private fun broadcast(transaction: Transaction, txid: Txid, client: EsploraClient): BroadcastAnswer {
+        try {
+            client.broadcast(transaction)
+            return BroadcastAnswer.Accepted
+        } catch (error: Exception) {
+            AppLogger.wallet.error("Broadcast did not complete", error)
+            val response = error as? EsploraException.HttpResponse
+            return when (BroadcastFailure.of(response?.status?.toInt(), response?.errorMessage)) {
+                // The server has it from before: that is a payment sent.
+                BroadcastFailure.AlreadyKnown -> BroadcastAnswer.Accepted
+                BroadcastFailure.Rejected -> BroadcastAnswer.Rejected
+                BroadcastFailure.Unknown ->
+                    if (serverHas(txid, client)) BroadcastAnswer.Accepted else BroadcastAnswer.Unknown
+            }
+        }
     }
 
     /**
@@ -275,9 +458,9 @@ class BdkWalletEngine(
      * only when the server shows it. "Not found" this soon after a request
      * that may have reached it proves nothing: several machines can answer
      * for one server, and they do not all learn of a new transaction at the
-     * same moment.
+     * same moment. Blocks; runs off the wallet's thread.
      */
-    private fun Session.serverHas(txid: Txid): Boolean {
+    private fun serverHas(txid: Txid, client: EsploraClient): Boolean {
         repeat(BROADCAST_CHECKS) { attempt ->
             if (attempt > 0) Thread.sleep(BROADCAST_CHECK_DELAY_MS)
             if (runCatching { client.getTx(txid) != null }.getOrDefault(false)) return true
@@ -447,7 +630,19 @@ class BdkWalletEngine(
 
     private fun requireSession(): Session = checkNotNull(session) { "The wallet is not open." }
 
+    /**
+     * Never waits for the server: whatever was being asked on this wallet's
+     * behalf is left to finish by itself, and its answer is dropped.
+     */
     private fun closeSession() {
+        generation += 1
+        turnTaken = false
+        // Whoever waited for a turn, or for the server, with the wallet that
+        // is going away stops waiting here.
+        waitingForTurn.forEach { it.complete(Unit) }
+        waitingForTurn.clear()
+        owedAnswers.forEach { it.complete(Result.failure(WalletClosedException())) }
+        owedAnswers.clear()
         discardPrepared()
         recentlySent.clear()
         session?.let { current ->
