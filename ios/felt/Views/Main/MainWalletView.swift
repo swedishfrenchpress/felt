@@ -416,8 +416,9 @@ struct MainWalletView: View {
     private var recentContent: some View {
         let items = recentItems
         VStack(spacing: 0) {
-            // The vault has a row once there is bitcoin to put in it, or in it.
-            if vault.status != nil || walletManager.balance > 0 {
+            // Always there, so the vault can be found before the wallet holds
+            // anything to put in it.
+            if walletManager.isRuntimeReady {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("Vault")
                     VaultRow(status: vault.status) {
