@@ -52,8 +52,8 @@ final class SettingsStore {
         set { set(newValue, forKey: StorageKeys.appearance) }
     }
 
-    /// The chain the wallet runs on. Only debug builds ever store anything
-    /// but Bitcoin here.
+    /// The chain the wallet runs on: Bitcoin until another is chosen in
+    /// Settings.
     var network: String {
         get { value(StorageKeys.network) ?? BitcoinNetwork.bitcoin.rawValue }
         set { set(newValue, forKey: StorageKeys.network) }

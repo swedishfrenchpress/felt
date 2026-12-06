@@ -42,9 +42,7 @@ struct SettingsView: View {
                         ServerSettingsView()
                             .environmentObject(walletManager)
                     }
-                    #if DEBUG
                     networkRow
-                    #endif
                 }
 
                 #if DEBUG
@@ -225,8 +223,7 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings-currency")
     }
 
-    #if DEBUG
-    /// Debug builds only: the chain the wallet runs on.
+    /// The chain the wallet runs on, in every build.
     private var networkRow: some View {
         Menu {
             Picker("Network", selection: Binding(
@@ -243,7 +240,6 @@ struct SettingsView: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("settings-network")
     }
-    #endif
 
     /// A row with a trailing value + chevron (a tap target that opens a sheet,
     /// a menu or a page).

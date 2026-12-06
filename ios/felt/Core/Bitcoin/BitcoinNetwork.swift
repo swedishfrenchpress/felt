@@ -1,8 +1,8 @@
 import BitcoinDevKit
 import Foundation
 
-/// The chain the wallet lives on. Release builds are Bitcoin mainnet only;
-/// debug builds can switch to Signet or a local Regtest.
+/// The chain the wallet lives on: Bitcoin, or Signet or a local Regtest, whose
+/// coins are worth nothing. Every build can switch between them in Settings.
 enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     case bitcoin
     case signet
@@ -10,7 +10,7 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
 
     var id: String { rawValue }
 
-    /// The name shown in the debug Network setting.
+    /// The name shown in the Network setting.
     var displayName: String {
         switch self {
         case .bitcoin: "Bitcoin"
@@ -58,14 +58,8 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// One SQLite file per network, so switching never mixes chains.
     var databaseFilename: String { "wallet-\(rawValue).sqlite" }
 
-    /// Networks a build may run on.
-    static var available: [BitcoinNetwork] {
-        #if DEBUG
-        allCases
-        #else
-        [.bitcoin]
-        #endif
-    }
+    /// The networks the Network setting offers: all of them, in every build.
+    static var available: [BitcoinNetwork] { allCases }
 }
 
 /// An opaque string (address, transaction ID) cut to its first 8 and last 6

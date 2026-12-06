@@ -25,13 +25,51 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
         for identifier in [
             "settings-theme", "settings-currency", "settings-backup", "settings-app-lock",
-            "settings-server", "settings-delete-wallet",
+            "settings-server", "settings-network", "settings-delete-wallet",
         ] {
             XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be listed")
         }
         for gone in ["Contactless", "Lightning", "Locked Ecash", "Nostr", "Privacy", "Learn about Cashu"] {
             XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on-chain wallet")
         }
+    }
+
+    /// The Network row moves the wallet to another chain: the address on
+    /// Receive is that chain's, the Server screen names that chain's server,
+    /// and the choice is still there after a relaunch.
+    func testNetworkChoiceMovesTheWalletAndSurvivesRelaunch() {
+        navigateToSettings()
+        let row = app.buttons["settings-network"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        XCTAssertTrue(row.label.contains("Bitcoin"), "A new wallet is on Bitcoin")
+
+        tapWhenReady(row)
+        for network in ["Bitcoin", "Signet", "Regtest"] {
+            XCTAssertTrue(app.buttons[network].waitForExistence(timeout: 5), "\(network) should be offered")
+        }
+        tapWhenReady(app.buttons["Signet"])
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier == 'settings-network' AND label CONTAINS 'Signet'"))
+                .firstMatch.waitForExistence(timeout: 10),
+            "The row should name the chosen network"
+        )
+
+        tapWhenReady(app.buttons["settings-server"])
+        let field = app.textFields["server-url-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "https://mempool.space/signet/api")
+        tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
+        tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
+
+        tapTab("Receive")
+        let address = app.buttons["receive-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 10))
+        XCTAssertTrue((address.value as? String ?? "").hasPrefix("tb1q"), "Receive should show a Signet address")
+
+        relaunchPreservingWallet()
+        navigateToSettings()
+        XCTAssertTrue(app.buttons["settings-network"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["settings-network"].label.contains("Signet"), "The network must survive a fresh process")
     }
 
     /// The Server screen names the default server, explains itself, and has

@@ -45,14 +45,16 @@ struct FeltApp: App {
             UIView.setAnimationsEnabled(false)
         }
         #if DEBUG
-        // A fresh UI-test wallet starts with visible balances and sat entry,
-        // even if an earlier test cached a fiat price. Reset before settings
-        // or the lock manager is created; persistence relaunches omit
-        // RESET_WALLET and keep the saved settings.
+        // A fresh UI-test wallet starts on Bitcoin with visible balances and
+        // sat entry, even if an earlier test chose another network or cached
+        // a fiat price. Reset before settings, the wallet or the lock manager
+        // is created; persistence relaunches omit RESET_WALLET and keep the
+        // saved settings.
         if IntegrationTestConfig.isEnabled && IntegrationTestConfig.shouldResetWallet {
             SettingsStore.shared.appLockEnabled = false
             SettingsStore.shared.hideBalances = false
             SettingsStore.shared.amountDisplayPrimary = AmountDisplayPrimary.sats.rawValue
+            SettingsStore.shared.network = BitcoinNetwork.bitcoin.rawValue
         }
         #endif
         _settings = ObservedObject(wrappedValue: SettingsManager.shared)

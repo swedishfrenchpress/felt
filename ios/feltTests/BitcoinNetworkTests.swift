@@ -1,0 +1,138 @@
+import XCTest
+@testable import felt
+
+/// The Network choice (Bitcoin, Signet, Regtest) is offered in every build,
+/// and the wallet starts on the network that was chosen.
+@MainActor
+final class BitcoinNetworkTests: XCTestCase {
+    private var directory: URL!
+    private var suiteName: String!
+    private var defaults: UserDefaults!
+    private var keychain: KeychainService!
+
+    override func setUp() async throws {
+        let id = UUID().uuidString
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("felt-network-\(id)", isDirectory: true)
+        suiteName = "felt-network-tests-\(id)"
+        defaults = UserDefaults(suiteName: suiteName)
+        keychain = KeychainService(serviceName: "com.swedishfrenchpress.felt.tests.\(id)")
+    }
+
+    override func tearDown() async throws {
+        try? keychain.deleteMnemonic()
+        defaults.removePersistentDomain(forName: suiteName)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    /// A manager whose every server is a local port nothing answers on, so a
+    /// sync fails at once and no test leaves this machine.
+    private func makeManager(storedNetwork: String? = nil) -> (WalletManager, SettingsStore) {
+        let settings = SettingsStore(storage: InMemoryStorage())
+        if let storedNetwork { settings.network = storedNetwork }
+        for network in BitcoinNetwork.allCases {
+            settings.setServerURL("http://127.0.0.1:1", network: network)
+        }
+        let manager = WalletManager(
+            engine: WalletEngine(),
+            settingsStore: settings,
+            defaults: defaults,
+            keychainService: keychain,
+            storeDirectory: directory
+        )
+        return (manager, settings)
+    }
+
+    func testEveryNetworkIsOffered() {
+        XCTAssertEqual(BitcoinNetwork.available, [.bitcoin, .signet, .regtest])
+    }
+
+    /// The tests run a debug build, where the networks were always offered.
+    /// What keeps a release build the same is that nothing about the choice
+    /// is compiled for one kind of build only: not the list of networks, and
+    /// not its row in Settings.
+    func testTheNetworkChoiceIsNotCompiledForDebugBuildsOnly() throws {
+        let app = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()   // feltTests
+            .deletingLastPathComponent()   // ios
+            .appendingPathComponent("felt")
+            .resolvingSymlinksInPath()
+        try XCTSkipUnless(
+            FileManager.default.fileExists(atPath: app.path),
+            "Source tree not readable from the test host"
+        )
+
+        let network = try String(
+            contentsOf: app.appendingPathComponent("Core/Bitcoin/BitcoinNetwork.swift"), encoding: .utf8
+        )
+        XCTAssertFalse(network.contains("#if"), "The networks on offer must not depend on the build")
+
+        let settings = try String(
+            contentsOf: app.appendingPathComponent("Views/Settings/SettingsView.swift"), encoding: .utf8
+        )
+        var conditionalDepth = 0
+        var mentions = 0
+        for line in settings.split(separator: "\n") {
+            let code = line.drop(while: { $0 == " " || $0 == "\t" })
+            if code.hasPrefix("#if") { conditionalDepth += 1 }
+            if code.hasPrefix("#endif") { conditionalDepth -= 1 }
+            guard code.contains("networkRow") else { continue }
+            mentions += 1
+            XCTAssertEqual(conditionalDepth, 0, "The Network row must be in every build: \(code)")
+        }
+        XCTAssertGreaterThanOrEqual(mentions, 2, "Settings should define the Network row and show it")
+    }
+
+    func testANewInstallStartsOnBitcoin() {
+        let (manager, _) = makeManager()
+        XCTAssertEqual(manager.network, .bitcoin)
+    }
+
+    func testTheWalletStartsOnTheNetworkThatWasChosen() {
+        for network in BitcoinNetwork.allCases {
+            let (manager, _) = makeManager(storedNetwork: network.rawValue)
+            XCTAssertEqual(manager.network, network)
+        }
+    }
+
+    func testAStoredNetworkThatDoesNotExistFallsBackToBitcoin() {
+        let (manager, _) = makeManager(storedNetwork: "testnet9")
+        XCTAssertEqual(manager.network, .bitcoin)
+    }
+
+    func testEachNetworkHasItsOwnDefaultServer() {
+        XCTAssertEqual(BitcoinNetwork.bitcoin.defaultServerURL, "https://mempool.space/api")
+        XCTAssertEqual(BitcoinNetwork.signet.defaultServerURL, "https://mempool.space/signet/api")
+        XCTAssertEqual(BitcoinNetwork.regtest.defaultServerURL, "http://localhost:3000")
+    }
+
+    /// Moving to another network keeps the seed, opens that network's own
+    /// store, remembers the choice, and can be undone.
+    func testChoosingANetworkMovesTheWalletThereAndBack() async throws {
+        let (manager, settings) = makeManager()
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        let onBitcoin = try XCTUnwrap(manager.receiveAddress?.address)
+        XCTAssertTrue(onBitcoin.hasPrefix("bc1q"))
+
+        await manager.setNetwork(.signet)
+
+        XCTAssertEqual(manager.network, .signet)
+        XCTAssertEqual(settings.network, "signet", "The choice is remembered for the next launch")
+        XCTAssertTrue(try XCTUnwrap(manager.receiveAddress?.address).hasPrefix("tb1q"))
+        XCTAssertEqual(manager.getMnemonicWords().joined(separator: " "), TestWallet.mnemonic)
+
+        await manager.setNetwork(.regtest)
+        XCTAssertTrue(try XCTUnwrap(manager.receiveAddress?.address).hasPrefix("bcrt1q"))
+
+        await manager.setNetwork(.bitcoin)
+        XCTAssertEqual(manager.receiveAddress?.address, onBitcoin)
+
+        let stores = try FileManager.default.contentsOfDirectory(atPath: directory.path)
+            .filter { $0.hasSuffix(".sqlite") }
+            .sorted()
+        XCTAssertEqual(
+            stores, ["wallet-bitcoin.sqlite", "wallet-regtest.sqlite", "wallet-signet.sqlite"],
+            "One store per network, so switching never mixes chains"
+        )
+    }
+}

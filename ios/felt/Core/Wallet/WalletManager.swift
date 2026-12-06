@@ -616,10 +616,10 @@ final class WalletManager: ObservableObject {
         await sync()
     }
 
-    // MARK: - Network (debug builds)
+    // MARK: - Network
 
     /// Moves the wallet to another network, with that network's own store and
-    /// server. The seed stays the same.
+    /// server. The seed stays the same. Offered in Settings in every build.
     func setNetwork(_ newNetwork: BitcoinNetwork) async {
         guard newNetwork != network, BitcoinNetwork.available.contains(newNetwork),
               let mnemonic else { return }
