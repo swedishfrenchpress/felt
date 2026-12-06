@@ -195,6 +195,7 @@ swift test                              # everything this machine can run, about
 VAULTKIT_NO_REGTEST=1 swift test        # the same without touching the regtest network
 VAULTKIT_LEVEL80=1 swift test --filter RegtestTests/testLevel80IsRelayedAndMined
 VAULTKIT_SPEED=1 swift test -c release --filter SpeedTests
+VAULTKIT_SOAK=1 swift test --filter SoakTests        # hundreds of vaults; one search checked nonce by nonce; minutes
 ```
 
 Some tests compare against things outside the package and skip, with a message, when those are missing:
