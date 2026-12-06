@@ -85,6 +85,30 @@ interface WalletEngine {
 
     /** Signs and broadcasts once. See [SendOutcome] for what can come back. */
     suspend fun send(prepared: PreparedSend): SendOutcome
+
+    /**
+     * The coin this wallet paid to a script outside it (a vault), from the
+     * wallet's own record of its transactions, and the transaction that has
+     * spent that coin since, if the wallet has seen one. The vault's spend
+     * pays this wallet, so the wallet sees it like any payment in. Null when
+     * the wallet knows of no payment to [script].
+     */
+    suspend fun coinPaying(script: ByteArray): ScriptCoin?
+
+    /**
+     * The size in virtual bytes of a transaction the wallet knows, to work
+     * out what it paid for each of them. Null for one it does not know.
+     */
+    suspend fun virtualSize(txid: String): Long?
+
+    /**
+     * Hands the server a transaction made outside the wallet: a vault's
+     * spend. It pays this wallet, so once the server has it, it is taken into
+     * the wallet's records as a payment on its way in. Sending the same
+     * transaction again is harmless: a server that already has it says so,
+     * and that counts as sent. See [RawBroadcastOutcome].
+     */
+    suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome
 }
 
 /**
@@ -212,6 +236,38 @@ sealed interface SendOutcome {
      * a later sync settles what happened.
      */
     data class Unconfirmed(val txid: String) : SendOutcome
+}
+
+/** A coin the wallet paid to a script that is not its own, such as a vault. */
+data class ScriptCoin(
+    val txid: String,
+    val vout: Int,
+    val amountSats: Long,
+    /** The payment that made the coin is in a block. */
+    val isConfirmed: Boolean,
+    /** The transaction that spends the coin, once the wallet has seen one. */
+    val spentBy: String? = null,
+    val isSpendConfirmed: Boolean = false,
+)
+
+/** What became of a transaction made outside the wallet that was handed to the server. */
+sealed interface RawBroadcastOutcome {
+    /** The server has the transaction, and the wallet now holds it as a payment on its way in. */
+    data class Sent(val txid: String) : RawBroadcastOutcome
+
+    /** The server answered with a refusal, or the bytes are no transaction. Nothing was sent. */
+    data object Rejected : RawBroadcastOutcome
+
+    /**
+     * Nothing came back that says whether it arrived, and the server did not
+     * show the transaction when asked: it may never have left this phone.
+     * Unlike a payment the wallet signed, it is not put into the wallet's
+     * records. Nothing can be spent a second time by leaving it out, because
+     * whoever made the transaction still has its bytes and sends the same
+     * ones again; and if it did arrive, the next sync finds it, as it pays
+     * this wallet.
+     */
+    data object Unknown : RawBroadcastOutcome
 }
 
 enum class SendFailure {

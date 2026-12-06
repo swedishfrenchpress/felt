@@ -29,6 +29,8 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
+import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
@@ -540,6 +542,45 @@ class WalletManager(
         if (outcome is SendOutcome.Sent || outcome is SendOutcome.Unconfirmed) {
             // The wallet may be deleted in the very moment the payment
             // lands: then there is nothing left to show it in.
+            ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
+            if (syncsAutomatically) scope.launch { syncQuietly() }
+        }
+        outcome
+    }
+
+    // endregion
+
+    // region Vault
+
+    /**
+     * A number for the wallet that is open now: it changes whenever that
+     * wallet is deleted, replaced or moved to another network. What was asked
+     * for one wallet is not shown for the next.
+     */
+    val session: Int
+        get() = walletSession.get()
+
+    /** See [WalletEngine.coinPaying]. Throws while no wallet is open. */
+    suspend fun coinPaying(script: ByteArray): ScriptCoin? = engine.coinPaying(script)
+
+    /** See [WalletEngine.virtualSize]. Null when it cannot be told. */
+    suspend fun transactionVirtualSize(txid: String): Long? = try {
+        engine.virtualSize(txid)
+    } catch (cancellation: CancellationException) {
+        throw cancellation
+    } catch (error: Exception) {
+        null
+    }
+
+    /**
+     * Hands the server a vault's spend. One the server took is in the history
+     * at once, as a payment on its way in, and a sync follows. Once started
+     * it runs to its end even if the screen that asked goes away.
+     */
+    suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome = withContext(NonCancellable) {
+        val session = walletSession.get()
+        val outcome = engine.broadcastRaw(transaction)
+        if (outcome is RawBroadcastOutcome.Sent) {
             ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
             if (syncsAutomatically) scope.launch { syncQuietly() }
         }

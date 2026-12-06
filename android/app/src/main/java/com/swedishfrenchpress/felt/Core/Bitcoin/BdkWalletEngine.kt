@@ -430,6 +430,69 @@ class BdkWalletEngine(
         }
     }
 
+    // region Vault
+
+    override suspend fun coinPaying(script: ByteArray): ScriptCoin? = onLane {
+        val known = requireSession().wallet.transactions()
+        for (entry in known) {
+            val outputs = entry.transaction.output()
+            val vout = outputs.indexOfFirst { it.scriptPubkey.toBytes().contentEquals(script) }
+            if (vout < 0) continue
+            val txid = entry.transaction.computeTxid().toString()
+            val spender = known.firstOrNull { other ->
+                other.transaction.input().any { input ->
+                    input.previousOutput.vout == vout.toUInt() && input.previousOutput.txid.toString() == txid
+                }
+            }
+            return@onLane ScriptCoin(
+                txid = txid,
+                vout = vout,
+                amountSats = outputs[vout].value.toSat().toLong(),
+                isConfirmed = entry.chainPosition is ChainPosition.Confirmed,
+                spentBy = spender?.transaction?.computeTxid()?.toString(),
+                isSpendConfirmed = spender?.chainPosition is ChainPosition.Confirmed,
+            )
+        }
+        null
+    }
+
+    override suspend fun virtualSize(txid: String): Long? = onLane {
+        requireSession().wallet.transactions()
+            .firstOrNull { it.transaction.computeTxid().toString() == txid }
+            ?.transaction?.vsize()?.toLong()
+    }
+
+    /**
+     * Seen through to its end whatever becomes of the caller, as [send] is:
+     * a transaction the server took ends up in the wallet's records.
+     */
+    override suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome = withContext(NonCancellable) {
+        inTurn { turn ->
+            val current = requireSession()
+            val parsed = try {
+                Transaction(transaction)
+            } catch (error: Exception) {
+                return@inTurn RawBroadcastOutcome.Rejected
+            }
+            val txid = parsed.computeTxid()
+            val client = current.client
+            val answer = askServer { broadcast(parsed, txid, client) }
+            requireStillOpen(turn)
+            when (answer) {
+                BroadcastAnswer.Rejected -> RawBroadcastOutcome.Rejected
+                // Not put into the wallet's records: it may never have left
+                // this phone, and its maker sends the same bytes again.
+                BroadcastAnswer.Unknown -> RawBroadcastOutcome.Unknown
+                BroadcastAnswer.Accepted -> {
+                    current.admit(parsed)
+                    RawBroadcastOutcome.Sent(txid.toString())
+                }
+            }
+        }
+    }
+
+    // endregion
+
     private enum class BroadcastAnswer { Accepted, Rejected, Unknown }
 
     /**

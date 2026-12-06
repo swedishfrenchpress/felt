@@ -3,6 +3,8 @@ package com.swedishfrenchpress.felt.testing
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
 import com.swedishfrenchpress.felt.Core.SettingsPersistence
+import com.swedishfrenchpress.felt.Core.Vault.VaultRecord
+import com.swedishfrenchpress.felt.Core.Vault.VaultRecordStore
 import com.swedishfrenchpress.felt.Core.WalletCache
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
@@ -47,6 +49,25 @@ class MemoryWalletCache : WalletCache {
         transactions = emptyList()
         firstSeen = emptyMap()
         pendingFullScanNetworks = emptySet()
+    }
+}
+
+/** The vault's records, in memory, with every write kept in order. */
+class MemoryVaultStore : VaultRecordStore {
+    private val values = mutableMapOf<String, String>()
+
+    /** Every record written, oldest first. */
+    val writes = mutableListOf<VaultRecord>()
+
+    /** The only record there is, or null. Tests use one wallet on one network. */
+    val record: VaultRecord?
+        get() = values.values.singleOrNull()?.let(VaultRecord::decode)
+
+    override fun load(key: String): String? = values[key]
+
+    override fun save(key: String, value: String) {
+        values[key] = value
+        VaultRecord.decode(value)?.let { writes += it }
     }
 }
 
