@@ -1,6 +1,7 @@
 #!/bin/sh
 # Downloads the four archive shots the Tulip prototype plays, with their
-# posters, into footage/ (gitignored), and strips each clip's audio track.
+# posters, into footage/ (gitignored), strips each clip's audio track, and
+# copies the two tulip clips into the iOS app's gitignored TulipFootage folder.
 # The source pages are credited in index.html. Needs curl and ffmpeg.
 set -eu
 cd "$(dirname "$0")"
@@ -16,3 +17,6 @@ tulips-white https://pub-075ff01374c04555b51c9bc50f258b42.r2.dev/sources/going-s
 clover-red https://pub-075ff01374c04555b51c9bc50f258b42.r2.dev/sources/0ae50765-a8e0-5b34-8d93-5cb12ae3b0a7/v4-conditional-luna-1/clips/274d9546-a24c-5e5a-8265-ac138176c8b1.mp4 https://pub-075ff01374c04555b51c9bc50f258b42.r2.dev/sources/0ae50765-a8e0-5b34-8d93-5cb12ae3b0a7/v4-conditional-luna-1/thumbnails/274d9546-a24c-5e5a-8265-ac138176c8b1.jpg
 poppy https://pub-075ff01374c04555b51c9bc50f258b42.r2.dev/sources/c7d650f0-f267-51db-b3b6-01aad1813382/v4-conditional-luna-1/clips/c78ec131-a8d7-5ea5-9ec5-5244854b0453.mp4 https://pub-075ff01374c04555b51c9bc50f258b42.r2.dev/sources/c7d650f0-f267-51db-b3b6-01aad1813382/v4-conditional-luna-1/thumbnails/c78ec131-a8d7-5ea5-9ec5-5244854b0453.jpg
 LIST
+# The app plays the two tulip clips behind its settled bloom (RisoPrint.swift).
+mkdir -p ../../ios/felt/Resources/TulipFootage
+cp footage/tulips-pink.mp4 footage/tulips-white.mp4 ../../ios/felt/Resources/TulipFootage/

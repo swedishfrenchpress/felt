@@ -58,8 +58,12 @@ private struct BlockConfirmationContent: View {
                     VaultGuardGrid(newestHeight: newestHeight)
                         .transition(sceneChange)
                 case .settled:
-                    BlockFace(kind: .yours, size: 72)
-                        .transition(sceneChange)
+                    // The bloom on its print of archive tulips, when the film is in the build.
+                    ZStack {
+                        RisoPrint()
+                        BlockFace(kind: .yours, size: 72)
+                    }
+                    .transition(sceneChange)
                 }
             }
             .frame(maxWidth: .infinity)

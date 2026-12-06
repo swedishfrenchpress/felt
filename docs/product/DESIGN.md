@@ -1445,8 +1445,19 @@ glass, green and inverted-ink blocks, read the tulip stages here instead:
   a blinking bud and the padlock lighting up blush pink.
 - The four read apart by shape, not colour alone: an outlined bud, an open
   grey bloom, an open bloom with a check, a solid bud with a lock.
-- No footage ships. The prototype's archive film (a halo behind the settled
-  bloom) stays out until each source's rights are confirmed.
+- **The settled bloom stands on a Riso print** (*picked 2026-12-06 from the
+  prototypes: Window, then Print, then Riso*): archive film of tulips as a
+  two-ink halftone, 132pt square behind the 72pt bloom, slightly out of
+  register. Light prints pink and grey on white from the pink tulips; dark
+  prints white with a trace of pink on black from the black and white ones.
+  Each dot is sized by the film's brightness at that spot, the print fades to
+  nothing at its rim, and the film runs at half speed. Reduce Motion, Low
+  Power Mode and UI tests show one still frame. Footage only ever sits behind
+  the bloom, never behind a number (`RisoPrint.swift`).
+- **No footage is committed.** `dev/tulip/fetch-footage.sh` copies the two
+  clips into the gitignored `ios/felt/Resources/TulipFootage/`; a build
+  without them shows the bloom alone. They stay out of the repository and of
+  any release until each archive source's rights are confirmed.
 - Rules this bends, on purpose: the semantic-only palette (tulip pink and the
   leaf green are brand colours, defined in `Tulip` in
   `BlockConfirmationCard.swift`), the One Green Rule (green on stems and
