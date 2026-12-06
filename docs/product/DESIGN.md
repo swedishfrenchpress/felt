@@ -192,6 +192,8 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 - Hero-metric SaaS dashboards
 - Neon-on-black "crypto default" aesthetic
 - Heavy custom branding (mascots, illustrated empty states, signature gradients)
+- Liquid chrome and any rendered 3D object (retired 2026-12-06; see The
+  No-Chrome Rule, §7)
 
 **Key Characteristics:**
 
@@ -1513,12 +1515,13 @@ shows the next block beside the last three.
   with an open lock). The empty vault screen's mark is the padlock grid, open
   (`PadlockGrid`): the same 79 cells that close into the guarding grid once
   bitcoin is protected, the user's pick from four directions; it replaced the
-  chrome padlock there. Left alone on purpose: the chrome artwork on the
-  wallet's own empty screens (felt's brand family, where nothing is happening),
-  except Home's (below), History rows' direction arrows, and the green checks
-  on restore and in Settings, which are not payments.
+  chrome padlock there. Left alone on purpose: History rows' direction
+  arrows, and the green checks on restore and in Settings, which are not
+  payments.
   *(Amended 2026-12-06: Home's empty state shows the newest blocks, not the
-  crystal ball; the user's pick from three directions.)*
+  crystal ball; the user's pick from three directions. Later the same day the
+  chrome artwork was retired everywhere: History's empty states show their
+  system glyph. See The No-Chrome Rule, §7.)*
 - **The leading block is the user's payment only when there is one.**
   Otherwise it is the upcoming block: glass, labelled with the next height,
   its liquid rising with the minutes since the newest block. Never a "Yours"
@@ -1542,7 +1545,8 @@ shows the next block beside the last three.
   description.** The picture is the whole empty state; VoiceOver reads it as
   one element that says what it shows ("Next block 927,420, in about 7
   minutes. Block 927,419, just now…"). An empty state whose picture shows no
-  data (the chrome artwork) keeps its title and description.
+  data (a system glyph, or the vault's open padlock grid) keeps its title and
+  description.
   Why: the zero balance and the empty upcoming block already say nothing has
   happened yet; words would restate what is on screen.
 - **Home's empty state is the newest blocks:** the upcoming block and the
@@ -2273,6 +2277,19 @@ drags still scroll, so it adds nothing to either path's cost.
 
 ### Don't
 
+- **Don't** draw liquid chrome, or any rendered 3D object. **The No-Chrome
+  Rule.** No reflective metal, no iridescent film, no roses or scenery
+  reflected in a surface, no studio lighting, no ray-marched or
+  shader-rendered objects, no product-shot PNGs. felt's pictures are drawn in
+  code from what the wallet already shows: blocks (glass with liquid, solid
+  faces in the system greys, the state green, the inverted ink) and the
+  rounded-square cells of the vault's grid. Where neither fits, use the SF
+  Symbol and words. If a design reaches for a crystal ball, a chrome padlock,
+  an hourglass, a coin purse or any other object "in the house look", it has
+  drifted.
+  Why: the chrome artwork (the crystal ball, hourglass, magnifier, flower pot
+  and padlock drawn by `dev/artwork`) was retired on 2026-12-06 along with its
+  renderer.
 - **Don't** show a value twice on one screen. If a block height, a time or an
   amount is already visible (on a block, in the hero, in a row), never repeat
   it as a caption, a key number or a detail row.

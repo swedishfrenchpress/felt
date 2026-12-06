@@ -144,7 +144,6 @@ in [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
 | [`docs/product/`](docs/product/) | Product description, the vault's description and design guidance |
 | [`dev/regtest/`](dev/regtest/) | A private Bitcoin network in Docker, for testing with coins worth nothing |
 | [`dev/pqsb/`](dev/pqsb/) | A reader that checks a vault's spend from outside the app, and notes on Espresso's own tools |
-| [`dev/artwork/`](dev/artwork/) | The shader that draws the app's chrome artwork |
 | [`website/`](website/) | The static page for the research build |
 
 ### Building
