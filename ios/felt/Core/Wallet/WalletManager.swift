@@ -323,7 +323,8 @@ final class WalletManager: ObservableObject {
             return
         }
         let session = walletSession
-        let snapshot = try await engine.fullScan()
+        // A restore's own scan falls back to the backup server like any other.
+        let snapshot = try await askServer(scanning: true, session: session)
         guard walletSession == session else { throw WalletError.notInitialized }
         needsFullScan = false
         isServerUnreachable = false
@@ -406,12 +407,21 @@ final class WalletManager: ObservableObject {
     /// at once and kept until it fails in its turn, so one server's trouble
     /// is not the wallet's.
     private func askServer(scanning: Bool, session: Int) async throws -> WalletSnapshot {
+        let own = serverURL
         do {
             return try await scanning ? engine.fullScan() : engine.sync()
         } catch WalletError.serverUnreachable {
-            guard walletSession == session, let other = otherServer() else { throw WalletError.serverUnreachable }
+            guard walletSession == session, serverURL == own, let other = otherServer() else {
+                throw WalletError.serverUnreachable
+            }
             await engine.setServer(url: other)
             guard walletSession == session else { throw WalletError.serverUnreachable }
+            // The user saved another server while this one was being
+            // swapped. Theirs wins: put it back and give this round up.
+            guard serverURL == own else {
+                await engine.setServer(url: serverURL)
+                throw WalletError.serverUnreachable
+            }
             standInServer = WalletEngine.normalizedServerURL(other) == WalletEngine.normalizedServerURL(serverURL)
                 ? nil : other
             return try await scanning ? engine.fullScan() : engine.sync()
