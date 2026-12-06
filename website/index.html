@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..800&display=swap">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
 
@@ -353,15 +353,46 @@ PQSB_HOME=~/PQSB python3 read-spend.py \
   measure();
   window.addEventListener("resize", measure);
 
-  // Copy buttons on commands.
+  // Commands wider than their box: fade the edge they continue past.
+  function edges(pre) {
+    var max = pre.scrollWidth - pre.clientWidth;
+    pre.classList.toggle("more-left", pre.scrollLeft > 1);
+    pre.classList.toggle("more-right", pre.scrollLeft < max - 1);
+  }
+  var pres = document.querySelectorAll(".cmd pre");
+  pres.forEach(function (pre) {
+    pre.addEventListener("scroll", function () { edges(pre); }, { passive: true });
+    edges(pre);
+  });
+  window.addEventListener("resize", function () { pres.forEach(edges); });
+  // Commands inside a closed section have no width until it opens.
+  document.querySelectorAll("details").forEach(function (d) {
+    d.addEventListener("toggle", function () { if (d.open) pres.forEach(edges); });
+  });
+
+  // Copy buttons on commands. Without clipboard access, select the command so it can be copied by hand.
   document.querySelectorAll(".cmd button").forEach(function (button) {
+    var timer;
+    function say(label) {
+      button.textContent = label;
+      clearTimeout(timer);
+      timer = setTimeout(function () { button.textContent = "Copy"; }, 1400);
+    }
     button.addEventListener("click", function () {
-      var text = button.parentNode.querySelector("pre").textContent;
-      var done = function () {
-        button.textContent = "Copied";
-        setTimeout(function () { button.textContent = "Copy"; }, 1400);
+      var pre = button.parentNode.querySelector("pre");
+      var select = function () {
+        var range = document.createRange();
+        range.selectNodeContents(pre);
+        var sel = window.getSelection();
+        sel.removeAllRanges();
+        sel.addRange(range);
+        say("Selected");
       };
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
+      if (navigator.clipboard && window.isSecureContext) {
+        navigator.clipboard.writeText(pre.textContent).then(function () { say("Copied"); }, select);
+      } else {
+        select();
+      }
     });
   });
 </script>
