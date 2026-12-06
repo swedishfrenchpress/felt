@@ -191,7 +191,9 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 - Gamified crypto consumer apps (MetaMask, Coinbase Wallet, Trust Wallet)
 - Hero-metric SaaS dashboards
 - Neon-on-black "crypto default" aesthetic
-- Heavy custom branding (mascots, illustrated empty states, signature gradients)
+- Heavy custom branding (mascots, illustrated empty states, signature gradients).
+  *Exception 2026-12-06: the block confirmation card's tulip faces (Block
+  confirmation card, the Tulip look).*
 
 **Key Characteristics:**
 
@@ -1419,6 +1421,37 @@ pending receipt's amount. The user picked it from four directions prototyped
 side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
 shows the next block beside the last three.
 
+*Amended 2026-12-06, the Tulip look (iOS):* the blocks are drawn as tulips.
+The user picked Bloom from three directions prototyped side by side in
+`dev/tulip` (Chrome, Bloom, Film), as part of a rebrand exploration. The
+geometry, timings, words and Reduce Motion behaviour below are unchanged; only
+the faces and the grid's cells are new, and where the bullets below describe
+glass, green and inverted-ink blocks, read the tulip stages here instead:
+
+- A waiting payment is a **bud** in `secondarySystemFill` that fills with the
+  tulip's pink from the bottom as its time passes, its amount behind the
+  colour. Your bud fills to the top when its block comes, then **opens into a
+  bloom** as it settles from 1.1: the side petals turn out from 16 degrees on
+  `CashuMotion.blockSettle`, one motion with the settle, never a second beat.
+- A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
+  lighter in dark so it holds against black).
+- Your block is a **pink bloom with a white check**, its stem and leaf a
+  plant's green (`Tulip.leaf`), distinct from the confirmed-state green that
+  still colours the "Yours" label.
+- The vault is a **closed bud** in the inverted ink with a padlock in the
+  background colour.
+- The 79 secrets (guarding grid, the empty vault's padlock grid and the
+  search) are **buds in rows** instead of rounded squares, at the same pitch;
+  a blinking bud and the padlock lighting up blush pink.
+- The four read apart by shape, not colour alone: an outlined bud, an open
+  grey bloom, an open bloom with a check, a solid bud with a lock.
+- No footage ships. The prototype's archive film (a halo behind the settled
+  bloom) stays out until each source's rights are confirmed.
+- Rules this bends, on purpose: the semantic-only palette (tulip pink and the
+  leaf green are brand colours, defined in `Tulip` in
+  `BlockConfirmationCard.swift`), the One Green Rule (green on stems and
+  leaves), and "no illustration" (every block is now a drawing).
+
 - **Where:** the vault screen at every stage, every transaction's receipt
   (*amended 2026-12-06: not only a pending one; the card replaced the
   receipt's Status and Date rows and its 64pt green check*), and the Receive tab once a
@@ -1516,7 +1549,8 @@ shows the next block beside the last three.
   wallet's own empty screens (felt's brand family, where nothing is happening),
   History rows' direction arrows, and the green checks on restore and in
   Settings, which are not payments.
-- **Android:** not yet. See the parity checklist.
+- **Android:** not yet, and the Tulip look is iPhone-only for now at the user's
+  request (2026-12-06). See the parity checklist.
 
 ### Notifications
 

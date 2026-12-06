@@ -236,8 +236,12 @@ private struct BlockColumn: View {
     }
 }
 
-/// One block. A payment's block changes in place: when it lands it fills to
-/// the top, turns, and settles from a little larger.
+/// One block, drawn as a tulip (the Tulip look, picked 2026-12-06 from three
+/// directions prototyped in dev/tulip). A waiting payment is a bud that fills
+/// with colour as its time passes; when its block comes it fills to the top,
+/// opens into a bloom and settles from a little larger. A mined block is a grey
+/// bloom, your block a pink one with a check, the vault a closed bud with a
+/// padlock. The four read apart by shape, not by colour alone.
 struct BlockFace: View {
     let kind: BlockConfirmation.Item.Kind
     let size: CGFloat
@@ -248,6 +252,8 @@ struct BlockFace: View {
     @State private var topUp = false
     @State private var scale: CGFloat = 1
     @State private var found = false
+    /// Closed for the moment a bloom takes a bud's place, then opened as it settles.
+    @State private var petalsOpen = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -259,24 +265,23 @@ struct BlockFace: View {
     }
 
     var body: some View {
-        let corner = size * 0.22
-        let inset = size * 0.125
         ZStack {
-            RoundedRectangle(cornerRadius: corner, style: .continuous)
-                .fill(outer)
-                .overlay {
-                    // The lit top edge, and on glass, its rim.
-                    RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(rim, lineWidth: 1)
+            switch shown {
+            case .waiting(let fill):
+                if found {
+                    SecretsGrid(found: true).padding(size * 0.06)
+                } else {
+                    bud(level: topUp ? 1 : fill)
                 }
-            RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous)
-                .fill(face)
-                // The amount sits high, behind the liquid, so the surface rises over it.
-                .overlay(alignment: .top) { amountMark.padding(.top, size * 0.08) }
-                .overlay(alignment: .bottom) { liquid(side: size - 2 * inset) }
-                .overlay { glyph }
-                .clipShape(RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous))
-                .padding(inset)
+            case .searching:
+                SecretsGrid(found: false).padding(size * 0.06)
+            case .mined:
+                bloom(yours: false)
+            case .yours:
+                bloom(yours: true)
+            case .vault:
+                lockedBud
+            }
         }
         .frame(width: size, height: size)
         // A soft lift, no more: these are drawings, not objects.
@@ -297,10 +302,12 @@ struct BlockFace: View {
             withAnimation(CashuMotion.blockTopUp) { topUp = true }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+                petalsOpen = false
                 withAnimation(CashuMotion.crossFade) { shown = new; topUp = false }
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
-                withAnimation(CashuMotion.blockSettle) { scale = 1 }
+                // The bloom opens as it settles: one motion, not two.
+                withAnimation(CashuMotion.blockSettle) { scale = 1; petalsOpen = true }
             }
         case (.searching, .waiting):
             // Found: the nine stay lit a moment, then the spend waits like any payment.
@@ -321,115 +328,226 @@ struct BlockFace: View {
         }
     }
 
-    private var dark: Bool { colorScheme == .dark }
+    private var stroke: CGFloat { 2.6 * size / Tulip.box }
 
-    private var outer: AnyShapeStyle {
-        switch shown {
-        case .mined:
-            AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color(.systemGray3), Color(.systemGray4), Color(.systemGray5)]
-                    : [Color(.systemGray6), Color(.systemGray5), Color(.systemGray4)],
-                startPoint: .topLeading, endPoint: .bottomTrailing))
-        case .yours:
-            AnyShapeStyle(LinearGradient(
-                colors: [Color.green.mix(with: .white, by: 0.3), Color.green, Color.green.mix(with: .black, by: 0.12)],
-                startPoint: .topLeading, endPoint: .bottomTrailing))
-        case .vault:
-            AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color.white, Color(.systemGray3).mix(with: .white, by: 0.6), Color(.systemGray2).mix(with: .white, by: 0.3)]
-                    : [Color.black.mix(with: .white, by: 0.28), Color.black.mix(with: .white, by: 0.18), Color.black.mix(with: .white, by: 0.08)],
-                startPoint: .topLeading, endPoint: .bottomTrailing))
-        case .waiting, .searching:
-            AnyShapeStyle(Color(.secondarySystemFill))
+    private func stem(_ color: some ShapeStyle, from top: CGFloat) -> some View {
+        ZStack {
+            Tulip.Stem(top: top).stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
+            Tulip.Leaf().fill(color)
         }
     }
 
-    private var face: AnyShapeStyle {
-        switch shown {
-        case .mined:
-            AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color(.systemGray5), Color(.systemGray6)] : [Color(.systemGray6), Color(.systemGray5)],
-                startPoint: .top, endPoint: .bottom))
-        case .yours:
-            AnyShapeStyle(LinearGradient(
-                colors: [Color.green.mix(with: .black, by: 0.04), Color.green.mix(with: .black, by: 0.14)],
-                startPoint: .top, endPoint: .bottom))
-        case .vault:
-            AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color(.systemGray5).mix(with: .white, by: 0.85), Color(.systemGray4).mix(with: .white, by: 0.7)]
-                    : [Color.black.mix(with: .white, by: 0.18), Color.black.mix(with: .white, by: 0.1)],
-                startPoint: .top, endPoint: .bottom))
-        case .waiting, .searching:
-            AnyShapeStyle(Color(.secondarySystemFill))
+    /// A payment not yet in a block: a bud, filling with colour from the
+    /// bottom as its time passes, its amount behind the colour.
+    private func bud(level: Double) -> some View {
+        ZStack {
+            stem(Color(.systemGray3), from: 44)
+            Tulip.Bud().fill(Color(.secondarySystemFill))
+            if let mark {
+                Text(mark)
+                    .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
+                    .foregroundStyle(.primary.opacity(0.8))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    .frame(width: size * 0.42)
+                    .position(x: size / 2, y: size * 33 / Tulip.box)
+                    .transition(.opacity)
+            }
+            Tulip.Liquid(level: level)
+                .fill(Tulip.petal.opacity(0.72))
+                .overlay { Tulip.Surface(level: level).fill(.white.opacity(level > 0.01 ? 0.7 : 0)) }
+                .clipShape(Tulip.Bud())
+            Tulip.Bud().stroke(Color.primary.opacity(0.12), lineWidth: 1)
         }
     }
 
-    private var rim: AnyShapeStyle {
-        isSolid
-            ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.22 : 0.55), .clear], startPoint: .top, endPoint: .center))
-            : AnyShapeStyle(Color.primary.opacity(0.08))
-    }
-
-    @ViewBuilder
-    private var amountMark: some View {
-        if let mark, case .waiting = shown {
-            Text(mark)
-                .font(.caption2.weight(.semibold))
-                .monospacedDigit()
-                .foregroundStyle(.primary.opacity(0.8))
-                .lineLimit(1)
-                .minimumScaleFactor(0.6)
-                .padding(.horizontal, 3)
-                .transition(.opacity)
+    /// A block in the chain: an open bloom, grey for somebody else's, pink
+    /// with a check for yours.
+    private func bloom(yours: Bool) -> some View {
+        let anchor = UnitPoint(x: 0.5, y: 46 / Tulip.box)
+        let side: Color = yours ? Tulip.petal : Tulip.minedSide
+        return ZStack {
+            stem(yours ? Tulip.leaf : Tulip.minedSide, from: 46)
+            Tulip.Petal(side: .leading).fill(side)
+                .rotationEffect(.degrees(petalsOpen ? 0 : 16), anchor: anchor)
+            Tulip.Petal(side: .trailing).fill(side)
+                .rotationEffect(.degrees(petalsOpen ? 0 : -16), anchor: anchor)
+            if yours {
+                Tulip.Petal(side: .center)
+                    .fill(LinearGradient(colors: [Tulip.petalLight, Tulip.petal], startPoint: .top, endPoint: .bottom))
+                Tulip.Check().stroke(.white, style: StrokeStyle(lineWidth: 3 * size / Tulip.box, lineCap: .round, lineJoin: .round))
+            } else {
+                Tulip.Petal(side: .center).fill(Tulip.minedMiddle)
+            }
         }
     }
 
-    /// Liquid rising in a waiting block as its time passes.
-    @ViewBuilder
-    private func liquid(side: CGFloat) -> some View {
-        if case .waiting(let fill) = shown {
-            let level = topUp ? 1 : fill
-            Rectangle()
-                .fill(LinearGradient(colors: [Color.primary.opacity(0.34), Color.primary.opacity(0.22)], startPoint: .top, endPoint: .bottom))
-                .overlay(alignment: .top) {
-                    Rectangle().fill(.white.opacity(dark ? 0.5 : 0.7)).frame(height: 1.5)
-                }
-                .frame(height: side * level)
-                .opacity(level > 0.01 ? 1 : 0)
-        }
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        switch shown {
-        case .yours:
-            Image(systemName: "checkmark")
-                .resizable()
-                .scaledToFit()
-                .fontWeight(.bold)
-                .foregroundStyle(.white)
-                .frame(width: size * 0.3)
-        case .vault:
-            Image(systemName: "lock.fill")
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(Color(.systemBackground))
-                .frame(width: size * 0.26)
-        case .searching:
-            SecretsGrid(found: false)
-                .padding(size * 0.06)
-        case .waiting where found:
-            SecretsGrid(found: true)
-                .padding(size * 0.06)
-        default:
-            EmptyView()
+    /// The vault holding bitcoin: a closed bud in the inverted ink, padlocked.
+    private var lockedBud: some View {
+        ZStack {
+            stem(Color(.systemGray2), from: 44)
+            Tulip.Bud().fill(.primary)
+            Tulip.Shackle().stroke(Color(.systemBackground), lineWidth: 1.9 * size / Tulip.box)
+            Tulip.LockBody().fill(Color(.systemBackground))
         }
     }
 }
 
+/// The tulip drawings, on a 64 point square that each shape scales to fit.
+enum Tulip {
+    static let box: CGFloat = 64
+
+    /// The tulip's pink, and the lighter pink at the top of your bloom.
+    static let petal = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.878, green: 0.337, blue: 0.545, alpha: 1)
+        : UIColor(red: 0.851, green: 0.275, blue: 0.490, alpha: 1) })
+    static let petalLight = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.961, green: 0.604, blue: 0.753, alpha: 1)
+        : UIColor(red: 0.969, green: 0.663, blue: 0.776, alpha: 1) })
+    /// Your bloom's stem and leaf: a plant's green, not the confirmed-state green.
+    static let leaf = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.298, green: 0.702, blue: 0.427, alpha: 1)
+        : UIColor(red: 0.227, green: 0.541, blue: 0.322, alpha: 1) })
+    /// A mined bloom's greys: a step lighter in dark, so it holds against black.
+    static let minedSide = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? .systemGray2 : .systemGray3 })
+    static let minedMiddle = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
+        ? UIColor(red: 0.486, green: 0.486, blue: 0.502, alpha: 1)
+        : .systemGray4 })
+
+    /// Runs `draw` in the 64 point square laid over `rect`.
+    private static func scaled(_ rect: CGRect, _ draw: (inout Path) -> Void) -> Path {
+        var path = Path()
+        draw(&path)
+        let s = min(rect.width, rect.height) / box
+        return path.applying(CGAffineTransform(translationX: rect.midX - box / 2 * s, y: rect.midY - box / 2 * s).scaledBy(x: s, y: s))
+    }
+
+    /// A closed tulip head, three points at its top.
+    static func budPath(_ p: inout Path) {
+        p.move(to: CGPoint(x: 18, y: 14))
+        p.addCurve(to: CGPoint(x: 32, y: 44), control1: CGPoint(x: 17, y: 33), control2: CGPoint(x: 23, y: 44))
+        p.addCurve(to: CGPoint(x: 46, y: 14), control1: CGPoint(x: 41, y: 44), control2: CGPoint(x: 47, y: 33))
+        p.addLine(to: CGPoint(x: 39.5, y: 21))
+        p.addLine(to: CGPoint(x: 32, y: 8))
+        p.addLine(to: CGPoint(x: 24.5, y: 21))
+        p.closeSubpath()
+    }
+
+    struct Bud: Shape {
+        func path(in rect: CGRect) -> Path { scaled(rect, budPath) }
+    }
+
+    struct Stem: Shape {
+        let top: CGFloat
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.move(to: CGPoint(x: 32, y: top))
+                p.addLine(to: CGPoint(x: 32, y: 62))
+            }
+        }
+    }
+
+    struct Leaf: Shape {
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.move(to: CGPoint(x: 32, y: 61))
+                p.addCurve(to: CGPoint(x: 20, y: 46), control1: CGPoint(x: 25, y: 59), control2: CGPoint(x: 20, y: 53))
+                p.addCurve(to: CGPoint(x: 32, y: 61), control1: CGPoint(x: 26, y: 48), control2: CGPoint(x: 31, y: 53))
+                p.closeSubpath()
+            }
+        }
+    }
+
+    struct Petal: Shape {
+        enum Side { case leading, center, trailing }
+        let side: Side
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                switch side {
+                case .leading:
+                    p.move(to: CGPoint(x: 32, y: 46))
+                    p.addCurve(to: CGPoint(x: 11, y: 16), control1: CGPoint(x: 20, y: 46), control2: CGPoint(x: 12, y: 36))
+                    p.addCurve(to: CGPoint(x: 32, y: 46), control1: CGPoint(x: 20, y: 20), control2: CGPoint(x: 28, y: 30))
+                case .trailing:
+                    p.move(to: CGPoint(x: 32, y: 46))
+                    p.addCurve(to: CGPoint(x: 53, y: 16), control1: CGPoint(x: 44, y: 46), control2: CGPoint(x: 52, y: 36))
+                    p.addCurve(to: CGPoint(x: 32, y: 46), control1: CGPoint(x: 44, y: 20), control2: CGPoint(x: 36, y: 30))
+                case .center:
+                    p.move(to: CGPoint(x: 24, y: 44))
+                    p.addCurve(to: CGPoint(x: 32, y: 7), control1: CGPoint(x: 22, y: 30), control2: CGPoint(x: 26, y: 16))
+                    p.addCurve(to: CGPoint(x: 40, y: 44), control1: CGPoint(x: 38, y: 16), control2: CGPoint(x: 42, y: 30))
+                }
+                p.closeSubpath()
+            }
+        }
+    }
+
+    struct Check: Shape {
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.move(to: CGPoint(x: 26.5, y: 27.5))
+                p.addLine(to: CGPoint(x: 30.5, y: 31.5))
+                p.addLine(to: CGPoint(x: 37.5, y: 22))
+            }
+        }
+    }
+
+    /// The colour in a waiting bud, up to `level` of the bud's height.
+    struct Liquid: Shape {
+        var level: Double
+        var animatableData: Double { get { level } set { level = newValue } }
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                let top = 44 - 36 * CGFloat(level)
+                p.addRect(CGRect(x: 12, y: top, width: 40, height: 44 - top))
+            }
+        }
+    }
+
+    /// The bright line at the liquid's top.
+    struct Surface: Shape {
+        var level: Double
+        var animatableData: Double { get { level } set { level = newValue } }
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.addRect(CGRect(x: 12, y: 44 - 36 * CGFloat(level), width: 40, height: 1.5))
+            }
+        }
+    }
+
+    struct Shackle: Shape {
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.move(to: CGPoint(x: 29, y: 28))
+                p.addLine(to: CGPoint(x: 29, y: 25.5))
+                p.addCurve(to: CGPoint(x: 35, y: 25.5), control1: CGPoint(x: 29, y: 21.5), control2: CGPoint(x: 35, y: 21.5))
+                p.addLine(to: CGPoint(x: 35, y: 28))
+            }
+        }
+    }
+
+    struct LockBody: Shape {
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.addRoundedRect(in: CGRect(x: 26.75, y: 27.5, width: 10.5, height: 8.5), cornerSize: CGSize(width: 2, height: 2))
+            }
+        }
+    }
+
+    /// One of the vault's 79 secrets: a tulip head, a little wider than the
+    /// cell, so the grid reads as a field of buds in rows.
+    static func cell(in rect: CGRect) -> Path {
+        var path = Path()
+        budPath(&path)
+        let s = rect.width * 1.3 / 36
+        return path.applying(CGAffineTransform(translationX: rect.midX - 32 * s, y: rect.midY - 26 * s).scaledBy(x: s, y: s))
+    }
+}
+
 /// The vault's 79 secrets once its own block has left the strip: a nine by
-/// nine grid of square cells, the last row of seven centred, with a padlock
-/// drawn one tone brighter by the cells it covers. Still between blocks. When
+/// nine field of buds, the last row of seven centred, with a padlock drawn one
+/// tone brighter by the buds it covers. Still between blocks. When
 /// a block arrives the cells blink as they did while searching, then the
 /// padlock lights once and fades back: the vault holding again.
 private struct VaultGuardGrid: View {
@@ -492,15 +610,17 @@ private struct VaultGuardGrid: View {
                     let (row, column) = Self.position(index)
                     let isLock = Self.isLock(index)
                     var alpha = isLock ? Self.lockRest : Self.rest
+                    var rise = 0.0
                     if let appeared {
                         let seen = now.timeIntervalSince(appeared) - Double((index * 37) % 23) / 23 * 0.5
                         alpha *= min(1, max(0, seen / 0.26))
                     }
-                    if lit.contains(index) { alpha = 1 }
+                    let blinking = lit.contains(index)
+                    if blinking { alpha = 1 }
                     if isLock, let lockInStart {
                         let u = (now.timeIntervalSince(lockInStart) - Double(row) * Self.rowStagger) / Self.lockInLength
                         if u > 0 && u < 1 {
-                            let rise = u < 0.22 ? u / 0.22 : 1 - (u - 0.22) / 0.78
+                            rise = u < 0.22 ? u / 0.22 : 1 - (u - 0.22) / 0.78
                             alpha += (1 - alpha) * rise
                         }
                     }
@@ -509,7 +629,10 @@ private struct VaultGuardGrid: View {
                         y: origin.y + (CGFloat(row) + 0.5) * pitch - cell / 2,
                         width: cell, height: cell
                     )
-                    canvas.fill(Path(roundedRect: rect, cornerRadius: cell * 0.28), with: .color(.primary.opacity(alpha)))
+                    let bud = Tulip.cell(in: rect)
+                    // A blinking bud flowers pink; the padlock blushes pink as it lights.
+                    canvas.fill(bud, with: .color(blinking ? Tulip.petal : .primary.opacity(alpha)))
+                    if rise > 0 { canvas.fill(bud, with: .color(Tulip.petal.opacity(rise))) }
                 }
             }
         }
@@ -573,15 +696,15 @@ struct PadlockGrid: View {
                     y: origin.y + (CGFloat(row) + 0.5) * pitch - cell / 2,
                     width: cell, height: cell
                 )
-                canvas.fill(Path(roundedRect: rect, cornerRadius: cell * 0.28), with: .color(.primary.opacity(isLock ? lock : rest)))
+                canvas.fill(Tulip.cell(in: rect), with: .color(.primary.opacity(isLock ? lock : rest)))
             }
         }
         .accessibilityHidden(true)
     }
 }
 
-/// The vault's 79 secrets while the phone searches: the same rounded squares
-/// as the guarding grid, the short last row centred. A few flicker; once the
+/// The vault's 79 secrets while the phone searches: the same buds as the
+/// guarding grid, the short last row centred. A few flicker; once the
 /// spend is found the nine it shows stay lit, green.
 private struct SecretsGrid: View {
     let found: Bool
@@ -611,7 +734,7 @@ private struct SecretsGrid: View {
                         ? (Self.shown.contains(index) ? .green : .secondary.opacity(0.5))
                         : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
                     let grown = found && Self.shown.contains(index) ? rect.insetBy(dx: -dot * 0.15, dy: -dot * 0.15) : rect
-                    canvas.fill(Path(roundedRect: grown, cornerRadius: grown.width * 0.28), with: .color(color))
+                    canvas.fill(Tulip.cell(in: grown), with: .color(color))
                 }
             }
         }
