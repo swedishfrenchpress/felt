@@ -124,39 +124,42 @@
       <ol class="steps">
         <li><div class="body">
           <h3>Get Espresso's tools</h3>
-          <p>Clone their repository and follow its README to build it. The last command starts their local app, which walks you through making a vault and has a How it works tab.</p>
-          <div class="cmd"><pre>git clone https://github.com/EspressoSystems/PQSB
+          <p>Clone their repository into your home folder and follow its README to build it. The last command starts their app in your browser. It has three tabs, Setup secrets, Fund PQSB vault and Spend PQSB, and a How it works tab.</p>
+          <div class="cmd"><pre>cd ~
+git clone https://github.com/EspressoSystems/PQSB
 cd PQSB/pqai-btc-everything/implementation-app
 python3 tools/pqsb_app.py</pre><button type="button">Copy</button></div>
         </div></li>
         <li><div class="body">
-          <h3>Make a vault, then back it up</h3>
-          <p>Make a new vault in their page. Its secrets are one plain-text file, <code>LOCK.json</code>. <strong>If it is lost, the coins are lost. Anyone who has it can take them.</strong> Copy the vault's folder somewhere safe before you pay it.</p>
+          <h3>Set up secrets, then back them up</h3>
+          <p>Choose <strong>SegWit PQSB</strong>, <strong>Mainnet</strong> and 80 bits, then press <strong>Set up secrets</strong>. Each vault is a folder in <code>~/pqsb</code>: <code>vault-01</code>, then <code>vault-02</code>, and so on. The app shows the folder at the top right and opens on the newest vault that has not been spent, so it may already say the secrets are set up.</p>
+          <p>The secrets are one file in that folder, <code>LOCK.json</code>. <strong>If it is lost, the coins are lost. Anyone who has it can take them.</strong> Copy the whole folder somewhere safe before you pay the vault.</p>
         </div></li>
         <li><div class="body">
           <h3>Pay the vault, once</h3>
-          <p>From any wallet you already use, send <strong>one</strong> payment of 10,000 to 20,000 sat to the vault's address. It is a P2WSH address, longer than felt's because it commits to a whole script rather than one key. Any wallet can pay it. Wait for one confirmation on <a href="https://mempool.space">mempool.space</a>.</p>
+          <p>On <strong>Fund PQSB vault</strong>, copy the address and send <strong>one</strong> payment of 10,000 to 20,000 sat to it from any wallet you already use. It is a P2WSH address, longer than felt's because it commits to a whole script rather than one key. Any wallet can pay it.</p>
+          <p>Wait for one confirmation, then paste your payment's transaction ID and press <strong>Find my payment</strong>. The app fetches the payment from mempool.space and saves it in the folder as <code>FUND.hex</code>.</p>
           <p class="note"><b>One payment in, one spend out.</b> A second payment to the same vault would be stuck: getting it out means revealing more secrets, which weakens the vault.</p>
         </div></li>
         <li><div class="body">
           <h3>Build the spend to felt</h3>
-          <p>Give their page your payment's transaction ID, felt's address from part one and a fee of 2 sat/vB. It runs the search, about a minute on a MacBook or a second on an NVIDIA card, and writes the finished spend to <code>LOCK.spend.hex</code>. Nothing is sent yet.</p>
+          <p>On <strong>Spend PQSB</strong>, paste felt's address from part one into <strong>Pay to</strong>, leave the fee at 2 sat/vB, and press <strong>Search and build the spend</strong>. The search takes about a minute on a MacBook or a second on an NVIDIA card; the Output panel shows its progress. The finished spend is saved as <code>LOCK.spend.hex</code>. Nothing is sent yet.</p>
           <p class="note"><b>Read felt's address twice.</b> The address is part of the transaction the search solves for, so the result fits that address only. Once the spend is built, the vault will not build a different one.</p>
         </div></li>
         <li><div class="body">
           <h3>Read it before you send it</h3>
-          <p>felt's reader says what the spend takes, pays and costs, runs Bitcoin Core's own consensus code on it, and shows that the same secrets are refused if the payment changes by one satoshi. It never opens your secrets. Send only if every line says <code>ok</code>.</p>
-          <p>Run these in the vault's folder, where <code>LOCK.spend.hex</code> was written. Replace <code>TXID</code> with your payment's transaction ID and <code>YOUR_FELT_ADDRESS</code> with the address from part one.</p>
-          <div class="cmd"><pre>git clone https://github.com/swedishfrenchpress/felt
-curl -s https://mempool.space/api/tx/TXID/hex &gt; FUND.hex
-python3 felt/dev/pqsb/read-spend.py \
+          <p>felt's reader says what the spend takes, pays and costs, runs Bitcoin Core's own consensus code on it through Espresso's verifier, and shows that the same secrets are refused if the payment changes by one satoshi. It never opens your secrets. Send only if every line says <code>ok</code>.</p>
+          <p>Run these with your vault's folder and felt's address in place of <code>vault-01</code> and <code>YOUR_FELT_ADDRESS</code>.</p>
+          <div class="cmd"><pre>cd ~/pqsb/vault-01
+curl -sO https://felt-quantum-vault.vercel.app/read-spend.py
+PQSB_HOME=~/PQSB python3 read-spend.py \
   FUND.hex LOCK.spend.hex \
   --expect YOUR_FELT_ADDRESS</pre><button type="button">Copy</button></div>
-          <p>The reader and the full by-hand steps are in <a href="https://github.com/swedishfrenchpress/felt/tree/main/dev/pqsb">felt's repository</a>.</p>
+          <p>It is one short Python file with no dependencies. <a href="read-spend.py">Read it</a> before you run it.</p>
         </div></li>
         <li><div class="body">
           <h3>Send it</h3>
-          <p>This is the one step that cannot be undone. Paste the contents of <code>LOCK.spend.hex</code> into <a href="https://mempool.space/tx/push">mempool.space/tx/push</a>, or run:</p>
+          <p>This is the one step that cannot be undone. On <strong>Spend PQSB</strong>, press <strong>Copy hex</strong> and paste it into <a href="https://mempool.space/tx/push">mempool.space/tx/push</a>, or run this in the vault's folder:</p>
           <div class="cmd"><pre>tr -d '\n\r ' &lt; LOCK.spend.hex \
   | curl -sS -X POST --data-binary @- \
     https://mempool.space/api/tx; echo</pre><button type="button">Copy</button></div>
