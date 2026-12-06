@@ -27,7 +27,7 @@ class EspressoToolTest {
                 for (network in listOf("regtest", "main", "signet")) {
                     val file = File(folder, "lock-${level.bits}-$network.json")
                     val made = External.run(
-                        listOf("python3", "-m", "qsb2", "p2wsh", "new", file.path, "--network", network, "--level", level.bits.toString()),
+                        listOf("python3", "-B", "-m", "qsb2", "p2wsh", "new", file.path, "--network", network, "--level", level.bits.toString()),
                         directory = tools,
                     )
                     assertEquals(made.error, 0, made.status)
@@ -69,7 +69,7 @@ class EspressoToolTest {
 
                 val spent = External.run(
                     listOf(
-                        "python3", "-m", "qsb2", "p2wsh", "spend", lockFile.path,
+                        "python3", "-B", "-m", "qsb2", "p2wsh", "spend", lockFile.path,
                         "--outpoint", "${test.funding.txid}:${test.funding.vout}", "--amount", "${test.funding.amount}",
                         "--to", TEST_DESTINATION, "--fee", "2200", "--funding", fundingFile.path,
                     ),

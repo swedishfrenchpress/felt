@@ -37,16 +37,16 @@ object VaultEntropy {
      */
     fun normalize(phrase: String): String {
         val words = ArrayList<String>()
-        val word = StringBuilder()
+        var word = ""
         for (character in phrase.lowercase()) {
             if (character.isWhitespace()) {
-                if (word.isNotEmpty()) words.add(word.toString())
-                word.setLength(0)
+                if (word.isNotEmpty()) words.add(word)
+                word = ""
             } else {
-                word.append(character)
+                word += character
             }
         }
-        if (word.isNotEmpty()) words.add(word.toString())
+        if (word.isNotEmpty()) words.add(word)
         return words.joinToString(" ")
     }
 }

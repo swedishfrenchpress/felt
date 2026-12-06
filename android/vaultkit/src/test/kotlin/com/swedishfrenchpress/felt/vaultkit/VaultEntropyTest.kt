@@ -104,7 +104,7 @@ class VaultEntropyTest {
                 val words = (0 until 12).joinToString(" ") { (0 until 3 + random.nextInt(6)).map { alphabet[random.nextInt(26)] }.joinToString("") }
                 val network = VaultNetwork.entries[random.nextInt(3)]
                 val index = random.nextInt(1_000)
-                val output = External.run(listOf("python3", script.path, words, network.id, index.toString()))
+                val output = External.run(listOf("python3", "-B", script.path, words, network.id, index.toString()))
                 assertEquals(output.error, 0, output.status)
                 assertEquals("$words ${network.id}/$index", output.out.trim(), VaultEntropy.fromWords(words, network, index).toHex())
             }

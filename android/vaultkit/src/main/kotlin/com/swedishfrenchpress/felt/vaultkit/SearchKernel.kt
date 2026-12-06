@@ -1,6 +1,9 @@
 package com.swedishfrenchpress.felt.vaultkit
 
 import java.math.BigInteger
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 
 // The search's inner loop, behind a small interface.
 //
@@ -396,4 +399,100 @@ internal object KotlinKernel : SearchKernel {
             return -1
         }
     }
+}
+
+/**
+ * The iPhone engine's C kernel (ios/VaultKit/Sources/CVaultSolver) through
+ * JNI: SHA-256 with the processor's own instructions, four tries side by
+ * side. About fourteen times faster than `KotlinKernel` on the same core.
+ *
+ * It is there when `libvaultkit` has been built and packed with the app
+ * (native/CMakeLists.txt) and the processor has the SHA-256 instructions.
+ * When either is missing the search uses `KotlinKernel`, and nothing else
+ * changes: both report the same hits, and every hit is decided in Kotlin.
+ */
+internal object NativeKernel : SearchKernel {
+    override val name: String = "native"
+
+    /** A few thousandths of a second on a fast core, a few hundredths on a slow one. */
+    override val batch: Int = 32_768
+
+    private val loaded: Boolean by lazy {
+        try {
+            // The tests name the library they built for the computer; an app packs it and loads it by name.
+            val path = System.getProperty("vaultkit.native.library")
+            if (path.isNullOrEmpty()) System.loadLibrary("vaultkit") else System.load(path)
+            true
+        } catch (e: UnsatisfiedLinkError) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
+    }
+
+    /** True when the library is loaded and the processor has the SHA-256 instructions. */
+    val isAvailable: Boolean by lazy {
+        try {
+            loaded && nativeHardware() == 1
+        } catch (e: UnsatisfiedLinkError) {
+            false
+        }
+    }
+
+    override fun open(table: KernelTable): SearchKernel.Session {
+        check(isAvailable) { "the native kernel is not there" }
+        val handle = nativeOpen(table.positions, table.windows, table.centres, table.rangeLow, table.rangeHigh, table.filter)
+        check(handle != 0L) { "the native kernel did not take the table" }
+        return NativeSession(handle)
+    }
+
+    /** The C kernel's copy of the table, which is given back, overwritten, when the session is closed. */
+    private class NativeSession(private var handle: Long) : SearchKernel.Session {
+        // Searching threads share the lock; closing waits for them, so the table is never used after it is given back.
+        private val lock = ReentrantReadWriteLock()
+
+        override fun firstHit(jobs: Array<DigestJob>, first: Int, count: Int): Int {
+            val mids = IntArray(8 * jobs.size)
+            val tails = IntArray(32 * jobs.size)
+            val tailBlocks = IntArray(jobs.size)
+            val lockOffsets = IntArray(jobs.size)
+            for ((i, job) in jobs.withIndex()) {
+                System.arraycopy(job.mid, 0, mids, 8 * i, 8)
+                System.arraycopy(job.tail, 0, tails, 32 * i, 32)
+                tailBlocks[i] = job.tailBlocks
+                lockOffsets[i] = job.lockOffset
+            }
+            val hit = lock.read {
+                check(handle != 0L) { "the session is closed" }
+                nativeFirstHit(handle, mids, tails, tailBlocks, lockOffsets, first, count)
+            }
+            check(hit >= -1) { "the native kernel did not take the digests" }
+            return hit
+        }
+
+        override fun close() {
+            lock.write {
+                if (handle != 0L) nativeClose(handle)
+                handle = 0L
+            }
+        }
+    }
+
+    @JvmStatic private external fun nativeHardware(): Int
+
+    @JvmStatic private external fun nativeOpen(
+        positions: Int, windows: Int, centres: LongArray, rangeLow: LongArray, rangeHigh: LongArray, filter: ByteArray,
+    ): Long
+
+    @JvmStatic private external fun nativeFirstHit(
+        handle: Long, mids: IntArray, tails: IntArray, tailBlocks: IntArray, lockOffsets: IntArray, first: Int, count: Int,
+    ): Int
+
+    @JvmStatic private external fun nativeClose(handle: Long)
+}
+
+/** The kernels this build has. */
+internal object Kernels {
+    /** The fastest kernel there is here: the native one when it is packed and the processor can run it. */
+    val best: SearchKernel get() = if (NativeKernel.isAvailable) NativeKernel else KotlinKernel
 }

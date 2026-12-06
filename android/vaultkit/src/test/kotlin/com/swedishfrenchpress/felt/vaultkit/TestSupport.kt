@@ -217,7 +217,7 @@ object External {
     /** Skips the test when there is no python3. */
     fun requirePython() {
         val found = try {
-            run(listOf("python3", "--version")).status == 0
+            run(listOf("python3", "-B", "--version")).status == 0
         } catch (e: Exception) {
             false
         }

@@ -103,7 +103,7 @@ internal object Derivation {
         val count = layout.commitments
         val cellOf = IntArray(count) { it }
         for (i in count - 1 downTo 1) {
-            val j = uniform(BigInteger.valueOf((i + 1).toLong()), "order", i).intValueExact()
+            val j = uniform(BigInteger.valueOf((i + 1).toLong()), "order", i).toIntChecked()
             val held = cellOf[i]
             cellOf[i] = cellOf[j]
             cellOf[j] = held

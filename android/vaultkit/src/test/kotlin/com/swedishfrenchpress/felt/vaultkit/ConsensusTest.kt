@@ -66,7 +66,7 @@ class ConsensusTest {
                 val fundingFile = File(folder, "FUND.hex").also { it.writeText(fixture.json.string("fundingTransaction")) }
                 val spendFile = File(folder, "SPEND.hex").also { it.writeText(spend.rawTransactionHex) }
 
-                val output = External.run(listOf("python3", reader.path, fundingFile.path, spendFile.path, "--expect", TEST_DESTINATION, "--network", "regtest"))
+                val output = External.run(listOf("python3", "-B", reader.path, fundingFile.path, spendFile.path, "--expect", TEST_DESTINATION, "--network", "regtest"))
                 val text = output.out + output.error
                 assertEquals(text, 0, output.status)
                 assertTrue(text, output.out.contains("Every check passed"))
@@ -77,13 +77,13 @@ class ConsensusTest {
 
                 // The reader refuses it when told to expect another address.
                 val other = External.run(
-                    listOf("python3", reader.path, fundingFile.path, spendFile.path, "--expect", "bcrt1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qzf4jry", "--network", "regtest"),
+                    listOf("python3", "-B", reader.path, fundingFile.path, spendFile.path, "--expect", "bcrt1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qzf4jry", "--network", "regtest"),
                 )
                 assertNotEquals(0, other.status)
 
                 // And one satoshi less, handed to the reader as if it were the spend, is refused as a whole.
                 File(folder, "LESS.hex").writeText(payingLess(spend.rawTransaction).toHex())
-                val less = External.run(listOf("python3", reader.path, fundingFile.path, File(folder, "LESS.hex").path, "--expect", TEST_DESTINATION, "--network", "regtest"))
+                val less = External.run(listOf("python3", "-B", reader.path, fundingFile.path, File(folder, "LESS.hex").path, "--expect", TEST_DESTINATION, "--network", "regtest"))
                 assertNotEquals(less.out, 0, less.status)
                 assertTrue(less.out, less.out.contains("REFUSES"))
             }

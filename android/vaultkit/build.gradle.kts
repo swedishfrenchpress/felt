@@ -49,6 +49,12 @@ tasks.test {
     maxHeapSize = "1g"
     // Where felt's own tools are: dev/pqsb/read-spend.py, two folders up.
     systemProperty("vaultkit.repository", rootDir.parentFile.parentFile.absolutePath)
+    // The native kernel, when native/build-host.sh has built it for this computer.
+    // VAULTKIT_KERNEL=kotlin runs everything on the Kotlin kernel all the same.
+    val native = listOf("libvaultkit.dylib", "libvaultkit.so").map { layout.buildDirectory.file("native/$it").get().asFile }.firstOrNull { it.isFile }
+    if (native != null && System.getenv("VAULTKIT_KERNEL") != "kotlin") {
+        systemProperty("vaultkit.native.library", native.absolutePath)
+    }
     outputs.upToDateWhen { false }
     testLogging {
         events("passed", "skipped", "failed")

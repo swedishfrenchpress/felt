@@ -30,6 +30,9 @@ The curve arithmetic is [ACINQ's secp256k1-kmp](https://github.com/ACINQ/secp256
 the same library the iPhone engine vendors. It is the only dependency. The hashes are the platform's SHA-256 and
 this library's own RIPEMD-160, HMAC and HKDF.
 
+The fast search kernel is the iPhone engine's C code, used in place from `ios/VaultKit/Sources/CVaultSolver`, with
+a small file of JNI in `native/` to reach it.
+
 ## Using it
 
 ```kotlin
@@ -71,6 +74,7 @@ spend.txid
 | `vault.exportLockFile()` | the way out: the vault as a lock file Espresso's tool spends |
 | `VaultSearchCheckpoint.encode()`, `decode(text)` | a checkpoint as a line of text, to store |
 | `Vault.measureSearchSpeed(seconds)` | tries per second on this device, measured |
+| `Vault.usesHardwareSha256` | whether the search runs on the processor's SHA-256 instructions (the native kernel) |
 
 Amounts and counts are `ULong`, output numbers and nonces `UInt`, as in BDK's Kotlin API. What is refused is thrown
 as a `VaultError`: `FeeTooLow(minimum)`, `PaymentTooSmall(minimum)`, `AddressOnAnotherNetwork` and so on, each with
@@ -99,6 +103,25 @@ to know about that version:
   is compiled with Kotlin 2.2.21, the app's compiler, which reads it without complaint.
 * `secp256k1-kmp-jni-jvm`, the artifact that gathers the native code for computers, is published for Java 21 and
   up. The tests here take its three parts instead, which are not.
+
+That is enough for a working vault: the search then runs on the kernel written in Kotlin. For the fast kernel the
+app also builds this library's native code, by naming its CMake file:
+
+```kotlin
+// android/app/build.gradle.kts
+android {
+    defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") } }
+    externalNativeBuild { cmake { path = file("../vaultkit/native/CMakeLists.txt") } }
+}
+```
+
+That packs `libvaultkit.so` into the app, and the engine finds it on its own: `Vault.usesHardwareSha256` is then
+true on a phone whose processor has the SHA-256 instructions, and the search is about fourteen times faster. Where
+the library or the instructions are missing the Kotlin kernel is used, with the same results. The code shrinker
+needs no rule from the app: the library carries its own, which keeps the names the C code looks for.
+
+The library uses nothing of Java that Android 8 (API 26, the app's minimum) does not have. A plain JVM build
+cannot say so by itself, so that was checked once against Android's list of what arrived in which version.
 
 ### Threads
 
@@ -160,38 +183,49 @@ be published wins, whatever the number of threads. Every hit of the inner loop i
 returned.
 
 The inner loop sits behind a small interface, `SearchKernel`: it is handed the table of the vault's windows and the
-ten digests' midstates, and asked for the first hit in a stretch of locktimes. `KotlinKernel` is the one that runs
-anywhere: SHA-256 from the cached midstates, one try at a time, on plain integers. Its numbers are the same four
-64-bit limbs, least significant first, as the C kernel of the iPhone engine uses (`ios/VaultKit/Sources/CVaultSolver`),
-so that code can be put behind the same interface through JNI.
+ten digests' midstates, and asked for the first hit in a stretch of locktimes. There are two:
+
+* `KotlinKernel` runs anywhere: SHA-256 from the cached midstates, one try at a time, on plain integers.
+* `NativeKernel` is the C kernel of the iPhone engine through JNI: the ARM SHA-256 instructions, four tries side
+  by side. `native/vaultkit_jni.c` carries the numbers across, which are laid out alike on both sides (four 64-bit
+  limbs, least significant first), and asks the processor whether it has the instructions before one is used.
+
+`Kernels.best` picks the native one when its library is loaded and the processor can run it. Both report the same
+hits; the tests hold them against each other, and against the iPhone engine's list of hits.
 
 ### Speed
 
-Measured on an Apple M1 Max, OpenJDK 17, with `VAULTKIT_SPEED=1 ./gradlew test --tests '*SpeedTest'`:
+Measured on an Apple M1 Max, OpenJDK 17, with `VAULTKIT_SPEED=1 ./gradlew test --tests '*SpeedTest' --tests '*NativeKernelTest'`:
 
 | | tries a second |
 |---|---|
 | Kotlin kernel, one performance core | 0.70 million |
+| Kotlin kernel, one efficiency core | 0.26 million |
 | Kotlin kernel, every core (8 performance, 2 efficiency) | 4 to 5 million |
-| for comparison, the iPhone engine's portable C, one performance core | 0.67 million |
-| for comparison, the iPhone engine with the SHA-256 instructions, one performance core | 9.6 million |
+| native kernel, one performance core | 9.8 million |
+| native kernel, every core | 70 to 78 million |
 
-What that suggests for a mid-range Android phone is an estimate, not a measurement. Such a phone has four cores
-about half as fast as an M1 performance core and four much slower ones, and Android's compiler makes slower code
-of a loop like this than the JVM on a Mac does. That puts the Kotlin kernel at somewhere between half a million and
-one million tries a second on all cores, less once the phone warms up:
+The Kotlin kernel is as fast as the iPhone engine's portable C (0.67 million), and the native kernel as fast as the
+iPhone engine itself (9.6 million): it is the same code. The level 80 spend of the fixtures, 4.65 billion tries in,
+was found from the first nonce in 68 seconds on the native kernel.
 
-| level | tries on average | Kotlin kernel on a mid-range phone, on average |
-|---|---|---|
-| 64 | 57,000 | at once |
-| 72 | 14.5 million | 15 to 30 seconds |
-| 80 | 3.7 billion | one to two hours |
+What that suggests for a mid-range Android phone is an estimate, not a measurement: nothing here was run on a
+phone. Such a phone has four cores somewhat under half as fast as an M1 performance core and four much slower
+ones, and Android's compiler makes slower code of a loop like this than the JVM on a Mac does. That puts the Kotlin
+kernel at somewhere between half a million and one million tries a second on all cores, less once the phone warms
+up. With the SHA-256 instructions the same phone should reach ten to twenty million.
+
+| level | tries on average | Kotlin kernel, on average | native kernel, on average |
+|---|---|---|---|
+| 64 | 57,000 | at once | at once |
+| 72 | 14.5 million | 15 to 30 seconds | about a second |
+| 80 | 3.7 billion | one to two hours | three to six minutes |
 
 The number of tries of one search is spread like a waiting time: half of all searches need less than 0.7 of the
 average, one in ten more than 2.3 times, one in a hundred more than 4.6 times. So level 72 is usable with the
-Kotlin kernel, with the occasional search of a minute or two, and level 80 is not: it needs the SHA-256
-instructions, which nearly every 64-bit Android phone has. `Vault.measureSearchSpeed()` gives the real figure on a
-device.
+Kotlin kernel alone, with the occasional search of a minute or two. Level 80 is not: it needs the native kernel,
+and even then a search of several minutes that has to survive the app leaving the screen.
+`Vault.measureSearchSpeed()` gives the real figure on a device.
 
 ## The check
 
@@ -219,8 +253,11 @@ consensus library.
 ## Tests
 
 ```sh
-./gradlew test                                       # everything this machine can run, about a minute
-VAULTKIT_SLOW=1 ./gradlew test                       # also the two longer level 72 searches
+./gradlew test                                       # everything this machine can run, under a minute
+native/build-host.sh                                 # builds the native kernel for this computer's JVM; then:
+./gradlew test                                       # the same on the native kernel, and the native kernel's own tests
+VAULTKIT_KERNEL=kotlin ./gradlew test                # on the Kotlin kernel all the same
+VAULTKIT_SLOW=1 ./gradlew test                       # also the two longer level 72 searches, and level 80 in full
 VAULTKIT_SPEED=1 ./gradlew test --tests '*SpeedTest' # tries a second
 ```
 
@@ -230,9 +267,10 @@ when what it needs is missing:
 | needs | found by | tests |
 |---|---|---|
 | Espresso's PQSB tools, built | `PQSB_HOME`, default `~/Documents/GitHub/PQSB` | `EspressoToolTest`, `ConsensusTest` |
-| `dev/pqsb/read-spend.py` of this repository | two folders above this one | `ConsensusTest.feltsReaderPassesOurSpends` |
+| `dev/pqsb/read-spend.py` of this repository | two folders above this one | `ConsensusTest.feltsReaderPassesOurSpends`, `AddressTest` |
 | Python 3 | `python3` on the path | the second implementations in `DerivationTest` and `VaultEntropyTest` |
 | the iPhone engine's fixtures | `ios/VaultKit` of this repository | `EspressoVectorTest.theFixturesAreTheIPhoneEnginesOwn` |
+| the native kernel, built for this computer | `native/build-host.sh` (a C compiler and a JDK) | `NativeKernelTest` |
 
 Nothing here uses a phone, an emulator or the regtest network.
 
@@ -245,8 +283,13 @@ Nothing here uses a phone, an emulator or the regtest network.
 * **Memory.** The search's table of secrets is overwritten when the search ends. Beyond that the JVM gives no way
   to wipe a secret: a `Vault` holds its scalars as `BigInteger` values until the garbage collector takes them, and
   may leave copies behind. Let a vault go when the work is done. `toString` of a vault shows only its address.
-* **Level 80 was not searched in full here.** The iPhone engine's level 80 spend lies 4.65 billion tries in. The
-  tests check that this engine builds the same bytes at that nonce and finds them when the search is taken up a
-  little in front of it; they do not try the 4.65 billion transactions before it.
+* **The native kernel has not run on a phone.** Its C code is the iPhone engine's, its JNI file is tested on a
+  Mac's JVM, and it compiles for the four Android processor families with the NDK. Nothing here was run on a
+  device or an emulator, so the first run on a phone is still to be made, and `usesHardwareSha256` and
+  `measureSearchSpeed` are the things to look at then.
+* **Level 80 in full was searched on the native kernel only.** The iPhone engine's level 80 spend lies 4.65
+  billion tries in, across nine sequence numbers. With the native kernel the search from the first nonce ends on
+  the same bytes. With the Kotlin kernel the tests check the bytes at that nonce and a search taken up a little in
+  front of it; the two kernels are held against each other on shorter stretches.
 * **The words.** `VaultEntropy.normalize` lowercases and single-spaces a phrase as the iPhone app does. The two
   platforms lowercase plain ASCII letters alike, which is all a seed phrase holds.

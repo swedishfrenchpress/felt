@@ -102,6 +102,15 @@ internal fun BigInteger.toMinimalBytes(): ByteArray {
     return all.copyOfRange(first, all.size)
 }
 
+/**
+ * The number as an Int, which it has to fit. Written out because Android has
+ * BigInteger's own exact conversion only from version 12.
+ */
+internal fun BigInteger.toIntChecked(): Int {
+    check(signum() >= 0 && bitLength() <= 31) { "not a small number" }
+    return toInt()
+}
+
 /** 64 hexadecimal digits. */
 internal fun BigInteger.toHex64(): String = toBytes32().toHex()
 

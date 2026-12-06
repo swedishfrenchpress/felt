@@ -257,8 +257,8 @@ internal class SpendPlan(
         val reach = ranges[0].endInclusive
         for (centre in centres) {
             // The setup rule keeps every window inside 0 until q, so neither end wraps.
-            val first = (centre - reach).shiftRight(shift).intValueExact()
-            val last = (centre + reach).shiftRight(shift).intValueExact()
+            val first = (centre - reach).shiftRight(shift).toIntChecked()
+            val last = (centre + reach).shiftRight(shift).toIntChecked()
             check(first >= 0 && last < KernelTable.FILTER_SIZE)
             for (slice in first..last) filter[slice] = 1
         }

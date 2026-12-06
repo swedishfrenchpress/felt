@@ -95,7 +95,8 @@ class Vault internal constructor(
      * @param destination where the whole amount, less the fee, is paid.
      * @param fee the fee in satoshis. A spend is about 1,060 virtual bytes.
      * @param progress called about ten times a second from a search thread
-     *   while the search runs, and once when it ends with a spend. Keep it short.
+     *   while the search runs, and once more, from the calling thread, when
+     *   it ends with a spend. Keep it short.
      */
     @Throws(InterruptedException::class)
     fun spend(
@@ -161,6 +162,14 @@ class Vault internal constructor(
             if (entropy.size != 32) throw VaultError.EntropyMustBe32Bytes()
             return Derivation.derive(entropy, level.layout, level, network)
         }
+
+        /**
+         * True when the search runs on the processor's SHA-256 instructions:
+         * the native kernel is packed with the app and the processor has
+         * them. False means the kernel written in Kotlin, which is correct
+         * everywhere and several times slower.
+         */
+        val usesHardwareSha256: Boolean get() = NativeKernel.isAvailable
 
         /**
          * How fast this device searches, in tries per second: the real search

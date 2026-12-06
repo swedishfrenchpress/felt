@@ -76,23 +76,38 @@ internal class Search(
             hasRun = true
         }
         val table = plan.kernelTable()
-        val session = kernel.open(table)
+        var session: SearchKernel.Session? = null
         var interrupted = false
         try {
-            liveCount.addAndGet(threadCount)
-            for (number in 0 until threadCount) {
-                val thread = Thread({
+            val opened = kernel.open(table)
+            session = opened
+            var startedThreads = 0
+            try {
+                for (number in 0 until threadCount) {
+                    val thread = Thread({
+                        try {
+                            work(opened)
+                        } catch (error: Throwable) {
+                            fail(error)
+                        } finally {
+                            liveCount.decrementAndGet()
+                            done.countDown()
+                        }
+                    }, "VaultKit search $number")
+                    thread.isDaemon = true
+                    liveCount.incrementAndGet()
                     try {
-                        work(session)
+                        thread.start()
                     } catch (error: Throwable) {
-                        fail(error)
-                    } finally {
                         liveCount.decrementAndGet()
-                        done.countDown()
+                        throw error
                     }
-                }, "VaultKit search $number")
-                thread.isDaemon = true
-                thread.start()
+                    startedThreads += 1
+                }
+            } catch (error: Throwable) {
+                // A thread could not be started. Stop the ones that were, and let the error out.
+                fail(error)
+                repeat(threadCount - startedThreads) { done.countDown() }
             }
             // Wait for every thread, also when this one is interrupted meanwhile.
             while (true) {
@@ -105,7 +120,7 @@ internal class Search(
                 }
             }
         } finally {
-            session.close()
+            session?.close()
             // The table holds every secret scalar.
             table.wipe()
         }
@@ -287,10 +302,4 @@ internal class Search(
          */
         val liveThreads: Int get() = liveCount.get()
     }
-}
-
-/** The kernels this build has. */
-internal object Kernels {
-    /** The fastest kernel there is here. For now the only one. */
-    val best: SearchKernel get() = KotlinKernel
 }

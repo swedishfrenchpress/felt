@@ -98,7 +98,7 @@ class DerivationTest {
             val script = Fixtures.copyTo("derivation-reference.py", folder)
             for ((entropy, network, level) in cases) {
                 val vault = Vault(entropy, level, network)
-                val output = External.run(listOf("python3", script.path, entropy.toHex(), network.id, level.bits.toString()))
+                val output = External.run(listOf("python3", "-B", script.path, entropy.toHex(), network.id, level.bits.toString()))
                 assertEquals(output.error, 0, output.status)
                 val fields = output.out.trim().split(" ")
                 assertEquals(listOf(fingerprint(vault), vault.scalars[0].toHex64(), vault.ordinarySecretKey.toHex()), fields)
