@@ -1,3 +1,4 @@
+import CVaultSolver
 import XCTest
 @testable import VaultKit
 
@@ -55,6 +56,21 @@ final class KotlinFixtureTests: XCTestCase {
         Request(name: "80 regtest", level: .level80, network: .regtest, seed: 121, vout: nil,
                 amount: 50_000, destination: .address(testDestination), fee: 2_200),
     ]
+
+    /// The vaults of the entropies the apps derive from the test words "abandon ... about" for their
+    /// first vault on each network. The Android engine's tests pin the same addresses
+    /// (VaultEntropyTest), so the way from the words to the address cannot drift apart between the two.
+    func testTheVaultsOfTheTestWords() throws {
+        let vectors: [(String, VaultNetwork, String)] = [
+            ("25bad1e091111ceac4fc7ce6aa958f8c58ad3b9133b9dd99acd029ab787f5612", .bitcoin, "bc1qv6n68t9au20hnln76mnkp3rrwqe0vvz4n0awglq0vrlygqf3qglqvz5s8d"),
+            ("2ef0d37107a89d0a9fe99bb6f8b17c91882d940190ad739743f45658134f2b8d", .signet, "tb1q2v7rskh46qjzwwgfqn8pmrcx7nhlr6padumvfc5rtmjg5vn5emhsprc575"),
+            ("242ea5b677552203b190b27b9ab4a8dd0f113ca034996a69edfdea513ca4c404", .regtest, "bcrt1qkd6c62unecsm5q7xxzsan8f9cgyzcup7wpxzpnffmn50lgqslglsn7dag9"),
+        ]
+        for (entropy, network, address) in vectors {
+            let vault = try Vault(entropy: Data([UInt8](hex: entropy)!), level: .level72, network: network)
+            XCTAssertEqual(vault.address, address, "\(network)")
+        }
+    }
 
     func testWriteSpendFixtures() async throws {
         guard let path = ProcessInfo.processInfo.environment["VAULTKIT_KOTLIN_FIXTURES"], !path.isEmpty else {
@@ -136,6 +152,61 @@ final class KotlinFixtureTests: XCTestCase {
             out.append(item)
         }
         let data = try JSONSerialization.data(withJSONObject: out, options: [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes])
+        try data.write(to: URL(fileURLWithPath: path))
+    }
+
+    /// Writes a second file for the Android engine's tests: for forty level 64 vaults, every transaction
+    /// among the first 150,000 in which each position has an opening, and what this package decides
+    /// about it: a spend, or why it may not be published. The Android engine has to find the same
+    /// transactions and decide each the same way.
+    ///
+    ///     VAULTKIT_KOTLIN_HITS=/path/to/swift-hits.json swift test --filter KotlinFixtureTests
+    func testWriteHitFixtures() throws {
+        guard let path = ProcessInfo.processInfo.environment["VAULTKIT_KOTLIN_HITS"], !path.isEmpty else {
+            throw XCTSkip("Fixtures for the Android engine are written only when VAULTKIT_KOTLIN_HITS names a file.")
+        }
+        let count: UInt32 = 150_000
+        var out: [[String: Any]] = []
+        var reasons: [String: Int] = [:]
+        for seed in UInt8(130)..<UInt8(170) {
+            let test = try SpendTests.makeCase(level: .level64, seed: seed)
+            let table = UnsafeMutablePointer<vk_table>.allocate(capacity: 1)
+            defer { table.deallocate() }
+            test.plan.fill(table: table)
+            let jobs = test.plan.digestJobs(sequenceIndex: 0)
+
+            var hits: [[String: Any]] = []
+            var offset: UInt32 = 0
+            while offset < count {
+                var hit = vk_hit()
+                var tried: UInt64 = 0
+                let outcome = vk_search(table, jobs, SpendTransaction.firstLocktime + offset, count - offset, nil, Int32(VK_AUTO), &hit, &tried)
+                guard outcome == Int32(VK_FOUND) else { break }
+                let nonce = offset + UInt32(tried) - 1
+                XCTAssertEqual(hit.locktime, SpendTransaction.firstLocktime + nonce)
+                var item: [String: Any] = ["nonce": nonce]
+                switch try test.plan.evaluate(sequenceIndex: 0, locktime: hit.locktime) {
+                case .spend(let spend):
+                    item["what"] = "spend"
+                    item["txid"] = spend.txid
+                    item["sha256"] = Hash.sha256(Array(spend.rawTransaction)).hex
+                case .rejected(.noOpening): XCTFail("the kernel reported a transaction with no opening")
+                case .rejected(.entryNeededTwice): item["what"] = "entryNeededTwice"
+                case .rejected(.pinsCannotBeMet): item["what"] = "pinsCannotBeMet"
+                case .rejected(.tooManyArrangements(let arrangements)):
+                    item["what"] = "tooManyArrangements"
+                    item["arrangements"] = arrangements
+                case .rejected(.noSuchKey): item["what"] = "noSuchKey"
+                }
+                reasons[item["what"] as! String, default: 0] += 1
+                hits.append(item)
+                offset += UInt32(tried)
+            }
+            vk_wipe(table, MemoryLayout<vk_table>.size)
+            out.append(["seed": Int(seed), "nonces": count, "hits": hits])
+        }
+        print("hit fixtures: " + reasons.sorted { $0.key < $1.key }.map { "\($0.key): \($0.value)" }.joined(separator: ", "))
+        let data = try JSONSerialization.data(withJSONObject: out, options: [.sortedKeys, .withoutEscapingSlashes])
         try data.write(to: URL(fileURLWithPath: path))
     }
 }

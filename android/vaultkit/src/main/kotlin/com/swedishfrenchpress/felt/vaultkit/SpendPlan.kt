@@ -271,33 +271,7 @@ internal class SpendPlan(
      */
     fun digestJobs(sequenceIndex: UInt): Array<DigestJob> {
         val transaction = transaction(sequenceIndex, 0u)
-        return Array(scriptCodes.size) { index ->
-            val preimage = transaction.signaturePreimage(scriptCodes[index], funding.amount)
-            val lockAt = preimage.size - 8
-            val cut = (lockAt / 64) * 64
-
-            val mid = Sha256Core.initial.copyOf()
-            Sha256Core.blocks(mid, preimage, cut / 64)
-
-            // The rest, padded as SHA-256 pads: a one bit, zeros, and the
-            // whole length in bits as 64 bits, most significant byte first.
-            val rest = preimage.size - cut
-            var paddedSize = rest + 1
-            while (paddedSize % 64 != 56) paddedSize++
-            paddedSize += 8
-            check(paddedSize == 64 || paddedSize == 128)
-            val tail = ByteArray(paddedSize)
-            System.arraycopy(preimage, cut, tail, 0, rest)
-            tail[rest] = 0x80.toByte()
-            val bits = preimage.size.toLong() * 8
-            for (i in 0 until 8) tail[paddedSize - 8 + i] = (bits ushr (56 - 8 * i)).toByte()
-
-            val words = IntArray(32)
-            for (i in 0 until paddedSize / 4) {
-                words[i] = (tail.u(4 * i) shl 24) or (tail.u(4 * i + 1) shl 16) or (tail.u(4 * i + 2) shl 8) or tail.u(4 * i + 3)
-            }
-            DigestJob(mid, words, paddedSize / 64, lockAt - cut)
-        }
+        return Array(scriptCodes.size) { DigestJob.of(transaction.signaturePreimage(scriptCodes[it], funding.amount)) }
     }
 
     companion object {
