@@ -212,6 +212,25 @@ final class WalletActivityUITests: UITestBase {
         )
     }
 
+    func testScanSitsBesideTheFieldAndOpensTheScanner() {
+        tapTab("Send")
+        XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
+        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
+        tapWhenReady(app.buttons["send-continue"])
+
+        let field = app.textFields["send-to-field"]
+        let scan = app.buttons["send-to-scan"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        XCTAssertEqual(scan.label, "Scan QR code")
+        // Beside the field, on its line, not a row under it.
+        XCTAssertGreaterThan(scan.frame.minX, field.frame.maxX)
+        XCTAssertLessThan(scan.frame.minY, field.frame.maxY)
+
+        tapWhenReady(scan)
+        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 5))
+    }
+
     func testAValidAddressGoesToTheReviewWhichCannotLoadFeesOffline() {
         tapTab("Send")
         XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))

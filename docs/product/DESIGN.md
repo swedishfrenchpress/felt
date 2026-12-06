@@ -1235,6 +1235,20 @@ section. Defined in `HistoryView.swift` → `cashuRequestRow(request:, staggerIn
   Nostr settings hub reads as one family with Locked Ecash. New settings inputs
   should follow that glass field, not `.roundedBorder`.* Any remaining
   `.roundedBorder` fields are legacy.
+- **Scan on Send to** *(2026-12-06, iOS)*: a glass block the address
+  field's height, set beside the field on its line (`ScanBlockButton`), in
+  place of the "Scan QR code" row with its `qrcode.viewfinder` glyph, which
+  read as an outdated pattern. The block is the block card's waiting glass
+  (`secondarySystemFill` frame, corners at 22%, a face inset 12.5%) with a
+  nine by nine QR of the padlock grid's cells on its face: finders at 90%
+  ink, data at 55%, the rest at 10%. Its cells search in as the vault's
+  secrets do, then every 5.2 s the liquid's lit line rises through the face
+  over 1.1 s, lighting the cells it crosses. Reduce Motion: it stands still.
+  No words; VoiceOver reads "Scan QR code". The sheet under the field stays
+  empty. The user picked Beside from four directions prototyped side by side
+  (Block, Cells, Beside, Eye) in `dev/prototypes/send-scan`.
+  Why: the row was a generic system pattern; the block is felt's own
+  drawing and keeps Scan within reach without taking the sheet.
 - **Amount entry**: never a raw TextField. The dedicated
   `ios/CashuWallet/Views/Components/AmountEntryView.swift` view owns this — a
   full-screen canvas with `CurrencyAmountDisplay`, fiat-primary toggle, mint
