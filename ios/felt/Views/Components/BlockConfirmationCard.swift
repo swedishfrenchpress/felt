@@ -92,11 +92,10 @@ private struct BlockConfirmationContent: View {
             }
             .animation(reduceMotion ? nil : CashuMotion.crossFade, value: model.title)
         }
-        .padding(.horizontal, compact ? 12 : 16)
-        .padding(.top, compact ? 14 : 18)
-        .padding(.bottom, compact ? 14 : 20)
+        // Straight on the page, with no surface of its own: the gaps group it.
+        .padding(.horizontal, compact ? 0 : 4)
+        .padding(.vertical, compact ? 4 : 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.spoken)
         .accessibilityIdentifier("block-confirmation")
@@ -268,7 +267,7 @@ struct BlockFace: View {
                 .overlay {
                     // The lit top edge, and on glass, its rim.
                     RoundedRectangle(cornerRadius: corner, style: .continuous)
-                        .strokeBorder(rim, lineWidth: isSolid ? 1.5 : 1)
+                        .strokeBorder(rim, lineWidth: 1)
                 }
             RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous)
                 .fill(face)
@@ -280,7 +279,8 @@ struct BlockFace: View {
                 .padding(inset)
         }
         .frame(width: size, height: size)
-        .shadow(color: .black.opacity(isSolid ? (colorScheme == .dark ? 0.5 : 0.16) : 0), radius: 8, y: 6)
+        // A soft lift, no more: these are drawings, not objects.
+        .shadow(color: .black.opacity(isSolid ? (colorScheme == .dark ? 0.3 : 0.07) : 0), radius: 6, y: 3)
         .scaleEffect(scale)
         .onChange(of: kind) { old, new in change(from: old, to: new) }
     }
@@ -327,17 +327,17 @@ struct BlockFace: View {
         switch shown {
         case .mined:
             AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color(.systemGray2), Color(.systemGray4), Color(.systemGray5)]
-                    : [Color(.systemBackground), Color(.systemGray5), Color(.systemGray3)],
+                colors: dark ? [Color(.systemGray3), Color(.systemGray4), Color(.systemGray5)]
+                    : [Color(.systemGray6), Color(.systemGray5), Color(.systemGray4)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
         case .yours:
             AnyShapeStyle(LinearGradient(
-                colors: [Color.green.mix(with: .white, by: 0.5), Color.green, Color.green.mix(with: .black, by: 0.3)],
+                colors: [Color.green.mix(with: .white, by: 0.3), Color.green, Color.green.mix(with: .black, by: 0.12)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
         case .vault:
             AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color.white, Color(.systemGray3).mix(with: .white, by: 0.4), Color(.systemGray)]
-                    : [Color.black.mix(with: .white, by: 0.3), Color.black.mix(with: .white, by: 0.12), Color.black],
+                colors: dark ? [Color.white, Color(.systemGray3).mix(with: .white, by: 0.6), Color(.systemGray2).mix(with: .white, by: 0.3)]
+                    : [Color.black.mix(with: .white, by: 0.28), Color.black.mix(with: .white, by: 0.18), Color.black.mix(with: .white, by: 0.08)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
         case .waiting, .searching:
             AnyShapeStyle(Color(.secondarySystemFill))
@@ -348,11 +348,11 @@ struct BlockFace: View {
         switch shown {
         case .mined:
             AnyShapeStyle(LinearGradient(
-                colors: dark ? [Color(.systemGray5), Color(.systemGray6)] : [Color(.systemGray5), Color(.systemGray4)],
+                colors: dark ? [Color(.systemGray5), Color(.systemGray6)] : [Color(.systemGray6), Color(.systemGray5)],
                 startPoint: .top, endPoint: .bottom))
         case .yours:
             AnyShapeStyle(LinearGradient(
-                colors: [Color.green.mix(with: .black, by: 0.1), Color.green.mix(with: .black, by: 0.3)],
+                colors: [Color.green.mix(with: .black, by: 0.04), Color.green.mix(with: .black, by: 0.14)],
                 startPoint: .top, endPoint: .bottom))
         case .vault:
             AnyShapeStyle(LinearGradient(
@@ -366,7 +366,7 @@ struct BlockFace: View {
 
     private var rim: AnyShapeStyle {
         isSolid
-            ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.4 : 0.9), .clear], startPoint: .top, endPoint: .center))
+            ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.22 : 0.55), .clear], startPoint: .top, endPoint: .center))
             : AnyShapeStyle(Color.primary.opacity(0.08))
     }
 

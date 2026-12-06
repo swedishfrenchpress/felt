@@ -1410,8 +1410,10 @@ mint still wanted more, so the sheet now says "Pending" until the ecash lands.
 ### Block confirmation card
 
 *Added 2026-12-06.* Wherever someone waits on the network, their payment is
-shown beside the newest blocks, in one soft filled card (`tertiarySystemFill`,
-20pt continuous radius; no hairline, no label above it). It replaced the vault's
+shown beside the newest blocks, set straight on the page with no surface of
+its own (*amended 2026-12-06: the soft filled card behind it was dropped, the
+user's pick from a side-by-side; on a receipt it was a second grey layer on a
+raised sheet, and the 24pt gaps already group it*). It replaced the vault's
 three-stop timeline (`StepTracker`, removed) and the bare "Pending" line under a
 pending receipt's amount. The user picked it from four directions prototyped
 side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
@@ -1482,9 +1484,11 @@ shows the next block beside the last three.
   Moving out, Back in your wallet. Numbers: "in 6 min", "16 min late",
   "Block 978,930", "5 blocks", "3.2 million", or the settled date. The time is
   said once, so it is not also under the waiting block.
-- **Faces** are system greys (`systemGray2`–`systemGray6`, chosen per
-  appearance), the state green and the inverted ink, with a lit top edge and a
-  soft drop shadow. This is a drawing, not a surface: it is the one place a
+- **Faces** are system greys (`systemGray3`–`systemGray6`, chosen per
+  appearance), the state green and the inverted ink, with a faint lit top edge
+  and a soft drop shadow (*toned down 2026-12-06: shadow 7% in light, 30% in
+  dark, 6pt blur, 3pt drop; closer tones; the edge at 55% and 22%. It had read
+  as trying to be realistic.*) This is a drawing, not a surface: it is the one place a
   gradient is allowed, and only of these colours.
 - **Data:** the newest blocks come from the server's `GET /blocks`, asked after
   each sync on the engine's server turn (`WalletEngine.recentBlocks`), and
