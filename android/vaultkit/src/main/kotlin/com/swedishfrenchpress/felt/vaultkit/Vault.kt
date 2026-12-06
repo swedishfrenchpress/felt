@@ -167,9 +167,11 @@ class Vault internal constructor(
          * True when the search runs on the processor's SHA-256 instructions:
          * the native kernel is packed with the app and the processor has
          * them. False means the kernel written in Kotlin, which is correct
-         * everywhere and several times slower.
+         * everywhere and several times slower. The system property
+         * `vaultkit.kernel`, set to `kotlin`, keeps the search on the Kotlin
+         * kernel, to compare the two on a device.
          */
-        val usesHardwareSha256: Boolean get() = NativeKernel.isAvailable
+        val usesHardwareSha256: Boolean get() = Kernels.best === NativeKernel
 
         /**
          * How fast this device searches, in tries per second: the real search

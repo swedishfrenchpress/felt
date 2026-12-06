@@ -11,6 +11,32 @@ import java.util.Random
  * limbs, its windows, and what it finds.
  */
 class KernelTest {
+    /**
+     * The system property keeps the search on the Kotlin kernel, whatever
+     * else this computer has, and only while it says `kotlin`. With it the
+     * same request still gives the same spend.
+     */
+    @Test
+    fun thePropertyKeepsTheSearchOnTheKotlinKernel() {
+        val before = System.getProperty(Kernels.PROPERTY)
+        try {
+            System.setProperty(Kernels.PROPERTY, "kotlin")
+            assertTrue(Kernels.best === KotlinKernel)
+            assertTrue(!Vault.usesHardwareSha256)
+            val fixture = SwiftSpend.all().first { it.level == VaultLevel.LEVEL_64 }
+            val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options)
+            assertEquals(fixture.spend.toHex(), spend.rawTransactionHex)
+
+            System.setProperty(Kernels.PROPERTY, "native")
+            assertEquals(NativeKernel.isAvailable, Kernels.best === NativeKernel)
+            System.clearProperty(Kernels.PROPERTY)
+            assertEquals(NativeKernel.isAvailable, Kernels.best === NativeKernel)
+            assertEquals(NativeKernel.isAvailable, Vault.usesHardwareSha256)
+        } finally {
+            if (before == null) System.clearProperty(Kernels.PROPERTY) else System.setProperty(Kernels.PROPERTY, before)
+        }
+    }
+
     @Test
     fun theKernelHoldsTheGroupOrder() {
         assertEquals(Scalar.order, fromLimbs(KotlinKernel.orderLimbs))

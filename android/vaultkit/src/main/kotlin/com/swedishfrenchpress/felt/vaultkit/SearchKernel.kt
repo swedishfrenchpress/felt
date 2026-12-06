@@ -505,6 +505,21 @@ internal object NativeKernel : SearchKernel {
 
 /** The kernels this build has. */
 internal object Kernels {
+    /**
+     * The system property that keeps the search on the Kotlin kernel when it
+     * is set to `kotlin`, native kernel or not: for measuring the two against
+     * each other on a device, and for testing the Kotlin kernel there. Both
+     * kernels find the same spend, so it changes the speed and nothing else.
+     */
+    const val PROPERTY = "vaultkit.kernel"
+
+    private val kotlinAsked: Boolean
+        get() = try {
+            System.getProperty(PROPERTY) == "kotlin"
+        } catch (e: SecurityException) {
+            false
+        }
+
     /** The fastest kernel there is here: the native one when it is packed and the processor can run it. */
-    val best: SearchKernel get() = if (NativeKernel.isAvailable) NativeKernel else KotlinKernel
+    val best: SearchKernel get() = if (!kotlinAsked && NativeKernel.isAvailable) NativeKernel else KotlinKernel
 }
