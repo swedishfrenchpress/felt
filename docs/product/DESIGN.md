@@ -210,6 +210,21 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   an exploration, not the current style).
   Why: the user's own words; the chrome is the old style and the blocks are
   the new one.
+- **The app icon is the Squared f** *(2026-12-07, the user's pick from three
+  rounds of prototypes: Lock, Joined, Found, Level, Strip; then Dotted,
+  Squared, Keyhole; then the f inside the lock as Cutout, Shackle, Outline)*.
+  The padlock grid's nine by nine cells (62% of the pitch, corners at 28%)
+  at 9% ink, and over them a lowercase f whose cells have fused into
+  straight bars 92% of the pitch wide, corners at 28% of the bar: the stem
+  on column 4 from row 2 to 8, the hook along row 2 out to column 7 with a
+  one-cell tick down, the crossbar on row 4 from column 3 to 5. Black on
+  white; the dark icon is white on black with the cells at 16%, and the
+  tinted icon is the dark one in grey. The SVG masters are
+  `docs/brand/app-icon.svg` and `docs/brand/app-icon-dark.svg`; render them
+  at 1024 with no alpha into `AppIcon.appiconset`. It replaced the chrome
+  crystal ball, which the No-Chrome Rule had retired.
+  Why: the user liked Lock and Joined, wanted Joined's f drawn differently,
+  preferred Squared, and chose it over the f-in-lock combinations.
 - Semantic-only palette. Zero custom color extensions. `Color.primary`,
   `Color.secondary`, `Color.accentColor` plus three state hues (green, orange, red).
 - Inverted-ink `AccentColor`: pure black in light mode, pure white in dark mode.

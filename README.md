@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/readme/icon-dark.png">
+    <img src="docs/readme/icon.png" width="96" alt="felt's app icon: a lowercase f drawn in fused grid cells">
+  </picture>
+</p>
+
 # felt
 
 A simple Bitcoin wallet with a quantum vault built in. Native on iPhone and
@@ -142,6 +149,7 @@ in [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
 | [`android/`](android/) | Kotlin and Jetpack Compose app and Android tests |
 | [`android/vaultkit/`](android/vaultkit/) | The vault's engine for Android, a Kotlin library |
 | [`docs/product/`](docs/product/) | Product description, the vault's description and design guidance |
+| [`docs/brand/`](docs/brand/) | The app icon's SVG masters, light and dark |
 | [`dev/regtest/`](dev/regtest/) | A private Bitcoin network in Docker, for testing with coins worth nothing |
 | [`dev/pqsb/`](dev/pqsb/) | A reader that checks a vault's spend from outside the app, and notes on Espresso's own tools |
 | [`website/`](website/) | The static page for the research build |
