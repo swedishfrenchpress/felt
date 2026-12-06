@@ -11,12 +11,10 @@ struct VaultRow: View {
     var body: some View {
         Button(action: onSelect) {
             HStack(spacing: 14) {
-                // The vault's own chrome object, small: the row belongs with
-                // the vault's screen, not with the payments below it.
-                Image(Artwork.padlock.rawValue)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
+                // The vault's own block, small, as its screen shows it: glass
+                // filling while bitcoin moves in or out, the locked vault block
+                // while it is protected, the empty vault's mark when empty.
+                mark
                     .frame(width: 36, height: 36)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
@@ -43,6 +41,28 @@ struct VaultRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the vault")
         .accessibilityIdentifier("wallet-vault-row")
+    }
+
+    @ViewBuilder
+    private var mark: some View {
+        switch status?.stage {
+        case .movingIn, .movingOut:
+            BlockFace(kind: .waiting(fill: fill), size: 36)
+        case .protected, .opening:
+            BlockFace(kind: .vault, size: 36)
+        case nil, .movedOut:
+            Image(Artwork.padlock.rawValue)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+        }
+    }
+
+    /// How far the waiting payment's time has run, as its block on the vault
+    /// screen shows it.
+    private var fill: Double {
+        guard let payment = status?.payment else { return 0.4 }
+        return BlockConfirmation.fill(sentAt: payment.sentAt, expected: payment.usualWait, now: Date())
     }
 
     /// The vault's state in a word or two, where a payment's time would sit.

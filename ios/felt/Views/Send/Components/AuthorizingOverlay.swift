@@ -5,6 +5,10 @@ import SwiftUI
 /// with the preserved payment facts (to / amount / fee) shown once beneath and
 /// a pinned CTA. The caller owns the toolbar header.
 struct PaymentStatusView: View {
+    /// How full the sent payment's block shows: a first measure of liquid,
+    /// enough to read as a block that has begun to fill rather than an empty box.
+    static let sentFill = 0.2
+
     enum Phase: Equatable {
         case processing
         case success
@@ -280,13 +284,12 @@ struct PaymentStatusView: View {
                 // a celebration MOUNT gets the state-driven twin below,
                 // because transitions and change-keyed effects never fire
                 // on a fresh subtree's initial content.
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.statusGlyph)
-                    .foregroundStyle(.green)
-                    .symbolEffect(
-                        .bounce,
-                        value: reduceMotion ? 0 : (mountedCelebrating ? (entered ? 1 : 0) : phaseKey)
-                    )
+                // The payment is on the network, not yet in a block: the same
+                // glass block its receipt shows, just begun to fill. Green
+                // and the bounce wait for the moment it lands (DESIGN.md,
+                // Block confirmation card).
+                BlockFace(kind: .waiting(fill: Self.sentFill), size: 64)
+                    .accessibilityLabel("Sent, waiting for a block")
                     .opacity(bandVisible ? 1 : 0)
                     .scaleEffect(staged && !entered ? 0.92 : 1)
                     .blur(radius: staged && !entered ? 4 : 0)

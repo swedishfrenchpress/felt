@@ -6,7 +6,7 @@ Android.
 <p align="center">
   <img src="docs/readme/wallet.png" width="260" alt="The Wallet tab: the balance and recent activity">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/readme/vault.png" width="260" alt="The quantum vault holding bitcoin, with its three stops: Moved in, Protected, Moved out">
+  <img src="docs/readme/vault.png" width="260" alt="The quantum vault holding bitcoin: its locked block beside the newest blocks on the chain">
 </p>
 
 felt holds on-chain bitcoin and nothing else: one seed phrase, one balance, an

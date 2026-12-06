@@ -538,8 +538,9 @@ private struct VaultGuardGrid: View {
     }
 }
 
-/// The vault's 79 secrets as dots: a few flicker while the phone searches,
-/// and once the spend is found the nine it shows stay lit.
+/// The vault's 79 secrets while the phone searches: the same rounded squares
+/// as the guarding grid, the short last row centred. A few flicker; once the
+/// spend is found the nine it shows stay lit, green.
 private struct SecretsGrid: View {
     let found: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -551,23 +552,24 @@ private struct SecretsGrid: View {
         TimelineView(.periodic(from: .now, by: found ? 3600 : (reduceMotion ? 0.45 : 0.09))) { context in
             Canvas { canvas, area in
                 let step = min(area.width, area.height) / 9
-                let dot = step * 0.32
+                let dot = step * 0.58
                 var lit = Set<Int>()
                 if !found {
                     var rng = SeededRandom(seed: UInt64(context.date.timeIntervalSinceReferenceDate * 11))
                     while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
                 }
                 for index in 0..<Self.count {
+                    let (row, column) = VaultGuardGrid.position(index)
                     let rect = CGRect(
-                        x: (CGFloat(index % 9) + 0.5) * step - dot / 2,
-                        y: (CGFloat(index / 9) + 0.5) * step - dot / 2,
+                        x: (CGFloat(column) + 0.5) * step - dot / 2,
+                        y: (CGFloat(row) + 0.5) * step - dot / 2,
                         width: dot, height: dot
                     )
                     let color: Color = found
                         ? (Self.shown.contains(index) ? .green : .secondary.opacity(0.5))
                         : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
-                    let grown = found && Self.shown.contains(index) ? rect.insetBy(dx: -dot * 0.3, dy: -dot * 0.3) : rect
-                    canvas.fill(Path(ellipseIn: grown), with: .color(color))
+                    let grown = found && Self.shown.contains(index) ? rect.insetBy(dx: -dot * 0.15, dy: -dot * 0.15) : rect
+                    canvas.fill(Path(roundedRect: grown, cornerRadius: grown.width * 0.28), with: .color(color))
                 }
             }
         }

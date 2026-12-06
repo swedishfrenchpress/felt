@@ -1500,6 +1500,17 @@ shows the next block beside the last three.
   each block. A new title is announced; "16 min late" becoming "17 min late" is
   not. The words are worked out in `BlockConfirmation` (tested in
   `BlockConfirmationTests`) and drawn by `BlockConfirmationCard`.
+- **The same blocks elsewhere** *(2026-12-06, a consistency pass the user
+  asked for)*: the search's 79 secrets are the guarding grid's rounded
+  squares, the short last row centred, the nine found lit green; the "Bitcoin
+  sent" screen shows the waiting glass block, a fifth full, where the 64pt
+  green check stood, since the payment is not in a block yet and green and the
+  bounce belong to the moment it lands; and the vault's row on the Wallet tab
+  shows the vault's own block in small (glass filling while bitcoin moves,
+  the locked vault block while protected). Left alone on purpose: the chrome
+  artwork on empty screens (felt's brand family, where nothing is happening),
+  History rows' direction arrows, and the green checks on restore and in
+  Settings, which are not payments.
 - **Android:** not yet. See the parity checklist.
 
 ### Notifications
