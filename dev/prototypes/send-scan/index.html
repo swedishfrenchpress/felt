@@ -1,0 +1,670 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: Scan on Send to</title>
+<style>
+  /*
+    VOICE: felt's Send to sheet, as it would ship; the harness stays out of the way.
+    IDEA: the scan entry is a drawing in felt's own families, not a list row.
+    PICTURE: one phone, the sheet up, the keyboard up as the app opens it.
+    COLOUR and TYPE: iOS system palette and SF, ink only; nothing branded.
+    LAYOUT: the phone centred, the picker on top, one line naming the variant.
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0;
+    --secondary: rgba(60, 60, 67, 0.6); --placeholder: rgba(60, 60, 67, 0.3);
+    --behind: #c9c9ce; --backdrop: #e8e8ec;
+    --field: rgba(120, 120, 128, 0.08); --field-edge: rgba(0, 0, 0, 0.06);
+    --kb: #d6d8de; --key: #fff; --key-ink: #000; --key-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+    --glass: rgba(255, 255, 255, 0.8); --glass-edge: rgba(0, 0, 0, 0.08); --fill2: rgba(120, 120, 128, 0.16);
+    --sheet-edge: rgba(0, 0, 0, 0);
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255;
+    --secondary: rgba(235, 235, 245, 0.6); --placeholder: rgba(235, 235, 245, 0.3);
+    --behind: #000; --backdrop: #141416;
+    --field: #1c1c1e; --field-edge: rgba(255, 255, 255, 0.07);
+    --kb: #1f1f1f; --key: #474747; --key-ink: #fff; --key-shadow: none;
+    --glass: rgba(44, 44, 48, 0.78); --glass-edge: rgba(255, 255, 255, 0.1); --fill2: rgba(120, 120, 128, 0.32);
+    --sheet-edge: rgba(255, 255, 255, 0.14);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--backdrop); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+
+  .mode-toggle {
+    position: fixed; top: 22px; right: 24px; z-index: 30;
+    border: 0; background: transparent; padding: 6px 2px; cursor: pointer;
+    font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .about {
+    position: fixed; left: 28px; top: 84px; width: 240px; z-index: 5;
+    font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+  }
+  .about b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+  @media (max-width: 1000px) { .about { display: none; } }
+
+  /* ---------- the phone ---------- */
+  .device-wrap { position: absolute; left: 50%; top: 72px; transform-origin: top center; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--behind); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+    user-select: none; -webkit-user-select: none;
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 40; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 39;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink);
+  }
+  body:not([data-mode="dark"]) .statusbar { color: #000; }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+
+  .sheet {
+    position: absolute; top: 50px; left: 0; right: 0; bottom: 0; z-index: 2;
+    background: var(--bg); border-radius: 38px 38px 0 0;
+    box-shadow: inset 0 0.5px 0 0 var(--sheet-edge), 0 -0.5px 0 0 var(--sheet-edge);
+  }
+  .grabber { position: absolute; top: 5px; left: 50%; transform: translateX(-50%); width: 36px; height: 5px; border-radius: 3px; background: rgba(var(--ink-rgb), 0.3); }
+  .sheet-title { position: absolute; top: 24px; left: 0; right: 0; text-align: center; font: 600 17px/24px -apple-system, BlinkMacSystemFont, sans-serif; }
+
+  .field-row { position: absolute; top: 80px; left: 16px; right: 16px; display: flex; gap: 8px; }
+  .field {
+    flex: 1; height: 54px; border-radius: 13px; display: flex; align-items: center; gap: 12px; padding: 0 16px;
+    background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); cursor: text;
+  }
+  .field input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink);
+    font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; caret-color: var(--ink); padding: 0;
+  }
+  .field input::placeholder { color: var(--placeholder); }
+  .field .paste { border: 0; background: none; padding: 8px 0; cursor: pointer; color: var(--ink); font: 600 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .field .clear { border: 0; background: none; padding: 0; cursor: pointer; color: rgba(var(--ink-rgb), 0.35); display: grid; place-items: center; }
+
+  /* The room for the picture: under the field, above the keyboard. */
+  .room { position: absolute; top: 162px; left: 0; right: 0; height: 606px; display: grid; place-items: center; }
+  .lift { transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1); }
+  .device[data-kb] .lift { transform: translateY(-135px); }
+
+  .art {
+    position: relative; display: grid; place-items: center; cursor: pointer; border: 0; padding: 0; background: none;
+    -webkit-tap-highlight-color: transparent; touch-action: none;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .art[data-down] { transform: scale(0.96); transition-duration: 90ms; }
+  .art:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 8px; border-radius: 16px; }
+  .art canvas { display: block; }
+
+  .scan-btn { flex: none; border: 0; padding: 0; background: none; cursor: pointer; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .scan-btn:active { transform: scale(0.94); }
+  .scan-btn:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; border-radius: 14px; }
+
+  /* The block card's glass block: an outer frame (corners 22%), a face inset
+     12.5% (corners 60% of the frame's), both in secondarySystemFill. */
+  .block { position: relative; border-radius: 22%; }
+  .block.glass { background: var(--fill2); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.08); }
+  .block .face { position: absolute; inset: 12.5%; border-radius: 17.6%; overflow: hidden; background: var(--fill2); }
+  .block .face canvas { display: block; }
+
+  /* ---------- keyboard ---------- */
+  .keyboard {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 303px; z-index: 10;
+    background: var(--kb); border-radius: 30px 30px 0 0; padding: 24px 7px 0;
+    transform: translateY(100%); transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .device[data-kb] .keyboard { transform: none; }
+  .kb-row { display: flex; justify-content: center; gap: 6px; margin-bottom: 12px; }
+  .key {
+    height: 42px; width: 32.4px; border: 0; border-radius: 8.5px; padding: 0; flex: none;
+    background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow);
+    font: 400 23px/42px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+  }
+  .key:active { filter: brightness(1.25); }
+  body:not([data-mode="dark"]) .key:active { filter: brightness(0.9); }
+  .key.wide { width: 44px; font-size: 13px; }
+  .key.w90 { width: 90px; font-size: 16px; }
+  .key.space { flex: 1; }
+  .kb-row.last { justify-content: space-between; }
+  .kb-foot { display: flex; justify-content: space-between; padding: 10px 28px 0; color: var(--key-ink); }
+
+  /* ---------- scanner (placeholder camera) ---------- */
+  .scanner {
+    position: absolute; top: 58px; left: 0; right: 0; bottom: 0; z-index: 20; border-radius: 38px 38px 0 0; overflow: hidden;
+    background: #0d0d0e; transform: translateY(102%); transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .device[data-scan] .scanner { transform: none; }
+  .scanner .feed { position: absolute; inset: -40px; filter: blur(28px); opacity: 0.9; }
+  .scanner .feed i { position: absolute; border-radius: 50%; }
+  .scanner .close {
+    position: absolute; top: 16px; left: 16px; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer;
+    background: rgba(60, 60, 64, 0.6); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; display: grid; place-items: center;
+  }
+  .scanner .hint { position: absolute; bottom: 64px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.75); font: 500 15px/1.3 -apple-system, BlinkMacSystemFont, sans-serif; }
+
+  /* ---------- picker: harness chrome, from the prototype skill's spec ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-replay { padding: 0 10px; margin-left: 8px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lift, .keyboard, .scanner, .art { transition: none; }
+  }
+</style>
+</head>
+<body data-mode="dark">
+
+<button class="mode-toggle" id="mode">Light mode</button>
+<div class="about" id="about"></div>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Block</button>
+  <button class="proto-picker-item">Cells</button>
+  <button class="proto-picker-item">Beside</button>
+  <button class="proto-picker-item">Eye</button>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<div class="device-wrap" id="wrap">
+  <div class="device" id="device" data-kb>
+    <div class="island"></div>
+    <div class="statusbar">
+      <span>22:40</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+        <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity="0.4"/></svg>
+      </span>
+    </div>
+
+    <div class="sheet" id="sheet">
+      <div class="grabber"></div>
+      <div class="sheet-title">Send to</div>
+      <div id="stage"></div>
+    </div>
+
+    <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+
+    <div class="scanner" id="scanner" aria-hidden="true">
+      <div class="feed">
+        <i style="left:10%;top:8%;width:60%;height:40%;background:#5a4a3a"></i>
+        <i style="left:45%;top:30%;width:55%;height:45%;background:#2e3a44"></i>
+        <i style="left:5%;top:55%;width:50%;height:40%;background:#3b3029"></i>
+        <i style="left:55%;top:70%;width:40%;height:30%;background:#c9b79a;opacity:.5"></i>
+      </div>
+      <button class="close" id="scan-close" aria-label="Close">
+        <svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 2l10 10M12 2 2 12"/></svg>
+      </button>
+      <div class="hint">Camera</div>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const device = document.getElementById('device');
+const stageEl = document.getElementById('stage');
+const about = document.getElementById('about');
+const SAMPLE = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+
+// ---------------- theme ----------------
+const modeBtn = document.getElementById('mode');
+modeBtn.addEventListener('click', () => {
+  const dark = document.body.dataset.mode === 'dark';
+  document.body.dataset.mode = dark ? 'light' : 'dark';
+  modeBtn.textContent = dark ? 'Dark mode' : 'Light mode';
+});
+const ink = () => document.body.dataset.mode === 'dark' ? '255,255,255' : '0,0,0';
+
+// ---------------- fit the phone to the window ----------------
+const wrap = document.getElementById('wrap');
+function fit() {
+  const s = Math.min(1, (innerHeight - 96) / 876, (innerWidth - 32) / 417);
+  wrap.style.transform = `translateX(-50%) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+// ---------------- keyboard ----------------
+const kb = document.getElementById('keyboard');
+const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+kb.innerHTML = `
+  <div class="kb-row">${[...rows[0]].map(k => `<button class="key" data-k="${k}">${k}</button>`).join('')}</div>
+  <div class="kb-row">${[...rows[1]].map(k => `<button class="key" data-k="${k}">${k}</button>`).join('')}</div>
+  <div class="kb-row" style="justify-content:space-between"><button class="key wide">shift</button>
+    <span style="display:flex;gap:6px">${[...rows[2]].map(k => `<button class="key" data-k="${k}">${k}</button>`).join('')}</span>
+    <button class="key wide" data-k="del">delete</button></div>
+  <div class="kb-row last"><button class="key w90">123</button><button class="key space" data-k=" "></button><button class="key w90" data-k="go">continue</button></div>
+  <div class="kb-foot">
+    <svg width="30" height="30" viewBox="0 0 30 30" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="15" cy="15" r="12"/><ellipse cx="15" cy="15" rx="5.5" ry="12"/><path d="M3 15h24M5 8.5h20M5 21.5h20"/></svg>
+    <svg width="24" height="30" viewBox="0 0 24 30" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="7" y="2" width="10" height="17" rx="5"/><path d="M3 14a9 9 0 0 0 18 0M12 23v5M7 28h10"/></svg>
+  </div>`;
+kb.addEventListener('pointerdown', e => e.preventDefault()); // keep the field focused
+kb.addEventListener('click', e => {
+  const k = e.target.closest('[data-k]')?.dataset.k;
+  const input = stageEl.querySelector('input');
+  if (!k || !input) return;
+  if (k === 'del') input.value = input.value.slice(0, -1);
+  else if (k === 'go') input.blur();
+  else input.value += k;
+  input.dispatchEvent(new Event('input'));
+});
+const setKeyboard = on => device.toggleAttribute('data-kb', on);
+
+// ---------------- scanner ----------------
+const openScanner = () => {
+  stageEl.querySelector('input')?.blur();
+  setKeyboard(false);
+  device.setAttribute('data-scan', '');
+};
+document.getElementById('scan-close').addEventListener('click', () => device.removeAttribute('data-scan'));
+
+// ---------------- shared sheet body ----------------
+function fieldRow(extra = '') {
+  return `<div class="field-row">
+    <label class="field">
+      <input type="text" inputmode="none" placeholder="Bitcoin address" aria-label="Bitcoin address" autocomplete="off" spellcheck="false">
+      <span class="trail"></span>
+    </label>${extra}
+  </div>`;
+}
+function wireField(stage) {
+  const input = stage.querySelector('input');
+  const trail = stage.querySelector('.trail');
+  const renderTrail = () => {
+    trail.innerHTML = input.value
+      ? `<button class="clear" aria-label="Clear"><svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/></svg></button>`
+      : `<button class="paste">Paste</button>`;
+  };
+  renderTrail();
+  input.addEventListener('input', renderTrail);
+  input.addEventListener('focus', () => setKeyboard(true));
+  input.addEventListener('blur', () => setKeyboard(false));
+  trail.addEventListener('pointerdown', e => e.preventDefault());
+  trail.addEventListener('click', e => {
+    e.preventDefault();
+    if (e.target.closest('.paste')) input.value = SAMPLE;
+    else if (e.target.closest('.clear')) input.value = '';
+    input.dispatchEvent(new Event('input'));
+  });
+  // The app focuses the field on arrival, so the keyboard is up.
+  input.focus({ preventScroll: true });
+  setKeyboard(true);
+  return input;
+}
+// A tap on the empty sheet puts the keyboard away, as a scroll would.
+document.getElementById('sheet').addEventListener('pointerdown', e => {
+  if (e.target.closest('.field, .art, .scan-btn')) return;
+  e.preventDefault();
+  stageEl.querySelector('input')?.blur();
+});
+
+// Press, then open the scanner on release; a drag does not count as a tap.
+function pressable(el, { onTap, dragTolerance = 6 } = {}) {
+  let start = null;
+  el.addEventListener('pointerdown', e => { start = [e.clientX, e.clientY]; el.setAttribute('data-down', ''); e.preventDefault(); });
+  const end = e => {
+    el.removeAttribute('data-down');
+    if (!start) return;
+    const moved = Math.hypot(e.clientX - start[0], e.clientY - start[1]);
+    start = null;
+    if (e.type === 'pointerup' && moved < dragTolerance) onTap();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', e => { if (start) { el.removeAttribute('data-down'); start = null; } });
+  el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } });
+}
+
+// ---------------- cells: felt's rounded squares ----------------
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(devicePixelRatio || 1, 3) * 1.5; // the phone may be scaled; stay sharp
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  return { c, ctx };
+}
+function cell(ctx, x, y, s, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, s, s, r); else ctx.rect(x, y, s, s);
+  ctx.fill();
+}
+function rng(seed) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); }
+
+// ================================================================
+// Shared: a QR drawn in the padlock grid's cells (62% of the pitch,
+// corners at 28% of the cell), and the waiting block's liquid.
+// ================================================================
+function qrMarks(n, seed) {
+  // A believable QR: three finders with their quiet ring, data elsewhere.
+  const r = rng(seed), m = [], kind = [];
+  for (let y = 0; y < n; y++) { m.push([]); kind.push([]); for (let x = 0; x < n; x++) { m[y].push(r() > 0.5 ? 1 : 0); kind[y].push('data'); } }
+  for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) for (let y = -1; y <= 7; y++) for (let x = -1; x <= 7; x++) {
+    const X = fx + x, Y = fy + y; if (X < 0 || Y < 0 || X >= n || Y >= n) continue;
+    const d = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+    m[Y][X] = d === 3 || d <= 1 ? 1 : 0; kind[Y][X] = d <= 3 ? 'finder' : 'quiet';
+  }
+  for (let i = 8; i < n - 8; i++) { m[6][i] = m[i][6] = i % 2 ? 0 : 1; }
+  return { n, m, kind };
+}
+const searchLit = (x, y, t) => (((x * 73856093) ^ (y * 19349663) ^ (Math.floor(t / 72) * 83492791)) >>> 0) % 100 < 9;
+// Liquid from the block card: ink at 34% to 22%, a lit surface line on top.
+function liquid(ctx, x, y, w, h, surface, depth, I, dark) {
+  if (surface >= y + h) return;
+  const bottom = Math.min(y + h, surface + depth);
+  const g = ctx.createLinearGradient(0, surface, 0, bottom);
+  g.addColorStop(0, `rgba(${I},0.34)`);
+  g.addColorStop(1, depth >= h ? `rgba(${I},0.22)` : `rgba(${I},0)`);
+  ctx.fillStyle = g; ctx.fillRect(x, Math.max(surface, y), w, bottom - Math.max(surface, y));
+  if (surface > y) { ctx.fillStyle = `rgba(255,255,255,${dark ? 0.5 : 0.7})`; ctx.fillRect(x, surface, w, 1.5); }
+}
+const isDark = () => document.body.dataset.mode === 'dark';
+const easeInOut = x => x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+function blockHTML(size, extra = '') {
+  return `<div class="block glass" style="width:${size}px;height:${size}px" ${extra}><div class="face"></div></div>`;
+}
+// Runs a draw loop; under Reduce Motion it draws once, and again when the theme flips.
+function loop(draw) {
+  let raf;
+  const t0 = performance.now();
+  const tick = now => { draw(reduceMotion ? 1e6 : now - t0, now); if (!reduceMotion) raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+  const mo = new MutationObserver(() => { if (reduceMotion) draw(1e6, performance.now()); });
+  mo.observe(document.body, { attributes: true });
+  return () => { cancelAnimationFrame(raf); mo.disconnect(); };
+}
+
+// ================================================================
+// 1. Block: one large glass block, a QR on its face, the liquid's
+//    lit line passing up through it.
+// ================================================================
+function blockVariant() {
+  const SIZE = 216;
+  return {
+    name: 'Block',
+    about: 'The picture alone, centred, no words. One large glass block from the block card, a QR of cells on its face. The liquid\'s lit line rises through it, lighting the cells it passes. Tap: it tops up, then the camera opens.',
+    html: fieldRow() + `<div class="room"><div class="lift"><button class="art" aria-label="Scan QR code">${blockHTML(SIZE)}</button></div></div>`,
+    init(stage) {
+      wireField(stage);
+      const art = stage.querySelector('.art');
+      const F = SIZE * 0.75, M = 11;
+      const { c, ctx } = makeCanvas(F, F);
+      art.querySelector('.face').append(c);
+      const { n, m, kind } = qrMarks(17, 9);
+      const P = (F - 2 * M) / n, S = P * 0.62;
+      const r = rng(5); const settle = m.map(row => row.map(() => 100 + r() * 560));
+      let topUpAt = -1;
+      pressable(art, { onTap: () => {
+        if (topUpAt >= 0) return;
+        topUpAt = performance.now();
+        setTimeout(() => { openScanner(); setTimeout(() => { topUpAt = -1; }, 450); }, reduceMotion ? 0 : 380);
+      } });
+      art.animate([{ opacity: 0, transform: 'scale(0.96)' }, { opacity: 1, transform: 'scale(1)' }], { duration: reduceMotion ? 0 : 320, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      return loop((t, now) => {
+        const I = ink(), dark = isDark();
+        ctx.clearRect(0, 0, F, F);
+        // The rise: bottom to top over 1.5 s, then a rest. The wash below the line is short, so the code stays readable.
+        const cyc = (t - 900) % 3800, k = cyc / 1500;
+        let surface = t > 900 && k <= 1 ? F + 4 - easeInOut(k) * (F + 40) : F + 99;
+        let depth = F * 0.32;
+        if (topUpAt >= 0) { const u = Math.min(1, (now - topUpAt) / 300); surface = F - (1 - Math.pow(1 - u, 3)) * F; depth = F; }
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const on = m[y][x], fin = kind[y][x] === 'finder';
+          let a = on ? (fin ? 0.85 : 0.5) : 0.1;
+          if (t < settle[y][x]) a = searchLit(x, y, t) ? 0.5 : 0.08;
+          const cy = M + (y + 0.5) * P;
+          const d = cy - surface;
+          const lit = d > -P * 0.6 && d < depth ? Math.exp(-Math.pow(d / (P * 2.2), 2)) : 0;
+          a = on ? a + (1 - a) * lit : a + lit * 0.2;
+          ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+          cell(ctx, M + x * P + (P - S) / 2, M + y * P + (P - S) / 2, S, S * 0.28);
+        }
+        liquid(ctx, 0, 0, F, F, surface, depth, I, dark);
+      });
+    }
+  };
+}
+
+// ================================================================
+// 2. Cells: the bare QR in the padlock grid's cells. It lights top to
+//    bottom and fades back, as the guarding grid does on a new block.
+// ================================================================
+function cellsVariant() {
+  return {
+    name: 'Cells',
+    about: 'The picture alone, centred, no words, and no block around it. A QR in the padlock grid\'s cells. It searches in like the vault\'s secrets, then every few seconds lights top to bottom and fades back over 1.1 s, as the guarding grid does when a block arrives. Tap it to scan.',
+    html: fieldRow() + `<div class="room"><div class="lift"><button class="art" aria-label="Scan QR code"></button></div></div>`,
+    init(stage) {
+      wireField(stage);
+      const art = stage.querySelector('.art');
+      const { n, m, kind } = qrMarks(21, 11);
+      const P = 10.4, S = P * 0.62, W = n * P;
+      const { c, ctx } = makeCanvas(W, W);
+      art.append(c);
+      pressable(art, { onTap: openScanner });
+      const r = rng(5); const settle = m.map(row => row.map(() => 120 + r() * 620));
+      return loop(t => {
+        const I = ink();
+        ctx.clearRect(0, 0, W, W);
+        const cyc = (t - 1000) % 4200;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const on = m[y][x], fin = kind[y][x] === 'finder';
+          let a = on ? (fin ? 0.85 : 0.5) : 0.13;
+          if (t < settle[y][x]) a = searchLit(x, y, t) ? 0.5 : 0.08;
+          else if (t < settle[y][x] + 160) a *= (t - settle[y][x]) / 160;
+          if (t > 1000) {
+            // The light runs down the rows in half a second; each cell fades back over 1.1 s.
+            const since = cyc - (y / n) * 520;
+            const lift = since < 0 ? 0 : since < 70 ? since / 70 : Math.max(0, 1 - (since - 70) / 1100) ** 2;
+            a = on ? a + (1 - a) * lift : a + lift * 0.12;
+          }
+          ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+          cell(ctx, x * P + (P - S) / 2, y * P + (P - S) / 2, S, S * 0.28);
+        }
+      });
+    }
+  };
+}
+
+// ================================================================
+// 3. Beside: no picture in the room; a small glass block the field's
+//    height, beside it.
+// ================================================================
+function besideVariant() {
+  return {
+    name: 'Beside',
+    about: 'No picture in the room. Scan becomes a small glass block beside the field, the field\'s height, with a little QR on its face that the liquid\'s line passes up through now and then. The sheet stays empty and calm.',
+    html: fieldRow(`<button class="scan-btn" aria-label="Scan QR code">${blockHTML(54)}</button>`) + `<div class="room"></div>`,
+    init(stage) {
+      wireField(stage);
+      const btn = stage.querySelector('.scan-btn');
+      btn.addEventListener('pointerdown', e => e.preventDefault());
+      btn.addEventListener('click', openScanner);
+      const F = 54 * 0.75, M = 5;
+      const { c, ctx } = makeCanvas(F, F);
+      btn.querySelector('.face').append(c);
+      const n = 9, P = (F - 2 * M) / n, S = P * 0.66;
+      const r = rng(23), m = [], kind = [];
+      for (let y = 0; y < n; y++) { m.push([]); kind.push([]); for (let x = 0; x < n; x++) { m[y].push(r() > 0.45 ? 1 : 0); kind[y].push('data'); } }
+      for (const [fx, fy] of [[0, 0], [6, 0], [0, 6]]) for (let y = -1; y <= 3; y++) for (let x = -1; x <= 3; x++) {
+        const X = fx + x, Y = fy + y; if (X < 0 || Y < 0 || X >= n || Y >= n) continue;
+        const inside = x >= 0 && y >= 0 && x <= 2 && y <= 2;
+        m[Y][X] = inside ? 1 : 0; kind[Y][X] = inside ? 'finder' : 'quiet';
+      }
+      const settle = m.map(row => row.map(() => 80 + r() * 420));
+      return loop(t => {
+        const I = ink(), dark = isDark();
+        ctx.clearRect(0, 0, F, F);
+        const k = ((t - 900) % 5200) / 1100;
+        const surface = t > 900 && k <= 1 ? F + 2 - easeInOut(k) * (F + 14) : F + 99;
+        for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+          const on = m[y][x];
+          let a = on ? (kind[y][x] === 'finder' ? 0.9 : 0.55) : 0.1;
+          if (t < settle[y][x]) a = searchLit(x, y, t * 0.6) ? 0.5 : 0.08;
+          const d = M + (y + 0.5) * P - surface;
+          const lit = d > -P && d < F * 0.35 ? Math.exp(-Math.pow(d / (P * 1.6), 2)) : 0;
+          a = on ? a + (1 - a) * lit : a + lit * 0.2;
+          ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+          cell(ctx, M + x * P + (P - S) / 2, M + y * P + (P - S) / 2, S, S * 0.28);
+        }
+        liquid(ctx, 0, 0, F, F, surface, F * 0.35, I, dark);
+      });
+    }
+  };
+}
+
+// ================================================================
+// 4. Eye: the weird one. The cells make an eye; its pupil is a QR finder.
+// ================================================================
+function eyeVariant() {
+  return {
+    name: 'Eye',
+    about: 'The weird one. The padlock grid\'s cells make an eye that watches your pointer and blinks. Its pupil is a QR finder square, its iris QR data. Tap it: it opens wide, then the camera opens.',
+    html: fieldRow() + `<div class="room"><div class="lift"><button class="art" aria-label="Scan QR code"></button></div></div>`,
+    init(stage) {
+      wireField(stage);
+      const art = stage.querySelector('.art');
+      const C = 27, Rw = 17, P = 10, S = P * 0.66, cx = 13, cy = 8;
+      const { c, ctx } = makeCanvas(C * P, Rw * P);
+      art.append(c);
+      const cur = Array.from({ length: Rw }, () => new Float32Array(C));
+      let open = reduceMotion ? 1 : 0, wide = 0, tapping = false;
+      let gaze = [0, 0], lastPointer = -1e9, nextSaccade = 0, nextBlink = 1600, blinkAt = -1, last = performance.now();
+      const r = rng(41);
+      const data = Array.from({ length: 15 }, () => Array.from({ length: 15 }, () => r() > 0.5));
+      pressable(art, { onTap: () => {
+        if (tapping) return; tapping = true; wide = 1;
+        setTimeout(() => { openScanner(); tapping = false; wide = 0; }, reduceMotion ? 0 : 260);
+      } });
+      const onMove = e => {
+        const b = c.getBoundingClientRect(), scale = b.width / (C * P);
+        const vx = (e.clientX - (b.left + b.width / 2)) / scale, vy = (e.clientY - (b.top + b.height / 2)) / scale;
+        gaze = [Math.round(5 * Math.tanh(vx / 160)), Math.round(2.2 * Math.tanh(vy / 140))];
+        lastPointer = performance.now();
+      };
+      document.addEventListener('pointermove', onMove);
+      const halfHeight = dx => 7.2 * Math.pow(Math.max(0, 1 - dx * dx), 0.85);
+      const stop = loop((t, now) => {
+        const dt = Math.min(now - last, 50); last = now;
+        if (!reduceMotion) {
+          if (now - lastPointer > 2500 && t > nextSaccade) {
+            gaze = r() < 0.35 ? [0, 0] : [Math.round((r() * 2 - 1) * 4), Math.round((r() * 2 - 1) * 1.6)];
+            nextSaccade = t + 1100 + r() * 1800;
+          }
+          let o = 1;
+          if (t > nextBlink && blinkAt < 0) blinkAt = t;
+          if (blinkAt >= 0) {
+            const b = t - blinkAt;
+            o = b < 90 ? 1 - b / 90 : b < 240 ? (b - 90) / 150 : 1;
+            if (b >= 240) { blinkAt = -1; nextBlink = t + (r() < 0.2 ? 180 : 2600 + r() * 3200); }
+          }
+          if (t < 420) o = Math.min(o, 1 - Math.pow(1 - t / 420, 3)); // opens out of a closed seam
+          open = o + wide * 0.14;
+        }
+        const I = ink(), k = reduceMotion ? 1 : 1 - Math.exp(-dt / 45);
+        ctx.clearRect(0, 0, C * P, Rw * P);
+        const ix = cx + gaze[0], iy = cy + gaze[1];
+        for (let y = 0; y < Rw; y++) for (let x = 0; x < C; x++) {
+          const dx = (x - cx) / 13.5, h = Math.max(halfHeight(dx) * open, 0.5), dy = Math.abs(y - cy);
+          let a = 0;
+          if (dy <= h && Math.abs(dx) < 1) {
+            const edge = dy > h - 1 || Math.abs(x - cx) >= 12;
+            a = edge ? 0.4 : 0.13;
+            const ox = x - ix, oy = y - iy, ring = Math.max(Math.abs(ox), Math.abs(oy));
+            if (ring <= 3) a = ring === 3 || ring <= 1 ? 0.92 : 0.04;
+            else if (Math.hypot(ox, oy) <= 6.1 && !edge) a = data[oy + 7]?.[ox + 7] ? 0.55 : 0.22;
+            if (h <= 0.5) a = 0.4; // closed: only the seam
+          }
+          cur[y][x] += (a - cur[y][x]) * k;
+          if (cur[y][x] < 0.01) continue;
+          ctx.fillStyle = `rgba(${I},${cur[y][x].toFixed(3)})`;
+          cell(ctx, x * P + (P - S) / 2, y * P + (P - S) / 2, S, S * 0.28);
+        }
+      });
+      return () => { stop(); document.removeEventListener('pointermove', onMove); };
+    }
+  };
+}
+
+
+// ---------------- picker wiring (from the skill's reference) ----------------
+const variants = [blockVariant(), cellsVariant(), besideVariant(), eyeVariant()];
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0, cleanup = () => {};
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function mount(i) {
+  cleanup(); cleanup = () => {};
+  device.removeAttribute('data-scan');
+  stageEl.innerHTML = '';
+  requestAnimationFrame(() => {
+    const v = variants[i];
+    stageEl.innerHTML = v.html;
+    about.innerHTML = `<b>${v.name}</b>${v.about}`;
+    try { cleanup = v.init(stageEl) || (() => {}); } catch (err) { console.error(err); }
+  });
+}
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j === i); if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', e => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+let requested = 1;
+try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>

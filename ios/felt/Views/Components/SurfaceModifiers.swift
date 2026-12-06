@@ -1,14 +1,15 @@
 import SwiftUI
 import UIKit
 
-// MARK: - Liquid Glass Adaptive Modifiers
-// iOS 26+ Liquid Glass with graceful fallbacks for earlier versions.
+// MARK: - Surface Modifiers
+// Quiet semantic fills for the app's surfaces and controls. felt draws no
+// Liquid Glass of its own on any iOS version.
 
 extension EnvironmentValues {
     /// Identifies the presentation surface shared controls are rendered on.
-    /// Compact sheets use an explicit tonal hierarchy; large flat sheets retain
-    /// their existing semantic fills, and the wallet canvas keeps Liquid Glass.
-    @Entry var bottomSheetSurfaceStyle: BottomSheetSurfaceStyle = .glass
+    /// Compact sheets use an explicit tonal hierarchy; large flat sheets and
+    /// the wallet canvas use quiet semantic fills.
+    @Entry var bottomSheetSurfaceStyle: BottomSheetSurfaceStyle = .canvas
 
     /// Set by ``View/contentFitDetent(_:enabled:estimate:navigationBar:step:stepResize:)``
     /// so ``View/contentFitMeasured(_:)`` can report the sheet's top chrome from
@@ -17,7 +18,7 @@ extension EnvironmentValues {
 }
 
 enum BottomSheetSurfaceStyle {
-    case glass
+    case canvas
     case flat
     case compact
 }
@@ -52,17 +53,19 @@ enum CompactSheetPalette {
 }
 
 extension View {
-    /// Applies Liquid Glass on iOS 26+; falls back to `.quaternary` background.
-    func liquidGlass<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
-        modifier(AdaptiveGlassSurface(shape: shape, interactive: interactive))
+    /// A quiet `.quaternary` fill in the given shape (or the sheet's own control
+    /// fill inside a bottom sheet). `interactive` is kept for call sites that
+    /// mark a tappable surface; the fill is the same either way.
+    func quietSurface<S: InsettableShape>(in shape: S, interactive: Bool = false) -> some View {
+        modifier(AdaptiveQuietSurface(shape: shape, interactive: interactive))
     }
 
-    /// Liquid Glass treatment for text-entry containers. The semantic separator
-    /// adds a hairline edge that adapts with the system appearance and increased
+    /// Surface for text-entry containers. The semantic separator adds a
+    /// hairline edge that adapts with the system appearance and increased
     /// contrast settings without changing the field's layout or hit testing.
-    func liquidGlassInput<S: InsettableShape>(in shape: S) -> some View {
+    func inputSurface<S: InsettableShape>(in shape: S) -> some View {
         self
-            .liquidGlass(in: shape)
+            .quietSurface(in: shape)
             .overlay {
                 shape
                     .stroke(Color(uiColor: .separator), lineWidth: 0.5)
@@ -70,9 +73,9 @@ extension View {
             }
     }
 
-    /// Full-width CTA capsule. Outside a flat bottom sheet it matches the
-    /// home-screen's neutral Liquid Glass action; inside one it becomes a
-    /// solid inverse-ink primary action.
+    /// Full-width CTA capsule. Outside a bottom sheet it is a quiet
+    /// `.quaternary` fill; inside one it becomes a solid inverse-ink primary
+    /// action.
     ///
     /// Pass `prominent: true` for the inverted-ink fill (black in light / white
     /// in dark) used by the enabled primary action — matches Android
@@ -81,7 +84,7 @@ extension View {
     /// Pass `destructive: true` for a solid system-red fill with a white label —
     /// the commit button of a confirm sheet whose action destroys something
     /// (deleting or replacing the wallet). Matches Android's error-colored confirm.
-    func glassButton(prominent: Bool = false, destructive: Bool = false) -> some View {
+    func capsuleButton(prominent: Bool = false, destructive: Bool = false) -> some View {
         self.buttonStyle(FullWidthCapsuleButtonStyle(prominent: prominent, destructive: destructive))
     }
 
@@ -116,8 +119,8 @@ extension View {
     }
 
     /// Gives an app-designed bottom sheet an opaque, adaptive surface. The
-    /// environment flag also converts shared glass
-    /// controls contained by this presentation into quiet semantic fills.
+    /// environment flag also gives the shared surfaces and controls inside
+    /// this presentation the sheet's own fills.
     func flatBottomSheetSurface() -> some View {
         self
             .environment(\.bottomSheetSurfaceStyle, .flat)
@@ -245,28 +248,24 @@ extension View {
 
 }
 
-/// Shared implementation for the legacy glass modifiers. Bottom sheets opt
-/// into an opaque surface vocabulary through the environment; all other views
-/// retain their existing iOS 26 Liquid Glass behavior and earlier-OS fallback.
-private struct AdaptiveGlassSurface<S: InsettableShape>: ViewModifier {
+/// Shared implementation for ``SwiftUI/View/quietSurface(in:interactive:)``.
+/// Bottom sheets pick their own fill through the environment; everywhere else
+/// gets the same `.quaternary` fill on every iOS version.
+private struct AdaptiveQuietSurface<S: InsettableShape>: ViewModifier {
     @Environment(\.bottomSheetSurfaceStyle) private var bottomSheetSurfaceStyle
     @Environment(\.colorScheme) private var colorScheme
 
     let shape: S
     let interactive: Bool
-    var fallbackMaterial: Material?
 
     @ViewBuilder
     func body(content: Content) -> some View {
-        if bottomSheetSurfaceStyle == .compact {
+        switch bottomSheetSurfaceStyle {
+        case .compact:
             content.background(CompactSheetPalette.control(for: colorScheme), in: shape)
-        } else if bottomSheetSurfaceStyle == .flat {
+        case .flat:
             content.background(Color.primary.opacity(0.11), in: shape)
-        } else if #available(iOS 26, *) {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
-        } else if let fallbackMaterial {
-            content.background(fallbackMaterial, in: shape)
-        } else {
+        case .canvas:
             content.background(.quaternary, in: shape)
         }
     }
@@ -387,34 +386,37 @@ struct SheetCloseButton: View {
     }
 }
 
-/// Sizes the label of an icon-only toolbar button.
-///
-/// Liquid Glass draws the button's capsule itself and sizes it to the label, so
-/// a hard 44×44 frame there stretches the capsule sideways: the home screen's
-/// gear and scanner, and every sheet's close button, rendered visibly wider and
-/// fatter than the system back button beside them. From iOS 26 the label is
-/// left alone so the system sizes and hit-tests these the way it does its own.
-///
-/// Before iOS 26 a toolbar icon carries no background, so it keeps the explicit
-/// HIG-minimum 44×44pt tap target.
+/// Sizes the label of an icon-only toolbar button: the HIG-minimum 44×44pt
+/// tap target on every iOS version. Toolbar items carry no background (see
+/// ``SwiftUI/ToolbarContent/withoutSharedBackground()``), so the frame only
+/// widens what can be tapped, never anything that is drawn.
 private struct ToolbarIconTapTarget: ViewModifier {
-    @ViewBuilder
     func body(content: Content) -> some View {
-        if #available(iOS 26, *) {
-            content
-        } else {
-            content
-                .frame(width: 44, height: 44)
-                .contentShape(Rectangle())
-        }
+        content
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
     }
 }
 
 extension View {
-    /// Gives an icon-only toolbar button's label the platform's own sizing.
+    /// Gives an icon-only toolbar button's label a 44×44pt tap target.
     /// Apply inside the label, on the `Image`.
     func toolbarIconTapTarget() -> some View {
         modifier(ToolbarIconTapTarget())
+    }
+}
+
+extension ToolbarContent {
+    /// From iOS 26 the system puts toolbar items on a shared Liquid Glass
+    /// background. felt uses no Liquid Glass, so every toolbar item turns it
+    /// off and stands as a bare control on the canvas, as it did before iOS 26.
+    @ToolbarContentBuilder
+    func withoutSharedBackground() -> some ToolbarContent {
+        if #available(iOS 26, *) {
+            sharedBackgroundVisibility(.hidden)
+        } else {
+            self
+        }
     }
 }
 
@@ -848,7 +850,7 @@ enum ContentFitSheetMetrics {
         } else {
             let bottomInset: CGFloat
             if #available(iOS 26, *) {
-                // iOS 26's floating glass sheets already rest above the home
+                // iOS 26's floating sheets already rest above the home
                 // indicator, so the window's bottom inset no longer applies to
                 // sheet content — folding it in lands as dead space under the
                 // sheet's own bottom padding (visible under onboarding's "Got it").
@@ -954,9 +956,8 @@ struct SettingsSectionFooter<Content: View>: View {
 
 // MARK: - Full Width Capsule Button Style
 
-/// Full-width capsule rendered as subtly-frosted Liquid Glass on iOS 26+,
-/// with a `.quaternary` fill fallback on iOS 18–25. In a flat bottom sheet,
-/// the same control becomes opaque inverse ink so its commit action remains
+/// Full-width capsule with a quiet `.quaternary` fill. In a bottom sheet the
+/// same control becomes opaque inverse ink so its commit action remains
 /// unmistakable against the quiet sheet surface.
 ///
 /// `prominent` swaps to inverted ink — pure black fill / white label in light
@@ -976,7 +977,7 @@ struct FullWidthCapsuleButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let ink = destructive ? Color(.systemRed) : (colorScheme == .dark ? Color.white : Color.black)
         let onInk = destructive ? Color.white : (colorScheme == .dark ? Color.black : Color.white)
-        let solid = prominent || destructive || bottomSheetSurfaceStyle != .glass
+        let solid = prominent || destructive || bottomSheetSurfaceStyle != .canvas
 
         let label = configuration.label
             .font(.body.weight(.semibold))
@@ -992,29 +993,14 @@ struct FullWidthCapsuleButtonStyle: ButtonStyle {
         return Group {
             if !isEnabled {
                 // Disabled swaps to the grey pair regardless of surface — a
-                // dimmed inverse-ink or glass ghost reads muddier than a
+                // dimmed inverse-ink or quiet-fill ghost reads muddier than a
                 // deliberate quiet fill with a muted label.
                 label.background(Color.primary.opacity(DisabledControlOpacity.fill), in: Capsule())
             } else if solid {
                 label
                     .background(ink, in: Capsule())
                     .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
-            } else if #available(iOS 26, *) {
-                if reduceMotion {
-                    label.glassEffect(
-                        .regular.tint(Color.primary.opacity(0.15)),
-                        in: Capsule()
-                    )
-                } else {
-                    label.glassEffect(
-                        .regular.tint(Color.primary.opacity(0.15)).interactive(),
-                        in: Capsule()
-                    )
-                }
             } else {
-                // iOS 26's `.interactive()` glass supplies its own press squish;
-                // the fallback surface gets a scale-on-press so the tactile
-                // feedback is at parity below iOS 26.
                 label.background(.quaternary, in: Capsule())
                     .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1)
             }
