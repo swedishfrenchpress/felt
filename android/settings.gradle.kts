@@ -20,3 +20,7 @@ dependencyResolutionManagement {
 rootProject.name = "felt"
 include(":app")
 include(":macrobenchmark")
+
+// The engine of the quantum vault: a Kotlin library with a Gradle build of
+// its own, so it also builds and tests without the app (vaultkit/README.md).
+includeBuild("vaultkit")

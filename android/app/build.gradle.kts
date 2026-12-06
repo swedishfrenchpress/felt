@@ -33,6 +33,20 @@ android {
         vectorDrawables {
             useSupportLibrary = true
         }
+        // The vault engine's native search kernel (vaultkit/native) is built
+        // for the processors phones and emulators have. Where it is missing,
+        // or the processor lacks the SHA-256 instructions, the engine uses
+        // its kernel written in Kotlin, with the same results.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64")
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("../vaultkit/native/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     buildTypes {
@@ -77,6 +91,9 @@ android {
     // Test doubles the JVM unit tests and the device tests both use.
     sourceSets.getByName("test").java.srcDir("src/sharedTest/java")
     sourceSets.getByName("androidTest").java.srcDir("src/sharedTest/java")
+    // The vault engine's own fixtures (the iPhone engine's answers), read in
+    // place by the device tests that hold the engine to them on Android.
+    sourceSets.getByName("androidTest").assets.srcDir("../vaultkit/src/test/resources")
 
     testOptions {
         execution = "ANDROIDX_TEST_ORCHESTRATOR"
@@ -142,8 +159,15 @@ dependencies {
     implementation(libs.bcprov)
     implementation(libs.bdk.android)
     implementation(libs.coil.compose)
+    // The quantum vault's engine, and the native curve code it needs on a phone.
+    implementation(libs.vaultkit)
+    implementation(libs.secp256k1.android)
 
     testImplementation(libs.junit)
+    // The curve code for the computer the unit tests run on.
+    testRuntimeOnly(libs.secp256k1.jvm.darwin)
+    testRuntimeOnly(libs.secp256k1.jvm.linux)
+    testRuntimeOnly(libs.secp256k1.jvm.mingw)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.core.ktx)
     androidTestImplementation(libs.androidx.test.runner)
