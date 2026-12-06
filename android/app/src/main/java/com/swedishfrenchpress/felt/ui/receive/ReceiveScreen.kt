@@ -51,31 +51,24 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountFormatter
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParser
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
-import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
-import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.components.PaymentDetailContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.QrCard
-import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.TabBarActionInset
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.onchainDepositSpoken
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.ui.components.shareText
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -114,12 +107,10 @@ internal fun receivedPayment(transactions: List<WalletTransaction>, address: Str
 fun ReceiveScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
-    priceService: PriceService,
     contentPadding: PaddingValues,
 ) {
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
-    val priceState by priceService.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val copy = rememberCopyAction()
@@ -134,8 +125,6 @@ fun ReceiveScreen(
     LaunchedEffect(nextUnused, walletState.network) {
         if (shown == null) shown = nextUnused
     }
-    var amountSats by remember(walletState.network) { mutableStateOf<Long?>(null) }
-    var amountSheetOpen by remember { mutableStateOf(false) }
     // Counts requests for a new address; each one turns the button's icon once.
     var newAddressCount by remember { mutableIntStateOf(0) }
     var copied by remember(shown) { mutableStateOf(false) }
@@ -166,7 +155,6 @@ fun ReceiveScreen(
     }
 
     val startOver: () -> Unit = {
-        amountSats = null
         shown = walletManager.state.value.receiveAddress
     }
 
@@ -218,10 +206,7 @@ fun ReceiveScreen(
                             onClick = {
                                 newAddressCount += 1
                                 scope.launch {
-                                    walletManager.useNewReceiveAddress()?.let { fresh ->
-                                        amountSats = null
-                                        shown = fresh
-                                    }
+                                    walletManager.useNewReceiveAddress()?.let { shown = it }
                                 }
                             },
                             // Unavailable while 20 revealed addresses are
@@ -242,7 +227,6 @@ fun ReceiveScreen(
         },
     ) { padding ->
         if (address == null) return@Scaffold
-        val request = BitcoinRequestParser.uri(address.address, amountSats)
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -276,9 +260,10 @@ fun ReceiveScreen(
                                 )
                             }
                         } else {
+                            // The code carries the address and nothing
+                            // else: an address cannot ask for an amount.
                             QrCard(
-                                content = request,
-                                copyText = address.address,
+                                content = address.address,
                                 size = qrSize,
                                 confirmationMessage = COPIED_ADDRESS_MESSAGE,
                             )
@@ -286,19 +271,6 @@ fun ReceiveScreen(
                     }
                 },
             ) {
-                val requested = amountSats
-                if (requested != null && !takeover) {
-                    AmountFlipDisplay(
-                        amountSats = requested,
-                        primary = AmountDisplayPrimary.fromRaw(settings.amountDisplayPrimary),
-                        onFlip = { settingsManager.setAmountDisplayPrimary(it.rawValue) },
-                        btcPrice = priceState.btcPrice.takeIf { settings.showFiatBalance && it > 0 },
-                        currencyCode = priceState.currencyCode,
-                        useBitcoinSymbol = settings.useBitcoinSymbol,
-                        primaryScale = AmountScale.Compact,
-                        primaryAccessibilityPrefix = "Requested amount",
-                    )
-                }
                 // The whole address, grouped so it can be checked against
                 // the sender's screen; tapping copies it. It stays under the
                 // amount while a payment is showing. A new address fades
@@ -315,15 +287,14 @@ fun ReceiveScreen(
                     )
                 }
             }
-            Column(
+            Box(
                 modifier = Modifier
                     .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(bottom = CashuTheme.spacing.snug),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                    // The app-wide margin under a bottom button.
+                    .padding(bottom = CashuTheme.spacing.comfortable),
             ) {
-                // The same three actions through a payment and after it; a
-                // payment only swaps the first pair for the one way on.
+                // Copy and Share while the code is up; a payment swaps the
+                // pair for the one way on.
                 Crossfade(
                     targetState = takeover,
                     animationSpec = if (reduceMotion) snap() else tween(200),
@@ -344,34 +315,13 @@ fun ReceiveScreen(
                             )
                             PrimaryButton(
                                 text = "Share",
-                                onClick = { context.shareText(request, subject = "Bitcoin address") },
+                                onClick = { context.shareText(address.address, subject = "Bitcoin address") },
                                 modifier = Modifier.weight(1f),
                             )
                         }
                     }
                 }
-                GhostButton(
-                    context = TextButtonContext.Screen,
-                    text = "Request amount",
-                    onClick = { amountSheetOpen = true },
-                    // Kept in place through a payment, so the buttons above
-                    // it never move; it has nothing to request then.
-                    enabled = !takeover,
-                )
             }
         }
-    }
-
-    if (amountSheetOpen) {
-        RequestAmountSheet(
-            initialAmount = amountSats,
-            settingsManager = settingsManager,
-            priceService = priceService,
-            onDone = {
-                amountSats = it
-                amountSheetOpen = false
-            },
-            onDismiss = { amountSheetOpen = false },
-        )
     }
 }

@@ -89,14 +89,6 @@ object BitcoinRequestParser {
         )
     }
 
-    /** A request for [amountSats] to [address], for the Receive QR code. */
-    fun uri(address: String, amountSats: Long?): String =
-        if (amountSats == null || amountSats <= 0L) address else "$SCHEME$address?amount=${btcString(amountSats)}"
-
-    /** Whole bitcoin with up to eight decimals and no trailing zeros. */
-    internal fun btcString(amountSats: Long): String =
-        BigDecimal.valueOf(amountSats, MAX_DECIMALS).stripTrailingZeros().toPlainString()
-
     /**
      * `amount` in whole bitcoin, digits and one decimal point only. Null for
      * anything else, including more precision than a satoshi.

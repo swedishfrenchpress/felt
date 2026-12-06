@@ -124,7 +124,7 @@ class MainActivityJourneyTest {
             .awaitText("No Activity Yet")
             .tapTab(Routes.RECEIVE)
             .awaitTag(UiTestTags.ReceiveScreen)
-            .awaitText("Request amount")
+            .awaitText("Share")
             .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendScreen)
             .awaitText("Continue")

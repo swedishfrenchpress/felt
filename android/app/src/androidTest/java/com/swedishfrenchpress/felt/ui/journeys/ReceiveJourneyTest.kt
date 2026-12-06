@@ -76,22 +76,13 @@ class ReceiveJourneyTest {
     }
 
     @Test
-    fun requestAmountPutsTheAmountOnThePageAndCanBeCleared() {
+    fun receiveOffersCopyAndShareAndNoRequestForAnAmount() {
         receive(FixtureMode.Seeded)
 
-        robot.tapText("Request amount")
-            .tapKeys("1500")
-            .tapText("Done")
-            .awaitDescription("Requested amount: 1,500 sats")
-            // Done on an empty keypad takes the amount away again.
-            .tapText("Request amount")
-            .tapDescription("Delete. Long press to clear.")
-            .tapDescription("Delete. Long press to clear.")
-            .tapDescription("Delete. Long press to clear.")
-            .tapDescription("Delete. Long press to clear.")
-            .tapText("Done")
-            .awaitTag(UiTestTags.ReceiveAddress)
-            .assertTextDoesNotExist("1,500", substring = true)
+        robot.awaitText("Copy")
+            .awaitText("Share")
+            // An address cannot ask for an amount; the payer decides.
+            .assertTextDoesNotExist("Request amount")
     }
 
     @Test

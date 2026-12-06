@@ -102,14 +102,4 @@ class BitcoinRequestParserTest {
         others.forEach { assertEquals(it, BitcoinRequestParse.NotBitcoin, parse(it)) }
         assertEquals("Not a Bitcoin address", parse("hello").message)
     }
-
-    @Test
-    fun aRequestForAnAmountIsWrittenTheWayItIsRead() {
-        assertEquals(address, BitcoinRequestParser.uri(address, null))
-        assertEquals("bitcoin:$address?amount=0.001", BitcoinRequestParser.uri(address, 100_000L))
-        assertEquals("bitcoin:$address?amount=0.00000001", BitcoinRequestParser.uri(address, 1L))
-        assertEquals("bitcoin:$address?amount=2", BitcoinRequestParser.uri(address, 200_000_000L))
-        val written = BitcoinRequestParser.uri(address, 123_456_789L)
-        assertEquals(BitcoinRequest(address, 123_456_789L), valid(written))
-    }
 }

@@ -196,7 +196,6 @@ private fun NavGraphBuilder.tabDestinations(
         ReceiveScreen(
             walletManager = container.walletManager,
             settingsManager = container.settingsManager,
-            priceService = container.priceService,
             contentPadding = contentPadding,
         )
     }
