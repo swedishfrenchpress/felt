@@ -249,6 +249,11 @@ internal fun SendScreen(
                             primaryAccessibilityPrefix = "Send amount",
                             note = note,
                             holdsNoteLine = true,
+                            // Kept off the screen's edges, so a long amount
+                            // shrinks to fit instead of running up to them.
+                            modifier = Modifier.padding(
+                                horizontal = HeroAmountMetrics.SideInset - CashuTheme.spacing.comfortable,
+                            ),
                         )
                         // Nothing sits under the row but spare room, so it
                         // only fades: there is no layout to carry along.

@@ -11,6 +11,8 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
 import com.swedishfrenchpress.felt.Core.ReceivedPaymentEvent
+import com.swedishfrenchpress.felt.Core.SampleActivity
+import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
@@ -464,6 +466,39 @@ class WalletManagerTest {
         assertEquals("http://10.0.2.2:3002", engine.serverUrl)
         assertEquals(FakeWalletEngine.TEST_MNEMONIC, engine.mnemonic)
         assertTrue("a seeded wallet is scanned like a restored one", BitcoinNetwork.Regtest.id in cache.pendingFullScanNetworks)
+    }
+
+    @Test
+    fun aDebugLaunchCanShowMadeUpActivityThatIsNeverSyncedOverOrSaved() = runBlocking {
+        val wallet = createdWallet()
+        engine.receive(40_000, confirmed = true)
+        wallet.refresh()
+        val syncs = engine.syncCount
+
+        wallet.applyDebugLaunch(DebugLaunch(sample = SampleActivity.Worst))
+        assertEquals(SampleActivityData.ALL_THE_BITCOIN, wallet.state.value.balance)
+        assertEquals(6, wallet.state.value.transactions.size)
+        assertFalse(wallet.state.value.isOutOfDate)
+
+        // Nothing made up is saved: the next launch shows the real wallet.
+        assertEquals(40_000L, cache.balance)
+        assertEquals(1, cache.loadTransactions().size)
+
+        // And the wallet is not synced over it, however it is asked.
+        wallet.refresh()
+        wallet.pollReceiveAddress(0)
+        wallet.onAppEnteredForeground()
+        assertEquals(syncs, engine.syncCount)
+        assertEquals(0, engine.fullScanCount)
+        assertTrue(engine.addressSyncs.isEmpty())
+        assertEquals(SampleActivityData.ALL_THE_BITCOIN, wallet.state.value.balance)
+
+        // The address under it is still the wallet's own.
+        val fresh = checkNotNull(wallet.useNewReceiveAddress())
+        assertEquals(engine.address(fresh.index), fresh.address)
+        assertEquals(SampleActivityData.ALL_THE_BITCOIN, wallet.state.value.balance)
+        assertEquals(6, wallet.state.value.transactions.size)
+        assertEquals(40_000L, cache.balance)
     }
 
     @Test

@@ -1,12 +1,13 @@
 package com.swedishfrenchpress.felt.ui.components
 
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -16,6 +17,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.withStyle
@@ -28,9 +30,12 @@ import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.AmountUnitScale
 import com.swedishfrenchpress.felt.ui.theme.BitcoinSymbol
+import com.swedishfrenchpress.felt.ui.theme.CashuFonts
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.asSubordinateUnit
 import com.swedishfrenchpress.felt.ui.theme.oneStepDown
+import com.swedishfrenchpress.felt.ui.theme.scaledBy
+import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 /**
  * The gap between the numerals and a unit word, as a fraction of the value's
@@ -60,9 +65,16 @@ private const val SymbolScale = 0.85f
  * different typefaces before this existed.
  *
  * **One `Text`, two styled runs, deliberately.** An outer `Row` of two `Text`s
- * would let [TextAutoSize] shrink the value and the unit independently, so the
- * size relationship between them would drift exactly when it matters most — on
- * the long amounts that trigger scaling. Runs inside one string scale together.
+ * would shrink the value and the unit independently, so the size relationship
+ * between them would drift exactly when it matters most — on the long amounts
+ * that trigger scaling. Runs inside one string scale together.
+ *
+ * **An amount is never cut short.** One too long for its line is set smaller,
+ * as a whole: the numeral, its symbol or unit, the gap between them, the
+ * tracking and the line box all come from one scaled style, so the lockup
+ * keeps its proportions at any size. (Shrinking the font alone left a
+ * full-size symbol beside small digits, and at a large text size a line
+ * taller than the hero's box, which cut the amount off along its bottom.)
  *
  * The reserved height is derived from the resolved line box rather than being a
  * constant: stable within a text size, so a unit swap or a fiat show/hide can
@@ -85,32 +97,67 @@ fun AmountHero(
     /** Replaces the spoken amount outright, e.g. "Balance hidden" in private mode. */
     accessibilityLabel: String? = null,
 ) {
-    val style = CashuTheme.type.amount(scale)
-    Box(
+    val role = CashuTheme.type.amount(scale)
+    val fonts = CashuTheme.fonts
+    val unitInk = MaterialTheme.colorScheme.onSurfaceVariant
+    val measurer = rememberTextMeasurer()
+    BoxWithConstraints(
         modifier = modifier.fillMaxWidth().height(amountHeroHeight(scale)),
         contentAlignment = Alignment.Center,
     ) {
+        val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
+        // The role's own size when the amount fits, otherwise the largest
+        // size at which it does.
+        val style = remember(parts, role, fonts, room, measurer) {
+            fun width(candidate: TextStyle): Int = measurer.measure(
+                text = lockup(parts, candidate, fonts, unitInk),
+                style = candidate.withMonoDigits(),
+                softWrap = false,
+                maxLines = 1,
+            ).size.width
+            if (width(role) <= room) {
+                role
+            } else {
+                // Text does not narrow in step with its size, least of all
+                // under the system's large-text curve, so the fit is searched
+                // for: the largest size, down to the floor, that fits.
+                var fits = AmountHeroMinScale
+                var tooWide = 1f
+                repeat(FitSteps) {
+                    val middle = (fits + tooWide) / 2f
+                    if (width(role.scaledBy(middle)) <= room) fits = middle else tooWide = middle
+                }
+                role.scaledBy(fits)
+            }
+        }
         AmountText(
             text = parts.value,
-            annotated = lockup(parts, style),
-            // AmountText fills the bounded hero while auto-sizing; the text
-            // itself must therefore center within that width, not merely have
-            // its composable centered by this Box.
+            annotated = lockup(parts, style, fonts, unitInk),
+            // At its own size the line keeps its own height, from the top
+            // of the box reserved for it, and may run past the box's bottom
+            // edge. The line the text system makes is a little taller than
+            // that box, more so at a large system text size; squeezed into
+            // it, the amount lost its bottom edge and a comma read as a full
+            // stop. A shrunk amount is shorter than the box and sits centred.
+            modifier = if (style === role) {
+                Modifier.wrapContentHeight(align = Alignment.Top, unbounded = true)
+            } else {
+                Modifier
+            },
             style = style.copy(textAlign = TextAlign.Center),
             color = color,
             animated = animated,
             rollDigits = rollDigits,
             maxLines = 1,
-            autoSize = TextAutoSize.StepBased(
-                minFontSize = style.fontSize * AmountHeroMinScale,
-                maxFontSize = style.fontSize,
-            ),
             semanticsLabel = accessibilityLabel
                 ?: accessibilityPrefix?.let { "$it: ${parts.spoken}" }
                 ?: parts.spoken,
         )
     }
 }
+
+/** Halvings of the search for the fitting size: twelve find it to a 4000th. */
+private const val FitSteps = 12
 
 /** Where a tab's big amount sits. */
 object HeroAmountMetrics {
@@ -120,10 +167,18 @@ object HeroAmountMetrics {
      * it, so the number holds its place when the tab changes.
      */
     val TopInset = 4.dp
+
+    /** The least room kept between a tab's big amount and the screen's edges. */
+    val SideInset = 24.dp
 }
 
-/** One autoscale floor for every hero, rather than the 0.4/0.5/0.7 spread. */
-const val AmountHeroMinScale = 0.5f
+/**
+ * One autoscale floor for every hero, rather than the 0.4/0.5/0.7 spread. Low
+ * enough that the largest amount there can be (every bitcoin,
+ * 2,099,999,997,690,000 sat) still shows whole, with its unit, at the largest
+ * text size on a small phone: an amount is never cut short with an ellipsis.
+ */
+const val AmountHeroMinScale = 0.15f
 
 /** The height an [AmountHero] occupies, for parents that must pre-reserve it. */
 @Composable
@@ -137,15 +192,11 @@ fun amountHeroHeight(scale: AmountScale): Dp =
  * the digits are unmistakably the subject. At parity the unit occupies roughly a
  * third of the lockup while carrying none of the information.
  */
-@Composable
-private fun lockup(parts: AmountParts, style: TextStyle): AnnotatedString {
+private fun lockup(parts: AmountParts, style: TextStyle, fonts: CashuFonts, secondary: Color): AnnotatedString {
     val unitStyle = style.asSubordinateUnit()
-    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
 
     // Center the unit beside the digits. Compose applies this shift against
-    // the parent font's ascent. Relative units also follow the numeral when
-    // auto-sizing reduces a long amount.
-    val fonts = CashuTheme.fonts
+    // the parent font's ascent.
     val unitRise = (1f - AmountUnitScale) * fonts.capHeightRatio / 2f
     val wordSpan = SpanStyle(
         fontSize = AmountUnitScale.em,

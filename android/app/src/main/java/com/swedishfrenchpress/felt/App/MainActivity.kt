@@ -9,6 +9,7 @@ import androidx.fragment.app.FragmentActivity
 import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DebugLaunch
+import com.swedishfrenchpress.felt.Core.SampleActivity
 import com.swedishfrenchpress.felt.ui.shell.CashuApp
 
 class MainActivity : FragmentActivity() {
@@ -50,6 +51,7 @@ class MainActivity : FragmentActivity() {
             serverUrl = getStringExtra(EXTRA_SERVER_URL)?.trim()?.takeIf { it.isNotEmpty() },
             mnemonic = getStringExtra(EXTRA_MNEMONIC)?.trim()?.takeIf { it.isNotEmpty() },
             reset = getBooleanExtra(EXTRA_RESET, false),
+            sample = SampleActivity.fromId(getStringExtra(EXTRA_SAMPLE_ACTIVITY)),
         )
         return launch.takeIf { it != DebugLaunch() }
     }
@@ -66,5 +68,11 @@ class MainActivity : FragmentActivity() {
 
         /** `true` deletes the wallet on the device before anything else. */
         const val EXTRA_RESET = "felt.reset"
+
+        /**
+         * `demo`, `worst`, `empty`, `one` or `huge`: a made-up balance and
+         * history over the wallet, until the app is stopped.
+         */
+        const val EXTRA_SAMPLE_ACTIVITY = "felt.sampleActivity"
     }
 }

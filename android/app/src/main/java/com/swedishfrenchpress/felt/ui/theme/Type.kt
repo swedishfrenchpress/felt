@@ -237,7 +237,7 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
     return CashuTypeRoles(
         // Match iOS's 64pt hero base so the Home balance and live amount-entry
         // screens carry the same visual weight on both platforms. Long values
-        // still share AmountHero's 0.5 autosize floor, so parity does not cost
+        // still share AmountHero's autosize floor, so parity does not cost
         // narrow-screen resilience.
         amountHero = m3.displayMedium
             .atSize(64.sp, leading = LeadingHero, trackingEm = t.amountHero)

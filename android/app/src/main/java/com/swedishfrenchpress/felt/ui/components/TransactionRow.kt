@@ -21,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.Placeable
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -33,6 +35,7 @@ import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
+import kotlin.math.roundToInt
 
 // Leading muted directional arrow on a soft circle. Glyph slightly larger
 // than half the 40dp circle for clearer direction without growing the pad.
@@ -120,7 +123,9 @@ fun TransactionRow(
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                // One line beside the amount, where the row only goes when
+                // the title fits whole; two once the amount is under it.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -131,6 +136,9 @@ fun TransactionRow(
                 text = TransactionDisplay.rowSubtitle(tx, model.timestamp),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // One line: a date is never broken in the middle.
+                maxLines = 1,
+                softWrap = false,
             )
         },
         amount = {
@@ -166,11 +174,11 @@ fun TransactionRow(
 
 /**
  * A ledger row's parts: the icon, the title over the time, and the amount over
- * its fiat value at the end (iOS `TransactionRowView`). The amount and the time are
- * never cut short: the title gives way first, ending in an ellipsis. When even
- * the time can't fit beside the amount (a big amount on a small phone, or the
- * largest text), the amount moves under the time, at the start, and the title
- * takes the whole width.
+ * its fiat value at the end (iOS `TransactionRowView`). Nothing in it is cut
+ * short. When the title, the time and the amount cannot all be shown whole on
+ * one line (a big amount, a small phone, or large text), the amount moves
+ * under the time, at the start, and the title takes the whole width. An
+ * amount or a time too long even for that is drawn smaller until it fits.
  */
 @Composable
 private fun LedgerRowLayout(
@@ -196,19 +204,22 @@ private fun LedgerRowLayout(
         val textStart = iconWidth + gapPx
         val textRoom = (width - textStart).coerceAtLeast(0)
 
-        val amountPlaceables = (amountSlot + secondarySlot).map { it.measure(Constraints(maxWidth = textRoom)) }
-        val amountWidth = amountPlaceables.maxOfOrNull { it.width } ?: 0
+        // The amount and the time are measured at their own width, never
+        // squeezed: what does not fit is drawn smaller, not cut.
+        val unbounded = Constraints()
+        val amounts = (amountSlot + secondarySlot).map { ShrunkToFit(it.measure(unbounded), textRoom) }
+        val amountWidth = amounts.maxOfOrNull { it.width } ?: 0
         val besideRoom = textRoom - if (amountWidth > 0) amountWidth + gapPx else 0
+        val titleNeeds = titleSlot.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
         val subtitleNeeds = subtitleSlot.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
-        val stacked = besideRoom < subtitleNeeds
+        val stacked = besideRoom < maxOf(titleNeeds, subtitleNeeds)
 
         val textWidth = if (stacked) textRoom else besideRoom.coerceAtLeast(0)
-        val textConstraints = Constraints(maxWidth = textWidth)
-        val titlePlaceables = titleSlot.map { it.measure(textConstraints) }
-        val subtitlePlaceables = subtitleSlot.map { it.measure(textConstraints) }
-        val textPlaceables = titlePlaceables + subtitlePlaceables
-        val textHeight = textPlaceables.sumOf { it.height }
-        val amountHeight = amountPlaceables.sumOf { it.height }
+        val titlePlaceables = titleSlot.map { it.measure(Constraints(maxWidth = textWidth)) }
+        val subtitles = subtitleSlot.map { ShrunkToFit(it.measure(unbounded), textWidth) }
+        val titleHeight = titlePlaceables.sumOf { it.height }
+        val textHeight = titleHeight + subtitles.sumOf { it.height }
+        val amountHeight = amounts.sumOf { it.height }
         val iconHeight = iconPlaceable?.height ?: 0
 
         if (stacked) {
@@ -219,19 +230,44 @@ private fun LedgerRowLayout(
                 val firstLine = titlePlaceables.firstOrNull()?.height ?: iconHeight
                 iconPlaceable?.placeRelative(0, ((firstLine - iconHeight) / 2).coerceAtLeast(0))
                 var y = 0
-                textPlaceables.forEach { it.placeRelative(textStart, y); y += it.height }
+                titlePlaceables.forEach { it.placeRelative(textStart, y); y += it.height }
+                subtitles.forEach { it.place(this, textStart, y); y += it.height }
                 y = amountTop
-                amountPlaceables.forEach { it.placeRelative(textStart, y); y += it.height }
+                amounts.forEach { it.place(this, textStart, y); y += it.height }
             }
         } else {
             val height = maxOf(iconHeight, textHeight, amountHeight)
             layout(width, height) {
                 iconPlaceable?.placeRelative(0, (height - iconHeight) / 2)
                 var y = (height - textHeight) / 2
-                textPlaceables.forEach { it.placeRelative(textStart, y); y += it.height }
+                titlePlaceables.forEach { it.placeRelative(textStart, y); y += it.height }
+                subtitles.forEach { it.place(this, textStart, y); y += it.height }
                 y = (height - amountHeight) / 2
-                amountPlaceables.forEach { it.placeRelative(width - it.width, y); y += it.height }
+                amounts.forEach { it.place(this, width - it.width, y); y += it.height }
             }
+        }
+    }
+}
+
+/**
+ * A measured line and the size it is drawn at: its own, or smaller when it
+ * is wider than [room], so that it is whole either way.
+ */
+private class ShrunkToFit(private val placeable: Placeable, room: Int) {
+    private val scale: Float =
+        if (placeable.width > room && placeable.width > 0) room.toFloat() / placeable.width else 1f
+    val width: Int = if (scale < 1f) room else placeable.width
+    val height: Int = if (scale < 1f) (placeable.height * scale).roundToInt() else placeable.height
+
+    fun place(scope: Placeable.PlacementScope, x: Int, y: Int) = with(scope) {
+        if (scale < 1f) {
+            placeable.placeRelativeWithLayer(x, y) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+            }
+        } else {
+            placeable.placeRelative(x, y)
         }
     }
 }

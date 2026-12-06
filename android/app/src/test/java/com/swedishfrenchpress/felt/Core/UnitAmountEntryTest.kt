@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -96,12 +97,22 @@ class UnitAmountEntryTest {
     }
 
     @Test
-    fun integerPartStopsAtTwelveDigits() {
-        val maxed = "999999999999"
+    fun integerPartStopsAtSixteenDigits() {
+        val maxed = "9999999999999999"
         assertEquals(maxed, UnitAmountEntry.append("9", maxed, 2))
         assertEquals(maxed, UnitAmountEntry.append("9", maxed, 0))
         // Still extendable into the fraction.
-        assertEquals("999999999999.9", UnitAmountEntry.append("9", "999999999999.", 2))
+        assertEquals("9999999999999999.9", UnitAmountEntry.append("9", "9999999999999999.", 2))
+    }
+
+    /** Sixteen digits, because every bitcoin there will ever be takes sixteen. */
+    @Test
+    fun everyBitcoinThereWillEverBeCanBeEntered() {
+        val allTheBitcoin = 2_099_999_997_690_000L
+        val raw = UnitAmountEntry.entryString(allTheBitcoin, 0)
+        assertEquals("2099999997690000", raw)
+        assertEquals(allTheBitcoin, UnitAmountEntry.baseUnits(raw, 0))
+        assertTrue(allTheBitcoin <= UnitAmountEntry.maxBaseUnits(0))
     }
 
     /**
@@ -110,8 +121,10 @@ class UnitAmountEntryTest {
      */
     @Test
     fun oversizedRawClampsInsteadOfCollapsingToZero() {
-        assertEquals(99_999_999_999_999L, UnitAmountEntry.baseUnits("99999999999999999999", 2))
-        assertEquals(999_999_999_999L, UnitAmountEntry.baseUnits("99999999999999999999", 0))
+        assertEquals(999_999_999_999_999_999L, UnitAmountEntry.baseUnits("99999999999999999999", 2))
+        assertEquals(9_999_999_999_999_999L, UnitAmountEntry.baseUnits("99999999999999999999", 0))
+        // More decimals than the keypad ever types still stay inside a Long.
+        assertEquals(999_999_999_999_999_999L, UnitAmountEntry.maxBaseUnits(6))
     }
 
     @Test
