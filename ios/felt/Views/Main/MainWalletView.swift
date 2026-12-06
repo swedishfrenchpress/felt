@@ -102,6 +102,7 @@ struct MainWalletView: View {
                     .accessibilityHint("Opens wallet settings")
                     .accessibilityIdentifier("wallet-settings-button")
                 }
+                .withoutSharedBackground()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showsScanner = true
@@ -114,6 +115,7 @@ struct MainWalletView: View {
                     .accessibilityHint("Opens the QR scanner")
                     .accessibilityIdentifier("wallet-scan-button")
                 }
+                .withoutSharedBackground()
             }
             .navigationDestination(isPresented: $navigationManager.showsHistory) {
                 HistoryView()
@@ -470,7 +472,7 @@ struct MainWalletView: View {
                     .transition(.opacity)
 
                 // Tail spacer so the last row can scroll under the
-                // Liquid Glass tab bar without sitting flush against it.
+                // tab bar without sitting flush against it.
                 Color.clear.frame(height: 32)
             }
         }

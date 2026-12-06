@@ -85,7 +85,7 @@ struct NativeEmptyState: View {
     var artwork: Artwork? = nil
     var description: String?
     var style: Style = .fullScreen
-    // Optional text-only glass CTA grouped inside the centered cluster. Both
+    // Optional text-only capsule CTA grouped inside the centered cluster. Both
     // nil by default, so icon+title+description call sites are unaffected.
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
@@ -126,7 +126,7 @@ struct NativeEmptyState: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .glassButton()
+                    .capsuleButton()
                     .padding(.top, 8)
             }
         }

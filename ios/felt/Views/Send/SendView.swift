@@ -102,6 +102,7 @@ struct SendView: View {
                     .accessibilityHint("Opens the QR scanner")
                     .accessibilityIdentifier("send-scan-button")
                 }
+                .withoutSharedBackground()
             }
             .sheet(isPresented: $showsScanner, onDismiss: scannerDidDismiss) {
                 ScannerWrapperView(onIntake: handleScan)
@@ -606,7 +607,7 @@ struct SendSheet: View {
             }
         }
         .padding()
-        .liquidGlassInput(in: RoundedRectangle(cornerRadius: 12))
+        .inputSurface(in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// Typing settles for a moment before it is read. A paused keystroke is

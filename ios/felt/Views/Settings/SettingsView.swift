@@ -476,7 +476,7 @@ struct ServerSettingsView: View {
                     .padding(.leading, 14)
                     .padding(.vertical, 4)
                     .frame(minHeight: 52)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
+                    .quietSurface(in: RoundedRectangle(cornerRadius: 14))
                 }
 
                 // The line the check's answer is said on is always there, so
@@ -502,7 +502,7 @@ struct ServerSettingsView: View {
                     Button(action: save) {
                         LoadingButtonLabel(title: "Save", isLoading: isChecking)
                     }
-                    .glassButton()
+                    .capsuleButton()
                     .disabled(!canSave)
                     .accessibilityLabel("Save")
                     .accessibilityValue(isChecking ? "In progress" : "")
@@ -673,7 +673,7 @@ struct RestoreWalletView: View {
             Button(action: proceedFromSeed) {
                 LoadingButtonLabel(title: "Next", isLoading: isRestoringSeed)
             }
-            .glassButton()
+            .capsuleButton()
             .disabled(!canContinue)
             .accessibilityLabel("Next")
             .accessibilityValue(isRestoringSeed ? "In progress" : "")
@@ -746,7 +746,7 @@ struct RestoreWalletView: View {
                 switch step {
                 case .failed:
                     Button("Try Again", action: startScan)
-                        .glassButton()
+                        .capsuleButton()
                         .accessibilityIdentifier("settings-restore-retry")
                 case .done:
                     Button("Done") { dismiss() }

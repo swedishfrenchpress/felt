@@ -159,6 +159,7 @@ struct ReceiveView: View {
                         .accessibilityIdentifier("receive-new-address")
                     }
                 }
+                .withoutSharedBackground()
             }
             .sheet(isPresented: $showsShareSheet) {
                 ShareSheet(items: [payload])
