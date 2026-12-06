@@ -13,6 +13,7 @@ struct VaultScreen: View {
             if let status = vault.status {
                 VaultView(
                     status: status,
+                    blocks: walletManager.recentBlocks,
                     notice: vault.errorMessage,
                     explorerURL: status.payment.flatMap {
                         walletManager.network.transactionExplorerURL(txid: $0.id)

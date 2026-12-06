@@ -1,9 +1,11 @@
 import SwiftUI
 
 /// The vault while it is in use, on one screen: the amount, one line about
-/// it, the three stops of its one journey, and one button.
+/// it, the block confirmation card for the stage it is at, and one button.
 struct VaultView: View {
     let status: VaultStatus
+    /// The newest blocks on the chain, for the card.
+    var blocks: [ChainBlock] = []
     /// Why moving back did not go through, if it did not.
     var notice: String?
     /// Where the payment being waited on can be looked up.
@@ -35,27 +37,19 @@ struct VaultView: View {
                     .padding(.top, 6)
                     .padding(.horizontal, 24)
 
-                StepTracker(labels: stops, current: status.lifeStop)
-                    .padding(.top, 36)
-                    .padding(.horizontal, 24)
+                // Each stage says itself here: the payment waiting beside the
+                // newest blocks, the vault's block locked in the chain, the
+                // search, and the spend landing. One height for all of them.
+                BlockConfirmationCard(story: status.confirmationStory, blocks: blocks)
+                    .padding(.top, 28)
+                    .padding(.horizontal, 20)
 
                 // Under everything else, so nothing above moves when these
-                // come and go: the payment while a block is waited for, and
-                // the one thing to do while the search runs.
+                // come and go: the payment while a block is waited for.
                 if let payment = status.payment {
                     paymentRows(payment)
                         .padding(.top, 20)
                         .padding(.horizontal, 20)
-                } else {
-                    Text("Keep felt open while your iPhone searches.")
-                        .cashuText(.body)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 32)
-                        .padding(.horizontal, 24)
-                        .opacity(isSearching ? 1 : 0)
-                        .accessibilityHidden(!isSearching)
                 }
 
                 // What is going on, in plain words, for whoever wants it.
@@ -110,21 +104,6 @@ struct VaultView: View {
             PaymentMetadataRow(
                 label: "Sent", value: payment.sentAt.formatted(date: .omitted, time: .shortened), layout: .history
             )
-            if let wait = payment.usualWait {
-                // Looked at again every half minute, so "late" counts up by itself.
-                TimelineView(.periodic(from: .now, by: 30)) { context in
-                    let due = payment.sentAt.addingTimeInterval(wait)
-                    let late = Int(context.date.timeIntervalSince(due) / 60)
-                    PaymentDetailPair(label: "Expected by") {
-                        Text(late >= 1 ? Self.lateText(minutes: late) : due.formatted(date: .omitted, time: .shortened))
-                            .fontWeight(.regular)
-                            .foregroundStyle(late >= 1 ? AnyShapeStyle(.orange) : AnyShapeStyle(.primary))
-                    }
-                    .paymentDetailRow(layout: .history)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityIdentifier("vault-expected")
-                }
-            }
             if payment.fee > 0 {
                 PaymentMetadataRow(label: "Network fee", value: sats(payment.fee), layout: .history)
             }
@@ -144,40 +123,19 @@ struct VaultView: View {
         }
     }
 
-    /// "16 min late", "2 h late".
-    static func lateText(minutes: Int) -> String {
-        minutes < 90 ? "\(minutes) min late" : "\(minutes / 60) h late"
-    }
-
     /// What matters about the vault right now, in one line.
     private var line: String {
         switch status.stage {
         case .movingIn:
-            "Waiting for its first block"
-        case .protected:
+            "On its way into the vault"
+        case .protected, .opening:
+            // The tries are counted in the card.
             status.fee > 0 ? "\(sats(status.fee)) to move back" : "Protected"
-        case .opening(let tries):
-            "\(AmountFormatter.sats(tries, useBitcoinSymbol: false, includeUnit: false)) tries"
         case .movingOut:
             status.fee > 0 ? "\(sats(status.received)) on its way to your wallet" : "On its way to your wallet"
         case .movedOut:
             status.fee > 0 ? "\(sats(status.received)) back in your wallet" : "Back in your wallet"
         }
-    }
-
-    /// A stop reads as under way while it is: "Moving in" until the payment
-    /// is in a block, "Moved in" from then on.
-    private var stops: [String] {
-        [
-            status.lifeStop == 0 ? "Moving in" : "Moved in",
-            "Protected",
-            status.lifeStop == 2 ? "Moving out" : "Moved out",
-        ]
-    }
-
-    private var isSearching: Bool {
-        if case .opening = status.stage { return true }
-        return false
     }
 
     @ViewBuilder

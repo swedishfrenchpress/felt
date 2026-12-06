@@ -206,10 +206,11 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   detail needs separation. Home and History activity rows use spacing alone.
   No card stacks, no nested containers — with one narrow, documented exception
   for the seed cards (The Seed Card Exception, §5).
-- Motion is exponential ease-out, in the 180–350ms range. Eight named animations
+- Motion is exponential ease-out, in the 180–350ms range. Nine named animations
   carry the full vocabulary: row stagger, badge symbol-replace, chooser cascade,
   press feedback, sheet cross-fade (in-sheet flow swap), payment-received
-  celebration, active progress, and route swap. Nothing decorative beyond that.
+  celebration, active progress, route swap and block arrival. Nothing
+  decorative beyond that.
 - One inspector pattern for editable detail rows (Cashu Request → Mint, Amount):
   secondary label + trailing value (regular weight, adaptive wrapping) + trailing
   `pencil` hint glyph. Tap opens a `.medium`-detent sub-sheet rather than pushing
@@ -1406,6 +1407,97 @@ mint still wanted more, so the sheet now says "Pending" until the ecash lands.
   because it is the thing you'd usually share; the destructive-ish rotate
   lives on the right.
 
+### Block confirmation card
+
+*Added 2026-12-06.* Wherever someone waits on the network, their payment is
+shown beside the newest blocks, in one soft filled card (`tertiarySystemFill`,
+20pt continuous radius; no hairline, no label above it). It replaced the vault's
+three-stop timeline (`StepTracker`, removed) and the bare "Pending" line under a
+pending receipt's amount. The user picked it from four directions prototyped
+side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
+shows the next block beside the last three.
+
+- **Where:** the vault screen at every stage, every transaction's receipt
+  (*amended 2026-12-06: not only a pending one; the card replaced the
+  receipt's Status and Date rows and its 64pt green check*), and the Receive tab once a
+  deposit is seen, in a compact form that shares the QR's square with the
+  amount. Where even the compact card cannot fit that square (the largest text
+  sizes), the face keeps the amount and the plain "Pending" line. The Send
+  "Bitcoin sent" result screen keeps its own celebration and shows no card.
+- **Three scenes, one height.** The strip while a payment waits or has just
+  landed. Once the payment's own block has left the strip (four newer
+  blocks), the strip gives way to the **settled block**: the green block alone,
+  72pt, with the date it landed as the number and "Settled in block 978,930."
+  A payment with no block list yet counts as settled 40 minutes after its
+  block's time. For the vault, once its own block has left the strip while
+  the bitcoin is protected, the strip gives way to the **guarding grid**
+  (below). The scenes cross-fade with a slight settle on
+  `CashuMotion.blockScene`; the next scene comes in once the leaving one has
+  gone. The user chose each from side-by-side prototypes (2026-12-06).
+- **The strip:** four blocks. While the payment waits, the first is the payment
+  itself, set 10pt further apart, labelled "Yours" ("Into vault", "Out of
+  vault", "Opening" in the vault) and then the three newest blocks, newest
+  first. Above each mined block its height (secondary, tabular, comma grouping
+  like amounts); below it "4 min ago". The waiting block has no caption under
+  it: its time is the card's number. Once the payment is in a block, that
+  block takes its place in the chain and newer blocks come in ahead of it. No
+  fee rate, ever.
+- **Your amount on your block.** A waiting block of your own, receiving or
+  moving into or out of the vault, carries its amount near its top, behind the
+  liquid, in `caption2` semibold: in full up to 99,999, then "250k", "1.25M",
+  "10M" (`BlockConfirmation.compactAmount`); the exact amount is the large one
+  above the card. A sent payment's block stays plain: that bitcoin is leaving.
+  Nothing is green until it lands.
+- **Guarding grid.** The vault's 79 secrets as a nine by nine grid of 7pt
+  rounded squares at 12pt pitch, the last row of seven centred. A padlock
+  (shackle on rows 1 to 3, body on 4 to 7, a two-cell keyhole) is drawn by its
+  own cells one tone brighter: 50% ink against the grid's 26%. Still between
+  blocks. When a block arrives the cells blink as they did while searching
+  (0.72 s, ten at a time), then the padlock lights once, top to bottom, and
+  fades back over 1.1 s. The number is the blocks since the vault's block:
+  "5 blocks". Reduce Motion: no blink and no lock-in; the grid and its padlock
+  stand still.
+- **The payment's block:** glass (`secondarySystemFill`) with liquid that rises
+  from the bottom as its time passes: empty when sent, full when it is due
+  (`usualWait` from the fee it paid against the going rates). Under it "in 6
+  min", or "16 min late" in the caution colour once a minute past due. A
+  payment whose timing no one knows (a received one: its fee is the sender's)
+  fills only to 85% and says "waiting", so nothing claims it is late.
+- **In a block:** a green block (`Color.green`) with a white check, the label
+  "Yours" in green. Green here is the confirmed-payment green of the receipt's
+  check, for sent and received alike.
+- **The vault:** the block that took the bitcoin in is the inverted-ink block
+  with a `lock.fill`, labelled "Vault", while the bitcoin is in it. While the
+  phone searches, the leading block shows the vault's 79 secrets as dots, ten
+  flickering at random; once found, nine stay lit in green for a moment before
+  the spend waits like any payment. After the bitcoin has left, the vault's
+  block is an ordinary block.
+- **Words, the Split layout** *(2026-12-06, picked from four)*: 24pt under the
+  blocks (felt's section spacing), the stage on the left (`title3`, semibold)
+  and its one number on the right (`body`, medium, tabular, secondary; the
+  caution colour when late), then a line under both (`subheadline`,
+  secondary) with room kept for two lines, 4pt below the stage. At the
+  largest sizes the number drops under the stage. Stages: Waiting for a
+  block, Pending, Confirmed, Received, Moving in, Protected, Searching,
+  Moving out, Back in your wallet. Numbers: "in 6 min", "16 min late",
+  "Block 978,930", "5 blocks", "3.2 million", or the settled date. The time is
+  said once, so it is not also under the waiting block.
+- **Faces** are system greys (`systemGray2`–`systemGray6`, chosen per
+  appearance), the state green and the inverted ink, with a lit top edge and a
+  soft drop shadow. This is a drawing, not a surface: it is the one place a
+  gradient is allowed, and only of these colours.
+- **Data:** the newest blocks come from the server's `GET /blocks`, asked after
+  each sync on the engine's server turn (`WalletEngine.recentBlocks`), and
+  published as `WalletManager.recentBlocks`. A failure keeps the last ones
+  known. A payment's own block height comes from BDK's chain position
+  (`WalletTransaction.confirmedHeight`), so its block shows even before the
+  server lists it.
+- **Accessibility:** one element whose label reads the title, the detail and
+  each block. A new title is announced; "16 min late" becoming "17 min late" is
+  not. The words are worked out in `BlockConfirmation` (tested in
+  `BlockConfirmationTests`) and drawn by `BlockConfirmationCard`.
+- **Android:** not yet. See the parity checklist.
+
 ### Notifications
 
 - **Received delta beat** (home screen): when `cashuTokenReceived` fires, the
@@ -1741,7 +1833,7 @@ artifact-display sheet makes it a learnable habit, not a per-screen guess.
 
 ## 6. Motion Vocabulary
 
-Eight named animations carry the entire system. New custom motion must justify
+Nine named animations carry the entire system. New custom motion must justify
 why none of these fit before it earns its own name. All eight honor
 `accessibilityReduceMotion` (existing code is not yet uniformly compliant; new
 code must be).
@@ -1853,12 +1945,33 @@ code must be).
    balances rolling in place and identities travelling between slots, is
    retired; the 2026-10-01 notes describe what ships.)*
 
+9. **Block arrival** *(added 2026-12-06, the block confirmation card)* — the
+   blocks of the strip slide to their new places on `CashuMotion.blockSlide`
+   (`.smooth(0.6)`), each `blockCascade` (45 ms) after the one before it. A new
+   block comes in from the leading edge, 46pt out, from 0.9 scale and
+   transparent; one that leaves a waiting payment out comes from behind it. The
+   oldest fades out, 28pt on, at 0.9. A waiting payment's liquid rises on
+   `blockFill`, linear because it is a clock. When the payment's block comes,
+   the liquid tops up on `blockTopUp` (0.3 s ease-out), the block cross-fades
+   to green (or to the vault's lock) and settles from 1.1 on `blockSettle`
+   (`.smooth(0.55)`): no bounce, which stays the celebration's. Only transform
+   and opacity move. Reduce Motion: the blocks take their places at once and
+   change by a plain cross-fade; the liquid stands still between ticks; the
+   secrets flicker five times slower. None of the eight fit: this is the one
+   place a row of objects re-orders itself while the user watches, because a
+   block arrived.
+
 **Allowed easings.** `.smooth(duration:)` for entrances and reflows.
 `.snappy(duration:)` for state flips and presses (.09 / .18 / .25 / .28 / .35
 are the canonical durations). `.easeInOut(duration: 0.2–0.3)` for
 cross-fades and value-driven container animations.
 `.spring(response: 0.5, dampingFraction: 0.7)` for the celebration only.
-`.linear(duration: 2).repeatForever()` for the ActivityOrb rotation only.
+`.linear(duration: 2).repeatForever()` for the ActivityOrb rotation only, and
+`CashuMotion.blockFill` (linear) for a waiting block's liquid, which is a clock.
+*(2026-12-06: `blockScene`, `.smooth(0.5)`, for the strip giving way to the
+settled block or the vault's guarding grid. The guarding grid's blink and
+lock-in are drawn frame by frame for one pulse per block and stop between
+blocks.)*
 No bounce, no elastic, no custom cubic-bezier, no `.interactiveSpring`.
 
 *(2026-11-26: these values now live in

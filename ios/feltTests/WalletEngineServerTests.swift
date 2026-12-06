@@ -74,6 +74,23 @@ final class WalletEngineServerTests: XCTestCase {
 
     // MARK: A server that answers
 
+    func testTheNewestBlocksComeFromTheServer() async throws {
+        server = try FakeEsploraServer()
+        let engine = WalletEngine()
+        try await openWallet(engine)
+        let blocks = try await engine.recentBlocks()
+        XCTAssertEqual(blocks.map(\.height), [0])
+        XCTAssertEqual(blocks.first?.time, Date(timeIntervalSince1970: 1_296_688_602))
+    }
+
+    func testNoBlocksWithoutAWallet() async throws {
+        let engine = WalletEngine()
+        do {
+            _ = try await engine.recentBlocks()
+            XCTFail("a closed wallet has no server to ask")
+        } catch {}
+    }
+
     func testASyncBringsInWhatTheServerShows() async throws {
         server = try FakeEsploraServer()
         let engine = WalletEngine()

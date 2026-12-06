@@ -1,0 +1,588 @@
+import SwiftUI
+
+/// A payment waiting on the network, set beside the newest blocks: the
+/// payment's own block first, a little apart, then the last three mined, each
+/// with its height above it and how long ago it came below. Under the blocks,
+/// the stage on the left, its one number on the right, and a line under both.
+///
+/// The waiting block fills as its time passes and is full when the payment
+/// is late. When the payment's block comes, it fills to the top and turns into
+/// that block. Newer blocks then come in ahead of it. Once its block has left
+/// the strip, the strip gives way: to the green block alone for a payment, to
+/// the vault's padlocked grid of secrets for a protected vault. The card keeps
+/// one height through all of it.
+///
+/// Used by the vault, every transaction's receipt and the Receive tab. What it
+/// says is worked out in `BlockConfirmation`.
+struct BlockConfirmationCard: View {
+    let story: BlockConfirmation.Story
+    let blocks: [ChainBlock]
+    /// Tighter: for the Receive tab, where the card shares the QR's square
+    /// with the amount.
+    var compact = false
+
+    /// How often the card looks at the clock: the times and the fill move on
+    /// by themselves while nothing else changes.
+    private static let tick: TimeInterval = 15
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: Self.tick)) { context in
+            BlockConfirmationContent(
+                model: BlockConfirmation(story: story, blocks: blocks, now: context.date),
+                newestHeight: blocks.first?.height,
+                compact: compact
+            )
+        }
+    }
+}
+
+private struct BlockConfirmationContent: View {
+    let model: BlockConfirmation
+    let newestHeight: UInt32?
+    let compact: Bool
+    @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The section gap between the blocks and the words, on felt's 4 pt grid.
+    private static let wordsGap: CGFloat = 24
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: compact ? 16 : Self.wordsGap) {
+            ZStack {
+                switch model.scene {
+                case .strip:
+                    BlockStrip(model: model, labelHeight: labelHeight)
+                        .transition(sceneChange)
+                case .guarding:
+                    VaultGuardGrid(newestHeight: newestHeight)
+                        .transition(sceneChange)
+                case .settled:
+                    BlockFace(kind: .yours, size: 72)
+                        .transition(sceneChange)
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: BlockStrip.height(labelHeight: labelHeight))
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.blockScene, value: sceneKey)
+            .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                // The stage on the left, its one number on the right. At the
+                // largest sizes the number drops under the stage.
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        title
+                        Spacer(minLength: 0)
+                        key
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        title
+                        key
+                    }
+                }
+                Text(model.detail)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(.secondary)
+                    // Room for two lines whatever the stage, so the card never
+                    // changes height when the words do.
+                    .lineLimit(typeSize.isAccessibilitySize ? 8 : 2, reservesSpace: true)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: model.title)
+        }
+        .padding(.horizontal, compact ? 12 : 16)
+        .padding(.top, compact ? 14 : 18)
+        .padding(.bottom, compact ? 14 : 20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(model.spoken)
+        .accessibilityIdentifier("block-confirmation")
+        .onChange(of: model.title) { _, new in
+            AccessibilityNotification.Announcement(new).post()
+        }
+    }
+
+    private var title: some View {
+        Text(model.title)
+            .cashuText(.title3)
+            .fontWeight(.semibold)
+            .lineLimit(1)
+            .minimumScaleFactor(0.8)
+            .contentTransition(.opacity)
+    }
+
+    private var key: some View {
+        Text(model.key)
+            .cashuText(.body)
+            .fontWeight(.medium)
+            .monospacedDigit()
+            .foregroundStyle(model.keyIsCaution ? AnyShapeStyle(ErrorSeverity.caution.noteForeground) : AnyShapeStyle(.secondary))
+            .lineLimit(1)
+            .contentTransition(.opacity)
+    }
+
+    /// Which scene is up, for the hand-over between them.
+    private var sceneKey: Int {
+        switch model.scene {
+        case .strip: 0
+        case .guarding: 1
+        case .settled: 2
+        }
+    }
+
+    /// One scene gives way to the next in place: a cross-fade with a slight
+    /// settle, after the leaving block has slid out.
+    private var sceneChange: AnyTransition {
+        reduceMotion ? .opacity : .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.96)).animation(CashuMotion.blockScene.delay(0.45)),
+            removal: .opacity.combined(with: .scale(scale: 0.97))
+        )
+    }
+}
+
+/// The four blocks, laid out by hand so each can slide to its new place.
+private struct BlockStrip: View {
+    let model: BlockConfirmation
+    let labelHeight: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static func height(labelHeight: CGFloat) -> CGFloat {
+        labelHeight * 2 + labelGap * 2 + maxBlock
+    }
+
+    private static let maxBlock: CGFloat = 64
+    private static let gap: CGFloat = 12
+    /// The extra room that sets a waiting payment apart from the chain.
+    private static let apart: CGFloat = 10
+    private static let labelGap: CGFloat = 8
+
+    var body: some View {
+        GeometryReader { geometry in
+            let size = min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4))
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
+                    let x = xPosition(index, size: size, width: geometry.size.width)
+                    BlockColumn(item: item, size: size, labelHeight: labelHeight, labelGap: Self.labelGap)
+                        .frame(width: size + Self.gap)
+                        .offset(x: x - Self.gap / 2)
+                        .zIndex(model.leads && index == 0 ? 10 : Double(6 - index))
+                        // Each block a moment after the one before it.
+                        .animation(
+                            reduceMotion ? nil : CashuMotion.blockSlide.delay(Double(index) * CashuMotion.blockCascade),
+                            value: x
+                        )
+                        .transition(transition(index: index, size: size))
+                }
+            }
+            .frame(width: geometry.size.width, alignment: .topLeading)
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.blockSlide, value: model.items.map(\.id))
+        }
+        .frame(height: Self.height(labelHeight: labelHeight))
+    }
+
+    private func xPosition(_ index: Int, size: CGFloat, width: CGFloat) -> CGFloat {
+        let leads = model.leads
+        let total = 4 * size + 3 * Self.gap + (leads ? Self.apart : 0)
+        return (width - total) / 2 + CGFloat(index) * (size + Self.gap) + (leads && index > 0 ? Self.apart : 0)
+    }
+
+    /// A new block comes in from the leading edge; one that leaves the
+    /// waiting payment out comes from behind it. The oldest fades out.
+    private func transition(index: Int, size: CGFloat) -> AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        let from: CGFloat = model.leads && index == 1 ? -(size + Self.gap + Self.apart) : -46
+        return .asymmetric(
+            insertion: .offset(x: from).combined(with: .opacity).combined(with: .scale(scale: 0.9)),
+            removal: .offset(x: 28).combined(with: .opacity).combined(with: .scale(scale: 0.9))
+        )
+    }
+}
+
+private struct BlockColumn: View {
+    let item: BlockConfirmation.Item
+    let size: CGFloat
+    let labelHeight: CGFloat
+    let labelGap: CGFloat
+
+    var body: some View {
+        VStack(spacing: labelGap) {
+            label(item.top)
+                .foregroundStyle(topStyle)
+                .fontWeight(item.kind == .mined ? .regular : .semibold)
+            BlockFace(kind: item.kind, size: size, mark: item.mark)
+                .frame(height: 64, alignment: .center)
+            label(item.bottom)
+        }
+    }
+
+    private var topStyle: AnyShapeStyle {
+        switch item.kind {
+        case .mined: AnyShapeStyle(.secondary)
+        case .yours: AnyShapeStyle(.green)
+        default: AnyShapeStyle(.primary)
+        }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .cashuText(.metadata)
+            .monospacedDigit()
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(height: labelHeight)
+            .contentTransition(.opacity)
+    }
+}
+
+/// One block. A payment's block changes in place: when it lands it fills to
+/// the top, turns, and settles from a little larger.
+struct BlockFace: View {
+    let kind: BlockConfirmation.Item.Kind
+    let size: CGFloat
+    /// The amount written on a waiting block of your own.
+    var mark: String?
+
+    @State private var shown: BlockConfirmation.Item.Kind
+    @State private var topUp = false
+    @State private var scale: CGFloat = 1
+    @State private var found = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(kind: BlockConfirmation.Item.Kind, size: CGFloat, mark: String? = nil) {
+        self.kind = kind
+        self.size = size
+        self.mark = mark
+        _shown = State(initialValue: kind)
+    }
+
+    var body: some View {
+        let corner = size * 0.22
+        let inset = size * 0.125
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(outer)
+                .overlay {
+                    // The lit top edge, and on glass, its rim.
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .strokeBorder(rim, lineWidth: isSolid ? 1.5 : 1)
+                }
+            RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous)
+                .fill(face)
+                // The amount sits high, behind the liquid, so the surface rises over it.
+                .overlay(alignment: .top) { amountMark.padding(.top, size * 0.08) }
+                .overlay(alignment: .bottom) { liquid(side: size - 2 * inset) }
+                .overlay { glyph }
+                .clipShape(RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous))
+                .padding(inset)
+        }
+        .frame(width: size, height: size)
+        .shadow(color: .black.opacity(isSolid ? (colorScheme == .dark ? 0.5 : 0.16) : 0), radius: 8, y: 6)
+        .scaleEffect(scale)
+        .onChange(of: kind) { old, new in change(from: old, to: new) }
+    }
+
+    private func change(from old: BlockConfirmation.Item.Kind, to new: BlockConfirmation.Item.Kind) {
+        switch (old, new) {
+        case (.waiting, .waiting):
+            withAnimation(reduceMotion ? nil : CashuMotion.blockFill(seconds: 15)) { shown = new }
+        case (.waiting, .yours), (.waiting, .vault):
+            guard !reduceMotion else {
+                withAnimation(CashuMotion.reducedFade) { shown = new }
+                return
+            }
+            withAnimation(CashuMotion.blockTopUp) { topUp = true }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(300))
+                withAnimation(CashuMotion.crossFade) { shown = new; topUp = false }
+                scale = 1.1
+                try? await Task.sleep(for: .milliseconds(16))
+                withAnimation(CashuMotion.blockSettle) { scale = 1 }
+            }
+        case (.searching, .waiting):
+            // Found: the nine stay lit a moment, then the spend waits like any payment.
+            found = true
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(1200))
+                withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new; found = false }
+            }
+        default:
+            withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new }
+        }
+    }
+
+    private var isSolid: Bool {
+        switch shown {
+        case .mined, .yours, .vault: true
+        case .waiting, .searching: false
+        }
+    }
+
+    private var dark: Bool { colorScheme == .dark }
+
+    private var outer: AnyShapeStyle {
+        switch shown {
+        case .mined:
+            AnyShapeStyle(LinearGradient(
+                colors: dark ? [Color(.systemGray2), Color(.systemGray4), Color(.systemGray5)]
+                    : [Color(.systemBackground), Color(.systemGray5), Color(.systemGray3)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+        case .yours:
+            AnyShapeStyle(LinearGradient(
+                colors: [Color.green.mix(with: .white, by: 0.5), Color.green, Color.green.mix(with: .black, by: 0.3)],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+        case .vault:
+            AnyShapeStyle(LinearGradient(
+                colors: dark ? [Color.white, Color(.systemGray3).mix(with: .white, by: 0.4), Color(.systemGray)]
+                    : [Color.black.mix(with: .white, by: 0.3), Color.black.mix(with: .white, by: 0.12), Color.black],
+                startPoint: .topLeading, endPoint: .bottomTrailing))
+        case .waiting, .searching:
+            AnyShapeStyle(Color(.secondarySystemFill))
+        }
+    }
+
+    private var face: AnyShapeStyle {
+        switch shown {
+        case .mined:
+            AnyShapeStyle(LinearGradient(
+                colors: dark ? [Color(.systemGray5), Color(.systemGray6)] : [Color(.systemGray5), Color(.systemGray4)],
+                startPoint: .top, endPoint: .bottom))
+        case .yours:
+            AnyShapeStyle(LinearGradient(
+                colors: [Color.green.mix(with: .black, by: 0.1), Color.green.mix(with: .black, by: 0.3)],
+                startPoint: .top, endPoint: .bottom))
+        case .vault:
+            AnyShapeStyle(LinearGradient(
+                colors: dark ? [Color(.systemGray5).mix(with: .white, by: 0.85), Color(.systemGray4).mix(with: .white, by: 0.7)]
+                    : [Color.black.mix(with: .white, by: 0.18), Color.black.mix(with: .white, by: 0.1)],
+                startPoint: .top, endPoint: .bottom))
+        case .waiting, .searching:
+            AnyShapeStyle(Color(.secondarySystemFill))
+        }
+    }
+
+    private var rim: AnyShapeStyle {
+        isSolid
+            ? AnyShapeStyle(LinearGradient(colors: [.white.opacity(dark ? 0.4 : 0.9), .clear], startPoint: .top, endPoint: .center))
+            : AnyShapeStyle(Color.primary.opacity(0.08))
+    }
+
+    @ViewBuilder
+    private var amountMark: some View {
+        if let mark, case .waiting = shown {
+            Text(mark)
+                .font(.caption2.weight(.semibold))
+                .monospacedDigit()
+                .foregroundStyle(.primary.opacity(0.8))
+                .lineLimit(1)
+                .minimumScaleFactor(0.6)
+                .padding(.horizontal, 3)
+                .transition(.opacity)
+        }
+    }
+
+    /// Liquid rising in a waiting block as its time passes.
+    @ViewBuilder
+    private func liquid(side: CGFloat) -> some View {
+        if case .waiting(let fill) = shown {
+            let level = topUp ? 1 : fill
+            Rectangle()
+                .fill(LinearGradient(colors: [Color.primary.opacity(0.34), Color.primary.opacity(0.22)], startPoint: .top, endPoint: .bottom))
+                .overlay(alignment: .top) {
+                    Rectangle().fill(.white.opacity(dark ? 0.5 : 0.7)).frame(height: 1.5)
+                }
+                .frame(height: side * level)
+                .opacity(level > 0.01 ? 1 : 0)
+        }
+    }
+
+    @ViewBuilder
+    private var glyph: some View {
+        switch shown {
+        case .yours:
+            Image(systemName: "checkmark")
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.bold)
+                .foregroundStyle(.white)
+                .frame(width: size * 0.3)
+        case .vault:
+            Image(systemName: "lock.fill")
+                .resizable()
+                .scaledToFit()
+                .foregroundStyle(Color(.systemBackground))
+                .frame(width: size * 0.26)
+        case .searching:
+            SecretsGrid(found: false)
+                .padding(size * 0.06)
+        case .waiting where found:
+            SecretsGrid(found: true)
+                .padding(size * 0.06)
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// The vault's 79 secrets once its own block has left the strip: a nine by
+/// nine grid of square cells, the last row of seven centred, with a padlock
+/// drawn one tone brighter by the cells it covers. Still between blocks. When
+/// a block arrives the cells blink as they did while searching, then the
+/// padlock lights once and fades back: the vault holding again.
+private struct VaultGuardGrid: View {
+    let newestHeight: UInt32?
+    @State private var appeared: Date?
+    @State private var pulsed: Date?
+    @State private var animating = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let count = 79
+    /// The padlock: the shackle on rows 1 to 3, the body on 4 to 7, the keyhole in its middle.
+    static let lockRows = [
+        ".........",
+        "...###...",
+        "..#...#..",
+        "..#...#..",
+        ".#######.",
+        ".###.###.",
+        ".###.###.",
+        ".#######.",
+        ".........",
+    ]
+    static let rest = 0.26
+    static let lockRest = 0.5
+
+    static let blinkLength: TimeInterval = 0.72
+    static let lockInLength: TimeInterval = 1.1
+    static let rowStagger: TimeInterval = 0.04
+    /// The cells fade in over this long when the grid first takes the strip's place.
+    static let enterLength: TimeInterval = 0.7
+
+    static func position(_ index: Int) -> (row: Int, column: Int) {
+        let row = index / 9
+        // The 79th cell ends a short last row of seven, centred under columns 1 to 7.
+        return (row, row < 8 ? index % 9 : index - 72 + 1)
+    }
+
+    static func isLock(_ index: Int) -> Bool {
+        let (row, column) = position(index)
+        return Array(lockRows[row])[column] == "#"
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: !animating)) { context in
+            Canvas { canvas, area in
+                let pitch = min(area.width, area.height) / 9
+                let cell = pitch * 0.58
+                let origin = CGPoint(x: (area.width - pitch * 9) / 2, y: (area.height - pitch * 9) / 2)
+                let now = context.date
+                let blink = pulsed.map { now.timeIntervalSince($0) } ?? .infinity
+                var lit = Set<Int>()
+                if blink < Self.blinkLength {
+                    var rng = SeededRandom(seed: UInt64(now.timeIntervalSinceReferenceDate * 11))
+                    while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
+                }
+                // The padlock lights once after the blink, or after the grid comes in.
+                let lockInStart = pulsed.map { $0.addingTimeInterval(Self.blinkLength) }
+                    ?? appeared.map { $0.addingTimeInterval(Self.enterLength + 0.12) }
+                for index in 0..<Self.count {
+                    let (row, column) = Self.position(index)
+                    let isLock = Self.isLock(index)
+                    var alpha = isLock ? Self.lockRest : Self.rest
+                    if let appeared {
+                        let seen = now.timeIntervalSince(appeared) - Double((index * 37) % 23) / 23 * 0.5
+                        alpha *= min(1, max(0, seen / 0.26))
+                    }
+                    if lit.contains(index) { alpha = 1 }
+                    if isLock, let lockInStart {
+                        let u = (now.timeIntervalSince(lockInStart) - Double(row) * Self.rowStagger) / Self.lockInLength
+                        if u > 0 && u < 1 {
+                            let rise = u < 0.22 ? u / 0.22 : 1 - (u - 0.22) / 0.78
+                            alpha += (1 - alpha) * rise
+                        }
+                    }
+                    let rect = CGRect(
+                        x: origin.x + (CGFloat(column) + 0.5) * pitch - cell / 2,
+                        y: origin.y + (CGFloat(row) + 0.5) * pitch - cell / 2,
+                        width: cell, height: cell
+                    )
+                    canvas.fill(Path(roundedRect: rect, cornerRadius: cell * 0.28), with: .color(.primary.opacity(alpha)))
+                }
+            }
+        }
+        .frame(width: 108, height: 108)
+        .onAppear {
+            guard !reduceMotion else { return }
+            appeared = Date()
+            run(for: Self.enterLength + 0.12 + Self.lockInLength + 0.4) { appeared = nil }
+        }
+        .onChange(of: newestHeight) { old, new in
+            guard !reduceMotion, old != nil, new != old else { return }
+            pulsed = Date()
+            appeared = nil
+            run(for: Self.blinkLength + Self.lockInLength + 0.4) { pulsed = nil }
+        }
+    }
+
+    /// Runs the clock for one pulse, then stops it: nothing moves between blocks.
+    private func run(for seconds: TimeInterval, then done: @escaping () -> Void) {
+        animating = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            done()
+            if pulsed == nil && appeared == nil { animating = false }
+        }
+    }
+}
+
+/// The vault's 79 secrets as dots: a few flicker while the phone searches,
+/// and once the spend is found the nine it shows stay lit.
+private struct SecretsGrid: View {
+    let found: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let count = 79
+    static let shown: Set<Int> = [3, 14, 22, 31, 40, 47, 58, 66, 75]
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: found ? 3600 : (reduceMotion ? 0.45 : 0.09))) { context in
+            Canvas { canvas, area in
+                let step = min(area.width, area.height) / 9
+                let dot = step * 0.32
+                var lit = Set<Int>()
+                if !found {
+                    var rng = SeededRandom(seed: UInt64(context.date.timeIntervalSinceReferenceDate * 11))
+                    while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
+                }
+                for index in 0..<Self.count {
+                    let rect = CGRect(
+                        x: (CGFloat(index % 9) + 0.5) * step - dot / 2,
+                        y: (CGFloat(index / 9) + 0.5) * step - dot / 2,
+                        width: dot, height: dot
+                    )
+                    let color: Color = found
+                        ? (Self.shown.contains(index) ? .green : .secondary.opacity(0.5))
+                        : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
+                    let grown = found && Self.shown.contains(index) ? rect.insetBy(dx: -dot * 0.3, dy: -dot * 0.3) : rect
+                    canvas.fill(Path(ellipseIn: grown), with: .color(color))
+                }
+            }
+        }
+    }
+}
+
+/// A small, fast, repeatable random source for the flicker.
+private struct SeededRandom {
+    private var state: UInt64
+    init(seed: UInt64) { state = seed &+ 0x9E37_79B9_7F4A_7C15 }
+    mutating func next() -> UInt64 {
+        state &+= 0x9E37_79B9_7F4A_7C15
+        var z = state
+        z = (z ^ (z >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        z = (z ^ (z >> 27)) &* 0x94D0_49BB_1331_11EB
+        return z ^ (z >> 31)
+    }
+}

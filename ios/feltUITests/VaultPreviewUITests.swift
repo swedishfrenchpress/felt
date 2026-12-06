@@ -20,6 +20,9 @@ final class VaultPreviewUITests: XCTestCase {
         // While the payment in waits for its block the screen shows that
         // payment, and no button it could not act on.
         XCTAssertTrue(app.buttons["vault-transaction-id"].waitForExistence(timeout: 5))
+        let card = app.descendants(matching: .any)["block-confirmation"]
+        XCTAssertTrue(card.exists, "each stage is told by the block confirmation card")
+        XCTAssertTrue(card.label.hasPrefix("Moving in"), card.label)
         let moveOut = app.buttons["vault-move-out"]
         XCTAssertFalse(moveOut.exists, "the vault cannot be opened before its payment in is in a block")
         XCTAssertTrue(moveOut.waitForExistence(timeout: 10))
@@ -32,7 +35,9 @@ final class VaultPreviewUITests: XCTestCase {
         moveInAndWaitUntilProtected(app).tap()
 
         XCTAssertTrue(app.buttons["vault-cancel"].waitForExistence(timeout: 5), "the search can be cancelled")
-        XCTAssertTrue(app.staticTexts["Keep felt open while your iPhone searches."].exists)
+        let card = app.descendants(matching: .any)["block-confirmation"]
+        XCTAssertTrue(card.label.hasPrefix("Searching"), card.label)
+        XCTAssertTrue(card.label.contains("Keep felt open."), card.label)
         XCTAssertTrue(app.buttons["vault-done"].waitForExistence(timeout: 20))
     }
 

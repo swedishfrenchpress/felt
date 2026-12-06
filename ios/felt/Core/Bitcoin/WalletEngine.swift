@@ -121,6 +121,8 @@ actor WalletEngine {
     private var wallet: Wallet?
     private var persister: Persister?
     private var client: EsploraClient?
+    /// The server the client asks, for the one call BDK's client does not make.
+    private var serverURL: String?
     private var network: BitcoinNetwork = .bitcoin
     private var firstSeen = FirstSeenStore(fileURL: nil)
     /// Signed transactions waiting for the user's go-ahead, by fee speed.
@@ -207,6 +209,7 @@ actor WalletEngine {
         persister = openedPersister
         self.network = network
         client = Self.makeClient(url: serverURL)
+        self.serverURL = Self.normalizedServerURL(serverURL)
         return Opened(snapshot: makeSnapshot(), createdStore: createdStore)
     }
 
@@ -225,6 +228,7 @@ actor WalletEngine {
         wallet = nil
         persister = nil
         client = nil
+        serverURL = nil
     }
 
     /// Deletes a network's store from disk. The wallet must be closed first.
@@ -311,6 +315,7 @@ actor WalletEngine {
         guard let turn = try? await takeTurn() else { return }
         defer { endTurn(turn) }
         client = Self.makeClient(url: url)
+        serverURL = Self.normalizedServerURL(url)
     }
 
     /// True when `url` answers as an Esplora server for this wallet's chain.
@@ -587,6 +592,29 @@ actor WalletEngine {
         }
         guard session == turn else { throw WalletError.notInitialized }
         return estimates
+    }
+
+    // MARK: - Blocks
+
+    /// The newest blocks on the server's chain, newest first: their heights
+    /// and times, for the confirmation view. Nothing in the question is about
+    /// this wallet. Takes its turn with the server like every other call.
+    func recentBlocks() async throws -> [ChainBlock] {
+        let turn = try await takeTurn()
+        defer { endTurn(turn) }
+        guard let serverURL, let url = URL(string: serverURL + "/blocks") else { throw WalletError.notInitialized }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let blocks: [ChainBlock]
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw WalletError.serverUnreachable }
+            blocks = try ChainBlock.decodeEsploraBlocks(data)
+        } catch {
+            throw WalletError.serverUnreachable
+        }
+        guard session == turn else { throw WalletError.notInitialized }
+        return blocks
     }
 
     // MARK: - Sending
@@ -869,11 +897,14 @@ actor WalletEngine {
             ?? { let both = wallet.sentAndReceived(tx: transaction); return (both.sent.toSat(), both.received.toSat()) }()
 
         let confirmedAt: Date?
+        let confirmedHeight: UInt32?
         switch canonical.chainPosition {
         case .confirmed(let blockTime, _):
             confirmedAt = Date(timeIntervalSince1970: TimeInterval(blockTime.confirmationTime))
+            confirmedHeight = blockTime.blockId.height
         case .unconfirmed:
             confirmedAt = nil
+            confirmedHeight = nil
         }
 
         let outputs = transaction.output().map { output -> TransactionFacts.Output in
@@ -897,7 +928,8 @@ actor WalletEngine {
             received: values.received,
             fee: details?.fee?.toSat(),
             confirmedAt: confirmedAt,
-            outputs: outputs
+            outputs: outputs,
+            confirmedHeight: confirmedHeight
         )
     }
 

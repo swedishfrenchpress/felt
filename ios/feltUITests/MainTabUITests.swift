@@ -169,7 +169,11 @@ final class WalletActivityUITests: UITestBase {
         tapWhenReady(row, timeout: 10)
         let detail = screen("transaction-detail")
         XCTAssertTrue(detail.waitForExistence(timeout: 5))
-        for label in ["Status", "Date", "Address", "Transaction ID"] {
+        // Where it stands is the block card's: a settled payment's card says Received.
+        let card = app.descendants(matching: .any)["transaction-detail-status"]
+        XCTAssertTrue(card.exists, "The receipt says where the payment stands")
+        XCTAssertTrue(card.label.hasPrefix("Received"), card.label)
+        for label in ["Address", "Transaction ID"] {
             XCTAssertTrue(
                 app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch.exists,
                 "\(label) should be on the receipt"

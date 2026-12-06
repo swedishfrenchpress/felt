@@ -47,6 +47,21 @@ enum CashuMotion {
     /// the signal that money moved (DESIGN.md, "Received delta beat").
     static let valueRoll: Animation = .snappy
 
+    // MARK: Blocks (DESIGN.md §6, animation 9)
+
+    /// Blocks moving along the confirmation strip, arriving and leaving.
+    static let blockSlide: Animation = .smooth(duration: 0.6)
+    /// How much later each block along the strip starts than the one before.
+    static let blockCascade: Double = 0.045
+    /// A waiting payment's block filling as time passes. Linear: it is a clock.
+    static func blockFill(seconds: Double) -> Animation { .linear(duration: seconds) }
+    /// The last of the fill before the block turns: quick, then the turn.
+    static let blockTopUp: Animation = .easeOut(duration: 0.3)
+    /// The block settling after it turns, from a little larger.
+    static let blockSettle: Animation = .smooth(duration: 0.55)
+    /// The strip giving way to the settled block or the vault's guarding grid.
+    static let blockScene: Animation = .smooth(duration: 0.5)
+
     // MARK: One of a kind
 
     /// The single bounce in the app: a payment landing.

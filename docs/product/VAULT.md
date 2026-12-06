@@ -34,8 +34,15 @@ against Bitcoin Core's consensus library.
 5. **Wait for one more block.** The bitcoin is back in the wallet, less the
    network fee.
 
-The vault screen shows the amount, one line about it, and three stops: Moved
-in, Protected, Moved out.
+The vault screen shows the amount, one line about it, and a card where the
+vault's payment sits beside the newest blocks on the chain. Each stage says
+itself there: the payment in filling as its block nears, the vault's own block
+with a lock on it while the bitcoin is protected (once four newer blocks have
+come, a grid of the vault's 79 secrets with a padlock drawn in it, which
+blinks once each time a block arrives), the search through the
+vault's 79 secrets, the spend waiting for its block, and the spend's block in
+green once the bitcoin is back. Under the card are the payment's details while
+a block is waited for, and what is happening in plain words.
 
 ## Things a person should know
 

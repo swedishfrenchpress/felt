@@ -55,6 +55,13 @@ struct FeeRates: Equatable, Sendable {
     let normal: Double
     let slow: Double
 
+    /// How long a payment at `feeRate` sat/vB usually waits for its block:
+    /// about ten minutes at the fast rate, an hour at the normal one, a day
+    /// below that.
+    static func usualWait(feeRate: Double, rates: FeeRates) -> TimeInterval {
+        feeRate >= rates.fast ? 10 * 60 : (feeRate >= rates.normal ? 60 * 60 : 24 * 60 * 60)
+    }
+
     subscript(speed: FeeSpeed) -> Double {
         switch speed {
         case .fast: fast

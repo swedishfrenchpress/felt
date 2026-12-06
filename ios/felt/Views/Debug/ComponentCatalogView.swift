@@ -35,6 +35,8 @@ struct ComponentCatalogView: View {
             case "history-rows": self = .historyRows
             case "receipt-received": self = .receipt(CatalogSamples.received)
             case "receipt-receiving": self = .receipt(CatalogSamples.receiving)
+            case "receipt-sending": self = .receipt(CatalogSamples.sending)
+            case "receipt-landed": self = .receipt(CatalogSamples.landed)
             case "receipt-sent": self = .receipt(CatalogSamples.sent)
             case "receive-pending": self = .receivePayment(.pending(amount: 50_000))
             case "receive-received": self = .receivePayment(.received(amount: 50_000))
@@ -105,9 +107,19 @@ struct ComponentCatalogView: View {
                     TransactionDetailView(transaction: transaction)
                         .environmentObject(walletManager)
                 }
+                .onAppear { walletManager.showRecentBlocksForPreview(CatalogSamples.blocks()) }
         case .receivePayment(let status):
             VStack(spacing: 24) {
-                ReceivePaymentFace(status: status, useBitcoinSymbol: settings.useBitcoinSymbol)
+                ReceivePaymentFace(
+                    status: status, useBitcoinSymbol: settings.useBitcoinSymbol,
+                    story: .payment(BlockConfirmation.Payment(
+                        isIncoming: true, sentAt: Date().addingTimeInterval(-240), expectedWait: nil,
+                        confirmedHeight: status == .received(amount: status.amount) ? 978_929 : nil,
+                        confirmedAt: status == .received(amount: status.amount) ? Date().addingTimeInterval(-240) : nil,
+                        amount: status.amount
+                    )),
+                    blocks: CatalogSamples.blocks()
+                )
                     .frame(width: 312, height: 312)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -201,6 +213,20 @@ enum CatalogSamples {
     )
 
     static let rows = [receiving, sending, received, sent, toYourself]
+
+    /// In the newest block of `blocks()`, so its card shows it in the strip.
+    static let landed = WalletTransaction(
+        id: "d" + txid.dropFirst(), amount: 47_800, type: .incoming,
+        date: Date().addingTimeInterval(-900), status: .completed, address: address,
+        confirmedHeight: 978_929, confirmedAt: Date().addingTimeInterval(-240)
+    )
+
+    /// The newest blocks of a made-up chain, a few minutes apart.
+    static func blocks(tip: UInt32 = 978_929, now: Date = Date()) -> [ChainBlock] {
+        [4, 15, 23, 31, 40, 52].enumerated().map { index, minutes in
+            ChainBlock(height: tip - UInt32(index), time: now.addingTimeInterval(-Double(minutes) * 60))
+        }
+    }
 
     // MARK: Data for trying to break the screens
 

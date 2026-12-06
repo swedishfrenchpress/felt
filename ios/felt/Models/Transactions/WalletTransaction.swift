@@ -18,6 +18,10 @@ struct WalletTransaction: Identifiable, Equatable, Sendable {
     var fee: UInt64 = 0
     /// Where it went, or the address of ours it arrived at.
     var address: String?
+    /// The height of the block it is in; nil while unconfirmed.
+    var confirmedHeight: UInt32?
+    /// The time of the block it is in; nil while unconfirmed.
+    var confirmedAt: Date?
 
     enum TransactionType: Sendable {
         case incoming
@@ -85,6 +89,8 @@ struct TransactionFacts: Equatable, Sendable {
     /// The time of its block; nil while unconfirmed.
     let confirmedAt: Date?
     let outputs: [Output]
+    /// The height of its block; nil while unconfirmed.
+    var confirmedHeight: UInt32?
 }
 
 extension WalletTransaction {
@@ -132,7 +138,9 @@ extension WalletTransaction {
             date: firstSeen ?? facts.confirmedAt ?? Date(),
             status: facts.confirmedAt == nil ? .pending : .completed,
             fee: ownsInputs ? (facts.fee ?? 0) : 0,
-            address: address
+            address: address,
+            confirmedHeight: facts.confirmedAt == nil ? nil : facts.confirmedHeight,
+            confirmedAt: facts.confirmedAt
         )
     }
 }

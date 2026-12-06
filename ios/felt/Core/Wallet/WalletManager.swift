@@ -80,6 +80,10 @@ final class WalletManager: ObservableObject {
 
     /// The address the Receive tab shows.
     @Published private(set) var receiveAddress: ReceiveAddress?
+    /// The newest blocks on the server's chain, newest first, for the
+    /// confirmation view. Asked for after each sync; the last ones known stay
+    /// when the server does not answer.
+    @Published private(set) var recentBlocks: [ChainBlock] = []
 
     // MARK: - State
 
@@ -96,6 +100,9 @@ final class WalletManager: ObservableObject {
     var watchedReceiveAddress: String?
 
     private var syncLoopTask: Task<Void, Never>?
+    /// See `usualWait(forTransaction:fee:)`.
+    private var usualWaits: [String: TimeInterval] = [:]
+    private var waitRates: (rates: FeeRates, at: Date)?
     private var syncTask: Task<Void, Never>?
     private var lastSyncAttempt: Date = .distantPast
 
@@ -358,6 +365,7 @@ final class WalletManager: ObservableObject {
         #if DEBUG
         if let sample = IntegrationTestConfig.sampleActivity {
             publish(CatalogSamples.snapshot(for: sample), announcingArrivals: false)
+            recentBlocks = CatalogSamples.blocks()
         }
         #endif
         completeOnboarding()
@@ -438,6 +446,9 @@ final class WalletManager: ObservableObject {
     private func resetPublishedWallet() {
         balance = 0
         transactions = []
+        recentBlocks = []
+        usualWaits = [:]
+        waitRates = nil
         hasLoadedTransactions = false
         receiveAddress = nil
         isServerUnreachable = false
@@ -522,6 +533,7 @@ final class WalletManager: ObservableObject {
                 self.isServerUnreachable = false
                 // A scan may have found the first addresses already used.
                 if scanning { await self.loadReceiveAddress() }
+                await self.loadRecentBlocks(session: session)
             } catch {
                 guard self.walletSession == session else { return }
                 self.isServerUnreachable = true
@@ -609,6 +621,40 @@ final class WalletManager: ObservableObject {
             throw WalletError.feesUnavailable
         }
         return rates
+    }
+
+    // MARK: - Blocks
+
+    #if DEBUG
+    /// Made-up blocks for the catalogue, which never asks a server.
+    func showRecentBlocksForPreview(_ blocks: [ChainBlock]) {
+        recentBlocks = blocks
+    }
+    #endif
+
+    /// Asks the server for its newest blocks. A failure keeps the ones known.
+    private func loadRecentBlocks(session: Int) async {
+        guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
+              walletSession == session else { return }
+        if recentBlocks != blocks { recentBlocks = blocks }
+    }
+
+    /// How long a payment this wallet made usually waits for its block, from
+    /// the fee it paid against the going rates: about ten minutes at the fast
+    /// rate, an hour at the normal one, a day below that. `nil` when the fee
+    /// or the rates are not known, as for a payment someone else made.
+    func usualWait(forTransaction txid: String, fee: UInt64) async -> TimeInterval? {
+        if let known = usualWaits[txid] { return known }
+        guard fee > 0 else { return nil }
+        if waitRates.map({ Date().timeIntervalSince($0.at) > 600 }) ?? true,
+           let rates = try? await loadFeeRates() {
+            waitRates = (rates, Date())
+        }
+        guard let rates = waitRates?.rates,
+              let size = try? await engine.virtualSize(ofTransaction: txid), size > 0 else { return nil }
+        let wait = FeeRates.usualWait(feeRate: Double(fee) / Double(size), rates: rates)
+        usualWaits[txid] = wait
+        return wait
     }
 
     /// Builds the payment once for each fee speed. Nothing is sent.

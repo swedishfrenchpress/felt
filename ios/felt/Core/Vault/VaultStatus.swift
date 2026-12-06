@@ -46,17 +46,29 @@ struct VaultStatus: Equatable {
     /// odds against someone else reusing its secrets, as a power of two.
     var expectedTries: Double = 0
     var forgeryBits: Double = 0
+    /// The height of the block that took the bitcoin in, once there is one.
+    var inHeight: UInt32?
+    /// The height of the block that took the vault's spend, once there is one.
+    var outHeight: UInt32?
 
     /// What comes back to the wallet.
     var received: UInt64 { amount > fee ? amount - fee : 0 }
 
-    /// The vault's own journey: moved in, protected, moved out.
-    var lifeStop: Int {
-        switch stage {
-        case .movingIn: 0
-        case .protected: 1
-        case .opening, .movingOut: 2
-        case .movedOut: 3
+    /// The vault as the block confirmation card tells it.
+    var confirmationStory: BlockConfirmation.Story {
+        let stage: BlockConfirmation.Vault.Stage
+        var tries: UInt64 = 0
+        switch self.stage {
+        case .movingIn: stage = .movingIn
+        case .protected: stage = .protected
+        case .opening(let count): stage = .searching; tries = count
+        case .movingOut: stage = .movingOut
+        case .movedOut: stage = .movedOut
         }
+        return .vault(BlockConfirmation.Vault(
+            stage: stage, sentAt: payment?.sentAt, expectedWait: payment?.usualWait,
+            inHeight: inHeight, outHeight: outHeight, tries: tries, expectedTries: expectedTries,
+            amount: self.stage == .movingOut ? received : amount
+        ))
     }
 }

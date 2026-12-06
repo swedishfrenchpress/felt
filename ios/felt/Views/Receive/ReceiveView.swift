@@ -109,7 +109,13 @@ struct ReceiveView: View {
                                         status: payment.status == .completed
                                             ? .received(amount: payment.amount)
                                             : .pending(amount: payment.amount),
-                                        useBitcoinSymbol: settings.useBitcoinSymbol
+                                        useBitcoinSymbol: settings.useBitcoinSymbol,
+                                        story: .payment(BlockConfirmation.Payment(
+                                            isIncoming: true, sentAt: payment.date,
+                                            expectedWait: nil, confirmedHeight: payment.confirmedHeight,
+                                            confirmedAt: payment.confirmedAt, amount: payment.amount
+                                        )),
+                                        blocks: walletManager.recentBlocks
                                     )
                                     .frame(width: qrSize + 32, height: qrSize + 32)
                                     .opacity(showsPaymentFace ? 1 : 0)
@@ -332,23 +338,47 @@ enum OnchainDepositStatus: Equatable {
     }
 }
 
-/// A payment seen arriving, in the QR's place: its amount, with what it is
-/// waiting on under it. Set straight on the page, with no surface of its own.
+/// A payment seen arriving, in the QR's place: its amount, with the block
+/// confirmation card under it, waiting beside the newest blocks. Where the
+/// card does not fit the QR's square (the largest text sizes), the amount
+/// keeps the plain "Pending" line instead.
 struct ReceivePaymentFace: View {
     let status: OnchainDepositStatus
     let useBitcoinSymbol: Bool
+    var story: BlockConfirmation.Story?
+    var blocks: [ChainBlock] = []
 
     var body: some View {
+        Group {
+            if let story {
+                ViewThatFits(in: .vertical) {
+                    VStack(spacing: 10) {
+                        amount
+                        BlockConfirmationCard(story: story, blocks: blocks, compact: true)
+                    }
+                    plain
+                }
+            } else {
+                plain
+            }
+        }
+        .accessibilityIdentifier("receive-payment")
+    }
+
+    private var plain: some View {
         VStack(spacing: 4) {
-            AmountLockup(
-                parts: AmountFormatter.satsParts(status.amount, useBitcoinSymbol: useBitcoinSymbol),
-                role: .amountConfirm,
-                value: Double(status.amount)
-            )
+            amount
             OnchainDepositProgress(status: status)
         }
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("receive-payment")
+    }
+
+    private var amount: some View {
+        AmountLockup(
+            parts: AmountFormatter.satsParts(status.amount, useBitcoinSymbol: useBitcoinSymbol),
+            role: .amountConfirm,
+            value: Double(status.amount)
+        )
     }
 }
 

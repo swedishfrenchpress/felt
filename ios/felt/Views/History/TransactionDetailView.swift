@@ -12,6 +12,8 @@ struct TransactionDetailView: View {
     @ObservedObject private var priceService = PriceService.shared
 
     @State private var contentHeight: CGFloat = 0
+    /// How long a payment this wallet made usually waits for its block.
+    @State private var expectedWait: TimeInterval?
 
     init(transaction: WalletTransaction) {
         self.seed = transaction
@@ -37,6 +39,10 @@ struct TransactionDetailView: View {
             .contentFitMeasured { contentHeight = $0 }
         }
         .accessibilityIdentifier("transaction-detail")
+        .task(id: seed.id) {
+            guard transaction.isUnsettled, transaction.type == .outgoing else { return }
+            expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee)
+        }
     }
 
     // MARK: - Subviews
@@ -55,14 +61,15 @@ struct TransactionDetailView: View {
                     currencyCode: settings.bitcoinPriceCurrency,
                     useBitcoinSymbol: settings.useBitcoinSymbol
                 )
-                // A payment on its way in says what it is waiting on under
-                // its amount, as the Receive tab does, in place of a Status row.
-                if transaction.isPendingIncoming {
-                    OnchainDepositProgress(status: .pending(amount: transaction.amount))
-                        .accessibilityIdentifier("transaction-detail-pending")
-                }
             }
             .padding(.top, heroSlotIsEmpty ? 16 : 0)
+
+            // Where the payment stands, in place of Status and Date rows:
+            // waiting beside the newest blocks, landing in place when its
+            // block comes, and settled, its green block alone, once its block
+            // has left the strip.
+            BlockConfirmationCard(story: story, blocks: walletManager.recentBlocks)
+                .accessibilityIdentifier(transaction.isUnsettled ? "transaction-detail-pending" : "transaction-detail-status")
 
             // Detail rows on canvas, led by Status + Date. Type is omitted:
             // the title names it.
@@ -92,37 +99,33 @@ struct TransactionDetailView: View {
         }
     }
 
-    /// The hero above the amount: a green check once the transaction is in a
-    /// block. A pending one shows nothing here.
-    @ViewBuilder
-    private var heroSlot: some View {
-        if transaction.status == .completed {
-            // Static glyph, no bounce: this is a record re-opened often, not
-            // the moment the payment landed (DESIGN.md §6).
-            Image(systemName: "checkmark.circle.fill")
-                .font(.statusGlyph)
-                .foregroundStyle(.green)
-                .padding(.top, 16)
-                .accessibilityLabel("Confirmed")
-        }
+    /// The receipt's state lives in the block card under the amount; the
+    /// settled green block there replaced the green check that stood here.
+    private var heroSlot: some View { EmptyView() }
+
+    /// The hero renders nothing, so the amount gets top breathing room
+    /// instead of butting against the nav bar.
+    private var heroSlotIsEmpty: Bool { true }
+
+    private var story: BlockConfirmation.Story {
+        .payment(BlockConfirmation.Payment(
+            isIncoming: transaction.type == .incoming,
+            sentAt: transaction.date,
+            expectedWait: transaction.type == .outgoing ? expectedWait : nil,
+            confirmedHeight: transaction.confirmedHeight,
+            // A confirmed row always carries its block; if one ever does not,
+            // its own date stands in so it still reads as settled.
+            confirmedAt: transaction.confirmedAt ?? (transaction.status == .completed ? transaction.date : nil),
+            amount: transaction.type == .incoming ? transaction.amount : nil
+        ))
     }
 
-    /// True when the hero renders nothing, so the amount gets top breathing
-    /// room instead of butting against the nav bar.
-    private var heroSlotIsEmpty: Bool {
-        transaction.isUnsettled
-    }
-
-    /// Detail rows as data, led by Status and Date. Address and Transaction ID
-    /// are reference strings: the fixed first 8, last 6 cut, and a tap copies
-    /// the whole value.
+    /// Detail rows as data. Status and Date are the block card's: its stage,
+    /// and when it is due or when it settled. Address and Transaction ID are
+    /// reference strings: the fixed first 8, last 6 cut, and a tap copies the
+    /// whole value.
     private var detailRows: [(label: String, value: String, copyValue: String?)] {
         var rows: [(label: String, value: String, copyValue: String?)] = []
-        // A payment on its way in says "Pending" under its amount instead.
-        if !transaction.isPendingIncoming {
-            rows.append(("Status", transaction.displayStatusText, nil))
-        }
-        rows.append(("Date", transaction.date.formatted(date: .abbreviated, time: .shortened), nil))
         if transaction.type == .outgoing, transaction.fee > 0 {
             rows.append((
                 "Network fee",

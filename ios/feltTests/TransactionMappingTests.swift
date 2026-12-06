@@ -49,6 +49,19 @@ final class TransactionMappingTests: XCTestCase {
         XCTAssertFalse(row.isUnsettled)
     }
 
+    func testABlocksHeightIsKeptOnlyOnceConfirmed() {
+        let confirmed = TransactionFacts(
+            txid: "cc", sent: 0, received: 1_000, fee: nil, confirmedAt: block,
+            outputs: [output(1_000, ours, .external)], confirmedHeight: 978_930
+        )
+        XCTAssertEqual(WalletTransaction(facts: confirmed, firstSeen: nil).confirmedHeight, 978_930)
+        let pending = TransactionFacts(
+            txid: "cc", sent: 0, received: 1_000, fee: nil, confirmedAt: nil,
+            outputs: [output(1_000, ours, .external)], confirmedHeight: 978_930
+        )
+        XCTAssertNil(WalletTransaction(facts: pending, firstSeen: nil).confirmedHeight)
+    }
+
     func testAPaymentSeenPendingKeepsItsFirstSeenDateOnceConfirmed() {
         let seen = block.addingTimeInterval(-900)
         let facts = TransactionFacts(

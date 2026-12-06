@@ -136,9 +136,11 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   to a screen reader). The new address and its QR fade into the old ones'
   place. The button is hidden while a payment is showing.
 - When a payment to the shown address is seen on the network, the amount takes
-  the QR's place with "Receiving Bitcoin" and "Pending". This is the deposit
-  takeover Cashu Me already has for on-chain deposits. After that, the tab
-  hands out a fresh address the next time it is opened.
+  the QR's place with "Receiving Bitcoin", and under it the block confirmation
+  card: the payment beside the newest blocks, with "Pending" until it is in
+  one, then "Received" (DESIGN.md, Block confirmation card). This is the
+  deposit takeover Cashu Me already has for on-chain deposits. After that, the
+  tab hands out a fresh address the next time it is opened.
 
 ### Send tab
 
@@ -180,7 +182,11 @@ at the selected speed, and it updates when the speed changes.
 History lists every transaction, newest first. A row opens the transaction
 detail: status, amount, network fee (for sent payments), date, the address,
 the transaction ID in `first 8…last 6` form with copy, and "View transaction
-in block explorer".
+in block explorer". Under the amount, in place of Status and Date rows, every
+detail shows the block confirmation card: a payment not yet in a block beside
+the newest blocks and when it is expected; once its block comes, that block
+turning green in place; and once four newer blocks have come, the green block
+alone with the date it settled.
 
 | Situation | Row title | Status |
 |---|---|---|
@@ -260,6 +266,10 @@ Bitcoin" row.
   the server did not answer, the wallet tries again 15 seconds later, so
   "Couldn't reach the server" never sits for minutes. The vault's screen asks
   for a sync every 20 seconds while it is waiting on a block.
+- After each sync the wallet asks the server for its newest blocks (`/blocks`:
+  heights and times only, nothing about the wallet), for the block
+  confirmation card. When the server does not answer, the last ones known
+  stay.
 - Pull to refresh, on the Wallet tab and in History, runs a full scan again. A sync only asks
   about the addresses this copy of the wallet has handed out, so it would
   never see a payment to an address another copy handed out (the same seed

@@ -1,0 +1,241 @@
+import XCTest
+@testable import felt
+
+final class BlockConfirmationTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func chain(tip: UInt32 = 978_929) -> [ChainBlock] {
+        [4, 15, 23, 31].enumerated().map { index, minutes in
+            ChainBlock(height: tip - UInt32(index), time: now.addingTimeInterval(-Double(minutes) * 60))
+        }
+    }
+
+    private func payment(
+        minutesAgo: Double, wait: TimeInterval? = 600, height: UInt32? = nil, incoming: Bool = false,
+        confirmedMinutesAgo: Double? = nil, amount: UInt64? = 47_800
+    ) -> BlockConfirmation.Story {
+        .payment(BlockConfirmation.Payment(
+            isIncoming: incoming, sentAt: now.addingTimeInterval(-minutesAgo * 60),
+            expectedWait: wait, confirmedHeight: height,
+            confirmedAt: confirmedMinutesAgo.map { now.addingTimeInterval(-$0 * 60) }, amount: amount
+        ))
+    }
+
+    // MARK: - Reading the server
+
+    func testReadsEsploraBlocksNewestFirstAndIgnoresTheRest() throws {
+        let json = """
+        [{"id":"a","height":978928,"timestamp":1800000000,"tx_count":3000,"size":1},
+         {"id":"b","height":978929,"timestamp":1800000600,"extras":{"x":1}},
+         {"id":"b","height":978929,"timestamp":1800000600}]
+        """
+        let blocks = try ChainBlock.decodeEsploraBlocks(Data(json.utf8))
+        XCTAssertEqual(blocks.map(\.height), [978_929, 978_928])
+        XCTAssertEqual(blocks.first?.time, Date(timeIntervalSince1970: 1_800_000_600))
+    }
+
+    func testRefusesAnswerThatIsNotABlockList() {
+        XCTAssertThrowsError(try ChainBlock.decodeEsploraBlocks(Data("<html>".utf8)))
+    }
+
+    // MARK: - A payment waiting
+
+    func testWaitingPaymentLeadsThenTheThreeNewestBlocks() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 4), blocks: chain(), now: now)
+        XCTAssertEqual(model.scene, .strip)
+        XCTAssertTrue(model.leads)
+        XCTAssertEqual(model.items.map(\.id), ["tx", "h978929", "h978928", "h978927"])
+        XCTAssertEqual(model.items.map(\.top), ["Yours", "978,929", "978,928", "978,927"])
+        XCTAssertEqual(model.items[0].bottom, "", "the waiting block's time is the card's number")
+        XCTAssertEqual(model.items[1].bottom, "4 min ago")
+        XCTAssertEqual(model.title, "Waiting for a block")
+        XCTAssertEqual(model.key, "in 6 min")
+        XCTAssertFalse(model.keyIsCaution)
+        XCTAssertTrue(model.detail.hasPrefix("Expected by "))
+        XCTAssertTrue(model.detail.hasSuffix("Block 978,930 is next."))
+        guard case .waiting(let fill) = model.items[0].kind else { return XCTFail("not waiting") }
+        XCTAssertEqual(fill, 0.4, accuracy: 0.001)
+    }
+
+    func testOnlyIncomingAndVaultBlocksCarryTheirAmount() {
+        let sent = BlockConfirmation(story: payment(minutesAgo: 4), blocks: chain(), now: now)
+        XCTAssertNil(sent.items[0].mark, "a sent payment's bitcoin is leaving: its block stays plain")
+        let received = BlockConfirmation(story: payment(minutesAgo: 4, wait: nil, incoming: true), blocks: chain(), now: now)
+        XCTAssertEqual(received.items[0].mark, "47,800")
+    }
+
+    func testLatePaymentIsFullAndSaysSoInTheCautionColour() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 26), blocks: chain(), now: now)
+        XCTAssertEqual(model.title, "Waiting for a block")
+        XCTAssertEqual(model.key, "16 min late")
+        XCTAssertTrue(model.keyIsCaution)
+        XCTAssertEqual(model.items[0].kind, .waiting(fill: 1))
+        XCTAssertTrue(model.detail.hasPrefix("Not in block 978,929."))
+    }
+
+    func testNotLateWithinAMinuteOfDue() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 10.5), blocks: chain(), now: now)
+        XCTAssertFalse(model.keyIsCaution)
+    }
+
+    func testPaymentOfUnknownTimingNeverFillsOrCallsItselfLate() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 300, wait: nil, incoming: true), blocks: chain(), now: now)
+        XCTAssertEqual(model.title, "Pending")
+        XCTAssertEqual(model.key, "")
+        XCTAssertFalse(model.keyIsCaution)
+        XCTAssertEqual(model.items[0].kind, .waiting(fill: BlockConfirmation.unknownFillCeiling))
+    }
+
+    // MARK: - A payment in a block
+
+    func testConfirmedPaymentKeepsItsIdentityAndJoinsTheChain() {
+        let waiting = BlockConfirmation(story: payment(minutesAgo: 8), blocks: chain(), now: now)
+        let landed = BlockConfirmation(
+            story: payment(minutesAgo: 8, height: 978_930, confirmedMinutesAgo: 1), blocks: chain(tip: 978_930), now: now
+        )
+        XCTAssertEqual(landed.scene, .strip)
+        XCTAssertFalse(landed.leads)
+        XCTAssertEqual(landed.items.first?.id, waiting.items.first?.id, "the waiting block turns in place")
+        XCTAssertEqual(landed.items.first?.kind, .yours)
+        XCTAssertEqual(landed.title, "Confirmed")
+        XCTAssertEqual(landed.key, "Block 978,930")
+    }
+
+    func testOurBlockShowsEvenBeforeTheServerListsIt() {
+        let model = BlockConfirmation(
+            story: payment(minutesAgo: 8, height: 978_930, confirmedMinutesAgo: 0), blocks: chain(tip: 978_929), now: now
+        )
+        XCTAssertEqual(model.items.map(\.id), ["tx", "h978929", "h978928", "h978927"])
+        XCTAssertEqual(model.items[0].bottom, "just now")
+    }
+
+    func testNewerBlocksComeInAheadOfOurs() {
+        let model = BlockConfirmation(
+            story: payment(minutesAgo: 30, height: 978_930, incoming: true, confirmedMinutesAgo: 20),
+            blocks: chain(tip: 978_932), now: now
+        )
+        XCTAssertEqual(model.items.map(\.id), ["h978932", "h978931", "tx", "h978929"])
+        XCTAssertEqual(model.title, "Received")
+        XCTAssertEqual(model.detail, "It counts toward your balance now. 2 blocks have come since.")
+    }
+
+    func testOncePastTheStripAPaymentSettles() {
+        let threeOn = BlockConfirmation(
+            story: payment(minutesAgo: 40, height: 978_930, incoming: true, confirmedMinutesAgo: 30),
+            blocks: chain(tip: 978_933), now: now
+        )
+        XCTAssertEqual(threeOn.scene, .strip, "three blocks on, its block is still the oldest shown")
+        let fourOn = BlockConfirmation(
+            story: payment(minutesAgo: 50, height: 978_930, incoming: true, confirmedMinutesAgo: 40),
+            blocks: chain(tip: 978_934), now: now
+        )
+        XCTAssertEqual(fourOn.scene, .settled)
+        XCTAssertEqual(fourOn.title, "Received")
+        XCTAssertEqual(fourOn.detail, "Settled in block 978,930.")
+        XCTAssertFalse(fourOn.key.isEmpty, "a settled payment's number is the date it landed")
+    }
+
+    func testAnOldPaymentSettlesEvenWithNoBlocksKnown() {
+        let old = BlockConfirmation(
+            story: payment(minutesAgo: 2_000, height: 900_000, confirmedMinutesAgo: 1_990), blocks: [], now: now
+        )
+        XCTAssertEqual(old.scene, .settled)
+        let fresh = BlockConfirmation(
+            story: payment(minutesAgo: 12, height: 978_930, confirmedMinutesAgo: 2), blocks: [], now: now
+        )
+        XCTAssertEqual(fresh.scene, .strip)
+    }
+
+    func testNoBlocksKnownStillSaysWhereThePaymentStands() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 4), blocks: [], now: now)
+        XCTAssertEqual(model.items.map(\.id), ["tx"])
+        XCTAssertFalse(model.detail.contains("is next"))
+        XCTAssertTrue(model.detail.hasPrefix("Expected by "))
+    }
+
+    // MARK: - The vault
+
+    private func vault(
+        _ stage: BlockConfirmation.Vault.Stage, inHeight: UInt32? = nil, outHeight: UInt32? = nil, tries: UInt64 = 0
+    ) -> BlockConfirmation.Story {
+        let waiting = stage == .movingIn || stage == .movingOut
+        return .vault(BlockConfirmation.Vault(
+            stage: stage,
+            sentAt: waiting ? now.addingTimeInterval(-120) : nil,
+            expectedWait: waiting ? 600 : nil,
+            inHeight: inHeight, outHeight: outHeight, tries: tries, expectedTries: 14_484_520,
+            amount: 17_866
+        ))
+    }
+
+    func testVaultJourneyKeepsEachBlockItsOwnIdentity() {
+        let movingIn = BlockConfirmation(story: vault(.movingIn), blocks: chain(), now: now)
+        XCTAssertEqual(movingIn.items[0].id, "in")
+        XCTAssertEqual(movingIn.items[0].top, "Into vault")
+        XCTAssertEqual(movingIn.items[0].mark, "17,866")
+        XCTAssertEqual(movingIn.title, "Moving in")
+        XCTAssertEqual(movingIn.key, "in 8 min")
+
+        let protected = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_930), now: now)
+        XCTAssertEqual(protected.items[0].id, "in")
+        XCTAssertEqual(protected.items[0].kind, .vault)
+        XCTAssertEqual(protected.items[0].top, "Vault")
+        XCTAssertEqual(protected.key, "Block 978,930")
+
+        let searching = BlockConfirmation(story: vault(.searching, inHeight: 978_930, tries: 3_200_000), blocks: chain(tip: 978_930), now: now)
+        XCTAssertEqual(searching.items.map(\.id), ["out", "in", "h978929", "h978928"])
+        XCTAssertEqual(searching.items[0].kind, .searching)
+        XCTAssertEqual(searching.key, "3.2 million")
+        XCTAssertEqual(searching.title, "Searching")
+        XCTAssertTrue(searching.detail.hasSuffix("Keep felt open."))
+
+        let movingOut = BlockConfirmation(story: vault(.movingOut, inHeight: 978_930), blocks: chain(tip: 978_930), now: now)
+        XCTAssertEqual(movingOut.items[0].id, "out")
+        XCTAssertEqual(movingOut.items[1].kind, .mined, "the vault's block is ordinary once the bitcoin has left")
+        XCTAssertEqual(movingOut.items[0].top, "Out of vault")
+
+        let movedOut = BlockConfirmation(story: vault(.movedOut, inHeight: 978_930, outHeight: 978_931), blocks: chain(tip: 978_931), now: now)
+        XCTAssertEqual(movedOut.items[0].id, "out")
+        XCTAssertEqual(movedOut.items[0].kind, .yours)
+        XCTAssertEqual(movedOut.title, "Back in your wallet")
+    }
+
+    func testTheVaultGuardsOnceItsBlockHasLeftTheStrip() {
+        let three = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_933), now: now)
+        XCTAssertEqual(three.scene, .strip)
+        XCTAssertEqual(three.key, "3 blocks")
+        let four = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_934), now: now)
+        XCTAssertEqual(four.scene, .guarding(blocks: 4))
+        XCTAssertEqual(four.key, "4 blocks")
+        XCTAssertEqual(four.detail, "Locked by hashes since block 978,930. Only this wallet can open it.")
+        let searching = BlockConfirmation(story: vault(.searching, inHeight: 978_930), blocks: chain(tip: 978_940), now: now)
+        XCTAssertEqual(searching.scene, .strip, "the search always shows the strip")
+    }
+
+    func testSpokenSummaryNamesTheStageItsNumberAndTheBlocks() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 4), blocks: chain(), now: now)
+        XCTAssertTrue(model.spoken.hasPrefix("Waiting for a block. in 6 min."), model.spoken)
+        XCTAssertTrue(model.spoken.contains("Block 978,929, 4 min ago"))
+    }
+
+    // MARK: - Words
+
+    func testAmountsOnABlockStayShort() {
+        XCTAssertEqual(BlockConfirmation.compactAmount(8_400), "8,400")
+        XCTAssertEqual(BlockConfirmation.compactAmount(99_999), "99,999")
+        XCTAssertEqual(BlockConfirmation.compactAmount(250_000), "250k")
+        XCTAssertEqual(BlockConfirmation.compactAmount(847_500), "847k")
+        XCTAssertEqual(BlockConfirmation.compactAmount(1_250_000), "1.25M")
+        XCTAssertEqual(BlockConfirmation.compactAmount(10_000_000), "10M")
+        XCTAssertEqual(BlockConfirmation.compactAmount(210_000_000), "210M")
+        XCTAssertEqual(BlockConfirmation.compactAmount(2_100_000_000_000_000), "2,100,000B")
+    }
+
+    func testTimesAreSaidToTheMinute() {
+        XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-30), now: now), "just now")
+        XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-61 * 60), now: now), "61 min ago")
+        XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-3 * 3600), now: now), "3 h ago")
+        XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 3600, now: now), "in 60 min")
+        XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 86_400, now: now), "in 24 h")
+    }
+}
