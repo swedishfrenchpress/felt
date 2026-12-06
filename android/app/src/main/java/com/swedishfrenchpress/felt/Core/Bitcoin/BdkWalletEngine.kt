@@ -119,7 +119,17 @@ class BdkWalletEngine(
     }
 
     override suspend fun canReachServer(serverUrl: String): Boolean = onLane {
-        runCatching { client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { it.getHeight() } }.isSuccess
+        // The first block the open wallet knows; every chain has its own.
+        val ours = session?.wallet?.checkpoints()?.firstOrNull { it.height == 0u }?.hash
+        runCatching {
+            client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { candidate ->
+                candidate.getHeight()
+                // A server for another network would feed the wallet a chain
+                // it cannot connect to its own.
+                val theirs = candidate.getBlockHash(0u)
+                ours == null || theirs == ours
+            }
+        }.getOrDefault(false)
     }
 
     override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }

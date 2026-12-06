@@ -4,9 +4,13 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.UUID
+import kotlin.concurrent.thread
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -212,6 +216,40 @@ class BdkWalletEngineInstrumentedTest {
     }
 
     @Test
+    fun aCustomServerMustBeOnTheWalletsOwnChain() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+
+        EsploraStub(firstBlock = BITCOIN_FIRST_BLOCK).use { bitcoin ->
+            assertTrue(engine.canReachServer(bitcoin.url))
+            // The trailing slash a person pastes makes no difference.
+            assertTrue(engine.canReachServer(bitcoin.url + "/"))
+        }
+        // A Signet server offered to a Bitcoin wallet answers every question
+        // and is still refused: its chain is not the wallet's.
+        EsploraStub(firstBlock = SIGNET_FIRST_BLOCK).use { signet ->
+            assertFalse(engine.canReachServer(signet.url))
+        }
+        // And the other way round.
+        engine.open(ABANDON, BitcoinNetwork.Signet, NO_SERVER)
+        EsploraStub(firstBlock = SIGNET_FIRST_BLOCK).use { signet ->
+            assertTrue(engine.canReachServer(signet.url))
+        }
+        EsploraStub(firstBlock = BITCOIN_FIRST_BLOCK).use { bitcoin ->
+            assertFalse(engine.canReachServer(bitcoin.url))
+        }
+    }
+
+    @Test
+    fun aServerThatAnswersButIsNotEsploraIsRefused() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+
+        // It knows its height and nothing about its first block.
+        EsploraStub(firstBlock = null).use { other ->
+            assertFalse(engine.canReachServer(other.url))
+        }
+    }
+
+    @Test
     fun ownUnconfirmedChangeIsSpendableAndAnIncomingPaymentIsNot() = runBlocking {
         engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
         fund(100_000)
@@ -368,6 +406,49 @@ class BdkWalletEngineInstrumentedTest {
         return bytes.toByteArray()
     }
 
+    /**
+     * Just enough of an Esplora server for the server check, on this device:
+     * it knows its height and, when given one, the hash of its first block.
+     */
+    private class EsploraStub(private val firstBlock: String?) : AutoCloseable {
+        private val socket = ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"))
+        val url = "http://127.0.0.1:${socket.localPort}"
+
+        private val thread = thread(isDaemon = true, name = "esplora-stub") {
+            while (!socket.isClosed) {
+                val connection = runCatching { socket.accept() }.getOrNull() ?: break
+                connection.use { answer(it) }
+            }
+        }
+
+        private fun answer(connection: Socket) {
+            val reader = connection.getInputStream().bufferedReader()
+            val path = reader.readLine()?.split(" ")?.getOrNull(1).orEmpty()
+            // The rest of the request, up to the empty line that ends it.
+            while (!reader.readLine().isNullOrEmpty()) Unit
+            val body = when {
+                path.endsWith("/blocks/tip/height") -> "850000"
+                path.endsWith("/block-height/0") -> firstBlock
+                else -> null
+            }
+            val response = if (body != null) {
+                "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${body.length}\r\n" +
+                    "Connection: close\r\n\r\n$body"
+            } else {
+                "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            }
+            connection.getOutputStream().apply {
+                write(response.toByteArray())
+                flush()
+            }
+        }
+
+        override fun close() {
+            socket.close()
+            thread.join(2_000)
+        }
+    }
+
     private companion object {
         const val ABANDON =
             "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
@@ -375,6 +456,10 @@ class BdkWalletEngineInstrumentedTest {
 
         /** Nothing listens here, so a call fails at once instead of timing out. */
         const val NO_SERVER = "http://127.0.0.1:9"
+
+        /** The first block of Bitcoin and of Signet: every chain has its own. */
+        const val BITCOIN_FIRST_BLOCK = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+        const val SIGNET_FIRST_BLOCK = "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6"
         val RATES = FeeRates(
             mapOf(FeeSpeed.Fast to 5_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 250L),
         )

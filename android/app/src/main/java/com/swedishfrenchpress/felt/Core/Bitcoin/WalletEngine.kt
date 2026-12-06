@@ -31,7 +31,13 @@ interface WalletEngine {
     /** Points the open wallet at another Esplora server. */
     suspend fun setServer(serverUrl: String)
 
-    /** Whether an Esplora server answers at [serverUrl]. */
+    /**
+     * Whether an Esplora server answers at [serverUrl] and is on the open
+     * wallet's own chain: its first block must be the one the wallet knows.
+     * A server for another network (a Signet server offered to a Bitcoin
+     * wallet) would feed the wallet a chain it cannot connect to its own, so
+     * it is refused like one that does not answer.
+     */
     suspend fun canReachServer(serverUrl: String): Boolean
 
     suspend fun snapshot(): WalletSnapshot
