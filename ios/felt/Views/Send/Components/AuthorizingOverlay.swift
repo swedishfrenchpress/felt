@@ -1,13 +1,19 @@
 import SwiftUI
 
 /// The status of a payment being sent. Processing / success / failure are ONE
-/// layout: a fixed 72pt icon slot morphs spinner, green check, red X in place,
-/// with the preserved payment facts (to / amount / fee) shown once beneath and
-/// a pinned CTA. The caller owns the toolbar header.
+/// layout: the icon slot morphs spinner, the check grid, red X in place, with
+/// the preserved payment facts (to / amount / fee) shown once and a pinned
+/// CTA. Sent, the face is the check grid over the amount, what happened and
+/// when its block is due, with the fee and total by Done; it stays live, and
+/// lights its check when the block is found. The caller owns the toolbar header.
 struct PaymentStatusView: View {
-    /// How full the sent payment's block shows: a first measure of liquid,
-    /// enough to read as a block that has begun to fill rather than an empty box.
+    /// How full the sent payment's grid shows at first: a fifth of its rows a
+    /// tone brighter, enough to read as begun rather than an empty grid. It
+    /// climbs from there to full when the payment is due.
     static let sentFill = 0.2
+    /// How often the sent face looks at the clock: the level and "in 6 min"
+    /// move on by themselves.
+    private static let tick: TimeInterval = 15
 
     enum Phase: Equatable {
         case processing
@@ -27,6 +33,8 @@ struct PaymentStatusView: View {
         /// When true the value slot shows a mini spinner instead of `value`, so a row
         /// whose datum is still resolving keeps its slot reserved (no pop-in / reflow).
         var isPending: Bool = false
+        /// Who it went to: said under the title on the sent face, not as a row.
+        var isRecipient: Bool = false
         var id: String { label }
     }
 
@@ -51,9 +59,16 @@ struct PaymentStatusView: View {
     /// points at History, where the payment shows until it resolves.
     var awaitingNetwork: Bool = false
 
-    /// Opens History: under Done on a finished payment, and as the one action
-    /// on the awaiting face. When nil, neither is offered.
+    /// Opens History: the one action on the awaiting face. A finished
+    /// payment offers only Done. When nil, the awaiting face offers Done.
     var onViewHistory: (() -> Void)? = nil
+
+    /// When the payment went out and how long a payment of its fee usually
+    /// waits: the sent face's grid climbs with the wait.
+    var sentAt: Date? = nil
+    var expectedWait: TimeInterval? = nil
+    /// The block it is in, once found: the grid lights its check.
+    var landedHeight: UInt32? = nil
 
     /// Success → dismiss/complete (Done tap). Failure → back to confirm (Try Again).
     let onDone: () -> Void
@@ -83,6 +98,9 @@ struct PaymentStatusView: View {
         showsDetailsWhileProcessing: Bool = false,
         awaitingNetwork: Bool = false,
         onViewHistory: (() -> Void)? = nil,
+        sentAt: Date? = nil,
+        expectedWait: TimeInterval? = nil,
+        landedHeight: UInt32? = nil,
         onDone: @escaping () -> Void,
         onRetry: @escaping () -> Void
     ) {
@@ -95,6 +113,9 @@ struct PaymentStatusView: View {
         self.showsDetailsWhileProcessing = showsDetailsWhileProcessing
         self.awaitingNetwork = awaitingNetwork
         self.onViewHistory = onViewHistory
+        self.sentAt = sentAt
+        self.expectedWait = expectedWait
+        self.landedHeight = landedHeight
         self.onDone = onDone
         self.onRetry = onRetry
         // A failure mount stays deliberately still: the staged entrance is
@@ -141,6 +162,32 @@ struct PaymentStatusView: View {
         details.filter { $0.id != successAmount?.id }
     }
 
+    private var landed: Bool { phase == .success && landedHeight != nil }
+
+    /// The sent face's fee and total, by Done.
+    private var sentFacts: [DetailRow] {
+        details.filter { !$0.isAmount && !$0.isRecipient && !$0.value.isEmpty }
+    }
+
+    /// How far the payment's wait has run, from the first fifth to full when due.
+    private func level(at now: Date) -> Double {
+        guard let sentAt else { return Self.sentFill }
+        let run = BlockConfirmation.fill(sentAt: sentAt, expected: expectedWait, now: now)
+        return Self.sentFill + (1 - Self.sentFill) * run
+    }
+
+    /// "Waiting for a block, in 6 min", or "16 min late" in the caution
+    /// colour, as the block card says it.
+    private func dueLine(at now: Date) -> (text: String, isLate: Bool) {
+        let stage = "Waiting for a block"
+        guard let sentAt else { return (stage, false) }
+        if let late = BlockConfirmation.minutesLate(sentAt: sentAt, expected: expectedWait, now: now) {
+            return ("\(stage), \(BlockConfirmation.lateText(minutes: late))", true)
+        }
+        let due = BlockConfirmation.dueText(sentAt: sentAt, expected: expectedWait, now: now)
+        return (due.isEmpty ? stage : "\(stage), \(due)", false)
+    }
+
     var body: some View {
         // Reuse the payment scaffold. Completed payments promote the amount
         // into the hero; the remaining receipt facts stay below it.
@@ -148,106 +195,28 @@ struct PaymentStatusView: View {
             VStack(spacing: 16) {
                 iconSlot
 
-                // Beat 2: the title band settles in after the check has
-                // landed. Inert (opacity 1, offset 0) outside a celebration
-                // mount, so the morph path renders byte-identically.
-                VStack(spacing: 8) {
-                    // Keep both titles centered during the swap. A Text
-                    // content transition interpolates their different widths,
-                    // sliding the outgoing title sideways as the amount arrives.
-                    // Faded through, not crossed: "Processing…" is gone before
-                    // "Payment Sent!" comes in.
-                    ZStack {
-                        Text(statusTitle)
-                            .font(.title2.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .frame(maxWidth: .infinity)
-                            .id(statusTitle)
-                            .transition(SharedAxis.fadeThrough)
-                    }
-
-                    if let amount = successAmount {
-                        AmountLockup(
-                            parts: AmountParts.parse(amount.value),
-                            role: .amountHero,
-                            accessibilityPrefix: amount.label
-                        )
-                        .padding(.horizontal, 24)
-                        .padding(.top, 16)
-                    } else if phase == .processing, let processingMessage {
-                        // Same slot as the message below. Each step replaces
-                        // the last in place, faded through so two steps never
-                        // read at once.
-                        ZStack {
-                            Text(processingMessage)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
-                                .lineLimit(3)
-                                .frame(maxWidth: .infinity)
-                                .id(processingMessage)
-                                .transition(SharedAxis.fadeThrough)
-                        }
-                        .padding(.horizontal, 32)
-                        // Top-aligned so the line sits under the title, not
-                        // floated mid-slot (Android parity).
-                        .frame(minHeight: 44, alignment: .top)
-                        .animation(CashuMotion.reflow, value: processingMessage)
-                    } else {
-                        // Reserved slot so success ↔ failure never nudges the icon above it.
-                        Text(statusMessage ?? " ")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .lineLimit(3)
-                            .opacity(statusMessage == nil ? 0 : 1)
-                            .padding(.horizontal, 32)
-                            .frame(minHeight: 44, alignment: .top)
-                    }
+                if phase == .success {
+                    sentWords
+                } else {
+                    statusWords
                 }
-                .opacity(bandVisible ? 1 : 0)
-                .offset(y: staged && !entered ? 8 : 0)
-                .animation(CashuMotion.reflow.delay(0.12), value: entered)
             }
             .frame(minHeight: 220, alignment: .top)
         } details: {
-            // Payment facts are terminal-only unless the caller opts in:
-            // processing shows just the spinner and title, matching the
-            // claiming screen.
-            if !receiptDetails.isEmpty, phase != .processing || showsDetailsWhileProcessing {
-                VStack(spacing: 0) {
-                    ForEach(receiptDetails) { row in
-                        detailRow(row)
-                    }
-                }
-                .frame(maxWidth: PaymentDetailMetrics.maxWidth)
-                .padding(.horizontal, 24)
-                // Beat 3: the receipt settles in last. Opacity + a 6pt rise —
-                // never blur; these rows are money values.
-                .opacity(bandVisible ? 1 : 0)
-                .offset(y: staged && !entered ? 6 : 0)
-                .animation(CashuMotion.reflow.delay(0.2), value: entered)
-            }
+            detailsBand
         } footer: {
-            VStack(spacing: 0) {
-                actionButton
-                // Held on every face, shown on one: the button above keeps the
-                // same place whichever way the payment ends.
-                if onViewHistory != nil {
-                    historyLink
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom, onViewHistory != nil ? 0 : 16)
-            // Rides beat 3 as opacity only — the hit target never moves,
-            // and opacity keeps hit-testing, so Done works from frame 1.
-            .opacity(bandVisible ? 1 : 0)
-            .animation(CashuMotion.reflow.delay(0.2), value: entered)
+            footerBand
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(CashuMotion.reflow, value: phaseKey)
         .onChange(of: phase) { _, newPhase in
             handlePhase(newPhase, announce: true)
+        }
+        .onChange(of: landedHeight) { old, new in
+            // The block came while the face is up: said and felt, once.
+            guard phase == .success, old == nil, new != nil else { return }
+            HapticFeedback.notification(.success)
+            AccessibilityNotification.Announcement("Confirmed").post()
         }
         .onChange(of: processingMessage) { _, message in
             guard phase == .processing, let message else { return }
@@ -255,14 +224,193 @@ struct PaymentStatusView: View {
         }
         .onAppear { handlePhase(phase, announce: false) }
         .task {
-            // Beat 1, ~100ms after mount so the check materializes once the
-            // parent swap's fade has mostly cleared — the haptic lands WITH
-            // the check instead of before it.
+            // Beat 1, ~100ms after mount so the grid comes in once the parent
+            // swap's fade has mostly cleared — the haptic lands WITH it
+            // instead of before it.
             guard staged, !entered else { return }
             try? await Task.sleep(for: .milliseconds(100))
             entered = true
             HapticFeedback.notification(.success)
         }
+    }
+
+    // MARK: Sent face
+
+    /// The amount, then what happened and to whom, and while it waits, when
+    /// its block is due. Found, the title and the line under it fade through
+    /// to "Confirmed" and its block, and the due line goes.
+    private var sentWords: some View {
+        TimelineView(.periodic(from: .now, by: Self.tick)) { context in
+            let due = dueLine(at: context.date)
+            VStack(spacing: 0) {
+                if let amount = successAmount {
+                    AmountLockup(
+                        parts: AmountParts.parse(amount.value),
+                        role: .amountHero,
+                        accessibilityPrefix: amount.label
+                    )
+                    .padding(.horizontal, 24)
+                }
+                ZStack {
+                    Text(landed ? "Confirmed" : successTitle)
+                        .font(.title2.weight(.semibold))
+                        .foregroundStyle(landed ? Color.green : Color.primary)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .id(landed)
+                        .transition(SharedAxis.fadeThrough)
+                }
+                .padding(.top, 14)
+                ZStack {
+                    Text(sentLine)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: .infinity)
+                        .id(landed)
+                        .transition(SharedAxis.fadeThrough)
+                }
+                .padding(.top, 4)
+                .padding(.horizontal, 32)
+                Text(due.text)
+                    .font(.subheadline)
+                    .monospacedDigit()
+                    .foregroundStyle(due.isLate ? AnyShapeStyle(ErrorSeverity.caution.noteForeground) : AnyShapeStyle(.secondary))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, 12)
+                    .padding(.horizontal, 32)
+                    .opacity(landed ? 0 : 1)
+                    .accessibilityHidden(landed)
+            }
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: landed)
+        }
+        .padding(.top, 16)
+        .opacity(bandVisible ? 1 : 0)
+        .offset(y: staged && !entered ? 8 : 0)
+        .animation(CashuMotion.reflow.delay(0.12), value: entered)
+    }
+
+    private var sentLine: String {
+        if let landedHeight { return "In block \(BlockConfirmation.height(landedHeight))" }
+        return details.first(where: \.isRecipient).map { "to \($0.value)" } ?? ""
+    }
+
+    /// The fee and total on one line by Done, stacked when they do not fit.
+    private var factsLine: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 28) { facts }
+            VStack(spacing: 4) { facts }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var facts: some View {
+        ForEach(sentFacts) { row in
+            HStack(spacing: 6) {
+                Text(row.label).foregroundStyle(.secondary)
+                Text(row.value).foregroundStyle(.primary)
+            }
+        }
+    }
+
+    // MARK: Other faces
+
+    private var statusWords: some View {
+        // Beat 2: the title band settles in after the check has
+        // landed. Inert (opacity 1, offset 0) outside a celebration
+        // mount, so the morph path renders byte-identically.
+        VStack(spacing: 8) {
+            // Keep both titles centered during the swap. A Text
+            // content transition interpolates their different widths,
+            // sliding the outgoing title sideways as the amount arrives.
+            // Faded through, not crossed: "Processing…" is gone before
+            // "Payment Sent!" comes in.
+            ZStack {
+                Text(statusTitle)
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .id(statusTitle)
+                    .transition(SharedAxis.fadeThrough)
+            }
+
+            if phase == .processing, let processingMessage {
+                // Same slot as the message below. Each step replaces
+                // the last in place, faded through so two steps never
+                // read at once.
+                ZStack {
+                    Text(processingMessage)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(3)
+                        .frame(maxWidth: .infinity)
+                        .id(processingMessage)
+                        .transition(SharedAxis.fadeThrough)
+                }
+                .padding(.horizontal, 32)
+                // Top-aligned so the line sits under the title, not
+                // floated mid-slot (Android parity).
+                .frame(minHeight: 44, alignment: .top)
+                .animation(CashuMotion.reflow, value: processingMessage)
+            } else {
+                // Reserved slot so success ↔ failure never nudges the icon above it.
+                Text(statusMessage ?? " ")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .lineLimit(3)
+                    .opacity(statusMessage == nil ? 0 : 1)
+                    .padding(.horizontal, 32)
+                    .frame(minHeight: 44, alignment: .top)
+            }
+        }
+        .opacity(bandVisible ? 1 : 0)
+        .offset(y: staged && !entered ? 8 : 0)
+        .animation(CashuMotion.reflow.delay(0.12), value: entered)
+    }
+
+    @ViewBuilder
+    private var detailsBand: some View {
+        // Payment facts are terminal-only unless the caller opts in:
+        // processing shows just the spinner and title, matching the
+        // claiming screen. The sent face says them by Done instead.
+        if !receiptDetails.isEmpty, phase != .success, phase != .processing || showsDetailsWhileProcessing {
+            VStack(spacing: 0) {
+                ForEach(receiptDetails) { row in
+                    detailRow(row)
+                }
+            }
+            .frame(maxWidth: PaymentDetailMetrics.maxWidth)
+            .padding(.horizontal, 24)
+            // Beat 3: the receipt settles in last. Opacity + a 6pt rise —
+            // never blur; these rows are money values.
+            .opacity(bandVisible ? 1 : 0)
+            .offset(y: staged && !entered ? 6 : 0)
+            .animation(CashuMotion.reflow.delay(0.2), value: entered)
+        }
+    }
+
+    private var footerBand: some View {
+        VStack(spacing: 20) {
+            if phase == .success, !sentFacts.isEmpty {
+                factsLine
+                    .padding(.horizontal, 8)
+            }
+            actionButton
+        }
+        .padding(.horizontal)
+        .padding(.bottom, 16)
+        // Rides beat 3 as opacity only — the hit target never moves,
+        // and opacity keeps hit-testing, so Done works from frame 1.
+        .opacity(bandVisible ? 1 : 0)
+        .animation(CashuMotion.reflow.delay(0.2), value: entered)
     }
 
     // MARK: Morphing icon slot (fixed footprint — never moves or resizes)
@@ -275,26 +423,16 @@ struct PaymentStatusView: View {
                 SpinnerRing()
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.9)))
             case .success:
-                // Blur-to-sharp materialize (DESIGN.md §6 carve-out): the check comes
-                // *into focus* as it scales in, riding the same `.smooth(0.3)`. Reduce
-                // Motion drops both blur and scale to a plain fade.
-                //
-                // Two delivery paths for one recipe: the morph (mounted at
-                // processing) gets it via the transition + phaseKey bounce;
-                // a celebration MOUNT gets the state-driven twin below,
-                // because transitions and change-keyed effects never fire
-                // on a fresh subtree's initial content.
-                // The payment is on the network, not yet in a block: the same
-                // glass block its receipt shows, just begun to fill. Green
-                // and the bounce wait for the moment it lands (DESIGN.md,
-                // Block confirmation card).
-                BlockFace(kind: .waiting(fill: Self.sentFill), size: 64)
-                    .accessibilityLabel("Sent, waiting for a block")
-                    .opacity(bandVisible ? 1 : 0)
-                    .scaleEffect(staged && !entered ? 0.92 : 1)
-                    .blur(radius: staged && !entered ? 4 : 0)
-                    .animation(CashuMotion.celebration, value: entered)
-                    .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity).combined(with: .materializeBlur))
+                // The check grid: still while the payment waits, the level
+                // climbing with its time; the check lights green when its
+                // block is found. It comes in cell by cell on its own, as the
+                // vault's grid does (DESIGN.md, Block confirmation card).
+                TimelineView(.periodic(from: .now, by: Self.tick)) { context in
+                    CheckGrid(level: level(at: context.date), landed: landed)
+                }
+                .accessibilityElement()
+                .accessibilityLabel(landed ? "Confirmed" : "Sent, waiting for a block")
+                .transition(.opacity)
             case .failure(_, let isCaution, _):
                 // No `.symbolEffect(.bounce)` here — bounce is the payment-received
                 // celebration beat (DESIGN.md §6); a failure/caution glyph must not
@@ -308,19 +446,7 @@ struct PaymentStatusView: View {
                     .transition(reduceMotion ? .opacity : .scale(scale: 0.92).combined(with: .opacity))
             }
         }
-        .frame(width: 72, height: 72)
-    }
-
-    /// "View in History" under Done. It holds its place from the first frame,
-    /// unseen until the payment is sent, so nothing moves when it appears.
-    private var historyLink: some View {
-        let shown = phase == .success
-        return Button("View in History") { onViewHistory?() }
-            .ctaStackTextLinkButton()
-            .disabled(!shown)
-            .opacity(shown ? 1 : 0)
-            .accessibilityHidden(!shown)
-            .accessibilityIdentifier("payment-status-view-history")
+        .frame(width: phase == .success ? CheckGrid.size : 72, height: phase == .success ? CheckGrid.size : 72)
     }
 
     @ViewBuilder

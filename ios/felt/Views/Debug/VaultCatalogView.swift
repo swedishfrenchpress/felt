@@ -14,6 +14,7 @@ enum VaultCatalogPage: String {
     case sending = "vault-sending"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
+    case settled = "vault-settled"
     case demo = "vault-demo"
 }
 
@@ -106,6 +107,14 @@ struct VaultCatalogView: View {
                 vault(.movingOut)
             case .movedOut:
                 vault(.movedOut)
+            case .settled:
+                // Four blocks after the one that brought it back: the vault's
+                // grid with its check.
+                VaultView(
+                    status: VaultSamples.status(.movedOut), blocks: CatalogSamples.blocks(tip: VaultSamples.tip + 4),
+                    explorerURL: URL(string: "https://mempool.space"), publicListURL: VaultExplainer.publicListURL,
+                    onMoveOut: {}, onCancel: {}, onDone: {}
+                )
             case .demo:
                 VaultPreviewView()
             }

@@ -65,6 +65,9 @@ struct BlockConfirmation: Equatable {
         case guarding(blocks: Int)
         /// The payment, its own block gone from the strip.
         case settled
+        /// The vault's bitcoin back in the wallet, its block gone from the
+        /// strip: the vault's grid with a green check where its padlock stood.
+        case checked
     }
 
     /// One block in the strip.
@@ -257,7 +260,7 @@ struct BlockConfirmation: Equatable {
             case .movedOut:
                 title = "Back in your wallet"
                 if let height = vault.outHeight, hasLeft(height, at: nil) {
-                    scene = .settled
+                    scene = .checked
                     detail = "Settled in block \(Self.height(height)). This vault is used up."
                 } else {
                     key = vault.outHeight.map { "Block \(Self.height($0))" } ?? ""

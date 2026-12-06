@@ -8,11 +8,13 @@ import SwiftUI
 /// Pages: `matrix`, `history-rows`, `receipt-received`, `receipt-receiving`,
 /// `receipt-sent`, `receive-pending`, `receive-received`, `send-review`,
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
+/// `send-landing`, `send-landed`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
 /// `empty-history`, `empty-search`, `empty-filter`, `wrap-field`,
 /// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`, `vault-row`,
 /// `vault-intro`, `vault-moving-in`, `vault-protected`, `vault-opening`,
-/// `vault-sending`, `vault-moving-out`, `vault-moved-out`, `vault-demo`.
+/// `vault-sending`, `vault-moving-out`, `vault-moved-out`, `vault-settled`,
+/// `vault-demo`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {
@@ -46,6 +48,8 @@ struct ComponentCatalogView: View {
             case "send-fees-unavailable": self = .send(.feesUnavailable)
             case "send-sending": self = .send(.sending)
             case "send-sent": self = .send(.sent)
+            case "send-landing": self = .send(.landing)
+            case "send-landed": self = .send(.landed)
             case "send-failed": self = .send(.failed)
             case "send-unconfirmed": self = .send(.unconfirmed)
             case "fee-speeds": self = .feeSpeeds
