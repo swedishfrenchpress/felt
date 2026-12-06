@@ -53,6 +53,16 @@ struct SpendPlan: Sendable {
         guard fee >= minimumFee else { throw VaultError.feeTooLow(minimum: minimumFee) }
     }
 
+    /// What a checkpoint is tied to: the vault's script, the coin, the
+    /// destination and the fee. All of it is public once the vault is spent.
+    var requestFingerprint: Data {
+        var bytes = Array("VaultKit checkpoint v1".utf8)
+        bytes += Hash.sha256(vault.script)
+        bytes += funding.outpoint.serialized + Wire.uint64(funding.amount)
+        bytes += Wire.slice(destination) + Wire.uint64(fee)
+        return Data(Hash.sha256(bytes))
+    }
+
     // MARK: Nonces
 
     /// How many nonces there are: 2^31 sequence numbers of 2^29 locktimes each.

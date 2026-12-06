@@ -30,7 +30,25 @@ extension Vault {
                       progress: (@Sendable (VaultSearchProgress) -> Void)? = nil) async throws -> VaultSpend {
         let plan = try SpendPlan(vault: self, funding: funding, destination: destination, fee: fee, options: options)
         try Task.checkCancellation()
-        return try await Search(plan: plan, threads: options.threads, progress: progress).run()
+        return try await Search(plan: plan, threads: options.threads, resumeFrom: options.resumeFrom, progress: progress).run()
+    }
+
+    /// How fast this device searches, in tries per second: the real search
+    /// runs on every core for about `seconds`, on a throwaway vault, and its
+    /// tries are counted. `level.expectedTries` divided by the answer is the
+    /// average time a search of that level takes here while the device stays cool.
+    public static func measureSearchSpeed(seconds: TimeInterval = 2, threads: Int? = nil) async -> Double {
+        guard let vault = try? Vault(entropy: Data(repeating: 0x5a, count: 32), level: .level80, network: .regtest),
+              let funding = try? VaultFunding(txid: String(repeating: "5a", count: 32), vout: 0, amount: 100_000),
+              let plan = try? SpendPlan(vault: vault, funding: funding, destination: .scriptPubKey(Data([0x00, 0x14] + [UInt8](repeating: 0x5a, count: 20))),
+                                        fee: 2_000, options: VaultSpendOptions()) else { return 0 }
+        let search = Search(plan: plan, threads: threads, measuring: true, progress: nil)
+        let run = Task { _ = try? await search.run() }
+        try? await Task.sleep(nanoseconds: UInt64(max(0.1, seconds) * 1_000_000_000))
+        search.cancel()
+        await run.value
+        let elapsed = search.secondsRun
+        return elapsed > 0 ? Double(search.triesMade) / elapsed : 0
     }
 
     /// Checks a raw spend of this vault the way `spend` checks its own result

@@ -29,6 +29,8 @@ let package = Package(
             publicHeadersPath: "include",
             cSettings: [
                 .define("ENABLE_MODULE_RECOVERY"),
+                // The library's own warnings about 64-to-32-bit conversions; its files are kept unchanged.
+                .unsafeFlags(["-Wno-shorten-64-to-32"]),
             ]
         ),
         // The search's inner loop, in C: SHA-256 from cached midstates with the

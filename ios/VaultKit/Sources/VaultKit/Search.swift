@@ -20,13 +20,19 @@ final class Search: @unchecked Sendable {
     private let mode: Int32
     private let nonceLimit: UInt64
     private let progress: (@Sendable (VaultSearchProgress) -> Void)?
+    private let measuring: Bool
+    private let firstPiece: UInt64
+    private let request: Data
     private let table: UnsafeMutablePointer<vk_table>
     private let stop: UnsafeMutablePointer<Int32>
     private let started = Date()
 
     private let lock = NSLock()
     // Everything below is read and written under `lock`.
-    private var nextPiece: UInt64 = 0
+    private var nextPiece: UInt64
+    /// The pieces threads are working on now. Every piece before the lowest of them is done.
+    private var inFlight = Set<UInt64>()
+    private var ended: TimeInterval?
     private var best: (nonce: UInt64, spend: VaultSpend)?
     private var failure: Error?
     private var cancelled = false
@@ -50,13 +56,24 @@ final class Search: @unchecked Sendable {
     /// - Parameters:
     ///   - mode: VK_AUTO in the app; tests force the other kernels.
     ///   - nonceLimit: where the search gives up. Tests lower it.
+    ///   - resumeFrom: a checkpoint of this same request; any other is ignored.
+    ///   - measuring: only count tries: hits are passed over and the search runs until it is cancelled.
     init(plan: SpendPlan, threads: Int?, mode: Int32 = Int32(VK_AUTO), nonceLimit: UInt64 = SpendPlan.nonceCount,
+         resumeFrom: VaultSearchCheckpoint? = nil, measuring: Bool = false,
          progress: (@Sendable (VaultSearchProgress) -> Void)?) {
         self.plan = plan
         self.threadCount = max(1, threads ?? ProcessInfo.processInfo.activeProcessorCount)
         self.mode = mode
         self.nonceLimit = min(nonceLimit, SpendPlan.nonceCount)
         self.progress = progress
+        self.measuring = measuring
+        self.request = plan.requestFingerprint
+        if let resumeFrom, resumeFrom.request == request, resumeFrom.tries < self.nonceLimit {
+            self.firstPiece = resumeFrom.tries / Self.pieceSize
+        } else {
+            self.firstPiece = 0
+        }
+        self.nextPiece = firstPiece
         self.table = .allocate(capacity: 1)
         self.stop = .allocate(capacity: 1)
         self.stop.initialize(to: 0)
@@ -116,7 +133,27 @@ final class Search: @unchecked Sendable {
         if first >= nonceLimit { return nil }
         if let best, first > best.nonce { return nil }
         nextPiece += 1
+        inFlight.insert(nextPiece - 1)
         return nextPiece - 1
+    }
+
+    /// A thread has gone through a whole piece and found no spend in it.
+    private func complete(_ piece: UInt64) {
+        lock.lock()
+        inFlight.remove(piece)
+        lock.unlock()
+    }
+
+    /// Call with `lock` held. Everything before the lowest piece still being
+    /// worked on has been tried in vain.
+    private var checkpointLocked: VaultSearchCheckpoint {
+        let piece = inFlight.min() ?? nextPiece
+        return VaultSearchCheckpoint(tries: min(piece * Self.pieceSize, nonceLimit), request: request)
+    }
+
+    private func progressLocked(at now: TimeInterval) -> VaultSearchProgress {
+        VaultSearchProgress(tries: tries, expectedTries: plan.vault.level.expectedTries, elapsed: now,
+                            resumedFrom: firstPiece * Self.pieceSize, checkpoint: checkpointLocked)
     }
 
     private func work() {
@@ -139,8 +176,15 @@ final class Search: @unchecked Sendable {
                 var tried: UInt64 = 0
                 let outcome = vk_search(table, jobs, SpendTransaction.firstLocktime + offset, remaining, stop, mode, &hit, &tried)
                 add(tries: tried)
+                if outcome == Int32(VK_NONE) { complete(piece) }
                 guard outcome == Int32(VK_FOUND) else { break }   // nothing in the rest of the piece, or told to stop
 
+                if measuring {
+                    offset += UInt32(tried)
+                    remaining -= UInt32(tried)
+                    if remaining == 0 { complete(piece) }
+                    continue
+                }
                 do {
                     switch try plan.evaluate(sequenceIndex: sequenceIndex, locktime: hit.locktime) {
                     case .spend(let spend):
@@ -153,6 +197,7 @@ final class Search: @unchecked Sendable {
                         noteRejected()
                         offset += UInt32(tried)
                         remaining -= UInt32(tried)
+                        if remaining == 0 { complete(piece) }
                     }
                 } catch {
                     fail(error)
@@ -169,7 +214,7 @@ final class Search: @unchecked Sendable {
         var report: VaultSearchProgress?
         if progress != nil, now - lastReport >= 0.1 {
             lastReport = now
-            report = VaultSearchProgress(tries: tries, expectedTries: plan.vault.level.expectedTries, elapsed: now)
+            report = progressLocked(at: now)
         }
         lock.unlock()
         // One report at a time and in order; a thread that finds the handler busy skips its report.
@@ -214,7 +259,9 @@ final class Search: @unchecked Sendable {
         } else {
             result = .failure(VaultError.searchExhausted)
         }
-        let final = VaultSearchProgress(tries: tries, expectedTries: plan.vault.level.expectedTries, elapsed: Date().timeIntervalSince(started))
+        let now = Date().timeIntervalSince(started)
+        ended = now
+        let final = progressLocked(at: now)
         lock.unlock()
 
         if case .success = result {
@@ -235,5 +282,17 @@ final class Search: @unchecked Sendable {
     var triesMade: UInt64 {
         lock.lock(); defer { lock.unlock() }
         return tries
+    }
+
+    /// Seconds from the start to the end of the last thread, or to now while it runs.
+    var secondsRun: TimeInterval {
+        lock.lock(); defer { lock.unlock() }
+        return ended ?? Date().timeIntervalSince(started)
+    }
+
+    /// Where this search could be taken up again.
+    var checkpoint: VaultSearchCheckpoint {
+        lock.lock(); defer { lock.unlock() }
+        return checkpointLocked
     }
 }

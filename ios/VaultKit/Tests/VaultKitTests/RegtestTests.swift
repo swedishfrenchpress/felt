@@ -33,6 +33,10 @@ final class RegtestTests: XCTestCase {
     }
 
     private func requireNetwork() async throws -> URL {
+        // The network is shared: a run that does not need it can leave it alone.
+        guard ProcessInfo.processInfo.environment["VAULTKIT_NO_REGTEST"] != "1" else {
+            throw XCTSkip("The regtest tests were switched off with VAULTKIT_NO_REGTEST=1.")
+        }
         let script = try External.regtestScript()
         guard let tip = try? await get("blocks/tip/height"), tip.status == 200, Int(tip.body.trimmingCharacters(in: .whitespacesAndNewlines)) != nil else {
             throw XCTSkip("The regtest network is not running at \(esplora.absoluteString). Start it with dev/regtest/regtest.sh up.")

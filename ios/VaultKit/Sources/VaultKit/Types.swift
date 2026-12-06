@@ -185,6 +185,22 @@ public enum VaultDestination: Sendable, Equatable {
     case scriptPubKey(Data)
 }
 
+/// Where a search has got to, so that it can be taken up again later: after
+/// the app was suspended or closed, say. Every progress report carries one.
+/// Store the latest next to the request it belongs to, and hand it back in
+/// `VaultSpendOptions.resumeFrom`.
+///
+/// A search that resumes finds the same transaction as one that runs in one
+/// go: the checkpoint only says which transactions were already tried in
+/// vain. It is tied to its request (vault, coin, destination and fee); given
+/// to any other request it is ignored, and that search starts from the beginning.
+public struct VaultSearchCheckpoint: Sendable, Equatable, Hashable, Codable {
+    /// The first transactions of the search order, this many, hold no spend.
+    public let tries: UInt64
+    /// A fingerprint of the request the checkpoint belongs to. It holds no secret.
+    public let request: Data
+}
+
 /// Choices for a spend that have sensible defaults.
 public struct VaultSpendOptions: Sendable, Equatable {
     /// The lowest fee rate accepted, in satoshis per virtual byte. Nodes
@@ -193,23 +209,31 @@ public struct VaultSpendOptions: Sendable, Equatable {
     public var minimumFeeRate: Double
     /// How many threads search. Nil uses every core.
     public var threads: Int?
+    /// A checkpoint of an earlier search for the same request, to go on from.
+    public var resumeFrom: VaultSearchCheckpoint?
 
-    public init(minimumFeeRate: Double = 1, threads: Int? = nil) {
+    public init(minimumFeeRate: Double = 1, threads: Int? = nil, resumeFrom: VaultSearchCheckpoint? = nil) {
         self.minimumFeeRate = minimumFeeRate
         self.threads = threads
+        self.resumeFrom = resumeFrom
     }
 }
 
 /// How a running search is doing.
 public struct VaultSearchProgress: Sendable, Equatable {
-    /// Transactions tried so far, on all threads together.
+    /// Transactions tried so far in this run, on all threads together.
     public let tries: UInt64
     /// The average number a search of this level needs. Not a limit.
     public let expectedTries: Double
-    /// Seconds since the search started.
+    /// Seconds since this run started.
     public let elapsed: TimeInterval
+    /// Transactions that were tried before this run, when it resumed from a
+    /// checkpoint; otherwise zero. `resumedFrom + tries` is the whole search so far.
+    public let resumedFrom: UInt64
+    /// Where to take the search up again if this run is cut short.
+    public let checkpoint: VaultSearchCheckpoint
 
-    /// Tries per second since the start.
+    /// Tries per second in this run.
     public var triesPerSecond: Double {
         elapsed > 0 ? Double(tries) / elapsed : 0
     }
