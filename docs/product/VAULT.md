@@ -2,7 +2,7 @@
 
 This is the source of truth for what the vault does in the app, for anyone
 writing about it (the website, a guide, release notes). It describes the iPhone
-app as of 6 December 2026.
+and Android apps as of 6 December 2026.
 
 ## In one paragraph
 
@@ -15,14 +15,15 @@ opens it. No computer, no terminal, and none of Espresso's tools are needed.
 The vault's design is PQSB, Practical Quantum Safe Bitcoin, by Espresso
 Systems (<https://github.com/EspressoSystems/PQSB>): a standard P2WSH script
 that today's nodes relay and mine, so it needs no change to Bitcoin. felt does
-not contain Espresso's code. Its engine (`ios/VaultKit`) was written for felt
+not contain Espresso's code. Its engine (`ios/VaultKit`, and the same engine in Kotlin in
+`android/vaultkit`) was written for felt
 from their published design, and its output is checked against their tools and
 against Bitcoin Core's consensus library.
 
 ## What a person does
 
 1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
-   there once the wallet holds bitcoin.
+   always there.
 2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
    more) and send. This is felt's ordinary Send screen with "Quantum vault" as
    the recipient.
@@ -87,6 +88,12 @@ Shown:
   the relay limits, its model, Bitcoin Core's consensus library, the rebuilt
   script, the arrangements and the lengths.
 
+- The whole flow in the Android app, on an emulator on regtest, four times:
+  20,000 sat moved in, a block, the spend found on the device in 1 to 3
+  seconds, 17,878 sat back in the wallet. A spend found with no network was
+  kept, not shown as sent, and sent again unchanged once the network was back.
+  Bitcoin Core's consensus library accepted the spends.
+
 Not shown yet:
 
 - How long the search takes on an iPhone. Nobody timed the first one.
@@ -95,8 +102,9 @@ Not shown yet:
 
 ## What it is not
 
-- **Not on Android.** The vault is in the iPhone app only. The Android app is
-  the wallet without it.
+- **Not yet tried on a real Android phone.** The Android app has the vault and
+  has moved bitcoin in and back on an emulator on regtest; it has not been used
+  on a phone or on mainnet.
 - **Not Espresso's tool.** Their tool makes a vault on a computer, is paid from
   any wallet, and spends to any address. In felt the vault lives inside the
   wallet: it is paid from the felt balance and pays back to the felt wallet.
