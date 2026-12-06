@@ -1627,6 +1627,23 @@ shows the next block beside the last three.
   `NewestBlocksStrip`, tested in `BlockConfirmationTests`; the catalog's
   `empty-wallet` pages (`-loading`, `-live`, `-burst`, `-regtest`) show each
   case. Prototype: `dev/prototypes/home-empty-state` (Blocks).
+- **Send's empty state is an empty glass block** *(2026-12-06, iOS)*. With
+  nothing spendable (a zero balance once the wallet's history has been read,
+  no recipient pinned, nothing typed, not Max), the available line, the
+  keypad and Continue give way to `SendEmptyState`: the Scan block's glass
+  (`ScanBlockButton`'s geometry) at 116 pt in the empty vault's 140 pt frame,
+  the Send arrow in the padlock grid's cells on its face at 55% ink with the
+  rest at 10%, and no liquid, since nothing is in it. Under it "No Bitcoin to
+  Send" and "Bitcoin you receive will be ready to send from here.", and
+  "Enter an amount" in Continue's place (`flatSheetSecondaryButton`). The
+  amount stays where it is, and the empty face drops "₿0 available" because
+  the amount already says zero. Enter an amount cross-fades to the keypad
+  (`CashuMotion.crossFade`); leaving the tab with nothing typed brings the
+  empty state back. Nothing moves, on arrival or after: the Send tab opens as
+  often as Home. The user picked Still from three readings of the block
+  (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
+  Why: at zero the keypad offers nothing to do; the user wanted an empty
+  state that keeps the zero and the way to enter an amount.
 - **Android:** not yet. See the parity checklist.
 
 ### Espresso's check
