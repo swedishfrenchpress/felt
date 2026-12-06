@@ -227,7 +227,14 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
 .walk-text > p { color: var(--dim); }
 .walk-text > p strong { color: var(--ink); }
 .walk-shot { grid-column: 2; grid-row: 1; }
-.under { margin-top: 6px; padding: 18px 22px; border-radius: 18px; background: var(--fill); }
+/* A dotted outline set out into the margin, so its text lines up with the step's text above it. */
+.under {
+  --pad: 18px; --line: 1px;
+  margin: 6px calc(-1 * (var(--pad) + var(--line))) 0;
+  padding: 16px var(--pad);
+  border: var(--line) dotted #aeaeb2; border-radius: 18px;
+}
+@media (max-width: 560px) { .under { --pad: 12px; } }
 .under b { display: block; font-weight: 600; margin-bottom: 4px; }
 .under p { color: var(--dim); }
 .under sup { font-size: 0.7em; line-height: 0; }
