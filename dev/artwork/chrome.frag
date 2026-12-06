@@ -8,7 +8,7 @@ precision highp float;
 
 uniform vec2 uRes;
 uniform sampler2D uRoses;   // the roses, top row first, with mipmaps
-uniform int uShape;         // 0 ball, 1 hourglass, 2 magnifier, 3 pot
+uniform int uShape;         // 0 ball, 1 hourglass, 2 magnifier, 3 pot, 4 padlock
 uniform int uStage;         // 1 on the dark stage, 0 on nothing
 uniform float uZoom;        // half the view's height, over its distance: smaller is closer in
 
@@ -121,7 +121,30 @@ float pot(vec3 p) {
   return smax(smin(body, rim, 0.06), -hollow, 0.05) * 0.98;
 }
 
+// A box `b` to each side of its middle, its edges rounded by `round`.
+float roundedBox(vec3 p, vec3 b, float round) {
+  vec3 q = abs(p) - b + round;
+  return length(max(q, 0.0)) + min(max(q.x, max(q.y, q.z)), 0.0) - round;
+}
+
+// A padlock: a soft, pillowy block with its shackle run into it and a
+// keyhole pressed into its face, turned a little. The block bulges so that it
+// catches the roses the way the ball does; a flat face would show one colour.
+float padlock(vec3 p) {
+  p.y += 0.05;
+  p.xz *= rot(-0.42);
+  vec3 c = p - vec3(0.0, -0.3, 0.0);
+  float box = roundedBox(c, vec3(0.5, 0.38, 0.22), 0.17);
+  float puff = (length(c / vec3(0.66, 0.5, 0.36)) - 1.0) * 0.36;
+  float body = mix(box, puff, 0.6);
+  float shackle = ring(p - vec3(0.0, 0.2, 0.0), 0.27, 0.085);
+  float hole = min(length(c - vec3(0.0, 0.04, 0.3)) - 0.085,
+                   rod(c, vec3(0.0, 0.0, 0.31), vec3(0.0, -0.17, 0.3), 0.045));
+  return smax(smin(body, shackle, 0.1), -hole, 0.04) * 0.8;
+}
+
 float scene(vec3 p) {
+  if (uShape == 4) return padlock(p);
   if (uShape == 1) return hourglass(p);
   if (uShape == 2) return magnifier(p);
   if (uShape == 3) return pot(p);
