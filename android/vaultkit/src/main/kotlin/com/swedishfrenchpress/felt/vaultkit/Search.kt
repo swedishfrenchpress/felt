@@ -8,12 +8,12 @@ import kotlin.concurrent.withLock
 /**
  * Runs the search for one spend on every core, and stops it cleanly.
  *
- * The nonces are cut into pieces of 2^18. Threads take pieces in order from
- * a shared counter. When a thread finds a spend, no piece after that one is
+ * The nonces are cut into pieces. Threads take pieces in order from a
+ * shared counter. When a thread finds a spend, no piece after that one is
  * started, and the pieces before it run to their end, since one of them may
  * hold an earlier spend. The earliest spend wins, so the answer does not
- * depend on how many threads ran or how they were scheduled, and it is the
- * answer the iPhone engine gives.
+ * depend on how many threads ran, how they were scheduled or how large a
+ * piece is, and it is the answer the iPhone engine gives.
  *
  * Every hit the kernel reports is decided again from scratch
  * (`SpendPlan.evaluate`). Nothing the kernel says is used in the transaction.
@@ -31,11 +31,20 @@ internal class Search(
     private val progress: ((VaultSearchProgress) -> Unit)?,
 ) {
     private val threadCount = maxOf(1, threads ?: Runtime.getRuntime().availableProcessors())
+
+    /**
+     * Nonces in one piece: the step in which a checkpoint moves, and the most
+     * a slow core still has to finish after a fast one has found the spend.
+     */
+    private val pieceSize: ULong = kernel.piece.toULong().also {
+        // A piece must never cross into the next sequence number.
+        require(it > 0uL && SpendTransaction.LOCKTIME_COUNT.toULong() % it == 0uL) { "a piece divides the locktimes of a sequence number" }
+    }
     private val nonceLimit: ULong = minOf(nonceLimit, SpendPlan.NONCE_COUNT)
     private val request = plan.requestFingerprint
     private val firstPiece: ULong =
         if (resumeFrom != null && resumeFrom.request.contentEquals(request) && resumeFrom.tries < this.nonceLimit) {
-            resumeFrom.tries / PIECE_SIZE
+            resumeFrom.tries / pieceSize
         } else {
             0uL
         }
@@ -144,7 +153,7 @@ internal class Search(
     /** The next piece to search, or null when this thread should stop. */
     private fun claim(): ULong? = lock.withLock {
         if (cancelled || failure != null) return null
-        val first = nextPiece * PIECE_SIZE
+        val first = nextPiece * pieceSize
         if (first >= nonceLimit) return null
         bestNonce?.let { if (first > it) return null }
         nextPiece += 1uL
@@ -174,11 +183,11 @@ internal class Search(
      */
     private fun checkpointLocked(): VaultSearchCheckpoint {
         val piece = inFlight.minOrNull() ?: nextPiece
-        return VaultSearchCheckpoint(minOf(piece * PIECE_SIZE, nonceLimit), request)
+        return VaultSearchCheckpoint(minOf(piece * pieceSize, nonceLimit), request)
     }
 
     private fun progressLocked(now: Double): VaultSearchProgress =
-        VaultSearchProgress(tries, plan.vault.level.expectedTries, now, firstPiece * PIECE_SIZE, checkpointLocked())
+        VaultSearchProgress(tries, plan.vault.level.expectedTries, now, firstPiece * pieceSize, checkpointLocked())
 
     private fun work(session: SearchKernel.Session) {
         val perSequence = SpendTransaction.LOCKTIME_COUNT.toULong()
@@ -187,15 +196,15 @@ internal class Search(
 
         while (true) {
             val piece = claim() ?: return
-            val firstNonce = piece * PIECE_SIZE
+            val firstNonce = piece * pieceSize
             val sequenceIndex = firstNonce / perSequence
             if (jobsFor != sequenceIndex) {
                 jobs = plan.digestJobs(sequenceIndex.toUInt())
                 jobsFor = sequenceIndex
             }
-            // A piece never crosses into the next sequence number: 2^29 is a multiple of the piece size.
+            // A piece never crosses into the next sequence number: the locktimes of one are a multiple of the piece.
             var offset = (firstNonce % perSequence).toUInt()
-            var remaining = minOf(PIECE_SIZE, nonceLimit - firstNonce).toUInt()
+            var remaining = minOf(pieceSize, nonceLimit - firstNonce).toUInt()
             var inVain = true
 
             while (remaining > 0u) {
@@ -288,12 +297,6 @@ internal class Search(
     val checkpoint: VaultSearchCheckpoint get() = lock.withLock { checkpointLocked() }
 
     companion object {
-        /**
-         * Nonces in one piece: the step in which a checkpoint moves. The same
-         * as the iPhone engine's, though nothing depends on that.
-         */
-        const val PIECE_SIZE: ULong = 262_144uL
-
         private val liveCount = AtomicInteger(0)
 
         /**

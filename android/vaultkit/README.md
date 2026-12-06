@@ -177,8 +177,9 @@ swift test --filter KotlinFixtureTests
 ## The search
 
 The search is the iPhone engine's: nonces in the same order (the locktime first, then the sequence number), cut
-into pieces of 2^18 that threads take from a shared counter, and the first nonce in order that is a spend and may
-be published wins, whatever the number of threads. Every hit of the inner loop is decided again from scratch
+into pieces that threads take from a shared counter, and the first nonce in order that is a spend and may be
+published wins, whatever the number of threads and the size of a piece (2^18 for the native kernel, as on iPhone,
+and 2^15 for the Kotlin kernel, so that a slow core never holds up a spend a fast one has found for long). Every hit of the inner loop is decided again from scratch
 (`SpendPlan.evaluate`) and the finished bytes are checked (`SpendCheck`, `ScriptModel`) before anything is
 returned.
 

@@ -2,7 +2,6 @@ package com.swedishfrenchpress.felt.vaultkit
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Assume
 import org.junit.Before
 import org.junit.Test
 import java.lang.management.ManagementFactory
@@ -17,7 +16,7 @@ import java.util.Random
 class NativeKernelTest {
     @Before
     fun requireTheLibrary() {
-        Assume.assumeTrue(
+        skipUnless(
             "SKIPPED: the native kernel is not built for this computer (run native/build-host.sh), or VAULTKIT_KERNEL=kotlin is set.",
             NativeKernel.isAvailable,
         )
@@ -142,7 +141,7 @@ class NativeKernelTest {
      */
     @Test
     fun level80InFullGivesTheIPhoneEnginesSpend() {
-        Assume.assumeTrue("SKIPPED: the level 80 search in full (4.65 billion tries, minutes on every core) runs only with VAULTKIT_SLOW=1.", System.getenv("VAULTKIT_SLOW") == "1")
+        skipUnless("SKIPPED: the level 80 search in full (4.65 billion tries, minutes on every core) runs only with VAULTKIT_SLOW=1.", System.getenv("VAULTKIT_SLOW") == "1")
         val fixture = SwiftSpend.all().single { it.level == VaultLevel.LEVEL_80 }
         val reports = SearchControlTest.Reports()
         val search = Search(fixture.plan, null, kernel = NativeKernel) { reports.add(it) }
@@ -158,7 +157,7 @@ class NativeKernelTest {
 
     @Test
     fun speedOfTheNativeKernel() {
-        Assume.assumeTrue("SKIPPED: speed measurements run only with VAULTKIT_SPEED=1.", System.getenv("VAULTKIT_SPEED") == "1")
+        skipUnless("SKIPPED: speed measurements run only with VAULTKIT_SPEED=1.", System.getenv("VAULTKIT_SPEED") == "1")
         val plan = Case.make(VaultLevel.LEVEL_80, seed = 9).plan
         val table = plan.kernelTable()
         val session = NativeKernel.open(table)

@@ -114,7 +114,7 @@ class EspressoVectorTest {
     fun theFixturesAreTheIPhoneEnginesOwn() {
         val repository = System.getProperty("vaultkit.repository") ?: ""
         val theirs = File(repository, "ios/VaultKit/Tests/VaultKitTests/Fixtures")
-        org.junit.Assume.assumeTrue("SKIPPED: the iPhone engine's fixtures are not next to this library, so the copies here were not compared with them.", theirs.isDirectory)
+        skipUnless("SKIPPED: the iPhone engine's fixtures are not next to this library, so the copies here were not compared with them.", theirs.isDirectory)
         for (name in listOf("espresso-vectors.json", "mainnet-pins-88-funding.hex", "mainnet-pins-88-spend.hex", "derivation-reference.py")) {
             assertEquals(name, File(theirs, name).readText(), Fixtures.text(name))
         }

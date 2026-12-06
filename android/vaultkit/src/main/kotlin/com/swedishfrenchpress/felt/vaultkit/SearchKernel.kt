@@ -140,6 +140,14 @@ internal interface SearchKernel {
     val batch: Int
 
     /**
+     * How many nonces a thread takes at a time: a power of two, a quarter of
+     * a second of work or so. When a spend is found, the threads on earlier
+     * pieces finish them first, so a piece should not take a slow core long.
+     * The search's answer does not depend on it.
+     */
+    val piece: Int
+
+    /**
      * Takes in what stays the same for one search. The session may keep the
      * table, which holds the vault's secret scalars, until it is closed.
      * Its `firstHit` is called from several threads at once.
@@ -179,6 +187,7 @@ internal interface SearchKernel {
 internal object KotlinKernel : SearchKernel {
     override val name: String = "Kotlin"
     override val batch: Int = 4096
+    override val piece: Int = 32_768
 
     override fun open(table: KernelTable): SearchKernel.Session = object : SearchKernel.Session {
         override fun firstHit(jobs: Array<DigestJob>, first: Int, count: Int): Int = Run(table, jobs).firstHit(first, count)
@@ -416,6 +425,9 @@ internal object NativeKernel : SearchKernel {
 
     /** A few thousandths of a second on a fast core, a few hundredths on a slow one. */
     override val batch: Int = 32_768
+
+    /** The iPhone engine's piece: 2^18. */
+    override val piece: Int = 262_144
 
     private val loaded: Boolean by lazy {
         try {

@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.vaultkit
 
-import org.junit.Assume
 import org.junit.Test
 import java.lang.management.ManagementFactory
 import java.util.Locale
@@ -13,7 +12,7 @@ import java.util.Locale
  */
 class SpeedTest {
     private fun requireOptIn() {
-        Assume.assumeTrue("SKIPPED: speed measurements run only with VAULTKIT_SPEED=1.", System.getenv("VAULTKIT_SPEED") == "1")
+        skipUnless("SKIPPED: speed measurements run only with VAULTKIT_SPEED=1.", System.getenv("VAULTKIT_SPEED") == "1")
     }
 
     private fun million(rate: Double): String = String.format(Locale.ROOT, "%.3f", rate / 1e6)

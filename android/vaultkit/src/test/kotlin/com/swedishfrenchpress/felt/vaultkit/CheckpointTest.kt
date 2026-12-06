@@ -15,10 +15,10 @@ class CheckpointTest {
         // 12,188,490 tries on the iPhone engine: far enough in to cut the search in two.
         val fixture = SwiftSpend.all().single { it.name == "72 regtest, second" }
         val whole = fixture.tries
-        assertTrue(whole >= 4uL * Search.PIECE_SIZE)
+        assertTrue(whole >= 4uL * Kernels.best.piece.toULong())
 
         // The first part of the search, up to a point short of the spend, finds nothing.
-        val cut = (whole / 2uL / Search.PIECE_SIZE) * Search.PIECE_SIZE
+        val cut = (whole / 2uL / Kernels.best.piece.toULong()) * Kernels.best.piece.toULong()
         val first = Search(fixture.plan, threads = 4, nonceLimit = cut, progress = null)
         expectError<VaultError.SearchExhausted>("the spend lies behind the cut") { first.run() }
         val checkpoint = first.checkpoint
@@ -42,7 +42,7 @@ class CheckpointTest {
         assertTrue("the resumed run tried fewer than the whole search", last.tries < whole)
         for (report in all) {
             assertTrue(report.checkpoint.request.contentEquals(checkpoint.request))
-            assertEquals(0uL, report.checkpoint.tries % Search.PIECE_SIZE)
+            assertEquals(0uL, report.checkpoint.tries % Kernels.best.piece.toULong())
             assertTrue(report.checkpoint.tries >= cut)
             assertTrue("a checkpoint never passes the spend", report.checkpoint.tries < whole)
         }

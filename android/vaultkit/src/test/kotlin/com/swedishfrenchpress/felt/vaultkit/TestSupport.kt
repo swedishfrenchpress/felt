@@ -15,6 +15,15 @@ import java.math.BigInteger
 import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
+/**
+ * Skips the test, and says why where the person running the tests sees it,
+ * unless the condition holds.
+ */
+fun skipUnless(message: String, condition: Boolean) {
+    if (!condition) println(message)
+    Assume.assumeTrue(message, condition)
+}
+
 /** A fixed regtest address to pay in tests: BIP 173's example key hash. */
 const val TEST_DESTINATION = "bcrt1qw508d6qejxtdg4y5r3zarvary0c5xw7kygt080"
 
@@ -221,7 +230,7 @@ object External {
         } catch (e: Exception) {
             false
         }
-        Assume.assumeTrue("SKIPPED: python3 is not installed, so this comparison was not run.", found)
+        skipUnless("SKIPPED: python3 is not installed, so this comparison was not run.", found)
     }
 
     /** Espresso's PQSB repository: \$PQSB_HOME, or ~/Documents/GitHub/PQSB. */
@@ -235,7 +244,7 @@ object External {
     /** The folder their `python3 -m qsb2` runs from. Skips the test when it is not there. */
     fun pqsbTools(): File {
         val app = File(pqsbHome, "pqai-btc-everything/implementation-app")
-        Assume.assumeTrue(
+        skipUnless(
             "SKIPPED: Espresso's PQSB tools were not found. Clone and build them, and set PQSB_HOME to their folder.",
             File(app, "qsb2/__main__.py").isFile,
         )
@@ -246,7 +255,7 @@ object External {
     /** Their small binary that runs Bitcoin Core's consensus library on one input. Skips the test when it is not built. */
     fun verifier(): File {
         val binary = File(pqsbHome, "pqai-btc-everything/implementation-app/verifier/target/release/qsb_verify")
-        Assume.assumeTrue(
+        skipUnless(
             "SKIPPED: Bitcoin Core's consensus library is not built: run `cargo build --release` in the verifier folder of the PQSB tools (PQSB_HOME).",
             binary.canExecute(),
         )
@@ -265,7 +274,7 @@ object External {
     fun spendReader(): File {
         val repository = System.getProperty("vaultkit.repository") ?: ""
         val reader = File(repository, "dev/pqsb/read-spend.py")
-        Assume.assumeTrue("SKIPPED: dev/pqsb/read-spend.py was not found two folders above this library.", reader.isFile)
+        skipUnless("SKIPPED: dev/pqsb/read-spend.py was not found two folders above this library.", reader.isFile)
         requirePython()
         return reader
     }

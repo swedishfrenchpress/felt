@@ -5,7 +5,6 @@ import kotlinx.serialization.json.jsonObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
-import org.junit.Assume
 import org.junit.Test
 
 /**
@@ -170,7 +169,7 @@ class SwiftSpendTest {
 
     @Test
     fun theLongerLevel72SearchesGiveTheSameSpends() {
-        Assume.assumeTrue("SKIPPED: the two longer level 72 searches (87 million tries together) run only with VAULTKIT_SLOW=1.", System.getenv("VAULTKIT_SLOW") == "1")
+        skipUnless("SKIPPED: the two longer level 72 searches (87 million tries together) run only with VAULTKIT_SLOW=1.", System.getenv("VAULTKIT_SLOW") == "1")
         val fixtures = all.filter { it.level == VaultLevel.LEVEL_72 && it.tries > 15_000_000uL }
         assertEquals(2, fixtures.size)
         for (fixture in fixtures) {
@@ -191,7 +190,7 @@ class SwiftSpendTest {
     fun level80SearchTakenUpNearTheSpendGivesTheSameSpend() {
         val fixture = all.single { it.level == VaultLevel.LEVEL_80 }
         assertTrue(fixture.sequence and SpendTransaction.SEQUENCE_FLAG.inv() > 0u)
-        val before = (fixture.tries / Search.PIECE_SIZE - 3uL) * Search.PIECE_SIZE
+        val before = (fixture.tries / Kernels.best.piece.toULong() - 3uL) * Kernels.best.piece.toULong()
         val checkpoint = VaultSearchCheckpoint(before, fixture.plan.requestFingerprint)
         val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options.copy(resumeFrom = checkpoint))
         assertSameSpend(fixture, spend, fixture.name)
