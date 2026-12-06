@@ -76,11 +76,20 @@ Shown:
 - The whole flow in the app, in an iPhone simulator on a private test network
   (regtest), twice: 20,000 sat moved in, a block, the spend found by the app,
   relayed and mined by a real node, 17,878 sat back in the wallet.
+- The whole flow on a real iPhone on Bitcoin mainnet, on 6 December 2026:
+  17,866 sat moved into a vault in block 978,957
+  (`45c7beaccb49d0bb63608f7a1d45d9e191c72dc6d0813a9ce1c2321ab384f9d2`) and
+  back out in block 978,959
+  (`28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd`):
+  1,061 vB, 51 witness items, a fee of 2,454 sat, 15,412 sat back in the wallet.
+- Espresso's own explorer (<https://quantum.espressosys.com>) lists that spend
+  as "Spend, SegWit 72 bits" and passes it on every check it runs: the script,
+  the relay limits, its model, Bitcoin Core's consensus library, the rebuilt
+  script, the arrangements and the lengths.
 
 Not shown yet:
 
-- The app on a real iPhone, and the vault on Bitcoin mainnet.
-- How long the search takes on an iPhone.
+- How long the search takes on an iPhone. Nobody timed the first one.
 - Trying again after a send that did not go through, and finding a vault again
   after restoring a wallet on another phone. Both are built; neither has a test.
 
