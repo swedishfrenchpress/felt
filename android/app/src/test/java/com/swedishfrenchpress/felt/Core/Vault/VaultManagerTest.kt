@@ -431,6 +431,32 @@ class VaultManagerTest {
         // Every address it ever offered on the way was passed over in one look.
         assertFalse(there.state.value.isVault(vaultOfTheWords(index = 0).address))
         assertFalse(there.state.value.isVault(vaultOfTheWords(index = 1).address))
+        // And a Send screen still holding one of them is refused.
+        val used = vaultOfTheWords(index = 0).address
+        assertEquals(
+            setOf(used, vaultOfTheWords(index = 1).address),
+            there.state.value.usedAddresses,
+        )
+        val transactions = wallet.state.value.transactions
+        assertFalse(VaultSendRule.allows(there.state.value, used, 50_000L, transactions))
+        assertEquals(VaultSendRule.ALREADY_USED, VaultSendRule.note(there.state.value, used, 50_000L) { "$it" })
+    }
+
+    @Test
+    fun anEmptyVaultIsOfferedOnlyForTheHistoryItWasReadFrom() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        val read = vault.await("the vault read empty") { it.isKnownEmpty }
+        val address = checkNotNull(read.addressForMovingIn)
+        assertEquals(address, read.addressForMovingIn(wallet.state.value.transactions))
+
+        // The wallet's history moves on before the vault is read again from
+        // it, as it does right after a restore: nothing is offered until then.
+        val newer = wallet.state.value.transactions + wallet.state.value.transactions.first().copy(id = "f".repeat(64))
+        assertNull(read.addressForMovingIn(newer))
+        assertEquals(VaultWay.Unknown, VaultWay.of(200_000L, newer, read) { "$it" })
+        assertFalse(VaultSendRule.allows(read, address, 20_000L, newer))
+        assertTrue(VaultSendRule.allows(read, address, 20_000L, wallet.state.value.transactions))
     }
 
     @Test
@@ -544,8 +570,17 @@ class VaultManagerTest {
         val history = wallet.state.value.transactions
 
         engine.nextRawBroadcastOutcome = RawBroadcastOutcome.Unknown
+        var whileSending: VaultStatus.Stage? = null
+        engine.beforeRawBroadcast = { whileSending = vault.state.value.status?.stage }
+        val tried = CopyOnWriteArrayList<VaultStatus.Stage?>()
+        val following: Job = scope.launch(start = CoroutineStart.UNDISPATCHED) { vault.state.collect { tried += it.status?.stage } }
         val failed = vault.moveBackAndWait()
+        following.cancel()
+        engine.beforeRawBroadcast = null
 
+        // Never shown on its way: being sent while the server is asked, then back in the vault.
+        assertEquals(VaultStatus.Stage.Sending, whileSending)
+        assertTrue("never on its way: $tried", VaultStatus.Stage.MovingOut !in tried)
         assertEquals(VaultStatus.Stage.Protected, failed.status?.stage)
         assertEquals(VaultManager.NOT_KNOWN_SENT, failed.errorMessage)
         assertNull(failed.status?.spendId)

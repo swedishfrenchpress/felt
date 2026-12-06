@@ -58,6 +58,9 @@ enum class Artwork(@DrawableRes internal val drawable: Int) {
 
     /** An empty flower pot. Nothing here. */
     Pot(R.drawable.artwork_pot),
+
+    /** A padlock. The quantum vault. */
+    Padlock(R.drawable.artwork_padlock),
 }
 
 /**

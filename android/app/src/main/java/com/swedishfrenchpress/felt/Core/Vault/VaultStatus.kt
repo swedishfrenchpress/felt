@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Vault
 
+import com.swedishfrenchpress.felt.Models.WalletTransaction
+
 /**
  * What the quantum vault is doing, as the screens draw it.
  *
@@ -37,6 +39,13 @@ data class VaultStatus(
         /** The phone is looking for the one transaction that opens the vault. */
         data class Opening(val tries: Long) : Stage
 
+        /**
+         * The spend is found and kept, and is being handed to the network.
+         * Not yet on its way: it may never leave the phone. Android only;
+         * the iPhone app shows [MovingOut] from here.
+         */
+        data object Sending : Stage
+
         /** The vault's spend is sent and waiting for a block. */
         data object MovingOut : Stage
 
@@ -70,7 +79,7 @@ data class VaultStatus(
         get() = when (stage) {
             Stage.MovingIn -> 0
             Stage.Protected -> 1
-            is Stage.Opening, Stage.MovingOut -> 2
+            is Stage.Opening, Stage.Sending, Stage.MovingOut -> 2
             Stage.MovedOut -> 3
         }
 }
@@ -84,12 +93,19 @@ data class VaultState(
     /** The address of the wallet's current vault, once its words have given it. */
     val address: String? = null,
     /**
-     * The wallet's own records were read and show no payment into the
-     * current vault. Until then nothing is known, and nothing may be paid in.
+     * The wallet's transactions as they were when its records were read and
+     * showed no payment into the current vault. Null until then: nothing is
+     * known, and nothing may be paid in.
      */
-    val isKnownEmpty: Boolean = false,
+    val emptyAt: List<WalletTransaction>? = null,
     /** What moving back would cost now, in sat, once the going fees are known. */
     val feeEstimate: Long? = null,
+    /**
+     * Addresses of this wallet's vaults that were seen used while the app
+     * ran. A vault is used once: a payment still on its way to one of them
+     * (typed before the wallet's history showed it used) is refused.
+     */
+    val usedAddresses: Set<String> = emptySet(),
 ) {
     /**
      * The least worth moving in: it has to be worth the fee of moving it
@@ -99,6 +115,13 @@ data class VaultState(
         get() = maxOf(VaultManager.LEAST_AMOUNT, (feeEstimate ?: 0L) * 3)
 
     /**
+     * The wallet's own records were read and show no payment into the
+     * current vault. Until then nothing is known, and nothing may be paid in.
+     */
+    val isKnownEmpty: Boolean
+        get() = emptyAt != null
+
+    /**
      * The address to pay to move bitcoin in. Null while the vault holds
      * bitcoin: a vault takes one payment. Null too until the wallet's records
      * have been read and show the vault empty.
@@ -106,6 +129,19 @@ data class VaultState(
     val addressForMovingIn: String?
         get() = address.takeIf { status == null && isKnownEmpty }
 
+    /**
+     * [addressForMovingIn], only while the wallet shows exactly the
+     * [transactions] the vault was read empty from. Right after a restore
+     * the wallet's history arrives a moment before the vault is read again
+     * from it, and in that moment the vault on screen may be one the history
+     * shows was used already. A used vault is never offered for a payment.
+     */
+    fun addressForMovingIn(transactions: List<WalletTransaction>): String? =
+        addressForMovingIn.takeIf { emptyAt == transactions }
+
     /** True for the address of the wallet's current vault. */
     fun isVault(address: String): Boolean = this.address != null && this.address == address
+
+    /** True for the current vault, or one seen used: either is named "Quantum vault" on screen. */
+    fun isNamedVault(address: String): Boolean = isVault(address) || address in usedAddresses
 }

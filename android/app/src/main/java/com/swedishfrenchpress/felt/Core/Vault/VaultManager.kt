@@ -104,6 +104,13 @@ class VaultManager(
     /** The vault the state on screen belongs to: wallet, network and number. */
     private var shownKey: String? = null
 
+    /**
+     * The addresses of the vaults passed over as used, for the wallet and
+     * network they belong to, so that a Send screen still holding one of
+     * them is refused. See [VaultState.usedAddresses].
+     */
+    private var passedOver: Pair<String, Set<String>> = "" to emptySet()
+
     // region Following the wallet
 
     /**
@@ -169,7 +176,9 @@ class VaultManager(
                 // Another wallet, network or vault than the one on screen.
                 shownKey = key
                 holdsResult = false
-                mutableState.value = VaultState(address = vault.address)
+                val owner = "$tag.${network.id}"
+                if (passedOver.first != owner) passedOver = owner to emptySet()
+                mutableState.value = VaultState(address = vault.address, usedAddresses = passedOver.second)
             }
             val coin = try {
                 wallet.coinPaying(vault.scriptPubKey)
@@ -183,7 +192,7 @@ class VaultManager(
             if (!isStill(session, network)) return
 
             if (coin == null) {
-                if (!isSearching) mutableState.update { it.copy(status = null, isKnownEmpty = true) }
+                if (!isSearching) mutableState.update { it.copy(status = null, emptyAt = walletState.transactions) }
                 // Known before the first payment in, for the least it may be.
                 if (mutableState.value.feeEstimate == null) {
                     val estimate = estimateFee(vault)
@@ -195,6 +204,7 @@ class VaultManager(
 
             if (coin.spentBy != null && coin.isSpendConfirmed && !holdsResult) {
                 // Used up. The next vault takes its place.
+                passedOver = passedOver.first to (passedOver.second + vault.address)
                 record = VaultRecord(index = record.index + 1)
                 save(tag, network, record)
                 continue
@@ -245,7 +255,7 @@ class VaultManager(
                         expectedTries = level.expectedTries,
                         forgeryBits = level.forgeryBits,
                     ),
-                    isKnownEmpty = false,
+                    emptyAt = null,
                     // A spend the wallet has seen is out, whatever an earlier
                     // attempt to send it said.
                     errorMessage = it.errorMessage.takeIf { coin.spentBy == null },
@@ -258,6 +268,7 @@ class VaultManager(
     /** No wallet is open: there is no vault to show. */
     private fun forget() {
         shownKey = null
+        passedOver = "" to emptySet()
         holdsResult = false
         mutableState.value = VaultState()
     }
@@ -352,15 +363,28 @@ class VaultManager(
         // kept with its own wallet; the one open now has nothing to send.
         if (!isStill(session, network)) return null
 
+        // Shown as on its way only once the server has taken it: until then
+        // it may never leave this phone (no network, say), and the screen
+        // says it is being sent, with nothing to press.
         isSending = true
         mutex.withLock {
-            holdsResult = true
             mutableState.update {
-                it.copy(status = begun.status(VaultStatus.Stage.MovingOut, level), isKnownEmpty = false)
+                it.copy(status = begun.status(VaultStatus.Stage.Sending, level), emptyAt = null)
             }
         }
         return when (wallet.broadcastRaw(raw)) {
             is RawBroadcastOutcome.Sent -> {
+                mutex.withLock {
+                    holdsResult = true
+                    mutableState.update { current ->
+                        // A look at the wallet may have shown it out already, with its payment.
+                        if (current.status?.stage == VaultStatus.Stage.Sending) {
+                            current.copy(status = begun.status(VaultStatus.Stage.MovingOut, level))
+                        } else {
+                            current
+                        }
+                    }
+                }
                 wallet.sync()
                 null
             }
@@ -448,7 +472,7 @@ class VaultManager(
         try {
             mutex.withLock {
                 mutableState.update {
-                    it.copy(status = begun.status(VaultStatus.Stage.Opening(tries = 0L), level), isKnownEmpty = false)
+                    it.copy(status = begun.status(VaultStatus.Stage.Opening(tries = 0L), level), emptyAt = null)
                 }
             }
             return supervisorScope {

@@ -1,0 +1,197 @@
+package com.swedishfrenchpress.felt.ui.vault
+
+import java.text.NumberFormat
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
+import kotlin.math.roundToLong
+import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
+
+/**
+ * What is happening to the vault right now and what to expect next, in plain
+ * words, for each stage. The facts are Espresso's design (PQSB) as felt uses
+ * it: 79 secrets behind the vault's address, nine shown to spend it, a search
+ * for the one transaction they fit.
+ *
+ * The words are the iPhone app's (`VaultExplainer.swift`), with "your phone"
+ * where it says "your iPhone".
+ */
+object VaultExplainer {
+    /**
+     * Espresso's own explorer: every vault spend it finds on Bitcoin, each
+     * one checked again by them. A source that is not this app. It lists
+     * Bitcoin's main network only.
+     */
+    const val PUBLIC_LIST_URL = "https://quantum.espressosys.com"
+
+    /**
+     * Their page for one vault spend: the list opens straight on it, with
+     * the checks they ran. Their page takes the transaction ID after a `#`.
+     */
+    fun publicListUrl(spendId: String?): String =
+        if (spendId.isNullOrEmpty()) PUBLIC_LIST_URL else "$PUBLIC_LIST_URL/#$spendId"
+
+    fun publicListLabel(hasSpend: Boolean): String =
+        if (hasSpend) "Your spend on Espresso's explorer" else "Espresso's public list of vault spends"
+
+    /** The words under the link to it, for the stage the vault is in. */
+    fun publicListNote(stage: VaultStatus.Stage?): String = when (stage) {
+        VaultStatus.Stage.MovingOut ->
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. Yours should appear there once it is in a block."
+        VaultStatus.Stage.MovedOut ->
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. Yours should be among them within a day."
+        else ->
+            "Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. It is a record that does not come from this app."
+    }
+
+    /**
+     * Android only: the line under the amount while the found spend is
+     * handed to the network. The iPhone app says it is on its way from here;
+     * this app waits until the server has taken it.
+     */
+    const val SENDING_LINE = "Sending to the network"
+
+    /** What a person has to know before the first time, in the order it matters to them. */
+    val beforeFirstUse: List<VaultFact> = listOf(
+        VaultFact(
+            mark = VaultFact.Mark.Text("7×"),
+            title = "Moving back costs more",
+            detail = "About seven ordinary payments' worth of network fee.",
+        ),
+        VaultFact(
+            mark = VaultFact.Mark.Clock,
+            title = "Moving back takes a moment",
+            detail = "Your phone searches for the one transaction that opens the vault.",
+        ),
+        VaultFact(
+            mark = VaultFact.Mark.Exclamation,
+            title = "Experimental",
+            detail = "New and unaudited. Only use an amount you could lose.",
+        ),
+    )
+
+    fun facts(status: VaultStatus, formatSats: (Long) -> String): List<VaultFact> {
+        val fee = formatSats(status.fee)
+        val back = formatSats(status.received)
+        val tries = triesText(status.expectedTries)
+
+        return when (status.stage) {
+            VaultStatus.Stage.MovingIn -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Clock,
+                    title = "Your bitcoin is on its way in",
+                    detail = "This is an ordinary payment from your wallet to the vault's address. It is waiting for a miner to put it in a block, which takes about ten minutes when the fee is right.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Lock,
+                    title = "The vault is locked by hashes",
+                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only this wallet can work those secrets out, from your 12 words. No signature guards it, so there is no signature for a quantum computer to forge.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Check,
+                    title = "What happens next",
+                    detail = "Once the payment is in a block, the vault is protected and you can move the bitcoin back whenever you like. You can leave felt in the meantime. Nothing here needs you.",
+                ),
+            )
+            VaultStatus.Stage.Protected -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Lock,
+                    title = "Your bitcoin is in the vault",
+                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Search,
+                    title = "Moving back starts with a search",
+                    detail = "Which nine secrets are needed depends on the exact transaction, so your phone tries transactions until it finds one that nine of them fit: $tries tries on average. Then it sends that one.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Text("7×"),
+                    title = if (status.fee > 0) "It will cost about $fee" else "It costs more than a normal payment",
+                    detail = "The transaction that opens the vault is about seven times the size of an ordinary one. Its fee is set generously up front, because it cannot be raised later.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Text("1×"),
+                    title = "Everything moves back at once",
+                    detail = "A vault is used a single time. The next time you move bitcoin in, felt makes a new one.",
+                ),
+            )
+            is VaultStatus.Stage.Opening -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Search,
+                    title = "Your phone is searching",
+                    detail = "It changes a counter inside the transaction, which changes nothing about where the bitcoin goes, and checks whether nine of the vault's secrets fit. It takes $tries tries on average. Some searches take a few times longer; that is luck, not a fault.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Hand,
+                    title = "Nothing has been sent yet",
+                    detail = "Cancel is safe. The bitcoin stays in the vault and you can start again.",
+                ),
+            )
+            // Android only, as SENDING_LINE is.
+            VaultStatus.Stage.Sending -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Clock,
+                    title = "Sending it to the network",
+                    detail = "Your phone found the one transaction that opens the vault and is handing it to the network. Until the network takes it, the bitcoin is still in the vault. If the network cannot be reached, the same transaction is sent the next time.",
+                ),
+            )
+            VaultStatus.Stage.MovingOut -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Clock,
+                    title = "The vault's payment is on the network",
+                    detail = if (status.fee > 0) {
+                        "It is waiting for a block. $back will arrive in your wallet: what the vault held, less the $fee fee."
+                    } else {
+                        "It is waiting for a block. The bitcoin arrives in your wallet when it gets one."
+                    },
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.LockOpen,
+                    title = "Nine secrets are now public",
+                    detail = "They were shown to open the vault, and they fit this one transaction. To send the bitcoin anywhere else, someone would need another transaction the same nine fit. The odds of that are about one in ${oddsText(status.forgeryBits)} for each try, and they only have until this payment is in a block.",
+                ),
+                VaultFact(
+                    mark = VaultFact.Mark.Check,
+                    title = "What happens next",
+                    detail = "When it is in a block, the bitcoin is ordinary bitcoin in your wallet again and this vault is used up. If it takes long, fees have risen since it was sent; it goes through when they come back down.",
+                ),
+            )
+            VaultStatus.Stage.MovedOut -> listOf(
+                VaultFact(
+                    mark = VaultFact.Mark.Check,
+                    title = "Back in your wallet",
+                    detail = "The bitcoin is ordinary bitcoin again, and this vault is used up. felt makes a new vault the next time you move bitcoin in.",
+                ),
+            )
+        }
+    }
+
+    /** "about 14 million", "about 3.7 billion". */
+    fun triesText(tries: Double): String {
+        if (tries >= 1_000_000_000) return "about ${oneDecimalAtMost(tries / 1_000_000_000)} billion"
+        if (tries >= 1_000_000) return "about ${floor(tries / 1_000_000).toLong()} million"
+        return "about ${NumberFormat.getIntegerInstance().format((tries / 1_000).toLong())} thousand"
+    }
+
+    /** Two to the power of [bits], said in words a person can hold. */
+    fun oddsText(bits: Double): String {
+        val names = listOf(
+            "", "thousand", "million", "billion", "trillion", "quadrillion", "quintillion",
+            "sextillion", "septillion", "octillion", "nonillion",
+        )
+        val digits = bits * log10(2.0)
+        val group = minOf((digits / 3).toInt(), names.size - 1)
+        val lead = 10.0.pow(digits - group * 3)
+        val number = if (lead >= 10) lead.roundToLong().toString() else oneDecimalAtMost(lead)
+        return if (group == 0) number else "$number ${names[group]}"
+    }
+
+    /** "16 min late", "2 h late". */
+    fun lateText(minutes: Long): String = if (minutes < 90) "$minutes min late" else "${minutes / 60} h late"
+
+    private fun oneDecimalAtMost(value: Double): String =
+        NumberFormat.getNumberInstance().apply {
+            minimumFractionDigits = 0
+            maximumFractionDigits = 1
+        }.format(value)
+}

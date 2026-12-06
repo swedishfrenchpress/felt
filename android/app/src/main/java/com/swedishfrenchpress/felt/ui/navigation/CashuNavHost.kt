@@ -44,11 +44,12 @@ import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.vault.VaultScreen
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /**
- * The NavHost: the three tabs, and History and Settings pushed over the
- * Wallet tab. A transaction's receipt is a bottom sheet over whichever list
+ * The NavHost: the three tabs, and History, the vault and Settings pushed over
+ * the Wallet tab. A transaction's receipt is a bottom sheet over whichever list
  * it was opened from. The Send sheet is hosted by the shell (see
  * `ui.shell.WalletFlowSheetHost`), and the scanner is a shell overlay.
  */
@@ -60,6 +61,8 @@ internal fun CashuNavHost(
     sendFlow: SendFlowState,
     onScan: () -> Unit,
     onSendContinue: () -> Unit,
+    /** Move bitcoin in: an ordinary payment to the vault's address, from the Send tab. */
+    onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
     onReceiptSheetChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
@@ -113,6 +116,16 @@ internal fun CashuNavHost(
                 onOpenTransaction = { transaction -> receiptTransaction = transaction },
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
+            )
+        }
+        composable(Routes.VAULT) {
+            VaultScreen(
+                walletManager = container.walletManager,
+                vaultManager = container.vaultManager,
+                settingsManager = container.settingsManager,
+                onClose = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                onMoveIn = onMoveIntoVault,
+                onReceive = { navController.navigateToTab(TopTab.Receive) },
             )
         }
         composable(Routes.SETTINGS) {
@@ -208,11 +221,13 @@ private fun NavGraphBuilder.tabDestinations(
     ) {
         HomeScreen(
             walletManager = container.walletManager,
+            vaultManager = container.vaultManager,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
             onOpenTransaction = onOpenTransaction,
             onOpenSettings = { navController.navigate(Routes.SETTINGS) { launchSingleTop = true } },
+            onOpenVault = { navController.navigate(Routes.VAULT) { launchSingleTop = true } },
             onScan = onScan,
             contentPadding = contentPadding,
             arrival = homeArrival,
@@ -227,6 +242,7 @@ private fun NavGraphBuilder.tabDestinations(
     ) {
         SendScreen(
             walletManager = container.walletManager,
+            vaultManager = container.vaultManager,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             flow = sendFlow,
