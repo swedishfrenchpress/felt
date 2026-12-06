@@ -93,6 +93,7 @@ struct HistoryView: View {
                     .accessibilityLabel("Filter transactions")
                     .accessibilityValue(filter.label)
                 }
+                .withoutSharedBackground()
             }
             // Mount `.searchable` only while searching (see `isSearchMounted`).
             .modifier(HistorySearchMount(

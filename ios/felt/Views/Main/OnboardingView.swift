@@ -98,7 +98,7 @@ struct OnboardingView: View {
             }
             // The chassis ground: solid on scrolling steps (content must not
             // bleed under the CTAs), clear on the field pair so the field
-            // continues faintly behind the glass
+            // continues faintly behind the
             // buttons. Driven by opacity, not a style swap, so it dissolves
             // inside the same 0.28s transaction as the field itself when the
             // pair is entered or left.
@@ -840,7 +840,7 @@ struct OnboardingView: View {
             // gesture used to target an invisible rectangle.
             .padding(20)
             .frame(maxWidth: .infinity)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
+            .quietSurface(in: RoundedRectangle(cornerRadius: 14))
             // Must match the card's shape, not a bare rect, so the hit area is
             // exactly the surface the user can see.
             .contentShape(RoundedRectangle(cornerRadius: 14))
