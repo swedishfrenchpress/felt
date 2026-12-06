@@ -13,26 +13,27 @@ elliptic-curve maths. A large enough quantum computer could work a private key
 out of its public key and forge that signature. The public key shows on the
 chain the moment you spend.
 
-**The vault.** A PQSB vault guards coins with hash puzzles instead. Hashes are
-not known to fall to quantum computers. Picture the vault as 79 sealed boxes,
-each holding a secret. The vault's script holds only the boxes' seals (the
-hashes of the secrets).
+**The vault.** A PQSB vault guards coins with hashes instead. Hashes are not
+known to fall to quantum computers. The vault's script holds the hashes of 79
+secrets. The secrets themselves stay in a file on your Mac.
 
-**Spending.** To spend you open nine of the boxes. Which nine will do depends
-on the exact transaction: its amounts, where it pays, every byte. So the nine
-you open are good for that one transaction and no other. That is what makes it
-a signature.
+**Spending.** Every transaction has a fingerprint. For any transaction that
+tries to spend the vault, the script turns that fingerprint into nine slots. A
+secret fits a slot only by a fluke of arithmetic, and almost no transaction has
+all nine slots filled by secrets you hold.
 
-**The search.** You cannot choose which boxes a transaction needs, so your
-computer tries tiny variations of the transaction until it finds one whose
-nine boxes you can open. At the level used here that takes about four billion
-tries, around 30 seconds on this Mac's graphics chip. It is a small proof of
-work that you do once per spend.
+**The search.** So your computer goes looking for one that does. It changes a
+counter in the transaction that has nothing to do with who gets paid, which
+reshuffles the slots, and tries again: about 3.7 billion tries on average at
+the level used here, around 30 seconds on this Mac's graphics chip (one full
+run here took 92). The nine secrets that fit, shown with the transaction, are
+the signature.
 
-**Why a thief cannot follow.** Once you spend, everyone can see your nine open
-boxes. To steal, a thief would need a different transaction that those same
-nine boxes also fit. At "level 80" each try of theirs has a 1 in 2^80 chance.
-Your 30 seconds against their age of the universe.
+**Why a thief cannot follow.** Once you spend, everyone can see your nine
+secrets. To steal, a thief needs a different transaction whose nine slots are
+filled by those same nine. You drew from 79 secrets; they have nine. At
+"level 80" each try of theirs has at most a 1 in 2^80 chance, and they only
+have until your spend is in a block, about ten minutes.
 
 **The limits.**
 
@@ -42,6 +43,10 @@ Your 30 seconds against their age of the universe.
   about seven times the fee.
 - It works on Bitcoin today with no change to the rules. The vault's address
   looks like any `bc1q` address, only longer, and any wallet can pay it.
+- The odds are against ordinary computers. Their figures do not cover a
+  quantum search, and there is no machine-checked proof yet.
+- The coins are protected while they sit in the vault. Once they land in felt
+  they are ordinary bitcoin again.
 - It is new and unaudited. Their own README says not to trust it with coins
   you cannot afford to lose.
 
@@ -53,6 +58,7 @@ Your 30 seconds against their age of the universe.
 | A mainnet vault at level 80, not yet funded | `~/pqsb/vault-01` |
 | That vault's address | `bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f` |
 | A one-command rehearsal with play money | `dev/pqsb/try-on-regtest.sh` |
+| A reader that says what a built spend does, before you send it | `dev/pqsb/read-spend.py` |
 
 The vault's secrets are in `~/pqsb/vault-01/LOCK.json`, in plain text, which is
 how their demo keeps them. Whoever has that file can spend the vault, and if it
@@ -64,8 +70,11 @@ You need a little real bitcoin in any wallet you already use. Fees were at
 1 sat/vB when this was written, so the vault's spend costs 1,100 to 2,200 sat.
 
 1. **Open felt on mainnet.** Run it from Xcode on your iPhone or a simulator.
-   A debug build starts on Bitcoin mainnet. Create a wallet and write down its
-   12 words: real coins will land in it.
+   In Settings, the Network row must say Bitcoin. Create a wallet and write
+   down its 12 words: real coins will land in it. If a wallet is already
+   there, look at Settings, Backup & Security, Seed phrase first. Words that
+   begin "abandon abandon abandon" are the public test wallet felt's automated
+   tests use, and anyone can spend from it: delete it and create your own.
 2. **Copy felt's address.** On the Receive tab, tap the address. That is where
    the vault will pay.
 3. **Fund the vault.** From your own wallet, send one payment of 10,000 to
@@ -96,13 +105,34 @@ You need a little real bitcoin in any wallet you already use. Fees were at
      curl -s https://mempool.space/api/tx/TXID/hex > ~/pqsb/vault-01/FUND.hex
      python3 -m qsb2 p2wsh spend ~/pqsb/vault-01/LOCK.json \
        --outpoint TXID:VOUT --amount SATS_YOU_SENT \
-       --to FELT_ADDRESS --fee 2200 --funding ~/pqsb/vault-01/FUND.hex
+       --to FELT_ADDRESS --fee 2122 --funding ~/pqsb/vault-01/FUND.hex
      ```
 
-     `VOUT` is the position of the vault's output in your payment (0 or 1;
-     mempool.space shows it). `--fee` is the whole fee in sat. The spend lands
-     in `~/pqsb/vault-01/LOCK.spend.hex`; paste its contents into
-     <https://mempool.space/tx/push>.
+     `TXID`, `VOUT` and the amount come from
+     `curl -s https://mempool.space/api/address/VAULT_ADDRESS/utxo`. `--fee`
+     is the whole fee in sat (2,122 is 2 sat/vB). The spend lands in
+     `~/pqsb/vault-01/LOCK.spend.hex`. Once it is written the vault will not
+     build a different one, so check the address before you run it.
+
+     Read the spend back before sending it:
+
+     ```sh
+     python3 ~/Documents/GitHub/felt/dev/pqsb/read-spend.py \
+       ~/pqsb/vault-01/FUND.hex ~/pqsb/vault-01/LOCK.spend.hex --expect FELT_ADDRESS
+     ```
+
+     It says what the transaction takes, pays and costs, runs Bitcoin Core's
+     consensus code on it, and shows that the same unlocking data is refused
+     when the payment is changed by one satoshi. It shares no code with the
+     tools that built the spend and never opens `LOCK.json`. Send only if
+     every line says `ok`:
+
+     ```sh
+     tr -d '\n\r ' < ~/pqsb/vault-01/LOCK.spend.hex \
+       | curl -sS -X POST --data-binary @- https://mempool.space/api/tx; echo
+     ```
+
+     It prints the spend's ID.
 6. **Watch felt.** With the Receive tab open, the QR gives way to "Receiving
    Bitcoin" and "Pending" within about ten seconds of the broadcast. After the
    next block it reads "Bitcoin received" and the balance goes up by what you
