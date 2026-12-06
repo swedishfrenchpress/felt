@@ -4,6 +4,8 @@ import SwiftUI
 /// it, the three stops of its one journey, and one button.
 struct VaultView: View {
     let status: VaultStatus
+    /// Why moving back did not go through, if it did not.
+    var notice: String?
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
@@ -52,9 +54,15 @@ struct VaultView: View {
         // replace the button's own identifier.
         .accessibilityIdentifier("vault-screen")
         .safeAreaInset(edge: .bottom) {
-            action
-                .padding(.horizontal, 24)
-                .padding(.bottom, 8)
+            VStack(spacing: 12) {
+                if let notice {
+                    InlineNotice(message: notice, severity: .error)
+                        .accessibilityIdentifier("vault-notice")
+                }
+                action
+            }
+            .padding(.horizontal, 24)
+            .padding(.bottom, 8)
         }
         .navigationTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
@@ -66,13 +74,13 @@ struct VaultView: View {
         case .movingIn:
             "Waiting for its first block"
         case .protected:
-            "\(sats(status.fee)) to move back"
+            status.fee > 0 ? "\(sats(status.fee)) to move back" : "Protected"
         case .opening(let tries):
             "\(AmountFormatter.sats(tries, useBitcoinSymbol: false, includeUnit: false)) tries"
         case .movingOut:
-            "\(sats(status.received)) on its way to your wallet"
+            status.fee > 0 ? "\(sats(status.received)) on its way to your wallet" : "On its way to your wallet"
         case .movedOut:
-            "\(sats(status.received)) back in your wallet"
+            status.fee > 0 ? "\(sats(status.received)) back in your wallet" : "Back in your wallet"
         }
     }
 

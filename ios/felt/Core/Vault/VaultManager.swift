@@ -1,0 +1,301 @@
+import Combine
+import CryptoKit
+import Foundation
+import UIKit
+import VaultKit
+
+/// Runs the wallet's quantum vault: makes it, watches the bitcoin moved into
+/// it, and moves it back.
+///
+/// There is one vault at a time, and each is used once. Its secrets are never
+/// stored: they are worked out from the wallet's 12 words and the vault's
+/// number, so the words alone bring a vault back. What the vault holds is read
+/// from the wallet's own record of its payments, not kept here.
+@MainActor
+final class VaultManager: ObservableObject {
+    static let shared = VaultManager()
+
+    /// How hard every vault is to forge, in Espresso's levels. At 72 an iPhone
+    /// finds the spend in seconds; at 80, their default, it takes minutes.
+    static let level: VaultLevel = .level72
+    /// The least a vault's spend pays for each virtual byte. Its fee can never
+    /// be raised afterwards: that would take a second, different spend.
+    static let minimumFeeRate: Double = 2
+
+    /// The least worth moving in: it has to be worth the fee of moving it
+    /// back, which is about seven ordinary payments' worth.
+    var minimumAmount: UInt64 {
+        max(10_000, (feeEstimate ?? 0) * 3)
+    }
+
+    /// The vault as the screens draw it. `nil` while no bitcoin is in it.
+    @Published private(set) var status: VaultStatus?
+    /// Why the last attempt to move bitcoin back did not go through.
+    @Published var errorMessage: String?
+
+    private weak var wallet: WalletManager?
+    private var watching: AnyCancellable?
+    private var moveBackTask: Task<Void, Never>?
+    private var isSearching = false
+    /// The spend went out in this session, so its result stays on screen
+    /// until Done instead of the vault quietly making way for the next one.
+    private var holdsResult = false
+    private var feeEstimate: UInt64?
+    private var made: (key: String, vault: Vault)?
+
+    // MARK: - Following the wallet
+
+    /// Follows this wallet: the vault is looked at again whenever the
+    /// wallet's payments or network change.
+    func attach(to wallet: WalletManager) {
+        guard self.wallet !== wallet else { return }
+        self.wallet = wallet
+        watching = wallet.$transactions.map { _ in () }
+            .merge(with: wallet.$network.map { _ in () })
+            .merge(with: wallet.$needsOnboarding.map { _ in () })
+            // After the wallet has taken the new value.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] in Task { await self?.refresh() } }
+    }
+
+    /// Reads the vault's state from the wallet's record of its payments.
+    func refresh() async {
+        guard let wallet, let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else {
+            status = nil
+            return
+        }
+        let network = wallet.network
+        var record = load(mnemonic: mnemonic, network: network)
+        guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index) else {
+            status = nil
+            return
+        }
+        let coin = try? await wallet.engine.coin(paying: vault.scriptPubKey)
+        // The wallet may have been deleted or switched while it was asked.
+        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        guard let coin else {
+            if !isSearching { status = nil }
+            // Known before the first payment in, for the least it may be.
+            if feeEstimate == nil { feeEstimate = await estimateFee(for: vault) }
+            return
+        }
+
+        if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
+            // Used up. The next vault takes its place.
+            record = Record(index: record.index + 1)
+            save(record, mnemonic: mnemonic, network: network)
+            feeEstimate = nil
+            status = nil
+            return
+        }
+        if record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
+            feeEstimate = await estimateFee(for: vault)
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        }
+
+        let stage: VaultStatus.Stage
+        if coin.spentBy != nil {
+            stage = coin.isSpendConfirmed ? .movedOut : .movingOut
+        } else if isSearching, case .opening = status?.stage {
+            return
+        } else {
+            stage = coin.isConfirmed ? .protected : .movingIn
+        }
+        status = VaultStatus(
+            stage: stage, amount: coin.amount, fee: record.fee ?? feeEstimate ?? 0, address: vault.address
+        )
+    }
+
+    // MARK: - Moving in
+
+    /// The address to pay to move bitcoin in. `nil` while the vault holds
+    /// bitcoin: a vault takes one payment.
+    func addressForMovingIn() -> String? {
+        guard status == nil, let vault = currentVault() else { return nil }
+        return vault.address
+    }
+
+    /// True for the address of the wallet's current vault.
+    func isVault(_ address: String) -> Bool {
+        currentVault()?.address == address
+    }
+
+    // MARK: - Moving back
+
+    /// Finds the vault's spend on this iPhone and sends it. The whole amount,
+    /// less the fee, goes to the wallet's own address.
+    func moveBack() {
+        guard moveBackTask == nil, let wallet, let mnemonic = wallet.mnemonic,
+              status?.stage == .protected else { return }
+        errorMessage = nil
+        moveBackTask = Task { [weak self] in
+            await self?.runMoveBack(wallet: wallet, mnemonic: mnemonic)
+            self?.moveBackTask = nil
+        }
+    }
+
+    /// Stops the search. Nothing has been sent, so the vault stays as it was.
+    func cancelSearch() {
+        guard isSearching else { return }
+        moveBackTask?.cancel()
+    }
+
+    /// The result has been seen.
+    func finish() {
+        holdsResult = false
+        Task { await refresh() }
+    }
+
+    private func runMoveBack(wallet: WalletManager, mnemonic: String) async {
+        let network = wallet.network
+        var record = load(mnemonic: mnemonic, network: network)
+        guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index),
+              let coin = try? await wallet.engine.coin(paying: vault.scriptPubKey),
+              coin.spentBy == nil, coin.isConfirmed else { return }
+        do {
+            // Where it pays and what it pays in fees are decided once and
+            // kept. Asking the engine again with the same answers gives the
+            // same spend, byte for byte, so a search that was stopped can be
+            // run again without ever making a second, different spend.
+            if record.destination == nil || record.fee == nil {
+                let rates = try await wallet.loadFeeRates()
+                let destination = try await wallet.engine.receiveAddress().address
+                let size = try vault.spendVirtualSize(to: .address(destination))
+                record.destination = destination
+                record.fee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+                save(record, mnemonic: mnemonic, network: network)
+            }
+            guard let destination = record.destination, let fee = record.fee else { return }
+
+            let raw: Data
+            if let kept = record.spendHex.flatMap(Self.data(hex:)) {
+                // Found before but not known to have gone out: the same spend again.
+                raw = kept
+            } else {
+                isSearching = true
+                UIApplication.shared.isIdleTimerDisabled = true
+                defer {
+                    isSearching = false
+                    UIApplication.shared.isIdleTimerDisabled = false
+                }
+                status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address)
+                let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
+                let spend = try await vault.spend(funding: funding, to: .address(destination), fee: fee) { [weak self] progress in
+                    let tries = progress.tries
+                    Task { @MainActor in self?.searched(tries) }
+                }
+                raw = spend.rawTransaction
+                // Kept before it is sent. From here on this is the vault's one spend.
+                record.spendHex = spend.rawTransactionHex
+                save(record, mnemonic: mnemonic, network: network)
+            }
+
+            holdsResult = true
+            status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address)
+            _ = try await wallet.engine.broadcastRaw(raw)
+            await wallet.sync()
+        } catch is CancellationError {
+            // Stopped by the user. Nothing was sent.
+        } catch WalletError.feesUnavailable {
+            errorMessage = "Couldn't load network fees. Try again."
+        } catch WalletError.broadcastRejected {
+            holdsResult = false
+            errorMessage = "The network did not take the payment. The bitcoin is still in the vault. Try again later."
+        } catch {
+            holdsResult = false
+            errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't move the bitcoin back. Try again."
+        }
+        await refresh()
+    }
+
+    private func searched(_ tries: UInt64) {
+        guard isSearching, var current = status, case .opening = current.stage else { return }
+        current.stage = .opening(tries: tries)
+        status = current
+    }
+
+    private func estimateFee(for vault: Vault) async -> UInt64? {
+        guard let wallet, let rates = try? await wallet.loadFeeRates(),
+              let destination = try? await wallet.engine.receiveAddress().address,
+              let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
+        return UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+    }
+
+    // MARK: - The vault and what is kept about it
+
+    /// What has to outlive the app for the vault in use: which vault it is,
+    /// and, once moving back has begun, exactly what its one spend is.
+    private struct Record: Codable, Equatable {
+        var index = 0
+        var destination: String?
+        var fee: UInt64?
+        var spendHex: String?
+    }
+
+    private func currentVault() -> Vault? {
+        guard let wallet, let mnemonic = wallet.mnemonic else { return nil }
+        let record = load(mnemonic: mnemonic, network: wallet.network)
+        return vault(mnemonic: mnemonic, network: wallet.network, index: record.index)
+    }
+
+    private func vault(mnemonic: String, network: BitcoinNetwork, index: Int) -> Vault? {
+        let key = "\(Self.walletTag(mnemonic)).\(network.rawValue).\(index)"
+        if let made, made.key == key { return made.vault }
+        guard let vaultNetwork = VaultNetwork(rawValue: network.rawValue),
+              let vault = try? Vault(
+                  entropy: Self.entropy(mnemonic: mnemonic, network: network, index: index),
+                  level: Self.level, network: vaultNetwork
+              ) else { return nil }
+        made = (key, vault)
+        return vault
+    }
+
+    /// The 32 bytes a vault is made from: the wallet's words, the network and
+    /// the vault's number, through HKDF-SHA256. Version 1; never change it,
+    /// or the words stop bringing old vaults back.
+    static func entropy(mnemonic: String, network: BitcoinNetwork, index: Int) -> Data {
+        let key = HKDF<SHA256>.deriveKey(
+            inputKeyMaterial: SymmetricKey(data: Data(mnemonic.utf8)),
+            salt: Data("felt quantum vault v1".utf8),
+            info: Data("\(network.rawValue)/\(index)".utf8),
+            outputByteCount: 32
+        )
+        return key.withUnsafeBytes { Data($0) }
+    }
+
+    /// Tells one wallet's records from another's without saying anything
+    /// about its words.
+    private static func walletTag(_ mnemonic: String) -> String {
+        SHA256.hash(data: Data(("felt vault record|" + mnemonic).utf8))
+            .prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func storageKey(mnemonic: String, network: BitcoinNetwork) -> String {
+        "vault.v1.\(network.rawValue).\(Self.walletTag(mnemonic))"
+    }
+
+    private func load(mnemonic: String, network: BitcoinNetwork) -> Record {
+        guard let data = UserDefaults.standard.data(forKey: storageKey(mnemonic: mnemonic, network: network)),
+              let record = try? JSONDecoder().decode(Record.self, from: data) else { return Record() }
+        return record
+    }
+
+    private func save(_ record: Record, mnemonic: String, network: BitcoinNetwork) {
+        guard let data = try? JSONEncoder().encode(record) else { return }
+        UserDefaults.standard.set(data, forKey: storageKey(mnemonic: mnemonic, network: network))
+    }
+
+    private static func data(hex: String) -> Data? {
+        guard hex.count % 2 == 0 else { return nil }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(hex.count / 2)
+        var index = hex.startIndex
+        while index < hex.endIndex {
+            let next = hex.index(index, offsetBy: 2)
+            guard let byte = UInt8(hex[index..<next], radix: 16) else { return nil }
+            bytes.append(byte)
+            index = next
+        }
+        return Data(bytes)
+    }
+}

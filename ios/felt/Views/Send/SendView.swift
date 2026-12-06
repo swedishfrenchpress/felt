@@ -30,6 +30,7 @@ struct SendView: View {
     @State private var showsScanner = false
     /// A scan taken on this tab, held until its scanner has closed.
     @State private var scannedRequest: BitcoinRequest?
+    @ObservedObject private var vault = VaultManager.shared
 
     // MARK: Amount
 
@@ -49,11 +50,22 @@ struct SendView: View {
     }
 
     private var canContinue: Bool {
-        walletManager.isRuntimeReady && amountSats > 0 && !exceedsBalance
+        walletManager.isRuntimeReady && amountSats > 0 && !exceedsBalance && vaultNote == nil
     }
 
     private var amountNote: AmountNote? {
-        exceedsBalance ? AmountNote(text: "Not enough bitcoin", severity: .caution) : nil
+        if exceedsBalance { return AmountNote(text: "Not enough bitcoin", severity: .caution) }
+        return vaultNote.map { AmountNote(text: $0, severity: .caution) }
+    }
+
+    /// What stops a payment into the vault. A vault takes one payment, and it
+    /// has to be worth the fee of moving it back.
+    private var vaultNote: String? {
+        guard let destination, vault.isVault(destination.address) else { return nil }
+        if vault.status != nil { return "The vault already holds bitcoin" }
+        guard amountSats > 0, amountSats < vault.minimumAmount else { return nil }
+        let least = AmountFormatter.sats(vault.minimumAmount, useBitcoinSymbol: settings.useBitcoinSymbol)
+        return "The vault takes \(least) or more"
     }
 
     var body: some View {
@@ -217,7 +229,8 @@ struct SendView: View {
                 Text("To")
                     .cashuText(.textLink)
                     .foregroundStyle(.secondary)
-                Text(OpaqueString.middleTruncated(destination.address))
+                Text(vault.isVault(destination.address)
+                     ? "Quantum vault" : OpaqueString.middleTruncated(destination.address))
                     // Inside `cashuText`: a role applies its own line limit
                     // next to the text, which would win over one added after.
                     .lineLimit(1)
@@ -839,7 +852,11 @@ struct SendSheet: View {
     private func statusView(_ phase: PaymentStatusView.Phase) -> some View {
         var rows: [PaymentStatusView.DetailRow] = []
         if let send = sent ?? selectedSend {
-            rows.append(.init(label: "To", value: OpaqueString.middleTruncated(send.address)))
+            rows.append(.init(
+                label: "To",
+                value: VaultManager.shared.isVault(send.address)
+                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address)
+            ))
             rows.append(.init(label: "Amount", isAmount: true, value: format(send.amount)))
             rows.append(.init(label: "Network fee", value: format(send.fee)))
             rows.append(.init(label: "Total", value: format(send.total)))

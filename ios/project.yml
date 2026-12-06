@@ -28,6 +28,9 @@ packages:
   BitcoinDevKit:
     url: https://github.com/bitcoindevkit/bdk-swift
     exactVersion: 3.2.0
+  # The quantum vault's engine, in this repository.
+  VaultKit:
+    path: VaultKit
 targets:
   felt:
     type: application
@@ -38,6 +41,8 @@ targets:
     dependencies:
       - package: BitcoinDevKit
         product: BitcoinDevKit
+      - package: VaultKit
+        product: VaultKit
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */ = {isa = PBXBuildFile; productRef = FD78CC33600F4D7D9302223C /* BitcoinDevKit */; };
+		87D696077154A4EA6A7DF040 /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6E1AC06993D406BA0029715A /* VaultKit */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -28,37 +29,26 @@
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXFileReference section */
-		122422AE987F08C09B387E9E /* feltUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		122422AE987F08C09B387E9E /* feltUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = feltUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = feltTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		AB4B609F628F620E14EAB689 /* VaultKit */ = {isa = PBXFileReference; lastKnownFileType = folder; path = VaultKit; sourceTree = SOURCE_ROOT; };
 		B568B8240AA798A52E5B0E9B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
-		EC84071E025F05668346F4AB /* felt.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = felt.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		EC84071E025F05668346F4AB /* felt.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = felt.app; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		04D5BD45C0D021B867BDE949 /* feltTests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
 			path = feltTests;
 			sourceTree = "<group>";
 		};
 		CB78AFA36DFBF8D385FCEA4B /* feltUITests */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
 			path = feltUITests;
 			sourceTree = "<group>";
 		};
 		DABB5A0EA362D27E69933D04 /* felt */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
-			explicitFileTypes = {
-			};
-			explicitFolders = (
-			);
 			path = felt;
 			sourceTree = "<group>";
 		};
@@ -70,6 +60,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */,
+				87D696077154A4EA6A7DF040 /* VaultKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -101,8 +92,17 @@
 				DABB5A0EA362D27E69933D04 /* felt */,
 				04D5BD45C0D021B867BDE949 /* feltTests */,
 				CB78AFA36DFBF8D385FCEA4B /* feltUITests */,
+				79816DC8B7DCC84D978F71E2 /* Packages */,
 				6F464CF5761E63EC4E2C8E19 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		79816DC8B7DCC84D978F71E2 /* Packages */ = {
+			isa = PBXGroup;
+			children = (
+				AB4B609F628F620E14EAB689 /* VaultKit */,
+			);
+			name = Packages;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -170,6 +170,7 @@
 			name = felt;
 			packageProductDependencies = (
 				FD78CC33600F4D7D9302223C /* BitcoinDevKit */,
+				6E1AC06993D406BA0029715A /* VaultKit */,
 			);
 			productName = felt;
 			productReference = EC84071E025F05668346F4AB /* felt.app */;
@@ -203,6 +204,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */,
+				609DC1542B6E431CF6EFA9CB /* XCLocalSwiftPackageReference "VaultKit" */,
 			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 6F464CF5761E63EC4E2C8E19 /* Products */;
@@ -464,8 +466,15 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				OTHER_LDFLAGS = "$(inherited) -framework SystemConfiguration";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					SystemConfiguration,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt;
 				PRODUCT_NAME = felt;
 				SDKROOT = iphoneos;
@@ -527,8 +536,15 @@
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
-				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/Frameworks";
-				OTHER_LDFLAGS = "$(inherited) -framework SystemConfiguration";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				OTHER_LDFLAGS = (
+					"$(inherited)",
+					"-framework",
+					SystemConfiguration,
+				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.swedishfrenchpress.felt;
 				PRODUCT_NAME = felt;
 				SDKROOT = iphoneos;
@@ -578,6 +594,13 @@
 		};
 /* End XCConfigurationList section */
 
+/* Begin XCLocalSwiftPackageReference section */
+		609DC1542B6E431CF6EFA9CB /* XCLocalSwiftPackageReference "VaultKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = VaultKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
 /* Begin XCRemoteSwiftPackageReference section */
 		335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */ = {
 			isa = XCRemoteSwiftPackageReference;
@@ -590,6 +613,10 @@
 /* End XCRemoteSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		6E1AC06993D406BA0029715A /* VaultKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VaultKit;
+		};
 		FD78CC33600F4D7D9302223C /* BitcoinDevKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			package = 335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */;

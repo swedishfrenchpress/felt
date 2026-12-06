@@ -38,6 +38,18 @@ struct PreparedSend: Equatable, Identifiable, Sendable {
     var total: UInt64 { amount + fee }
 }
 
+/// A coin the wallet paid to a script that is not its own, such as a vault.
+struct ScriptCoin: Equatable, Sendable {
+    let txid: String
+    let vout: UInt32
+    let amount: UInt64
+    /// The payment that made the coin is in a block.
+    let isConfirmed: Bool
+    /// The transaction that spends the coin, once the wallet has seen one.
+    var spentBy: String?
+    var isSpendConfirmed: Bool
+}
+
 enum BroadcastOutcome: Equatable, Sendable {
     /// The server has the transaction.
     case sent(txid: String)
@@ -479,6 +491,76 @@ actor WalletEngine {
         print("[engine] sync failed: \(error)")
         #endif
         return (error as? WalletError) ?? .serverUnreachable
+    }
+
+    // MARK: - Vault
+
+    /// The coin this wallet paid to a script outside it (a vault), from the
+    /// wallet's own record of its transactions, and the transaction that has
+    /// spent that coin since, if the wallet has seen one. The vault's spend
+    /// pays this wallet, so the wallet sees it like any payment in.
+    func coin(paying script: Data) throws -> ScriptCoin? {
+        let wallet = try requireWallet()
+        let known = wallet.transactions()
+        for entry in known {
+            let outputs = entry.transaction.output()
+            guard let vout = outputs.firstIndex(where: { Data($0.scriptPubkey.toBytes()) == script }) else { continue }
+            let txid = entry.transaction.computeTxid().description
+            var coin = ScriptCoin(
+                txid: txid, vout: UInt32(vout), amount: outputs[vout].value.toSat(),
+                isConfirmed: Self.isConfirmed(entry), spentBy: nil, isSpendConfirmed: false
+            )
+            for other in known {
+                let spends = other.transaction.input().contains {
+                    $0.previousOutput.vout == coin.vout && $0.previousOutput.txid.description == txid
+                }
+                if spends {
+                    coin.spentBy = other.transaction.computeTxid().description
+                    coin.isSpendConfirmed = Self.isConfirmed(other)
+                    break
+                }
+            }
+            return coin
+        }
+        return nil
+    }
+
+    private static func isConfirmed(_ entry: CanonicalTx) -> Bool {
+        if case .confirmed = entry.chainPosition { return true }
+        return false
+    }
+
+    /// Hands the server a transaction made outside the wallet: a vault's
+    /// spend. It pays this wallet, so it is taken into the wallet's records
+    /// as a payment on its way in. Sending the same transaction again is
+    /// harmless: a server that already has it says so, and that counts as sent.
+    func broadcastRaw(_ raw: Data) async throws -> BroadcastOutcome {
+        let turn = try await takeTurn()
+        defer { endTurn(turn) }
+        _ = try requireWallet()
+        let client = try requireClient()
+        let transaction: Transaction
+        do {
+            transaction = try Transaction(transactionBytes: raw)
+        } catch {
+            throw WalletError.broadcastRejected
+        }
+        let txid = transaction.computeTxid().description
+
+        let answer = try await Self.askServer { Self.send(transaction, with: client) }
+        guard session == turn else { throw WalletError.notInitialized }
+        let wallet = try requireWallet()
+
+        switch answer {
+        case .rejected:
+            throw WalletError.broadcastRejected
+        case .unknown:
+            admit(transaction, txid: txid, to: wallet)
+            return .unconfirmed(txid: txid)
+        case .accepted:
+            admit(transaction, txid: txid, to: wallet)
+            return .sent(txid: txid)
+        }
     }
 
     // MARK: - Fees

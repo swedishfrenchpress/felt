@@ -23,7 +23,7 @@ struct VaultFact: Identifiable {
         ),
         VaultFact(
             mark: .symbol("clock"),
-            title: "Moving back takes a few minutes",
+            title: "Moving back takes a moment",
             detail: "Your iPhone searches for the one transaction that opens the vault."
         ),
         VaultFact(

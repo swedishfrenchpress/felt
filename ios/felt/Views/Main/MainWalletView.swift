@@ -23,6 +23,8 @@ struct MainWalletView: View {
     /// True from opening a transaction's sheet until it has finished leaving.
     @State private var isDetailSheetUp = false
     @State private var showsScanner = false
+    @State private var showsVault = false
+    @ObservedObject private var vault = VaultManager.shared
     @State private var selectedTransaction: WalletTransaction?
     @State private var isSheetDismissing = false
     @State private var topInsetHeight: CGFloat = 0
@@ -115,6 +117,13 @@ struct MainWalletView: View {
             }
             .navigationDestination(isPresented: $navigationManager.showsHistory) {
                 HistoryView()
+            }
+            .navigationDestination(isPresented: $showsVault) {
+                VaultScreen()
+            }
+            .task {
+                vault.attach(to: walletManager)
+                await vault.refresh()
             }
             // The scanner closes itself on a good read; what it read goes to
             // the Send tab only once this sheet is gone.
@@ -407,6 +416,19 @@ struct MainWalletView: View {
     private var recentContent: some View {
         let items = recentItems
         VStack(spacing: 0) {
+            // The vault has a row once there is bitcoin to put in it, or in it.
+            if vault.status != nil || walletManager.balance > 0 {
+                VStack(alignment: .leading, spacing: 0) {
+                    sectionHeader("Vault")
+                    VaultRow(status: vault.status) {
+                        HapticFeedback.selection()
+                        showsVault = true
+                    }
+                }
+                .padding(.top, 8)
+                .padding(.horizontal, 16)
+            }
+
             if !walletManager.isRuntimeReady, let message = walletManager.errorMessage {
                 // The wallet could not be opened; nothing below can be trusted.
                 InlineNotice(message: message, severity: .error)
