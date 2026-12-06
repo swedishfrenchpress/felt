@@ -46,8 +46,9 @@ object StorageKeys {
     const val settingsHideBalances = "settings.hideBalances"
     const val settingsAppLockEnabled = "settings.appLockEnabled"
 
-    /** Debug builds only: the network the wallet runs on. */
     const val settingsAppearance = "settings.appearance"
+
+    /** The network the wallet runs on. */
     const val settingsNetwork = "settings.network"
 
     /** A custom Esplora server, kept per network; absent means the default. */

@@ -52,7 +52,7 @@ import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 /**
  * Settings root: Display, Backup & Security, Connection, About and Danger,
- * with the version footer. Debug builds add the network choice.
+ * with the version footer.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -167,17 +167,14 @@ fun SettingsScreen(
                     modifier = Modifier.testTag(UiTestTags.SettingsServer),
                 )
             }
-            // Debug builds only: a release build is always on Bitcoin.
-            if (settingsManager.canChooseNetwork) {
-                item("network") {
-                    NavRow(
-                        title = "Network",
-                        leadingIcon = Icons.Outlined.Lan,
-                        trailingValue = settings.network.displayName,
-                        onClick = { networkPickerOpen = true },
-                        modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
-                    )
-                }
+            item("network") {
+                NavRow(
+                    title = "Network",
+                    leadingIcon = Icons.Outlined.Lan,
+                    trailingValue = settings.network.displayName,
+                    onClick = { networkPickerOpen = true },
+                    modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
+                )
             }
 
             item("about-header") { SectionHeader("About") }

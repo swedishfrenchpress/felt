@@ -1,8 +1,8 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
 /**
- * The chains felt can hold a wallet on. Release builds only ever use
- * [Bitcoin]; debug builds can switch (PRODUCT.md, Networks).
+ * The chains felt can hold a wallet on: [Bitcoin] until another is chosen in
+ * Settings, which every build offers (PRODUCT.md, Networks).
  */
 enum class BitcoinNetwork(
     /** Stable id for settings, file names and launch arguments. */

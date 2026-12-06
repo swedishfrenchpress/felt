@@ -35,47 +35,57 @@ class SettingsManagerTest {
         assertEquals(AppAppearance.System, SettingsManager(store).state.value.appearance)
     }
 
+    /**
+     * The network choice is not a debug feature: there is nothing to switch
+     * it on with, so a release build has it too (PRODUCT.md, Networks).
+     */
     @Test
-    fun aReleaseBuildIsAlwaysOnBitcoinWhateverWasStored() {
-        val store = MemorySettings().apply { networkId = "regtest" }
-        val release = SettingsManager(store, allowsNetworkChoice = false)
-        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
-        assertEquals("https://mempool.space/api", release.state.value.serverUrl)
+    fun everyBuildCanSwitchNetworkAndEachHasItsOwnDefaultServer() {
+        val store = MemorySettings()
+        val manager = SettingsManager(store)
+        assertEquals(BitcoinNetwork.Bitcoin, manager.state.value.network)
+        assertEquals("https://mempool.space/api", manager.state.value.serverUrl)
 
-        release.setNetwork(BitcoinNetwork.Signet)
-        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
-        assertEquals("regtest", store.networkId)
+        manager.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(BitcoinNetwork.Signet, manager.state.value.network)
+        assertEquals("https://mempool.space/signet/api", manager.state.value.serverUrl)
+        assertEquals("signet", store.networkId)
+
+        manager.setNetwork(BitcoinNetwork.Regtest)
+        assertEquals("http://10.0.2.2:3000", manager.state.value.serverUrl)
     }
 
     @Test
-    fun aDebugBuildCanSwitchNetworkAndEachHasItsOwnDefaultServer() {
-        val debug = SettingsManager(MemorySettings(), allowsNetworkChoice = true)
-        assertEquals(BitcoinNetwork.Bitcoin, debug.state.value.network)
+    fun theChosenNetworkIsReadBackAtTheNextLaunchAndAnUnknownOneIsBitcoin() {
+        val store = MemorySettings()
+        SettingsManager(store).setNetwork(BitcoinNetwork.Regtest)
 
-        debug.setNetwork(BitcoinNetwork.Signet)
-        assertEquals(BitcoinNetwork.Signet, debug.state.value.network)
-        assertEquals("https://mempool.space/signet/api", debug.state.value.serverUrl)
+        val nextLaunch = SettingsManager(store)
+        assertEquals(BitcoinNetwork.Regtest, nextLaunch.state.value.network)
+        assertEquals("http://10.0.2.2:3000", nextLaunch.state.value.serverUrl)
 
-        debug.setNetwork(BitcoinNetwork.Regtest)
-        assertEquals("http://10.0.2.2:3000", debug.state.value.serverUrl)
+        store.networkId = "testnet9"
+        assertEquals(BitcoinNetwork.Bitcoin, SettingsManager(store).state.value.network)
+        store.networkId = null
+        assertEquals(BitcoinNetwork.Bitcoin, SettingsManager(store).state.value.network)
     }
 
     @Test
     fun aCustomServerIsKeptPerNetworkAndUseDefaultRestoresIt() {
-        val debug = SettingsManager(MemorySettings(), allowsNetworkChoice = true)
-        debug.setServerUrl(" https://esplora.example.com/api/ ")
-        assertEquals("https://esplora.example.com/api", debug.state.value.serverUrl)
-        assertFalse(debug.state.value.usesDefaultServer)
+        val manager = SettingsManager(MemorySettings())
+        manager.setServerUrl(" https://esplora.example.com/api/ ")
+        assertEquals("https://esplora.example.com/api", manager.state.value.serverUrl)
+        assertFalse(manager.state.value.usesDefaultServer)
 
         // Another network does not inherit it.
-        debug.setNetwork(BitcoinNetwork.Signet)
-        assertTrue(debug.state.value.usesDefaultServer)
-        debug.setNetwork(BitcoinNetwork.Bitcoin)
-        assertEquals("https://esplora.example.com/api", debug.state.value.serverUrl)
+        manager.setNetwork(BitcoinNetwork.Signet)
+        assertTrue(manager.state.value.usesDefaultServer)
+        manager.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals("https://esplora.example.com/api", manager.state.value.serverUrl)
 
-        debug.setServerUrl(null)
-        assertEquals("https://mempool.space/api", debug.state.value.serverUrl)
-        assertTrue(debug.state.value.usesDefaultServer)
+        manager.setServerUrl(null)
+        assertEquals("https://mempool.space/api", manager.state.value.serverUrl)
+        assertTrue(manager.state.value.usesDefaultServer)
     }
 
     @Test

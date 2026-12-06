@@ -23,11 +23,6 @@ data class SettingsState(
 
 class SettingsManager(
     private val settingsStore: SettingsPersistence,
-    /**
-     * Whether this build may leave Bitcoin mainnet. Release builds never can,
-     * whatever was stored (PRODUCT.md, Networks).
-     */
-    private val allowsNetworkChoice: Boolean = false,
 ) {
     companion object {
         val supportedFiatCurrencies = listOf(
@@ -39,8 +34,6 @@ class SettingsManager(
 
     private val mutableState = MutableStateFlow(loadState())
     val state: StateFlow<SettingsState> = mutableState.asStateFlow()
-
-    val canChooseNetwork: Boolean get() = allowsNetworkChoice
 
     fun setUseBitcoinSymbol(value: Boolean) = update { settingsStore.useBitcoinSymbol = value }
     fun setShowFiatBalance(value: Boolean) = update {
@@ -80,7 +73,7 @@ class SettingsManager(
 
     /** Stores the network only; [WalletManager.setNetwork] reopens the wallet on it. */
     internal fun setNetwork(network: BitcoinNetwork) = update {
-        if (allowsNetworkChoice) settingsStore.networkId = network.id
+        settingsStore.networkId = network.id
     }
 
     /**
@@ -107,9 +100,9 @@ class SettingsManager(
     }
 
     private fun loadState(): SettingsState = settingsStore.withReadSnapshot {
-        val network = BitcoinNetwork.fromId(settingsStore.networkId)
-            ?.takeIf { allowsNetworkChoice }
-            ?: BitcoinNetwork.Bitcoin
+        // Bitcoin until another network is chosen, in every build
+        // (PRODUCT.md, Networks).
+        val network = BitcoinNetwork.fromId(settingsStore.networkId) ?: BitcoinNetwork.Bitcoin
         val customServer = settingsStore.serverUrl(network)
         SettingsState(
             useBitcoinSymbol = settingsStore.useBitcoinSymbol,

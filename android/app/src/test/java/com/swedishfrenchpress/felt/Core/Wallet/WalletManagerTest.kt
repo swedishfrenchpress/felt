@@ -44,12 +44,25 @@ class WalletManagerTest {
     private val storage = MemorySecureStorage()
     private val cache = MemoryWalletCache()
     private val settingsStore = MemorySettings()
-    private val settings = SettingsManager(settingsStore, allowsNetworkChoice = true)
+    private val settings = SettingsManager(settingsStore)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val theirs = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
 
-    // The schedule is off: each test asks for the sync it is about.
+    // The schedule is off: each test asks for the sync it is about. A debug
+    // build's wallet, so the tests about launching into a known state can.
     private fun manager() = WalletManager(
+        secureStorage = storage,
+        walletStore = cache,
+        settingsManager = settings,
+        engine = engine,
+        syncsAutomatically = false,
+        allowsDebugLaunch = true,
+        nowMillis = { 1_800_000_000_000L },
+        scope = scope,
+    )
+
+    /** The wallet as a release build makes it: no launching into a known state. */
+    private fun releaseManager() = WalletManager(
         secureStorage = storage,
         walletStore = cache,
         settingsManager = settings,
@@ -584,21 +597,60 @@ class WalletManagerTest {
 
     @Test
     fun aReleaseBuildIgnoresADebugLaunch() = runBlocking {
-        val release = WalletManager(
+        val release = releaseManager()
+        release.initialize()
+        release.applyDebugLaunch(
+            DebugLaunch(
+                network = BitcoinNetwork.Regtest,
+                mnemonic = FakeWalletEngine.TEST_MNEMONIC,
+                sample = SampleActivity.Worst,
+            ),
+        )
+        assertTrue(release.state.value.needsOnboarding)
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals(null, settingsStore.networkId)
+        assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
+        assertFalse(engine.isOpen)
+        assertTrue(release.state.value.transactions.isEmpty())
+    }
+
+    /**
+     * The network choice is offered in every build (PRODUCT.md, Networks): a
+     * release build's wallet moves to the chosen network, syncs there with
+     * that network's server, and is on it again at the next launch.
+     */
+    @Test
+    fun aReleaseBuildCanSwitchNetworkSyncThereAndComeBackToItNextLaunch() = runBlocking {
+        val release = releaseManager()
+        release.initialize()
+        release.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        release.completeOnboarding()
+
+        release.setNetwork(BitcoinNetwork.Regtest)
+        assertEquals(BitcoinNetwork.Regtest, release.state.value.network)
+        assertEquals(BitcoinNetwork.Regtest, engine.network)
+        assertEquals("http://10.0.2.2:3000", engine.serverUrl)
+        assertEquals("regtest", settingsStore.networkId)
+        assertTrue(checkNotNull(release.state.value.receiveAddress).address.startsWith("bcrt1"))
+
+        engine.receive(40_000, confirmed = true)
+        release.sync()
+        assertEquals(40_000L, release.state.value.balance)
+        assertFalse(release.state.value.isOutOfDate)
+
+        // The next launch reads the stored choice and opens that wallet.
+        val nextLaunch = WalletManager(
             secureStorage = storage,
             walletStore = cache,
-            settingsManager = SettingsManager(settingsStore, allowsNetworkChoice = false),
+            settingsManager = SettingsManager(settingsStore),
             engine = engine,
             syncsAutomatically = false,
             scope = scope,
         )
-        release.initialize()
-        release.applyDebugLaunch(
-            DebugLaunch(network = BitcoinNetwork.Regtest, mnemonic = FakeWalletEngine.TEST_MNEMONIC),
-        )
-        assertTrue(release.state.value.needsOnboarding)
-        assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
-        assertFalse(engine.isOpen)
+        nextLaunch.initialize()
+        assertEquals(BitcoinNetwork.Regtest, nextLaunch.state.value.network)
+        assertEquals(BitcoinNetwork.Regtest, engine.network)
+        assertEquals(40_000L, nextLaunch.state.value.balance)
     }
 
     @Test

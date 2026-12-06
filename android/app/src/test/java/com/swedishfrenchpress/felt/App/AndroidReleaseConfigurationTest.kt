@@ -4,6 +4,7 @@ import java.io.File
 import javax.xml.parsers.DocumentBuilderFactory
 import com.swedishfrenchpress.felt.Core.Bitcoin.BdkWalletEngine
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.w3c.dom.Element
@@ -28,6 +29,49 @@ class AndroidReleaseConfigurationTest {
         val backInvokedAtApp = application.getAttributeNS(androidNamespace, "enableOnBackInvokedCallback")
         val backInvokedAtActivity = mainActivity.getAttributeNS(androidNamespace, "enableOnBackInvokedCallback")
         assertTrue(backInvokedAtApp == "true" || backInvokedAtActivity == "true")
+    }
+
+    /**
+     * Regtest's default server is plain http on the computer the emulator
+     * runs on, and every build can choose Regtest. Nothing is opened for it:
+     * the wallet engine's Esplora client is native code, which Android's
+     * cleartext policy does not govern, so a release build reaches that
+     * server with the policy still closed to every host.
+     */
+    @Test
+    fun aReleaseBuildOpensCleartextToNoHost() {
+        val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
+        val application = manifest.documentElement.getElementsByTagName("application").item(0) as Element
+        val cleartextTraffic = application.getAttributeNS(androidNamespace, "usesCleartextTraffic")
+        assertTrue(cleartextTraffic.isBlank() || cleartextTraffic == "false")
+        assertEquals("", application.getAttributeNS(androidNamespace, "networkSecurityConfig"))
+
+        // The only exceptions are the debug build's, and only for this machine.
+        val main = sourceFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml").parentFile!!
+        assertFalse(File(main.parentFile, "release/AndroidManifest.xml").exists())
+        val debugHosts = xmlFile(
+            "src/debug/res/xml/debug_network_security_config.xml",
+            "app/src/debug/res/xml/debug_network_security_config.xml",
+        ).documentElement.getElementsByTagName("domain")
+            .let { nodes -> (0 until nodes.length).map { nodes.item(it).textContent.trim() } }
+        assertEquals(setOf("10.0.2.2", "127.0.0.1", "localhost"), debugHosts.toSet())
+    }
+
+    /** The network choice is in every build; launching into a known state is not. */
+    @Test
+    fun launchingIntoAKnownStateIsWiredToDebugBuildsOnly() {
+        val activity = sourceFile(
+            "src/main/java/com/swedishfrenchpress/felt/App/MainActivity.kt",
+            "app/src/main/java/com/swedishfrenchpress/felt/App/MainActivity.kt",
+        ).readText()
+        assertTrue(activity.contains("if (BuildConfig.DEBUG) application.handleDebugLaunch("))
+
+        val container = sourceFile(
+            "src/main/java/com/swedishfrenchpress/felt/App/AppContainer.kt",
+            "app/src/main/java/com/swedishfrenchpress/felt/App/AppContainer.kt",
+        ).readText()
+        assertTrue(container.contains("allowsDebugLaunch = BuildConfig.DEBUG"))
+        assertFalse(container.contains("allowsNetworkChoice"))
     }
 
     @Test

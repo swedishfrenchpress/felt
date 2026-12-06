@@ -22,7 +22,7 @@ interface SettingsPersistence : PriceSettingsStore {
     var onboardingCompleted: Boolean
     var walletRestoreIncomplete: Boolean
 
-    /** The stored network id; null until a debug build chooses one. */
+    /** The stored network id; null until one is chosen in Settings. */
     var networkId: String?
 
     /** The custom Esplora server for [network]; null means its default. */

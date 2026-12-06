@@ -71,6 +71,8 @@ class WalletManager(
     private val engine: WalletEngine,
     /** False in deterministic UI tests, which sync only when a test asks. */
     private val syncsAutomatically: Boolean = true,
+    /** Whether [applyDebugLaunch] does anything. Only in a debug build. */
+    private val allowsDebugLaunch: Boolean = false,
     private val nowMillis: () -> Long = System::currentTimeMillis,
     /** Where the wallet's own background work runs; the main thread in the app. */
     scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -448,9 +450,12 @@ class WalletManager(
         return true
     }
 
-    /** Debug builds only: moves the wallet to another network. */
+    /**
+     * Moves the wallet to another network, in any build. The seed stays the
+     * same; each network has its own store and its own server.
+     */
     suspend fun setNetwork(network: BitcoinNetwork) {
-        if (!settingsManager.canChooseNetwork || network == mutableState.value.network) return
+        if (network == mutableState.value.network) return
         walletMutex.withLock {
             stopSyncLoop()
             settingsManager.setNetwork(network)
@@ -480,7 +485,7 @@ class WalletManager(
 
     /** Debug builds only. See [DebugLaunch]. */
     suspend fun applyDebugLaunch(launch: DebugLaunch) {
-        if (!settingsManager.canChooseNetwork) return
+        if (!allowsDebugLaunch) return
         if (launch.reset && secureStorage.hasMnemonic()) deleteWallet()
         launch.network?.let { setNetwork(it) }
         launch.serverUrl?.let { url ->

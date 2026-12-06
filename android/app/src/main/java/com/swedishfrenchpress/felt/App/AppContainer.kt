@@ -19,11 +19,7 @@ class AppContainer(
     val secureStorage = dependencies.secureStorage(appContext)
     val walletStore = dependencies.walletStore(appContext)
     val settingsStore = dependencies.settingsStore(appContext)
-    val settingsManager = SettingsManager(
-        settingsStore = settingsStore,
-        // Only a debug build may leave Bitcoin mainnet.
-        allowsNetworkChoice = BuildConfig.DEBUG,
-    )
+    val settingsManager = SettingsManager(settingsStore)
     val appLockManager = dependencies.appLockManager(appContext, settingsManager)
     val navigationManager = NavigationManager()
     val snackbarHostState = SnackbarHostState()
@@ -33,6 +29,8 @@ class AppContainer(
         settingsManager = settingsManager,
         engine = dependencies.walletEngine(appContext),
         syncsAutomatically = runtimePolicy.syncAutomatically,
+        // Only a debug build can be launched into a known state.
+        allowsDebugLaunch = BuildConfig.DEBUG,
     )
     val priceService = dependencies.priceService(settingsStore)
 

@@ -17,8 +17,8 @@ import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 /**
- * Debug builds only: which chain the wallet runs on. The same seed has a
- * separate wallet on each, so switching shows that network's own balance.
+ * Which chain the wallet runs on, offered in every build. The same seed has
+ * a separate wallet on each, so switching shows that network's own balance.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
