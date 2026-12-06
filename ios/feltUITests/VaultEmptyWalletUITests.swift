@@ -12,10 +12,13 @@ final class VaultEmptyWalletUITests: UITestBase {
         saveScreenshot("vault-empty-1-wallet")
         tapWhenReady(row)
 
-        let moveIn = app.buttons["vault-move-in"]
-        XCTAssertTrue(moveIn.waitForExistence(timeout: 10))
-        XCTAssertFalse(moveIn.isEnabled, "There is nothing to move in yet")
-        XCTAssertTrue(app.staticTexts["vault-needs"].exists, "The screen says what the wallet needs first")
+        let receive = app.buttons["vault-receive"]
+        XCTAssertTrue(receive.waitForExistence(timeout: 10), "An empty wallet is offered the way to fill it")
+        XCTAssertTrue(receive.isEnabled, "The button is never shown switched off")
+        XCTAssertFalse(app.buttons["vault-move-in"].exists)
+        XCTAssertTrue(app.staticTexts["vault-note"].exists, "The screen says what the vault needs first")
         saveScreenshot("vault-empty-2-intro")
+        receive.tap()
+        XCTAssertTrue(app.buttons["receive-address"].waitForExistence(timeout: 10), "Receive bitcoin opens the Receive tab")
     }
 }

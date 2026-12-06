@@ -2,10 +2,20 @@ import SwiftUI
 
 /// The vault before its first use: what it is, what to know, and the way in.
 struct VaultIntroView: View {
-    /// What the wallet has to hold first, when it does not hold enough to
-    /// move anything in. `nil` when it does.
-    var needs: String?
+    /// What the wallet can do about the vault right now. The button always
+    /// does something: it is never shown switched off.
+    enum Way: Equatable {
+        /// The wallet holds enough: move some in.
+        case moveIn
+        /// The wallet holds too little: receive bitcoin first.
+        case receive(note: String)
+        /// Bitcoin is on its way to the wallet: nothing to do but wait.
+        case waiting(note: String)
+    }
+
+    var way: Way = .moveIn
     let onMoveIn: () -> Void
+    var onReceive: () -> Void = {}
 
     var body: some View {
         ScrollView {
@@ -37,22 +47,36 @@ struct VaultIntroView: View {
         .accessibilityIdentifier("vault-intro")
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 12) {
-                if let needs {
-                    Text(needs)
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.center)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("vault-needs")
+                switch way {
+                case .moveIn:
+                    Button("Move bitcoin in", action: onMoveIn)
+                        .glassButton(prominent: true)
+                        .accessibilityIdentifier("vault-move-in")
+                case .receive(let note):
+                    self.note(note)
+                    Button("Receive bitcoin", action: onReceive)
+                        .glassButton(prominent: true)
+                        .accessibilityIdentifier("vault-receive")
+                case .waiting(let note):
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        self.note(note)
+                    }
+                    .padding(.vertical, 18)
                 }
-                Button("Move bitcoin in", action: onMoveIn)
-                    .glassButton(prominent: true)
-                    .disabled(needs != nil)
-                    .accessibilityIdentifier("vault-move-in")
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
         }
         .navigationBarTitleDisplayMode(.inline)
+    }
+
+    private func note(_ text: String) -> some View {
+        Text(text)
+            .cashuText(.metadata)
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("vault-note")
     }
 }
