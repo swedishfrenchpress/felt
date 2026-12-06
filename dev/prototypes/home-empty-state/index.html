@@ -22,6 +22,7 @@
     --block-shadow: rgba(0, 0, 0, 0.07);
     --rim-solid: rgba(255, 255, 255, 0.55);
     --rim-glass: rgba(0, 0, 0, 0.08);
+    --liquid-top: rgba(0, 0, 0, 0.34); --liquid-bottom: rgba(0, 0, 0, 0.22); --liquid-line: rgba(255, 255, 255, 0.7);
   }
   :root[data-theme="dark"] {
     --bg: #000;
@@ -38,6 +39,7 @@
     --block-shadow: rgba(0, 0, 0, 0.3);
     --rim-solid: rgba(255, 255, 255, 0.22);
     --rim-glass: rgba(255, 255, 255, 0.08);
+    --liquid-top: rgba(255, 255, 255, 0.34); --liquid-bottom: rgba(255, 255, 255, 0.22); --liquid-line: rgba(255, 255, 255, 0.5);
   }
 
   * { box-sizing: border-box; }
@@ -181,26 +183,33 @@
     width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis;
     padding: 0 3px;
   }
-  .fb-col .lbl.yours { color: var(--label); font-weight: 600; }
   .fb-col .block { flex-shrink: 0; }
   .block { position: relative; width: 64px; height: 64px; border-radius: 14px; }
   .block .face { position: absolute; inset: 8px; border-radius: 8.5px; }
-  .block.mined {
+  .block.mined, .solid.mined {
     background: linear-gradient(135deg, var(--gray6), var(--gray5), var(--gray4));
     box-shadow: 0 3px 6px var(--block-shadow), inset 0 1px 0 var(--rim-solid);
   }
-  :root[data-theme="dark"] .block.mined { background: linear-gradient(135deg, var(--gray3), var(--gray4), var(--gray5)); }
-  .block.mined .face { background: linear-gradient(180deg, var(--gray6), var(--gray5)); }
-  :root[data-theme="dark"] .block.mined .face { background: linear-gradient(180deg, var(--gray5), var(--gray6)); }
+  :root[data-theme="dark"] :is(.block, .solid).mined { background: linear-gradient(135deg, var(--gray3), var(--gray4), var(--gray5)); }
+  :is(.block, .solid).mined .face { background: linear-gradient(180deg, var(--gray6), var(--gray5)); }
+  :root[data-theme="dark"] :is(.block, .solid).mined .face { background: linear-gradient(180deg, var(--gray5), var(--gray6)); }
   .block.placeholder { opacity: 0.4; box-shadow: none; }
   .block.glass { background: var(--fill2); box-shadow: inset 0 0 0 1px var(--rim-glass); }
-  .block.glass .face { background: var(--fill2); }
-  .fb-words { margin-top: 24px; padding: 0 4px; }
-  .fb-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; column-gap: 12px; row-gap: 2px; }
-  .fb-key:empty { display: none; }
-  .fb-title { font: 600 calc(20px * var(--t))/1.2 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; }
-  .fb-key { font: 500 calc(17px * var(--t))/1.29 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; transition: opacity 200ms ease-out; }
-  .fb-detail { font: 400 calc(15px * var(--t))/1.33 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-top: 4px; min-height: calc(40px * var(--t)); }
+  .block.glass > .face { background: var(--fill2); }
+  /* The next block: glass, with liquid rising as the minutes since the last
+     block pass. The liquid moves by transform, so its lit top line stays crisp. */
+  .block .face { overflow: hidden; }
+  .liquid {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 100%;
+    background: linear-gradient(180deg, var(--liquid-top), var(--liquid-bottom));
+    box-shadow: inset 0 1.5px 0 var(--liquid-line);
+    transform: translateY(100%);
+    transition: transform 500ms linear;
+  }
+  .liquid.topping { transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1); }
+  /* Found: the solid block fades in over the full glass. */
+  .block .solid { position: absolute; inset: 0; border-radius: inherit; opacity: 0; transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .block .solid.on { opacity: 1; }
   @media (prefers-reduced-motion: reduce) {
     .fb-col { transition: opacity 200ms ease-out; }
   }
@@ -701,8 +710,8 @@ function ribbons() {
 }
 
 // ======================================================================
-// 3. Blocks: the block card's strip, with your block empty and waiting
-//    beside the newest blocks. Its data comes only from BLOCK_DATA below,
+// 3. Blocks: the next block filling beside the newest three, as the block
+//    card draws them, and nothing else. Its data comes only from BLOCK_DATA below,
 //    shaped like WalletManager.recentBlocks: newest first, each block's
 //    height and how many minutes ago its miner stamped it.
 // ======================================================================
@@ -714,14 +723,14 @@ const BLOCK_DATA = {
   demo: {
     label: 'Demo data',
     network: 'bitcoin',
-    blocks: [{ h: 927418, m: 3 }, { h: 927417, m: 12 }, { h: 927416, m: 19 }],
+    blocks: [{ h: 927418, m: 3 }, { h: 927417, m: 12 }, { h: 927416, m: 19 }, { h: 927415, m: 31 }],
     feed: 'every7s',
   },
   worst: {
     label: 'Worst case',
     network: 'bitcoin',
     // A 90-minute gap with no block (it happens), on the eve of block 1,000,000.
-    blocks: [{ h: 999999, m: 89 }, { h: 999998, m: 104 }, { h: 999997, m: 131 }],
+    blocks: [{ h: 999999, m: 89 }, { h: 999998, m: 104 }, { h: 999997, m: 131 }, { h: 999996, m: 140 }],
     feed: [
       // Back from the background: three blocks found meanwhile, one stamped
       // two minutes ahead by its miner's clock.
@@ -734,7 +743,7 @@ const BLOCK_DATA = {
     network: 'bitcoin',
     // First land straight after onboarding: the first sync hasn't answered.
     blocks: [],
-    feed: [{ at: 4000, blocks: [{ h: 927418, m: 3 }, { h: 927417, m: 12 }, { h: 927416, m: 19 }] }],
+    feed: [{ at: 4000, blocks: [{ h: 927418, m: 3 }, { h: 927417, m: 12 }, { h: 927416, m: 19 }, { h: 927415, m: 31 }] }],
   },
   regtest: {
     label: 'Regtest',
@@ -742,7 +751,7 @@ const BLOCK_DATA = {
     // A fresh local chain: only the genesis block, stamped February 2011.
     blocks: [{ h: 0, m: Math.round((Date.now() / 1000 - 1296688602) / 60) }],
     // Then the developer mines 101 blocks at once.
-    feed: [{ at: 3500, blocks: [{ h: 101, m: 0 }, { h: 100, m: 0 }, { h: 99, m: 0 }] }],
+    feed: [{ at: 3500, blocks: [{ h: 101, m: 0 }, { h: 100, m: 0 }, { h: 99, m: 0 }, { h: 98, m: 0 }] }],
   },
 };
 const dataKey = () => {
@@ -752,24 +761,20 @@ const dataKey = () => {
 
 function firstBlock() {
   const data = BLOCK_DATA[dataKey()];
-  // The network decides the promise about timing: Regtest has none.
-  const detail = data.network === 'regtest'
-    ? 'Bitcoin you receive lands in a block like these. On Regtest, a block comes when you mine one.'
-    : 'Bitcoin you receive lands in a block like these. A new one comes about every 10 minutes.';
+  // Regtest has no schedule: its next block comes when someone mines it.
+  const timed = data.network !== 'regtest';
+  // The prototype runs time fast: a demo block every 7 s stands for 9 min.
+  const MS_PER_MIN = 7000 / 9;
   return {
     html: `
       <div class="fb">
-        <div class="fb-strip enter-art" aria-hidden="true"></div>
-        <div class="fb-words">
-          <div class="fb-head enter-1"><div class="fb-title">No activity yet</div><div class="fb-key"></div></div>
-          <div class="fb-detail enter-2">${detail}</div>
-        </div>
+        <div class="fb-strip" role="img"></div>
       </div>`,
     init(stage) {
       const strip = stage.querySelector('.fb-strip');
-      const key = stage.querySelector('.fb-key');
-      const MAX = 64, GAP = 12, APART = 10, SLOTS = 3;
-      // As BlockStrip: blocks shrink to fit a narrow screen, never grow past 64.
+      const MAX = 64, GAP = 12, APART = 10, SLOTS = 4;
+      // As BlockStrip: blocks shrink to fit a narrow screen, never grow past
+      // 64, and the leading block stands 10 apart from the chain.
       const size = () => Math.min(MAX, Math.floor((strip.clientWidth - 3 * GAP - APART) / 4));
       const x = (i) => {
         const s = size(), total = 4 * s + 3 * GAP + APART;
@@ -785,6 +790,13 @@ function firstBlock() {
         if (m < 30 * 24 * 60) return `${Math.floor(m / 1440)} d ago`;
         return dateFmt.format(new Date(Date.now() - m * 60000));
       };
+      // The next block, from the minutes since the newest: about ten minutes
+      // apart. Never "late": blocks keep no timetable.
+      const due = (m) => (!timed ? 'next' : 10 - m >= 1 ? `in ~${Math.round(10 - m)} min` : 'soon');
+      // Rises to 85% at ten minutes and stops, as a waiting block whose time
+      // no one knows does on the card.
+      const fill = (m) => (timed ? Math.min(Math.max(m, 0) / 10, 1) * 0.85 : 0);
+
       // Like .lineLimit(1).minimumScaleFactor(0.7): shrink to fit, then cut.
       const fitLabel = (el) => {
         el.style.fontSize = '';
@@ -808,98 +820,181 @@ function firstBlock() {
         col.style.marginLeft = `${-GAP / 2}px`;
         // BlockFace's proportions: corner 22%, inset 12.5%.
         col.querySelector('.block').style.cssText = `width:${s}px;height:${s}px;border-radius:${s * 0.22}px`;
-        col.querySelector('.face').style.cssText = `inset:${s * 0.125}px;border-radius:${s * 0.132}px`;
+        col.querySelectorAll('.face').forEach((f) => { f.style.cssText = `inset:${s * 0.125}px;border-radius:${s * 0.132}px`; });
         col.style.transform = `translateX(${x(i)}px)${extra}`;
       };
+      const setLiquid = (col, level) => {
+        const l = col.querySelector('.liquid');
+        if (l) l.style.transform = `translateY(${(1 - level) * 100}%)`;
+      };
 
-      const yours = document.createElement('div');
-      yours.className = 'fb-col';
-      yours.innerHTML = `<div class="lbl yours">Yours</div><div class="block glass"><div class="face"></div></div><div class="lbl"></div>`;
-      strip.appendChild(yours);
-      place(yours, 0);
-
-      // Slots keyed by height, as SwiftUI keys BlockColumn by id. A slot with
-      // no block yet is a placeholder: the shape, quiet, with no words.
-      const makeCol = (b) => {
+      // Slot 0 is the next block; 1 to 3 the newest three. Keyed by height,
+      // so the next block is the same element once it is found.
+      const slotsFor = (list) => {
+        const out = [list[0] ? { id: `h${list[0].h + 1}`, kind: 'next', h: list[0].h + 1 } : { id: 'p0', kind: 'empty' }];
+        for (let i = 0; i < SLOTS - 1; i++) {
+          out.push(list[i] ? { id: `h${list[i].h}`, kind: 'mined', h: list[i].h, m: list[i].m } : { id: `p${i + 1}`, kind: 'empty' });
+        }
+        return out;
+      };
+      const makeCol = (slot, i) => {
         const el = document.createElement('div');
         el.className = 'fb-col';
-        el.innerHTML = b
-          ? `<div class="lbl">${fmt(b.h)}</div><div class="block mined"><div class="face"></div></div><div class="lbl ago">${ago(b.m)}</div>`
-          : `<div class="lbl"></div><div class="block mined placeholder"><div class="face"></div></div><div class="lbl"></div>`;
+        if (slot.kind === 'mined') {
+          el.innerHTML = `<div class="lbl">${fmt(slot.h)}</div><div class="block mined"><div class="face"></div></div><div class="lbl bottom">${ago(slot.m)}</div>`;
+        } else if (slot.kind === 'next') {
+          el.innerHTML = `<div class="lbl">${fmt(slot.h)}</div><div class="block glass"><div class="face"><div class="liquid"></div></div></div><div class="lbl bottom"></div>`;
+        } else {
+          // Nothing known yet: the shapes, quiet, with no words.
+          el.innerHTML = `<div class="lbl"></div><div class="block ${i === 0 ? 'glass' : 'mined'} placeholder"><div class="face"></div></div><div class="lbl"></div>`;
+        }
         return el;
       };
-      let shown = []; // [{ id, el, b }]
-      const slotsFor = (list) => {
-        const top = list.slice(0, SLOTS);
-        return Array.from({ length: SLOTS }, (_, i) => (top[i] ? { id: `h${top[i].h}`, b: top[i] } : { id: `p${i}`, b: null }));
-      };
+
+      let shown = []; // [{ id, kind, el }]
+      let newest = null, newestAt = 0;
+      const minutesSince = () => (newest ? newest.m + (performance.now() - newestAt) / MS_PER_MIN : 0);
       const settleLabels = () => strip.querySelectorAll('.lbl').forEach(fitLabel);
+      const tickNext = () => {
+        const next = shown[0];
+        if (!next || next.kind !== 'next') return;
+        const m = minutesSince();
+        setLiquid(next.el, fill(m));
+        const label = next.el.querySelector('.bottom');
+        const text = due(m);
+        if (label.textContent !== text) { label.textContent = text; fitLabel(label); }
+        describe();
+      };
+      const describe = () => {
+        // One element for VoiceOver, as the card's: what the picture shows.
+        const blocks = shown.filter((s) => s.kind === 'mined');
+        strip.setAttribute('aria-label', newest
+          ? [`Next block ${fmt(newest.h + 1)}, ${timed ? due(minutesSince()).replace('~', 'about ').replace('min', 'minutes') : 'when mined'}`,
+             ...blocks.map((b) => `Block ${fmt(b.h)}, ${b.el.querySelector('.bottom').textContent}`)].join('. ') + '.'
+          : 'Newest blocks, loading.');
+      };
 
       const render = (list, animate) => {
+        if (animate && reduceMotion) {
+          strip.style.transition = 'opacity 120ms cubic-bezier(0.23, 1, 0.32, 1)';
+          strip.style.opacity = '0';
+          setTimeout(() => {
+            render(list, false);
+            strip.style.transition = 'opacity 200ms cubic-bezier(0.23, 1, 0.32, 1)';
+            strip.style.opacity = '1';
+          }, 120);
+          return;
+        }
         const next = slotsFor(list);
         const old = new Map(shown.map((s) => [s.id, s]));
-        const filling = shown.some((s) => !s.b) && next.some((s) => s.b);
+        const filling = shown.length > 0 && shown.every((s) => s.kind === 'empty');
+        const motion = animate && !reduceMotion;
+        // When the next block is found, it fills in its place first (300 ms);
+        // the chain starts moving as it turns solid.
+        const landing = motion && next.some((s) => s.kind === 'mined' && old.get(s.id)?.kind === 'next');
+        const hold = landing ? 300 : 0;
         const out = [];
         next.forEach((slot, i) => {
           const kept = old.get(slot.id);
           if (kept) {
             old.delete(slot.id);
-            // Each block a moment after the one before it.
-            kept.el.style.transitionDelay = animate ? `${i * 45}ms` : '0ms';
-            place(kept.el, i + 1);
-            if (slot.b) kept.el.querySelector('.ago').textContent = ago(slot.b.m);
-            out.push({ ...slot, el: kept.el });
+            if (kept.kind === 'next' && slot.kind === 'mined') {
+              // Found: top up, then the solid block over the glass.
+              const block = kept.el.querySelector('.block');
+              const solid = document.createElement('div');
+              solid.className = 'solid mined';
+              solid.innerHTML = '<div class="face"></div>';
+              block.appendChild(solid);
+              place(kept.el, kept.i);
+              const liquid = kept.el.querySelector('.liquid');
+              if (motion) {
+                liquid.classList.add('topping');
+                setLiquid(kept.el, 1);
+                // The solid comes in while it fills, so the block never rests on the
+                // liquid's dark tone before turning light.
+                setTimeout(() => solid.classList.add('on'), 120);
+              } else {
+                solid.classList.add('on');
+              }
+            }
+            if (slot.kind === 'mined') {
+              const label = kept.el.querySelector('.bottom');
+              setTimeout(() => { label.textContent = ago(slot.m); fitLabel(label); }, hold);
+            }
+            // The found block moves first, each older block a moment after.
+            kept.el.style.transitionDelay = animate ? `${hold + Math.max(i - 1, 0) * 45}ms` : '0ms';
+            place(kept.el, i);
+            out.push({ ...slot, el: kept.el, i });
             return;
           }
-          const el = makeCol(slot.b);
-          strip.insertBefore(el, yours);
-          if (animate && !reduceMotion) {
-            // First blocks fill their places where they stand; a newer block
-            // comes in from the left, like the card's insert.
+          const el = makeCol(slot, i);
+          strip.appendChild(el);
+          if (motion) {
+            // The first blocks fill their places where they stand; a new next
+            // block comes in from the left, like the card's insert.
             el.style.transition = 'none';
             el.style.opacity = '0';
-            place(el, i + 1, filling ? ' scale(0.96)' : ' translateX(-46px) scale(0.9)');
+            place(el, i, filling ? ' scale(0.96)' : ' translateX(-46px) scale(0.9)');
             requestAnimationFrame(() => requestAnimationFrame(() => {
-              el.style.transition = '';
-              el.style.transitionDelay = `${i * 45}ms`;
+              el.style.transition = filling
+                ? 'transform 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 300ms cubic-bezier(0.23, 1, 0.32, 1)'
+                : '';
+              // A new next block comes in last, into the room the found one left.
+              el.style.transitionDelay = `${filling ? i * 45 : hold + (i === 0 ? 120 : (i - 1) * 45)}ms`;
               el.style.opacity = '1';
-              place(el, i + 1);
+              place(el, i);
             }));
           } else if (animate) {
             el.style.opacity = '0';
-            place(el, i + 1);
+            place(el, i);
             requestAnimationFrame(() => requestAnimationFrame(() => { el.style.opacity = '1'; }));
           } else {
-            place(el, i + 1);
+            place(el, i);
           }
-          out.push({ ...slot, el });
+          out.push({ ...slot, el, i });
         });
         // What left: newer blocks pushed it out to the right.
         [...old.values()].forEach((gone, k) => {
           if (!animate) return gone.el.remove();
-          gone.el.style.transitionDelay = `${90 + k * 45}ms`;
+          const delay = filling ? 0 : hold + 60 + k * 45;
+          // Exits are quicker than entrances: the leaving block is gone before
+          // its neighbour's label slides over it.
+          gone.el.style.transition = filling
+            ? 'opacity 150ms cubic-bezier(0.23, 1, 0.32, 1)'
+            : `transform 600ms cubic-bezier(0.25, 1, 0.5, 1) ${delay}ms, opacity 200ms cubic-bezier(0.23, 1, 0.32, 1) ${delay}ms`;
           gone.el.style.opacity = '0';
-          if (!reduceMotion) gone.el.style.transform += ' translateX(28px) scale(0.9)';
-          setTimeout(() => gone.el.remove(), 800);
+          if (!filling) gone.el.style.transform += ' translateX(28px) scale(0.9)';
+          setTimeout(() => gone.el.remove(), delay + 650);
         });
         shown = out;
-        settleLabels();
-
-        // The one number: the newest block, or nothing until one is known.
-        const text = list[0] ? `Block ${fmt(list[0].h)}` : '';
-        if (key.textContent !== text) {
-          if (!animate) key.textContent = text;
-          else {
-            key.style.opacity = '0';
-            setTimeout(() => { key.textContent = text; key.style.opacity = '1'; }, 200);
-          }
+        newest = list[0] || null;
+        newestAt = performance.now();
+        // A new next block starts empty; its liquid starts rising once it is in.
+        const start = shown[0];
+        if (start.kind === 'next') {
+          setLiquid(start.el, 0);
+          start.el.querySelector('.bottom').textContent = due(minutesSince());
         }
+        settleLabels();
+        describe();
+        setTimeout(tickNext, motion ? hold + 650 : 0);
+        setTimeout(() => shown.forEach((sl) => { sl.el.style.transitionDelay = '0ms'; }), hold + 900);
       };
       render(data.blocks, false);
 
-      const onResize = () => { shown.forEach((s, i) => place(s.el, i + 1)); place(yours, 0); settleLabels(); };
+      const ticker = setInterval(tickNext, 500);
+      const onResize = () => {
+        shown.forEach((sl, i) => {
+          const keep = sl.el.style.transition;
+          sl.el.style.transition = 'none';
+          place(sl.el, i);
+          void sl.el.offsetWidth;
+          sl.el.style.transition = keep;
+        });
+        settleLabels();
+      };
       window.addEventListener('resize', onResize);
-      const timers = [];
+      const timers = [ticker];
       if (data.feed === 'every7s') {
         let list = data.blocks;
         timers.push(setInterval(() => { list = plusOne(list); render(list, true); }, 7000));

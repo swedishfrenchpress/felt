@@ -517,7 +517,7 @@ receipt in the fiat slot, with a `.success` haptic for background receipts.
 2026-07-05(b) removal of the green check from `PaymentStatusView` and the detail
 sheet was **reverted**. `PaymentStatusView` success keeps its 64pt green
 `checkmark.circle.fill` (`.symbolEffect(.bounce)`) above the large amount hero.
-The amount is not repeated in the detail rows. The detail sheet regains a green check too, but as the
+The amount is not repeated in the detail rows (a value appears once per screen, §7). The detail sheet regains a green check too, but as the
 **large** 64pt one (below); only the small worded "✓ Received" badge stays retired.
 `CashuRequestDetailView` omits the payment-count seal and shows Total received
 while retaining the request QR and stored payment records.
@@ -736,7 +736,7 @@ receipt in the fiat slot, with a `.success` haptic for background receipts.
 2026-07-05(b) removal of the green check from `PaymentStatusView` and the detail
 sheet was **reverted**. `PaymentStatusView` success keeps its 64pt green
 `checkmark.circle.fill` (`.symbolEffect(.bounce)`) above the large amount hero.
-The amount is not repeated in the detail rows. The detail sheet regains a green check too, but as the
+The amount is not repeated in the detail rows (a value appears once per screen, §7). The detail sheet regains a green check too, but as the
 **large** 64pt one (below); only the small worded "✓ Received" badge stays retired.
 `CashuRequestDetailView` omits the payment-count seal and shows Total received
 while retaining the request QR and stored payment records.
@@ -1484,7 +1484,8 @@ shows the next block beside the last three.
   Sending (the vault's spend found and being handed to the network, with no
   time promised until the server has it), Moving out, Back in your wallet. Numbers: "in 6 min", "16 min late",
   "Block 978,930", "5 blocks", "3.2 million", or the settled date. The time is
-  said once, so it is not also under the waiting block.
+  said once, so it is not also under the waiting block (a value appears
+  once per screen, §7).
 - **Faces** are system greys (`systemGray3`–`systemGray6`, chosen per
   appearance), the state green and the inverted ink, with a faint lit top edge
   and a soft drop shadow (*toned down 2026-12-06: shadow 7% in light, 30% in
@@ -1514,9 +1515,41 @@ shows the next block beside the last three.
   bitcoin is protected, the user's pick from four directions; it replaced the
   chrome padlock there. Left alone on purpose: the chrome artwork on the
   wallet's own empty screens (felt's brand family, where nothing is happening),
-  History rows' direction arrows, and the green checks on restore and in
-  Settings, which are not payments.
+  except Home's (below), History rows' direction arrows, and the green checks
+  on restore and in Settings, which are not payments.
+  *(Amended 2026-12-06: Home's empty state shows the newest blocks, not the
+  crystal ball; the user's pick from three directions.)*
+- **The leading block is the user's payment only when there is one.**
+  Otherwise it is the upcoming block: glass, labelled with the next height,
+  its liquid rising with the minutes since the newest block. Never a "Yours"
+  block with nothing in it.
+  Why: "Yours" promises a payment that does not exist; the upcoming block is
+  something real that is happening now.
+- **The upcoming block never says "late".** Under it, "in ~N min" for the
+  first ten minutes after the newest block, then "soon" until a block is
+  found. Its liquid stops at 85%. On Regtest it stays empty and says "next".
+  A test pins it: for every minute count, the label is "soon" or starts with
+  "in ~", never contains "late", and the fill is at most 0.85; Regtest gives
+  "next". It lands in `BlockConfirmationTests` (and Android's) with the
+  upcoming block itself.
+  Why: blocks have no schedule; ten minutes is an average, so "late" or a full
+  block would claim a promise the network never made.
 - **Android:** not yet. See the parity checklist.
+
+### Empty states
+
+- **An empty state whose picture shows live data takes no title and no
+  description.** The picture is the whole empty state; VoiceOver reads it as
+  one element that says what it shows ("Next block 927,420, in about 7
+  minutes. Block 927,419, just now…"). An empty state whose picture shows no
+  data (the chrome artwork) keeps its title and description.
+  Why: the zero balance and the empty upcoming block already say nothing has
+  happened yet; words would restate what is on screen.
+- **Home's empty state is the newest blocks:** the upcoming block and the
+  three newest, as the block card draws them, and nothing else. Before the
+  first sync answers, the four shapes stand faint with no words and fill in
+  where they stand. Chosen 2026-12-06 and not built yet: the app still shows
+  the crystal ball. Prototype: `dev/prototypes/home-empty-state` (Blocks).
 
 ### Notifications
 
@@ -2226,6 +2259,10 @@ drags still scroll, so it adds nothing to either path's cost.
 
 ### Don't
 
+- **Don't** show a value twice on one screen. If a block height, a time or an
+  amount is already visible (on a block, in the hero, in a row), never repeat
+  it as a caption, a key number or a detail row.
+  Why: "we already have the blockheight up there. that's enough."
 - **Don't** define a custom `extension Color`. There is no `Color.cashuOrange`,
   no `Color.brandInk`. If you reach for one, the design has drifted.
 - **Don't** use `.black` or `.white` outside the scanner overlay and QR code
