@@ -74,6 +74,29 @@ class SecurityJourneyTest {
         robot.tapDescription("Back").awaitTag(UiTestTags.SettingsScreen)
     }
 
+    @Test fun systemBackIsHeldOnceTheRestoreHasStartedAndWorksAgainAfterIt() {
+        fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory)
+        val app = fixture!!
+        // A server that does not answer keeps the restore on its scan.
+        compose.runOnIdle { app.engine.serverReachable = false }
+        robot.awaitTag(UiTestTags.WalletScreen).tapDescription("Settings")
+            .tapText("Backup & Restore").tapText("Restore").awaitText("Restore Wallet")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Next")
+            .awaitText("Try Again")
+        // The scan is forward-only: back, by button or gesture, stays put.
+        robot.pressSystemBack().awaitText("Try Again")
+        robot.assertTextDoesNotExist("Backup seed phrase")
+
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapText("Try Again")
+            .awaitText("Wallet restored")
+            .tapText("Done")
+            .awaitText("Backup seed phrase")
+        // Past the restore, back is back again.
+        robot.pressSystemBack().awaitTag(UiTestTags.SettingsScreen)
+    }
+
     @Test fun restoringTheSameSeedLooksAgainWithoutReplacingTheWallet() {
         fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory)
         val app = fixture!!

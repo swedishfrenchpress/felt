@@ -45,6 +45,15 @@ struct SettingsView: View {
                     networkRow
                 }
 
+                #if DEBUG
+                // PROTOTYPE: delete with Views/Debug/Prototypes once a direction is chosen.
+                sectionGroup(title: "Prototype") {
+                    navRow("Empty wallet and vault", icon: "square.on.square", identifier: "settings-prototype") {
+                        EmptyStatesPrototype()
+                    }
+                }
+                #endif
+
                 sectionGroup(title: "Danger") {
                     Button(role: .destructive) {
                         HapticFeedback.selection()

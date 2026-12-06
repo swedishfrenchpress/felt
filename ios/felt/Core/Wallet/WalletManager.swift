@@ -108,6 +108,18 @@ final class WalletManager: ObservableObject {
     /// otherwise every three.
     private static let busySyncInterval: TimeInterval = 60
     private static let idleSyncInterval: TimeInterval = 180
+    /// After a sync the server did not answer. Three minutes of "Couldn't
+    /// reach the server" is too long to leave someone waiting on a payment.
+    private static let retrySyncInterval: TimeInterval = 15
+
+    /// How long to leave between syncs right now.
+    private var syncInterval: TimeInterval {
+        if isServerUnreachable { return Self.retrySyncInterval }
+        // A wallet with nothing in it yet is most likely waiting for its
+        // first payment, so it looks as often as one that is waiting on a block.
+        if hasUnconfirmedTransactions || transactions.isEmpty { return Self.busySyncInterval }
+        return Self.idleSyncInterval
+    }
 
     var hasUnconfirmedTransactions: Bool {
         transactions.contains { $0.status == .pending }
@@ -408,9 +420,7 @@ final class WalletManager: ObservableObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
                 guard !Task.isCancelled, let self else { return }
-                let interval = self.hasUnconfirmedTransactions
-                    ? Self.busySyncInterval : Self.idleSyncInterval
-                if Date().timeIntervalSince(self.lastSyncAttempt) >= interval {
+                if Date().timeIntervalSince(self.lastSyncAttempt) >= self.syncInterval {
                     await self.sync()
                 }
             }

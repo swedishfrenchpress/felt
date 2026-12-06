@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -270,7 +271,7 @@ fun ReceiveScreen(
                         }
                     }
                 },
-            ) {
+            ) { qrSize ->
                 // The whole address, grouped so it can be checked against
                 // the sender's screen; tapping copies it. It stays under the
                 // amount while a payment is showing. A new address fades
@@ -279,10 +280,14 @@ fun ReceiveScreen(
                     targetState = address.address,
                     animationSpec = if (reduceMotion) snap() else quietSpec(),
                     label = "receive-address",
+                    // As wide as the code's card, so the address starts at
+                    // the card's left edge.
+                    modifier = Modifier.width(qrSize + CashuTheme.spacing.comfortable * 2),
                 ) { shownAddress ->
                     GroupedAddress(
                         address = shownAddress,
                         onClick = { copy(shownAddress, COPIED_ADDRESS_MESSAGE) },
+                        startsAtEdge = true,
                         modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
                     )
                 }

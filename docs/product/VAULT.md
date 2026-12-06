@@ -1,0 +1,96 @@
+# The quantum vault in felt
+
+This is the source of truth for what the vault does in the app, for anyone
+writing about it (the website, a guide, release notes). It describes the iPhone
+app as of 6 December 2026.
+
+## In one paragraph
+
+felt has a quantum vault built in. You move bitcoin from your felt balance into
+the vault, and later move it back. While it is in the vault it is locked by
+hashes, not by a signature a quantum computer could forge. Everything happens
+on the phone: felt makes the vault, and felt finds and sends the spend that
+opens it. No computer, no terminal, and none of Espresso's tools are needed.
+
+The vault's design is PQSB, Practical Quantum Safe Bitcoin, by Espresso
+Systems (<https://github.com/EspressoSystems/PQSB>): a standard P2WSH script
+that today's nodes relay and mine, so it needs no change to Bitcoin. felt does
+not contain Espresso's code. Its engine (`ios/VaultKit`) was written for felt
+from their published design, and its output is checked against their tools and
+against Bitcoin Core's consensus library.
+
+## What a person does
+
+1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
+   there once the wallet holds bitcoin.
+2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
+   more) and send. This is felt's ordinary Send screen with "Quantum vault" as
+   the recipient.
+3. **Wait for one block,** about ten minutes. The vault screen goes from
+   "Moving in" to "Protected".
+4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
+   one transaction that opens the vault, then sends it. Keep felt open while
+   it searches.
+5. **Wait for one more block.** The bitcoin is back in the wallet, less the
+   network fee.
+
+The vault screen shows the amount, one line about it, and three stops: Moved
+in, Protected, Moved out.
+
+## Things a person should know
+
+- **It moves in and back out all at once.** A vault is used once. felt makes a
+  new one for the next time, by itself.
+- **Moving back costs more.** The vault's spend is about 1,060 vB, seven times
+  an ordinary payment: about 2,100 sat at 2 sat/vB. felt never pays less than
+  2 sat/vB for it, because the fee cannot be raised afterwards.
+- **The least it takes is 10,000 sat,** so that what comes back is worth the fee.
+- **Moving back takes a moment.** The search is the phone trying transactions
+  until one fits nine of the vault's 79 secrets.
+- **Your 12 words cover the vault.** Its secrets are worked out from the words,
+  and what it holds is read from the wallet's own payments. Nothing else is
+  backed up.
+- **Coins are protected only while they are in the vault.** In the wallet they
+  are ordinary bitcoin.
+- **Experimental.** New, unaudited, for research. Only use an amount you could
+  lose.
+
+## Numbers
+
+| | |
+|---|---|
+| Vault | PQSB SegWit lock with pins: 79 commitments, 9 positions, 4 pins, script of 1,985 bytes |
+| Spend | about 1,060 vB, 51 witness items, one input, one output |
+| Strength in felt | level 72: someone who has seen the spend succeeds with a chance of at most 2^-72 for each transaction they try, and only until the spend is in a block |
+| Espresso's default | level 80. felt uses 72 so the search takes seconds on a phone. This is one constant in the app |
+| Search at level 72 | about 14.5 million tries on average; under a second on a Mac's processor. Not yet timed on an iPhone |
+| Search at level 80 | about 3.7 billion tries on average; two to four minutes on a Mac's processor in two runs here |
+
+## What has been shown, and what has not
+
+Shown:
+
+- Vault spends made by felt's engine are accepted by Bitcoin Core's consensus
+  library at levels 72 and 80, and refused when changed by one satoshi.
+- Espresso's own tool can spend a vault made by felt's engine.
+- The whole flow in the app, in an iPhone simulator on a private test network
+  (regtest), twice: 20,000 sat moved in, a block, the spend found by the app,
+  relayed and mined by a real node, 17,878 sat back in the wallet.
+
+Not shown yet:
+
+- The app on a real iPhone, and the vault on Bitcoin mainnet.
+- How long the search takes on an iPhone.
+- Trying again after a send that did not go through, and finding a vault again
+  after restoring a wallet on another phone. Both are built; neither has a test.
+
+## What it is not
+
+- **Not on Android.** The vault is in the iPhone app only. The Android app is
+  the wallet without it.
+- **Not Espresso's tool.** Their tool makes a vault on a computer, is paid from
+  any wallet, and spends to any address. In felt the vault lives inside the
+  wallet: it is paid from the felt balance and pays back to the felt wallet.
+- **Not audited, and not licensed by Espresso.** Their repository has no
+  licence yet. Ask them before presenting felt's vault to other people as
+  theirs or as endorsed by them.

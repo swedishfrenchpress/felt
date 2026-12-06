@@ -22,13 +22,49 @@ struct VaultScreen: View {
                     }
                 )
             } else {
-                VaultIntroView(onMoveIn: moveIn)
+                VaultIntroView(way: way, onMoveIn: moveIn, onReceive: receive)
             }
         }
         .task {
             vault.attach(to: walletManager)
             await vault.refresh()
+            // While this screen is waiting on the network (bitcoin on its way
+            // to the wallet, into the vault or back out of it), look often, as
+            // the Receive tab does, so the screen does not sit still for minutes.
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(20))
+                if isWaitingOnTheNetwork { await walletManager.sync() }
+            }
         }
+    }
+
+    /// The vault is filled from the wallet's own balance, so a wallet with
+    /// too little has to receive bitcoin first, and wait for it to be in a block.
+    private var way: VaultIntroView.Way {
+        guard walletManager.balance < vault.minimumAmount else { return .moveIn }
+        if hasBitcoinOnItsWay {
+            return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
+        }
+        let least = AmountFormatter.sats(
+            vault.minimumAmount, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol
+        )
+        return .receive(note: "The vault is filled from your wallet. It takes \(least) or more.")
+    }
+
+    private var hasBitcoinOnItsWay: Bool {
+        walletManager.transactions.contains { $0.type == .incoming && $0.status == .pending }
+    }
+
+    private var isWaitingOnTheNetwork: Bool {
+        switch vault.status?.stage {
+        case .movingIn, .movingOut: true
+        case .protected, .opening, .movedOut: false
+        case nil: walletManager.balance < vault.minimumAmount
+        }
+    }
+
+    private func receive() {
+        navigationManager.selectedTab = .receive
     }
 
     /// Moving in is an ordinary payment to the vault's address, so it uses

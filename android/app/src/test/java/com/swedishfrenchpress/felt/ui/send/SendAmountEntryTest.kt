@@ -47,9 +47,33 @@ class SendAmountEntryTest {
         // An over-long raw can only arrive pre-seeded; it clamps to the largest
         // amount the entry grammar can express rather than parse-failing to 0.
         assertEquals(
-            SendAmountEntry.amountSats("999999999999.99", fiat),
+            SendAmountEntry.amountSats("9999999999999999.99", fiat),
             SendAmountEntry.amountSats("999999999999999999999999.99", fiat),
         )
+        // And an amount of money worth more satoshis than can be counted is
+        // still more than the balance, not nothing.
+        assertEquals(
+            SendAmountValidation.InsufficientBalance,
+            SendAmountEntry.validation(
+                SendAmountEntry.amountSats("9999999999999999.99", fiat),
+                balanceSats = 25_000L,
+            ),
+        )
+    }
+
+    @Test
+    fun maxShowsTheWholeBalanceHoweverLarge() {
+        // Every bitcoin there will ever be, in satoshis: sixteen digits.
+        val everything = 2_099_999_997_690_000L
+        val raw = SendAmountEntry.rawNotExceeding(everything, sats)
+        assertEquals("2099999997690000", raw)
+        assertEquals(everything, SendAmountEntry.amountSats(raw, sats))
+        assertEquals(SendAmountValidation.Valid, SendAmountEntry.validation(everything, everything))
+
+        // In fiat it is the closest amount of money that is not more.
+        val inFiat = SendAmountEntry.rawNotExceeding(everything, fiat)
+        assertTrue(inFiat.isNotEmpty())
+        assertTrue(SendAmountEntry.amountSats(inFiat, fiat) <= everything)
     }
 
     @Test

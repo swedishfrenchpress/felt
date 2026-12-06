@@ -432,12 +432,16 @@ private fun SendToFace(
                 }
             } else null,
         )
+        // The line a refusal is said on is always there, at the height of
+        // one line of it, so saying it never pushes Scan down from under a
+        // finger. A refusal that needs two lines grows it.
         InlineNoticeHost(
             text = inputHint,
             severity = NoticeSeverity.Caution,
             contentModifier = Modifier.padding(top = CashuTheme.spacing.default),
+            reservesLine = true,
         )
-        Spacer(Modifier.height(CashuTheme.spacing.section))
+        Spacer(Modifier.height(CashuTheme.spacing.default))
         MethodActionRow(
             icon = Icons.Outlined.QrCodeScanner,
             title = "Scan QR code",

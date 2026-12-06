@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.theme
 
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.Typography
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -68,6 +69,14 @@ fun TextStyle.scaledBy(scale: Float): TextStyle = copy(
     lineHeight = if (lineHeight.isSp) lineHeight * scale else lineHeight,
     letterSpacing = if (letterSpacing.isSp) letterSpacing * scale else letterSpacing,
 )
+
+/**
+ * The sizes one line of this style may be drawn at to stay on its line: its
+ * own, down to [floor] of it. For a line whose room is fixed, so it is drawn
+ * smaller before it would wrap or be cut.
+ */
+fun TextStyle.shrinkingToFit(floor: Float): TextAutoSize =
+    TextAutoSize.StepBased(minFontSize = fontSize * floor, maxFontSize = fontSize)
 
 /** Retrack without resizing. Em-relative, so it survives a size change. */
 fun TextStyle.tracked(em: Float): TextStyle =
@@ -237,7 +246,7 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
     return CashuTypeRoles(
         // Match iOS's 64pt hero base so the Home balance and live amount-entry
         // screens carry the same visual weight on both platforms. Long values
-        // still share AmountHero's 0.5 autosize floor, so parity does not cost
+        // still share AmountHero's autosize floor, so parity does not cost
         // narrow-screen resilience.
         amountHero = m3.displayMedium
             .atSize(64.sp, leading = LeadingHero, trackingEm = t.amountHero)

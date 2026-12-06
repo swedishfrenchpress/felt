@@ -45,7 +45,7 @@ data class LaunchedFixture(
 
 
     /** Runs the sync the app would run on its own schedule. */
-    fun sync() = runBlocking { container.walletManager.refresh() }
+    fun sync() = runBlocking { container.walletManager.sync() }
 
     override fun close() {
         scenario.close()
@@ -106,7 +106,7 @@ object AppTestFixture {
             }
             if (mode == FixtureMode.FundedWithHistory) {
                 history = engine.fund()
-                container.walletManager.refresh()
+                container.walletManager.sync()
             }
         }
         application.installContainer(container)

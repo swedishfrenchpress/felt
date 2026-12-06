@@ -5,12 +5,9 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -47,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -55,8 +53,11 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -249,6 +250,11 @@ internal fun SendScreen(
                             primaryAccessibilityPrefix = "Send amount",
                             note = note,
                             holdsNoteLine = true,
+                            // Kept off the screen's edges, so a long amount
+                            // shrinks to fit instead of running up to them.
+                            modifier = Modifier.padding(
+                                horizontal = HeroAmountMetrics.SideInset - CashuTheme.spacing.comfortable,
+                            ),
                         )
                         // Nothing sits under the row but spare room, so it
                         // only fades: there is no layout to carry along.
@@ -364,8 +370,13 @@ private fun PinnedToRow(
  * What can be spent, with Max beside it. Once used, Max reads "Using Max"
  * until the amount changes: that is the whole explanation of an amount that
  * came out under the balance.
+ *
+ * The row is centred around "Max", the label it nearly always shows. "Using
+ * Max" starts where "Max" does and runs on to the right, so becoming it does
+ * not push the balance beside it sideways. When the two cannot share a line
+ * (a long balance, or large text) Max goes under the balance, centred the
+ * same way; whether it does never depends on which label is showing.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SpendableBalanceRow(
     balanceText: String,
@@ -373,49 +384,118 @@ private fun SpendableBalanceRow(
     onUseMax: (() -> Unit)?,
     isFindingMax: Boolean,
 ) {
-    FlowRow(
+    val gap = CashuTheme.spacing.default
+    val labelStyle = MaxLabelStyle
+    val measurer = rememberTextMeasurer()
+    val maxLabelWidth = remember(labelStyle) { measurer.measure(MAX_LABEL, labelStyle).size.width }
+    val usingMaxLabelWidth = remember(labelStyle) { measurer.measure(MAX_USED_LABEL, labelStyle).size.width }
+    Layout(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default, Alignment.CenterHorizontally),
-    ) {
-        Box(Modifier.heightIn(min = MinimumTouchTarget), contentAlignment = Alignment.Center) {
-            Text(
-                text = bitcoinAmountText("$balanceText available"),
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
+        content = {
+            Box(Modifier.heightIn(min = MinimumTouchTarget), contentAlignment = Alignment.Center) {
+                Text(
+                    text = bitcoinAmountText("$balanceText available"),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            if (onUseMax != null) {
+                val label = if (usesMax) MAX_USED_LABEL else MAX_LABEL
+                MaxButton(
+                    label = label,
+                    onClick = onUseMax,
+                    enabled = !isFindingMax,
+                    isFindingMax = isFindingMax,
+                    modifier = Modifier
+                        .testTag(UiTestTags.SendMax)
+                        .semantics {
+                            contentDescription = label
+                            if (isFindingMax) stateDescription = "Checking the network fee"
+                        },
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val width = constraints.maxWidth
+        val loose = Constraints(maxWidth = width)
+        val balance = measurables[0].measure(loose)
+        val button = measurables.getOrNull(1)?.measure(loose)
+        if (button == null) {
+            return@Layout layout(width, balance.height) { balance.placeRelative((width - balance.width) / 2, 0) }
         }
-        if (onUseMax != null) {
-            val label = if (usesMax) "Using Max" else "Max"
-            TextButton(
-                onClick = onUseMax,
-                enabled = !isFindingMax,
-                modifier = Modifier
-                    .defaultMinSize(minWidth = MinimumTouchTarget, minHeight = MinimumTouchTarget)
-                    .testTag(UiTestTags.SendMax)
-                    .semantics {
-                        contentDescription = label
-                        if (isFindingMax) stateDescription = "Checking the network fee"
-                    },
-                contentPadding = PaddingValues(horizontal = 0.dp),
-            ) {
-                // The label keeps the button's width while the spinner stands in.
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.alpha(if (isFindingMax) 0f else 1f),
-                    )
-                    if (isFindingMax) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
-                }
+        // The button is as wide as its label, and never narrower than a
+        // touch target.
+        val touchTarget = MinimumTouchTarget.roundToPx()
+        val maxWidth = maxOf(touchTarget, maxLabelWidth)
+        val usingMaxWidth = maxOf(touchTarget, usingMaxLabelWidth)
+        val gapPx = gap.roundToPx()
+        // A short label sits centred in its touch target, so the two labels
+        // begin at different distances inside their buttons. The longer one
+        // is moved back by the difference: its first letter stands where
+        // "Max" has its own.
+        val maxInset = (maxWidth - maxLabelWidth).coerceAtLeast(0) / 2
+        val usingMaxInset = (usingMaxWidth - usingMaxLabelWidth).coerceAtLeast(0) / 2
+        val runOn = if (usesMax) maxInset - usingMaxInset else 0
+        // Centred as if the button always read "Max".
+        val start = (width - (balance.width + gapPx + maxWidth)) / 2
+        val buttonStart = start + balance.width + gapPx
+        // One line only if the longer label would still end on screen.
+        if (start >= 0 && buttonStart + maxInset - usingMaxInset + usingMaxWidth <= width) {
+            val height = maxOf(balance.height, button.height)
+            layout(width, height) {
+                balance.placeRelative(start, (height - balance.height) / 2)
+                button.placeRelative(buttonStart + runOn, (height - button.height) / 2)
+            }
+        } else {
+            layout(width, balance.height + button.height) {
+                balance.placeRelative((width - balance.width) / 2, 0)
+                val centred = (width - maxWidth) / 2
+                button.placeRelative(
+                    (centred + runOn).coerceAtMost(width - button.width).coerceAtLeast(0),
+                    balance.height,
+                )
+            }
+        }
+    }
+}
+
+private const val MAX_LABEL = "Max"
+private const val MAX_USED_LABEL = "Using Max"
+
+private val MaxLabelStyle: TextStyle
+    @Composable get() = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium)
+
+/** The Max control under one of its two labels. */
+@Composable
+private fun MaxButton(
+    label: String,
+    onClick: () -> Unit,
+    enabled: Boolean,
+    isFindingMax: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier
+            .defaultMinSize(minWidth = MinimumTouchTarget, minHeight = MinimumTouchTarget),
+        contentPadding = PaddingValues(horizontal = 0.dp),
+    ) {
+        // The label keeps the button's width while the spinner stands in.
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = MaxLabelStyle,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.alpha(if (isFindingMax) 0f else 1f),
+            )
+            if (isFindingMax) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
             }
         }
     }

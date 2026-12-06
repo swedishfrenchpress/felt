@@ -1,7 +1,6 @@
 package com.swedishfrenchpress.felt.ui.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -43,10 +40,6 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
@@ -80,12 +73,15 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.theme.quietSpec
 
 internal const val PREPARING_WALLET_LABEL = "Preparing wallet…"
 
-/** Said under the balance while the last sync could not reach the server. */
-internal const val OUT_OF_DATE_NOTICE = "Couldn't reach the server. Your balance may be out of date."
+/**
+ * What the line under the balance says while the server cannot be reached.
+ * Short enough for one line; TalkBack gets the whole thought.
+ */
+internal const val SERVER_NOTICE = "Couldn't reach the server"
+internal const val SERVER_NOTICE_SPOKEN = "Couldn't reach the server. Your balance may be out of date."
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,10 +175,21 @@ fun HomeScreen(
                         onCycle = onBalanceCycle,
                         receivedDelta = arrival.receivedDelta,
                         formatter = formatter,
-                        statusMessage = PREPARING_WALLET_LABEL.takeIf { !walletState.isRuntimeReady },
+                        // Said in the line the balance already keeps for
+                        // what there is to say about it, so its coming and
+                        // going moves nothing. The last known balance and
+                        // history stay on screen.
+                        status = when {
+                            !walletState.isRuntimeReady -> HomeBalanceStatus(PREPARING_WALLET_LABEL)
+                            walletState.isOutOfDate -> HomeBalanceStatus(
+                                text = SERVER_NOTICE,
+                                spoken = SERVER_NOTICE_SPOKEN,
+                                testTag = UiTestTags.WalletOutOfDate,
+                            )
+                            else -> null
+                        },
                     )
                 },
-                notice = OUT_OF_DATE_NOTICE.takeIf { walletState.isOutOfDate },
                 onOpenSettings = onOpenSettings,
                 onScan = onScan,
             )
@@ -309,7 +316,6 @@ private enum class HomeSlot { Pinned, Body }
 @Composable
 private fun PinnedTop(
     balance: @Composable () -> Unit,
-    notice: String?,
     onOpenSettings: () -> Unit,
     onScan: () -> Unit,
     modifier: Modifier = Modifier,
@@ -359,46 +365,19 @@ private fun PinnedTop(
         // Shared with the Send tab's amount: the two numbers sit at the same
         // height, so switching tabs never moves them.
         Spacer(Modifier.height(HeroAmountMetrics.TopInset))
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-        ) {
-            balance()
-            OutOfDateNotice(notice)
-        }
+        balance()
     }
 }
 
 /**
- * The quiet line under the balance while the server cannot be reached. Its
- * room is always held, so the notice arriving or leaving never moves the
- * balance or the rows under it.
+ * What the line under the balance says in place of the fiat value: the short
+ * words on screen, and the whole thought for TalkBack.
  */
-@Composable
-private fun OutOfDateNotice(text: String?) {
-    val style = MaterialTheme.typography.bodySmall
-    val lineHeight = with(LocalDensity.current) { style.lineHeight.toDp() }
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = lineHeight)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-        contentAlignment = Alignment.Center,
-    ) {
-        Crossfade(targetState = text, animationSpec = quietSpec(), label = "home-out-of-date") { notice ->
-            if (notice != null) {
-                Text(
-                    text = notice,
-                    style = style,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.testTag(UiTestTags.WalletOutOfDate),
-                )
-            }
-        }
-    }
-}
+private data class HomeBalanceStatus(
+    val text: String,
+    val spoken: String? = null,
+    val testTag: String? = null,
+)
 
 /**
  * Home's balance hero, with a fixed footprint. It is always tappable and
@@ -412,7 +391,7 @@ private fun HomeBalanceHero(
     onCycle: (HomeBalanceStep) -> Unit,
     receivedDelta: Long?,
     formatter: AmountFormatter,
-    statusMessage: String?,
+    status: HomeBalanceStatus?,
 ) {
     val current = HomeBalanceCycle.current(
         isHidden = hidden,
@@ -431,7 +410,9 @@ private fun HomeBalanceHero(
             receivedDelta = receivedDelta?.let {
                 if (hidden) AmountFormatter.HiddenDelta else "+" + formatter.formatSats(it, includeUnit = false)
             },
-            statusMessage = statusMessage,
+            statusMessage = status?.text,
+            statusSpoken = status?.spoken,
+            statusTestTag = status?.testTag,
             onPrimaryClick = { onCycle(next) },
             primaryClickLabel = phrase.replaceFirstChar { it.uppercase() },
             hidden = hidden,

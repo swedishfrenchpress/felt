@@ -39,17 +39,24 @@ import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.UnitAmountEntry
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
-// Minimal keypad: no background boxes, just numbers with subtle press feedback.
+// Minimal keypad: no background boxes, just numbers that answer the finger.
 // Matches iOS NumberPadAmountInput (10pt gaps, up to 64pt keys).
 private val KeyGap = 10.dp
 // Grow toward iOS on roomy screens while preserving the 48dp touch target.
 internal val NumberPadPreferredKeyHeight = 64.dp
 internal val NumberPadMinimumKeyHeight = 48.dp
 
+// A key under a finger (iOS `CashuMotion.press`): in at once, out a little slower.
+private const val KeyPressInMs = 90
+private const val KeyPressOutMs = 180
+private const val KeyPressedAlpha = 0.4f
+private const val KeyPressedScale = 0.94f
+
 /**
  * Minimal numeric keypad for amount entry — no background boxes, just numbers
- * with opacity-based press feedback (iOS-style). Digits type left-to-right, so
+ * whose glyph dims and dips under the finger (iOS `KeypadKeyStyle`). Digits type left-to-right, so
  * "21" is twenty-one whole units; see [UnitAmountEntry]. With [decimals] > 0 the
  * bottom-left slot carries a decimal key that arms the fraction ("21." →
  * "21.50"); with decimals == 0 there is no fraction to enter, so the slot stays
@@ -236,21 +243,35 @@ private fun NumberPadKey(
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    // Opacity-based press feedback: subtle dim on press (iOS-style, no background).
+    val reduceMotion = rememberReducedMotion()
+    // A key has no surface of its own, so the glyph answers: it dims and dips
+    // the instant it is touched and comes back a little slower. This is the
+    // most pressed control in the app, and a dim alone is easy to miss on a
+    // bare digit. The spec is chosen on the press edge, as the buttons do.
+    val spec = tween<Float>(durationMillis = if (pressed) KeyPressInMs else KeyPressOutMs)
     val alpha by animateFloatAsState(
-        targetValue = if (pressed) 0.4f else 1f,
-        animationSpec = tween(durationMillis = 100),
+        targetValue = if (pressed) KeyPressedAlpha else 1f,
+        animationSpec = spec,
         label = "key-press-alpha",
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && !reduceMotion) KeyPressedScale else 1f,
+        animationSpec = spec,
+        label = "key-press-scale",
     )
     Box(
         modifier = modifier
-            .graphicsLayer { this.alpha = alpha }
+            .graphicsLayer {
+                this.alpha = alpha
+                scaleX = scale
+                scaleY = scale
+            }
             .semantics {
                 this.contentDescription = contentDescription
             }
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = null, // No ripple — opacity handles feedback
+                indication = null, // No ripple: the glyph itself answers
                 onClickLabel = contentDescription,
                 onLongClickLabel = onLongClick?.let { "Clear" },
                 onLongClick = onLongClick?.let {

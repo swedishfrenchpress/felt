@@ -31,13 +31,24 @@ interface WalletEngine {
     /** Points the open wallet at another Esplora server. */
     suspend fun setServer(serverUrl: String)
 
-    /** Whether an Esplora server answers at [serverUrl]. */
+    /**
+     * Whether an Esplora server answers at [serverUrl] and is on the open
+     * wallet's own chain: its first block must be the one the wallet knows.
+     * A server for another network (a Signet server offered to a Bitcoin
+     * wallet) would feed the wallet a chain it cannot connect to its own, so
+     * it is refused like one that does not answer.
+     */
     suspend fun canReachServer(serverUrl: String): Boolean
 
     suspend fun snapshot(): WalletSnapshot
 
-    /** A scan of every address, with a stop gap of 20. Used after a restore. */
-    suspend fun fullScan(): WalletSyncResult
+    /**
+     * A scan of every address, with a stop gap of 20. After a restore, whose
+     * history is not news, nothing is announced. Pull to refresh scans again
+     * with [announceReceipts], and hears of the payments that confirmed
+     * since, as a sync does.
+     */
+    suspend fun fullScan(announceReceipts: Boolean = false): WalletSyncResult
 
     /** A sync of the addresses the wallet has revealed so far. */
     suspend fun sync(): WalletSyncResult

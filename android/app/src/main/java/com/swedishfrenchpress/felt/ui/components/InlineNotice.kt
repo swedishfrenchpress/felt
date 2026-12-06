@@ -8,9 +8,12 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,9 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
@@ -167,6 +172,12 @@ fun InlineNotice(
 /**
  * Show/hide wrapper with the canonical entrance (slide up + fade) and quiet exit
  * (fade only — exits are subtler than entrances).
+ *
+ * @param reservesLine keeps one line's room while there is nothing to say,
+ *   so whatever sits under the notice holds still when an answer lands
+ *   (PRODUCT.md, "Nothing moves unless you moved it"). A message that needs
+ *   two lines grows it. The notice then only fades: its place is already
+ *   there, so nothing slides into it.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -176,6 +187,7 @@ fun InlineNoticeHost(
     contentModifier: Modifier = Modifier,
     severity: NoticeSeverity,
     detail: String? = null,
+    reservesLine: Boolean = false,
 ) {
     val enterSpatial = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
     val enterEffects = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -185,18 +197,31 @@ fun InlineNoticeHost(
     LaunchedEffect(text) {
         if (text != null) lastText = text
     }
-    AnimatedVisibility(
-        visible = text != null,
-        modifier = modifier,
-        enter = slideInVertically(enterSpatial) { it / 2 } + fadeIn(enterEffects),
-        exit = fadeOut(exitEffects),
-    ) {
-        InlineNotice(
-            text = (text ?: lastText).orEmpty(),
-            modifier = contentModifier,
-            severity = severity,
-            detail = detail,
-        )
+    Box(modifier = modifier) {
+        if (reservesLine) {
+            // The room of a one-line notice, with nothing in it: as tall as
+            // its glyph or its line of text, whichever is taller.
+            val line = rememberTextMeasurer()
+                .measure(" ", MaterialTheme.typography.bodyMedium).size.height
+            val height = with(LocalDensity.current) { maxOf(NoticeIconSize, line.toDp()) }
+            Spacer(contentModifier.fillMaxWidth().height(height))
+        }
+        AnimatedVisibility(
+            visible = text != null,
+            enter = if (reservesLine) {
+                fadeIn(enterEffects)
+            } else {
+                slideInVertically(enterSpatial) { it / 2 } + fadeIn(enterEffects)
+            },
+            exit = fadeOut(exitEffects),
+        ) {
+            InlineNotice(
+                text = (text ?: lastText).orEmpty(),
+                modifier = contentModifier,
+                severity = severity,
+                detail = detail,
+            )
+        }
     }
 }
 

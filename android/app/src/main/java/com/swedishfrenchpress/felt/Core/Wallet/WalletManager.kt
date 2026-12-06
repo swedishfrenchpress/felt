@@ -54,6 +54,8 @@ data class DebugLaunch(
     val mnemonic: String? = null,
     /** Deletes whatever wallet is on the device first. */
     val reset: Boolean = false,
+    /** Shows a made-up balance and history over the wallet. See [SampleActivity]. */
+    val sample: SampleActivity? = null,
 )
 
 /**
@@ -94,6 +96,13 @@ class WalletManager(
     /** One sync at a time; the timer skips its turn when one is running. */
     private val syncMutex = Mutex()
     private var syncLoopJob: Job? = null
+
+    /**
+     * Debug builds only: a made-up balance and history are on screen. The
+     * wallet is not synced over them and nothing made up is saved.
+     */
+    @Volatile
+    private var showsSampleActivity = false
 
     suspend fun initialize() {
         walletMutex.withLock {
@@ -258,10 +267,23 @@ class WalletManager(
 
     // region Sync
 
-    /** Pull to refresh: sync now, and wait for it. */
-    suspend fun refresh() {
-        if (!isWalletOpen) return
+    /** A sync of the revealed addresses, now, and waited for. */
+    suspend fun sync() {
+        if (!isWalletOpen || showsSampleActivity) return
         syncMutex.withLock { syncNow() }
+    }
+
+    /**
+     * Pull to refresh. Looks for the wallet's coins from scratch, with a full
+     * scan, instead of asking only about the addresses this copy has handed
+     * out, so a payment to an address another copy of the same wallet handed
+     * out (the seed restored on a second phone, or in another app) is found
+     * too. A sync already under way was not from scratch: this waits for it
+     * to finish first.
+     */
+    suspend fun refresh() {
+        if (!isWalletOpen || showsSampleActivity) return
+        syncMutex.withLock { syncNow(fromScratch = true) }
     }
 
     /**
@@ -269,7 +291,7 @@ class WalletManager(
      * seconds while something is unconfirmed and every 3 minutes otherwise.
      */
     fun onAppEnteredForeground() {
-        if (!syncsAutomatically || !isWalletOpen) return
+        if (!syncsAutomatically || !isWalletOpen || showsSampleActivity) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()
@@ -286,7 +308,7 @@ class WalletManager(
 
     /** The Receive tab's poll: a sync of the one address it is showing. */
     suspend fun pollReceiveAddress(index: Int) {
-        if (!isWalletOpen) return
+        if (!isWalletOpen || showsSampleActivity) return
         try {
             val result = syncMutex.withLock { engine.syncReceiveAddress(index) }
             accept(result)
@@ -302,7 +324,7 @@ class WalletManager(
 
     /** A scheduled sync: skipped when one is already running. */
     private suspend fun syncQuietly() {
-        if (!isWalletOpen || !syncMutex.tryLock()) return
+        if (!isWalletOpen || showsSampleActivity || !syncMutex.tryLock()) return
         try {
             syncNow()
         } finally {
@@ -310,14 +332,20 @@ class WalletManager(
         }
     }
 
-    /** Call with [syncMutex] held. A wallet that owes a full scan gets one. */
-    private suspend fun syncNow() {
+    /**
+     * Call with [syncMutex] held. A wallet that owes a full scan gets one,
+     * and [fromScratch] asks for one that announces what it finds confirmed.
+     * Every result carries the next unused receive address with it.
+     */
+    private suspend fun syncNow(fromScratch: Boolean = false) {
         val network = mutableState.value.network
         try {
-            val result = if (network.id in walletStore.pendingFullScanNetworks) {
-                engine.fullScan().also { walletStore.pendingFullScanNetworks -= network.id }
-            } else {
-                engine.sync()
+            val result = when {
+                // A restore's history is not news: nothing in it is announced.
+                network.id in walletStore.pendingFullScanNetworks ->
+                    engine.fullScan().also { walletStore.pendingFullScanNetworks -= network.id }
+                fromScratch -> engine.fullScan(announceReceipts = true)
+                else -> engine.sync()
             }
             accept(result)
             update { copy(isOutOfDate = false) }
@@ -380,6 +408,9 @@ class WalletManager(
      * out now (no fee estimates, or nothing to send).
      */
     suspend fun maxSendAmount(address: String?): Long? {
+        // Made-up coins cannot be built into a transaction: the whole
+        // made-up balance stands.
+        if (showsSampleActivity) return null
         val target = address ?: mutableState.value.receiveAddress?.address ?: return null
         val rates = feeRates() ?: return null
         val preparation = engine.prepareSend(SendDraft(target, SendAmount.Max), rates)[FeeSpeed.Default]
@@ -464,6 +495,25 @@ class WalletManager(
             // The scan it owes runs with the first sync, behind the wallet.
             completeOnboarding()
         }
+        launch.sample?.let { showSampleActivity(it) }
+    }
+
+    /**
+     * Puts a made-up balance and history on screen, over whatever wallet is
+     * open. From here on the wallet is not synced, and nothing is cached, so
+     * the next launch shows the real wallet again.
+     */
+    private suspend fun showSampleActivity(sample: SampleActivity) {
+        showsSampleActivity = true
+        stopSyncLoop()
+        // Let a sync that is already under way finish before writing over it.
+        syncMutex.withLock {
+            val made = SampleActivityData.wallet(sample, nowMillis())
+            update {
+                copy(balance = made.balanceSats, isOutOfDate = false)
+                    .withLoadedTransactions(TransactionMapping.sorted(made.transactions))
+            }
+        }
     }
 
     // endregion
@@ -530,6 +580,16 @@ class WalletManager(
 
     /** Turns the engine's snapshot into what the screens show, and caches it. */
     private suspend fun publish(snapshot: WalletSnapshot) {
+        if (showsSampleActivity) {
+            // The made-up balance and history stay; only the address is real.
+            update {
+                copy(
+                    receiveAddress = snapshot.receiveAddress,
+                    canUseNewAddress = snapshot.canRevealReceiveAddress,
+                )
+            }
+            return
+        }
         val transactions = withContext(Dispatchers.IO) {
             val knownFirstSeen = walletStore.loadFirstSeen()
             val now = nowMillis()

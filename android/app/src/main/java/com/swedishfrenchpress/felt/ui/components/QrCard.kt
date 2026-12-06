@@ -6,8 +6,10 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -33,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -47,8 +50,9 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /**
  * White-cushioned QR code. A tap copies [content]; a long press offers Copy
- * and Share. The 20dp corner comes from the M3 'large' shape token; 16dp
- * padding cushions the code off the white surface.
+ * and Share. The card answers the finger as the app's buttons do, with the
+ * same small press scale. The 20dp corner comes from the M3 'large' shape
+ * token; 16dp padding cushions the code off the white surface.
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -66,6 +70,8 @@ fun QrCard(
     val haptics = LocalHapticFeedback.current
     val copy = rememberCopyAction()
     var menuOpen by remember { mutableStateOf(false) }
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale by rememberPressScale(interactionSource)
     val reduceMotion = rememberReducedMotion()
     val qrAlpha by animateFloatAsState(
         targetValue = if (loading) 0.25f else 1f,
@@ -78,6 +84,10 @@ fun QrCard(
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Box(
             modifier = Modifier
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
                 .clip(MaterialTheme.shapes.large)
                 .background(Color.White)
                 .semantics {
@@ -88,6 +98,8 @@ fun QrCard(
                     }
                 }
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = LocalIndication.current,
                     enabled = !loading,
                     onClick = { copy(copyText, confirmationMessage) },
                     onClickLabel = "Copy",

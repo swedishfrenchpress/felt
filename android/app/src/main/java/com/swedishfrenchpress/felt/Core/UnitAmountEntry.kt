@@ -12,7 +12,7 @@ package com.swedishfrenchpress.felt.Core
  * Grammar (the separator is always "."; display localizes it):
  *
  *     raw  := "" | INT | INT "." | INT "." FRAC
- *     INT  := "0" | [1-9][0-9]{0,11}
+ *     INT  := "0" | [1-9][0-9]{0,15}
  *     FRAC := [0-9]{0,decimals}
  *
  * The trailing "." *is* the "fraction armed" state, so a screen needs no extra
@@ -22,11 +22,18 @@ object UnitAmountEntry {
     /** Canonical separator inside a raw entry string. */
     const val SEPARATOR = "."
 
-    /** Ceiling on the integer part, so a held key can't run past sane bounds. */
-    private const val MAX_INTEGER_DIGITS = 12
+    /**
+     * Ceiling on the integer part, so a held key can't run past sane bounds.
+     * Sixteen digits, because every bitcoin there will ever be is a
+     * sixteen-digit number of satoshis, and Max has to be able to show it.
+     */
+    private const val MAX_INTEGER_DIGITS = 16
 
-    /** Keeps `10^(MAX_INTEGER_DIGITS + decimals)` inside Long for any unit. */
-    private const val MAX_DECIMALS = 6
+    /**
+     * Keeps `10^(MAX_INTEGER_DIGITS + decimals)` inside Long for any unit.
+     * The keypad types whole satoshis or fiat with cents, never more.
+     */
+    private const val MAX_DECIMALS = 2
 
     /** Parse the raw entry string into base (minor) units. "5" @2 → 500. */
     fun baseUnits(raw: String, decimals: Int): Long {
@@ -100,7 +107,7 @@ object UnitAmountEntry {
         return "$whole$SEPARATOR${fraction.toString().padStart(d, '0')}"
     }
 
-    /** The largest amount the grammar can express for a unit: 12 integer digits. */
+    /** The largest amount the grammar can express for a unit: 16 integer digits. */
     fun maxBaseUnits(decimals: Int): Long = pow10(MAX_INTEGER_DIGITS + clampDecimals(decimals)) - 1
 
     private fun clampDecimals(decimals: Int): Int = decimals.coerceIn(0, MAX_DECIMALS)

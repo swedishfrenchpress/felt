@@ -135,11 +135,14 @@ fun ServerScreen(
                 ),
                 keyboardActions = KeyboardActions(onDone = { save() }),
             )
+            // The line the check's answer is said on is always there, so an
+            // answer landing seconds after Save never moves Save.
             InlineNoticeHost(
                 text = error,
                 modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable),
                 contentModifier = Modifier.padding(top = CashuTheme.spacing.snug),
                 severity = NoticeSeverity.Error,
+                reservesLine = true,
             )
             SettingsFooterText(ServerCopy.Explanation)
             Column(

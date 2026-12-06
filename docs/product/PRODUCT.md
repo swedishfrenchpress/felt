@@ -251,7 +251,11 @@ Bitcoin" row.
 - After Create: no scan is needed. The wallet is new.
 - Otherwise a sync of the revealed addresses: when the app comes to the
   foreground, right after a send, every 60 seconds while the app is open and
-  something is unconfirmed, and every 3 minutes otherwise.
+  something is unconfirmed or the wallet has no payments yet (it is most
+  likely waiting for its first), and every 3 minutes otherwise. After a sync
+  the server did not answer, the wallet tries again 15 seconds later, so
+  "Couldn't reach the server" never sits for minutes. The vault's screen asks
+  for a sync every 20 seconds while it is waiting on a block.
 - Pull to refresh, on the Wallet tab and in History, runs a full scan again. A sync only asks
   about the addresses this copy of the wallet has handed out, so it would
   never see a payment to an address another copy handed out (the same seed

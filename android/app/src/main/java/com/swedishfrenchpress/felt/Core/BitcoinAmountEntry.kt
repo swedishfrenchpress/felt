@@ -73,7 +73,9 @@ internal object BitcoinAmountEntry {
             CENTS_PER_FIAT /
             btcPrice *
             SATS_PER_BITCOIN
-        if (!sats.isFinite() || sats <= 0.0 || sats > Long.MAX_VALUE.toDouble()) return 0L
+        if (!sats.isFinite() || sats <= 0.0) return 0L
+        // More than can be counted is still more than any balance, never zero.
+        if (sats >= Long.MAX_VALUE.toDouble()) return Long.MAX_VALUE
         return sats.roundToLong()
     }
 

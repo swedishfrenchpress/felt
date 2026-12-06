@@ -26,14 +26,16 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 internal val LocalCompactPaymentDetails = compositionLocalOf { false }
 
 /**
- * Fits the QR around the actual receipt text, with scrolling for oversized content.
+ * Fits the QR around the actual receipt text, with scrolling for oversized
+ * content. Both slots are told the QR's size, so what is under the code can
+ * be as wide as its card.
  */
 @Composable
 fun PaymentDetailContent(
     modifier: Modifier = Modifier,
     fitsContent: Boolean = false,
     hero: @Composable (Dp) -> Unit,
-    details: @Composable ColumnScope.() -> Unit,
+    details: @Composable ColumnScope.(Dp) -> Unit,
 ) {
     var detailsHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
@@ -55,8 +57,9 @@ fun PaymentDetailContent(
                     },
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
-                    content = details,
-                )
+                ) {
+                    details(qrSize)
+                }
             }
         }
     }

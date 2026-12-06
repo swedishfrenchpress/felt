@@ -216,6 +216,8 @@ typedef struct {
     uint32_t vector;      /* which of the first block's four vectors holds the leading bytes */
     uint32_t shift;       /* 8 times the locktime's byte offset inside its word */
     uint32x4_t mid_abcd, mid_efgh;
+    /* The state after the steps on the vectors in front of `vector`, which hold no locktime byte. */
+    uint32x4_t after_abcd, after_efgh;
     uint32_t blocks;
 } vk_wide_digest;
 
@@ -239,6 +241,11 @@ static int vk_wide_prepare(const vk_digest *digest, vk_wide_digest *wide)
     for (v = 0; v < 8; v++) wide->tail[v] = vld1q_u32(digest->tail + 4 * v);
     wide->mid_abcd = vld1q_u32(digest->mid);
     wide->mid_efgh = vld1q_u32(digest->mid + 4);
+    wide->after_abcd = wide->mid_abcd;
+    wide->after_efgh = wide->mid_efgh;
+    for (v = 0; v < (int)wide->vector; v++) {
+        VK_ROUNDS(v, wide->after_abcd, wide->after_efgh, wide->tail[v]);
+    }
     wide->blocks = digest->tail_blocks;
     return 1;
 }
@@ -270,7 +277,8 @@ VK_INLINE void vk_wide_hash(const vk_wide_digest *wide, const uint32_t vector, u
         state->abcd[l] = wide->mid_abcd;
         state->efgh[l] = wide->mid_efgh;
     }
-    vk_compress_arm_lanes(state, &block);
+    /* The vectors in front of the locktime's are the same in every try: their rounds were run once. */
+    vk_compress_arm_lanes(state, &block, (int)vector, wide->after_abcd, wide->after_efgh);
 
     if (wide->blocks == 2) {
         /* The second block holds no locktime byte: it is the same in every lane. */
@@ -280,7 +288,7 @@ VK_INLINE void vk_wide_hash(const vk_wide_digest *wide, const uint32_t vector, u
             block.m2[l] = wide->tail[6];
             block.m3[l] = wide->tail[7];
         }
-        vk_compress_arm_lanes(state, &block);
+        vk_compress_arm_lanes(state, &block, 0, iv_abcd, iv_efgh);
     }
 
     /* The second hash: one block holding the first hash and its padding. */
@@ -292,7 +300,7 @@ VK_INLINE void vk_wide_hash(const vk_wide_digest *wide, const uint32_t vector, u
         state->abcd[l] = iv_abcd;
         state->efgh[l] = iv_efgh;
     }
-    vk_compress_arm_lanes(state, &block);
+    vk_compress_arm_lanes(state, &block, 0, iv_abcd, iv_efgh);
 }
 
 static void vk_wide_hash_any(const vk_wide_digest *wide, uint32_t locktime, vk_lanes_state *state)
@@ -404,6 +412,28 @@ int vk_search(const vk_table *table, const vk_digest *digests,
 }
 
 /* ------------------------------------------------------------- the rest */
+
+uint32_t vk_side_by_side_digests(const vk_digest *digests, uint32_t locktime,
+                                 uint64_t z0[16][4], uint64_t z1[16][4])
+{
+#if VK_HAVE_ARM_SHA
+    vk_wide_digest wide0, wide1;
+    vk_lanes_state s0, s1;
+    int l;
+
+    if (!vk_wide_prepare(&digests[0], &wide0) || !vk_wide_prepare(&digests[1], &wide1)) return 0;
+    vk_wide_hash_any(&wide0, locktime, &s0);
+    vk_wide_hash_any(&wide1, locktime, &s1);
+    for (l = 0; l < VK_LANES; l++) {
+        vk_lane_number(&s0, l, z0[l]);
+        vk_lane_number(&s1, l, z1[l]);
+    }
+    return VK_LANES;
+#else
+    (void)digests; (void)locktime; (void)z0; (void)z1;
+    return 0;
+#endif
+}
 
 void vk_flag_set(int32_t *flag, int32_t value)
 {
