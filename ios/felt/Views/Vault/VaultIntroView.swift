@@ -15,7 +15,7 @@ struct VaultIntroView: View {
                     .padding(.top, 20)
                     .accessibilityAddTraits(.isHeader)
 
-                Text("Bitcoin in the vault is locked by hashes, not by a signature a quantum computer could forge.")
+                Text("Bitcoin in the vault is locked by hashes, not by a signature a quantum computer could forge. It moves in, and back out, all at once.")
                     .cashuText(.body)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 8)

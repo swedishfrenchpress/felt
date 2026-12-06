@@ -17,18 +17,13 @@ struct VaultFact: Identifiable {
     /// matters to them.
     static let beforeFirstUse: [VaultFact] = [
         VaultFact(
-            mark: .text("1×"),
-            title: "Each vault is used once",
-            detail: "Everything moves in together and out together. felt makes a new vault each time."
-        ),
-        VaultFact(
             mark: .text("7×"),
-            title: "Moving out costs more",
+            title: "Moving back costs more",
             detail: "About seven ordinary payments' worth of network fee."
         ),
         VaultFact(
             mark: .symbol("clock"),
-            title: "Moving out takes a few minutes",
+            title: "Moving back takes a few minutes",
             detail: "Your iPhone searches for the one transaction that opens the vault."
         ),
         VaultFact(
@@ -44,7 +39,7 @@ struct VaultFactList: View {
     let facts: [VaultFact]
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 24) {
             ForEach(facts) { fact in
                 HStack(alignment: .top, spacing: 14) {
                     VaultMark(mark: fact.mark)
@@ -52,7 +47,7 @@ struct VaultFactList: View {
                         Text(fact.title)
                             .font(.body.weight(.medium))
                         Text(fact.detail)
-                            .cashuText(.callout)
+                            .cashuText(.metadata)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

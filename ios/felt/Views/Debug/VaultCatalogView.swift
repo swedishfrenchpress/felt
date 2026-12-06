@@ -8,7 +8,6 @@ enum VaultCatalogPage: String {
     case intro = "vault-intro"
     case movingIn = "vault-moving-in"
     case protected = "vault-protected"
-    case review = "vault-review"
     case opening = "vault-opening"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
@@ -22,9 +21,12 @@ struct VaultCatalogView: View {
             stage: stage,
             amount: 15_000,
             fee: 2_122,
-            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
-            movedIn: stage == .movingIn ? nil : Date(timeIntervalSince1970: 1_796_565_720)
+            address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
         )
+    }
+
+    private func vault(_ stage: VaultStatus.Stage) -> some View {
+        VaultView(status: sample(stage), onMoveOut: {}, onCancel: {}, onDone: {})
     }
 
     var body: some View {
@@ -51,17 +53,15 @@ struct VaultCatalogView: View {
             case .intro:
                 VaultIntroView {}
             case .movingIn:
-                VaultDetailView(status: sample(.movingIn)) {}
+                vault(.movingIn)
             case .protected:
-                VaultDetailView(status: sample(.protected)) {}
-            case .review:
-                VaultOpeningView(status: sample(.protected), isReview: true, onStart: {}, onCancel: {}, onDone: {})
+                vault(.protected)
             case .opening:
-                VaultOpeningView(status: sample(.opening(tries: 1_204_518_400)), onStart: {}, onCancel: {}, onDone: {})
+                vault(.opening(tries: 1_204_518_400))
             case .movingOut:
-                VaultOpeningView(status: sample(.movingOut), onStart: {}, onCancel: {}, onDone: {})
+                vault(.movingOut)
             case .movedOut:
-                VaultOpeningView(status: sample(.movedOut), onStart: {}, onCancel: {}, onDone: {})
+                vault(.movedOut)
             }
         }
     }

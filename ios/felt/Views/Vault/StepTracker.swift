@@ -3,8 +3,7 @@ import SwiftUI
 /// Where something is in a short journey: a few stops on one line, a check on
 /// each one passed and a dot on the one in progress.
 ///
-/// The vault has two: moved in, protected, moved out; and, on the way out,
-/// searching, confirming, in the wallet.
+/// The vault's is moved in, protected, moved out.
 struct StepTracker: View {
     let labels: [String]
     /// The stop in progress: `-1` before the journey starts, `labels.count`
@@ -33,7 +32,6 @@ struct StepTracker: View {
                 ForEach(labels.indices, id: \.self) { index in
                     Text(labels[index])
                         .cashuText(.metadata)
-                        .fontWeight(.medium)
                         .foregroundStyle(index <= current ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                         .multilineTextAlignment(textAlignment(index))
                         .frame(maxWidth: .infinity, alignment: frameAlignment(index))

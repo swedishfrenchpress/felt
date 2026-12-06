@@ -25,7 +25,6 @@ struct VaultStatus: Equatable {
     /// the size of an ordinary payment.
     var fee: UInt64
     var address: String
-    var movedIn: Date?
 
     /// What comes back to the wallet.
     var received: UInt64 { amount > fee ? amount - fee : 0 }
@@ -36,15 +35,6 @@ struct VaultStatus: Equatable {
         case .movingIn: 0
         case .protected: 1
         case .opening, .movingOut: 2
-        case .movedOut: 3
-        }
-    }
-
-    /// The way out: searching, confirming, in the wallet.
-    var openingStop: Int {
-        switch stage {
-        case .movingIn, .protected, .opening: 0
-        case .movingOut: 1
         case .movedOut: 3
         }
     }
