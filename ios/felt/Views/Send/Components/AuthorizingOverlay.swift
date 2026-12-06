@@ -329,7 +329,7 @@ struct PaymentStatusView: View {
         case .processing:
             // Reserve the CTA footprint so Done/Try Again don't shift layout in.
             Button(action: {}) { Text(verbatim: " ") }
-                .glassButton()
+                .capsuleButton()
                 .disabled(true)
                 .opacity(0)
                 .accessibilityHidden(true)
@@ -356,7 +356,7 @@ struct PaymentStatusView: View {
                     .flatSheetSecondaryButton()
             } else {
                 Button(action: onRetry) { Text("Try Again") }
-                    .glassButton()
+                    .capsuleButton()
                     .accessibilityIdentifier("payment-status-retry")
             }
         }
@@ -624,5 +624,5 @@ struct ConfirmCautionFace: View {
 }
 
 // The materialize transition this overlay's confirmation glyph rides
-// (`AnyTransition.materializeBlur`) lives in LiquidGlassModifiers.swift —
+// (`AnyTransition.materializeBlur`) lives in SurfaceModifiers.swift —
 // promoted there so the onboarding stage swaps can share it.

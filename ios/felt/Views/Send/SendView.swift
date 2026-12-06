@@ -102,6 +102,7 @@ struct SendView: View {
                     .accessibilityHint("Opens the QR scanner")
                     .accessibilityIdentifier("send-scan-button")
                 }
+                .withoutSharedBackground()
             }
             .sheet(isPresented: $showsScanner, onDismiss: scannerDidDismiss) {
                 ScannerWrapperView(onIntake: handleScan)
@@ -523,13 +524,23 @@ struct SendSheet: View {
 
     private var sendToFace: some View {
         VStack(alignment: .leading, spacing: 0) {
-            addressField
-                .padding(.horizontal)
-                .padding(.top, 12)
+            // Scan sits beside the field, the field's height: no row of its
+            // own, so the sheet under the field stays empty.
+            HStack(alignment: .top, spacing: 8) {
+                addressField
+                ScanBlockButton {
+                    HapticFeedback.selection()
+                    addressFocused = false
+                    showsScanner = true
+                }
+                .accessibilityIdentifier("send-to-scan")
+            }
+            .padding(.horizontal)
+            .padding(.top, 12)
 
             // The line a refusal is said on is always there, at the height of
-            // one line of it, so saying it never pushes Scan down from under
-            // a finger. A refusal that needs two lines grows it.
+            // one line of it, so saying it never moves the sheet's layout. A
+            // refusal that needs two lines grows it.
             ZStack(alignment: .topLeading) {
                 InlineNotice(message: BitcoinRequestError.notBitcoinAddress.message, severity: .caution)
                     .hidden()
@@ -541,20 +552,6 @@ struct SendSheet: View {
                 }
             }
             .padding(.horizontal, 20)
-            .padding(.top, 10)
-
-            MethodActionRow(
-                icon: "qrcode.viewfinder",
-                title: "Scan QR code",
-                subtitle: "Scan a Bitcoin address",
-                accessibilityLabel: "Scan QR code",
-                accessibilityIdentifier: "send-to-scan"
-            ) {
-                HapticFeedback.selection()
-                addressFocused = false
-                showsScanner = true
-            }
-            .padding(.horizontal)
             .padding(.top, 10)
 
             Spacer(minLength: 0)
@@ -606,7 +603,7 @@ struct SendSheet: View {
             }
         }
         .padding()
-        .liquidGlassInput(in: RoundedRectangle(cornerRadius: 12))
+        .inputSurface(in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// Typing settles for a moment before it is read. A paused keystroke is

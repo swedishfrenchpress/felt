@@ -293,6 +293,7 @@ struct ScannerWrapperView: View {
                     SheetCloseButton()
                         .foregroundStyle(.white)
                 }
+                .withoutSharedBackground()
             }
             .onAppear {
                 refreshCameraAuthorization()

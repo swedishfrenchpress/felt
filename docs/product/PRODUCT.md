@@ -32,8 +32,8 @@ or marketing language.
 Emotional goal: the calm of using a well-built Apple utility. Sophistication
 shows through restraint, not flourish.
 
-Reference lane: tech-minimal and platform-native. Liquid Glass on iOS 26 and
-later where it clarifies hierarchy, Material 3 Expressive on Android. Monochrome
+Reference lane: tech-minimal and platform-native. Quiet semantic fills on iOS
+(the app draws no Liquid Glass of its own), Material 3 Expressive on Android. Monochrome
 with semantic color only for state: green for a confirmed incoming payment, red
 for an error, and a muted clock badge for pending.
 

@@ -94,7 +94,7 @@ spacing:
   section: "24px"
   page: "28px"
 components:
-  button-glass:
+  button-capsule:
     backgroundColor: "{colors.selection-tint}"
     textColor: "{colors.primary-text}"
     rounded: "{rounded.capsule}"
@@ -157,9 +157,10 @@ Apple would have shipped if Apple shipped ecash." Identity is deliberately absen
 because the identity *is* "behaves correctly on iPhone."
 
 The system commits to native materials, native typography, native motion, and the
-native semantic palette. Liquid Glass on iOS 26+ is the single concession to the
-current OS generation; below 26, the same surfaces fall back to system materials
-(`.thinMaterial`, `.quaternary`) without losing structural intent. Colour is
+native semantic palette. felt draws no Liquid Glass of its own, on any iOS
+version: its surfaces and buttons are quiet semantic fills (`.quaternary`, or the
+sheet's own control fill), the same on iOS 18 and iOS 26+. See The No-Glass Rule
+in §4. Colour is
 reserved for state, never for brand. Numbers get the typographic care of a
 chronograph face. Pending values stay quiet; only confirmed values are allowed
 green.
@@ -197,13 +198,25 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 
 **Key Characteristics:**
 
+- **Drawings use the block style; the chrome artwork is retired.**
+  The block style is the block card's faces (glass with rising liquid and a
+  lit line, the grey mined block, the green block with a check, the
+  inverted-ink block with a lock) and the padlock grid's rounded cells (62%
+  of the pitch, corners at 28% of the cell, a shape drawn one tone brighter).
+  Never use the chrome artwork (crystal ball, padlock, magnifier, hourglass,
+  pot, or the rose shader that was in `dev/artwork`); it has been deleted
+  from the app and the repo (The No-Chrome Rule, §7). Before choosing a style, read `main`'s
+  latest commits and this file, never an unmerged branch (`tulip-theme` is
+  an exploration, not the current style).
+  Why: the user's own words; the chrome is the old style and the blocks are
+  the new one.
 - Semantic-only palette. Zero custom color extensions. `Color.primary`,
   `Color.secondary`, `Color.accentColor` plus three state hues (green, orange, red).
 - Inverted-ink `AccentColor`: pure black in light mode, pure white in dark mode.
   Pure black/white appears here, in scanner overlays, and inside QR codes only.
 - One sans family: San Francisco at native iOS text styles. No display pairings,
   no custom fonts, no fluid clamps.
-- Liquid Glass on iOS 26+ for primary interactive surfaces. Quiet fallbacks below.
+- No Liquid Glass of the app's own. Surfaces and buttons are quiet `.quaternary` fills.
 - Hairline `CanvasDivider` (0.5pt at `Color(.separator)`) where a single-canvas
   detail needs separation. Home and History activity rows use spacing alone.
   No card stacks, no nested containers — with one narrow, documented exception
@@ -415,9 +428,8 @@ on dark.
 
 - **System Ink** (light `#000000` / dark `#FFFFFF`): the `AccentColor` defined in
   `ios/CashuWallet/Resources/Assets.xcassets/AccentColor.colorset`. Used for tints and
-  the 15% primary-color frost behind every `glassButton()` capsule (see
-  `FullWidthCapsuleButtonStyle`). The ink reads as system label everywhere; there
-  is no inverted-fill variant — Liquid Glass is the singular primary surface.
+  the inverse-ink fill of the solid sheet CTA (see `FullWidthCapsuleButtonStyle`).
+  The ink reads as system label everywhere.
 
 ### Neutral
 
@@ -912,7 +924,7 @@ double demotion that pushes it under the legibility line. `caption` and
   ~17pt), so they center to the screen and scale via the system. Do not use
   Title3 (or an ad-hoc `.principal` font) for a nav-bar title.
 - **Body Emphasis** (`.body.weight(.semibold)`): primary button labels (inside
-  `glassButton()` / `FullWidthCapsuleButtonStyle`), history row title.
+  `capsuleButton()` / `FullWidthCapsuleButtonStyle`), history row title.
 - **Body** (`.body`): default for prose, settings rows, detail values.
 - **Text Link** (`.subheadline.weight(.medium)`, `.secondary`): borderless
   tertiary actions — "Skip" / "Skip for now", "Copy",
@@ -982,13 +994,13 @@ froze `.tracking(1.2)` — 0.1em at 12pt, nearly double the documented 0.06em.
 
 ## 4. Elevation
 
-The system is **flat by default with one elevation layer**: Liquid Glass on iOS
-26+, falling back to `.thinMaterial` or `.quaternary` below. Surfaces sit
-directly on the canvas; depth comes from material translucency and the
-`CanvasDivider` hairline, not from shadows.
+The system is **flat by default with one elevation layer**: a quiet
+`.quaternary` fill, the same on every iOS version. Surfaces sit directly on the
+canvas; depth comes from that fill and the `CanvasDivider` hairline, not from
+shadows.
 
 There are **no** `.shadow(...)` modifiers in the production view tree. Depth is
-carried entirely by Liquid Glass materials and the `CanvasDivider` hairline; the
+carried entirely by quiet fills and the `CanvasDivider` hairline; the
 only "lift" the system ships is a single subtle press scale (0.97 via
 `PressableButtonStyle`, 0.09s down / 0.18s spring back). (The home-screen success
 toast that once held the lone shadow was retired in favor of the balance-anchored
@@ -996,16 +1008,15 @@ received-delta beat — see Notifications.)
 
 ### Material Vocabulary
 
-- **Liquid Glass — Regular** (iOS 26+, `.glassEffect(.regular, in: shape)`):
-  primary interactive containers (unit toggle, action buttons, capsule chips on
-  the main canvas). Adapts to ambient color; behaves correctly under scroll.
-- **Liquid Glass — Interactive** (iOS 26+, `.regular.interactive()`): when the
-  surface must respond to press with the system's own glass distortion. Used by
-  `.liquidGlass(in:, interactive: true)`.
-- **Fallback — Thin Material** (`.thinMaterial`): input fields, token chips,
-  receive/send container surfaces on iOS < 26. ~14 usages.
-- **Fallback — Quaternary Fill** (`Color.quaternary`): when the surface is too
-  small or too dense for a material blur to read cleanly.
+- **Quiet surface** (`.quietSurface(in: shape)`): a `.quaternary` fill on the
+  canvas; inside a bottom sheet, the sheet's own control fill. Used for the
+  seed card, the server field, the onboarding back button and other containers
+  that hold real interactive content.
+- **Input surface** (`.inputSurface(in: shape)`): the quiet surface plus a 0.5pt
+  `separator` edge, for text-entry containers.
+- **Capsule button** (`.capsuleButton()`): see Buttons in §5.
+
+All three live in `ios/felt/Views/Components/SurfaceModifiers.swift`.
 
 ### Named Rules
 
@@ -1019,14 +1030,18 @@ no exceptions. The Floating-Toast Exception that once permitted a single soft
 shadow on `NotificationBadgeView` is retired along with the toast itself (the
 home receive confirmation now lives on the balance — see Notifications). If you
 find yourself reaching for a shadow, the layout is wrong; the alternative is a
-hairline `CanvasDivider`, a material change, or Liquid Glass.
+hairline `CanvasDivider` or a quiet fill.
 
-**The Glass-As-Surface Rule.** Liquid Glass is a *surface*, not a *decoration*.
-It belongs on container shapes (`Capsule`, `RoundedRectangle(cornerRadius: 12)`)
-that hold real interactive content. It never wraps text purely for visual
-texture. The general absolute ban on "glassmorphism as default" still applies;
-this app earns its glass because the underlying iOS 26 API is genuinely the
-right tool for the job.
+**The No-Glass Rule (2026-12-06).** felt uses no Liquid Glass. Never call
+`.glassEffect`, `GlassEffectContainer`, `.buttonStyle(.glass)` or
+`.glassProminent`. A surface is a quiet fill, and it belongs only on container
+shapes (`Capsule`, `RoundedRectangle(cornerRadius: 12)`) that hold real
+interactive content, never on text for texture. Every toolbar item turns off
+iOS 26's shared glass background with `.withoutSharedBackground()`, so toolbar
+icons stand bare on the canvas. What iOS draws itself and gives no way to turn
+off stays as the system draws it: the floating tab bar, the navigation back
+button, menus, alerts and the keyboard. Do not replace those with custom
+controls to get rid of their glass; they stay native.
 
 ## 5. Components
 
@@ -1035,13 +1050,13 @@ right tool for the job.
 - **Shape:** `Capsule()` is the default for every full-width action — primary
   and otherwise. `RoundedRectangle(cornerRadius: 12)` for inline pill chips
   and notification cards. No rectangular buttons.
-- **Primary & Secondary — `.glassButton()`** (= `FullWidthCapsuleButtonStyle`):
-  full-width Liquid Glass capsule rendered with `.regular.tint(Color.primary
-  .opacity(0.15)).interactive()` on iOS 26+, falling back to `.quaternary` on
-  iOS 18–25. `.body.weight(.semibold)`, `.padding(.vertical, 18)`. Pressed
-  state: opacity 0.85 with a `.snappy(0.18)` animation. Disabled: opacity 0.4.
+- **Primary & Secondary — `.capsuleButton()`** (= `FullWidthCapsuleButtonStyle`):
+  full-width capsule with a `.quaternary` fill on every iOS version (solid
+  inverse ink inside a bottom sheet). `.body.weight(.semibold)`,
+  `.padding(.vertical, 18)`. Pressed state: scale 0.97 and opacity 0.85.
+  Disabled: the grey `DisabledControlOpacity` pair.
   **This is the only button surface vocabulary in the app.** Defined in
-  `ios/CashuWallet/Views/Components/LiquidGlassModifiers.swift`. Used everywhere a
+  `ios/CashuWallet/Views/Components/SurfaceModifiers.swift`. Used everywhere a
   button needs a visible affordance: Create Wallet, Continue, Pay, Send,
   Receive, Copy, Restore, etc. *(2026-10-18: a payment's commit is no longer
   the white primary. Send's "Pay {amount} sat", the Cashu request's Pay and
@@ -1050,22 +1065,22 @@ right tool for the job.
 - **Text link — `.textLinkButton()`** (= `TextLinkButtonStyle`): the canonical
   borderless, text-only tertiary action. `.subheadline.weight(.medium)`,
   `.secondary`, press-dim to 0.6, disabled 0.4 — the same feedback family as
-  `glassButton()`. The style owns font + color + feedback only; layout
+  `capsuleButton()`. The style owns font + color + feedback only; layout
   (full-width, padding, an optional leading SF Symbol like the "+" on "Add
   custom mint URL") stays at the call site, since text links range from inline
   ("Copy") to full-width ("Skip", "Add custom mint URL"). Used for "Skip" /
   "Skip for now", "Copy", and "Add custom mint URL". Defined
-  in `ios/CashuWallet/Views/Components/LiquidGlassModifiers.swift`.
+  in `ios/CashuWallet/Views/Components/SurfaceModifiers.swift`.
 - **Utility — `.buttonStyle(.plain)`** with a bare SF Symbol (no text label),
-  often wrapped in `.liquidGlass(in: Capsule(), interactive: true)` when the
-  symbol earns a glass surface. Reserved for **icon-only** actions: the
+  often wrapped in `.quietSurface(in: Capsule(), interactive: true)` when the
+  symbol earns a surface. Reserved for **icon-only** actions: the
   unit-symbol toggle on the main wallet, the truncated Lightning address copy
   chip, the "Back" chevron, and inline chevron disclosures. Text links go
   through `.textLinkButton()`, not raw `.plain`.
-- **Home action row — raw `.liquidGlass(in: Capsule(), interactive: true)`**:
-  the Receive / Scan / Send triptych in `MainWalletView` uses inline glass
-  rather than `glassButton()` because it needs `GlassEffectContainer` (iOS 26
-  merged-glass effect) and three different shapes (Capsule + Circle + Capsule).
+- **Home action row — raw `.quietSurface(in: Capsule(), interactive: true)`**:
+  the Receive / Scan / Send triptych in `MainWalletView` uses an inline quiet
+  surface rather than `capsuleButton()` because it needs three different shapes
+  (Capsule + Circle + Capsule).
   Typography and padding match `FullWidthCapsuleButtonStyle` exactly
   (`.body.weight(.semibold)`, `.padding(.vertical, 18)`) so it reads as one
   family.
@@ -1077,17 +1092,13 @@ right tool for the job.
   label below, with `PressableButtonStyle` press feedback. The metrics mirror
   Android's `CircularMethodButton` (72dp circle · 32dp icon · 40dp gap) for
   cross-platform parity. This is Apple's sheet-action-circle
-  pattern (Maps, Find My, Wallet) — deliberately **not** Liquid Glass: the row
-  scrolls with the sheet's content, and the content layer gets no glass. Glass
-  here would sit on the sheet's own glass background (glass can't sample
-  glass) and turn near-invisible under the system Clear appearance; the
-  semantic fill renders identically under Clear and Tinted and adapts to
-  Increase Contrast. Same surface on all OS versions. The carve-out beyond the
+  pattern (Maps, Find My, Wallet). The semantic fill adapts to Increase
+  Contrast and is the same surface on all OS versions. The carve-out beyond the
   full-width capsule stays justified because the SF Symbol *is* the affordance
   (icon-only, no text on the surface).
 - **Press feedback — `PressableButtonStyle`**: 0.97 scale on press down
   (`.snappy(0.09)`), spring back on release (`.snappy(0.18)`). Apply only
-  where the glass style doesn't already carry feedback (the chooser
+  where the button style doesn't already carry feedback (the chooser
   cascade).
 
 ### History Rows
@@ -1232,11 +1243,25 @@ section. Defined in `HistoryView.swift` → `cashuRequestRow(request:, staggerIn
   `.thinMaterial` `RoundedRectangle(cornerRadius: 14)` container.
 - **TextField** (Settings): historically `.textFieldStyle(.roundedBorder)` — the
   system rounded style. *Carve-out (2026-07-05): the Nostr relay field dropped
-  `.roundedBorder` for the `.thinMaterial`/`liquidGlass`
+  `.roundedBorder` for the `inputSurface`
   `RoundedRectangle(cornerRadius: 14)` input used by `ImportP2PKSheet`, so the
   Nostr settings hub reads as one family with Locked Ecash. New settings inputs
-  should follow that glass field, not `.roundedBorder`.* Any remaining
+  should follow that input surface, not `.roundedBorder`.* Any remaining
   `.roundedBorder` fields are legacy.
+- **Scan on Send to** *(2026-12-06, iOS)*: a glass block the address
+  field's height, set beside the field on its line (`ScanBlockButton`), in
+  place of the "Scan QR code" row with its `qrcode.viewfinder` glyph, which
+  read as an outdated pattern. The block is the block card's waiting glass
+  (`secondarySystemFill` frame, corners at 22%, a face inset 12.5%) with a
+  nine by nine QR of the padlock grid's cells on its face: finders at 90%
+  ink, data at 55%, the rest at 10%. Its cells search in as the vault's
+  secrets do, then every 5.2 s the liquid's lit line rises through the face
+  over 1.1 s, lighting the cells it crosses. Reduce Motion: it stands still.
+  No words; VoiceOver reads "Scan QR code". The sheet under the field stays
+  empty. The user picked Beside from four directions prototyped side by side
+  (Block, Cells, Beside, Eye) in `dev/prototypes/send-scan`.
+  Why: the row was a generic system pattern; the block is felt's own
+  drawing and keeps Scan within reach without taking the sheet.
 - **Amount entry**: never a raw TextField. The dedicated
   `ios/CashuWallet/Views/Components/AmountEntryView.swift` view owns this — a
   full-screen canvas with `CurrencyAmountDisplay`, fiat-primary toggle, mint
@@ -1403,7 +1428,7 @@ mint still wanted more, so the sheet now says "Pending" until the ecash lands.
   better when stacked tightly between editable rows. (If this divergence
   bothers a reader, the right fix is to add an `inset` and `tint` parameter
   to `CanvasDivider`, not to introduce a third hairline.)
-- **Actions**: two siblings via `glassButton()` — "Copy" (stays visually stable
+- **Actions**: two siblings via `capsuleButton()` — "Copy" (stays visually stable
   and raises the shared confirmation toast) and "New Request" (regenerates,
   rotating the QR). Order matters: the existing request lives on the left
   because it is the thing you'd usually share; the destructive-ish rotate
@@ -1633,20 +1658,37 @@ colors — never emoji, never `PaymentMethodKind.symbol` glyphs. *Carve-out
 avatar in `CurrencyPickerSheet`, and only there — clipped inside the circular
 `CurrencyAvatar` so it reads as a contained flag chip (the Family idiom), not
 loose inline emoji. Everywhere else the no-emoji rule stands.
+*Carve-out (flow entry points, 2026-12-06):* see The Drawn-Entry Rule.
+
+**The Drawn-Entry Rule.** An entry point inside a flow sheet (Send to,
+Receive) is never a system list row of SF Symbol, title, subtitle and
+chevron. It is drawn in the block style and set where the hand already is,
+as Scan on Send to is (`ScanBlockButton`, beside the address field; §5
+Inputs). Toolbar utility buttons (the Wallet and Send tabs' scan buttons)
+keep their SF Symbols.
+Why: in the user's words, the row is "an outdated UI pattern. We have our
+own illustration and design language."
+
+**The Picture-Is-the-Label Rule.** A control drawn in the block style whose
+picture says what it does (a QR for Scan) has no visible label. The words
+live only in its accessibility label ("Scan QR code"). This is the control's
+side of the empty-state rule (§5 Empty states): a picture that already says
+it takes no words.
+Why: the user's own words, "it's clear enough it means scan."
 
 **The Plain-Button Rule.** Utility actions (close `xmark`, copy, refresh,
 chevron disclosure) use `.buttonStyle(.plain)` with an SF Symbol. They do not
-wear glass material unless the symbol genuinely needs the affordance of being
+wear a surface unless the symbol genuinely needs the affordance of being
 "an interactive surface" (the unit toggle, the lightning address chip). Most
 of the time, plain is correct.
 
 **The Singular-Button Rule.** When a button needs a surface, that surface is
-Liquid Glass via `.glassButton()` (or, for the home action row, the inline
-`.liquidGlass(in: Capsule(), interactive: true)` that matches it). There is no
+the quiet capsule of `.capsuleButton()` (or, for the home action row, the inline
+`.quietSurface(in: Capsule(), interactive: true)` that matches it). There is no
 stroked-capsule outline variant, no inverted-ink fill variant, no
 `.buttonStyle(.bordered)`. Hierarchy between two CTAs comes from **order,
 copy, and disabled state** — never from a parallel button vocabulary. A
-"secondary" Liquid Glass button stacked under a "primary" one is intentional:
+"secondary" capsule button stacked under a "primary" one is intentional:
 they are siblings, not parent-and-child.
 
 **The Text-Link Rule.** A borderless, text-only tertiary action ("Skip",
@@ -1660,7 +1702,7 @@ Singular-Button Rule, because a text link has no surface. Raw
 Plain-Button Rule). A leading SF Symbol on a text link (the "+" on "Add custom
 mint URL") is allowed — it lives in the call-site label, not the style.
 
-**The Iconless-CTA Rule.** Primary `glassButton()` CTAs at the bottom of a
+**The Iconless-CTA Rule.** Primary `capsuleButton()` CTAs at the bottom of a
 sheet are **text-only**. No leading SF Symbol, no `Label(_:systemImage:)`,
 no `HStack { Image + Text }`. The verb already lives in the label
 ("Copy Invoice", "New Request", "Send", "Pay"), so an icon next to it is
@@ -1842,9 +1884,8 @@ screenshot frame deliberately mirrors production here (background modifier, no
 real app was black-on-black, which is exactly how this shipped unnoticed.
 
 **The Seed Card Exception (2026-08-05).** The onboarding seed step
-(`showMnemonic`) renders its 12 words inside a single container: Liquid Glass on
-iOS 26+ / `.quaternary` below (`.liquidGlass(in: RoundedRectangle(cornerRadius:
-14))`), `surfaceContainerHigh` at `RoundedCornerShape(14.dp)` on Android. This is
+(`showMnemonic`) renders its 12 words inside a single container: a `.quaternary`
+fill (`.quietSurface(in: RoundedRectangle(cornerRadius: 14))`), `surfaceContainerHigh` at `RoundedCornerShape(14.dp)` on Android. This is
 the **only** screen permitted a content container, and the carve-out is narrow on
 purpose:
 
@@ -1853,7 +1894,7 @@ purpose:
 - The card is **load-bearing for the gesture**. Tap-to-reveal previously targeted
   an invisible rectangle with no edges. The container is what tells you where to
   tap, so it is an affordance, not decoration — exactly the case the
-  Glass-As-Surface Rule permits.
+  No-Glass Rule permits.
 
 The canvas around it stays bare. The Flat-By-Default Rule and the No-Shadow
 Absolute still apply to it in full: no shadow, no border, no per-word chrome
@@ -1927,8 +1968,8 @@ code must be).
    from a *scale or opacity*.
 4. **Press feedback** — `PressableButtonStyle` scales to 0.97 on press
    (`.snappy(0.09)`), springs back to 1.0 on release (`.snappy(0.18)`).
-   Color/opacity unchanged. Apply only where the glass surface doesn't
-   already carry feedback; `glassButton()` ships its own pressed opacity drop.
+   Color/opacity unchanged. Apply only where the button style doesn't
+   already carry feedback; `capsuleButton()` ships its own pressed opacity drop.
    *Amended 2026-08-06:* the asymmetry is the point — feedback belongs on
    touch-**down** and must feel immediate, while the release is the system
    responding and can settle. `FullWidthCapsuleButtonStyle` and
@@ -2078,7 +2119,7 @@ curve or a delight beat):*
   timing). Never on a money value (Numbers Are Sacred), never ambient, always
   dropped under `accessibilityReduceMotion`. Bounce stays reserved for the one
   celebration beat: a failure or historical-review glyph never bounces.
-  (`AnyTransition.materializeBlur` lives in `LiquidGlassModifiers.swift`; the
+  (`AnyTransition.materializeBlur` lives in `SurfaceModifiers.swift`; the
   onboarding exemption below additionally rides it on stage and headline
   entrances — pre-wallet only.)
 - **Blur as a cross-fade *mask*** *(added 2026-08-06 — onboarding button-morph
@@ -2197,9 +2238,9 @@ mock's Python), and the compose layout-invariant test.
 Exits stay subtler than entrances throughout (the carve-out above). The
 layout grammar (revised by design review 2026-08-05): **every** step, welcome
 included, titles itself at the top (`OnboardingStepHeader`, riding the stage
-swap) with its actions anchored to the bottom edge and a circular Liquid Glass
+swap) with its actions anchored to the bottom edge and a circular `.quaternary`
 back button
-(`OnboardingBackButton`, `.quaternary` pre-26) wherever a retreat exists.
+(`OnboardingBackButton`) wherever a retreat exists.
 Every step's title lands on the same line whether or not it has a retreat:
 the back button fills a bar band below the safe area, and a step without one
 (the terminal restore screens) **reserves that band** instead of riding up
@@ -2247,9 +2288,9 @@ drags still scroll, so it adds nothing to either path's cost.
 - **Do** use `Capsule()` for full-width primary and secondary buttons, and
   `RoundedRectangle(cornerRadius: 12)` for inline chips and notifications.
   Stick to the spacing scale (4, 6, 8, 12, 16, 20, 24, 28).
-- **Do** branch with `if #available(iOS 26.0, *)` for Liquid Glass and provide
-  a quiet `.thinMaterial` or `.quaternary` fallback. Never ship a Liquid Glass
-  surface that breaks on iOS 18.
+- **Do** use `.quietSurface(in:)`, `.inputSurface(in:)` and `.capsuleButton()`
+  for surfaces, and `.withoutSharedBackground()` on every toolbar item. Never
+  add Liquid Glass (The No-Glass Rule, §4).
 - **Do** use `CanvasDivider()` when a single-canvas detail needs explicit row
   separation. Home and History transaction activity intentionally omit it.
 - **Do** name iOS text styles (`.body`, `.largeTitle`, `.caption`) so Dynamic
@@ -2315,7 +2356,7 @@ drags still scroll, so it adds nothing to either path's cost.
   reason. No other "supporting tile" pattern qualifies.*
 - **Don't** wrap a screen's content in nested cards or in a single full-bleed
   container with `cornerRadius: 16`. Use the bare canvas + `CanvasDivider`.
-  *The mint card row on home is a horizontally-scrolling row of Liquid Glass
+  *The mint card row on home is a horizontally-scrolling row of quiet-fill
   tiles, not a container wrapping content — the canvas underneath is still
   bare, and the transactions list below sits on it directly.*
   *The onboarding seed phrase is the one screen with a content container — see
