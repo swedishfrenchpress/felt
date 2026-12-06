@@ -73,6 +73,10 @@ spend.txid
   to, an address of another network) and checks its result in full. What it cannot know is whether the coin is still
   unspent and whether the amount you gave is right. Read the coin from the raw funding transaction, and make sure it
   has a confirmation.
+* **The fee cannot be raised afterwards.** Replacing the spend with one that pays more would be a second,
+  different spend. Choose the fee with room to spare. If the spend still sits unconfirmed, send the very same
+  bytes again, or let the wallet that receives the payment spend it onward with a higher fee (child pays for
+  parent). The spend signals replaceability only because its sequence number carries the nonce.
 * **Fresh entropy for every vault**, from the system's random number generator. Two vaults must not share entropy.
   The level and the network are part of the derivation, so the same bytes at another level or on another network
   give an unrelated vault, but do not rely on that.
