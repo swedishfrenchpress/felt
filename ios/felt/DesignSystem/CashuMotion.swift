@@ -55,8 +55,14 @@ enum CashuMotion {
     static let blockCascade: Double = 0.045
     /// A waiting payment's block filling as time passes. Linear: it is a clock.
     static func blockFill(seconds: Double) -> Animation { .linear(duration: seconds) }
-    /// The last of the fill before the block turns: quick, then the turn.
-    static let blockTopUp: Animation = .easeOut(duration: 0.3)
+    /// The last of the fill before the block turns: quick, then the turn. A
+    /// strong ease-out: the built-in curve is too weak to read as a fill.
+    static let blockTopUp: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.3)
+    /// The next block turning into a mined one once it is found: the mined
+    /// block comes in over the fill while it tops up.
+    static let blockTurn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.24)
+    /// How long the found block takes in its place before the chain moves.
+    static let blockFoundHold: Double = 0.3
     /// The block settling after it turns, from a little larger.
     static let blockSettle: Animation = .smooth(duration: 0.55)
     /// The strip giving way to the settled block or the vault's guarding grid.

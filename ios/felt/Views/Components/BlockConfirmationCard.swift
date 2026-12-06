@@ -227,10 +227,12 @@ private struct BlockColumn: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
-            .cashuText(.metadata)
-            .monospacedDigit()
+            // Before the role, which sets its own factor of 1: the closer
+            // modifier wins, and a height must shrink before it is cut.
             .lineLimit(1)
             .minimumScaleFactor(0.7)
+            .cashuText(.metadata)
+            .monospacedDigit()
             .frame(height: labelHeight)
             .contentTransition(.opacity)
     }
@@ -248,6 +250,10 @@ struct BlockFace: View {
     @State private var topUp = false
     @State private var scale: CGFloat = 1
     @State private var found = false
+    /// While a full glass block turns into a mined one: a still copy of the
+    /// full glass underneath, so the cross-fade never shows the page through
+    /// both half-faded faces.
+    @State private var turning = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -262,6 +268,7 @@ struct BlockFace: View {
         let corner = size * 0.22
         let inset = size * 0.125
         ZStack {
+            if turning { fullGlass(corner: corner, inset: inset) }
             RoundedRectangle(cornerRadius: corner, style: .continuous)
                 .fill(outer)
                 .overlay {
@@ -301,6 +308,25 @@ struct BlockFace: View {
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
                 withAnimation(CashuMotion.blockSettle) { scale = 1 }
+            }
+        case (.waiting, .mined):
+            // Home's next block, found: it tops up, then turns into a mined
+            // block over a still copy of itself, with no settle (it is not a
+            // payment of yours).
+            guard !reduceMotion else {
+                withAnimation(CashuMotion.reducedFade) { shown = new }
+                return
+            }
+            withAnimation(CashuMotion.blockTopUp) { topUp = true }
+            Task { @MainActor in
+                // Halfway through the top-up its strong curve is nearly full,
+                // so the still copy matches, and the block never rests on the
+                // liquid's tone.
+                try? await Task.sleep(for: .milliseconds(150))
+                turning = true
+                withAnimation(CashuMotion.blockTurn) { shown = new; topUp = false }
+                try? await Task.sleep(for: .milliseconds(300))
+                turning = false
             }
         case (.searching, .waiting):
             // Found: the nine stay lit a moment, then the spend waits like any payment.
@@ -381,6 +407,29 @@ struct BlockFace: View {
                 .minimumScaleFactor(0.6)
                 .padding(.horizontal, 3)
                 .transition(.opacity)
+        }
+    }
+
+    /// A waiting block filled to the top, drawn still: what sits under a
+    /// found block while it turns.
+    private func fullGlass(corner: CGFloat, inset: CGFloat) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: corner, style: .continuous)
+                .fill(Color(.secondarySystemFill))
+                .overlay {
+                    RoundedRectangle(cornerRadius: corner, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.08), lineWidth: 1)
+                }
+            RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous)
+                .fill(Color(.secondarySystemFill))
+                .overlay {
+                    Rectangle().fill(LinearGradient(
+                        colors: [Color.primary.opacity(0.34), Color.primary.opacity(0.22)],
+                        startPoint: .top, endPoint: .bottom
+                    ))
+                }
+                .clipShape(RoundedRectangle(cornerRadius: corner * 0.6, style: .continuous))
+                .padding(inset)
         }
     }
 

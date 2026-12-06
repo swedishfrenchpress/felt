@@ -25,6 +25,7 @@ struct ComponentCatalogView: View {
         case empty(title: String, systemImage: String, artwork: Artwork, description: String)
         case wrapField(strength: Double)
         case vault(VaultCatalogPage)
+        case newestBlocks(NewestBlocksCatalogView.Mode)
 
         init(rawValue: String?) {
             if let rawValue, let vault = VaultCatalogPage(rawValue: rawValue) {
@@ -52,11 +53,11 @@ struct ComponentCatalogView: View {
             case "wrap-field-full": self = .wrapField(strength: 1)
             case "wrap-field-half": self = .wrapField(strength: 0.5)
             case "wrap-field-faint": self = .wrapField(strength: 0.2)
-            case "empty-wallet":
-                self = .empty(
-                    title: "No Activity Yet", systemImage: "tray", artwork: .ball,
-                    description: "Your recent payments will show up here."
-                )
+            case "empty-wallet": self = .newestBlocks(.steady)
+            case "empty-wallet-loading": self = .newestBlocks(.loading)
+            case "empty-wallet-live": self = .newestBlocks(.live)
+            case "empty-wallet-burst": self = .newestBlocks(.burst)
+            case "empty-wallet-regtest": self = .newestBlocks(.regtest)
             case "empty-history":
                 self = .empty(
                     title: "No Activity Yet", systemImage: "clock.arrow.circlepath", artwork: .hourglass,
@@ -93,6 +94,8 @@ struct ComponentCatalogView: View {
                 .ignoresSafeArea()
         case .vault(let vault):
             VaultCatalogView(page: vault)
+        case .newestBlocks(let mode):
+            NewestBlocksCatalogView(mode: mode)
         case .empty(let title, let systemImage, let artwork, let description):
             NativeEmptyState(title: title, systemImage: systemImage, artwork: artwork, description: description)
         case .historyRows:
@@ -183,6 +186,63 @@ struct ComponentCatalogView: View {
             content()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+/// Home's empty state, the newest blocks, fed the way the server feeds it.
+struct NewestBlocksCatalogView: View {
+    enum Mode {
+        /// Four blocks a few minutes apart.
+        case steady
+        /// No blocks for three seconds, as on first land before the first sync.
+        case loading
+        /// A block found every seven seconds, to watch it turn and move.
+        case live
+        /// Three blocks found at once after three seconds, as after the app
+        /// was in the background.
+        case burst
+        /// A fresh Regtest chain: only its 2011 genesis block, then 101 mined at once.
+        case regtest
+    }
+
+    let mode: Mode
+    @State private var blocks: [ChainBlock] = []
+
+    var body: some View {
+        NewestBlocksStrip(blocks: blocks, network: mode == .regtest ? .regtest : .bitcoin)
+            .padding(.horizontal, 24)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .task { await feed() }
+    }
+
+    private func feed() async {
+        switch mode {
+        case .steady:
+            blocks = CatalogSamples.blocks()
+        case .loading:
+            try? await Task.sleep(for: .seconds(3))
+            blocks = CatalogSamples.blocks()
+        case .live:
+            var tip: UInt32 = 978_929
+            blocks = CatalogSamples.blocks(tip: tip)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(7))
+                tip += 1
+                blocks = [ChainBlock(height: tip, time: Date())] + blocks
+            }
+        case .burst:
+            blocks = CatalogSamples.blocks(tip: 999_999, now: Date().addingTimeInterval(-85 * 60))
+            try? await Task.sleep(for: .seconds(3))
+            blocks = [
+                ChainBlock(height: 1_000_002, time: Date().addingTimeInterval(120)),
+                ChainBlock(height: 1_000_001, time: Date().addingTimeInterval(-60)),
+                ChainBlock(height: 1_000_000, time: Date().addingTimeInterval(-180)),
+            ] + blocks
+        case .regtest:
+            blocks = [ChainBlock(height: 0, time: Date(timeIntervalSince1970: 1_296_688_602))]
+            try? await Task.sleep(for: .seconds(3))
+            blocks = (0...101).reversed().map { ChainBlock(height: UInt32($0), time: Date()) }
+        }
     }
 }
 

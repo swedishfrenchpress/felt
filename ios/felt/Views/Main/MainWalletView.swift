@@ -441,16 +441,15 @@ struct MainWalletView: View {
             if items.isEmpty {
                 Group {
                     if walletManager.hasLoadedTransactions {
-                        NativeEmptyState(
-                            title: "No Activity Yet",
-                            systemImage: "tray",
-                            artwork: .ball,
-                            description: "Your recent payments will show up here."
-                        )
+                        // The newest blocks and the next one, and nothing
+                        // else: the zero balance already says there is no
+                        // activity (DESIGN.md, "Empty states").
+                        NewestBlocksStrip(blocks: walletManager.recentBlocks, network: walletManager.network)
+                            .padding(.horizontal, 8)
                     } else {
                         // Keep the pre-load slot quiet until the wallet's
                         // history has been read, so a returning wallet never
-                        // flashes "No Activity Yet" under a real balance.
+                        // flashes an empty state under a real balance.
                         Color.clear
                     }
                 }

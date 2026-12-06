@@ -1548,8 +1548,22 @@ shows the next block beside the last three.
 - **Home's empty state is the newest blocks:** the upcoming block and the
   three newest, as the block card draws them, and nothing else. Before the
   first sync answers, the four shapes stand faint with no words and fill in
-  where they stand. Chosen 2026-12-06 and not built yet: the app still shows
-  the crystal ball. Prototype: `dev/prototypes/home-empty-state` (Blocks).
+  where they stand. No entrance: Home opens many times a day. When the next
+  block is found its words change at once ("just now"), it tops up
+  (`CashuMotion.blockTopUp`), and 150 ms in the mined block fades in over a
+  still copy of the full glass (`blockTurn`), so the cross-fade never dips to
+  the page. After `blockFoundHold` the chain moves right on `blockSlide`
+  from the right end: the oldest leaves on `reflow`, then each newer block
+  `blockCascade` later, the found block last, so every block moves into room
+  already made; a new next block comes in from the left once the found block
+  is mostly out of its place. Words travel with their blocks and swap without
+  a cross-fade. Under Reduce
+  Motion the whole strip cross-fades. Its words stop growing at xxxLarge and
+  shrink to 70% before they are cut. Worked out in `NewestBlocks`, drawn by
+  `NewestBlocksStrip`, tested in `BlockConfirmationTests`; the catalog's
+  `empty-wallet` pages (`-loading`, `-live`, `-burst`, `-regtest`) show each
+  case. Prototype: `dev/prototypes/home-empty-state` (Blocks).
+- **Android:** not yet. See the parity checklist.
 
 ### Notifications
 

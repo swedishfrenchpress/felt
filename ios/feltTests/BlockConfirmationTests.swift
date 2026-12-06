@@ -246,4 +246,80 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 3600, now: now), "in 60 min")
         XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 86_400, now: now), "in 24 h")
     }
+
+    func testOldBlocksRollUpToDaysThenTheDate() {
+        XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-47 * 3600), now: now), "47 h ago")
+        XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-3 * 86_400), now: now), "3 d ago")
+        let genesis = Date(timeIntervalSince1970: 1_296_688_602)
+        XCTAssertEqual(
+            BlockConfirmation.ago(genesis, now: now),
+            genesis.formatted(.dateTime.day().month(.abbreviated).year())
+        )
+        XCTAssertFalse(BlockConfirmation.ago(genesis, now: now).contains("h ago"))
+    }
+
+    // MARK: - Home's newest blocks
+
+    /// DESIGN.md: the upcoming block never says "late". It says "in ~N min",
+    /// then "soon"; its liquid stops at 85%; Regtest says "next".
+    func testUpcomingBlockNeverLate() {
+        for minutes in stride(from: 0.0, through: 24 * 60, by: 0.5) {
+            let label = NewestBlocks.upcomingLabel(minutesSinceNewest: minutes, network: .bitcoin)
+            XCTAssertFalse(label.contains("late"), "\(minutes) min: \(label)")
+            XCTAssertTrue(label == "soon" || label.hasPrefix("in ~"), "\(minutes) min: \(label)")
+            XCTAssertLessThanOrEqual(NewestBlocks.upcomingFill(minutesSinceNewest: minutes, network: .bitcoin), 0.85)
+        }
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 0, network: .bitcoin), "in ~10 min")
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 3, network: .signet), "in ~7 min")
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 9.6, network: .bitcoin), "soon")
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: 30, network: .regtest), "next")
+        XCTAssertEqual(NewestBlocks.upcomingFill(minutesSinceNewest: 30, network: .regtest), 0)
+        XCTAssertEqual(NewestBlocks.upcomingFill(minutesSinceNewest: 5, network: .bitcoin), 0.425, accuracy: 0.001)
+    }
+
+    func testNewestBlocksAreTheNextBlockThenTheThreeNewest() {
+        let model = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        XCTAssertEqual(model.items.map(\.id), ["h978930", "h978929", "h978928", "h978927"])
+        XCTAssertEqual(model.items.map(\.top), ["978,930", "978,929", "978,928", "978,927"])
+        XCTAssertEqual(model.items.map(\.bottom), ["in ~6 min", "4 min ago", "15 min ago", "23 min ago"])
+        guard case .next(let fill) = model.items[0].kind else { return XCTFail("not the next block") }
+        XCTAssertEqual(fill, 0.34, accuracy: 0.001)
+        XCTAssertEqual(
+            model.spoken,
+            "Next block 978,930, in about 6 minutes. Block 978,929, 4 min ago. Block 978,928, 15 min ago. Block 978,927, 23 min ago."
+        )
+    }
+
+    func testFoundBlockKeepsItsIdentityIntoTheChain() {
+        let before = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        let found = [ChainBlock(height: 978_930, time: now)] + chain()
+        let after = NewestBlocks(blocks: found, network: .bitcoin, now: now)
+        XCTAssertEqual(before.items[0].id, after.items[1].id)
+        XCTAssertEqual(after.items[1].kind, .mined)
+        XCTAssertEqual(after.items[1].bottom, "just now")
+        XCTAssertEqual(after.items[0].id, "h978931")
+    }
+
+    func testNoBlocksYetIsFourQuietShapes() {
+        let model = NewestBlocks(blocks: [], network: .bitcoin, now: now)
+        XCTAssertEqual(model.items.map(\.id), ["p0", "p1", "p2", "p3"])
+        XCTAssertEqual(model.items[0].kind, .placeholder(leading: true))
+        XCTAssertTrue(model.items.allSatisfy { $0.top.isEmpty && $0.bottom.isEmpty })
+        XCTAssertEqual(model.spoken, "Newest blocks, loading.")
+    }
+
+    func testFreshRegtestChainFillsTheRestWithShapes() {
+        let genesis = ChainBlock(height: 0, time: Date(timeIntervalSince1970: 1_296_688_602))
+        let model = NewestBlocks(blocks: [genesis], network: .regtest, now: now)
+        XCTAssertEqual(model.items.map(\.id), ["h1", "h0", "p2", "p3"])
+        XCTAssertEqual(model.items[0].bottom, "next")
+        XCTAssertTrue(model.spoken.hasPrefix("Next block 1, when it is mined. Block 0, "))
+    }
+
+    func testBlockStampedAheadIsJustIn() {
+        let ahead = [ChainBlock(height: 978_930, time: now.addingTimeInterval(120))] + chain()
+        let model = NewestBlocks(blocks: ahead, network: .bitcoin, now: now)
+        XCTAssertEqual(model.items[0].bottom, "in ~10 min")
+        XCTAssertEqual(model.items[1].bottom, "just now")
+    }
 }

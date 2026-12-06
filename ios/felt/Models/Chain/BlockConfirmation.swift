@@ -357,12 +357,16 @@ struct BlockConfirmation: Equatable {
         date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
     }
 
-    /// "just now", "4 min ago", "2 h ago".
+    /// "just now", "4 min ago", "2 h ago", "3 d ago", then the date: a
+    /// server that has not answered for days, or Regtest's genesis block from
+    /// 2011, never reads "312 h ago".
     static func ago(_ time: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(time) / 60)
         if minutes < 1 { return "just now" }
         if minutes < 90 { return "\(minutes) min ago" }
-        return "\(minutes / 60) h ago"
+        if minutes < 48 * 60 { return "\(minutes / 60) h ago" }
+        if minutes < 30 * 24 * 60 { return "\(minutes / (24 * 60)) d ago" }
+        return time.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
     /// "16 min late", "2 h late".

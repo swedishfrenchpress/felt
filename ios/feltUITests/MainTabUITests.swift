@@ -23,7 +23,8 @@ final class MainTabUITests: UITestBase {
         XCTAssertTrue(app.buttons["wallet-balance"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["wallet-settings-button"].exists)
         XCTAssertTrue(app.buttons["wallet-scan-button"].exists)
-        XCTAssertTrue(app.staticTexts["No Activity Yet"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["home-newest-blocks"].exists)
+        XCTAssertFalse(app.staticTexts["No Activity Yet"].exists)
         XCTAssertFalse(app.buttons["wallet-action-receive"].exists)
         XCTAssertFalse(app.buttons["wallet-action-send"].exists)
     }
