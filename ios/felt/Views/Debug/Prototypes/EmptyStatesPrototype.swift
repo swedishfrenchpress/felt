@@ -129,8 +129,9 @@ private struct ProtoReceiveButton: View {
     let action: () -> Void
 
     var body: some View {
+        // Quiet on purpose: receiving is not this screen's main action.
         Button("Receive bitcoin", action: action)
-            .glassButton(prominent: true)
+            .flatSheetSecondaryButton()
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
             .accessibilityIdentifier("proto-receive")

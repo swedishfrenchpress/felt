@@ -3,7 +3,9 @@ import SwiftUI
 /// The vault before its first use: what it is, what to know, and the way in.
 struct VaultIntroView: View {
     /// What the wallet can do about the vault right now. The button always
-    /// does something: it is never shown switched off.
+    /// does something: it is never shown switched off. Only moving in is the
+    /// screen's main action; receiving is offered quietly, since it belongs
+    /// to the wallet and has its own tab.
     enum Way: Equatable {
         /// The wallet holds enough: move some in.
         case moveIn
@@ -55,7 +57,7 @@ struct VaultIntroView: View {
                 case .receive(let note):
                     self.note(note)
                     Button("Receive bitcoin", action: onReceive)
-                        .glassButton(prominent: true)
+                        .flatSheetSecondaryButton()
                         .accessibilityIdentifier("vault-receive")
                 case .waiting(let note):
                     HStack(spacing: 8) {
