@@ -12,6 +12,9 @@ struct VaultStatus: Equatable {
         case protected
         /// The phone is looking for the one transaction that opens the vault.
         case opening(tries: UInt64)
+        /// The spend is found and kept, and is being handed to the network.
+        /// Not yet on its way: it may never leave the phone.
+        case sending
         /// The vault's spend is sent and waiting for a block.
         case movingOut
         /// The spend is in a block and the bitcoin is back in the wallet.
@@ -55,7 +58,7 @@ struct VaultStatus: Equatable {
         switch stage {
         case .movingIn: 0
         case .protected: 1
-        case .opening, .movingOut: 2
+        case .opening, .sending, .movingOut: 2
         case .movedOut: 3
         }
     }

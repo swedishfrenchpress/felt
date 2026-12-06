@@ -51,7 +51,7 @@ struct VaultRow: View {
         case nil, .movedOut: "Empty"
         case .movingIn: "Moving in"
         case .protected: "Protected"
-        case .opening: "Opening"
+        case .opening, .sending: "Opening"
         case .movingOut: "Moving out"
         }
     }

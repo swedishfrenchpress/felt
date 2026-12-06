@@ -12,7 +12,7 @@ import SwiftUI
 /// `empty-history`, `empty-search`, `empty-filter`, `wrap-field`,
 /// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`, `vault-row`,
 /// `vault-intro`, `vault-moving-in`, `vault-protected`, `vault-opening`,
-/// `vault-moving-out`, `vault-moved-out`, `vault-demo`.
+/// `vault-sending`, `vault-moving-out`, `vault-moved-out`, `vault-demo`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {

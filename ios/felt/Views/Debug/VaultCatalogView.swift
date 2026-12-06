@@ -9,6 +9,7 @@ enum VaultCatalogPage: String {
     case movingIn = "vault-moving-in"
     case protected = "vault-protected"
     case opening = "vault-opening"
+    case sending = "vault-sending"
     case movingOut = "vault-moving-out"
     case movedOut = "vault-moved-out"
     case demo = "vault-demo"
@@ -71,6 +72,8 @@ struct VaultCatalogView: View {
                 vault(.protected)
             case .opening:
                 vault(.opening(tries: 1_204_518_400))
+            case .sending:
+                vault(.sending)
             case .movingOut:
                 vault(.movingOut)
             case .movedOut:
