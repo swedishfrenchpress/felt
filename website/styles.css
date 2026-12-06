@@ -1,4 +1,4 @@
-/* felt, research build. One light page: big condensed type, system text, two screenshots.
+/* felt, research build. One light page: big condensed type, system text, the app's own screens.
    felt's own rules apply: monochrome, colour only for state, restraint over flourish. */
 
 /* Fallbacks matched to Archivo's height and width, so headings hold their place while it loads. */
@@ -210,9 +210,23 @@ figcaption { margin-top: 14px; font-size: var(--t-sm); color: var(--dim); max-wi
   background: #fff;
 }
 .phone img { width: 100%; height: auto; }
-.shots { display: grid; grid-template-columns: repeat(2, minmax(0, 300px)); justify-content: center; gap: clamp(24px, 5vw, 72px); margin-top: 56px; }
-.shots figcaption { text-align: center; margin-inline: auto; }
-@media (max-width: 560px) { .shots { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; } }
+
+/* ── The vault in the app: pieces of its screens, laid out as cards ── */
+.parts {
+  margin-top: 56px; padding: clamp(16px, 3.5vw, 40px); border-radius: 28px; background: var(--fill);
+  display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(12px, 1.8vw, 20px);
+  align-items: start;
+}
+.parts-col { display: grid; gap: clamp(12px, 1.8vw, 20px); }
+/* The right column starts lower, so the cards read as placed rather than gridded. */
+.parts-col + .parts-col { margin-top: 48px; }
+.part-card { background: #fff; border-radius: 22px; overflow: hidden; box-shadow: 0 0 0 1px var(--fill-2); }
+.part-card img { width: 100%; height: auto; }
+@media (max-width: 760px) {
+  /* One column, in the vault's own order: the row, Protected, why, the search, then checking it. */
+  .parts { grid-template-columns: minmax(0, 1fr); }
+  .parts-col { display: contents; }
+}
 
 /* ── Guide: the in-app walk-through ─────────────────────────── */
 /* Text on the left at reading width, the screen it describes on the right. */

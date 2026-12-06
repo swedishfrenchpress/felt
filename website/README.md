@@ -7,7 +7,7 @@ vault (PQSB), a two-part test guide, things to know, and an FAQ. No build step.
   bottom. An empty link shows its button as "link coming soon".
 - `styles.css`: light mode only. Display type is Archivo (condensed width) from
   Google Fonts, body text is the system font.
-- `img/`: app icon and two iOS simulator screenshots.
+- `img/`: app icon, the vault guide's iOS simulator screenshots, pieces of the vault's screens (`vault-parts/`) and pictures of linked sites (`links/`).
 
 ## Deploy on Vercel
 

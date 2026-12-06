@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..800&display=swap">
-<link rel="stylesheet" href="styles.css?v=23">
+<link rel="stylesheet" href="styles.css?v=25">
 </head>
 <body>
 
@@ -80,19 +80,20 @@
     </div>
   </section>
 
-  <!-- ─────────────────────────────── Screens -->
+  <!-- ─────────────────────────────── The vault in the app -->
   <section id="app" class="wrap centered">
-    <h2>One balance.<br>Nothing else.</h2>
-    <p class="lede intro">felt holds on-chain bitcoin and nothing more: one seed phrase, one balance, an address to receive on, and a way to send.</p>
-    <div class="shots">
-      <figure>
-        <div class="phone"><img src="img/onboarding.png" width="640" height="1391" alt="felt's first screen: Your bitcoin. In your pocket. With Create Wallet and Restore Wallet buttons." loading="lazy"></div>
-        <figcaption>Start with a wallet of your own.</figcaption>
-      </figure>
-      <figure>
-        <div class="phone"><img src="img/wallet.png" width="640" height="1391" alt="felt's Wallet tab showing three payments of 47,800 sat received" loading="lazy"></div>
-        <figcaption>Three vault spends received on a private test network (regtest).</figcaption>
-      </figure>
+    <h2>The vault<br>shows its work</h2>
+    <p class="lede intro">Every vault screen says where your bitcoin is, what is happening underneath, and where to check it for yourself.</p>
+    <div class="parts">
+      <div class="parts-col">
+        <div class="part-card" style="order: 2"><img src="img/vault-parts/top-protected.png" width="900" height="470" alt="The vault holding 15,000 sat, with 2,122 sat to move back. The tracker shows Moved in done and Protected as the current stop, before Moved out." loading="lazy"></div>
+        <div class="part-card" style="order: 4"><img src="img/vault-parts/why-opening.png" width="900" height="425" alt="What is happening: Your iPhone is searching. It changes a counter inside the transaction, which changes nothing about where the bitcoin goes, and checks whether nine of the vault's secrets fit. It takes about 14 million tries on average. Some searches take a few times longer; that is luck, not a fault." loading="lazy"></div>
+      </div>
+      <div class="parts-col">
+        <div class="part-card" style="order: 1"><img src="img/vault-parts/vault-row.png" width="900" height="261" alt="The Wallet tab's Vault section: a Quantum vault row with a padlock, marked Empty." loading="lazy"></div>
+        <div class="part-card" style="order: 3"><img src="img/vault-parts/why-protected.png" width="900" height="306" alt="What is happening: Your bitcoin is in the vault. It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them." loading="lazy"></div>
+        <div class="part-card" style="order: 5"><img src="img/vault-parts/see-for-yourself.png" width="900" height="328" alt="See for yourself: a link to Espresso's public list of vault spends. Espresso Systems, who designed the vault, list every vault spend they find on Bitcoin and check each one again. Yours should be among them within a day." loading="lazy"></div>
+      </div>
     </div>
   </section>
 
