@@ -10,7 +10,9 @@ import SwiftUI
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
 /// `empty-history`, `empty-search`, `empty-filter`, `wrap-field`,
-/// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`.
+/// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`, `vault-row`,
+/// `vault-intro`, `vault-moving-in`, `vault-protected`, `vault-review`,
+/// `vault-opening`, `vault-moving-out`, `vault-moved-out`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {
@@ -22,8 +24,13 @@ struct ComponentCatalogView: View {
         case feeSpeeds
         case empty(title: String, systemImage: String, artwork: Artwork, description: String)
         case wrapField(strength: Double)
+        case vault(VaultCatalogPage)
 
         init(rawValue: String?) {
+            if let rawValue, let vault = VaultCatalogPage(rawValue: rawValue) {
+                self = .vault(vault)
+                return
+            }
             switch rawValue {
             case "history-rows": self = .historyRows
             case "receipt-received": self = .receipt(CatalogSamples.received)
@@ -82,6 +89,8 @@ struct ComponentCatalogView: View {
         case .wrapField(let strength):
             WrapFieldView(staticTime: 2.71, strength: strength)
                 .ignoresSafeArea()
+        case .vault(let vault):
+            VaultCatalogView(page: vault)
         case .empty(let title, let systemImage, let artwork, let description):
             NativeEmptyState(title: title, systemImage: systemImage, artwork: artwork, description: description)
         case .historyRows:
