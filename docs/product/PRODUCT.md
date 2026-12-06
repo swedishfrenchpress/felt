@@ -179,9 +179,14 @@ Amount first, then the address, then a review.
    Normal is selected by default. Each speed shows its fee as an amount, never
    as a rate.
 4. **Sending and result.** The commit button sends. The sheet shows "Sending",
-   then "Bitcoin sent" with Done and "View in History", or the failure with
-   Try Again. Done closes the sheet, clears the Send tab, and returns to the
-   Wallet tab.
+   then "Bitcoin sent" with Done, or the failure with Try Again. Sent, the
+   sheet shows the check grid over the amount, "to" the address, when its
+   block is due ("Waiting for a block, in 6 min"), and the network fee and
+   total. It stays live: when the payment is in a block, the grid lights a
+   green check and the words turn to "Confirmed" and its block. Done closes
+   the sheet, clears the Send tab, and returns to the Wallet tab. History is
+   not offered here; it is the one action only when the payment could not be
+   confirmed.
 
 When the address is already known (a scanned or pasted address, or a
 `bitcoin:` link), the Send tab shows it in the pinned To row, and Continue goes

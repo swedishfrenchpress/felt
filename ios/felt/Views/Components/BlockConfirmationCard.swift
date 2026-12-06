@@ -60,6 +60,10 @@ private struct BlockConfirmationContent: View {
                 case .settled:
                     BlockFace(kind: .yours, size: 72)
                         .transition(sceneChange)
+                case .checked:
+                    // The grid that guarded the vault, its padlock now a check.
+                    CheckGrid(level: 1, landed: true)
+                        .transition(sceneChange)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -129,6 +133,7 @@ private struct BlockConfirmationContent: View {
         case .strip: 0
         case .guarding: 1
         case .settled: 2
+        case .checked: 3
         }
     }
 
@@ -626,6 +631,175 @@ struct PadlockGrid: View {
             }
         }
         .accessibilityHidden(true)
+    }
+}
+
+/// Where a cell of the vault's 79 sits: nine rows of nine, the last row of
+/// seven centred.
+enum VaultGuardGridPosition {
+    static func of(_ index: Int) -> (row: Int, column: Int) { VaultGuardGrid.position(index) }
+}
+
+/// The vault's 79 secrets as a payment's mark: the sent screen's, and the
+/// vault's once its bitcoin is back in the wallet. Still while it waits: the
+/// level rises as rows a tone brighter, the way the guarding grid draws its
+/// padlock, and nothing flickers (flicker is the search, the phone at work).
+/// It comes in as the guarding grid does, cell by cell. When the block is
+/// found it tops up, and 150 ms in a check lights in its own cells in the
+/// order it is drawn, 40 ms apart, each turning green and growing as the
+/// search's found nine do. Mounted already landed, it lights the check once
+/// it is in. Reduce Motion: no entrance, no climb, and the check fades in.
+struct CheckGrid: View {
+    /// How far its time has run, 0 to 1: the rows under it are a tone brighter.
+    var level: Double
+    /// Its block is found.
+    var landed: Bool
+
+    @State private var appeared: Date?
+    @State private var landedAt: Date?
+    /// The level the moment it landed, for the top-up to start from.
+    @State private var landedFrom = 0.0
+    @State private var animating = false
+    /// Which run of the clock is the latest, so an earlier one ending never stops it.
+    @State private var run = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let size: CGFloat = 108
+    static let rest = VaultGuardGrid.rest
+    static let lit = VaultGuardGrid.lockRest
+    static let checkRows = [
+        ".........",
+        ".........",
+        ".......#.",
+        "......##.",
+        ".....##..",
+        ".##.##...",
+        "..###....",
+        "...#.....",
+        ".........",
+    ]
+    /// The check's cells in the order a check is drawn: down the short leg,
+    /// then up the long one.
+    static let strokeOrder: [Int: Int] = {
+        let cells = (0..<VaultGuardGrid.count).filter { index in
+            let (row, column) = VaultGuardGrid.position(index)
+            return Array(checkRows[row])[column] == "#"
+        }
+        let sorted = cells.sorted { a, b in
+            let (rowA, columnA) = VaultGuardGrid.position(a)
+            let (rowB, columnB) = VaultGuardGrid.position(b)
+            if columnA != columnB { return columnA < columnB }
+            return columnA <= 3 ? rowA < rowB : rowA > rowB
+        }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
+    }()
+
+    static let enterLength: TimeInterval = VaultGuardGrid.enterLength
+    static let topUpLength: TimeInterval = 0.3
+    /// The check starts halfway through the top-up, as a found block turns (`blockTurn`).
+    static let turnDelay: TimeInterval = 0.15
+    static let strokeStagger: TimeInterval = VaultGuardGrid.rowStagger
+    static let cellTurn: TimeInterval = 0.24
+    static var landLength: TimeInterval {
+        turnDelay + Double(strokeOrder.count - 1) * strokeStagger + cellTurn
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: !animating)) { context in
+            Canvas { canvas, area in
+                let pitch = min(area.width, area.height) / 9
+                let cell = pitch * 0.58
+                let origin = CGPoint(x: (area.width - pitch * 9) / 2, y: (area.height - pitch * 9) / 2)
+                let now = context.date
+                let shownLevel = levelShown(at: now) * 9
+                let sinceLanding = landedAt.map { now.timeIntervalSince($0) }
+                func square(_ index: Int, side: CGFloat) -> Path {
+                    let (row, column) = VaultGuardGrid.position(index)
+                    let rect = CGRect(
+                        x: origin.x + (CGFloat(column) + 0.5) * pitch - side / 2,
+                        y: origin.y + (CGFloat(row) + 0.5) * pitch - side / 2,
+                        width: side, height: side
+                    )
+                    return Path(roundedRect: rect, cornerRadius: side * 0.28)
+                }
+                for index in 0..<VaultGuardGrid.count {
+                    let row = VaultGuardGrid.position(index).row
+                    let under = min(1, max(0, shownLevel - Double(8 - row)))
+                    var alpha = Self.rest + (Self.lit - Self.rest) * under
+                    var seen = 1.0
+                    if let appeared {
+                        let since = now.timeIntervalSince(appeared) - Double((index * 37) % 23) / 23 * 0.5
+                        seen = min(1, max(0, since / 0.26))
+                    }
+                    guard landed else {
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * seen)))
+                        continue
+                    }
+                    let order = Self.strokeOrder[index]
+                    let turn = turnProgress(sinceLanding, order: order)
+                    if order != nil {
+                        // The ink goes as the green comes in over it, a little larger.
+                        let grown = cell * (1 + 0.3 * (reduceMotion ? 1 : turn))
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * (1 - turn) * seen)))
+                        canvas.fill(square(index, side: grown), with: .color(.green.opacity(turn * seen)))
+                    } else {
+                        alpha += (Self.rest - alpha) * turn
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * seen)))
+                    }
+                }
+            }
+        }
+        .frame(width: Self.size, height: Self.size)
+        .onAppear {
+            if landed {
+                landedFrom = 1
+                // Mounted landed: the check lights once the cells are in.
+                landedAt = reduceMotion ? .distantPast : Date().addingTimeInterval(Self.enterLength)
+            }
+            guard !reduceMotion else { return }
+            appeared = Date()
+            run(for: Self.enterLength + (landed ? Self.landLength : 0) + 0.1)
+        }
+        .onChange(of: landed) { _, isLanded in
+            guard isLanded else { landedAt = nil; return }
+            landedFrom = min(1, max(0, level))
+            landedAt = Date()
+            run(for: reduceMotion ? 0.25 : Self.landLength + 0.1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func levelShown(at now: Date) -> Double {
+        let waiting = min(1, max(0, level))
+        guard landed, let landedAt else { return waiting }
+        if reduceMotion { return 1 }
+        let u = min(1, max(0, now.timeIntervalSince(landedAt) / Self.topUpLength))
+        return landedFrom + (1 - landedFrom) * Self.strongEaseOut(u)
+    }
+
+    /// 0 to 1 for one cell's turn: by stroke order for the check, all at once
+    /// for the rest. Reduce Motion: one 200 ms fade for every cell.
+    private func turnProgress(_ since: TimeInterval?, order: Int?) -> Double {
+        guard let since else { return 0 }
+        if reduceMotion { return min(1, max(0, since / 0.2)) }
+        let start = Self.turnDelay + Double(order ?? 0) * Self.strokeStagger
+        return Self.strongEaseOut(min(1, max(0, (since - start) / Self.cellTurn)))
+    }
+
+    /// The app's strong ease-out, `timingCurve(0.23, 1, 0.32, 1)`, near enough
+    /// for a canvas: a quartic out.
+    static func strongEaseOut(_ u: Double) -> Double { 1 - pow(1 - u, 4) }
+
+    /// Runs the clock for the entrance or the landing, then stops it: nothing
+    /// moves while it waits.
+    private func run(for seconds: TimeInterval) {
+        run += 1
+        let this = run
+        animating = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            if run == this { animating = false }
+        }
     }
 }
 

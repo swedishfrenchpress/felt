@@ -1452,7 +1452,8 @@ shows the next block beside the last three.
   deposit is seen, in a compact form that shares the QR's square with the
   amount. Where even the compact card cannot fit that square (the largest text
   sizes), the face keeps the amount and the plain "Pending" line. The Send
-  "Bitcoin sent" result screen keeps its own celebration and shows no card.
+  "Bitcoin sent" result screen keeps its own celebration and shows no card:
+  its mark is the **check grid** (below).
 - **Three scenes, one height.** The strip while a payment waits or has just
   landed. Once the payment's own block has left the strip (four newer
   blocks), the strip gives way to the **settled block**: the green block alone,
@@ -1460,7 +1461,8 @@ shows the next block beside the last three.
   A payment with no block list yet counts as settled 40 minutes after its
   block's time. For the vault, once its own block has left the strip while
   the bitcoin is protected, the strip gives way to the **guarding grid**
-  (below). The scenes cross-fade with a slight settle on
+  (below), and once it has left after the bitcoin came back, to the **check
+  grid**, landed (below): the grid that held the padlock ends on a check. The scenes cross-fade with a slight settle on
   `CashuMotion.blockScene`; the next scene comes in once the leaving one has
   gone. The user chose each from side-by-side prototypes (2026-12-06).
 - **The strip:** four blocks. While the payment waits, the first is the payment
@@ -1532,9 +1534,9 @@ shows the next block beside the last three.
 - **The same blocks elsewhere** *(2026-12-06, a consistency pass the user
   asked for)*: the search's 79 secrets are the guarding grid's rounded
   squares, the short last row centred, the nine found lit green; the "Bitcoin
-  sent" screen shows the waiting glass block, a fifth full, where the 64pt
-  green check stood, since the payment is not in a block yet and green and the
-  bounce belong to the moment it lands; and the vault's row on the Wallet tab
+  sent" screen showed the waiting glass block, a fifth full, where the 64pt
+  green check stood (*amended 2026-12-06: it now shows the check grid,
+  below*); and the vault's row on the Wallet tab
   shows the vault's own block in small (glass filling while bitcoin moves,
   the locked vault block while protected, and when empty an empty glass block
   with an open lock). The empty vault screen's mark is the padlock grid, open
@@ -1547,6 +1549,39 @@ shows the next block beside the last three.
   crystal ball; the user's pick from three directions. Later the same day the
   chrome artwork was retired everywhere: History's empty states show their
   system glyph. See The No-Chrome Rule, §7.)*
+- **The check grid** *(2026-12-06, the user's pick, "Check", from three
+  directions built on the vault's grid, after rounds of Tide and Lands)*: the
+  vault's 79 secrets as a payment's mark, on the "Bitcoin sent" screen and as
+  the vault's last scene once its bitcoin is back and settled (`CheckGrid`).
+  108pt, the guarding grid's size and tones: 26% ink, the rows under its level
+  50%. The sent screen's grid is the amount's picture: grid, amount, "Bitcoin
+  sent", "to bc1q…", "Waiting for a block, in 6 min" (late in the caution
+  colour), and the fee and total on one line by Done (stacked when they do not
+  fit). Its level starts at a fifth and climbs to full when the payment is
+  due (`BlockConfirmation.fill`, against `usualWait`), looked at every 15
+  seconds; the screen stays live, and when the wallet sees the payment in a
+  block the title and the line under it fade through to "Confirmed" (green)
+  and "In block 978,930", the due line goes, with a success haptic and an
+  announcement.
+  - **Still while it waits.** Nothing flickers: flicker is the search, the
+    phone at work, and a payment waiting for a block is between blocks.
+  - **In, cell by cell,** as the guarding grid comes in (0.26 s a cell over
+    0.5 s of hashed offsets), with the words on the screen's own beats.
+  - **Found:** the level tops up in 0.3 s on the strong ease-out
+    (`blockTopUp`'s curve); 150 ms in, as a found block turns, the check lights
+    in the order it is drawn, down the short leg and up the long one, 40 ms
+    apart (the padlock's `rowStagger`), each cell going from ink to green and
+    growing 1.3 times over 240 ms (`blockTurn`), as the search's found nine
+    do. The other cells settle back to 26%. All lit in under a second.
+    Mounted already landed (the vault), it lights the check once its cells are
+    in.
+  - **Reduce Motion:** no entrance and no climb; the check fades in over
+    200 ms.
+  Why: the grid has become felt's recurring motif, and the user asked the sent
+  screen to lean into it; the check is drawn in its own cells the way the
+  padlock is. A sent payment's receipt keeps the glass block in the strip: the
+  check grid is the sent moment's mark and the vault's ending, not a second
+  drawing for every waiting payment.
 - **The leading block is the user's payment only when there is one.**
   Otherwise it is the upcoming block: glass, labelled with the next height,
   its liquid rising with the minutes since the newest block. Never a "Yours"

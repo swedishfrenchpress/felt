@@ -381,6 +381,15 @@ struct SendSheet: View {
 
     // Result
     @State private var sent: PreparedSend?
+    /// When the payment went out, and how long one of its fee usually waits:
+    /// the sent face's grid climbs with that wait.
+    @State private var sentAt: Date?
+    @State private var expectedWait: TimeInterval?
+    #if DEBUG
+    /// The catalog's stand-in for the wallet seeing the payment's block.
+    @State private var previewLandedHeight: UInt32?
+    private var previewLandsAfter: TimeInterval?
+    #endif
     @State private var failureMessage: String?
 
     init(
@@ -406,7 +415,7 @@ struct SendSheet: View {
     #if DEBUG
     /// A face of the sheet with made-up values, for the debug catalog.
     enum Preview {
-        case review, insufficient, feesUnavailable, sending, sent, failed, unconfirmed
+        case review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
     }
 
     init(preview: Preview) {
@@ -433,7 +442,7 @@ struct SendSheet: View {
             results = [:]
             feesUnavailable = true
         case .sending: step = .sending
-        case .sent: step = .sent
+        case .sent, .landing, .landed: step = .sent
         case .failed: step = .failed
         case .unconfirmed: step = .unconfirmed
         }
@@ -444,8 +453,23 @@ struct SendSheet: View {
         // Nothing to load: the values above are the review.
         _didStartReview = State(initialValue: true)
         _sent = State(initialValue: send(705))
+        if step == .sent {
+            _sentAt = State(initialValue: Date().addingTimeInterval(-4 * 60))
+            _expectedWait = State(initialValue: 10 * 60)
+        }
+        if preview == .landed { _previewLandedHeight = State(initialValue: 978_930) }
+        if preview == .landing { previewLandsAfter = 3 }
     }
     #endif
+
+    /// The block the sent payment is in, once the wallet has seen it.
+    private var landedHeight: UInt32? {
+        #if DEBUG
+        if let previewLandedHeight { return previewLandedHeight }
+        #endif
+        guard let sent else { return nil }
+        return walletManager.transactions.first { $0.id == sent.txid }?.confirmedHeight
+    }
 
     private var selected: Result<PreparedSend, WalletError>? { prepared[speed] }
 
@@ -470,6 +494,14 @@ struct SendSheet: View {
                     // sending, sent and failed, so it owns the morph.
                     statusView(statusPhase)
                         .transition(SharedAxis.fadeThrough)
+                        #if DEBUG
+                        .task {
+                            // The catalog's landing: the block comes a moment in.
+                            guard let previewLandsAfter else { return }
+                            try? await Task.sleep(for: .seconds(previewLandsAfter))
+                            previewLandedHeight = 978_930
+                        }
+                        #endif
                 } else {
                     switch step {
                     case .sendTo: sendToFace.transition(SharedAxis.fadeThrough)
@@ -855,7 +887,8 @@ struct SendSheet: View {
             rows.append(.init(
                 label: "To",
                 value: VaultManager.shared.isNamedVault(send.address)
-                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address)
+                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address),
+                isRecipient: true
             ))
             rows.append(.init(label: "Amount", isAmount: true, value: format(send.amount)))
             rows.append(.init(label: "Network fee", value: format(send.fee)))
@@ -869,6 +902,9 @@ struct SendSheet: View {
             failureTitle: "Payment failed",
             awaitingNetwork: step == .unconfirmed,
             onViewHistory: onViewHistory,
+            sentAt: sentAt,
+            expectedWait: expectedWait,
+            landedHeight: landedHeight,
             onDone: onDone,
             onRetry: {
                 // The payment built for the failed try is gone; build again.
@@ -898,11 +934,15 @@ struct SendSheet: View {
                 // would cut the face swap.
                 try? await Task.sleep(for: .milliseconds(1))
                 onSent()
+                if case .sent = outcome { sentAt = Date() }
                 withAnimation(CashuMotion.reflow) {
                     switch outcome {
                     case .sent: step = .sent
                     case .unconfirmed: step = .unconfirmed
                     }
+                }
+                if case .sent = outcome {
+                    expectedWait = await walletManager.usualWait(forTransaction: send.txid, fee: send.fee)
                 }
             } catch {
                 try? await Task.sleep(for: .milliseconds(1))

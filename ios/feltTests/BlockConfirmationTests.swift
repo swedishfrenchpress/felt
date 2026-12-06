@@ -200,6 +200,30 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(movedOut.title, "Back in your wallet")
     }
 
+    func testTheVaultEndsOnItsGridWithACheckOnceItsBlockHasLeftTheStrip() {
+        let three = BlockConfirmation(story: vault(.movedOut, inHeight: 978_927, outHeight: 978_930), blocks: chain(tip: 978_933), now: now)
+        XCTAssertEqual(three.scene, .strip)
+        let four = BlockConfirmation(story: vault(.movedOut, inHeight: 978_927, outHeight: 978_930), blocks: chain(tip: 978_934), now: now)
+        XCTAssertEqual(four.scene, .checked)
+        XCTAssertEqual(four.title, "Back in your wallet")
+        XCTAssertEqual(four.detail, "Settled in block 978,930. This vault is used up.")
+        let paid = BlockConfirmation(story: payment(minutesAgo: 60, height: 978_930), blocks: chain(tip: 978_934), now: now)
+        XCTAssertEqual(paid.scene, .settled, "an ordinary payment keeps its green block")
+    }
+
+    func testTheCheckIsDrawnDownTheShortLegThenUpTheLongOne() {
+        let order = CheckGrid.strokeOrder.sorted { $0.value < $1.value }.map { VaultGuardGridPosition.of($0.key) }
+        XCTAssertEqual(order.count, 13)
+        XCTAssertEqual(order.first?.column, 1, "it starts at the short leg's top")
+        XCTAssertEqual(order.first?.row, 5)
+        XCTAssertEqual(order.last?.column, 7, "it ends at the long leg's top")
+        XCTAssertEqual(order.last?.row, 2)
+        let lowest = order.max { $0.row < $1.row }
+        XCTAssertEqual(lowest?.row, 7, "the turn at the bottom")
+        XCTAssertTrue(zip(order, order.dropFirst()).allSatisfy { $0.column <= $1.column }, "left to right")
+        XCTAssertLessThan(CheckGrid.landLength, 1, "the check is lit within a second of the block")
+    }
+
     func testASpendBeingHandedToTheNetworkPromisesNoTimeYet() {
         let sending = BlockConfirmation(story: vault(.sending, inHeight: 978_930), blocks: chain(tip: 978_930), now: now)
         XCTAssertEqual(sending.items[0].id, "out", "the same block that waits once the server has it")

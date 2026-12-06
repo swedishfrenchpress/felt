@@ -55,7 +55,7 @@ final class NavigationManager: ObservableObject {
         return incomingRequest
     }
 
-    /// "View in History" from a finished payment.
+    /// "View in History" from a payment that could not be confirmed.
     func openHistory() {
         selectedTab = .wallet
         showsHistory = true
