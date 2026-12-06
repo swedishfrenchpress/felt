@@ -22,7 +22,7 @@ struct ComponentCatalogView: View {
         case receivePayment(OnchainDepositStatus)
         case send(SendSheet.Preview)
         case feeSpeeds
-        case empty(title: String, systemImage: String, artwork: Artwork, description: String)
+        case empty(title: String, systemImage: String, description: String)
         case wrapField(strength: Double)
         case vault(VaultCatalogPage)
         case newestBlocks(NewestBlocksCatalogView.Mode)
@@ -60,17 +60,17 @@ struct ComponentCatalogView: View {
             case "empty-wallet-regtest": self = .newestBlocks(.regtest)
             case "empty-history":
                 self = .empty(
-                    title: "No Activity Yet", systemImage: "clock.arrow.circlepath", artwork: .hourglass,
+                    title: "No Activity Yet", systemImage: "clock.arrow.circlepath",
                     description: "Your first payment will show up here."
                 )
             case "empty-search":
                 self = .empty(
-                    title: "No Results", systemImage: "magnifyingglass", artwork: .magnifier,
+                    title: "No Results", systemImage: "magnifyingglass",
                     description: "No activity matches \"coffee\"."
                 )
             case "empty-filter":
                 self = .empty(
-                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle", artwork: .pot,
+                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle",
                     description: "No transactions match this filter."
                 )
             default: self = .matrix
@@ -96,8 +96,8 @@ struct ComponentCatalogView: View {
             VaultCatalogView(page: vault)
         case .newestBlocks(let mode):
             NewestBlocksCatalogView(mode: mode)
-        case .empty(let title, let systemImage, let artwork, let description):
-            NativeEmptyState(title: title, systemImage: systemImage, artwork: artwork, description: description)
+        case .empty(let title, let systemImage, let description):
+            NativeEmptyState(title: title, systemImage: systemImage, description: description)
         case .historyRows:
             padded {
                 ForEach(CatalogSamples.rows) { transaction in

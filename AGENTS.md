@@ -12,14 +12,15 @@
 
 ## Design
 
-- Before building or changing UI, read `docs/product/DESIGN.md`, and `docs/android/DESIGN-ANDROID.md` for Android.
+- Before building or changing UI, read `docs/product/DESIGN.md`.
+- Never draw liquid chrome or any rendered 3D object (crystal ball, chrome padlock, reflective metal, roses reflected in a surface). That look is retired. felt's pictures are blocks and grid cells drawn in code, or SF Symbols. See The No-Chrome Rule in `docs/product/DESIGN.md` §7.
 
-## Cross-platform parity
+## Platforms: iOS only for now
 
-- Always aim for cross-platform compatibility and the same level of quality across the iOS and Android apps, including behavior, UX polish, accessibility, tests, and documentation.
-- Use only platform-native UI components in both apps: native iOS components on iOS and native Android components on Android. Do not introduce cross-platform UI frameworks or web-based UI substitutes.
-- When a feature or user-facing change is requested or implemented for only one platform, explicitly ask the user whether they want the equivalent work implemented for the other platform as well. Do not silently assume that a platform-specific divergence is intentional.
-- If the user chooses to keep a change platform-specific, clearly note the resulting parity gap and any follow-up work needed for the other platform.
+- felt is being built for iOS only. Android is paused.
+- Do not build, change, test or document Android work, and do not touch `android/` or `docs/android/`. Leave them exactly as they are.
+- Do not ask whether a change should also be made on Android, and do not add Android follow-ups to `docs/product/ios-android-parity-checklist.md`. Mentions of Android in older docs describe the paused app; they are not tasks.
+- Use only native iOS components. Do not introduce cross-platform UI frameworks or web-based UI substitutes.
 
 ## Security fixes
 

@@ -330,26 +330,18 @@ struct HistoryView: View {
             NativeEmptyState(
                 title: "No Results",
                 systemImage: "magnifyingglass",
-                artwork: .magnifier,
                 description: "No activity matches \"\(searchText)\"."
             )
         } else if filter != .all {
             NativeEmptyState(
                 title: "Nothing Here",
                 systemImage: "line.3.horizontal.decrease.circle",
-                artwork: .pot,
                 description: "No transactions match this filter."
             )
         } else {
-            // Shares the Wallet empty state's size + centered placement (one
-            // component), but keeps its own picture (an hourglass, where the
-            // wallet has the crystal ball) and history-specific copy, so the
-            // two screens read as deliberate siblings, not accidental
-            // duplicates.
             NativeEmptyState(
                 title: "No Activity Yet",
                 systemImage: "clock.arrow.circlepath",
-                artwork: .hourglass,
                 description: "Your first payment will show up here."
             )
         }

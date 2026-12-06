@@ -6,7 +6,8 @@ product
 
 ## What felt is
 
-felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
+felt is a simple, self-custodial Bitcoin wallet for iPhone (Android is paused;
+iOS only for now). It holds
 on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
 and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
 
@@ -42,8 +43,10 @@ for an error, and a muted clock badge for pending.
   "You earned" toasts.
 - Dashboards: no stat cards, no vanity metrics.
 - Neon on black: dark mode is a system theme, not a brand statement.
-- Heavy branding: no mascots and no signature gradients. The one place felt
-  carries a picture is an empty state (see Artwork).
+- Heavy branding: no mascots and no signature gradients. felt's pictures are
+  blocks and cells drawn in code (see Pictures).
+- Liquid chrome: no chrome objects, no rendered 3D, no roses reflected in
+  metal. That look is retired (see Pictures).
 
 ## Design Principles
 
@@ -60,30 +63,41 @@ for an error, and a muted clock badge for pending.
 6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
    UTXO count or a fee rate in sats per vByte in the default flow.
 
-## Artwork
+## Pictures
 
-felt's app icon is a crystal ball in liquid chrome with roses in it. Empty
-states carry small objects in the same look, one each, so an empty screen
-reads as felt rather than as a blank list:
+felt draws its pictures from what a Bitcoin wallet actually waits on: blocks,
+and the rounded-square cells of the vault's grid. They are drawn in code from
+the system greys, the state green and the inverted ink, so they follow light
+and dark mode, Dynamic Type and Reduce Motion like the rest of the screen, and
+where they can they show live data.
 
-| Empty state | Object |
+| Where | Picture |
 |---|---|
-| Wallet tab, no activity yet | The crystal ball |
-| History, no activity yet | An hourglass |
-| History, a search with no results | A magnifying glass |
-| History, a filter with no matches | An empty flower pot |
+| Wallet tab, no activity yet | The newest blocks and the upcoming one, live, no words |
+| Quantum vault, nothing in it | The padlock grid, open |
+| History, no activity, no results, no matches | The system glyph, with a title and a line |
 
-The pictures are decoration: the title and the line under it still say
-everything. They are drawn by `dev/artwork` (one shader, one distance field
-per object) and cut into both apps' assets from there.
+A picture that shows live data stands alone. One that shows no data keeps its
+title and the line under it.
 
-Onboarding has one more piece of the same family: a quiet field of soft
-ribbons in the roses' colours (dark green, rose, blush) that drifts up from
-the bottom of the Welcome and Restore screens under a little film grain. It
-is a background and stays close to the page colour; it is never the subject.
-The same ribbons, a little stronger, make the curtain that closes onboarding.
-The ribbons are adapted from the "ribbons" look of the MIT-licensed
-ittybitty wrap shader.
+**No liquid chrome.** Until 2026-12-06 the empty states carried small objects
+in liquid chrome with roses reflected in them (a crystal ball, an hourglass, a
+magnifying glass, a flower pot, a padlock), rendered by a shader in
+`dev/artwork`. That look is retired, with its renderer and its images, and it
+must not come back: no chrome or reflective metal, no iridescent film, no
+rendered or ray-marched 3D objects. A new picture is built from blocks or
+cells, or it is the system glyph. DESIGN.md §7 has the rule (The No-Chrome
+Rule).
+
+The app icon is still the chrome crystal ball, the last piece of that look,
+until it is replaced. Nothing else borrows from it.
+
+Onboarding has one background of its own: a quiet field of soft ribbons in
+dark green, rose and blush that drifts up from the bottom of the Welcome and
+Restore screens under a little film grain. It stays close to the page colour
+and is never the subject. The same ribbons, a little stronger, make the
+curtain that closes onboarding. They are adapted from the "ribbons" look of
+the MIT-licensed ittybitty wrap shader.
 
 ## Navigation
 

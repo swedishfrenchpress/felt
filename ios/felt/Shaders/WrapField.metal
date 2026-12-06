@@ -1,6 +1,5 @@
 // The quiet field behind onboarding: soft ribbons of colour drifting up from
-// the bottom edge under a little film grain, in the colours of the roses in
-// felt's icon.
+// the bottom edge under a little film grain, in dark green, rose and blush.
 //
 // The ribbons are the "ribbons" look of ittybitty/wrap by Blake
 // (https://ittybitty.dev/shaders/wrap), ported from GLSL and cut down to the

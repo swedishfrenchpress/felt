@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>felt: home empty state</title>
-<script src="roses.js"></script>
 <style>
   /* ---------- iOS system palette (light / dark) ---------- */
   :root {
@@ -155,14 +154,6 @@
     @keyframes fade { from { opacity: 0; } }
   }
 
-  /* ---------- Turntable ---------- */
-  .tt-art {
-    width: 150px; height: 150px; margin-bottom: 14px;
-    cursor: grab; touch-action: pan-y;
-  }
-  .tt-art:active { cursor: grabbing; }
-  .tt-art canvas { width: 100%; height: 100%; display: block; }
-
   /* ---------- Ribbons ---------- */
   .rb-field { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
   .rb-field canvas { width: 100%; height: 100%; display: block; }
@@ -308,8 +299,7 @@
 
 <nav class="proto-picker" aria-label="Prototype variants">
   <span class="proto-picker-highlight" aria-hidden="true"></span>
-  <button class="proto-picker-item" data-active aria-current="true">Turntable</button>
-  <button class="proto-picker-item">Ribbons</button>
+  <button class="proto-picker-item" data-active aria-current="true">Ribbons</button>
   <button class="proto-picker-item">Blocks</button>
   <span class="proto-picker-divider" aria-hidden="true"></span>
   <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
@@ -355,193 +345,8 @@ function fitCanvas(canvas, maxScale = 3) {
   return canvas.width / canvas.offsetWidth;
 }
 
-let rosesImage;
-const rosesReady = new Promise((resolve) => {
-  rosesImage = new Image();
-  rosesImage.onload = resolve;
-  rosesImage.src = window.ROSES;
-});
-
 // ======================================================================
-// 1. Turntable: the house crystal ball, drawn live by its own shader.
-//    chrome.frag from dev/artwork, plus uSpin: the roses travel round the
-//    glass and the film on the metal turns with them.
-// ======================================================================
-const CHROME_FRAG = `#version 300 es
-precision highp float;
-uniform vec2 uRes;
-uniform sampler2D uRoses;
-uniform float uZoom;
-uniform float uSpin;
-out vec4 outColor;
-#define TAU 6.2831853
-const vec3 F0 = vec3(0.86, 0.87, 0.9);
-const vec3 TINT = vec3(1.0, 0.85, 0.92);
-const float MIRROR = 0.9;
-const float FILM = 0.57;
-float hash13(vec3 p3) { p3 = fract(p3 * 0.1031); p3 += dot(p3, p3.zyx + 31.32); return fract((p3.x + p3.y) * p3.z); }
-float noise(vec3 p) {
-  vec3 i = floor(p); vec3 f = fract(p);
-  vec3 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
-  return mix(
-    mix(mix(hash13(i), hash13(i + vec3(1, 0, 0)), u.x), mix(hash13(i + vec3(0, 1, 0)), hash13(i + vec3(1, 1, 0)), u.x), u.y),
-    mix(mix(hash13(i + vec3(0, 0, 1)), hash13(i + vec3(1, 0, 1)), u.x), mix(hash13(i + vec3(0, 1, 1)), hash13(i + vec3(1, 1, 1)), u.x), u.y),
-    u.z);
-}
-float smin(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
-mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-float roundedCylinder(vec3 p, float r, float h, float round) {
-  vec2 d = vec2(length(p.xz) - r + round, abs(p.y) - h + round);
-  return min(max(d.x, d.y), 0.0) + length(max(d, 0.0)) - round;
-}
-float ball(vec3 p) {
-  float sphere = length(p - vec3(0.0, 0.2, 0.0)) - 0.58;
-  float stand = roundedCylinder(p - vec3(0.0, -0.6, 0.0), 0.42, 0.09, 0.07);
-  return smin(sphere, stand, 0.24);
-}
-float scene(vec3 p) { return ball(p); }
-vec3 normalAt(vec3 p) {
-  const vec2 k = vec2(1.0, -1.0); const float e = 0.0008;
-  return normalize(k.xyy * scene(p + k.xyy * e) + k.yyx * scene(p + k.yyx * e) + k.yxy * scene(p + k.yxy * e) + k.xxx * scene(p + k.xxx * e));
-}
-float softbox(vec3 d, vec3 l, vec3 up, vec2 size, float soft) {
-  float c = dot(d, l); if (c <= 0.0) return 0.0;
-  vec3 u = normalize(up - l * dot(up, l)); vec3 v = cross(l, u);
-  vec2 q = abs(vec2(dot(d, u), dot(d, v)) / c) - size;
-  return 1.0 - smoothstep(-soft, soft, max(q.x, q.y));
-}
-vec3 env(vec3 d, float blur) {
-  vec3 sky = mix(vec3(0.12, 0.125, 0.14), vec3(0.42, 0.44, 0.48), smoothstep(0.0, 0.85, d.y));
-  vec3 ground = mix(vec3(0.035, 0.035, 0.04), vec3(0.006), smoothstep(0.0, -0.5, d.y));
-  vec3 col = mix(ground, sky, smoothstep(-0.015 - blur, 0.015 + blur, d.y)) * TINT;
-  float line = 1.0 / 70.0;
-  col += vec3(0.8, 0.85, 0.9) * exp(-abs(d.y - 0.01) / (line + blur)) * 0.6 * line / (line + blur);
-  // The roses travel: only their lookup turns, so the studio lights stay put
-  // and the ball reads as turning in a still room.
-  vec2 uv = vec2(0.5 + d.x * 0.42 + uSpin, 0.5 - d.y * 0.42);
-  col = mix(col, pow(textureLod(uRoses, uv, 1.5 + blur * 6.0).rgb, vec3(2.2)) * 1.5, MIRROR);
-  col += vec3(1.0) * 5.0 * softbox(d, normalize(vec3(0.2, 1.0, 0.35)), vec3(1, 0, 0), vec2(1.4, 0.18), 0.08 + blur);
-  col += vec3(0.9, 0.95, 1.0) * 3.5 * softbox(d, normalize(vec3(-1.0, 0.15, 0.4)), vec3(0, 1, 0), vec2(0.6, 0.12), 0.06 + blur);
-  col += vec3(1.0, 0.96, 0.92) * 2.5 * softbox(d, normalize(vec3(1.0, 0.05, -0.2)), vec3(0, 1, 0), vec2(0.8, 0.2), 0.08 + blur);
-  col += vec3(0.25, 0.45, 1.0) * 0.35 * pow(max(dot(d, normalize(vec3(-0.8, -0.3, 0.5))), 0.0), 3.0);
-  col += vec3(1.0, 0.35, 0.6) * 0.28 * pow(max(dot(d, normalize(vec3(0.9, -0.4, 0.3))), 0.0), 3.0);
-  return col;
-}
-vec3 aces(vec3 x) { return clamp((x * (2.51 * x + 0.03)) / (x * (2.43 * x + 0.59) + 0.14), 0.0, 1.0); }
-void main() {
-  vec2 uv = (2.0 * gl_FragCoord.xy - uRes) / uRes.y;
-  vec3 ro = vec3(0.0, 0.55, 3.2);
-  vec3 fwd = normalize(vec3(0.0, 0.04, 0.0) - ro);
-  vec3 right = normalize(cross(fwd, vec3(0.0, 1.0, 0.0)));
-  vec3 up = cross(right, fwd);
-  vec3 rd = normalize(fwd + (uv.x * right + uv.y * up) * uZoom);
-  float t = 0.0; bool hit = false;
-  for (int i = 0; i < 200; i++) {
-    float d = scene(ro + rd * t);
-    if (d < 0.0004) { hit = true; break; }
-    t += d * 0.8;
-    if (t > 6.0) break;
-  }
-  if (!hit) { outColor = vec4(0.0); return; }
-  vec3 n = normalAt(ro + rd * t);
-  vec3 r = reflect(rd, n);
-  float blur = min(0.5 * length(fwidth(r)), 0.5);
-  float ndv = clamp(dot(n, -rd), 0.0, 1.0);
-  vec3 nf = n; nf.xz *= rot(uSpin * 5.0);
-  float thick = noise(nf * 2.2 + 4.0);
-  vec3 film = 0.5 + 0.5 * cos(TAU * (thick * 1.6 + ndv * 0.9 + vec3(0.0, 0.33, 0.67)));
-  vec3 sheen = mix(vec3(1.0), film, FILM * (0.2 + pow(1.0 - ndv, 2.0)));
-  vec3 fresnel = F0 + (1.0 - F0) * pow(1.0 - ndv, 5.0);
-  outColor = vec4(pow(aces(env(r, blur) * fresnel * sheen), vec3(1.0 / 2.2)), 1.0);
-}`;
-
-function turntable() {
-  return {
-    html: `
-      <div class="tt-art enter-art" role="img" aria-label="Crystal ball"><canvas></canvas></div>
-      <div class="es-title enter-1">No Activity Yet</div>
-      <div class="es-desc enter-2">Your recent payments will show up here.</div>`,
-    async init(stage) {
-      const art = stage.querySelector('.tt-art');
-      const canvas = art.querySelector('canvas');
-      const gl = canvas.getContext('webgl2', { premultipliedAlpha: false, antialias: false });
-      const program = makeProgram(gl, CHROME_FRAG);
-      await rosesReady;
-      gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, rosesImage);
-      gl.generateMipmap(gl.TEXTURE_2D);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
-      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
-      fitCanvas(canvas);
-      const uRes = gl.getUniformLocation(program, 'uRes');
-      const uSpin = gl.getUniformLocation(program, 'uSpin');
-      gl.uniform1f(gl.getUniformLocation(program, 'uZoom'), 0.265);
-      gl.enable(gl.BLEND);
-      gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
-
-      // Spin in texture widths. Idle: a slow drift, about a minute for the
-      // roses to cross the ball. A drag throws it; it settles back to the drift.
-      const IDLE = reduceMotion ? 0 : -0.016;
-      let spin = 0.18, velocity = IDLE, dragging = false, lastX = 0, lastT = 0, last = performance.now();
-      const perPixel = () => 0.55 / art.getBoundingClientRect().width;
-
-      const draw = () => {
-        gl.viewport(0, 0, canvas.width, canvas.height);
-        gl.uniform2f(uRes, canvas.width, canvas.height);
-        gl.uniform1f(uSpin, spin);
-        gl.clearColor(0, 0, 0, 0);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-      };
-
-      const onDown = (e) => {
-        dragging = true; lastX = e.clientX; lastT = e.timeStamp; velocity = 0;
-        art.setPointerCapture(e.pointerId);
-      };
-      const onMove = (e) => {
-        if (!dragging) return;
-        const dx = e.clientX - lastX, dt = Math.max((e.timeStamp - lastT) / 1000, 1 / 240);
-        const du = -dx * perPixel();
-        spin += du;
-        // Smoothed so the throw follows the last few moves, not one jittery sample.
-        velocity = velocity * 0.6 + (du / dt) * 0.4;
-        lastX = e.clientX; lastT = e.timeStamp;
-        if (reduceMotion) draw();
-      };
-      const onUp = () => {
-        if (!dragging) return;
-        dragging = false;
-        velocity = Math.max(-1.2, Math.min(1.2, velocity));
-        if (reduceMotion) velocity = 0;
-      };
-      art.addEventListener('pointerdown', onDown);
-      art.addEventListener('pointermove', onMove);
-      art.addEventListener('pointerup', onUp);
-      art.addEventListener('pointercancel', onUp);
-
-      let raf = 0, alive = true;
-      const frame = (now) => {
-        if (!alive) return;
-        const dt = Math.min((now - last) / 1000, 1 / 20);
-        last = now;
-        if (!dragging) {
-          // Ease the throw back to the idle drift (time constant 0.9 s).
-          velocity += (IDLE - velocity) * (1 - Math.exp(-dt / 0.9));
-          spin += velocity * dt;
-        }
-        draw();
-        raf = requestAnimationFrame(frame);
-      };
-      if (reduceMotion) draw();
-      else raf = requestAnimationFrame((t) => { last = t; frame(t); });
-      return () => { alive = false; cancelAnimationFrame(raf); };
-    },
-  };
-}
-
-// ======================================================================
-// 2. Ribbons: onboarding's field (Shaders/WrapField.metal, the ribbons look
+// 1. Ribbons: onboarding's field (Shaders/WrapField.metal, the ribbons look
 //    of ittybitty/wrap by Blake, MIT) carried on into the empty wallet. It
 //    arrives as the handoff curtain's tail and clears from the top down to
 //    rest low behind the empty state.
@@ -710,7 +515,7 @@ function ribbons() {
 }
 
 // ======================================================================
-// 3. Blocks: the next block filling beside the newest three, as the block
+// 2. Blocks: the next block filling beside the newest three, as the block
 //    card draws them, and nothing else. Its data comes only from BLOCK_DATA below,
 //    shaped like WalletManager.recentBlocks: newest first, each block's
 //    height and how many minutes ago its miner stamped it.
@@ -1014,7 +819,7 @@ function firstBlock() {
 // ======================================================================
 // Harness (PICKER.md reference wiring, with variant setup/teardown)
 // ======================================================================
-const variants = [turntable, ribbons, firstBlock];
+const variants = [ribbons, firstBlock];
 const stage = document.getElementById('stage');
 const picker = document.querySelector('.proto-picker');
 const highlight = picker.querySelector('.proto-picker-highlight');
@@ -1051,7 +856,7 @@ function mount(i) {
 const dataToggle = document.getElementById('data-toggle');
 dataToggle.innerHTML = Object.entries(BLOCK_DATA).map(([k, d]) => `<button type="button" data-key="${k}">${d.label}</button>`).join('');
 function syncDataToggle() {
-  dataToggle.hidden = current !== 2;
+  dataToggle.hidden = current !== 1;
   dataToggle.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.key === dataKey())));
 }
 dataToggle.addEventListener('click', (e) => {
