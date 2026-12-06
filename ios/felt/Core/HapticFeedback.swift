@@ -1,3 +1,4 @@
+import CoreHaptics
 import UIKit
 
 /// Centralized haptic feedback utility following Apple HIG.
@@ -62,5 +63,75 @@ enum HapticFeedback {
     static func selection() {
         selectionGenerator.selectionChanged()
         selectionGenerator.prepare()
+    }
+
+    // MARK: Copy reading
+
+    /// The engine for the copy reading's ticks, started when first needed. It
+    /// shuts itself down when idle and starts again for the next pattern.
+    private static var engine: CHHapticEngine?
+    private static let supportsCoreHaptics = CHHapticEngine.capabilitiesForHardware().supportsHaptics
+
+    /// Makes and starts the engine ahead of a copy, off the main thread, so
+    /// the first reading's ticks start with it.
+    static func prepareCopyReading() {
+        guard supportsCoreHaptics, let engine = try? readyEngine() else { return }
+        engine.start { _ in }
+    }
+
+    /// The copy reading's ratchet (`CashuMotion.CopyReading`): a faint tick for
+    /// each group of the address as it lights, the last one a little firmer.
+    /// Without Core Haptics it falls back to one light impact.
+    static func copyReading(groups: Int) {
+        let times = CashuMotion.CopyReading.tickTimes(groups: groups)
+        guard !times.isEmpty else { return }
+        guard supportsCoreHaptics else {
+            impact(.light)
+            return
+        }
+        let events = times.enumerated().map { index, time in
+            let isLast = index == times.count - 1
+            return CHHapticEvent(
+                eventType: .hapticTransient,
+                parameters: [
+                    CHHapticEventParameter(
+                        parameterID: .hapticIntensity,
+                        value: isLast ? CashuMotion.CopyReading.lastTickIntensity : CashuMotion.CopyReading.tickIntensity
+                    ),
+                    CHHapticEventParameter(
+                        parameterID: .hapticSharpness,
+                        value: CashuMotion.CopyReading.tickSharpness
+                    ),
+                ],
+                relativeTime: time
+            )
+        }
+        do {
+            let engine = try readyEngine()
+            let player = try engine.makePlayer(with: CHHapticPattern(events: events, parameters: []))
+            // The engine may have shut itself down while idle. Starting it
+            // again without waiting keeps the tap's frame on time; the ticks
+            // play as soon as it runs.
+            engine.start { error in
+                guard error == nil else { return }
+                try? player.start(atTime: CHHapticTimeImmediate)
+            }
+        } catch {
+            impact(.light)
+        }
+    }
+
+    private static func readyEngine() throws -> CHHapticEngine {
+        if let engine { return engine }
+        let engine = try CHHapticEngine()
+        engine.playsHapticsOnly = true
+        engine.isAutoShutdownEnabled = true
+        // A reset (the haptic server restarting) leaves the engine unusable;
+        // the next reading makes a new one.
+        engine.resetHandler = {
+            Task { @MainActor in HapticFeedback.engine = nil }
+        }
+        self.engine = engine
+        return engine
     }
 }

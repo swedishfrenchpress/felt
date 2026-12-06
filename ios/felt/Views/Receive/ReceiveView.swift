@@ -22,6 +22,9 @@ struct ReceiveView: View {
     @State private var dismissedPaymentID: String?
     @State private var didCopy = false
     @State private var copiedResetTask: Task<Void, Never>?
+    /// While the copy reading runs through the code and the address, when it started.
+    @State private var readingStart: Date?
+    @State private var readingEndTask: Task<Void, Never>?
     @State private var isOnScreen = false
 
     private static let pollInterval: Duration = .seconds(10)
@@ -90,7 +93,9 @@ struct ReceiveView: View {
                                         size: qrSize,
                                         isLoading: address == nil,
                                         onCopy: copyAddress,
-                                        onShare: { showsShareSheet = true }
+                                        onShare: { showsShareSheet = true },
+                                        readingStart: readingStart,
+                                        readingGroups: readingGroups
                                     )
                                     .id(payload)
                                     .transition(.opacity)
@@ -179,6 +184,10 @@ struct ReceiveView: View {
             // someone leaving it.
             if visible { tabDidOpen() } else if wasVisible { tabDidClose() }
         }
+        .onChange(of: address?.address) {
+            // A new address is not the one being read.
+            stopReading()
+        }
         .onChange(of: watchedAddress, initial: true) { _, watched in
             walletManager.watchedReceiveAddress = watched
         }
@@ -213,7 +222,7 @@ struct ReceiveView: View {
         Button(action: copyAddress) {
             // Until the address is known, a stand-in of the same shape
             // holds its two lines, so nothing moves when it lands.
-            GroupedAddressText(address: address?.address ?? Self.addressPlaceholder)
+            GroupedAddressText(address: address?.address ?? Self.addressPlaceholder, readingStart: readingStart)
                 .opacity(address == nil ? 0 : 1)
                 .id(address?.address)
                 .transition(.opacity)
@@ -244,10 +253,19 @@ struct ReceiveView: View {
             HStack(spacing: 12) {
                 Button(action: copyAddress) {
                     // Both words keep their place, so the button never
-                    // changes width as one gives way to the other.
+                    // changes width as one gives way to the other. The old
+                    // word blurs out quickly and the new one comes into focus
+                    // a beat later; the reading above is the confirmation, so
+                    // the word carries no check.
                     ZStack {
-                        Text("Copy").opacity(didCopy ? 0 : 1)
-                        Label("Copied", systemImage: "checkmark").opacity(didCopy ? 1 : 0)
+                        Text("Copy")
+                            .blur(radius: didCopy && !reduceMotion ? 2 : 0)
+                            .opacity(didCopy ? 0 : 1)
+                            .animation(labelAnimation(leaving: didCopy), value: didCopy)
+                        Text("Copied")
+                            .blur(radius: !didCopy && !reduceMotion ? 2 : 0)
+                            .opacity(didCopy ? 1 : 0)
+                            .animation(labelAnimation(leaving: !didCopy), value: didCopy)
                     }
                 }
                 .flatSheetSecondaryButton()
@@ -263,13 +281,19 @@ struct ReceiveView: View {
                 .accessibilityIdentifier("receive-share")
             }
             .disabled(address == nil)
-            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: didCopy)
         }
+    }
+
+    private func labelAnimation(leaving: Bool) -> Animation {
+        if reduceMotion { return CashuMotion.reducedFade }
+        return leaving ? CashuMotion.labelOut : CashuMotion.labelIn
     }
 
     // MARK: - Behaviour
 
     private func tabDidOpen() {
+        // Ready for a copy before one comes, so the first reading starts on time.
+        HapticFeedback.prepareCopyReading()
         Task { await walletManager.loadReceiveAddress() }
     }
 
@@ -296,12 +320,19 @@ struct ReceiveView: View {
         Task { await walletManager.useNewAddress() }
     }
 
+    /// How many groups the shown address is read in.
+    private var readingGroups: Int {
+        GroupedAddressText.groups(of: address?.address ?? "").count
+    }
+
     /// Copies the full address. Share is what carries a requested amount. The
-    /// Copy button's own label confirms it, with the system haptic.
+    /// copy reading confirms it: one pass through the code and the address,
+    /// with a faint tick for each group (`CashuMotion.CopyReading`), and the
+    /// Copy button says Copied.
     private func copyAddress() {
         guard let address else { return }
         UIPasteboard.general.string = address.address
-        HapticFeedback.notification(.success)
+        startReading()
         didCopy = true
         copiedResetTask?.cancel()
         copiedResetTask = Task { @MainActor in
@@ -309,6 +340,35 @@ struct ReceiveView: View {
             guard !Task.isCancelled else { return }
             didCopy = false
         }
+    }
+
+    /// Runs the copy reading once. A copy while it is still running copies
+    /// again but neither restarts it nor plays its ticks twice: a restart would
+    /// snap half-open rows back to squares. Under Reduce Motion nothing is
+    /// read, and one light tick stands for it.
+    private func startReading() {
+        guard readingStart == nil else { return }
+        guard !reduceMotion, !IntegrationTestConfig.shouldDisableAnimations else {
+            HapticFeedback.impact(.light)
+            return
+        }
+        let groups = readingGroups
+        HapticFeedback.copyReading(groups: groups)
+        // The clock starts last, once everything else this tap does is done,
+        // so the first frame of the reading is its first moment.
+        readingStart = .now
+        readingEndTask?.cancel()
+        readingEndTask = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(CashuMotion.CopyReading.duration(groups: groups)))
+            guard !Task.isCancelled else { return }
+            readingStart = nil
+        }
+    }
+
+    /// Stops a reading at once, for an address that has changed under it.
+    private func stopReading() {
+        readingEndTask?.cancel()
+        readingStart = nil
     }
 }
 
