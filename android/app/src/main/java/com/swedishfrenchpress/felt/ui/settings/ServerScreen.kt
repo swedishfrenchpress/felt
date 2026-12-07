@@ -6,6 +6,8 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
@@ -75,6 +77,7 @@ fun ServerScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     onClose: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val settings by settingsManager.state.collectAsState()
     val scope = rememberCoroutineScope()
@@ -108,7 +111,10 @@ fun ServerScreen(
     val publicServers = settings.network.publicServers
 
     Scaffold(
-        modifier = Modifier.testTag(UiTestTags.ServerScreen),
+        modifier = Modifier
+            .testTag(UiTestTags.ServerScreen)
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,

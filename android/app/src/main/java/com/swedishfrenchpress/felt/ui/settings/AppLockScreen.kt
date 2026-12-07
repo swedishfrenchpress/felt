@@ -7,6 +7,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -45,6 +47,7 @@ fun AppLockScreen(
     settingsManager: SettingsManager,
     appLockManager: AppLockManager,
     onClose: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val settings by settingsManager.state.collectAsState()
     val lockState by appLockManager.state.collectAsState()
@@ -59,6 +62,9 @@ fun AppLockScreen(
         hasBiometrics = appLockManager.hasEnrolledBiometrics()
     }
     Scaffold(
+        modifier = Modifier
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,

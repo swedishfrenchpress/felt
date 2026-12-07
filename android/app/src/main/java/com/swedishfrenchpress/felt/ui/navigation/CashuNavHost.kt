@@ -127,6 +127,7 @@ internal fun CashuNavHost(
                 onMoveIn = onMoveIntoVault,
                 onReceive = { navController.navigateToTab(TopTab.Receive) },
                 espressoChecks = container.espressoChecks,
+                contentPadding = contentPadding,
             )
         }
         composable(Routes.SETTINGS) {
@@ -150,6 +151,7 @@ internal fun CashuNavHost(
                 appLockManager = container.appLockManager,
                 onClose = { navController.popBackStack() },
                 onOpenRestore = { navController.navigate(Routes.SETTINGS_RESTORE) },
+                contentPadding = contentPadding,
             )
         }
         composable(Routes.SETTINGS_RESTORE) {
@@ -164,6 +166,7 @@ internal fun CashuNavHost(
                 settingsManager = container.settingsManager,
                 appLockManager = container.appLockManager,
                 onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
             )
         }
         composable(Routes.SETTINGS_SERVER) {
@@ -171,10 +174,14 @@ internal fun CashuNavHost(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
             )
         }
         composable(Routes.SETTINGS_LICENSES) {
-            LicensesScreen(onClose = { navController.popBackStack() })
+            LicensesScreen(
+                onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
+            )
         }
     }
 
