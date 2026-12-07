@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -416,6 +417,10 @@ private fun SeedWordCard(
                 keyboardOptions = KeyboardOptions(
                     capitalization = KeyboardCapitalization.None,
                     autoCorrectEnabled = false,
+                    // A password field to the keyboard: it learns none of the
+                    // recovery words and offers none of them later. The words
+                    // stay visible; this rail suggests them instead.
+                    keyboardType = KeyboardType.Password,
                     imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
                 ),
                 keyboardActions = KeyboardActions(

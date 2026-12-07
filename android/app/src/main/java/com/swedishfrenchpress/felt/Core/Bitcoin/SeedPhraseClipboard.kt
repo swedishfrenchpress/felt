@@ -50,8 +50,11 @@ object SeedPhraseClipboard {
             }
         }
         clipboard.setPrimaryClip(clip)
+        // Known again later by its description alone: reading the clip's
+        // text would show Android's "felt pasted from your clipboard" notice.
+        val copiedAt = clipboard.primaryClipDescription?.timestamp
         pendingClear?.let(main::removeCallbacks)
-        val clear = Runnable { clearWhenReadable(clipboard, phrase) }
+        val clear = Runnable { clearWhenReadable(clipboard, copiedAt) }
         pendingClear = clear
         main.postDelayed(clear, LIFETIME_MS)
     }
@@ -61,23 +64,28 @@ object SeedPhraseClipboard {
      * minute ends while felt is in the background, the check waits for felt
      * to come back, so it never clears something copied since in another app.
      */
-    private fun clearWhenReadable(clipboard: ClipboardManager, phrase: String) {
+    private fun clearWhenReadable(clipboard: ClipboardManager, copiedAt: Long?) {
         val lifecycle = ProcessLifecycleOwner.get().lifecycle
         if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
-            clearIfStill(clipboard, phrase)
+            clearIfStill(clipboard, copiedAt)
             return
         }
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
                 lifecycle.removeObserver(this)
-                clearIfStill(clipboard, phrase)
+                clearIfStill(clipboard, copiedAt)
             }
         })
     }
 
-    private fun clearIfStill(clipboard: ClipboardManager, phrase: String) {
-        val current = clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.text?.toString()
-        if (current != phrase) return
+    /**
+     * Clears the clipboard if it still holds the phrase felt put there: the
+     * same label and the same moment of copying. Only the description is read,
+     * never the text, so Android shows no paste notice for it.
+     */
+    private fun clearIfStill(clipboard: ClipboardManager, copiedAt: Long?) {
+        val description = clipboard.primaryClipDescription ?: return
+        if (description.label != LABEL || copiedAt == null || description.timestamp != copiedAt) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             clipboard.clearPrimaryClip()
         } else {
