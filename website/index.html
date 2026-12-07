@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=35">
+<link rel="stylesheet" href="styles.css?v=36">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -75,7 +75,7 @@
     <div class="pin">
       <div class="wrap narr">
         <div>
-          <p class="sent"><span class="w" data-s="0">Move</span> <span class="w" data-s="0">bitcoin</span> <span class="w" data-s="0">into</span> <span class="w" data-s="0">the</span> <span class="w" data-s="0">vault.</span> <span class="w" data-s="1">One</span> <span class="w" data-s="1">block</span> <span class="w" data-s="1">later</span> <span class="w" data-s="1">it</span> <span class="w" data-s="1">is</span> <span class="w" data-s="1">locked</span> <span class="w" data-s="1">by</span> <span class="w" data-s="1">hashes,</span> <span class="w" data-s="1">and</span> <span class="w" data-s="1">only</span> <span class="w" data-s="1">your</span> <span class="w" data-s="1">12</span> <span class="w" data-s="1">words</span> <span class="w" data-s="1">can</span> <span class="w" data-s="1">open</span> <span class="w" data-s="1">it.</span> <span class="w" data-s="2">Move</span> <span class="w" data-s="2">it</span> <span class="w" data-s="2">back</span> <span class="w" data-s="2">whenever</span> <span class="w" data-s="2">you</span> <span class="w" data-s="2">want.</span></p>
+          <p class="sent"><span class="clause" data-s="0"><span class="w" data-s="0">Move</span> <span class="w" data-s="0">bitcoin</span> <span class="w" data-s="0">into</span> <span class="w" data-s="0">the</span> <span class="w" data-s="0">vault.</span></span> <span class="clause" data-s="1"><span class="w" data-s="1">One</span> <span class="w" data-s="1">block</span> <span class="w" data-s="1">later</span> <span class="w" data-s="1">it</span> <span class="w" data-s="1">is</span> <span class="w" data-s="1">locked</span> <span class="w" data-s="1">by</span> <span class="w" data-s="1">hashes,</span> <span class="w" data-s="1">and</span> <span class="w" data-s="1">only</span> <span class="w" data-s="1">your</span> <span class="w" data-s="1">12</span> <span class="w" data-s="1">words</span> <span class="w" data-s="1">can</span> <span class="w" data-s="1">open</span> <span class="w" data-s="1">it.</span></span> <span class="clause" data-s="2"><span class="w" data-s="2">Move</span> <span class="w" data-s="2">it</span> <span class="w" data-s="2">back</span> <span class="w" data-s="2">whenever</span> <span class="w" data-s="2">you</span> <span class="w" data-s="2">want.</span></span></p>
           <div class="meter" aria-hidden="true"></div>
         </div>
         <figure class="screen"><video class="on" muted playsinline preload="auto" poster="media/screen-in.jpg" width="604" height="1314" aria-label="felt on iPhone: the Wallet tab, the empty quantum vault, 21,000 sat typed and sent into the vault"><source src="media/screen-in.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-protected.jpg" width="604" height="1314" aria-label="felt's vault screen: the payment waits beside the newest blocks, then locks, and the vault says Protected"><source src="media/screen-protected.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-out.jpg" width="604" height="1314" aria-label="felt's vault screen: Move back to wallet, the spend waits for a block, turns green, and ends on a check"><source src="media/screen-out.mp4" type="video/mp4"></video></figure>
@@ -291,6 +291,8 @@
     if (!sec) return;
     var ws = [].slice.call(sec.querySelectorAll(".w"));
     var vids = [].slice.call(sec.querySelectorAll("video"));
+    // On a phone only the clause the phone is playing is shown, one at a time.
+    var clauses = [].slice.call(sec.querySelectorAll(".clause")), said = -1;
     var counts = [0, 0, 0];
     ws.forEach(function (w) { counts[+w.dataset.s]++; });
     var starts = [0, counts[0], counts[0] + counts[1]];
@@ -354,6 +356,11 @@
         else v.pause();
       });
     }
+    function say(n) {
+      if (n === said) return;
+      said = n;
+      clauses.forEach(function (c, j) { c.classList.toggle("on", j === n); });
+    }
     function frame() {
       var r = sec.getBoundingClientRect(), span = r.height - innerHeight;
       var p = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 1;
@@ -364,6 +371,7 @@
       // phone back and forth and restart its clip.
       if (step >= 0 && n !== step && Math.abs(lit - starts[Math.max(n, step)]) < 0.6) n = step;
       prog = [0, 1, 2].map(function (j) { return Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])); });
+      say(n);
       if (r.top < innerHeight && r.bottom > 0) show(n);
       else { vids.forEach(function (v) { v.pause(); }); step = -1; }
     }
