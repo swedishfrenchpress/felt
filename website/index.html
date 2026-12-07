@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=34">
+<link rel="stylesheet" href="styles.css?v=35">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -142,12 +142,12 @@
 
 <footer>
   <div class="wrap foot">
-    <div class="brand">
-      <svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg>
-      <div>
-        <p class="name">felt</p>
-        <p class="meta">A bitcoin wallet with a quantum vault.</p>
-      </div>
+    <div class="search">
+      <div class="nine" id="nine" role="img" aria-label="The vault's 79 secrets, with the nine its spend opens lit in green"></div>
+      <p class="count">Nine of 79. <span>About 14.5 million tries, on average, to find them.</span></p>
+      <p class="lede">A vault is spent once. Your iPhone tries transactions until nine of its secrets fit, and the spend reveals those nine. Every vault has its own secrets, so every vault has its own nine.</p>
+      <button type="button" class="again" id="again" hidden>Search another vault</button>
+      <p class="meta proof">felt's first vault spend on Bitcoin's main network is in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a>.</p>
     </div>
     <nav class="groups" aria-label="Links">
       <div>
@@ -175,6 +175,13 @@
           <li>Robin Linus</li>
         </ul>
       </div>
+      <div>
+        <p class="group">Get it</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
+          <li data-soon="testflight">TestFlight, coming soon</li>
+        </ul>
+      </div>
     </nav>
     <div class="legal">
       <p class="disclaimer"><strong>Independent.</strong> felt is an open-source prototype for trying Espresso Systems' published vault design. It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems. Their name and mark appear here only to credit their work.</p>
@@ -195,6 +202,14 @@
     var a = document.createElement("a");
     a.className = "btn"; a.href = url; a.innerHTML = el.querySelector("svg").outerHTML + "Join the TestFlight";
     el.replaceWith(a);
+  });
+  document.querySelectorAll("[data-soon]").forEach(function (el) {
+    var url = LINKS[el.getAttribute("data-soon")];
+    if (!url) return;
+    el.innerHTML = "";
+    var a = document.createElement("a");
+    a.href = url; a.textContent = "TestFlight";
+    el.appendChild(a);
   });
 
   // The masthead's icon shrinks into the bar as you scroll: it moves up with
@@ -378,6 +393,53 @@
       });
     }, { threshold: 0.4 });
     clips.forEach(function (v) { seen.observe(v); });
+  })();
+
+  // The footer's vault: the 79 secrets as the app draws them, nine lit green,
+  // the nine a spend opens. "Search another vault" plays the app's search: ten
+  // cells flicker white every 90ms for 0.72s, then a new vault's nine settle in
+  // reading order. One vault is only ever searched and spent once, so the
+  // button always means another vault.
+  (function () {
+    var root = document.getElementById("nine"), again = document.getElementById("again");
+    if (!root || !again) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var cells = [];
+    for (var r = 0; r < 9; r++) {
+      var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
+      cols.forEach(function (c) {
+        var cell = document.createElement("i");
+        cell.style.gridRow = r + 1; cell.style.gridColumn = c + 1;
+        root.appendChild(cell); cells.push(cell);
+      });
+    }
+    function pick(n) {
+      var a = cells.map(function (_, i) { return i; });
+      for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
+      return a.slice(0, n).sort(function (x, y) { return x - y; });
+    }
+    var timers = [];
+    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
+    function light(set, stagger) {
+      set.forEach(function (i, k) {
+        later(function () { cells[i].setAttribute("data-lit", ""); if (stagger) cells[i].setAttribute("data-pop", ""); }, stagger * k);
+      });
+    }
+    function search() {
+      timers.forEach(clearTimeout); timers = [];
+      cells.forEach(function (el) { el.removeAttribute("data-lit"); el.removeAttribute("data-try"); el.removeAttribute("data-pop"); });
+      if (still.matches) { light(pick(9), 0); return; }
+      for (var f = 0; f < 8; f++) (function (f) {
+        later(function () {
+          cells.forEach(function (el) { el.removeAttribute("data-try"); });
+          if (f < 7) pick(10).forEach(function (i) { cells[i].setAttribute("data-try", ""); });
+        }, f * 90);
+      })(f);
+      later(function () { light(pick(9), 34); }, 720);
+    }
+    light(pick(9), 0);
+    again.hidden = false;
+    again.addEventListener("click", search);
   })();
 </script>
 </body>
