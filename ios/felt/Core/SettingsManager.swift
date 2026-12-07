@@ -71,6 +71,16 @@ class SettingsManager: ObservableObject {
         didSet { settingsStore.appearance = appearance.rawValue }
     }
 
+    /// How the app draws its pictures: glass blocks, or tulips. The app icon
+    /// follows it.
+    @Published var theme: AppTheme {
+        didSet {
+            settingsStore.theme = theme.rawValue
+            guard theme != oldValue else { return }
+            AppIconSwitcher.apply(theme)
+        }
+    }
+
     // MARK: - Initialization
 
     init(settingsStore: SettingsStore = .shared) {
@@ -83,6 +93,7 @@ class SettingsManager: ObservableObject {
         self.hideBalances = settingsStore.hideBalances
         self.appLockEnabled = settingsStore.appLockEnabled
         self.appearance = AppAppearance(rawValue: settingsStore.appearance) ?? .system
+        self.theme = IntegrationTestConfig.theme ?? AppTheme(rawValue: settingsStore.theme) ?? .blocks
 
         let priceService = PriceService.shared
         if !priceService.isEnabled, priceService.currencyCode != bitcoinPriceCurrency {
@@ -125,7 +136,40 @@ enum AmountDisplayPrimary: String, Codable {
     }
 }
 
-/// The Theme setting.
+/// The Theme setting: how the app draws its pictures. Blocks is felt's own
+/// look; Tulip draws every block as a tulip (DESIGN.md, the Tulip look) and
+/// changes the app icon to match.
+enum AppTheme: String, CaseIterable, Identifiable {
+    case blocks
+    case tulip
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .blocks: "Blocks"
+        case .tulip: "Tulip"
+        }
+    }
+
+    /// One line under its name on the Theme page.
+    var summary: String {
+        switch self {
+        case .blocks: "Glass blocks that fill as a payment waits, and the vault’s grid."
+        case .tulip: "Buds that bloom when your bitcoin lands, on a print of archive tulips."
+        }
+    }
+
+    /// The alternate app icon it sets, or nil for the main one.
+    var iconName: String? {
+        switch self {
+        case .blocks: nil
+        case .tulip: "AppIcon-Tulip"
+        }
+    }
+}
+
+/// Appearance: light, dark, or whatever the system is set to.
 enum AppAppearance: String, CaseIterable, Identifiable {
     case system
     case light

@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Scan on the Send to sheet: a glass block the address field's height, set
 /// beside it, with a small QR of the padlock grid's cells on its face. Now and
-/// then the waiting bud's pink passes up through it (the Tulip look), lighting the
-/// cells it crosses. The user picked it (Beside) from four directions
+/// then the waiting block's liquid line passes up through it, lighting the
+/// cells it crosses (in the Tulip theme, the bud's pink). The user picked it (Beside) from four directions
 /// prototyped side by side in `dev/prototypes/send-scan`.
 struct ScanBlockButton: View {
     let action: () -> Void
@@ -70,6 +70,7 @@ private struct ScanMark: View {
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.feltTheme) private var theme
     @State private var start = Date()
     /// Whether anything is moving: the cells settling, then each rise. Between
     /// rises the mark stands still and is not redrawn.
@@ -159,14 +160,17 @@ private struct ScanMark: View {
             }
         }
 
-        // The waiting bud's colour (the Tulip look): pink fading out below a lit line.
+        // The block card's liquid: ink at 34% fading out below a lit line (the
+        // bud's pink at 50%, in the Tulip theme).
+        let liquid: Color = theme == .tulip ? Tulip.petal : .primary
+        let strength = theme == .tulip ? 0.5 : 0.34
         guard surface < face else { return }
         let top = max(surface, 0)
         let bottom = min(face, surface + depth)
         canvas.fill(
             Path(CGRect(x: 0, y: top, width: face, height: bottom - top)),
             with: .linearGradient(
-                Gradient(colors: [Tulip.petal.opacity(0.5), Tulip.petal.opacity(0)]),
+                Gradient(colors: [liquid.opacity(strength), liquid.opacity(0)]),
                 startPoint: CGPoint(x: 0, y: surface),
                 endPoint: CGPoint(x: 0, y: surface + depth)
             )

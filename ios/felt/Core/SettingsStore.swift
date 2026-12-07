@@ -52,6 +52,12 @@ final class SettingsStore {
         set { set(newValue, forKey: StorageKeys.appearance) }
     }
 
+    /// "blocks" or "tulip".
+    var theme: String {
+        get { value(StorageKeys.theme) ?? AppTheme.blocks.rawValue }
+        set { set(newValue, forKey: StorageKeys.theme) }
+    }
+
     /// The chain the wallet runs on: Bitcoin until another is chosen in
     /// Settings.
     var network: String {

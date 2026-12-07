@@ -181,20 +181,12 @@ struct SettingsView: View {
         .contentShape(Rectangle())
     }
 
-    /// Theme row in the Display group: light, dark, or whatever the system is
-    /// set to, chosen from a native menu.
+    /// Theme row in the Display group: opens the Theme page, where the theme
+    /// (Blocks or Tulip) and the appearance are chosen.
     private var themeRow: some View {
-        Menu {
-            Picker("Theme", selection: $settings.appearance) {
-                ForEach(AppAppearance.allCases) { appearance in
-                    Text(appearance.title).tag(appearance)
-                }
-            }
-        } label: {
-            valueRow("Theme", icon: "circle.lefthalf.filled", value: settings.appearance.title, opensMenu: true)
+        navValueRow("Theme", icon: "paintpalette", value: settings.theme.title, identifier: "settings-theme") {
+            ThemeSettingsView()
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings-theme")
     }
 
     /// Currency row in the Display group — shows the active fiat code (or "Off"
