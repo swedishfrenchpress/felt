@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.ui.shell
 
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import com.swedishfrenchpress.felt.ui.debug.CatalogDataPicker
@@ -607,6 +609,9 @@ private fun AuthenticatedShell(container: AppContainer) {
     }
 }
 
+/** How long a wallet may take to open before "Loading wallet…" shows. */
+private const val LOADING_SHOW_DELAY_MS = 400L
+
 // Long enough for TalkBack to pick up the live region before it clears.
 private const val RECEIPT_ANNOUNCEMENT_CLEAR_MS = 2_000L
 
@@ -628,11 +633,22 @@ private fun LoadingScreen() {
         contentAlignment = Alignment.Center,
     ) {
         val loadingLabel = stringResource(R.string.loading_wallet)
+        // A saved wallet opens in a few hundred milliseconds: the spinner and
+        // its words come in only once the wait is long enough to see, so a
+        // quick open never flashes a loading screen. TalkBack hears it at once.
+        var shown by remember { mutableStateOf(false) }
+        LaunchedEffect(Unit) {
+            delay(LOADING_SHOW_DELAY_MS)
+            shown = true
+        }
+        val alpha by animateFloatAsState(if (shown) 1f else 0f, quietSpec(), label = "loading")
         Column(
-            modifier = Modifier.clearAndSetSemantics {
-                contentDescription = loadingLabel
-                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
-            },
+            modifier = Modifier
+                .graphicsLayer { this.alpha = alpha }
+                .clearAndSetSemantics {
+                    contentDescription = loadingLabel
+                    progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+                },
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
         ) {
