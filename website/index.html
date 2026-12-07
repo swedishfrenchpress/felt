@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -143,13 +143,6 @@
 
 <footer>
   <div class="wrap foot">
-    <div class="search">
-      <div class="nine" id="nine" role="img" aria-label="The vault's 79 secrets, with the nine its spend opens lit in green"></div>
-      <p class="count">Nine of 79. <span>About 14.5 million tries, on average, to find them.</span></p>
-      <p class="lede">A vault is spent once. Your iPhone tries transactions until nine of its secrets fit, and the spend reveals those nine. Every vault has its own secrets, so every vault has its own nine.</p>
-      <button type="button" class="again" id="again" hidden>Search another vault</button>
-      <p class="meta proof">felt's first vault spend on Bitcoin's main network is in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a>.</p>
-    </div>
     <nav class="groups" aria-label="Links">
       <div>
         <p class="group">The vault</p>
@@ -180,7 +173,7 @@
         <p class="group">Get it</p>
         <ul>
           <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
-          <li data-soon="testflight">TestFlight, coming soon</li>
+          <li class="soon" data-soon="testflight">TestFlight <b>Coming soon</b></li>
         </ul>
       </div>
     </nav>
@@ -188,7 +181,20 @@
       <p class="disclaimer"><strong>Independent.</strong> felt is an open-source prototype for trying Espresso Systems' published vault design. It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems. Their name and mark appear here only to credit their work.</p>
       <p class="fine">Experimental and unaudited. Use only an amount you could lose.</p>
     </div>
+    <div class="act">
+      <div>
+        <p class="say" id="say">Nine of 79. <span>About 14.5 million tries, on average, to find them.</span></p>
+        <p class="meta search-line">Your iPhone changes a counter inside the transaction until nine of the vault's secrets fit. Each square below is a piece of 262,144 tries, done by one of its six cores.</p>
+        <p class="sr" id="told" aria-live="polite"></p>
+      </div>
+      <button type="button" class="again" id="again">Search a vault</button>
+    </div>
+    <div class="cores" id="cores" aria-hidden="true">
+      <div class="kind"><span class="meta">Two performance cores</span><div class="lanes"><span class="done"></span><span class="done"></span></div></div>
+      <div class="kind"><span class="meta">Four efficiency cores</span><div class="lanes"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span></div></div>
+    </div>
   </div>
+  <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
 </footer>
 
 <script>
@@ -404,51 +410,184 @@
     clips.forEach(function (v) { seen.observe(v); });
   })();
 
-  // The footer's vault: the 79 secrets as the app draws them, nine lit green,
-  // the nine a spend opens. "Search another vault" plays the app's search: ten
-  // cells flicker white every 90ms for 0.72s, then a new vault's nine settle in
-  // reading order. One vault is only ever searched and spent once, so the
-  // button always means another vault.
+  // The footer ends on felt's name, drawn in the vault's cells. It draws in
+  // cell by cell when it comes into view, and on a computer the cells under
+  // the pointer swell. "Search a vault", or a tap on the name, runs one search
+  // with VaultKit's own numbers, slowed ten times: the six cores take pieces of
+  // 262,144 tries in turn, each square a finished piece, until the piece that
+  // holds the answer; then nine of the name's cells turn green. How many tries
+  // a search takes is luck, so each one draws its own count, averaging level
+  // 72's 14,484,520. Speeds are from VaultKit's README: 9.6 and 4.7 million
+  // tries a second on one performance and one efficiency core of an M1 Max,
+  // which suggests about 38 million on an iPhone. That is an estimate.
   (function () {
-    var root = document.getElementById("nine"), again = document.getElementById("again");
-    if (!root || !again) return;
+    var box = document.getElementById("mark"), say = document.getElementById("say"), again = document.getElementById("again");
+    var coresEl = document.getElementById("cores"), told = document.getElementById("told");
+    if (!box || !say || !again || !coresEl || !told || !window.IntersectionObserver) return;
+    var cv = box.querySelector("canvas"), ctx = cv.getContext && cv.getContext("2d");
+    if (!ctx) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var cells = [];
-    for (var r = 0; r < 9; r++) {
-      var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
-      cols.forEach(function (c) {
-        var cell = document.createElement("i");
-        cell.style.gridRow = r + 1; cell.style.gridColumn = c + 1;
-        root.appendChild(cell); cells.push(cell);
-      });
+    var fine = window.matchMedia("(hover: hover) and (pointer: fine)");
+    var MEAN = 14484520, PIECE = 262144, P_RATE = 9.6e6, E_RATE = 4.7e6, RATE = 2 * P_RATE + 4 * E_RATE, SLOW = 10;
+    var lanes = coresEl.querySelectorAll(".done");
+    var INK = "#f5f5f7", GREEN = "#30d158";
+
+    var W = 0, H = 0, pitch = 0, cols = 0, rows = 0, lit = [], born = [], letters = [];
+    var t0 = 0, shown = false, frame = 0, searching = false, tries = {}, lastFlick = 0, nine = {}, nineCount = 0, ninePop = 0;
+    var lens = { x: -999, y: -999, tx: -999, ty: -999, k: 0, tk: 0 };
+    var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
+
+    function layout() {
+      var w = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) * 2;
+      if (w < 60) return;
+      pitch = Math.max(7, Math.min(13, w / 96));
+      cols = Math.floor(w / pitch);
+      var m = document.createElement("canvas").getContext("2d");
+      m.font = "700 100px " + FONT;
+      var mm = m.measureText("felt");
+      var tw = mm.actualBoundingBoxLeft + mm.actualBoundingBoxRight, th = mm.actualBoundingBoxAscent + mm.actualBoundingBoxDescent;
+      if (!tw || !th) return;
+      var maxH = Math.min(window.innerHeight * 0.42, 420);
+      var size = 100 * (cols * pitch * 0.94) / tw;
+      if (size * th / 100 > maxH) size = 100 * maxH / th;
+      rows = Math.ceil(size * th / 100 / pitch) + 2;
+      // Draw the word at 8px a cell, then call a cell lit when the letter covers most of it.
+      var S = 8, off = document.createElement("canvas");
+      off.width = cols * S; off.height = rows * S;
+      var o = off.getContext("2d"), k = S / pitch;
+      o.fillStyle = "#fff"; o.font = "700 " + (size * k) + "px " + FONT;
+      o.fillText("felt", (off.width - tw * size / 100 * k) / 2 + mm.actualBoundingBoxLeft * size / 100 * k, S + mm.actualBoundingBoxAscent * size / 100 * k);
+      var px = o.getImageData(0, 0, off.width, off.height).data;
+      lit = []; born = []; letters = [];
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+        var n = 0;
+        for (var y = 2; y < S - 2; y++) for (var x = 2; x < S - 2; x++) if (px[((r * S + y) * off.width + c * S + x) * 4 + 3] > 127) n++;
+        var i = r * cols + c, on = n > 0.5 * (S - 4) * (S - 4);
+        lit[i] = on;
+        if (on) letters.push(i);
+        born[i] = on ? 80 + Math.random() * 620 + c * 2 : Math.random() * 300;
+      }
+      nine = {}; nineCount = 0;
+      W = cols * pitch; H = rows * pitch;
+      box.style.setProperty("--h", H + 28 + "px");
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint(performance.now());
     }
-    function pick(n) {
-      var a = cells.map(function (_, i) { return i; });
+    function ease(t) { t = Math.min(Math.max(t, 0), 1); return 1 - Math.pow(1 - t, 3); }
+    function cell(cx, cy, s, a, fill) {
+      if (a <= 0.003) return;
+      ctx.globalAlpha = Math.min(a, 1); ctx.fillStyle = fill;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx - s / 2, cy - s / 2, s, s, s * 0.28); else ctx.rect(cx - s / 2, cy - s / 2, s, s);
+      ctx.fill();
+    }
+    function paint(now) {
+      if (!W) return;
+      ctx.clearRect(0, 0, W, H);
+      // While it searches, a new handful of the letters' cells flickers every 70ms, as the app's grid does.
+      if (searching && now - lastFlick > 70) {
+        lastFlick = now; tries = {};
+        var n = Math.max(6, Math.round(letters.length * 0.05));
+        for (var j = 0; j < n; j++) tries[letters[Math.floor(Math.random() * letters.length)]] = true;
+      }
+      var age = shown ? (still.matches ? 1e9 : now - t0) : -1, R = pitch * 9, base = pitch * 0.62;
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+        var i = r * cols + c, cx = c * pitch + pitch / 2, cy = r * pitch + pitch / 2;
+        var d = Math.sqrt((cx - lens.x) * (cx - lens.x) + (cy - lens.y) * (cy - lens.y));
+        var f = lens.k * Math.pow(Math.max(0, 1 - d / R), 2);
+        var appear = age < 0 ? 0 : ease((age - born[i]) / 260);
+        if (!lit[i]) { cell(cx, cy, pitch * (0.62 + 0.24 * f), 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)) + 0.42 * f, INK); continue; }
+        if (nine.hasOwnProperty(i)) {
+          var p = still.matches ? 1 : ease((now - ninePop - nine[i] * 34) / 260);
+          if (p > 0) { cell(cx, cy, base * (1 + 0.45 * p), 1, GREEN); continue; }
+        }
+        var a = appear;
+        if (searching) a = tries[i] ? 1 : 0.32;
+        else if (nineCount) a = 0.62 * appear;
+        cell(cx, cy, base * (0.9 + 0.1 * appear), a, INK);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function tick(now) {
+      lens.x += (lens.tx - lens.x) * 0.2; lens.y += (lens.ty - lens.y) * 0.2; lens.k += (lens.tk - lens.k) * 0.14;
+      paint(now);
+      var entering = shown && !still.matches && now - t0 < 1000;
+      var moving = Math.abs(lens.tk - lens.k) > 0.002 || (lens.k > 0.01 && Math.abs(lens.tx - lens.x) + Math.abs(lens.ty - lens.y) > 0.5);
+      var popping = nineCount && now - ninePop < 9 * 34 + 300;
+      frame = entering || moving || searching || popping ? requestAnimationFrame(tick) : 0;
+    }
+    function kick() { if (!frame) frame = requestAnimationFrame(tick); }
+    function reveal() { if (!shown) { shown = true; t0 = performance.now() - 2000; } kick(); }
+    if (fine.matches && !still.matches) {
+      cv.addEventListener("pointermove", function (e) {
+        var b = cv.getBoundingClientRect();
+        lens.tx = e.clientX - b.left; lens.ty = e.clientY - b.top;
+        if (lens.k < 0.01) { lens.x = lens.tx; lens.y = lens.ty; }
+        lens.tk = 1; kick();
+      });
+      cv.addEventListener("pointerleave", function () { lens.tk = 0; kick(); });
+    }
+    var io = new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting && !shown) { shown = true; t0 = performance.now(); kick(); io.disconnect(); }
+    }, { threshold: 0.35 });
+    io.observe(cv);
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
+
+    function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
+    function secs(t) { return t < 0.1 ? "under a tenth of a second" : "about " + t.toFixed(t < 1 ? 2 : 1) + " seconds"; }
+    function found() {
+      searching = false;
+      var a = letters.slice();
       for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
-      return a.slice(0, n).sort(function (x, y) { return x - y; });
+      // The nine light from left to right.
+      a = a.slice(0, 9).sort(function (x, y) { return (x % cols) - (y % cols) || x - y; });
+      nine = {}; nineCount = a.length;
+      a.forEach(function (idx, k) { nine[idx] = k; });
+      ninePop = performance.now(); kick();
     }
-    var timers = [];
-    function later(fn, ms) { timers.push(setTimeout(fn, ms)); }
-    function light(set, stagger) {
-      set.forEach(function (i, k) {
-        later(function () { cells[i].setAttribute("data-lit", ""); if (stagger) cells[i].setAttribute("data-pop", ""); }, stagger * k);
-      });
-    }
+
+    var timers = [], counting = 0;
     function search() {
-      timers.forEach(clearTimeout); timers = [];
-      cells.forEach(function (el) { el.removeAttribute("data-lit"); el.removeAttribute("data-try"); el.removeAttribute("data-pop"); });
-      if (still.matches) { light(pick(9), 0); return; }
-      for (var f = 0; f < 8; f++) (function (f) {
-        later(function () {
-          cells.forEach(function (el) { el.removeAttribute("data-try"); });
-          if (f < 7) pick(10).forEach(function (i) { cells[i].setAttribute("data-try", ""); });
-        }, f * 90);
-      })(f);
-      later(function () { light(pick(9), 34); }, 720);
+      timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(counting); reveal();
+      for (var l = 0; l < lanes.length; l++) lanes[l].innerHTML = "";
+      var n = Math.max(1, Math.round(-Math.log(1 - Math.random()) * MEAN)), pieces = Math.ceil(n / PIECE);
+      // Each core takes the next piece when it finishes one; the piece that holds the answer ends the search.
+      var free = [0, 0, 0, 0, 0, 0], rate = [P_RATE, P_RATE, E_RATE, E_RATE, E_RATE, E_RATE], done = [];
+      for (var p = 0; p < pieces; p++) {
+        var c = 0;
+        for (var j = 1; j < 6; j++) if (free[j] < free[c]) c = j;
+        var last = p === pieces - 1;
+        free[c] += (last ? n - p * PIECE : PIECE) / rate[c];
+        done.push({ c: c, at: free[c], last: last });
+      }
+      var end = done[done.length - 1].at, ms = still.matches ? 0 : end * 1000 * SLOW;
+      nine = {}; nineCount = 0; lastFlick = 0; searching = !still.matches; kick();
+      told.textContent = "";
+      done.forEach(function (d) {
+        timers.push(setTimeout(function () {
+          var i = document.createElement("i");
+          if (d.last) i.setAttribute("data-won", "");
+          lanes[d.c].appendChild(i);
+        }, ms ? d.at * 1000 * SLOW : 0));
+      });
+      var start = performance.now();
+      function count(now) {
+        var k = Math.min(1, (now - start) / ms);
+        say.innerHTML = "Searching. <span><b>" + fmt(n * k) + "</b> tries, slowed ten times.</span>";
+        if (k < 1) counting = requestAnimationFrame(count);
+      }
+      if (ms) counting = requestAnimationFrame(count);
+      timers.push(setTimeout(function () {
+        cancelAnimationFrame(counting); found();
+        say.innerHTML = "Found after <b>" + fmt(n) + "</b> tries, in " + pieces + (pieces === 1 ? " piece" : " pieces") + ". <span>On an iPhone, " + secs(end) + ".</span>";
+        told.textContent = say.textContent;
+        again.textContent = "Search another vault";
+      }, ms + 20));
     }
-    light(pick(9), 0);
-    again.hidden = false;
     again.addEventListener("click", search);
+    cv.addEventListener("click", search);
   })();
 </script>
 </body>
