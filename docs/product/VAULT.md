@@ -26,19 +26,25 @@ against Bitcoin Core's consensus library.
 
 1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
    always there.
-2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
-   more) and send. This is felt's ordinary Send screen with "Quantum vault" as
-   the recipient.
+2. **Choose a strength and move bitcoin in.** On the empty vault screen, choose
+   **Level 72** (default, opens in seconds) or **Level 80** (Espresso's default,
+   opens in minutes — 256× the work, shown as 1 square vs. 256). Both pay the
+   exact same network fee, and the level is fixed once the vault is funded. Tap
+   **Move bitcoin in**, type an amount (10,000 sat or more) and send. This is
+   felt's ordinary Send screen with "Quantum vault" as the recipient.
 3. **Wait for one block,** about ten minutes. The vault screen goes from
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
-   one transaction that opens the vault, then sends it. On iPhone the search has
-   a screen of its own, "Opening the vault": one lane for each of the phone's
-   cores, a square in it for each piece of 262,144 tries, and the nine secrets
-   lighting up once the spend is found. Android shows the search on the vault's
-   own screen. Keep felt open while it searches. The screen says "Sending to the
-   network" until the network has taken it; if the network cannot be reached,
-   the vault stays as it was and the same transaction is sent the next time.
+   one transaction that opens the vault, then sends it. The search has a screen
+   of its own, "Opening the vault": at Level 72, one lane for each of the
+   phone's cores (each square is 262,144 tries); at Level 80, a Two-Tier board
+   with a 256-square ledger above (each square is one Level 72 search, 14.5
+   million tries) and live core strips below. The nine secrets light green once
+   the spend is found. Keep felt open while it searches; at Level 80 you can
+   tap **Pause** (or leave the app) and resume from your saved checkpoint later.
+   The screen says "Sending to the network" until the network has taken it; if
+   the network cannot be reached, the vault stays as it was and the same
+   transaction is sent the next time.
 5. **Wait for one more block.** The bitcoin is back in the wallet, less the
    network fee.
 
@@ -102,8 +108,8 @@ presenting the vault as theirs (below).
 |---|---|
 | Vault | PQSB SegWit lock with pins: 79 commitments, 9 positions, 4 pins, script of 1,985 bytes |
 | Spend | about 1,060 vB, 51 witness items, one input, one output |
-| Strength in felt | level 72: someone who has seen the spend succeeds with a chance of at most 2^-72 for each transaction they try, and only until the spend is in a block (unless miners delay it or the chain is reorganised). A classical figure |
-| Espresso's default | level 80, and their advice for SegWit vaults holding real value is 80 or more. felt uses 72 so the search takes seconds on a phone, and says so before the first use ("lighter than Espresso advises for real value"). This is one constant in the app |
+| Strength in felt | **Level 72** (default) or **Level 80** (Espresso's default), chosen before moving bitcoin in. Someone who has seen the spend succeeds with a chance of at most 2^-72 or 2^-80 for each transaction they try, and only until the spend is in a block (unless miners delay it or the chain is reorganised). A classical figure |
+| Espresso's default | level 80. Level 72 opens in seconds on a phone; Level 80 opens in minutes and supports pause/resume checkpoints. Both are experimental and unaudited, and both pay the exact same network fee |
 | Level 72 in their documents | not in the paper's parameter tables; it is in appendix E of the paper, in their `pins.md`, and in their Lean files, which check its target of 72.093 bits. `pins.md` lists it under "What is open": counted and tested, not spent on regtest at its real lengths |
 | Search at level 72 | about 14.5 million tries on average; under a second on a Mac's processor. Not yet timed on an iPhone |
 | Search at level 80 | about 3.7 billion tries on average; two to four minutes on a Mac's processor in two runs here |
@@ -123,7 +129,7 @@ Say these when writing about how strong the vault is.
   which carry 128 bits.
 - **The level.** The paper writes that about 90 bits "may be enough for some
   Bitcoin uses", and that it has not formally established when a level is
-  sufficient. felt uses 72.
+  sufficient. felt offers level 72 (default) and level 80 (Espresso's default).
 - **Review.** The paper says the construction has not been reviewed
   independently, and Espresso's repository says nothing there has been audited.
 

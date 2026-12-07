@@ -1,5 +1,11 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,9 +35,12 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
+import com.swedishfrenchpress.felt.ui.theme.quietFade
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 /** One thing to know about the vault: a small mark, a title and a line. */
@@ -60,7 +69,12 @@ private val MarkTextSize = 14.dp
 
 /** The facts as rows, in the shape of the Wallet tab's activity rows. */
 @Composable
-fun VaultFactList(facts: List<VaultFact>, modifier: Modifier = Modifier) {
+fun VaultFactList(
+    facts: List<VaultFact>,
+    modifier: Modifier = Modifier,
+    animateCopyChanges: Boolean = false,
+) {
+    val reduceMotion = rememberReducedMotion()
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
@@ -73,21 +87,55 @@ fun VaultFactList(facts: List<VaultFact>, modifier: Modifier = Modifier) {
                 verticalAlignment = Alignment.Top,
             ) {
                 VaultMark(fact.mark)
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Text(
-                        text = fact.title,
-                        style = MaterialTheme.typography.bodyLarge,
-                        fontWeight = FontWeight.Medium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = fact.detail,
-                        style = CashuTheme.type.metadata,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                if (animateCopyChanges) {
+                    AnimatedContent(
+                        targetState = fact.title to fact.detail,
+                        transitionSpec = {
+                            val transform = if (reduceMotion) {
+                                val spec = CashuMotion.reducedFade<Float>()
+                                fadeIn(spec) togetherWith fadeOut(spec)
+                            } else {
+                                quietFade()
+                            }
+                            transform using SizeTransform(clip = false) { _, _ -> snap() }
+                        },
+                        modifier = Modifier.weight(1f),
+                        label = "vault-fact-copy",
+                    ) { (title, detail) ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.bodyLarge,
+                                fontWeight = FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = detail,
+                                style = CashuTheme.type.metadata,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Text(
+                            text = fact.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = fact.detail,
+                            style = CashuTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 }
             }
         }

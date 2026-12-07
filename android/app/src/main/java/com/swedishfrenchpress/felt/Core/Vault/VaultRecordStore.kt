@@ -21,6 +21,12 @@ data class VaultRecord(
     val fee: Long? = null,
     /** The spend itself, once found. These bytes are sent, and never made again. */
     val spendHex: String? = null,
+    /** Security level in bits (72 or 80). Null in earlier records means the default. */
+    val levelBits: Int? = null,
+    /** Encoded VaultSearchCheckpoint for a paused search. */
+    val checkpoint: String? = null,
+    /** Seconds spent searching before the last pause. */
+    val elapsedBeforePause: Double? = null,
 ) {
     fun encode(): String = json.encodeToString(serializer(), this)
 

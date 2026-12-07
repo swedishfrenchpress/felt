@@ -51,6 +51,9 @@ object UiTestTags {
     const val VaultCancel = "felt.vault.cancel"
     const val VaultDone = "felt.vault.done"
     const val VaultSearch = "felt.vault.search"
+    const val VaultLevelPicker = "felt.vault.level-picker"
+    const val VaultLevel72 = "felt.vault.level-72"
+    const val VaultLevel80 = "felt.vault.level-80"
 
     const val ReceiveScreen = "felt.screen.receive"
     const val ReceiveNewAddress = "felt.receive.new-address"
