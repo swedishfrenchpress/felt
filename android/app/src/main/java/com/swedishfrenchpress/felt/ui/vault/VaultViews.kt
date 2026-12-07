@@ -12,12 +12,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
+import com.swedishfrenchpress.felt.ui.blocks.PadlockGrid
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,18 +36,15 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
@@ -48,7 +53,6 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.AmountText
-import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
 import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
@@ -69,17 +73,13 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 /** The widest the vault's text runs, on a tablet or a phone on its side. */
 private val VaultContentMaxWidth = 560.dp
 
-/** How often "Expected by" is looked at again, so "late" counts up by itself. */
-private const val EXPECTED_REFRESH_MS = 30_000L
-
 /**
  * How far the line under the amount may shrink to stay on its line. Low
  * enough for the longest line at the largest text size.
  */
-private const val LineMinScale = 0.4f
+private const val LineMinScale = 0.5f
 
 internal const val VAULT_TITLE = "Quantum vault"
-internal const val VAULT_KEEP_OPEN = "Keep felt open while your phone searches."
 
 /**
  * The vault with nothing in it: the app's empty state (a chrome object, a
@@ -146,17 +146,42 @@ fun VaultIntroView(
             }
         },
     ) {
-        // The same sizes and type as the Wallet tab's empty state, so the
-        // two are one family.
-        EmptyState(
-            icon = Icons.Outlined.Lock,
-            title = "Nothing in the Vault",
-            supporting = "Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. " +
-                "It moves in, and back out, all at once.",
-            fillHeight = false,
-            modifier = Modifier.padding(top = CashuTheme.spacing.loose),
-        )
-        Spacer(Modifier.height(CashuTheme.spacing.loose))
+        // The same sizes and type as a full-screen empty state, so this and
+        // the app's other empty states are one family.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = CashuTheme.spacing.page)
+                .padding(top = CashuTheme.spacing.loose),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+        ) {
+            // The vault's padlock grid, open: the same 79 cells close into
+            // the guarding grid once bitcoin is in and protected.
+            Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
+                PadlockGrid(Modifier.size(115.dp), open = true)
+            }
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+            ) {
+                Text(
+                    text = "Nothing in the Vault",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. " +
+                        "It moves in, and back out, all at once.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+        }
+        Spacer(Modifier.height(36.dp))
         SectionHeader(text = "What to know")
         VaultFactList(
             facts = VaultExplainer.beforeFirstUse,
@@ -177,7 +202,7 @@ fun VaultIntroView(
 
 /**
  * The vault while it is in use, on one screen: the amount, one line about
- * it, the three stops of its one journey, and one button.
+ * it, the block confirmation card for the stage it is at, and one button.
  */
 @Composable
 fun VaultView(
@@ -195,20 +220,22 @@ fun VaultView(
     onDone: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    /** The newest blocks on the chain, for the card. */
+    blocks: List<ChainBlock> = emptyList(),
+    /**
+     * Espresso's check goes here: what Espresso's list says about the vault's
+     * spend, from the moment its bitcoin moves back out (iOS
+     * `EspressoCheckSection`). Takes the place of the link to their list.
+     */
+    espressoCheck: (@Composable () -> Unit)? = null,
     /** The time it is, in milliseconds; a test or a still stands in for the clock. */
     nowMillis: () -> Long = System::currentTimeMillis,
-    /**
-     * What Espresso's list says about the vault's spend, from the moment its
-     * bitcoin moves back out. Takes the place of the link to their list.
-     */
-    espresso: EspressoChecks.State? = null,
-    isLookingUpEspresso: Boolean = false,
-    onLookAgain: () -> Unit = {},
+    /** A fixed clock for the card, for previews and screenshots; null follows the phone's. */
+    cardNowMillis: Long? = null,
 ) {
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
     val stage = status.stage
-    val isSearching = stage is VaultStatus.Stage.Opening
 
     // Every button here is the app's quiet filled one, as Send's "Continue"
     // and "Done" are: none of them shouts. While the payment in waits for its
@@ -256,33 +283,37 @@ fun VaultView(
                 .padding(top = HeroAmountMetrics.TopInset)
                 .padding(horizontal = HeroAmountMetrics.SideInset),
         )
-        // What matters about the vault right now, in one line.
+        // What matters about the vault right now, in one line, so the card
+        // under it holds its place from stage to stage; a long amount
+        // shrinks rather than being cut. The largest text sizes wrap instead.
         val lineStyle = MaterialTheme.typography.bodyLarge.withMonoDigits()
+        val wraps = LocalDensity.current.fontScale >= LARGEST_TEXT_SCALE
         AmountText(
             text = vaultLine(status, sats, formatter),
             style = lineStyle.copy(textAlign = TextAlign.Center),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             animated = false,
-            maxLines = 1,
-            // One line at every text size: a long one is set smaller, never cut.
-            autoSize = lineStyle.shrinkingToFit(LineMinScale),
+            maxLines = if (wraps) Int.MAX_VALUE else 1,
+            autoSize = if (wraps) null else lineStyle.shrinkingToFit(LineMinScale),
             modifier = Modifier
                 .padding(top = CashuTheme.spacing.tight)
                 .padding(horizontal = CashuTheme.spacing.section)
                 .testTag(UiTestTags.VaultLine),
         )
-        StepTracker(
-            labels = vaultStops(status),
-            current = status.lifeStop,
+        // Each stage says itself here: the payment waiting beside the newest
+        // blocks, the vault's block locked in the chain, the search, and the
+        // spend landing. One height for all of them.
+        BlockConfirmationCard(
+            story = status.confirmationStory,
+            blocks = blocks,
+            nowMillis = cardNowMillis,
             modifier = Modifier
-                .padding(top = 36.dp)
-                .padding(horizontal = CashuTheme.spacing.section)
-                .testTag(UiTestTags.VaultTracker),
+                .padding(top = 28.dp)
+                .padding(horizontal = CashuTheme.spacing.loose),
         )
 
         // Under everything else, so nothing above moves when these come and
-        // go: the payment while a block is waited for, and the one thing to
-        // do while the search runs.
+        // go: the payment while a block is waited for.
         val payment = status.payment
         if (payment != null) {
             PaymentRows(
@@ -293,20 +324,6 @@ fun VaultView(
                 onCopyTransactionId = onCopyTransactionId,
                 onOpenLink = onOpenLink,
                 modifier = Modifier.padding(top = CashuTheme.spacing.loose),
-            )
-        } else {
-            Text(
-                text = VAULT_KEEP_OPEN,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 32.dp)
-                    .padding(horizontal = CashuTheme.spacing.section)
-                    // Its room is always there, so the search starting moves nothing.
-                    .alpha(if (isSearching) 1f else 0f)
-                    .then(if (isSearching) Modifier else Modifier.clearAndSetSemantics {}),
             )
         }
 
@@ -325,16 +342,9 @@ fun VaultView(
             )
         }
 
-        if (espresso != null) {
-            EspressoCheckSection(
-                state = espresso,
-                useBitcoinSymbol = useBitcoinSymbol,
-                isLooking = isLookingUpEspresso,
-                onLookAgain = onLookAgain,
-                modifier = Modifier
-                    .padding(top = CashuTheme.spacing.page)
-                    .padding(horizontal = CashuTheme.spacing.comfortable),
-            )
+        if (espressoCheck != null) {
+            // Espresso's check goes here, in place of the link to their list.
+            Box(Modifier.padding(top = 28.dp).padding(horizontal = CashuTheme.spacing.loose)) { espressoCheck() }
         } else if (publicListUrl != null) {
             VaultPublicList(
                 label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
@@ -367,27 +377,9 @@ private fun PaymentRows(
         InspectorRow(
             style = InspectorRowStyle.History,
             label = "Sent",
-            value = dates.time(payment.sentAtMillis),
+            value = vaultSentText(payment.sentAtMillis, nowMillis(), dates),
         )
-        val wait = payment.usualWaitMillis
-        if (wait != null) {
-            var now by remember { mutableLongStateOf(nowMillis()) }
-            LaunchedEffect(payment.id) {
-                while (true) {
-                    delay(EXPECTED_REFRESH_MS)
-                    now = nowMillis()
-                }
-            }
-            val due = payment.sentAtMillis + wait
-            val lateMinutes = (now - due) / 60_000L
-            InspectorRow(
-                style = InspectorRowStyle.History,
-                label = "Expected by",
-                value = if (lateMinutes >= 1) VaultExplainer.lateText(lateMinutes) else dates.time(due),
-                valueColor = CashuTheme.colors.onPendingContainer.takeIf { lateMinutes >= 1 },
-                modifier = Modifier.testTag(UiTestTags.VaultExpected),
-            )
-        }
+        // When it is due is the card's, above: its number and its line.
         if (payment.fee > 0) {
             InspectorRow(
                 style = InspectorRowStyle.History,
@@ -539,9 +531,10 @@ private fun VaultScaffold(
 /** What matters about the vault right now, in one line. */
 internal fun vaultLine(status: VaultStatus, sats: (Long) -> String, formatter: AmountFormatter): String =
     when (val stage = status.stage) {
-        VaultStatus.Stage.MovingIn -> "Waiting for its first block"
-        VaultStatus.Stage.Protected -> if (status.fee > 0) "${sats(status.fee)} to move back" else "Protected"
-        is VaultStatus.Stage.Opening -> "${formatter.formatSats(stage.tries, includeUnit = false)} tries"
+        VaultStatus.Stage.MovingIn -> "On its way into the vault"
+        // The tries are counted in the card.
+        VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening ->
+            if (status.fee > 0) "${sats(status.fee)} to move back" else "Protected"
         VaultStatus.Stage.Sending -> VaultExplainer.SENDING_LINE
         VaultStatus.Stage.MovingOut ->
             if (status.fee > 0) "${sats(status.received)} on its way to your wallet" else "On its way to your wallet"
@@ -550,11 +543,15 @@ internal fun vaultLine(status: VaultStatus, sats: (Long) -> String, formatter: A
     }
 
 /**
- * A stop reads as under way while it is: "Moving in" until the payment is in
- * a block, "Moved in" from then on.
+ * The time alone today; with its day once it is not today, so a payment
+ * waiting since the day before never reads as sent this morning.
  */
-internal fun vaultStops(status: VaultStatus): List<String> = listOf(
-    if (status.lifeStop == 0) "Moving in" else "Moved in",
-    "Protected",
-    if (status.lifeStop == 2) "Moving out" else "Moved out",
-)
+internal fun vaultSentText(sentAtMillis: Long, nowMillis: Long, dates: DateDisplay = DateDisplay()): String {
+    val zone = dates.zone
+    val sameDay = java.time.Instant.ofEpochMilli(sentAtMillis).atZone(zone).toLocalDate() ==
+        java.time.Instant.ofEpochMilli(nowMillis).atZone(zone).toLocalDate()
+    return if (sameDay) dates.time(sentAtMillis) else BlockConfirmation.settledDate(sentAtMillis, nowMillis, dates)
+}
+
+/** Where the largest text sizes start: the line under the amount wraps there. */
+private const val LARGEST_TEXT_SCALE = 1.5f

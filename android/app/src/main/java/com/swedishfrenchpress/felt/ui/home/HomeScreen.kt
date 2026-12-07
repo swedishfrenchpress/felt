@@ -20,7 +20,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Inbox
 import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,7 +59,6 @@ import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
-import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
@@ -265,19 +263,30 @@ fun HomeScreen(
                 }
                 if (recentTransactions.isEmpty()) {
                     item(key = "empty", contentType = "empty") {
-                        // A single quiet tray empty state, centered in the region
-                        // below the pinned header, sized from the measured
-                        // header, not a hardcoded height.
+                        // Centered in the region below the pinned header,
+                        // sized from the measured header, not a hardcoded height.
                         val emptyHeight =
                             (viewportHeight - pinnedTopDp - vaultSectionDp - CashuTheme.spacing.section)
                                 .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
-                        EmptyState(
-                            icon = Icons.Outlined.Inbox,
-                            title = "No Activity Yet",
-                            supporting = "Your recent payments will show up here.",
+                        Box(
                             // Fades out as a wallet's first row fades in.
-                            modifier = Modifier.animateItem().height(emptyHeight),
-                        )
+                            modifier = Modifier.animateItem().fillMaxWidth().height(emptyHeight),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (walletState.hasLoadedTransactions) {
+                                // The newest blocks and the next one, and
+                                // nothing else: the zero balance already says
+                                // there is no activity (DESIGN.md, "Empty states").
+                                NewestBlocksStrip(
+                                    blocks = walletState.recentBlocks,
+                                    network = walletState.network,
+                                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.snug),
+                                )
+                            }
+                            // Until the wallet's history has been read the
+                            // slot stays quiet, so a returning wallet never
+                            // flashes an empty state under a real balance.
+                        }
                     }
                 } else {
                     items(

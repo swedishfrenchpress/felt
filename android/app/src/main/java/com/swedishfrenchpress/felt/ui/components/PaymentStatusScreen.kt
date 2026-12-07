@@ -56,7 +56,13 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Row
+import androidx.compose.runtime.produceState
 import com.swedishfrenchpress.felt.Core.AmountParts
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.ui.blocks.CheckGrid
+import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
+import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
@@ -124,7 +130,12 @@ fun PaymentStatusScreen(
     // while [onSuccessAction] is non-null.
     successActionLabel: String? = null,
     onSuccessAction: (() -> Unit)? = null,
+    // A sent on-chain payment (Send's "Bitcoin sent"): the check grid over the
+    // amount, what happened and when its block is due, with the fee and total
+    // by Done. It stays live and lights its check when the block is found.
+    sent: SentPayment? = null,
 ) {
+    val sentFace = sent.takeIf { phase == PaymentStatusPhase.Success }
     val haptics = LocalHapticFeedback.current
     val walletHaptics = rememberWalletHaptics()
     val inspectionMode = LocalInspectionMode.current
@@ -256,10 +267,14 @@ fun PaymentStatusScreen(
                         label = "payment-status-glyph",
                     ) { current ->
                         Box(
-                            modifier = Modifier.size(StatusIconSlotSize).testTag("payment-status-icon"),
+                            modifier = Modifier
+                                .size(if (sentFace != null) CheckGridSize else StatusIconSlotSize)
+                                .testTag("payment-status-icon"),
                             contentAlignment = Alignment.Center,
                         ) {
-                            when (current) {
+                            when {
+                                current == PaymentStatusPhase.Success && sentFace != null -> SentGrid(sentFace)
+                                else -> when (current) {
                                 PaymentStatusPhase.Processing -> SpinnerRing(
                                     size = SpinnerSize,
                                     color = MaterialTheme.colorScheme.onSurface,
@@ -333,6 +348,7 @@ fun PaymentStatusScreen(
                                         modifier = Modifier.size(StatusGlyphSize),
                                     )
                                 }
+                                }
                             }
                         }
                     }
@@ -344,7 +360,18 @@ fun PaymentStatusScreen(
                         animationSpec = tween(240, delayMillis = 120, easing = FastOutSlowInEasing),
                         label = "status-title-band",
                     )
-                    Column(
+                    if (sentFace != null) {
+                        SentWords(
+                            sent = sentFace,
+                            amount = successAmount,
+                            modifier = Modifier.graphicsLayer {
+                                if (mountedCelebrating) {
+                                    alpha = titleProgress
+                                    translationY = 8.dp.toPx() * (1f - titleProgress)
+                                }
+                            },
+                        )
+                    } else Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
                             .fillMaxWidth()
@@ -422,7 +449,7 @@ fun PaymentStatusScreen(
                         }
                     }
                 }
-                if (rows != null && (phase != PaymentStatusPhase.Processing || showRowsDuringProcessing)) {
+                if (rows != null && sentFace == null && (phase != PaymentStatusPhase.Processing || showRowsDuringProcessing)) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.CenterHorizontally)
@@ -444,6 +471,29 @@ fun PaymentStatusScreen(
                 }
             }
 
+            if (sentFace != null) {
+                // The sent face's fee and total by Done, and Done alone, quiet:
+                // the payment already happened, Done just closes the screen.
+                SentFacts(
+                    facts = sentFace.facts,
+                    modifier = Modifier
+                        .padding(horizontal = CashuTheme.spacing.comfortable + CashuTheme.spacing.snug)
+                        .padding(bottom = CashuTheme.spacing.loose)
+                        .graphicsLayer { alpha = terminalAlpha },
+                )
+                SecondaryButton(
+                    text = doneLabel,
+                    onClick = onDone ?: {},
+                    modifier = Modifier
+                        .padding(horizontal = CashuTheme.spacing.comfortable)
+                        .navigationBarsPadding()
+                        .padding(bottom = CashuTheme.spacing.comfortable)
+                        .fillMaxWidth()
+                        .testTag("payment-status-done")
+                        .graphicsLayer { alpha = terminalAlpha },
+                )
+                return@Column
+            }
             // iOS always reserves the footer footprint, including while processing,
             // so the anchored hero never shifts when the CTA appears.
             if (successActionLabel != null) {
@@ -557,3 +607,209 @@ private fun StatusCircleGlyph(
         }
     }
 }
+
+// region The sent face
+
+/**
+ * A sent on-chain payment as the "Bitcoin sent" face tells it (iOS
+ * `PaymentStatusView`'s sent face, DESIGN.md "The check grid").
+ *
+ * @param sentAtMillis when it went out; null shows the grid at its first fifth and no time.
+ * @param expectedWaitMillis how long a payment of its fee usually waits.
+ * @param landedHeight the block it is in, once the wallet has seen it: the grid lights its check.
+ * @param recipient who it went to, said under the title.
+ * @param facts the fee and total, label then value, by Done.
+ * @param nowMillis a fixed clock, for previews and screenshots.
+ */
+data class SentPayment(
+    val sentAtMillis: Long?,
+    val expectedWaitMillis: Long?,
+    val landedHeight: Long?,
+    val recipient: String,
+    val facts: List<Pair<String, String>>,
+    val nowMillis: Long? = null,
+) {
+    val landed: Boolean get() = landedHeight != null
+
+    /** How far its wait has run, from the first fifth to full when due. */
+    fun level(now: Long): Double {
+        val sentAt = sentAtMillis ?: return SENT_FILL
+        return SENT_FILL + (1 - SENT_FILL) * BlockConfirmation.fill(sentAt, expectedWaitMillis, now)
+    }
+
+    /** "Waiting for a block, in 6 min", or "16 min late" in the caution colour, as the block card says it. */
+    fun dueLine(now: Long): Pair<String, Boolean> {
+        val stage = "Waiting for a block"
+        val sentAt = sentAtMillis ?: return stage to false
+        BlockConfirmation.minutesLate(sentAt, expectedWaitMillis, now)?.let {
+            return "$stage, ${BlockConfirmation.lateText(it)}" to true
+        }
+        val due = BlockConfirmation.dueText(sentAt, expectedWaitMillis, now)
+        return (if (due.isEmpty()) stage else "$stage, $due") to false
+    }
+
+    /** Under the title: who it went to, then its block once it is in one. */
+    val sentLine: String
+        get() = landedHeight?.let { "In block ${BlockConfirmation.height(it)}" } ?: "to $recipient"
+
+    companion object {
+        /**
+         * How full the grid shows at first: a fifth of its rows a tone
+         * brighter, enough to read as begun rather than an empty grid.
+         */
+        const val SENT_FILL = 0.2
+
+        /** How often the face looks at the clock: the level and "in 6 min" move on by themselves. */
+        const val TICK_MILLIS = 15_000L
+    }
+}
+
+private val CheckGridSize = CheckGridSpec.SIZE_DP.dp
+
+@Composable
+private fun sentClock(sent: SentPayment): Long {
+    val fixed = sent.nowMillis
+    val ticking by produceState(System.currentTimeMillis(), fixed) {
+        if (fixed != null) return@produceState
+        while (true) {
+            kotlinx.coroutines.delay(SentPayment.TICK_MILLIS)
+            value = System.currentTimeMillis()
+        }
+    }
+    return fixed ?: ticking
+}
+
+/**
+ * The check grid: still while the payment waits, its level climbing with its
+ * time; the check lights green when its block is found.
+ */
+@Composable
+private fun SentGrid(sent: SentPayment) {
+    val now = sentClock(sent)
+    CheckGrid(
+        level = sent.level(now),
+        landed = sent.landed,
+        modifier = Modifier.semantics {
+            contentDescription = if (sent.landed) "Confirmed" else "Sent, waiting for a block"
+        },
+    )
+}
+
+/**
+ * The amount, then what happened and to whom, and while it waits, when its
+ * block is due. Found, the title and the line under it fade through to
+ * "Confirmed" and its block, the due line goes, with a success haptic and an
+ * announcement.
+ */
+@Composable
+private fun SentWords(sent: SentPayment, amount: String?, modifier: Modifier = Modifier) {
+    val now = sentClock(sent)
+    val (due, late) = sent.dueLine(now)
+    val reducedMotion = rememberReducedMotion()
+    val walletHaptics = rememberWalletHaptics()
+    val view = androidx.compose.ui.platform.LocalView.current
+    val wasLanded = remember { booleanArrayOf(sent.landed) }
+    LaunchedEffect(sent.landed) {
+        // The block came while the face is up: said and felt, once.
+        if (sent.landed && !wasLanded[0]) {
+            walletHaptics.perform(WalletHaptic.Success)
+            @Suppress("DEPRECATION")
+            view.announceForAccessibility("Confirmed")
+        }
+        wasLanded[0] = sent.landed
+    }
+    val fade = if (reducedMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val dueAlpha by animateFloatAsState(if (sent.landed) 0f else 1f, fade, label = "sent-due")
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(top = CashuTheme.spacing.comfortable),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        if (amount != null && amount.isNotBlank()) {
+            AmountHero(
+                parts = AmountParts.parse(amount),
+                scale = AmountScale.Hero,
+                color = MaterialTheme.colorScheme.onSurface,
+                animated = false,
+                accessibilityPrefix = "Amount",
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
+            )
+        }
+        AnimatedContent(
+            targetState = sent.landed,
+            transitionSpec = { if (reducedMotion) fadeIn(fade) togetherWith fadeOut(fade) else fadeThrough() },
+            label = "sent-title",
+            modifier = Modifier.padding(top = 14.dp).fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) { landed ->
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = if (landed) "Confirmed" else SENT_TITLE,
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = if (landed) CashuTheme.colors.received else MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Text(
+                    text = sent.sentLine,
+                    style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    modifier = Modifier
+                        .padding(top = CashuTheme.spacing.micro)
+                        .padding(horizontal = StatusDescriptionHorizontalPadding)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+        Text(
+            text = due,
+            style = MaterialTheme.typography.bodyMedium.withMonoDigits(),
+            color = if (late) CashuTheme.colors.cautionText else MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+            modifier = Modifier
+                .padding(top = CashuTheme.spacing.default)
+                .padding(horizontal = StatusDescriptionHorizontalPadding)
+                .fillMaxWidth()
+                .graphicsLayer { alpha = dueAlpha }
+                .then(if (sent.landed) Modifier.clearAndSetSemantics { } else Modifier),
+        )
+    }
+}
+
+private const val SENT_TITLE = "Bitcoin sent"
+
+/** The fee and total on one line by Done, stacked when they do not fit. One TalkBack stop. */
+@Composable
+private fun SentFacts(facts: List<Pair<String, String>>, modifier: Modifier = Modifier) {
+    if (facts.isEmpty()) return
+    val style = MaterialTheme.typography.bodyMedium.withMonoDigits()
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val ink = MaterialTheme.colorScheme.onSurface
+    val measurer = androidx.compose.ui.text.rememberTextMeasurer()
+    BoxWithConstraints(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
+        val pair: @Composable (Pair<String, String>) -> Unit = { (label, value) ->
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(label, style = style, color = secondary)
+                Text(value, style = style, color = ink)
+            }
+        }
+        val density = androidx.compose.ui.platform.LocalDensity.current
+        val oneLine = facts.sumOf { (label, value) ->
+            measurer.measure("$label $value", style).size.width + with(density) { 6.dp.roundToPx() }
+        } + with(density) { (28.dp * (facts.size - 1)).roundToPx() }
+        if (oneLine <= constraints.maxWidth) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(28.dp, Alignment.CenterHorizontally)) {
+                facts.forEach { pair(it) }
+            }
+        } else {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                facts.forEach { pair(it) }
+            }
+        }
+    }
+}
+
+// endregion

@@ -1,20 +1,20 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.ui.blocks.BlockFace
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -62,21 +62,15 @@ fun VaultRow(
             // An activity row's own padding, so the two kinds of row line up.
             .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
         icon = {
-            // The lock in the circle an activity row's direction sits in.
-            // The chrome padlock that stood here is retired (DESIGN.md §7,
-            // The No-Chrome Rule).
+            // The vault's own block, small, as its screen shows it: glass
+            // filling while bitcoin moves in or out, the locked vault block
+            // while it is protected, the empty vault's mark when empty. In
+            // the activity icon's slot, so the two kinds of row line up.
             Box(
-                modifier = Modifier
-                    .size(DirectionIconCircle)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                modifier = Modifier.size(DirectionIconCircle).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(
-                    Icons.Outlined.Lock,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp),
-                )
+                VaultRowMark(status)
             }
         },
         title = {
@@ -85,7 +79,8 @@ fun VaultRow(
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                // Two lines once the row stacks: a name cut to "Qua…" says nothing.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -115,6 +110,37 @@ fun VaultRow(
         },
         secondaryAmount = {},
     )
+}
+
+private val VaultMarkSize = 36.dp
+
+/** The vault's own block at the row's size. */
+@Composable
+private fun VaultRowMark(status: VaultStatus?) {
+    when (status?.stage) {
+        VaultStatus.Stage.MovingIn, VaultStatus.Stage.MovingOut, VaultStatus.Stage.Sending ->
+            BlockFace(BlockConfirmation.Kind.Waiting(vaultRowFill(status, System.currentTimeMillis())), VaultMarkSize)
+        VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening ->
+            BlockFace(BlockConfirmation.Kind.Vault, VaultMarkSize)
+        null, VaultStatus.Stage.MovedOut -> Box(contentAlignment = Alignment.Center) {
+            // Empty: the glass block with nothing in it, unlocked. A grid
+            // would be speckle at this size.
+            BlockFace(BlockConfirmation.Kind.Waiting(0.0), VaultMarkSize)
+            Icon(
+                imageVector = Icons.Filled.LockOpen,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Material's padlock fills 16 of its 24: 10 dp wide, as iOS draws `lock.open.fill`.
+                modifier = Modifier.size(15.dp),
+            )
+        }
+    }
+}
+
+/** How far the waiting payment's time has run, as its block on the vault screen shows it. */
+internal fun vaultRowFill(status: VaultStatus, nowMillis: Long): Double {
+    val payment = status.payment ?: return 0.4
+    return BlockConfirmation.fill(payment.sentAtMillis, payment.usualWaitMillis, nowMillis)
 }
 
 /** The vault's state in a word or two. */

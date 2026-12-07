@@ -102,9 +102,19 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
-            espresso = espressoState,
-            isLookingUpEspresso = espresso?.isLooking == true,
-            onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
+            blocks = walletState.recentBlocks,
+            // Espresso's check, from Moving out on, on Bitcoin's main
+            // network, in place of the link to their list.
+            espressoCheck = espressoState?.let { state ->
+                {
+                    EspressoCheckSection(
+                        state = state,
+                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                        isLooking = espresso?.isLooking == true,
+                        onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
+                    )
+                }
+            },
         )
     } else {
         VaultIntroView(
