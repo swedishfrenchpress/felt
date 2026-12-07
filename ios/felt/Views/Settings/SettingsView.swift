@@ -24,7 +24,7 @@ struct SettingsView: View {
                 }
 
                 sectionGroup(title: "Backup & Security") {
-                    navRow("Backup & Restore", icon: "key.fill", identifier: "settings-backup") {
+                    navRow("Backup & Restore", icon: "key", identifier: "settings-backup") {
                         backupDetailView
                     }
                     navRow("App Lock", icon: "lock.shield", identifier: "settings-app-lock") {
@@ -191,7 +191,7 @@ struct SettingsView: View {
                 }
             }
         } label: {
-            valueRow("Theme", icon: "circle.lefthalf.filled", value: settings.appearance.title)
+            valueRow("Theme", icon: "circle.lefthalf.filled", value: settings.appearance.title, opensMenu: true)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("settings-theme")
@@ -226,15 +226,17 @@ struct SettingsView: View {
                 }
             }
         } label: {
-            valueRow("Network", icon: "point.3.connected.trianglepath.dotted", value: walletManager.network.displayName)
+            valueRow("Network", icon: "point.3.connected.trianglepath.dotted", value: walletManager.network.displayName, opensMenu: true)
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("settings-network")
     }
 
     /// A row with a trailing value + chevron (a tap target that opens a sheet,
-    /// a menu or a page).
-    private func valueRow(_ title: String, icon: String, value: String) -> some View {
+    /// a menu or a page). A row that opens a menu in place says so with the
+    /// up-and-down chevron, as a system pop-up button does; the plain chevron
+    /// promises a page.
+    private func valueRow(_ title: String, icon: String, value: String, opensMenu: Bool = false) -> some View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
 
@@ -248,7 +250,7 @@ struct SettingsView: View {
                 .font(.body)
                 .foregroundStyle(.secondary)
 
-            Image(systemName: "chevron.right")
+            Image(systemName: opensMenu ? "chevron.up.chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))
                 .foregroundStyle(.tertiary)
         }
@@ -274,6 +276,10 @@ struct SettingsView: View {
 
             Toggle(title, isOn: isOn)
                 .labelsHidden()
+                // A switch is taller than a line of body text. Give the
+                // difference back so this row keeps the rhythm of the rows
+                // around it; the switch is still the size a finger expects.
+                .padding(.vertical, -5)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 14)
@@ -416,6 +422,10 @@ struct ServerSettingsView: View {
         !isChecking && !trimmedInput.isEmpty && trimmedInput != walletManager.serverURL
     }
 
+    private var hasServerPresets: Bool {
+        walletManager.network.publicServers.count > 1
+    }
+
     var body: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
@@ -432,9 +442,27 @@ struct ServerSettingsView: View {
                             .accessibilityLabel("Server address")
                             .accessibilityIdentifier("server-url-field")
 
+                        // The check's answer has its place kept beside the
+                        // field, so it never narrows the field or pushes the
+                        // servers menu as it comes and goes.
+                        ZStack {
+                            if isChecking {
+                                ProgressView()
+                                    .controlSize(.small)
+                                    .accessibilityLabel("Checking the server")
+                            } else if didSave {
+                                Image(systemName: "checkmark")
+                                    .font(.body.weight(.semibold))
+                                    .foregroundStyle(.green)
+                                    .transition(.opacity)
+                                    .accessibilityLabel("Saved")
+                            }
+                        }
+                        .frame(width: hasServerPresets ? 24 : 44, height: 44)
+
                         // The public servers, by name: choosing one fills the
                         // field and saves it through the same check.
-                        if walletManager.network.publicServers.count > 1 {
+                        if hasServerPresets {
                             Menu {
                                 ForEach(walletManager.network.publicServers) { server in
                                     Button {
@@ -458,25 +486,11 @@ struct ServerSettingsView: View {
                             .accessibilityLabel("Public servers")
                             .accessibilityIdentifier("server-presets")
                         }
-
-                        if isChecking {
-                            ProgressView()
-                                .controlSize(.small)
-                                .frame(width: 44, height: 44)
-                                .accessibilityLabel("Checking the server")
-                        } else if didSave {
-                            Image(systemName: "checkmark")
-                                .font(.body.weight(.semibold))
-                                .foregroundStyle(.green)
-                                .frame(width: 44, height: 44)
-                                .transition(.opacity)
-                                .accessibilityLabel("Saved")
-                        }
                     }
                     .padding(.leading, 14)
                     .padding(.vertical, 4)
                     .frame(minHeight: 52)
-                    .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
+                    .quietSurface(in: RoundedRectangle(cornerRadius: 14))
                 }
 
                 // The line the check's answer is said on is always there, so
@@ -502,7 +516,7 @@ struct ServerSettingsView: View {
                     Button(action: save) {
                         LoadingButtonLabel(title: "Save", isLoading: isChecking)
                     }
-                    .glassButton()
+                    .capsuleButton()
                     .disabled(!canSave)
                     .accessibilityLabel("Save")
                     .accessibilityValue(isChecking ? "In progress" : "")
@@ -525,7 +539,7 @@ struct ServerSettingsView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("server-screen")
         .animation(reduceMotion ? nil : CashuMotion.flip, value: errorMessage)
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: didSave)
+        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: didSave)
         .onAppear { urlInput = walletManager.serverURL }
         .onChange(of: walletManager.serverURL) { _, url in urlInput = url }
         .onChange(of: urlInput) { _, _ in
@@ -673,7 +687,7 @@ struct RestoreWalletView: View {
             Button(action: proceedFromSeed) {
                 LoadingButtonLabel(title: "Next", isLoading: isRestoringSeed)
             }
-            .glassButton()
+            .capsuleButton()
             .disabled(!canContinue)
             .accessibilityLabel("Next")
             .accessibilityValue(isRestoringSeed ? "In progress" : "")
@@ -746,7 +760,7 @@ struct RestoreWalletView: View {
                 switch step {
                 case .failed:
                     Button("Try Again", action: startScan)
-                        .glassButton()
+                        .capsuleButton()
                         .accessibilityIdentifier("settings-restore-retry")
                 case .done:
                     Button("Done") { dismiss() }
@@ -878,7 +892,9 @@ struct BackupView: View {
                     RecoveryWordGrid(words: words, boxed: true)
                 }
                 .frame(maxHeight: 260)
-                .transition(.opacity.combined(with: .move(edge: .bottom)))
+                // The words settle in where they will stay, as the sheet
+                // grows to hold them; they do not travel up from its edge.
+                .transition(.opacity.combined(with: .offset(y: 8)))
             }
 
             Button(showWords ? "Copy Recovery Phrase" : "Reveal Recovery Phrase") {
@@ -904,7 +920,9 @@ struct BackupView: View {
         )
         .presentationDragIndicator(.visible)
         .flatBottomSheetSurface()
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: showWords)
+        // The sheet's own resize (`stepResize`) runs on `reflow`: the words
+        // and the sheet move as one.
+        .animation(reduceMotion ? nil : CashuMotion.reflow, value: showWords)
     }
 
     /// Revealing always requires authentication, regardless of the App Lock setting.
@@ -920,7 +938,7 @@ struct BackupView: View {
         Task {
             guard await AppLockManager.shared.authenticate(reason: "Copy your seed phrase") else { return }
             let words = walletManager.getMnemonicWords().joined(separator: " ")
-            UIPasteboard.general.string = words
+            SeedPhrase.copyToClipboard(words)
             HapticFeedback.notification(.success)
             ConfirmationToast.show("Copied recovery phrase")
         }

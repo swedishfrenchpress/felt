@@ -75,6 +75,8 @@ struct FeltApp: App {
                     )
                     .environmentObject(walletManager)
                     .environmentObject(navigationManager)
+                } else if IntegrationTestConfig.usesSampleActivity {
+                    root.modifier(SampleActivityPicker(walletManager: walletManager))
                 } else {
                     root
                 }

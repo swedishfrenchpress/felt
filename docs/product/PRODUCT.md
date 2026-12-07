@@ -6,7 +6,8 @@ product
 
 ## What felt is
 
-felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
+felt is a simple, self-custodial Bitcoin wallet for iPhone (Android is paused;
+iOS only for now). It holds
 on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
 and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
 
@@ -31,8 +32,8 @@ or marketing language.
 Emotional goal: the calm of using a well-built Apple utility. Sophistication
 shows through restraint, not flourish.
 
-Reference lane: tech-minimal and platform-native. Liquid Glass on iOS 26 and
-later where it clarifies hierarchy, Material 3 Expressive on Android. Monochrome
+Reference lane: tech-minimal and platform-native. Quiet semantic fills on iOS
+(the app draws no Liquid Glass of its own), Material 3 Expressive on Android. Monochrome
 with semantic color only for state: green for a confirmed incoming payment, red
 for an error, and a muted clock badge for pending.
 
@@ -42,8 +43,10 @@ for an error, and a muted clock badge for pending.
   "You earned" toasts.
 - Dashboards: no stat cards, no vanity metrics.
 - Neon on black: dark mode is a system theme, not a brand statement.
-- Heavy branding: no mascots and no signature gradients. The one place felt
-  carries a picture is an empty state (see Artwork).
+- Heavy branding: no mascots and no signature gradients. felt's pictures are
+  blocks and cells drawn in code (see Pictures).
+- Liquid chrome: no chrome objects, no rendered 3D, no roses reflected in
+  metal. That look is retired (see Pictures).
 
 ## Design Principles
 
@@ -60,30 +63,42 @@ for an error, and a muted clock badge for pending.
 6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
    UTXO count or a fee rate in sats per vByte in the default flow.
 
-## Artwork
+## Pictures
 
-felt's app icon is a crystal ball in liquid chrome with roses in it. Empty
-states carry small objects in the same look, one each, so an empty screen
-reads as felt rather than as a blank list:
+felt draws its pictures from what a Bitcoin wallet actually waits on: blocks,
+and the rounded-square cells of the vault's grid. They are drawn in code from
+the system greys, the state green and the inverted ink, so they follow light
+and dark mode, Dynamic Type and Reduce Motion like the rest of the screen, and
+where they can they show live data.
 
-| Empty state | Object |
+| Where | Picture |
 |---|---|
-| Wallet tab, no activity yet | The crystal ball |
-| History, no activity yet | An hourglass |
-| History, a search with no results | A magnifying glass |
-| History, a filter with no matches | An empty flower pot |
+| Wallet tab, no activity yet | The newest blocks and the upcoming one, live, no words |
+| Quantum vault, nothing in it | The padlock grid, open |
+| History, no activity, no results, no matches | The system glyph, with a title and a line |
+| Send tab, nothing to spend | An empty glass block with the Send arrow in its cells, with a title and a line |
 
-The pictures are decoration: the title and the line under it still say
-everything. They are drawn by `dev/artwork` (one shader, one distance field
-per object) and cut into both apps' assets from there.
+A picture that shows live data stands alone. One that shows no data keeps its
+title and the line under it.
 
-Onboarding has one more piece of the same family: a quiet field of soft
-ribbons in the roses' colours (dark green, rose, blush) that drifts up from
-the bottom of the Welcome and Restore screens under a little film grain. It
-is a background and stays close to the page colour; it is never the subject.
-The same ribbons, a little stronger, make the curtain that closes onboarding.
-The ribbons are adapted from the "ribbons" look of the MIT-licensed
-ittybitty wrap shader.
+**No liquid chrome.** Until 2026-12-06 the empty states carried small objects
+in liquid chrome with roses reflected in them (a crystal ball, an hourglass, a
+magnifying glass, a flower pot, a padlock), rendered by a shader in
+`dev/artwork`. That look is retired, with its renderer and its images, and it
+must not come back: no chrome or reflective metal, no iridescent film, no
+rendered or ray-marched 3D objects. A new picture is built from blocks or
+cells, or it is the system glyph. DESIGN.md §7 has the rule (The No-Chrome
+Rule).
+
+The app icon is still the chrome crystal ball, the last piece of that look,
+until it is replaced. Nothing else borrows from it.
+
+Onboarding has one background of its own: a quiet field of soft ribbons in
+dark green, rose and blush that drifts up from the bottom of the Welcome and
+Restore screens under a little film grain. It stays close to the page colour
+and is never the subject. The same ribbons, a little stronger, make the
+curtain that closes onboarding. They are adapted from the "ribbons" look of
+the MIT-licensed ittybitty wrap shader.
 
 ## Navigation
 
@@ -149,7 +164,9 @@ Amount first, then the address, then a review.
 1. **Amount.** The tab itself shows the amount hero, the fiat line and the
    keypad, with Max and a Continue button. Continue is disabled at zero and
    when the amount is more than the spendable balance, with the note "Not
-   enough bitcoin".
+   enough bitcoin". With nothing spendable, the amount stays at zero and the
+   keypad gives way to an empty state, "No Bitcoin to Send", with "Enter an
+   amount" in Continue's place to bring the keypad back.
 2. **Send to.** A sheet with the address field, the clipboard suggestion, and
    "Scan QR code". An invalid entry says "Not a Bitcoin address". An address
    for another network says "This address is for a different Bitcoin network".
@@ -165,9 +182,14 @@ Amount first, then the address, then a review.
    Normal is selected by default. Each speed shows its fee as an amount, never
    as a rate.
 4. **Sending and result.** The commit button sends. The sheet shows "Sending",
-   then "Bitcoin sent" with Done and "View in History", or the failure with
-   Try Again. Done closes the sheet, clears the Send tab, and returns to the
-   Wallet tab.
+   then "Bitcoin sent" with Done, or the failure with Try Again. Sent, the
+   sheet shows the check grid over the amount, "to" the address, when its
+   block is due ("Waiting for a block, in 6 min"), and the network fee and
+   total. It stays live: when the payment is in a block, the grid lights a
+   green check and the words turn to "Confirmed" and its block. Done closes
+   the sheet, clears the Send tab, and returns to the Wallet tab. History is
+   not offered here; it is the one action only when the payment could not be
+   confirmed.
 
 When the address is already known (a scanned or pasted address, or a
 `bitcoin:` link), the Send tab shows it in the pinned To row, and Continue goes

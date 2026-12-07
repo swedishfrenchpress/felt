@@ -1,20 +1,5 @@
 import SwiftUI
 
-// MARK: - Artwork
-
-/// The illustrations empty states wear: small objects in liquid chrome with
-/// roses wrapped round them, drawn in the app icon's look by `dev/artwork`.
-enum Artwork: String {
-    /// The crystal ball. Nothing to see in it yet.
-    case ball = "ArtworkBall"
-    case hourglass = "ArtworkHourglass"
-    case magnifier = "ArtworkMagnifier"
-    /// An empty flower pot. Nothing here.
-    case pot = "ArtworkPot"
-    /// A padlock. The quantum vault.
-    case padlock = "ArtworkPadlock"
-}
-
 // MARK: - Native Empty State
 
 struct NativeEmptyState: View {
@@ -28,15 +13,6 @@ struct NativeEmptyState: View {
             case .fullScreen: return 56
             case .section: return 42
             case .compact: return 30
-            }
-        }
-
-        /// An illustration needs more room than a glyph to read as an object.
-        var artworkSize: CGFloat {
-            switch self {
-            case .fullScreen: return 140
-            case .section: return 104
-            case .compact: return 72
             }
         }
 
@@ -81,11 +57,9 @@ struct NativeEmptyState: View {
 
     let title: String
     let systemImage: String
-    /// Shown in the glyph's place when set.
-    var artwork: Artwork? = nil
     var description: String?
     var style: Style = .fullScreen
-    // Optional text-only glass CTA grouped inside the centered cluster. Both
+    // Optional text-only capsule CTA grouped inside the centered cluster. Both
     // nil by default, so icon+title+description call sites are unaffected.
     var actionTitle: String? = nil
     var action: (() -> Void)? = nil
@@ -126,7 +100,7 @@ struct NativeEmptyState: View {
 
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .glassButton()
+                    .capsuleButton()
                     .padding(.top, 8)
             }
         }
@@ -160,21 +134,6 @@ struct NativeEmptyState: View {
 
     @ViewBuilder
     private var animatedIcon: some View {
-        if let artwork {
-            // Decoration: the title says what the picture shows.
-            Image(artwork.rawValue)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: style.artworkSize, height: style.artworkSize)
-                .accessibilityHidden(true)
-        } else {
-            symbolIcon
-        }
-    }
-
-    @ViewBuilder
-    private var symbolIcon: some View {
         let icon = Image(systemName: systemImage)
             .font(.system(size: style.iconSize, weight: .semibold))
             .symbolRenderingMode(.hierarchical)

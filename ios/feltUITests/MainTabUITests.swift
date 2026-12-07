@@ -23,7 +23,8 @@ final class MainTabUITests: UITestBase {
         XCTAssertTrue(app.buttons["wallet-balance"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["wallet-settings-button"].exists)
         XCTAssertTrue(app.buttons["wallet-scan-button"].exists)
-        XCTAssertTrue(app.staticTexts["No Activity Yet"].exists)
+        XCTAssertTrue(app.descendants(matching: .any)["home-newest-blocks"].exists)
+        XCTAssertFalse(app.staticTexts["No Activity Yet"].exists)
         XCTAssertFalse(app.buttons["wallet-action-receive"].exists)
         XCTAssertFalse(app.buttons["wallet-action-send"].exists)
     }
@@ -105,18 +106,33 @@ final class MainTabUITests: UITestBase {
 
     // MARK: Send
 
-    func testSendOpensOnTheAmountWithContinueOffAtZero() {
+    func testSendAtZeroShowsTheEmptyBlockAndStillTakesAnAmount() {
         tapTab("Send")
         XCTAssertTrue(app.navigationBars["Send"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["send-scan-button"].exists)
+        // Nothing to spend: the empty state stands where the keypad would.
+        let empty = app.descendants(matching: .any)["send-empty-state"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        XCTAssertTrue(empty.label.contains("No Bitcoin to Send"), empty.label)
+        XCTAssertFalse(app.buttons["5"].exists, "The keypad waits behind Enter an amount")
+        XCTAssertFalse(app.buttons["send-continue"].exists)
+
+        tapWhenReady(app.buttons["send-enter-amount"])
         let cont = app.buttons["send-continue"]
         XCTAssertTrue(cont.waitForExistence(timeout: 5))
         XCTAssertFalse(cont.isEnabled, "Nothing to send at zero")
         XCTAssertFalse(app.buttons["send-max"].exists, "An empty wallet has no Max")
+        XCTAssertFalse(empty.exists)
+
+        // Leaving with nothing typed brings the empty state back.
+        tapTab("Wallet")
+        tapTab("Send")
+        XCTAssertTrue(empty.waitForExistence(timeout: 5))
     }
 
     func testAmountOverTheBalanceSaysNotEnoughBitcoin() {
         tapTab("Send")
+        tapWhenReady(app.buttons["send-enter-amount"], timeout: 10)
         tapWhenReady(app.buttons["5"], timeout: 10)
         XCTAssertTrue(app.staticTexts["Not enough bitcoin"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["send-continue"].isEnabled)
@@ -209,6 +225,25 @@ final class WalletActivityUITests: UITestBase {
         XCTAssertTrue(
             app.staticTexts["This address is for a different Bitcoin network"].waitForExistence(timeout: 5)
         )
+    }
+
+    func testScanSitsBesideTheFieldAndOpensTheScanner() {
+        tapTab("Send")
+        XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
+        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
+        tapWhenReady(app.buttons["send-continue"])
+
+        let field = app.textFields["send-to-field"]
+        let scan = app.buttons["send-to-scan"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(scan.waitForExistence(timeout: 5))
+        XCTAssertEqual(scan.label, "Scan QR code")
+        // Beside the field, on its line, not a row under it.
+        XCTAssertGreaterThan(scan.frame.minX, field.frame.maxX)
+        XCTAssertLessThan(scan.frame.minY, field.frame.maxY)
+
+        tapWhenReady(scan)
+        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 5))
     }
 
     func testAValidAddressGoesToTheReviewWhichCannotLoadFeesOffline() {

@@ -12,11 +12,17 @@ struct VaultView: View {
     var explorerURL: URL?
     /// Espresso's public list of vault spends, where it applies (Bitcoin's main network).
     var publicListURL: URL?
+    /// What Espresso's list says about the vault's spend, from the moment its
+    /// bitcoin moves back out. Takes the place of the link to their list.
+    var espresso: EspressoChecks.State?
+    var isLookingUpEspresso = false
+    var onLookAgain: () -> Void = {}
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
 
     @ObservedObject private var settings = SettingsManager.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -29,11 +35,17 @@ struct VaultView: View {
                 .padding(.horizontal, HeroAmountMetrics.sideInset)
 
                 Text(line)
+                    // Inside `cashuText`: a role applies its own line limit
+                    // and scale next to the text, which would win over ones
+                    // added after. One line, so the card under it holds its
+                    // place from stage to stage; a long amount shrinks rather
+                    // than being cut. The largest text sizes wrap instead.
+                    .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                    .minimumScaleFactor(0.5)
+                    .multilineTextAlignment(.center)
                     .cashuText(.body)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
                     .padding(.top, 6)
                     .padding(.horizontal, 24)
 
@@ -62,7 +74,11 @@ struct VaultView: View {
                 .padding(.horizontal, 24)
                 .accessibilityIdentifier("vault-explainer")
 
-                if let publicListURL {
+                if let espresso {
+                    EspressoCheckSection(state: espresso, isLooking: isLookingUpEspresso, onLookAgain: onLookAgain)
+                        .padding(.top, 28)
+                        .padding(.horizontal, 20)
+                } else if let publicListURL {
                     VaultPublicList(
                         label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
                         url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
@@ -101,9 +117,7 @@ struct VaultView: View {
     /// it went out, when to expect it, what it paid, and where to look it up.
     private func paymentRows(_ payment: VaultStatus.Payment) -> some View {
         VStack(spacing: 0) {
-            PaymentMetadataRow(
-                label: "Sent", value: payment.sentAt.formatted(date: .omitted, time: .shortened), layout: .history
-            )
+            PaymentMetadataRow(label: "Sent", value: Self.sentText(payment.sentAt), layout: .history)
             if payment.fee > 0 {
                 PaymentMetadataRow(label: "Network fee", value: sats(payment.fee), layout: .history)
             }
@@ -167,6 +181,14 @@ struct VaultView: View {
 
     private func sats(_ amount: UInt64) -> String {
         AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
+    }
+
+    /// The time alone today; with its day once it is not today, so a payment
+    /// waiting since the day before never reads as sent this morning.
+    static func sentText(_ sentAt: Date, now: Date = Date()) -> String {
+        Calendar.current.isDate(sentAt, inSameDayAs: now)
+            ? sentAt.formatted(date: .omitted, time: .shortened)
+            : BlockConfirmation.settledDate(sentAt, now: now)
     }
 }
 

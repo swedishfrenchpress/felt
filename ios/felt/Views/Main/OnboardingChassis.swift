@@ -4,7 +4,7 @@ import SwiftUI
 
 /// One action slot in the onboarding chassis.
 ///
-/// Primary and secondary slots render as full-width capsules (`.glassButton()`),
+/// Primary and secondary slots render as full-width capsules (`.capsuleButton()`),
 /// the tertiary slot as a text link (`.textLinkButton()`) — the chassis reuses
 /// the existing button vocabulary and introduces no new styles.
 struct OnboardingChassisAction {
@@ -71,7 +71,7 @@ struct OnboardingChassisView<Accessory: View>: View {
         .padding(.bottom, 12)
         // The opaque ground lives at the call site (OnboardingView), not
         // here: on the two field steps it clears so the field can continue
-        // behind the glass buttons, and on every
+        // behind the buttons, and on every
         // other step it stays solid so scrolled content can't bleed under
         // the CTAs.
     }
@@ -105,7 +105,7 @@ struct OnboardingChassisView<Accessory: View>: View {
                     .transition(contentMorph(radius: 2))
                 }
             }
-            .glassButton()
+            .capsuleButton()
             .disabled(action.isDisabled)
             // Pin the label. Mid-morph the Button briefly holds two Texts, and
             // the derived accessibility label would concatenate them — which
@@ -177,9 +177,9 @@ struct OnboardingChassisView<Accessory: View>: View {
     /// Occupancy change for a whole slot — a button arriving or leaving as the
     /// step's action set changes.
     ///
-    /// These are Liquid Glass surfaces, so the entrance *materializes* (blur and
+    /// These are filled surfaces, so the entrance *materializes* (blur and
     /// scale together) rather than plainly fading: the surface should read as a
-    /// real material arriving. The removal is opacity alone, per the same
+    /// real object arriving. The removal is opacity alone, per the same
     /// "exits subtler" carve-out.
     ///
     /// Deliberately carries no `.animation(...)`: `advance(to:)` / `retreat(to:)`
@@ -255,8 +255,7 @@ struct OnboardingStepHeader: View {
     }
 }
 
-/// Circular Liquid Glass back button — onboarding's nav chrome (`.quaternary`
-/// circle below iOS 26). Press feedback rides the shared PressableButtonStyle.
+/// Circular back button, onboarding's nav chrome: a `.quaternary` circle. Press feedback rides the shared PressableButtonStyle.
 struct OnboardingBackButton: View {
     let action: () -> Void
 
@@ -270,7 +269,7 @@ struct OnboardingBackButton: View {
     }
 }
 
-/// The bar-band affordance the back button is made of: one 44 pt glass circle
+/// The bar-band affordance the back button is made of: one 44 pt filled circle
 /// in the leading slot.
 private struct OnboardingBarButton: View {
     let systemImage: String
@@ -284,7 +283,7 @@ private struct OnboardingBarButton: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(.primary)
                 .frame(width: 44, height: 44)
-                .liquidGlass(in: Circle())
+                .quietSurface(in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(PressableButtonStyle())

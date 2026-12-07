@@ -14,7 +14,7 @@ struct BackupSettingsSection: View {
                     backupRestoreRow(
                         title: "Backup seed phrase",
                         subtitle: "View and copy your 12 recovery words.",
-                        systemImage: "key.fill"
+                        systemImage: "key"
                     )
                 }
                 .buttonStyle(.plain)
@@ -26,7 +26,7 @@ struct BackupSettingsSection: View {
                     backupRestoreRow(
                         title: "Restore",
                         subtitle: "Restore a wallet from its 12 recovery words.",
-                        systemImage: "arrow.counterclockwise.circle.fill"
+                        systemImage: "arrow.counterclockwise"
                     )
                 }
                 .buttonStyle(.plain)

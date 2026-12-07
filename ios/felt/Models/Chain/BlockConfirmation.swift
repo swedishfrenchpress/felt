@@ -65,6 +65,9 @@ struct BlockConfirmation: Equatable {
         case guarding(blocks: Int)
         /// The payment, its own block gone from the strip.
         case settled
+        /// The vault's bitcoin back in the wallet, its block gone from the
+        /// strip: the vault's grid with a green check where its padlock stood.
+        case checked
     }
 
     /// One block in the strip.
@@ -178,13 +181,13 @@ struct BlockConfirmation: Equatable {
             if confirmed, payment.confirmedHeight == nil {
                 // In a block the wallet knows only the time of: settled, by that time.
                 scene = .settled
-                key = payment.confirmedAt.map(Self.settledDate) ?? ""
+                key = payment.confirmedAt.map { Self.settledDate($0, now: now) } ?? ""
                 detail = "Settled."
             } else if let height = payment.confirmedHeight {
                 marks[height] = ("tx", .yours, "Yours")
                 if hasLeft(height, at: payment.confirmedAt) {
                     scene = .settled
-                    key = payment.confirmedAt.map(Self.settledDate) ?? ""
+                    key = payment.confirmedAt.map { Self.settledDate($0, now: now) } ?? ""
                     detail = "Settled in block \(Self.height(height))."
                 } else {
                     key = "Block \(Self.height(height))"
@@ -257,7 +260,7 @@ struct BlockConfirmation: Equatable {
             case .movedOut:
                 title = "Back in your wallet"
                 if let height = vault.outHeight, hasLeft(height, at: nil) {
-                    scene = .settled
+                    scene = .checked
                     detail = "Settled in block \(Self.height(height)). This vault is used up."
                 } else {
                     key = vault.outHeight.map { "Block \(Self.height($0))" } ?? ""
@@ -352,22 +355,33 @@ struct BlockConfirmation: Equatable {
         count == 1 ? "1 block" : "\(number(Double(count))) blocks"
     }
 
-    /// "6 Dec, 21:12".
-    static func settledDate(_ date: Date) -> String {
-        date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+    /// "6 Dec, 21:12"; "12 Jan 2009, 04:30" in another year, which would
+    /// otherwise read as this one.
+    static func settledDate(_ date: Date, now: Date = Date()) -> String {
+        let sameYear = Calendar.current.isDate(date, equalTo: now, toGranularity: .year)
+        return sameYear
+            ? date.formatted(.dateTime.day().month(.abbreviated).hour().minute())
+            : date.formatted(.dateTime.day().month(.abbreviated).year().hour().minute())
     }
 
-    /// "just now", "4 min ago", "2 h ago".
+    /// "just now", "4 min ago", "2 h ago", "3 d ago", then the date: a
+    /// server that has not answered for days, or Regtest's genesis block from
+    /// 2011, never reads "312 h ago".
     static func ago(_ time: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(time) / 60)
         if minutes < 1 { return "just now" }
         if minutes < 90 { return "\(minutes) min ago" }
-        return "\(minutes / 60) h ago"
+        if minutes < 48 * 60 { return "\(minutes / 60) h ago" }
+        if minutes < 30 * 24 * 60 { return "\(minutes / (24 * 60)) d ago" }
+        return time.formatted(.dateTime.day().month(.abbreviated).year())
     }
 
-    /// "16 min late", "2 h late".
+    /// "16 min late", "2 h late", "3 d late": the steps of `ago`, so a
+    /// payment stuck for days never reads "71 h late".
     static func lateText(minutes: Int) -> String {
-        minutes < 90 ? "\(minutes) min late" : "\(minutes / 60) h late"
+        if minutes < 90 { return "\(minutes) min late" }
+        if minutes < 48 * 60 { return "\(minutes / 60) h late" }
+        return "\(minutes / (24 * 60)) d late"
     }
 
     /// Whole minutes past due, once a payment is past due and its grace.

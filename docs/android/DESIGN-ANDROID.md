@@ -8,7 +8,7 @@ feels. Android is a first-class native app: if a choice would make the app feel
 like a port, make the Android-native choice instead.
 
 - **Parity is the same result, not the same effect.** Never recreate an iOS system
-  effect that Material doesn't have (the scroll edge effect, Liquid Glass) on
+  effect that Material doesn't have (the scroll edge effect, iOS's system glass) on
   Android with custom drawing. Use Material's pattern for the same job, and if
   Material has none, add nothing.
   Scroll edges: lists meet the navigation bar at its hairline, with no fade, and
