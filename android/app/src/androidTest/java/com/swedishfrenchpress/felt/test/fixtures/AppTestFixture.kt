@@ -96,6 +96,9 @@ object AppTestFixture {
             },
         )
         val container = AppContainer(application, dependencies)
+        // The journeys were written against amounts with the ₿ sign; the app
+        // itself now opens in sat, as iOS does.
+        container.settingsManager.setUseBitcoinSymbol(true)
 
         var history: FixtureHistory? = null
         runBlocking {

@@ -25,7 +25,10 @@ import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import androidx.test.espresso.Espresso
-import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -147,7 +150,10 @@ class SendJourneyTest {
         robot.awaitText("Not enough bitcoin to cover the network fee")
             .assertTagDoesNotExist(UiTestTags.SendPaymentSubmit)
         // As on iOS, Send stays and cannot send; back closes the review.
-        compose.onNodeWithText("Send", useUnmergedTree = true).assertIsNotEnabled()
+        compose.onNode(
+            hasText("Send") and hasClickAction() and hasAnyAncestor(hasTestTag(UiTestTags.SendSheet)),
+            useUnmergedTree = true,
+        ).assertIsNotEnabled()
         Espresso.pressBack()
         robot.assertTagDoesNotExist(UiTestTags.SendSheet)
             // The Send tab still holds what was entered.
