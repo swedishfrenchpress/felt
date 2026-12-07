@@ -10,27 +10,27 @@ struct VaultRow: View {
 
     var body: some View {
         Button(action: onSelect) {
-            HStack(spacing: 14) {
-                // The vault's own block, small, as its screen shows it: glass
-                // filling while bitcoin moves in or out, the locked vault block
-                // while it is protected, the empty vault's mark when empty.
-                mark
-                    .frame(width: 36, height: 36)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Quantum vault")
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                    Text(Self.statusLine(status))
-                        .lineLimit(1)
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 8)
-                if let status, status.stage != .movedOut {
-                    Text(AmountFormatter.sats(status.amount, useBitcoinSymbol: settings.useBitcoinSymbol))
-                        .cashuText(.amountRow)
-                        .fixedSize()
+            // As an activity row does: when the name and the amount cannot
+            // both be shown whole on one line, the amount moves under the
+            // state. A name cut to "Qua…" says nothing, and an amount is
+            // never cut short.
+            // The accessibility sizes always stack, as activity rows do.
+            Group {
+                if typeSize.isAccessibilitySize {
+                    stacked
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 14) {
+                            icon
+                            titles(lineLimit: 1)
+                                .fixedSize(horizontal: true, vertical: false)
+                            Spacer(minLength: 8)
+                            amount?
+                                .cashuText(.amountRow)
+                                .fixedSize()
+                        }
+                        stacked
+                    }
                 }
             }
             .padding(.horizontal, 4)
@@ -41,6 +41,52 @@ struct VaultRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the vault")
         .accessibilityIdentifier("wallet-vault-row")
+    }
+
+    /// A body line at the current text size, to sit the mark on the name's
+    /// line when the row stacks.
+    @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var icon: some View {
+        // The vault's own block, small, as its screen shows it: glass
+        // filling while bitcoin moves in or out, the locked vault block
+        // while it is protected, the empty vault's mark when empty.
+        mark
+            .frame(width: 36, height: 36)
+            .accessibilityHidden(true)
+    }
+
+    private var stacked: some View {
+        HStack(alignment: .top, spacing: 14) {
+            icon
+                .padding(.top, max(0, (bodyLineHeight - 36) / 2))
+            VStack(alignment: .leading, spacing: 4) {
+                titles(lineLimit: 2)
+                // Scales down rather than being cut short.
+                amount?
+                    .cashuText(.amountRowFitted)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func titles(lineLimit: Int) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text("Quantum vault")
+                .font(.body.weight(.medium))
+                .lineLimit(lineLimit)
+            Text(Self.statusLine(status))
+                .lineLimit(1)
+                .cashuText(.metadata)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// What the vault holds, while it holds anything.
+    private var amount: Text? {
+        guard let status, status.stage != .movedOut else { return nil }
+        return Text(AmountFormatter.sats(status.amount, useBitcoinSymbol: settings.useBitcoinSymbol))
     }
 
     @ViewBuilder

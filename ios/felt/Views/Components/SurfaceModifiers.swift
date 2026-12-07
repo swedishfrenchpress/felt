@@ -1059,20 +1059,25 @@ struct LoadingButtonLabel: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
+        // As a button's word gives way to another: the leaving half blurs out
+        // quickly, the arriving one comes into focus a beat later.
         ZStack {
             Text(title)
                 .opacity(isLoading ? 0 : 1)
                 .blur(radius: !reduceMotion && isLoading ? 2 : 0)
+                .animation(morph(leaving: isLoading), value: isLoading)
 
             ProgressView()
                 .opacity(isLoading ? 1 : 0)
                 .blur(radius: !reduceMotion && isLoading ? 0 : 2)
+                .animation(morph(leaving: !isLoading), value: isLoading)
         }
-        .animation(
-            reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.26),
-            value: isLoading
-        )
         .accessibilityHidden(true)
+    }
+
+    private func morph(leaving: Bool) -> Animation {
+        if reduceMotion { return CashuMotion.reducedFade }
+        return leaving ? CashuMotion.labelOut : CashuMotion.labelIn
     }
 }
 
@@ -1091,7 +1096,12 @@ struct TextLinkButtonStyle: ButtonStyle {
         configuration.label
             .font(.subheadline.weight(.medium))
             .foregroundStyle(.secondary)
+            // A one-line link is about 20pt tall. The padding takes what a
+            // finger can hit to 44pt, and the negative padding gives the room
+            // back, so the link sits where its call site put it.
+            .padding(.vertical, 12)
             .contentShape(Rectangle())
+            .padding(.vertical, -12)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
             .animation(
                 CashuMotion.press(isPressed: configuration.isPressed),

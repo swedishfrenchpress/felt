@@ -1698,8 +1698,11 @@ refinements, after a review that argued against the endless turn.
   has checked the vault. Closed it shows at 45% once checked; opening blooms it
   to full (opacity over 0.42 s ease-out; scale from 0.9 and a 10° turn over
   0.7 s on a strong ease-out) and tints the section Espresso's cream. It turns
-  once every 140 s while on screen. Reduce Motion: no turn, no scale or turn
-  on opening, only the fade.
+  once every 140 s while on screen, drawn 20 times a second
+  (`CashuMotion.espressoGlowFrameInterval`): a frame moves its edge about a
+  quarter of a point, so the blurred mark is not redrawn at the display's
+  full rate for a change nobody can see. Reduce Motion: no turn, no scale or
+  turn on opening, only the fade.
 - **The Espresso Exception** to the Semantic-Only Rule: Espresso's own brown
   (#b67237, #e0a06b in dark), tan and cream (`EspressoPalette`), used only
   behind their own mark in this section. Nothing else in the app uses them.
@@ -2248,6 +2251,22 @@ is never typed at a call site: it reads as quick while being the slowest curve
 in the app. Anything tapped often takes `flip`, a quarter second; that covers
 each digit typed on the number pad, the bitcoin and fiat flip on an amount,
 the home balance step and the unit pager dots.)*
+
+*(2026-12-07, motion review: `arrival`, `.smooth(0.4)`, names the one curve
+two places shared: a payment landing in Home's recent list or in History, the
+rows below gliding down under the balance's roll. A row's amount takes `flip`
+when the balance above it is tapped, the same beat as the hero, not
+`valueRoll`. Anything that only fades keeps its fade under Reduce Motion, on
+`reducedFade`: the confirmation toast, the error banner, the Receive tab's
+code, address and payment face, the block card's words and the server line
+under the balance. Only movement is dropped. Transient surfaces leave quicker
+than they came, on `crossFade`: the error banner and the received "+N", which
+no longer leaves on the celebration's bounce. A button's word giving way to a
+spinner (`LoadingButtonLabel`) uses `labelOut` and `labelIn`, as Copy does.
+Suggestion chips under seed entry change with each key typed, so they swap
+with no animation, as the system's keyboard suggestions do. A drawn clock runs
+only while something moves: the scan button's mark redraws for its settle and
+each rise, and stands still between.)*
 
 **Carve-outs** *(added 2026-07-06 — motion audit, design-motion-principles /
 Jakub-Krehel production-polish lens; both refine the seven, neither adds a new

@@ -59,4 +59,15 @@ final class HistorySearchTests: XCTestCase {
         XCTAssertTrue(HistorySearch.matches(query: "deda33b", transaction: transaction))
         XCTAssertFalse(HistorySearch.matches(query: "lnbc", transaction: transaction))
     }
+
+    /// A pasted address is repeated cut in the middle, never wrapped with
+    /// hyphens it does not have.
+    func testTheEmptyStateRepeatsAPastedAddressCutInTheMiddle() {
+        XCTAssertEqual(
+            HistorySearch.echo("bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
+            "bc1p5cyx…kedrcr"
+        )
+        XCTAssertEqual(HistorySearch.echo("coffee"), "coffee")
+        XCTAssertEqual(HistorySearch.echo("coffee with a friend"), "coffee with a friend")
+    }
 }

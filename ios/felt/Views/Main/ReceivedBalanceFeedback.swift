@@ -18,12 +18,14 @@ final class ReceivedBalanceFeedback {
 
     /// Shows `amount`, or adds it to the "+N" already showing so the line
     /// matches what the balance rolled by, and restarts the dismiss timer.
-    func show(amount: UInt64, animation: Animation?) {
+    /// `animation` brings it in; `exit` takes it away, quieter and with no
+    /// bounce, since nothing new is happening when it goes.
+    func show(amount: UInt64, animation: Animation?, exit: Animation? = nil) {
         dismissTask?.cancel()
         withAnimation(animation) {
             self.amount = (self.amount ?? 0) + amount
         }
-        dismissTask = Task { @MainActor [weak self, sleep] in
+        dismissTask = Task { @MainActor [weak self, sleep, exit] in
             do {
                 try await sleep(.seconds(2.5))
             } catch {
@@ -32,7 +34,7 @@ final class ReceivedBalanceFeedback {
             // A cancelled timer must never dismiss a newer receipt, including
             // another receipt with exactly the same amount.
             guard !Task.isCancelled else { return }
-            withAnimation(animation) {
+            withAnimation(exit) {
                 self?.clear()
             }
         }

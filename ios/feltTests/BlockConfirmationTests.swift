@@ -263,6 +263,22 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(BlockConfirmation.compactAmount(2_100_000_000_000_000), "2,100,000B")
     }
 
+    /// A payment stuck for days rolls up to days, as `ago` does.
+    func testLatenessRollsUpToDays() {
+        XCTAssertEqual(BlockConfirmation.lateText(minutes: 16), "16 min late")
+        XCTAssertEqual(BlockConfirmation.lateText(minutes: 47 * 60), "47 h late")
+        XCTAssertEqual(BlockConfirmation.lateText(minutes: 71 * 60), "2 d late")
+    }
+
+    /// A block from another year says its year, or it reads as this one.
+    func testASettledDateFromAnotherYearSaysItsYear() {
+        let lastYear = Calendar.current.date(byAdding: .year, value: -1, to: now)!
+        let year = String(Calendar.current.component(.year, from: lastYear))
+        XCTAssertTrue(BlockConfirmation.settledDate(lastYear, now: now).contains(year))
+        let thisYear = String(Calendar.current.component(.year, from: now))
+        XCTAssertFalse(BlockConfirmation.settledDate(now.addingTimeInterval(-60), now: now).contains(thisYear))
+    }
+
     func testTimesAreSaidToTheMinute() {
         XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-30), now: now), "just now")
         XCTAssertEqual(BlockConfirmation.ago(now.addingTimeInterval(-61 * 60), now: now), "61 min ago")

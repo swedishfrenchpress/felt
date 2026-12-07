@@ -90,11 +90,13 @@ private struct BlockConfirmationContent: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     // Room for two lines whatever the stage, so the card never
-                    // changes height when the words do.
-                    .lineLimit(typeSize.isAccessibilitySize ? 8 : 2, reservesSpace: true)
+                    // changes height when the words do; a longer sentence (a
+                    // payment gone late) takes the lines it needs rather than
+                    // being cut off.
+                    .lineLimit(typeSize.isAccessibilitySize ? 8... : 2...)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: model.title)
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: model.title)
         }
         // Straight on the page, with no surface of its own: the gaps group it.
         .padding(.horizontal, compact ? 0 : 4)
@@ -235,9 +237,15 @@ private struct BlockColumn: View {
             // Before the role, which sets its own factor of 1: the closer
             // modifier wins, and a height must shrink before it is cut.
             .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            .minimumScaleFactor(0.5)
             .cashuText(.metadata)
             .monospacedDigit()
+            // A block's words are drawn on a column as wide as the block:
+            // past the largest standard size a height would be cut to
+            // "978…", so they stop growing there.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // Kept apart from the next column's words.
+            .padding(.horizontal, 3)
             .frame(height: labelHeight)
             .contentTransition(.opacity)
     }
@@ -259,6 +267,8 @@ struct BlockFace: View {
     /// full glass underneath, so the cross-fade never shows the page through
     /// both half-faded faces.
     @State private var turning = false
+    /// The later steps of a change still to play, if any.
+    @State private var pending: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -298,6 +308,17 @@ struct BlockFace: View {
     }
 
     private func change(from old: BlockConfirmation.Item.Kind, to new: BlockConfirmation.Item.Kind) {
+        // A change that comes while the last one is still playing takes over
+        // from it, so the earlier one's later steps never land on top of it
+        // and leave the block showing what it no longer is.
+        if let pending {
+            pending.cancel()
+            self.pending = nil
+            topUp = false
+            turning = false
+            found = false
+            scale = 1
+        }
         switch (old, new) {
         case (.waiting, .waiting):
             withAnimation(reduceMotion ? nil : CashuMotion.blockFill(seconds: 15)) { shown = new }
@@ -307,11 +328,13 @@ struct BlockFace: View {
                 return
             }
             withAnimation(CashuMotion.blockTopUp) { topUp = true }
-            Task { @MainActor in
+            pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
                 withAnimation(CashuMotion.crossFade) { shown = new; topUp = false }
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
                 withAnimation(CashuMotion.blockSettle) { scale = 1 }
             }
         case (.waiting, .mined):
@@ -323,21 +346,24 @@ struct BlockFace: View {
                 return
             }
             withAnimation(CashuMotion.blockTopUp) { topUp = true }
-            Task { @MainActor in
+            pending = Task { @MainActor in
                 // Halfway through the top-up its strong curve is nearly full,
                 // so the still copy matches, and the block never rests on the
                 // liquid's tone.
                 try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
                 turning = true
                 withAnimation(CashuMotion.blockTurn) { shown = new; topUp = false }
                 try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
                 turning = false
             }
         case (.searching, .waiting):
             // Found: the nine stay lit a moment, then the spend waits like any payment.
             found = true
-            Task { @MainActor in
+            pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1200))
+                guard !Task.isCancelled else { return }
                 withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new; found = false }
             }
         default:
@@ -410,6 +436,8 @@ struct BlockFace: View {
                 .foregroundStyle(.primary.opacity(0.8))
                 .lineLimit(1)
                 .minimumScaleFactor(0.6)
+                // Written inside the block, which does not grow.
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .padding(.horizontal, 3)
                 .transition(.opacity)
         }
@@ -491,6 +519,9 @@ private struct VaultGuardGrid: View {
     @State private var appeared: Date?
     @State private var pulsed: Date?
     @State private var animating = false
+    /// Which run of the clock is the latest, so an earlier one ending never
+    /// cuts a later pulse short.
+    @State private var run = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let count = 79
@@ -583,9 +614,12 @@ private struct VaultGuardGrid: View {
 
     /// Runs the clock for one pulse, then stops it: nothing moves between blocks.
     private func run(for seconds: TimeInterval, then done: @escaping () -> Void) {
+        run += 1
+        let this = run
         animating = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
+            guard run == this else { return }
             done()
             if pulsed == nil && appeared == nil { animating = false }
         }

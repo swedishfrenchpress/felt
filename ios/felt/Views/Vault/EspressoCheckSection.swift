@@ -298,7 +298,8 @@ private struct EspressoGlow: View {
     let isChecked: Bool
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var turning = false
+    /// When the turn started: the angle is read off the clock.
+    @State private var start = Date()
 
     private var opacity: Double {
         if isOpen { return isChecked ? 1 : 0.5 }
@@ -306,19 +307,22 @@ private struct EspressoGlow: View {
     }
 
     var body: some View {
-        ZStack {
-            EspressoMark()
-                .fill(isChecked ? EspressoPalette.tan : Color.secondary)
-                .blur(radius: 26)
-                .opacity(isChecked ? 0.7 : 0.25)
-            EspressoMark()
-                .fill(isChecked ? EspressoPalette.brown : Color.secondary)
-                .opacity(0.16)
-        }
-        .frame(width: 250, height: 250)
-        .compositingGroup()
-        .animation(turning ? CashuMotion.espressoGlowTurn : nil) {
-            $0.rotationEffect(.degrees(turning ? 360 : 0))
+        // The turn moves the glow a fraction of a point a frame, so it is
+        // drawn at a low rate rather than redrawing the blurred mark at the
+        // display's full rate for a change nobody can see.
+        TimelineView(.animation(minimumInterval: CashuMotion.espressoGlowFrameInterval, paused: reduceMotion)) { context in
+            ZStack {
+                EspressoMark()
+                    .fill(isChecked ? EspressoPalette.tan : Color.secondary)
+                    .blur(radius: 26)
+                    .opacity(isChecked ? 0.7 : 0.25)
+                EspressoMark()
+                    .fill(isChecked ? EspressoPalette.brown : Color.secondary)
+                    .opacity(0.16)
+            }
+            .frame(width: 250, height: 250)
+            .compositingGroup()
+            .rotationEffect(.degrees(reduceMotion ? 0 : turn(at: context.date)))
         }
         .animation(CashuMotion.espressoGlowBloom) {
             $0.scaleEffect(isOpen || reduceMotion ? 1 : 0.9)
@@ -329,8 +333,12 @@ private struct EspressoGlow: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onAppear { turning = !reduceMotion }
-        .onChange(of: reduceMotion) { _, reduce in turning = !reduce }
+    }
+
+    private func turn(at date: Date) -> Double {
+        let elapsed = date.timeIntervalSince(start)
+        return elapsed.truncatingRemainder(dividingBy: CashuMotion.espressoGlowTurnPeriod)
+            / CashuMotion.espressoGlowTurnPeriod * 360
     }
 }
 

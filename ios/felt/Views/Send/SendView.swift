@@ -457,25 +457,28 @@ struct SendSheet: View {
     #if DEBUG
     /// A face of the sheet with made-up values, for the debug catalog.
     enum Preview {
-        case review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
+        case sendTo, review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
     }
 
-    init(preview: Preview) {
-        let address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+    init(preview: Preview, data: CatalogData = .demo) {
+        let sample = CatalogSamples.send(data)
+        let address = sample.address
         let destination = BitcoinRequest(address: address, amountSats: nil)
         self.init(
-            request: SendSheetRequest(amount: .exact(25_000), destination: destination, startsAtSendTo: false),
+            request: SendSheetRequest(amount: .exact(sample.amount), destination: destination, startsAtSendTo: false),
             onDestination: { _ in }, onSent: {}, onDone: {}, onViewHistory: {}
         )
         func send(_ fee: UInt64) -> PreparedSend {
-            PreparedSend(id: UUID(), address: address, amount: 25_000, fee: fee, txid: "preview")
+            PreparedSend(id: UUID(), address: address, amount: sample.amount, fee: fee, txid: "preview")
         }
-        var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [
-            .fast: .success(send(1_410)), .normal: .success(send(705)), .slow: .success(send(141)),
-        ]
+        var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
+        for speed in FeeSpeed.allCases {
+            results[speed] = sample.fees[speed].map { .success(send($0)) } ?? .failure(.insufficientFunds)
+        }
         var step = Step.review
         var feesUnavailable = false
         switch preview {
+        case .sendTo: step = .sendTo
         case .review: break
         case .insufficient:
             results[.fast] = .failure(.insufficientFunds)
@@ -494,9 +497,9 @@ struct SendSheet: View {
         _isLoadingReview = State(initialValue: false)
         // Nothing to load: the values above are the review.
         _didStartReview = State(initialValue: true)
-        _sent = State(initialValue: send(705))
+        _sent = State(initialValue: send(sample.fees[.normal] ?? sample.fees.values.min() ?? 705))
         if step == .sent {
-            _sentAt = State(initialValue: Date().addingTimeInterval(-4 * 60))
+            _sentAt = State(initialValue: Date().addingTimeInterval(-sample.sentAgo))
             _expectedWait = State(initialValue: 10 * 60)
         }
         if preview == .landed { _previewLandedHeight = State(initialValue: 978_930) }
@@ -630,7 +633,7 @@ struct SendSheet: View {
 
             Spacer(minLength: 0)
         }
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: inputError)
+        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: inputError)
         .onChange(of: addressText) { handleAddressChange() }
     }
 
@@ -651,12 +654,20 @@ struct SendSheet: View {
                 // The clipboard is only read when asked: a tap here, never on
                 // arrival.
                 if UIPasteboard.general.hasStrings {
-                    Button("Paste", action: pasteFromClipboard)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Paste from clipboard")
-                        .accessibilityIdentifier("send-to-paste")
+                    Button(action: pasteFromClipboard) {
+                        // As Clear in its place: the padding makes the word a
+                        // finger-sized target, and the negative padding keeps
+                        // the field row its height.
+                        Text("Paste")
+                            .padding(12)
+                            .contentShape(Rectangle())
+                            .padding(-12)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Paste from clipboard")
+                    .accessibilityIdentifier("send-to-paste")
                 }
             } else {
                 Button {
@@ -789,6 +800,10 @@ struct SendSheet: View {
                             .transition(.opacity)
                     } else if let send = selectedSend {
                         CurrencyAmountDisplay(sats: send.amount, primary: $settings.amountDisplayPrimary)
+                            // Kept off the sheet's edges, as on the Send tab,
+                            // so a long amount shrinks to fit instead of
+                            // running under them.
+                            .padding(.horizontal, HeroAmountMetrics.sideInset)
                             .transition(.opacity)
                     }
                 }
@@ -816,7 +831,14 @@ struct SendSheet: View {
                         .accessibilityIdentifier("send-review-retry")
                 } else {
                     // Quiet tonal, as every payment commit is.
-                    Button(action: send) { Text(commitTitle) }
+                    Button(action: send) {
+                        // Two lines at most: the amount may go under "Send",
+                        // but shrinks rather than breaking in the middle of
+                        // its digits.
+                        Text(commitTitle)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.4)
+                    }
                         .flatSheetSecondaryButton()
                         .disabled(selectedSend == nil)
                         .accessibilityIdentifier("send-commit")
@@ -1019,28 +1041,28 @@ struct FeeSpeedPickerSheet: View {
                     ForEach(FeeSpeed.allCases) { speed in
                         let fee = fees[speed]
                         Button(action: { select(speed) }) {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(speed.title)
-                                        .font(.body.weight(.medium))
-                                    Text(speed.detail)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                            // The fee beside the speed while both fit whole;
+                            // under it when they do not, so a fee is never
+                            // broken across lines.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) {
+                                    speedWords(speed)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    Spacer()
+                                    feeText(fee)?
+                                        .fixedSize()
+                                    check(speed)
                                 }
-
-                                Spacer()
-
-                                if let fee {
-                                    Text(AmountFormatter.sats(fee, useBitcoinSymbol: settings.useBitcoinSymbol))
-                                        .font(.body)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                HStack(alignment: .top, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        speedWords(speed)
+                                        feeText(fee)?
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.5)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    check(speed)
                                 }
-
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
-                                    .opacity(speed == selected ? 1 : 0)
-                                    .accessibilityHidden(true)
                             }
                             .padding(.horizontal, 20)
                             .padding(.vertical, 12)
@@ -1068,6 +1090,32 @@ struct FeeSpeedPickerSheet: View {
         .contentFitDetent(rowsHeight, estimate: 300, navigationBar: true)
         .presentationDragIndicator(.visible)
         .compactBottomSheetSurface()
+    }
+
+    private func speedWords(_ speed: FeeSpeed) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(speed.title)
+                .font(.body.weight(.medium))
+            Text(speed.detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func feeText(_ fee: UInt64?) -> Text? {
+        fee.map {
+            Text(AmountFormatter.sats($0, useBitcoinSymbol: settings.useBitcoinSymbol))
+                .font(.body)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func check(_ speed: FeeSpeed) -> some View {
+        Image(systemName: "checkmark")
+            .foregroundStyle(Color.accentColor)
+            .opacity(speed == selected ? 1 : 0)
+            .accessibilityHidden(true)
     }
 
     private func accessibilityLabel(for speed: FeeSpeed, fee: UInt64?) -> String {

@@ -104,7 +104,8 @@ struct TransactionDetailView: View {
                     .accessibilityIdentifier("transaction-detail-explorer")
                 }
             }
-            .padding(.horizontal, 4)
+            // No inset of its own: the rows' column already lines their
+            // labels and glyphs up with the block card's words above.
 
             // A vault's payments: what Espresso's own list says about the
             // vault, once its bitcoin is moving back out.
@@ -237,6 +238,13 @@ struct TransactionReceiptAmountPair: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Alternate amount: \(secondary)")
+            } else if showFiat {
+                // The price has not landed yet: its line is held, so the
+                // block card and the rows under it stay put when it does.
+                Text(verbatim: " ")
+                    .cashuText(.bodyEmphasis)
+                    .hidden()
+                    .accessibilityHidden(true)
             }
         }
     }
