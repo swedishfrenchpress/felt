@@ -44,6 +44,12 @@ public struct ShrincsSweepResult: Sendable, Equatable {
     public let vsize: Int
 }
 
+public struct ShrincsUnblindResult: Sendable, Equatable {
+    public let value: UInt64
+    public let isLBTC: Bool
+    public let confidential: Bool
+}
+
 public struct ShrincsSpendResult: Sendable, Equatable {
     public let txid: String
     public let rawHex: String
@@ -163,6 +169,37 @@ public enum ShrincsEngine {
         )
     }
 
+    /// Unblind (or read explicit value of) an output belonging to this vault's deterministic
+    /// blinding key (either confidential staging `lq1qq...` or confidential `v1_p2tr` vault).
+    public static func unblindOutput(
+        seed: Data,
+        txHex: String,
+        vout: UInt32,
+        network: LiquidNetwork = .testnet
+    ) throws -> ShrincsUnblindResult {
+        guard seed.count == 48 else { throw ShrincsError.invalidSeedLength(seed.count) }
+        let jsonString: String = seed.withUnsafeBytes { raw in
+            let ptr = raw.bindMemory(to: UInt8.self).baseAddress!
+            return txHex.withCString { txC in
+                let cStr = shrincs_unblind_output(ptr, txC, vout, network.rawValue)
+                defer { shrincs_free_string(cStr) }
+                return cStr.map { String(cString: $0) } ?? ""
+            }
+        }
+        guard let data = jsonString.data(using: .utf8),
+              let wire = try? JSONDecoder().decode(WireUnblind.self, from: data) else {
+            throw ShrincsError.decodeFailed
+        }
+        guard wire.ok else {
+            throw ShrincsError.coreError(wire.error ?? "Unknown ShrincsCore unblind error")
+        }
+        return ShrincsUnblindResult(
+            value: wire.value ?? 0,
+            isLBTC: wire.is_lbtc ?? false,
+            confidential: wire.confidential ?? false
+        )
+    }
+
     /// Build, sign (stateful leaf `q` in `1...190`), prune, and locally BitMachine-verify
     /// a real Liquid Elements transaction spending `fundingTxHex:vout` to `destinationAddress`.
     public static func spend(
@@ -235,6 +272,14 @@ public enum ShrincsEngine {
         let amount_out: UInt64?
         let fee: UInt64?
         let vsize: Int?
+    }
+
+    private struct WireUnblind: Decodable {
+        let ok: Bool
+        let error: String?
+        let value: UInt64?
+        let is_lbtc: Bool?
+        let confidential: Bool?
     }
 
     private struct WireSpend: Decodable {

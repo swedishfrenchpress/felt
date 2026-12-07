@@ -56,6 +56,16 @@ final class ShrincsKitTests: XCTestCase {
         )
         print("SWEEP TXID:", sweep.txid, "in:", sweep.amountIn, "out:", sweep.amountOut, "vsize:", sweep.vsize)
 
+        let unblinded = try ShrincsEngine.unblindOutput(
+            seed: seed,
+            txHex: sweep.rawHex,
+            vout: 0,
+            network: .testnet
+        )
+        XCTAssertTrue(unblinded.isLBTC)
+        XCTAssertTrue(unblinded.confidential)
+        XCTAssertEqual(unblinded.value, sweep.amountOut)
+
         func broadcast(_ rawHex: String) async throws -> String {
             var req = URLRequest(url: LiquidNetwork.testnet.esploraBaseURL.appendingPathComponent("tx"))
             req.httpMethod = "POST"

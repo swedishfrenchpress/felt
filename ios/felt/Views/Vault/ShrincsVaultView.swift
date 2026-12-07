@@ -67,7 +67,6 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                         .accessibilityIdentifier("shrincs-notice")
                 }
                 action
-                    .opaqueInBar()
                     .id(actionKey)
                     .transition(.opacity)
             }
@@ -421,7 +420,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                         .cashuText(.metadata)
                         .foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity, minHeight: 54)
+                .padding(.vertical, 18)
             } else {
                 VStack(spacing: 4) {
                     switch way {
@@ -434,12 +433,14 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                             }
                         }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .accessibilityIdentifier("shrincs-move-in")
                     case .receive:
                         Button("Receive bitcoin") {
                             onReceive?()
                         }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .accessibilityIdentifier("shrincs-receive")
                     case .waiting(let note):
                         HStack(spacing: 8) {
@@ -450,7 +451,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(maxWidth: .infinity, minHeight: 54)
+                        .padding(.vertical, 18)
                     case .unknown:
                         EmptyView()
                     }
@@ -466,37 +467,22 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 }
             }
         case .funding:
-            VStack(spacing: 4) {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text(controller.fundingStatusText)
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                        .contentTransition(.opacity)
-                }
-                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: controller.fundingStatusText)
-                .frame(maxWidth: .infinity, minHeight: 54)
-
-                if !directDepositAddress.isEmpty {
-                    Button("Deposit L-BTC directly") {
-                        HapticFeedback.selection()
-                        showsDirectDeposit = true
-                    }
-                    .ctaStackTextLinkButton()
-                    .accessibilityIdentifier("shrincs-direct-deposit")
-                }
-            }
+            // Nothing to tap while moving in — status is shown under the hero amount,
+            // matching `VaultView`'s `.movingIn` stage 1:1.
+            EmptyView()
         case .protected:
             Button("Move back to wallet") {
                 controller.signAndMoveBack(reduceMotion: reduceMotion)
             }
             .flatSheetSecondaryButton()
+            .opaqueInBar()
             .accessibilityIdentifier("shrincs-sign")
         case .signing:
             Button("Cancel", role: .cancel) {
                 controller.cancelSigning()
             }
             .flatSheetSecondaryButton()
+            .opaqueInBar()
             .accessibilityIdentifier("shrincs-cancel")
         case .confirming:
             // Nothing to tap until the spend settles — exact same pattern as VaultView.
@@ -506,6 +492,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 controller.resetAfterConfirm()
             }
             .flatSheetSecondaryButton()
+            .opaqueInBar()
             .accessibilityIdentifier("shrincs-next")
         }
     }

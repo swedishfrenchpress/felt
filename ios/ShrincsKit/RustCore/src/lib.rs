@@ -439,6 +439,30 @@ fn derive_staging_keys(seed: &[u8; 48]) -> Result<StagingKeys, String> {
     })
 }
 
+fn derive_change_keys(seed: &[u8; 48]) -> Result<StagingKeys, String> {
+    let secp = Secp256k1::new();
+    let mut spend_h = Sha256::new();
+    spend_h.update(b"felt-shrincs-change-spend-v1");
+    spend_h.update(seed);
+    let spend_bytes: [u8; 32] = spend_h.finalize().into();
+    let spend_sk = SecretKey::from_slice(&spend_bytes).map_err(|e| e.to_string())?;
+    let spend_pk = bitcoin::PublicKey::new(PublicKey::from_secret_key(&secp, &spend_sk));
+
+    let mut blind_h = Sha256::new();
+    blind_h.update(b"felt-shrincs-change-blind-v1");
+    blind_h.update(seed);
+    let blind_bytes: [u8; 32] = blind_h.finalize().into();
+    let blind_sk = SecretKey::from_slice(&blind_bytes).map_err(|e| e.to_string())?;
+    let blind_pk = PublicKey::from_secret_key(&secp, &blind_sk);
+
+    Ok(StagingKeys {
+        spend_sk,
+        spend_pk,
+        blind_sk,
+        blind_pk,
+    })
+}
+
 fn staging_addresses(keys: &StagingKeys, params: &'static AddressParams) -> (Address, Address) {
     let conf = Address::p2wpkh(&keys.spend_pk, Some(keys.blind_pk), params);
     let unconf = Address::p2wpkh(&keys.spend_pk, None, params);
@@ -537,62 +561,107 @@ fn vault_info_impl(seed: &[u8; 48], network: u8) -> Result<VaultInfoResponse, St
     })
 }
 
-/// Build a 0-sat confidential `OP_RETURN` output whose blinding factors close the
-/// Elements Pedersen commitment equation (`sum(inputs) == sum(outputs)`), using
-/// `min_value = 0` in the rangeproof so zero sats are burned.
-fn make_zero_op_return_balancer(
+#[derive(Serialize)]
+struct UnblindResponse {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    value: u64,
+    is_lbtc: bool,
+    confidential: bool,
+}
+
+const CHANGE_BALANCER_SATS: u64 = 546;
+
+/// Build a standard confidential output (`min_value = 1`) whose blinding factors close
+/// the Elements Pedersen commitment equation (`sum(inputs) == sum(outputs)`).
+/// Never uses `OP_RETURN` or `min_value = 0`, matching Liquid Mainnet functionary policy.
+fn make_closing_confidential_output(
     secp: &Secp256k1<simplicityhl::elements::secp256k1_zkp::All>,
     lbtc: AssetId,
+    amount: u64,
+    script_pubkey: Script,
     blinding_pk: PublicKey,
     input_secrets: &[TxOutSecrets],
     other_outputs: &[(u64, AssetBlindingFactor, ValueBlindingFactor)],
 ) -> Result<TxOut, String> {
+    if amount == 0 {
+        return Err("confidential output amount must be > 0".to_string());
+    }
     let mut rng = rand::thread_rng();
-    let spk = Script::new_op_return(&[]);
     let out_abf = AssetBlindingFactor::new(&mut rng);
     let (out_asset, surj_proof) = confidential::Asset::Explicit(lbtc)
         .blind(&mut rng, secp, out_abf, input_secrets)
-        .map_err(|e| format!("balancer asset blind: {:?}", e))?;
-    let out_asset_gen = out_asset
-        .commitment()
-        .ok_or_else(|| "missing balancer asset commitment".to_string())?;
+        .map_err(|e| format!("closing asset blind: {:?}", e))?;
     let inp_tuples: Vec<(u64, AssetBlindingFactor, ValueBlindingFactor)> = input_secrets
         .iter()
         .map(|s| (s.value, s.asset_bf, s.value_bf))
         .collect();
-    let out_vbf = ValueBlindingFactor::last(secp, 0, out_abf, &inp_tuples, other_outputs);
-    let out_value = confidential::Value::new_confidential(secp, 0, out_asset_gen, out_vbf);
-    let out_value_comm = out_value
-        .commitment()
-        .ok_or_else(|| "missing balancer value commitment".to_string())?;
+    let out_vbf = ValueBlindingFactor::last(secp, amount, out_abf, &inp_tuples, other_outputs);
     let eph_sk = SecretKey::new(&mut rng);
-    let (nonce, shared_secret) = Nonce::with_ephemeral_sk(secp, eph_sk, &blinding_pk);
     let msg = RangeProofMessage::new(lbtc, out_abf);
-    let rangeproof = confidential::RangeProof::new(
-        secp,
-        0, // min_value = 0 for 0-sat confidential OP_RETURN balancer
-        out_value_comm,
-        0,
-        out_vbf.into_inner(),
-        &msg.to_byte_array(),
-        spk.as_bytes(),
-        shared_secret,
-        TxOut::RANGEPROOF_EXP_SHIFT,
-        TxOut::RANGEPROOF_MIN_PRIV_BITS,
-        out_asset_gen,
-    )
-    .map_err(|e| format!("balancer rangeproof: {:?}", e))?;
+    let (out_value, nonce, rangeproof) = confidential::Value::Explicit(amount)
+        .blind(secp, out_vbf, blinding_pk, eph_sk, &script_pubkey, &msg)
+        .map_err(|e| format!("closing value blind: {:?}", e))?;
 
     Ok(TxOut {
         asset: out_asset,
         value: out_value,
         nonce,
-        script_pubkey: spk,
+        script_pubkey,
         witness: TxOutWitness {
             surjection_proof: surj_proof,
             rangeproof,
         },
     })
+}
+
+fn unblind_output_impl(
+    seed: &[u8; 48],
+    tx_hex: &str,
+    vout: u32,
+    network: u8,
+) -> Result<UnblindResponse, String> {
+    let secp = Secp256k1::new();
+    let (_, _, lbtc_str) = network_params(network);
+    let expected_lbtc = AssetId::from_str(lbtc_str).map_err(|e| e.to_string())?;
+    let staging_keys = derive_staging_keys(seed)?;
+
+    let tx_bytes = hex::decode(tx_hex.trim()).map_err(|e| e.to_string())?;
+    let tx: Transaction = deserialize(&tx_bytes).map_err(|e| e.to_string())?;
+    let out = tx
+        .output
+        .get(vout as usize)
+        .ok_or_else(|| "vout out of range".to_string())?;
+
+    if out.value.is_confidential() || out.asset.is_confidential() {
+        let s = out
+            .unblind(&secp, staging_keys.blind_sk)
+            .map_err(|e| format!("failed to unblind output: {:?}", e))?;
+        Ok(UnblindResponse {
+            ok: true,
+            error: None,
+            value: s.value,
+            is_lbtc: s.asset == expected_lbtc,
+            confidential: true,
+        })
+    } else {
+        let value = out
+            .value
+            .explicit()
+            .ok_or_else(|| "missing explicit value".to_string())?;
+        let asset = out
+            .asset
+            .explicit()
+            .ok_or_else(|| "missing explicit asset".to_string())?;
+        Ok(UnblindResponse {
+            ok: true,
+            error: None,
+            value,
+            is_lbtc: asset == expected_lbtc,
+            confidential: false,
+        })
+    }
 }
 
 fn sweep_staging_impl(
@@ -657,27 +726,29 @@ fn sweep_staging_impl(
     }
     let amount_out = secrets.value - fee_sats;
 
-    let mut outputs = vec![TxOut {
-        asset: confidential::Asset::Explicit(expected_lbtc),
-        value: confidential::Value::Explicit(amount_out),
-        nonce: Nonce::Null,
-        script_pubkey: vault_addr.script_pubkey(),
-        witness: TxOutWitness::default(),
-    }];
-    if was_confidential {
-        let balancer = make_zero_op_return_balancer(
+    // When funded confidentially, lock into our SHRINCS Simplicity Taproot vault as a
+    // standard confidential `v1_p2tr` output (1 confidential in -> 1 confidential out + fee,
+    // zero OP_RETURN, zero extra change output).
+    let vault_out = if was_confidential {
+        make_closing_confidential_output(
             &secp,
             expected_lbtc,
+            amount_out,
+            vault_addr.script_pubkey(),
             staging_keys.blind_pk,
             &[secrets],
-            &[
-                (amount_out, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
-                (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
-            ],
-        )?;
-        outputs.push(balancer);
-    }
-    outputs.push(TxOut::new_fee(fee_sats, expected_lbtc));
+            &[(fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero())],
+        )?
+    } else {
+        TxOut {
+            asset: confidential::Asset::Explicit(expected_lbtc),
+            value: confidential::Value::Explicit(amount_out),
+            nonce: Nonce::Null,
+            script_pubkey: vault_addr.script_pubkey(),
+            witness: TxOutWitness::default(),
+        }
+    };
+    let outputs = vec![vault_out, TxOut::new_fee(fee_sats, expected_lbtc)];
 
     let mut tx = Transaction {
         version: 2,
@@ -755,80 +826,145 @@ fn vault_spend_impl(
     if prev_out.script_pubkey != vault_addr.script_pubkey() {
         return Err("funding output does not pay to this SHRINCS vault".to_string());
     }
-    let amount = prev_out
-        .value
-        .explicit()
-        .ok_or_else(|| "funding output must have explicit value".to_string())?;
-    let asset = prev_out.asset;
-    let explicit_asset = asset
-        .explicit()
-        .ok_or_else(|| "funding output must have explicit asset".to_string())?;
+    let (inp_secret, input_was_confidential) =
+        if prev_out.value.is_confidential() || prev_out.asset.is_confidential() {
+            let s = prev_out
+                .unblind(&secp, staging_keys.blind_sk)
+                .map_err(|e| format!("failed to unblind vault UTXO: {:?}", e))?;
+            (s, true)
+        } else {
+            let amount = prev_out
+                .value
+                .explicit()
+                .ok_or_else(|| "funding output must have explicit value".to_string())?;
+            let explicit_asset = prev_out
+                .asset
+                .explicit()
+                .ok_or_else(|| "funding output must have explicit asset".to_string())?;
+            (
+                TxOutSecrets::new(
+                    explicit_asset,
+                    AssetBlindingFactor::zero(),
+                    amount,
+                    ValueBlindingFactor::zero(),
+                ),
+                false,
+            )
+        };
+    let amount = inp_secret.value;
+    let explicit_asset = inp_secret.asset;
     if amount <= fee_sats {
         return Err("funding amount does not cover fee".to_string());
     }
     let dest_addr = Address::from_str(dest_addr_str.trim()).map_err(|e| e.to_string())?;
     let send_amount = amount - fee_sats;
 
-    // If destination is a confidential Liquid address (e.g. SideSwap `lq1qq...` peg-out),
-    // blind the payout output + a 0-sat confidential OP_RETURN balancer so SideSwap and
-    // standard Liquid wallets receive a 100% authentic confidential output!
-    let outputs = if let Some(dest_blind_pk) = dest_addr.blinding_pubkey {
-        let mut rng = rand::thread_rng();
-        let inp_secret = TxOutSecrets::new(
-            explicit_asset,
-            AssetBlindingFactor::zero(),
-            amount,
-            ValueBlindingFactor::zero(),
-        );
-        let abf0 = AssetBlindingFactor::new(&mut rng);
-        let vbf0 = ValueBlindingFactor::new(&mut rng);
-        let (out0_asset, out0_surj) = confidential::Asset::Explicit(explicit_asset)
-            .blind(&mut rng, &secp, abf0, &[inp_secret])
-            .map_err(|e| format!("dest asset blind: {:?}", e))?;
-        let eph_sk0 = SecretKey::new(&mut rng);
-        let msg0 = RangeProofMessage::new(explicit_asset, abf0);
-        let (out0_value, out0_nonce, out0_rp) = confidential::Value::Explicit(send_amount)
-            .blind(
+    // Confidential vault -> confidential destination (normal Liquid Mainnet SideSwap flow):
+    // 1 confidential input -> 1 confidential output + explicit fee (zero OP_RETURN, zero change).
+    // Mixed explicit/confidential flows balance with a standard 546-sat confidential P2WPKH change
+    // output (`min_value = 1`) — never an OP_RETURN balancer.
+    let outputs = match (input_was_confidential, dest_addr.blinding_pubkey) {
+        (true, Some(dest_blind_pk)) => {
+            let out0 = make_closing_confidential_output(
                 &secp,
-                vbf0,
+                explicit_asset,
+                send_amount,
+                dest_addr.script_pubkey(),
                 dest_blind_pk,
-                eph_sk0,
-                &dest_addr.script_pubkey(),
-                &msg0,
-            )
-            .map_err(|e| format!("dest value blind: {:?}", e))?;
-        let out0 = TxOut {
-            asset: out0_asset,
-            value: out0_value,
-            nonce: out0_nonce,
-            script_pubkey: dest_addr.script_pubkey(),
-            witness: TxOutWitness {
-                surjection_proof: out0_surj,
-                rangeproof: out0_rp,
-            },
-        };
-        let balancer = make_zero_op_return_balancer(
-            &secp,
-            explicit_asset,
-            staging_keys.blind_pk,
-            &[inp_secret],
-            &[
-                (send_amount, abf0, vbf0),
-                (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
-            ],
-        )?;
-        vec![out0, balancer, TxOut::new_fee(fee_sats, explicit_asset)]
-    } else {
-        vec![
-            TxOut {
-                asset,
-                value: confidential::Value::Explicit(send_amount),
+                &[inp_secret],
+                &[(fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero())],
+            )?;
+            vec![out0, TxOut::new_fee(fee_sats, explicit_asset)]
+        }
+        (false, Some(dest_blind_pk)) => {
+            if send_amount <= CHANGE_BALANCER_SATS {
+                return Err("funding amount too small for confidential change output".to_string());
+            }
+            let dest_amount = send_amount - CHANGE_BALANCER_SATS;
+            let mut rng = rand::thread_rng();
+            let abf0 = AssetBlindingFactor::new(&mut rng);
+            let vbf0 = ValueBlindingFactor::new(&mut rng);
+            let (out0_asset, out0_surj) = confidential::Asset::Explicit(explicit_asset)
+                .blind(&mut rng, &secp, abf0, &[inp_secret])
+                .map_err(|e| format!("dest asset blind: {:?}", e))?;
+            let eph_sk0 = SecretKey::new(&mut rng);
+            let msg0 = RangeProofMessage::new(explicit_asset, abf0);
+            let (out0_value, out0_nonce, out0_rp) = confidential::Value::Explicit(dest_amount)
+                .blind(
+                    &secp,
+                    vbf0,
+                    dest_blind_pk,
+                    eph_sk0,
+                    &dest_addr.script_pubkey(),
+                    &msg0,
+                )
+                .map_err(|e| format!("dest value blind: {:?}", e))?;
+            let out0 = TxOut {
+                asset: out0_asset,
+                value: out0_value,
+                nonce: out0_nonce,
+                script_pubkey: dest_addr.script_pubkey(),
+                witness: TxOutWitness {
+                    surjection_proof: out0_surj,
+                    rangeproof: out0_rp,
+                },
+            };
+            let change_keys = derive_change_keys(seed)?;
+            let (_, change_unconf) = staging_addresses(&change_keys, params);
+            let change_out = make_closing_confidential_output(
+                &secp,
+                explicit_asset,
+                CHANGE_BALANCER_SATS,
+                change_unconf.script_pubkey(),
+                change_keys.blind_pk,
+                &[inp_secret],
+                &[
+                    (dest_amount, abf0, vbf0),
+                    (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+                ],
+            )?;
+            vec![out0, change_out, TxOut::new_fee(fee_sats, explicit_asset)]
+        }
+        (true, None) => {
+            if send_amount <= CHANGE_BALANCER_SATS {
+                return Err("funding amount too small for confidential change output".to_string());
+            }
+            let dest_amount = send_amount - CHANGE_BALANCER_SATS;
+            let out0 = TxOut {
+                asset: confidential::Asset::Explicit(explicit_asset),
+                value: confidential::Value::Explicit(dest_amount),
                 nonce: Nonce::Null,
                 script_pubkey: dest_addr.script_pubkey(),
                 witness: TxOutWitness::default(),
-            },
-            TxOut::new_fee(fee_sats, explicit_asset),
-        ]
+            };
+            let change_keys = derive_change_keys(seed)?;
+            let (_, change_unconf) = staging_addresses(&change_keys, params);
+            let change_out = make_closing_confidential_output(
+                &secp,
+                explicit_asset,
+                CHANGE_BALANCER_SATS,
+                change_unconf.script_pubkey(),
+                change_keys.blind_pk,
+                &[inp_secret],
+                &[
+                    (dest_amount, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+                    (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+                ],
+            )?;
+            vec![out0, change_out, TxOut::new_fee(fee_sats, explicit_asset)]
+        }
+        (false, None) => {
+            vec![
+                TxOut {
+                    asset: confidential::Asset::Explicit(explicit_asset),
+                    value: confidential::Value::Explicit(send_amount),
+                    nonce: Nonce::Null,
+                    script_pubkey: dest_addr.script_pubkey(),
+                    witness: TxOutWitness::default(),
+                },
+                TxOut::new_fee(fee_sats, explicit_asset),
+            ]
+        }
     };
 
     let mut tx = Transaction {
@@ -982,6 +1118,29 @@ pub unsafe extern "C" fn shrincs_sweep_staging(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn shrincs_unblind_output(
+    seed_48: *const u8,
+    tx_hex: *const c_char,
+    vout: u32,
+    network: u8,
+) -> *mut c_char {
+    if seed_48.is_null() || tx_hex.is_null() {
+        return to_c_string(r#"{"ok":false,"error":"null pointer"}"#.to_string());
+    }
+    let slice = std::slice::from_raw_parts(seed_48, 48);
+    let mut seed = [0u8; 48];
+    seed.copy_from_slice(slice);
+    let hex_str = match CStr::from_ptr(tx_hex).to_str() {
+        Ok(s) => s,
+        Err(_) => return to_c_string(r#"{"ok":false,"error":"invalid tx hex utf8"}"#.to_string()),
+    };
+    match unblind_output_impl(&seed, hex_str, vout, network) {
+        Ok(resp) => to_c_string(serde_json::to_string(&resp).unwrap()),
+        Err(e) => to_c_string(serde_json::json!({"ok": false, "error": e}).to_string()),
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn shrincs_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = CString::from_raw(ptr);
@@ -1074,20 +1233,45 @@ mod tests {
         assert!(info.staging_address.starts_with("lq1q"), "got {}", info.staging_address);
         assert!(info.staging_unconfidential_address.starts_with("ex1q"));
 
-        // Also test full confidential staging round-trip:
+        // Also test full confidential staging -> confidential vault -> confidential destination round-trip:
         // 1) Spend explicit vault UTXO -> our own confidential staging address (produces a real confidential UTXO)
         let to_staging = vault_spend_impl(&seed, 2, &funding_hex, 0, &info.staging_address, 1_500, 1)
             .expect("spend to confidential staging");
         assert!(to_staging.ok);
-        // 2) Sweep that confidential UTXO from lq1q... -> back into our explicit ex1p... SHRINCS vault!
+        // 2) Sweep that confidential UTXO from lq1q... -> confidential v1_p2tr SHRINCS vault!
         let sweep = sweep_staging_impl(&seed, &to_staging.raw_hex, 0, 300, 1)
             .expect("sweep confidential staging");
         assert!(sweep.ok);
-        assert_eq!(sweep.amount_in, 28_500);
-        assert_eq!(sweep.amount_out, 28_200);
+        let expected_staged = 30_000 - 1_500 - CHANGE_BALANCER_SATS;
+        assert_eq!(sweep.amount_in, expected_staged);
+        assert_eq!(sweep.amount_out, expected_staged - 300);
+
+        // Verify sweep has ONLY 2 outputs (confidential v1_p2tr + fee) and zero OP_RETURN!
+        let sweep_tx: Transaction = deserialize(&hex::decode(&sweep.raw_hex).unwrap()).unwrap();
+        assert_eq!(sweep_tx.output.len(), 2);
+        assert!(sweep_tx.output[0].value.is_confidential());
+        assert!(sweep_tx.output[0].asset.is_confidential());
+        assert!(!sweep_tx.output[0].script_pubkey.is_op_return());
+
+        // Verify shrincs_unblind_output recovers the exact vault amount
+        let unblinded = unblind_output_impl(&seed, &sweep.raw_hex, 0, 1).expect("unblind vault");
+        assert!(unblinded.ok);
+        assert!(unblinded.is_lbtc);
+        assert!(unblinded.confidential);
+        assert_eq!(unblinded.value, sweep.amount_out);
+
+        // 3) Spend the CONFIDENTIAL v1_p2tr SHRINCS vault UTXO -> confidential SideSwap destination!
+        let conf_spend = vault_spend_impl(&seed, 3, &sweep.raw_hex, 0, dest, 1_500, 1)
+            .expect("spend confidential vault to confidential dest");
+        assert!(conf_spend.ok);
+        let conf_spend_tx: Transaction = deserialize(&hex::decode(&conf_spend.raw_hex).unwrap()).unwrap();
+        assert_eq!(conf_spend_tx.output.len(), 2);
+        assert!(conf_spend_tx.output[0].value.is_confidential());
+        assert!(conf_spend_tx.output[0].asset.is_confidential());
+        assert!(!conf_spend_tx.output[0].script_pubkey.is_op_return());
         println!(
-            "CONFIDENTIAL STAGING SWEEP PASSED! in={} out={} fee={} vsize={}",
-            sweep.amount_in, sweep.amount_out, sweep.fee, sweep.vsize
+            "CONFIDENTIAL VAULT ROUND-TRIP PASSED! sweep_out={} conf_spend_vsize={} sign_ms={}",
+            sweep.amount_out, conf_spend.vsize, conf_spend.signing_ms
         );
     }
 }

@@ -30,8 +30,8 @@ char *shrincs_vault_spend(
 );
 
 /// Sweep a (confidential or explicit) L-BTC UTXO from this vault's deterministic
-/// confidential staging address (`lq1qq...` / `tlq1qq...`) into the explicit
-/// SHRINCS Simplicity vault (`ex1p...` / `tex1p...`).
+/// confidential staging address (`lq1qq...` / `tlq1qq...`) into the SHRINCS
+/// Simplicity vault (`v1_p2tr`, confidential when funded confidentially).
 ///
 /// `network`: 0 = Liquid Testnet, 1 = Liquid Mainnet.
 /// Returns a newly allocated JSON C string; caller must free with `shrincs_free_string`.
@@ -43,7 +43,19 @@ char *shrincs_sweep_staging(
     uint8_t network
 );
 
-/// Free a string returned by `shrincs_vault_info`, `shrincs_vault_spend`, or `shrincs_sweep_staging`.
+/// Unblind (or read explicit value of) an output belonging to this vault's
+/// deterministic blinding key (`staging` or confidential `v1_p2tr` vault).
+///
+/// `network`: 0 = Liquid Testnet, 1 = Liquid Mainnet.
+/// Returns a newly allocated JSON C string; caller must free with `shrincs_free_string`.
+char *shrincs_unblind_output(
+    const uint8_t *seed_48,
+    const char *tx_hex,
+    uint32_t vout,
+    uint8_t network
+);
+
+/// Free a string returned by `shrincs_*`.
 void shrincs_free_string(char *ptr);
 
 #ifdef __cplusplus

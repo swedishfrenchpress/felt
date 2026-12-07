@@ -238,6 +238,8 @@ final class ShrincsVaultController: ObservableObject {
     private var fundingToSpend: [String: String] = [:]
     private var knownPegInAddresses: Set<String> = []
     private var sweptStagingOutpoints: Set<String> = []
+    private var replacedStuckSweepTxids: Set<String> = []
+    private var unblindedValuesByOutpoint: [String: UInt64] = [:]
     private var isSweepingStaging = false
     private var firstSeenAt: [String: Date] = [:]
     private var fundingStartedAt: Date?
@@ -507,15 +509,34 @@ final class ShrincsVaultController: ObservableObject {
             async let stagingUtxosCall: [LiquidEsplora.UTXO] = stagingLookup.isEmpty
                 ? []
                 : ((try? await LiquidEsplora.utxos(for: stagingLookup, network: network)) ?? [])
+            async let stagingTxsCall: [LiquidEsplora.AddressTx] = stagingLookup.isEmpty
+                ? []
+                : ((try? await LiquidEsplora.addressTransactions(for: stagingLookup, network: network)) ?? [])
             let utxos = try await utxosCall
             let rawTxs = try? await txsCall
-            if let rawTxs {
-                applyAddressHistory(rawTxs, vaultAddress: address, network: network)
-            }
             if let blocks = try? await blocksCall, !blocks.isEmpty {
                 recentBlocks = blocks
             }
             let stagingUtxos = await stagingUtxosCall
+            let stagingTxs = await stagingTxsCall
+
+            // Rescue any legacy unconfirmed staging sweep that used a confidential OP_RETURN
+            // balancer (which Liquid Mainnet functionaries skip) by RBF-replacing it with a
+            // clean confidential v1_p2tr sweep.
+            if !stagingTxs.isEmpty,
+               await replaceStuckLegacySweepIfNeeded(
+                   stagingTxs: stagingTxs,
+                   vaultTxs: rawTxs ?? [],
+                   stagingAddress: stagingLookup,
+                   network: network
+               ) {
+                return
+            }
+
+            if let rawTxs {
+                await unblindMissingVaultOutputs(in: rawTxs, vaultAddress: address, network: network)
+                applyAddressHistory(rawTxs, vaultAddress: address, network: network)
+            }
             #if DEBUG
             let utxoDesc = utxos.map { "\($0.txid.prefix(8)):\($0.vout)=\($0.value.map(String.init) ?? "blinded")" }.joined(separator: ",")
             let resMsg = "[shrincs] utxos=\(utxos.count) [\(utxoDesc)] staging=\(stagingUtxos.count) txs=\(rawTxs?.count ?? -1) stage=\(state.stage)"
@@ -524,17 +545,25 @@ final class ShrincsVaultController: ObservableObject {
             #endif
 
             // If L-BTC arrived at our confidential staging address (from SideSwap or Aqua),
-            // automatically unblind and sweep it into our explicit SHRINCS Simplicity vault!
+            // automatically unblind and sweep it into our confidential SHRINCS Simplicity vault!
             if !stagingUtxos.isEmpty, await sweepConfidentialStagingIfNeeded(stagingUtxos, network: network) {
                 return
             }
 
-            let spendableUtxos = utxos
-                .compactMap { u -> (txid: String, vout: UInt32, value: UInt64)? in
-                    guard let value = u.value, value > state.feeSats else { return nil }
-                    return (u.txid, u.vout, value)
+            // Resolve confidential vault UTXO amounts locally using our deterministic blinding key.
+            var resolvedUtxos: [(txid: String, vout: UInt32, value: UInt64)] = []
+            for u in utxos {
+                let value: UInt64?
+                if let explicit = u.value {
+                    value = explicit
+                } else {
+                    value = await resolveOutpointValue(txid: u.txid, vout: u.vout, network: network)
                 }
-                .sorted { $0.value > $1.value }
+                if let value, value > state.feeSats {
+                    resolvedUtxos.append((u.txid, u.vout, value))
+                }
+            }
+            let spendableUtxos = resolvedUtxos.sorted { $0.value > $1.value }
 
             if let spendable = spendableUtxos.first {
                 state.utxo = ShrincsVaultState.FundingUTXO(
@@ -608,6 +637,7 @@ final class ShrincsVaultController: ObservableObject {
             }.value
             let sweepTxid = try await LiquidEsplora.broadcast(rawHex: sweep.rawHex, network: network)
             sweptStagingOutpoints.insert(outpointKey)
+            unblindedValuesByOutpoint["\(sweepTxid):0"] = sweep.amountOut
             #if DEBUG
             let okMsg = "[shrincs] swept staging \(outpointKey) -> \(sweepTxid) in=\(sweep.amountIn) out=\(sweep.amountOut) fee=\(sweep.fee)"
             AppLogger.network.notice("\(okMsg, privacy: .public)")
@@ -626,6 +656,7 @@ final class ShrincsVaultController: ObservableObject {
             fundingStatusText = "Moving bitcoin in…"
             HapticFeedback.notification(.success)
             if let rawTxs = try? await LiquidEsplora.addressTransactions(for: state.address, network: network) {
+                await unblindMissingVaultOutputs(in: rawTxs, vaultAddress: state.address, network: network)
                 applyAddressHistory(rawTxs, vaultAddress: state.address, network: network)
             }
             return true
@@ -642,6 +673,137 @@ final class ShrincsVaultController: ObservableObject {
                 errorMessage = "Couldn't lock staged L-BTC into vault: \(error.localizedDescription)"
             }
             return false
+        }
+    }
+
+    /// Detect any legacy unconfirmed staging sweep carrying a confidential `OP_RETURN` balancer
+    /// (which Liquid Mainnet functionaries skip) and RBF-replace it with a clean confidential
+    /// `v1_p2tr` sweep so the funds confirm in the next Liquid block.
+    private func replaceStuckLegacySweepIfNeeded(
+        stagingTxs: [LiquidEsplora.AddressTx],
+        vaultTxs: [LiquidEsplora.AddressTx],
+        stagingAddress: String,
+        network: LiquidNetwork
+    ) async -> Bool {
+        guard !isSweepingStaging, let seed else { return false }
+        guard let stuckSweep = stagingTxs.first(where: { tx in
+            !tx.status.confirmed
+                && !replacedStuckSweepTxids.contains(tx.txid)
+                && tx.vin.contains(where: { $0.prevout?.scriptpubkey_address == stagingAddress })
+                && tx.vout.contains(where: { $0.scriptpubkey_type == "op_return" && $0.value == nil })
+        }),
+        let parentInput = stuckSweep.vin.first(where: { $0.prevout?.scriptpubkey_address == stagingAddress }),
+        let parentTxid = parentInput.txid,
+        let parentVout = parentInput.vout else {
+            return false
+        }
+
+        isSweepingStaging = true
+        defer { isSweepingStaging = false }
+
+        let children = vaultTxs.filter { tx in
+            !tx.status.confirmed && tx.vin.contains(where: { $0.txid == stuckSweep.txid })
+        }
+        let childFees = children.reduce(UInt64(0)) { $0 + ($1.fee ?? Self.mainnetLiquidFeeSats) }
+        let packageFee = (stuckSweep.fee ?? Self.stagingSweepFeeSats) + childFees
+        let rbfFee = packageFee + 300
+
+        do {
+            #if DEBUG
+            let msg = "[shrincs] RBF-replacing stuck legacy sweep \(stuckSweep.txid.prefix(10)) (pkgFee=\(packageFee), rbfFee=\(rbfFee)) parent=\(parentTxid.prefix(10)):\(parentVout)"
+            AppLogger.network.notice("\(msg, privacy: .public)")
+            print(msg)
+            #endif
+            let fundingHex = try await LiquidEsplora.transactionHex(txid: parentTxid, network: network)
+            let sweep = try await Task.detached(priority: .userInitiated) {
+                try ShrincsEngine.sweepStaging(
+                    seed: seed,
+                    fundingTxHex: fundingHex,
+                    vout: parentVout,
+                    feeSats: rbfFee,
+                    network: network
+                )
+            }.value
+            let newTxid = try await LiquidEsplora.broadcast(rawHex: sweep.rawHex, network: network)
+            replacedStuckSweepTxids.insert(stuckSweep.txid)
+            unblindedValuesByOutpoint["\(newTxid):0"] = sweep.amountOut
+            #if DEBUG
+            let okMsg = "[shrincs] RBF sweep broadcast! newTxid=\(newTxid) in=\(sweep.amountIn) out=\(sweep.amountOut) fee=\(sweep.fee)"
+            AppLogger.network.notice("\(okMsg, privacy: .public)")
+            print(okMsg)
+            #endif
+
+            // Clear any evicted child spend & SideSwap peg-out so the user can cleanly spend the
+            // newly confirmed confidential vault UTXO.
+            let evictedIds = Set(children.map(\.txid))
+            if let oldSpend = state.spendTxid, evictedIds.contains(oldSpend) {
+                state.spendTxid = nil
+                state.confirmedHeight = nil
+                state.btcPayoutTxid = nil
+                pegOutStatusText = nil
+                blockstreamCheck = .waitingForSpend(
+                    cmr: state.cmr,
+                    prunedBytes: state.activePath.prunedProgramBytes,
+                    costMWU: state.activePath.costMWU
+                )
+            }
+            if let pegOut = activePegOut, let oldSpend = pegOut.spendTxid, evictedIds.contains(oldSpend) {
+                clearActivePegOut()
+            }
+
+            state.utxo = ShrincsVaultState.FundingUTXO(
+                txid: newTxid,
+                vout: 0,
+                value: sweep.amountOut
+            )
+            state.amountSats = sweep.amountOut
+            state.stage = .protected
+            HapticFeedback.notification(.success)
+            if let rawTxs = try? await LiquidEsplora.addressTransactions(for: state.address, network: network) {
+                await unblindMissingVaultOutputs(in: rawTxs, vaultAddress: state.address, network: network)
+                applyAddressHistory(rawTxs, vaultAddress: state.address, network: network)
+            }
+            return true
+        } catch {
+            #if DEBUG
+            let errMsg = "[shrincs] RBF replacement error: \(error.localizedDescription)"
+            AppLogger.network.error("\(errMsg, privacy: .public)")
+            print(errMsg)
+            #endif
+            errorMessage = "Couldn't replace stuck sweep: \(error.localizedDescription)"
+            return false
+        }
+    }
+
+    private func resolveOutpointValue(txid: String, vout: UInt32, network: LiquidNetwork) async -> UInt64? {
+        let key = "\(txid):\(vout)"
+        if let cached = unblindedValuesByOutpoint[key] { return cached }
+        guard let seed else { return nil }
+        guard let txHex = try? await LiquidEsplora.transactionHex(txid: txid, network: network) else {
+            return nil
+        }
+        let unblinded = try? await Task.detached(priority: .userInitiated) {
+            try ShrincsEngine.unblindOutput(seed: seed, txHex: txHex, vout: vout, network: network)
+        }.value
+        guard let unblinded, unblinded.isLBTC else { return nil }
+        unblindedValuesByOutpoint[key] = unblinded.value
+        return unblinded.value
+    }
+
+    private func unblindMissingVaultOutputs(
+        in rawTxs: [LiquidEsplora.AddressTx],
+        vaultAddress: String,
+        network: LiquidNetwork
+    ) async {
+        for tx in rawTxs {
+            for (index, out) in tx.vout.enumerated() where out.scriptpubkey_address == vaultAddress && out.value == nil {
+                _ = await resolveOutpointValue(txid: tx.txid, vout: UInt32(index), network: network)
+            }
+            for input in tx.vin where input.prevout?.scriptpubkey_address == vaultAddress && input.prevout?.value == nil {
+                if let prevTxid = input.txid, let prevVout = input.vout {
+                    _ = await resolveOutpointValue(txid: prevTxid, vout: prevVout, network: network)
+                }
+            }
         }
     }
 
@@ -755,7 +917,14 @@ final class ShrincsVaultController: ObservableObject {
                         fundingMap[prevTxid] = tx.txid
                     }
                 }
-                let spentTotal = spendingInputs.reduce(UInt64(0)) { $0 + ($1.prevout?.value ?? 0) }
+                let spentTotal = spendingInputs.reduce(UInt64(0)) { acc, input in
+                    if let explicit = input.prevout?.value { return acc + explicit }
+                    if let prevTxid = input.txid, let prevVout = input.vout,
+                       let unblinded = unblindedValuesByOutpoint["\(prevTxid):\(prevVout)"] {
+                        return acc + unblinded
+                    }
+                    return acc
+                }
                 let fee = tx.fee ?? state.feeSats
                 let netAmount = spentTotal > fee ? spentTotal - fee : spentTotal
                 let destination = tx.vout.first(where: {
@@ -775,9 +944,15 @@ final class ShrincsVaultController: ObservableObject {
                     confirmedAt: confirmedAt
                 ))
             } else {
-                let fundedTotal = tx.vout
-                    .filter { $0.scriptpubkey_address == vaultAddress }
-                    .reduce(UInt64(0)) { $0 + ($1.value ?? 0) }
+                let fundedTotal = tx.vout.enumerated().reduce(UInt64(0)) { acc, pair in
+                    let (idx, out) = pair
+                    guard out.scriptpubkey_address == vaultAddress else { return acc }
+                    if let explicit = out.value { return acc + explicit }
+                    if let unblinded = unblindedValuesByOutpoint["\(tx.txid):\(idx)"] {
+                        return acc + unblinded
+                    }
+                    return acc
+                }
                 guard fundedTotal > 0 else { continue }
                 mapped.append(WalletTransaction(
                     id: tx.txid,
@@ -1029,6 +1204,7 @@ final class ShrincsVaultController: ObservableObject {
                     await self.refreshBlockstreamCheck()
                     await self.refreshRecentBlocks()
                     if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: network) {
+                        await self.unblindMissingVaultOutputs(in: rawTxs, vaultAddress: address, network: network)
                         self.applyAddressHistory(rawTxs, vaultAddress: address, network: network)
                     }
 
@@ -1044,6 +1220,7 @@ final class ShrincsVaultController: ObservableObject {
                             await self.refreshBlockstreamCheck()
                             await self.refreshRecentBlocks()
                             if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: network) {
+                                await self.unblindMissingVaultOutputs(in: rawTxs, vaultAddress: address, network: network)
                                 self.applyAddressHistory(rawTxs, vaultAddress: address, network: network)
                             }
                             if network == .testnet {
