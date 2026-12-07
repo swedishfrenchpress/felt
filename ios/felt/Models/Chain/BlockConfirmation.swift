@@ -1,8 +1,8 @@
 import Foundation
 
 /// What the block confirmation card shows: the payment being waited on, set
-/// beside the newest blocks on the chain, and a stage, its one number and a
-/// line saying where it stands. Worked out here from plain values so it can be
+/// beside the newest blocks on the chain, and a stage with one line under it
+/// saying where it stands. Worked out here from plain values so it can be
 /// tested without a screen; `BlockConfirmationCard` draws it.
 ///
 /// The card has three scenes:
@@ -93,9 +93,11 @@ struct BlockConfirmation: Equatable {
         let kind: Kind
         /// The height, or what the block is to you.
         let top: String
-        /// When it was mined. Empty on a waiting payment: its time is the
-        /// card's number.
+        /// When it was mined. On a waiting payment, when it is due or how
+        /// late it is.
         let bottom: String
+        /// A waiting payment gone late: its time is drawn in the caution colour.
+        var bottomIsCaution = false
         /// The amount written on a waiting block of your own.
         var mark: String?
         let spoken: String
@@ -105,18 +107,16 @@ struct BlockConfirmation: Equatable {
     let items: [Item]
     /// The payment's own block leads the strip and stands apart from the chain.
     let leads: Bool
-    /// The stage, on the left.
+    /// The stage, centred under the blocks.
     let title: String
-    /// Its one number, on the right: when it is due, how late it is, the
-    /// block, the blocks since, the tries, or the date it settled.
-    let key: String
-    let keyIsCaution: Bool
+    /// One line under it saying where it stands. A waiting payment's time
+    /// to go is under its own block, not here.
     let detail: String
 
     /// What a screen reader says for the whole card.
     var spoken: String {
         let blocks = scene == .strip ? items.map(\.spoken) : []
-        return ([title, key, detail] + blocks).filter { !$0.isEmpty }.joined(separator: ". ")
+        return ([title, detail] + blocks).filter { !$0.isEmpty }.joined(separator: ". ")
     }
 
     // MARK: - Working it out
@@ -155,15 +155,12 @@ struct BlockConfirmation: Equatable {
         var marks: [UInt32: (id: String, kind: Item.Kind, top: String)] = [:]
         var scene = Scene.strip
         let title: String
-        var key = ""
-        var keyIsCaution = false
         var detail: String
 
-        /// The number for a waiting payment: when it is due, or how late it is.
+        /// The time under a waiting block: when it is due, or how late it is.
         func due(_ sentAt: Date?, _ expected: TimeInterval?) -> String {
             guard let sentAt, expected != nil else { return "" }
             if let late = Self.minutesLate(sentAt: sentAt, expected: expected, now: now, blocks: blocks) {
-                keyIsCaution = true
                 return Self.lateText(minutes: late)
             }
             return Self.dueText(sentAt: sentAt, expected: expected, now: now)
@@ -171,40 +168,42 @@ struct BlockConfirmation: Equatable {
         func isLate(_ sentAt: Date?, _ expected: TimeInterval?) -> Bool {
             sentAt.flatMap { Self.minutesLate(sentAt: $0, expected: expected, now: now, blocks: blocks) } != nil
         }
+        /// "14:01", the clock time a waiting payment is due, when anyone knows.
+        func dueBy(_ sentAt: Date?, _ expected: TimeInterval?) -> String? {
+            guard let sentAt, let expected else { return nil }
+            return sentAt.addingTimeInterval(expected).formatted(date: .omitted, time: .shortened)
+        }
 
         switch story {
         case .payment(let payment):
             let confirmed = payment.confirmedHeight != nil || payment.confirmedAt != nil
-            title = confirmed
-                ? (payment.isIncoming ? "Received" : "Confirmed")
-                : (payment.isIncoming ? "Pending" : "Waiting for a block")
             if confirmed, payment.confirmedHeight == nil {
                 // In a block the wallet knows only the time of: settled, by that time.
                 scene = .settled
-                key = payment.confirmedAt.map { Self.settledDate($0, now: now) } ?? ""
-                detail = "Settled."
+                title = "Settled"
+                detail = payment.confirmedAt.map { "On \(Self.settledDate($0, now: now))." } ?? ""
             } else if let height = payment.confirmedHeight {
+                title = "In block \(Self.height(height))"
                 marks[height] = ("tx", .yours, "Yours")
                 if hasLeft(height, at: payment.confirmedAt) {
                     scene = .settled
-                    key = payment.confirmedAt.map { Self.settledDate($0, now: now) } ?? ""
-                    detail = "Settled in block \(Self.height(height))."
+                    detail = payment.confirmedAt.map { "Settled \(Self.settledDate($0, now: now))." } ?? "Settled."
                 } else {
-                    key = "Block \(Self.height(height))"
                     detail = (payment.isIncoming ? "It counts toward your balance now." : "It is in the chain now.")
                         + Self.since(height, in: blocks)
                 }
             } else {
+                title = payment.isIncoming ? "Pending" : "Waiting for a block"
                 lead = ("tx", .waiting(fill: 0), "Yours", payment.sentAt, payment.expectedWait,
                         payment.isIncoming ? payment.amount : nil)
-                key = due(payment.sentAt, payment.expectedWait)
                 if isLate(payment.sentAt, payment.expectedWait) {
                     detail = Self.lateDetail(newest: newest)
                 } else if payment.isIncoming {
-                    detail = "Added to your balance once it is in a block." + Self.nextBlock(next)
+                    detail = "Added to your balance once it is in a block."
+                } else if let time = dueBy(payment.sentAt, payment.expectedWait) {
+                    detail = "Expected by \(time)."
                 } else {
-                    detail = Self.expectedSentence(payment.sentAt, payment.expectedWait, leading: false) + Self.nextBlock(next)
-                    if detail.hasPrefix(" ") { detail.removeFirst() }
+                    detail = next.map { "Block \(Self.height($0)) is next." } ?? ""
                 }
             }
 
@@ -221,30 +220,32 @@ struct BlockConfirmation: Equatable {
                 marks[height] = ("out", .yours, "Yours")
             }
             let late = isLate(vault.sentAt, vault.expectedWait)
+            let time = dueBy(vault.sentAt, vault.expectedWait)
             switch vault.stage {
             case .movingIn:
                 lead = ("in", .waiting(fill: 0), "Into vault", vault.sentAt, vault.expectedWait, vault.amount)
                 title = "Moving in"
-                key = due(vault.sentAt, vault.expectedWait)
                 detail = late ? Self.lateDetail(newest: newest)
-                    : "Protected once it is in a block." + Self.expectedSentence(vault.sentAt, vault.expectedWait)
+                    : time.map { "Protected by about \($0)." } ?? "Protected once it is in a block."
             case .protected:
                 title = "Protected"
                 if let height = vault.inHeight, let count = depth(height), count > 0 {
-                    key = Self.blocksText(count)
-                    detail = "Locked by hashes since block \(Self.height(height)). Only this wallet can open it."
+                    detail = "Locked by hashes since block \(Self.height(height)), \(Self.blocksText(count)) ago. Only this wallet can open it."
                     if count >= Self.stripDepth { scene = .guarding(blocks: count) }
+                } else if let height = vault.inHeight {
+                    detail = "Locked by hashes in block \(Self.height(height)). Only this wallet can open it."
                 } else {
-                    key = vault.inHeight.map { "Block \(Self.height($0))" } ?? ""
                     detail = "Locked by hashes. Only this wallet can open it."
                 }
             case .searching:
                 lead = ("out", .searching, "Opening", nil, nil, nil)
                 title = "Searching"
-                key = vault.tries.millionsText
-                detail = (vault.expectedTries > 0
-                    ? "About \(VaultExplainer.triesText(vault.expectedTries).replacingOccurrences(of: "about ", with: "")) tries on average. "
-                    : "") + "Keep felt open."
+                var tries = vault.tries > 0 ? "\(vault.tries.millionsText.capitalizedFirst) tries so far" : ""
+                if vault.expectedTries > 0 {
+                    let average = VaultExplainer.triesText(vault.expectedTries).replacingOccurrences(of: "about ", with: "")
+                    tries += tries.isEmpty ? "About \(average) tries on average" : ", about \(average) on average"
+                }
+                detail = (tries.isEmpty ? "" : tries + ". ") + "Keep felt open."
             case .sending:
                 // Found and kept, being handed to the network: not on its way
                 // until the server has it, so no time is promised yet.
@@ -254,16 +255,16 @@ struct BlockConfirmation: Equatable {
             case .movingOut:
                 lead = ("out", .waiting(fill: 0), "Out of vault", vault.sentAt, vault.expectedWait, vault.amount)
                 title = "Moving out"
-                key = due(vault.sentAt, vault.expectedWait)
                 detail = late ? Self.lateDetail(newest: newest)
-                    : "Back in your wallet once it is in a block." + Self.expectedSentence(vault.sentAt, vault.expectedWait)
+                    : time.map { "Back in your wallet by about \($0)." } ?? "Back in your wallet once it is in a block."
             case .movedOut:
                 title = "Back in your wallet"
                 if let height = vault.outHeight, hasLeft(height, at: nil) {
                     scene = .checked
                     detail = "Settled in block \(Self.height(height)). This vault is used up."
+                } else if let height = vault.outHeight {
+                    detail = "In block \(Self.height(height)). This vault is used up."
                 } else {
-                    key = vault.outHeight.map { "Block \(Self.height($0))" } ?? ""
                     detail = "This vault is used up. felt makes a new one next time."
                 }
             }
@@ -283,10 +284,13 @@ struct BlockConfirmation: Equatable {
             if case .waiting = lead.kind {
                 kind = .waiting(fill: lead.sentAt.map { Self.fill(sentAt: $0, expected: lead.expected, now: now) } ?? 0)
             }
+            let when = due(lead.sentAt, lead.expected)
+            let state = kind == .searching ? "searching" : "not in a block yet"
             items.append(Item(
-                id: lead.id, kind: kind, top: lead.top, bottom: "",
+                id: lead.id, kind: kind, top: lead.top, bottom: when,
+                bottomIsCaution: isLate(lead.sentAt, lead.expected),
                 mark: lead.amount.map(Self.compactAmount),
-                spoken: "\(lead.top), \(kind == .searching ? "searching" : "not in a block yet")"
+                spoken: ([lead.top, state, when].filter { !$0.isEmpty }).joined(separator: ", ")
             ))
         }
         for block in chain.prefix(lead == nil ? 4 : 3) {
@@ -308,8 +312,6 @@ struct BlockConfirmation: Equatable {
         self.items = items
         self.leads = lead != nil
         self.title = title
-        self.key = key
-        self.keyIsCaution = keyIsCaution
         self.detail = detail
     }
 
@@ -421,15 +423,6 @@ struct BlockConfirmation: Equatable {
         return minutes < 90 ? "in \(minutes) min" : "in \(Int((Double(minutes) / 60).rounded())) h"
     }
 
-    private static func expectedSentence(_ sentAt: Date?, _ wait: TimeInterval?, leading: Bool = true) -> String {
-        guard let sentAt, let wait else { return "" }
-        return " Expected by \(sentAt.addingTimeInterval(wait).formatted(date: .omitted, time: .shortened))."
-    }
-
-    private static func nextBlock(_ next: UInt32?) -> String {
-        next.map { " Block \(height($0)) is next." } ?? ""
-    }
-
     private static func lateDetail(newest: ChainBlock?) -> String {
         (newest.map { "Not in block \(height($0.height)). " } ?? "")
             + "Fees went up after it was sent, so it goes through once they come back down."
@@ -441,6 +434,10 @@ struct BlockConfirmation: Equatable {
         let count = Int(newest.height - height)
         return count == 1 ? " 1 block has come since." : " \(count) blocks have come since."
     }
+}
+
+private extension String {
+    var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
 private extension UInt64 {
