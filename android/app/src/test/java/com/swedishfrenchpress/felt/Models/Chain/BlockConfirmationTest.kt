@@ -3,6 +3,10 @@ package com.swedishfrenchpress.felt.Models.Chain
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.IcuDatePatternsRule
+import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
+import com.swedishfrenchpress.felt.ui.blocks.GridCell
+import com.swedishfrenchpress.felt.ui.blocks.VaultGrid
+import com.swedishfrenchpress.felt.ui.blocks.VaultGuardGridPosition
 import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -413,6 +417,33 @@ class BlockConfirmationTest {
         val model = NewestBlocks.of(ahead, BitcoinNetwork.Bitcoin, now, dates)
         assertEquals("in ~10 min", model.items[0].bottom)
         assertEquals("just now", model.items[1].bottom)
+    }
+
+    // endregion
+
+    // region The check grid
+
+    @Test
+    fun theCheckIsDrawnDownTheShortLegThenUpTheLongOne() {
+        val order = CheckGridSpec.strokeOrder.entries.sortedBy { it.value }.map { VaultGuardGridPosition.of(it.key) }
+        assertEquals(13, order.size)
+        assertEquals("it starts at the short leg's top", 1, order.first().column)
+        assertEquals(5, order.first().row)
+        assertEquals("it ends at the long leg's top", 7, order.last().column)
+        assertEquals(2, order.last().row)
+        assertEquals("the turn at the bottom", 7, order.maxOf { it.row })
+        assertTrue("left to right", order.zipWithNext().all { (a, b) -> a.column <= b.column })
+        assertTrue("the check is lit within a second of the block", CheckGridSpec.landLength < 1.0)
+    }
+
+    @Test
+    fun theVaultsGridIsSeventyNineCellsWithTheLastRowCentred() {
+        assertEquals(79, VaultGrid.COUNT)
+        assertEquals(GridCell(8, 1), VaultGuardGridPosition.of(72))
+        assertEquals(GridCell(8, 7), VaultGuardGridPosition.of(78))
+        // The padlock: shackle, body and a two-cell keyhole.
+        val lock = (0 until VaultGrid.COUNT).count { VaultGrid.isLock(it) }
+        assertEquals(33, lock)
     }
 
     // endregion

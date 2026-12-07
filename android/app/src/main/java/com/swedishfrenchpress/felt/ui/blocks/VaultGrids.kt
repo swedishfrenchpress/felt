@@ -1,0 +1,410 @@
+package com.swedishfrenchpress.felt.ui.blocks
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalInspectionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
+
+/** One cell of the vault's grid: its row and column. */
+data class GridCell(val row: Int, val column: Int)
+
+/**
+ * The vault's 79 secrets as felt draws them: nine rows of nine rounded
+ * squares, the last row of seven centred, with a padlock drawn in its own
+ * cells one tone brighter. The twin of iOS `VaultGuardGrid`'s constants.
+ */
+object VaultGrid {
+    const val COUNT = 79
+
+    /** The padlock: the shackle on rows 1 to 3, the body on 4 to 7, the keyhole in its middle. */
+    val lockRows = listOf(
+        ".........",
+        "...###...",
+        "..#...#..",
+        "..#...#..",
+        ".#######.",
+        ".###.###.",
+        ".###.###.",
+        ".#######.",
+        ".........",
+    )
+
+    /** The padlock open: the shackle's right leg lifted clear of the body. */
+    val openRows = listOf(
+        "...###...",
+        "..#...#..",
+        "..#...#..",
+        "..#......",
+        ".#######.",
+        ".###.###.",
+        ".###.###.",
+        ".#######.",
+        ".........",
+    )
+
+    /** The grid's ink, and the padlock's, one tone brighter. */
+    const val REST = 0.26f
+    const val LOCK_REST = 0.5f
+
+    const val BLINK_LENGTH = 0.72
+    const val LOCK_IN_LENGTH = 1.1
+    const val ROW_STAGGER = 0.04
+
+    /** The cells fade in over this long when the grid first takes the strip's place. */
+    const val ENTER_LENGTH = 0.7
+
+    /** Where a cell sits: nine rows of nine, the 79th ending a short last row of seven, centred under columns 1 to 7. */
+    fun position(index: Int): GridCell {
+        val row = index / 9
+        return GridCell(row, if (row < 8) index % 9 else index - 72 + 1)
+    }
+
+    fun isLock(index: Int, rows: List<String> = lockRows): Boolean {
+        val cell = position(index)
+        return rows[cell.row][cell.column] == '#'
+    }
+
+    /** How far a cell's own fade-in has come, [seconds] after the grid came in: hashed, so they come in scattered. */
+    internal fun seen(index: Int, seconds: Double): Float {
+        val since = seconds - ((index * 37) % 23) / 23.0 * 0.5
+        return min(1.0, max(0.0, since / 0.26)).toFloat()
+    }
+}
+
+/** Where a cell of the vault's 79 sits (iOS `VaultGuardGridPosition`). */
+object VaultGuardGridPosition {
+    fun of(index: Int): GridCell = VaultGrid.position(index)
+}
+
+/**
+ * The check grid's shape and clock (iOS `CheckGrid`'s constants): a check
+ * drawn in the vault's cells, lit in the order a check is drawn.
+ */
+object CheckGridSpec {
+    val checkRows = listOf(
+        ".........",
+        ".........",
+        ".......#.",
+        "......##.",
+        ".....##..",
+        ".##.##...",
+        "..###....",
+        "...#.....",
+        ".........",
+    )
+
+    /** The check's cells in the order a check is drawn: down the short leg, then up the long one. Cell index to its place in the stroke. */
+    val strokeOrder: Map<Int, Int> = run {
+        val cells = (0 until VaultGrid.COUNT).filter { VaultGrid.isLock(it, checkRows) }
+        val sorted = cells.sortedWith { a, b ->
+            val pa = VaultGrid.position(a)
+            val pb = VaultGrid.position(b)
+            when {
+                pa.column != pb.column -> pa.column.compareTo(pb.column)
+                pa.column <= 3 -> pa.row.compareTo(pb.row)
+                else -> pb.row.compareTo(pa.row)
+            }
+        }
+        sorted.withIndex().associate { (order, index) -> index to order }
+    }
+
+    const val SIZE_DP = 108
+    const val ENTER_LENGTH = VaultGrid.ENTER_LENGTH
+    const val TOP_UP_LENGTH = 0.3
+
+    /** The check starts halfway through the top-up, as a found block turns (`blockTurn`). */
+    const val TURN_DELAY = 0.15
+    const val STROKE_STAGGER = VaultGrid.ROW_STAGGER
+    const val CELL_TURN = 0.24
+
+    /** From the block being found to the last cell of the check lit, in seconds. */
+    val landLength: Double
+        get() = TURN_DELAY + (strokeOrder.size - 1) * STROKE_STAGGER + CELL_TURN
+
+    /** The app's strong ease-out, near enough for a canvas: a quartic out. */
+    fun strongEaseOut(u: Double): Double = 1 - (1 - u).pow(4)
+}
+
+// region Drawing
+
+/** The grid's pitch and cell, centred in the canvas. */
+private class GridLayout(size: Size, cellShare: Float) {
+    val pitch = min(size.width, size.height) / 9f
+    val cell = pitch * cellShare
+    val origin = Offset((size.width - pitch * 9) / 2, (size.height - pitch * 9) / 2)
+
+    fun center(index: Int): Offset {
+        val cell = VaultGrid.position(index)
+        return Offset(origin.x + (cell.column + 0.5f) * pitch, origin.y + (cell.row + 0.5f) * pitch)
+    }
+}
+
+private fun DrawScope.square(center: Offset, side: Float, color: Color) {
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(center.x - side / 2, center.y - side / 2),
+        size = Size(side, side),
+        cornerRadius = CornerRadius(side * 0.28f),
+    )
+}
+
+/**
+ * A clock that ticks every frame only while something on the grid moves:
+ * nothing is redrawn between blocks.
+ */
+private class GridClock(private val scope: CoroutineScope) {
+    var now by mutableLongStateOf(System.nanoTime())
+    private var run by mutableIntStateOf(0)
+
+    /** Runs the clock for [seconds], then calls [done] if no later run took over. */
+    fun run(seconds: Double, done: () -> Unit = {}) {
+        run += 1
+        val mine = run
+        scope.launch {
+            val end = System.nanoTime() + (seconds * 1e9).toLong()
+            while (System.nanoTime() < end) {
+                withFrameNanos { now = System.nanoTime() }
+            }
+            now = System.nanoTime()
+            if (run == mine) done()
+        }
+    }
+}
+
+private fun secondsBetween(fromNanos: Long, toNanos: Long): Double = (toNanos - fromNanos) / 1e9
+
+// endregion
+
+/**
+ * The vault's 79 secrets once its own block has left the strip, with a
+ * padlock drawn one tone brighter by the cells it covers. Still between
+ * blocks. When a block arrives the cells blink as they did while searching,
+ * then the padlock lights once and fades back: the vault holding again. The
+ * twin of iOS `VaultGuardGrid`.
+ */
+@Composable
+fun VaultGuardGrid(newestHeight: Long?, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReducedMotion()
+    val still = reduceMotion || LocalInspectionMode.current
+    val ink = blockInk()
+    val scope = rememberCoroutineScope()
+    val clock = remember { GridClock(scope) }
+    var appeared by remember { mutableStateOf<Long?>(null) }
+    var pulsed by remember { mutableStateOf<Long?>(null) }
+    var lastHeight by remember { mutableStateOf(newestHeight) }
+
+    LaunchedEffect(Unit) {
+        if (still) return@LaunchedEffect
+        appeared = System.nanoTime()
+        clock.run(VaultGrid.ENTER_LENGTH + 0.12 + VaultGrid.LOCK_IN_LENGTH + 0.4) { appeared = null }
+    }
+    LaunchedEffect(newestHeight) {
+        val old = lastHeight
+        lastHeight = newestHeight
+        if (still || old == null || newestHeight == old) return@LaunchedEffect
+        pulsed = System.nanoTime()
+        appeared = null
+        clock.run(VaultGrid.BLINK_LENGTH + VaultGrid.LOCK_IN_LENGTH + 0.4) { pulsed = null }
+    }
+
+    Canvas(modifier.size(CheckGridSpec.SIZE_DP.dp).clearAndSetSemantics { }) {
+        val grid = GridLayout(size, 0.58f)
+        val now = clock.now
+        val blink = pulsed?.let { secondsBetween(it, now) } ?: Double.POSITIVE_INFINITY
+        val lit = if (blink < VaultGrid.BLINK_LENGTH) flicker(now) else emptySet()
+        // The padlock lights once after the blink, or after the grid comes in.
+        val lockInStart = pulsed?.let { secondsBetween(it, now) - VaultGrid.BLINK_LENGTH }
+            ?: appeared?.let { secondsBetween(it, now) - (VaultGrid.ENTER_LENGTH + 0.12) }
+        for (index in 0 until VaultGrid.COUNT) {
+            val row = VaultGrid.position(index).row
+            val isLock = VaultGrid.isLock(index)
+            var alpha = if (isLock) VaultGrid.LOCK_REST else VaultGrid.REST
+            appeared?.let { alpha *= VaultGrid.seen(index, secondsBetween(it, now)) }
+            if (index in lit) alpha = 1f
+            if (isLock && lockInStart != null) {
+                val u = (lockInStart - row * VaultGrid.ROW_STAGGER) / VaultGrid.LOCK_IN_LENGTH
+                if (u > 0 && u < 1) {
+                    val rise = if (u < 0.22) u / 0.22 else 1 - (u - 0.22) / 0.78
+                    alpha += ((1 - alpha) * rise).toFloat()
+                }
+            }
+            square(grid.center(index), grid.cell, ink.copy(alpha = alpha))
+        }
+    }
+}
+
+/**
+ * The vault's 79 secrets with its padlock drawn in them, still: the empty
+ * vault's mark. Open, the shackle's right leg is lifted clear of the body;
+ * once bitcoin is in and protected, the guarding grid shows it closed. The
+ * twin of iOS `PadlockGrid`. Sized by [modifier].
+ */
+@Composable
+fun PadlockGrid(
+    modifier: Modifier = Modifier,
+    open: Boolean = true,
+    rest: Float = 0.2f,
+    lock: Float = 0.55f,
+) {
+    val ink = blockInk()
+    Canvas(modifier.clearAndSetSemantics { }) {
+        val grid = GridLayout(size, 0.62f)
+        val rows = if (open) VaultGrid.openRows else VaultGrid.lockRows
+        for (index in 0 until VaultGrid.COUNT) {
+            val alpha = if (VaultGrid.isLock(index, rows)) lock else rest
+            square(grid.center(index), grid.cell, ink.copy(alpha = alpha))
+        }
+    }
+}
+
+/**
+ * The vault's 79 secrets as a payment's mark: the sent screen's, and the
+ * vault's once its bitcoin is back in the wallet. Still while it waits: the
+ * level rises as rows a tone brighter, and nothing flickers (flicker is the
+ * search, the phone at work). It comes in cell by cell. When the block is
+ * found it tops up, and 150 ms in a check lights in its own cells in the
+ * order it is drawn, 40 ms apart, each turning green and growing. Mounted
+ * already landed, it lights the check once it is in. Reduced motion: no
+ * entrance, no climb, and the check fades in. The twin of iOS `CheckGrid`.
+ *
+ * @param level how far its time has run, 0 to 1: the rows under it are a tone brighter.
+ * @param landed its block is found.
+ */
+@Composable
+fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReducedMotion()
+    val inspection = LocalInspectionMode.current
+    val ink = blockInk()
+    val green = CashuTheme.colors.received
+    val scope = rememberCoroutineScope()
+    val clock = remember { GridClock(scope) }
+    var appeared by remember { mutableStateOf<Long?>(null) }
+    // Still (reduced motion, or a preview's one frame): mounted landed, the
+    // check is lit from the first frame, as no clock will run to light it.
+    val still = reduceMotion || inspection
+    var landedAt by remember { mutableStateOf<Long?>(if (landed && still) LONG_AGO else null) }
+    var landedFrom by remember { mutableStateOf(if (landed) 1.0 else 0.0) }
+    var mounted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(landed) {
+        if (!mounted) {
+            mounted = true
+            if (landed) {
+                landedFrom = 1.0
+                // Mounted landed: the check lights once the cells are in.
+                landedAt = if (still) {
+                    LONG_AGO
+                } else {
+                    System.nanoTime() + (CheckGridSpec.ENTER_LENGTH * 1e9).toLong()
+                }
+            }
+            if (reduceMotion || inspection) return@LaunchedEffect
+            appeared = System.nanoTime()
+            clock.run(CheckGridSpec.ENTER_LENGTH + (if (landed) CheckGridSpec.landLength else 0.0) + 0.1) { appeared = null }
+            return@LaunchedEffect
+        }
+        if (!landed) {
+            landedAt = null
+            return@LaunchedEffect
+        }
+        landedFrom = level.coerceIn(0.0, 1.0)
+        landedAt = System.nanoTime()
+        clock.run(if (reduceMotion) 0.25 else CheckGridSpec.landLength + 0.1)
+    }
+
+    Canvas(modifier.size(CheckGridSpec.SIZE_DP.dp).clearAndSetSemantics { }) {
+        val grid = GridLayout(size, 0.58f)
+        val now = clock.now
+        val since = landedAt?.let { secondsBetween(it, now) }
+        val waiting = level.coerceIn(0.0, 1.0)
+        val shownLevel = when {
+            !landed || since == null -> waiting
+            reduceMotion -> 1.0
+            else -> {
+                val u = (since / CheckGridSpec.TOP_UP_LENGTH).coerceIn(0.0, 1.0)
+                landedFrom + (1 - landedFrom) * CheckGridSpec.strongEaseOut(u)
+            }
+        } * 9
+        for (index in 0 until VaultGrid.COUNT) {
+            val row = VaultGrid.position(index).row
+            val under = (shownLevel - (8 - row)).coerceIn(0.0, 1.0)
+            var alpha = (VaultGrid.REST + (VaultGrid.LOCK_REST - VaultGrid.REST) * under).toFloat()
+            val seen = appeared?.let { VaultGrid.seen(index, secondsBetween(it, now)) } ?: 1f
+            val center = grid.center(index)
+            if (!landed) {
+                square(center, grid.cell, ink.copy(alpha = alpha * seen))
+                continue
+            }
+            val order = CheckGridSpec.strokeOrder[index]
+            val turn = turnProgress(since, order, reduceMotion).toFloat()
+            if (order != null) {
+                // The ink goes as the green comes in over it, a little larger.
+                val grown = grid.cell * (1 + 0.3f * (if (reduceMotion) 1f else turn))
+                square(center, grid.cell, ink.copy(alpha = alpha * (1 - turn) * seen))
+                square(center, grown, green.copy(alpha = turn * seen))
+            } else {
+                alpha += (VaultGrid.REST - alpha) * turn
+                square(center, grid.cell, ink.copy(alpha = alpha * seen))
+            }
+        }
+    }
+}
+
+/** A landing long past: its check fully lit. */
+private const val LONG_AGO = Long.MIN_VALUE / 4
+
+/**
+ * 0 to 1 for one cell's turn: by stroke order for the check, all at once for
+ * the rest. Reduced motion: one 200 ms fade for every cell.
+ */
+private fun turnProgress(since: Double?, order: Int?, reduceMotion: Boolean): Double {
+    since ?: return 0.0
+    if (reduceMotion) return (since / 0.2).coerceIn(0.0, 1.0)
+    val start = CheckGridSpec.TURN_DELAY + (order ?: 0) * CheckGridSpec.STROKE_STAGGER
+    return CheckGridSpec.strongEaseOut(((since - start) / CheckGridSpec.CELL_TURN).coerceIn(0.0, 1.0))
+}
+
+/** Ten of the 79 lit at random, the same ten for about 90 ms: the search's flicker. */
+internal fun flicker(nowNanos: Long): Set<Int> {
+    val rng = SeededRandom((nowNanos / 1e9 * 11).toLong().toULong())
+    val lit = HashSet<Int>()
+    while (lit.size < 10) lit.add((rng.next() % VaultGrid.COUNT.toULong()).toInt())
+    return lit
+}
+
+/** A small, fast, repeatable random source for the flicker (iOS `SeededRandom`, SplitMix64). */
+internal class SeededRandom(seed: ULong) {
+    private var state: ULong = seed + 0x9E3779B97F4A7C15uL
+
+    fun next(): ULong {
+        state += 0x9E3779B97F4A7C15uL
+        var z = state
+        z = (z xor (z shr 30)) * 0xBF58476D1CE4E5B9uL
+        z = (z xor (z shr 27)) * 0x94D049BB133111EBuL
+        return z xor (z shr 31)
+    }
+}

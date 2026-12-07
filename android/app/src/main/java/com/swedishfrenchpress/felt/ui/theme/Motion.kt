@@ -6,7 +6,12 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.TwoWayConverter
+import androidx.compose.animation.core.VectorizedFiniteAnimationSpec
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -31,6 +36,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
 
 /**
  * Choreography constants shared across the app's motion system. Curve *feel*
@@ -66,6 +72,106 @@ object CashuMotion {
     /** A sheet body giving way to the payment status screen, and back. */
     const val StatusFadeInMs = 200
     const val StatusFadeOutMs = 150
+
+    // Blocks (DESIGN.md §6, animation 9). The iOS roles of the same names in
+    // `DesignSystem/CashuMotion.swift`, so the strip moves on both platforms
+    // to one clock. iOS `.smooth(duration:)` is a spring with no bounce; it is
+    // written here as [smooth], the same spring.
+
+    /** Blocks moving along the confirmation strip, arriving and leaving. */
+    fun <T> blockSlide(): FiniteAnimationSpec<T> = smooth(0.6)
+
+    /** How much later each block along the strip starts than the one before. */
+    const val BlockCascadeMs = 45L
+
+    /** A waiting payment's block filling as time passes. Linear: it is a clock. */
+    fun <T> blockFill(seconds: Double): FiniteAnimationSpec<T> =
+        tween((seconds * 1000).toInt(), easing = LinearEasing)
+
+    /**
+     * The last of the fill before the block turns: quick, then the turn. A
+     * strong ease-out: the built-in curve is too weak to read as a fill.
+     */
+    fun <T> blockTopUp(): FiniteAnimationSpec<T> = tween(BlockTopUpMs, easing = StrongEaseOut)
+    const val BlockTopUpMs = 300
+
+    /**
+     * The next block turning into a mined one once it is found: the mined
+     * block comes in over the fill while it tops up.
+     */
+    fun <T> blockTurn(): FiniteAnimationSpec<T> = tween(BlockTurnMs, easing = StrongEaseOut)
+    const val BlockTurnMs = 240
+
+    /** How long the found block takes in its place before the chain moves. */
+    const val BlockFoundHoldMs = 300L
+
+    /** The block settling after it turns, from a little larger. */
+    fun <T> blockSettle(): FiniteAnimationSpec<T> = smooth(0.55)
+
+    /** The strip giving way to the settled block or the vault's guarding grid. */
+    fun <T> blockScene(): FiniteAnimationSpec<T> = smooth(0.5)
+
+    /** A face, row or block arriving, or content reflowing around it (iOS `reflow`). */
+    fun <T> reflow(): FiniteAnimationSpec<T> = smooth(0.3)
+
+    /** Two faces of one thing trading places by opacity (iOS `crossFade`). */
+    fun <T> crossFade(): FiniteAnimationSpec<T> = tween(200, easing = EaseInOut)
+
+    /** What a moving change collapses to under reduced motion (iOS `reducedFade`). */
+    fun <T> reducedFade(): FiniteAnimationSpec<T> = tween(200, easing = EaseOut)
+
+    /** The app's strong ease-out, iOS `timingCurve(0.23, 1, 0.32, 1)`. */
+    val StrongEaseOut = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+    /** iOS `.easeInOut` and `.easeOut`, the curves behind its fades. */
+    val EaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+    val EaseOut = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+    /**
+     * iOS `.smooth(duration:)`: a spring that settles in about [seconds] with
+     * no bounce, its stiffness from the response, (2π / response)².
+     */
+    fun <T> smooth(seconds: Double): FiniteAnimationSpec<T> = spring(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = ((2 * PI / seconds) * (2 * PI / seconds)).toFloat(),
+    )
+}
+
+/**
+ * [this] spec started [millis] later: what iOS writes as `.delay(_:)`. Works on
+ * springs too, which Compose's own delays do not reach.
+ */
+fun <T> FiniteAnimationSpec<T>.delayed(millis: Long): FiniteAnimationSpec<T> =
+    if (millis <= 0L) this else DelayedSpec(millis, this)
+
+private class DelayedSpec<T>(
+    private val millis: Long,
+    private val spec: FiniteAnimationSpec<T>,
+) : FiniteAnimationSpec<T> {
+    override fun <V : AnimationVector> vectorize(
+        converter: TwoWayConverter<T, V>,
+    ): VectorizedFiniteAnimationSpec<V> {
+        val inner = spec.vectorize(converter)
+        val delayNanos = millis * 1_000_000L
+        return object : VectorizedFiniteAnimationSpec<V> {
+            override fun getValueFromNanos(playTimeNanos: Long, initialValue: V, targetValue: V, initialVelocity: V): V =
+                if (playTimeNanos < delayNanos) {
+                    initialValue
+                } else {
+                    inner.getValueFromNanos(playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity)
+                }
+
+            override fun getVelocityFromNanos(playTimeNanos: Long, initialValue: V, targetValue: V, initialVelocity: V): V =
+                if (playTimeNanos < delayNanos) {
+                    initialVelocity
+                } else {
+                    inner.getVelocityFromNanos(playTimeNanos - delayNanos, initialValue, targetValue, initialVelocity)
+                }
+
+            override fun getDurationNanos(initialValue: V, targetValue: V, initialVelocity: V): Long =
+                delayNanos + inner.getDurationNanos(initialValue, targetValue, initialVelocity)
+        }
+    }
 }
 
 /**
