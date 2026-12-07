@@ -6,6 +6,8 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
@@ -66,6 +68,39 @@ object CashuMotion {
     /** A sheet body giving way to the payment status screen, and back. */
     const val StatusFadeInMs = 200
     const val StatusFadeOutMs = 150
+
+    /** iOS `.easeOut`: the curve for a tint or a fade settling. */
+    val EaseOut: Easing = CubicBezierEasing(0f, 0f, 0.58f, 1f)
+
+    /** A strong ease-out, fast and then settling (iOS `timingCurve(0.23, 1, 0.32, 1)`). */
+    val StrongEaseOut: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+    /**
+     * A section opening or folding in place, its content fading in as it
+     * grows (iOS `CashuMotion.disclosure`), on [StrongEaseOut].
+     */
+    const val DisclosureMs = 260
+
+    // Espresso's check (DESIGN.md, "Espresso's check"), the iOS roles of the same names.
+
+    /** The section taking or losing Espresso's cream tint as it opens or folds, on [EaseOut]. */
+    const val EspressoTintMs = 300
+
+    /** Espresso's glow brightening or dimming as the section opens or folds, on [EaseOut]. */
+    const val EspressoGlowFadeMs = 420
+
+    /** The glow growing from 0.9 and turning upright as the section opens, on [StrongEaseOut]. */
+    const val EspressoGlowBloomMs = 700
+
+    /** The glow's slow turn while it is on screen: once every 140 seconds. */
+    const val EspressoGlowTurnPeriodMs = 140_000L
+
+    /**
+     * How often the turning glow is drawn: 20 times a second. At this speed a
+     * frame moves its edge about a quarter of a point, too little to see
+     * stepping, and the blurred mark is not redrawn at the display's full rate.
+     */
+    const val EspressoGlowFrameIntervalMs = 50L
 }
 
 /**
