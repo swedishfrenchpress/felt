@@ -87,6 +87,17 @@ class HistoryListTest {
         assertTrue(groupHistoryItems(emptyList(), now).isEmpty())
     }
 
+    /** A pasted address is repeated cut in the middle, never wrapped anywhere. */
+    @Test
+    fun theEmptyStateRepeatsAPastedAddressCutInTheMiddle() {
+        assertEquals(
+            "bc1p5cyx…kedrcr",
+            historySearchEcho("bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
+        )
+        assertEquals("coffee", historySearchEcho("coffee"))
+        assertEquals("coffee with a friend", historySearchEcho("coffee with a friend"))
+    }
+
     private fun transaction(
         id: String,
         status: TransactionStatus,

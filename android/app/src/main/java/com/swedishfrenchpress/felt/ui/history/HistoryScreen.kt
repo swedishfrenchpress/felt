@@ -23,13 +23,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.FilterList
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -75,7 +75,6 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.CashuSearchBar
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.IconSwap
@@ -239,7 +238,14 @@ fun HistoryScreen(
                             .testTag(UiTestTags.HistorySearch)
                             .focusRequester(searchFocusRequester),
                         placeholder = "Search history",
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        // What is searched for is mostly an address, a
+                        // transaction ID or an amount, which autocorrect and
+                        // capitals only get wrong.
+                        keyboardOptions = KeyboardOptions(
+                            capitalization = KeyboardCapitalization.None,
+                            autoCorrectEnabled = false,
+                            imeAction = ImeAction.Search,
+                        ),
                         keyboardActions = KeyboardActions(
                             onSearch = { keyboardController?.hide() },
                         ),
@@ -255,7 +261,7 @@ fun HistoryScreen(
                 if (sections.isEmpty()) {
                     HistoryEmptyState(
                         filter = filter,
-                        hasQuery = query.isNotBlank(),
+                        query = query,
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
@@ -349,20 +355,19 @@ fun HistoryScreen(
 @Composable
 private fun HistoryEmptyState(
     filter: HistoryFilter,
-    hasQuery: Boolean,
+    query: String,
     modifier: Modifier = Modifier,
 ) {
     val (icon, title, supporting) = when {
-        hasQuery -> Triple(Icons.Outlined.Search, "No matches", null)
-        filter == HistoryFilter.Pending -> Triple(
-            Icons.Outlined.Schedule,
-            "No pending transactions",
-            null,
+        query.isNotEmpty() -> Triple(
+            Icons.Outlined.Search,
+            "No Results",
+            "No activity matches \"${historySearchEcho(query)}\".",
         )
-        filter == HistoryFilter.Completed -> Triple(
-            Icons.Outlined.Check,
-            "No completed transactions",
-            null,
+        filter != HistoryFilter.All -> Triple(
+            Icons.Outlined.FilterList,
+            "Nothing Here",
+            "No transactions match this filter.",
         )
         else -> Triple(
             Icons.Outlined.History,
@@ -370,20 +375,23 @@ private fun HistoryEmptyState(
             "Your first payment will show up here.",
         )
     }
-    // One object each (PRODUCT.md, Artwork): a search that found nothing, a
-    // filter nothing matches, and a wallet with no payments yet.
-    val artwork = when {
-        hasQuery -> Artwork.Magnifier
-        filter != HistoryFilter.All -> Artwork.Pot
-        else -> Artwork.Hourglass
-    }
     EmptyState(
         icon = icon,
-        artwork = artwork,
         title = title,
         supporting = supporting,
         modifier = modifier,
     )
+}
+
+/**
+ * The query as the empty state repeats it. A pasted address or transaction ID
+ * has nowhere to break, so the line would wrap it anywhere; it is cut in the
+ * middle instead, as the app shows these everywhere.
+ */
+internal fun historySearchEcho(query: String): String {
+    val trimmed = query.trim()
+    if (trimmed.any { it.isWhitespace() }) return trimmed
+    return TransactionDisplay.middleTruncated(trimmed)
 }
 
 /** The first section seen last composition, without being state. */

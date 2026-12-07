@@ -47,7 +47,6 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.AmountText
-import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
 import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
@@ -150,7 +149,6 @@ fun VaultIntroView(
         // two are one family.
         EmptyState(
             icon = Icons.Outlined.Lock,
-            artwork = Artwork.Padlock,
             title = "Nothing in the Vault",
             supporting = "Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. " +
                 "It moves in, and back out, all at once.",
