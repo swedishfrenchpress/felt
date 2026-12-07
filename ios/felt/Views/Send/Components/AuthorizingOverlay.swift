@@ -67,6 +67,9 @@ struct PaymentStatusView: View {
     /// waits: the sent face's grid climbs with the wait.
     var sentAt: Date? = nil
     var expectedWait: TimeInterval? = nil
+    /// The newest blocks: a payment is late only once the block it was due
+    /// in has come without it.
+    var blocks: [ChainBlock] = []
     /// The block it is in, once found: the grid lights its check.
     var landedHeight: UInt32? = nil
 
@@ -100,6 +103,7 @@ struct PaymentStatusView: View {
         onViewHistory: (() -> Void)? = nil,
         sentAt: Date? = nil,
         expectedWait: TimeInterval? = nil,
+        blocks: [ChainBlock] = [],
         landedHeight: UInt32? = nil,
         onDone: @escaping () -> Void,
         onRetry: @escaping () -> Void
@@ -115,6 +119,7 @@ struct PaymentStatusView: View {
         self.onViewHistory = onViewHistory
         self.sentAt = sentAt
         self.expectedWait = expectedWait
+        self.blocks = blocks
         self.landedHeight = landedHeight
         self.onDone = onDone
         self.onRetry = onRetry
@@ -181,7 +186,7 @@ struct PaymentStatusView: View {
     private func dueLine(at now: Date) -> (text: String, isLate: Bool) {
         let stage = "Waiting for a block"
         guard let sentAt else { return (stage, false) }
-        if let late = BlockConfirmation.minutesLate(sentAt: sentAt, expected: expectedWait, now: now) {
+        if let late = BlockConfirmation.minutesLate(sentAt: sentAt, expected: expectedWait, now: now, blocks: blocks) {
             return ("\(stage), \(BlockConfirmation.lateText(minutes: late))", true)
         }
         let due = BlockConfirmation.dueText(sentAt: sentAt, expected: expectedWait, now: now)

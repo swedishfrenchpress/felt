@@ -162,14 +162,14 @@ struct BlockConfirmation: Equatable {
         /// The number for a waiting payment: when it is due, or how late it is.
         func due(_ sentAt: Date?, _ expected: TimeInterval?) -> String {
             guard let sentAt, expected != nil else { return "" }
-            if let late = Self.minutesLate(sentAt: sentAt, expected: expected, now: now) {
+            if let late = Self.minutesLate(sentAt: sentAt, expected: expected, now: now, blocks: blocks) {
                 keyIsCaution = true
                 return Self.lateText(minutes: late)
             }
             return Self.dueText(sentAt: sentAt, expected: expected, now: now)
         }
         func isLate(_ sentAt: Date?, _ expected: TimeInterval?) -> Bool {
-            sentAt.flatMap { Self.minutesLate(sentAt: $0, expected: expected, now: now) } != nil
+            sentAt.flatMap { Self.minutesLate(sentAt: $0, expected: expected, now: now, blocks: blocks) } != nil
         }
 
         switch story {
@@ -384,11 +384,22 @@ struct BlockConfirmation: Equatable {
         return "\(minutes / (24 * 60)) d late"
     }
 
-    /// Whole minutes past due, once a payment is past due and its grace.
-    static func minutesLate(sentAt: Date, expected: TimeInterval?, now: Date) -> Int? {
+    /// Whole minutes past due, once a payment is late: past due and its
+    /// grace, and, when the newest blocks are known, the block it was due in
+    /// has come without it. Blocks come at random, ten minutes apart only on
+    /// average, so the clock alone never calls a payment late while no block
+    /// has come to leave it out: until one does, it is "due now".
+    ///
+    /// The blocks due are its wait in blocks of ten minutes. When every known
+    /// block came after it was sent, more may have come than the list holds,
+    /// so the clock decides; with no blocks known at all, likewise.
+    static func minutesLate(sentAt: Date, expected: TimeInterval?, now: Date, blocks: [ChainBlock]) -> Int? {
         guard let expected else { return nil }
         let over = now.timeIntervalSince(sentAt) - expected
         guard over >= lateGrace else { return nil }
+        let since = blocks.filter { $0.time > sentAt }.count
+        let due = max(1, Int((expected / MempoolHistogram.blockInterval).rounded()))
+        if since < due, since < blocks.count { return nil }
         return Int(over / 60)
     }
 
@@ -400,10 +411,12 @@ struct BlockConfirmation: Equatable {
         return min(1, elapsed / expected)
     }
 
-    /// "in 6 min", "in 3 h", or nothing when no one knows.
+    /// "in 6 min", "in 3 h", "due now" once its time has passed with no
+    /// block to leave it out, or nothing when no one knows.
     static func dueText(sentAt: Date, expected: TimeInterval?, now: Date) -> String {
         guard let expected else { return "" }
         let left = expected - now.timeIntervalSince(sentAt)
+        if left <= 0 { return "due now" }
         let minutes = max(1, Int((left / 60).rounded(.up)))
         return minutes < 90 ? "in \(minutes) min" : "in \(Int((Double(minutes) / 60).rounded())) h"
     }

@@ -50,7 +50,7 @@ struct TransactionDetailView: View {
         }
         .task(id: seed.id) {
             guard transaction.isUnsettled, transaction.type == .outgoing else { return }
-            expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee)
+            expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee, sentAt: transaction.date)
         }
     }
 

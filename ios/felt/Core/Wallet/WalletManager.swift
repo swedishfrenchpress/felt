@@ -100,7 +100,7 @@ final class WalletManager: ObservableObject {
     var watchedReceiveAddress: String?
 
     private var syncLoopTask: Task<Void, Never>?
-    /// See `usualWait(forTransaction:fee:)`.
+    /// See `usualWait(forTransaction:fee:sentAt:)`.
     private var usualWaits: [String: TimeInterval] = [:]
     private var waitRates: (rates: FeeRates, at: Date)?
     private var syncTask: Task<Void, Never>?
@@ -652,24 +652,38 @@ final class WalletManager: ObservableObject {
         guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
               walletSession == session else { return }
         if recentBlocks != blocks { recentBlocks = blocks }
-        // A new block is a new count on a payment's Live Activity.
+        // A new block is a new count on a payment's Live Activity, and may
+        // be the one a waiting payment was due in.
+        PaymentActivities.shared.blocks = blocks
         PaymentActivities.shared.update(transactions: transactions, tip: blocks.first?.height)
     }
 
-    /// How long a payment this wallet made usually waits for its block, from
-    /// the fee it paid against the going rates: about ten minutes at the fast
-    /// rate, an hour at the normal one, a day below that. `nil` when the fee
-    /// or the rates are not known, as for a payment someone else made.
-    func usualWait(forTransaction txid: String, fee: UInt64) async -> TimeInterval? {
+    /// How long a payment this wallet made usually waits for its block,
+    /// counted from `sentAt`. Read from the mempool: the payments paying more
+    /// than it fill the coming blocks first, ten minutes a block. If the
+    /// mempool cannot be read, from its fee against the going rates instead:
+    /// about ten minutes at the fast rate, an hour at the normal one, a day
+    /// below that. `nil` when the fee or both readings are not known, as for a
+    /// payment someone else made. Worked out once per payment, so its
+    /// countdown never jumps.
+    func usualWait(forTransaction txid: String, fee: UInt64, sentAt: Date) async -> TimeInterval? {
         if let known = usualWaits[txid] { return known }
-        guard fee > 0 else { return nil }
-        if waitRates.map({ Date().timeIntervalSince($0.at) > 600 }) ?? true,
-           let rates = try? await loadFeeRates() {
-            waitRates = (rates, Date())
-        }
-        guard let rates = waitRates?.rates,
+        guard fee > 0,
               let size = try? await engine.virtualSize(ofTransaction: txid), size > 0 else { return nil }
-        let wait = FeeRates.usualWait(feeRate: Double(fee) / Double(size), rates: rates)
+        let feeRate = Double(fee) / Double(size)
+        let wait: TimeInterval
+        if let histogram = try? await engine.mempoolHistogram(), !histogram.bands.isEmpty {
+            // The queue is as it stands now, so the wait runs from now: a
+            // payment looked at an hour after it was sent is not an hour late.
+            wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate)
+        } else {
+            if waitRates.map({ Date().timeIntervalSince($0.at) > 600 }) ?? true,
+               let rates = try? await loadFeeRates() {
+                waitRates = (rates, Date())
+            }
+            guard let rates = waitRates?.rates else { return nil }
+            wait = FeeRates.usualWait(feeRate: feeRate, rates: rates)
+        }
         usualWaits[txid] = wait
         return wait
     }
@@ -702,7 +716,7 @@ final class WalletManager: ObservableObject {
             // usual wait is asked for first: it is what "in 6 min" counts down.
             Task { [weak self] in
                 guard let self else { return }
-                let wait = await self.usualWait(forTransaction: send.txid, fee: send.fee)
+                let wait = await self.usualWait(forTransaction: send.txid, fee: send.fee, sentAt: sentAt)
                 guard self.walletSession == session else { return }
                 PaymentActivities.shared.startSent(
                     txid: send.txid,

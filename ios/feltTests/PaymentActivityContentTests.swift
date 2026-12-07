@@ -54,6 +54,16 @@ final class PaymentActivityContentTests: XCTestCase {
         XCTAssertTrue(state.staleKey.hasPrefix("due "))
     }
 
+    func testPastDueWithNoBlockSinceSaysDueNow() {
+        let older = [ChainBlock(height: block - 1, time: now.addingTimeInterval(-30 * 60))]
+        let state = PaymentActivityContent.state(
+            for: sent(minutesAgo: 24), transaction: transaction(), tip: block - 1, blocks: older, now: now
+        )
+        XCTAssertEqual(state.key, "due now")
+        XCTAssertFalse(state.keyIsCaution)
+        XCTAssertEqual(state.waiting, "now")
+    }
+
     func testALatePaymentSaysSoInTheCautionColour() {
         let state = PaymentActivityContent.state(for: sent(minutesAgo: 24), transaction: transaction(), tip: block - 1, now: now)
         XCTAssertEqual(state.key, "16 min late")

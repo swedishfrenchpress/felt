@@ -620,6 +620,26 @@ actor WalletEngine {
         return blocks
     }
 
+    /// The payments waiting for a block, by fee rate, from the server's
+    /// mempool. Nothing in the question is about this wallet.
+    func mempoolHistogram() async throws -> MempoolHistogram {
+        let turn = try await takeTurn()
+        defer { endTurn(turn) }
+        guard let serverURL, let url = URL(string: serverURL + "/mempool") else { throw WalletError.notInitialized }
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let histogram: MempoolHistogram
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw WalletError.serverUnreachable }
+            histogram = try MempoolHistogram.decodeEsplora(data)
+        } catch {
+            throw WalletError.serverUnreachable
+        }
+        guard session == turn else { throw WalletError.notInitialized }
+        return histogram
+    }
+
     // MARK: - Sending
 
     /// Builds and signs one transaction per fee speed, so the review can show
