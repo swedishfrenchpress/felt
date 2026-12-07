@@ -1,8 +1,8 @@
 package com.swedishfrenchpress.felt.ui.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -111,19 +111,38 @@ fun HomeScreen(
     // the wallet holds anything to put in it.
     // `measured` is the copy measured for the room below it, never placed:
     // it carries no test tag, so tests find the one row in the list.
-    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (walletState.isRuntimeReady) {
+    //
+    // A saved wallet's rows are on screen from the cache before the wallet
+    // has opened. The vault's room is kept above them from that first frame,
+    // and the row fades in where it stands once the wallet is ready, so the
+    // rows never move down to make room for it.
+    val vaultReady = walletState.isRuntimeReady
+    val vaultAlpha by animateFloatAsState(
+        targetValue = if (vaultReady) 1f else 0f,
+        animationSpec = quietSpec(),
+        label = "vault-section",
+    )
+    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (vaultReady || !walletState.needsOnboarding) {
         { measured ->
-            Column {
+            Column(
+                modifier = if (vaultReady) {
+                    Modifier.graphicsLayer { alpha = vaultAlpha }
+                } else {
+                    Modifier.graphicsLayer { alpha = 0f }.clearAndSetSemantics {}
+                },
+            ) {
                 SectionHeader(text = "Vault")
                 VaultRow(
                     status = vaultState.status,
                     amount = vaultState.status?.let { formatter.formatWalletSats(it.amount, settings.useBitcoinSymbol) },
                     amountHidden = settings.hideBalances,
                     onClick = {
-                        haptics.perform(WalletHaptic.Selection)
-                        onOpenVault()
+                        if (vaultReady) {
+                            haptics.perform(WalletHaptic.Selection)
+                            onOpenVault()
+                        }
                     },
-                    modifier = if (measured) Modifier else Modifier.testTag(UiTestTags.WalletVaultRow),
+                    modifier = if (measured || !vaultReady) Modifier else Modifier.testTag(UiTestTags.WalletVaultRow),
                 )
             }
         }
@@ -252,14 +271,13 @@ fun HomeScreen(
                 // open: a vault row arriving above the rows would otherwise
                 // push them down and leave the list scrolled past its header.
                 item(key = "vault", contentType = "vault") { vaultSection?.invoke(false) }
-                item(key = "section-header", contentType = "section-header") {
-                    // Fades in with a wallet's first row instead of popping.
-                    AnimatedVisibility(
-                        visible = recentTransactions.isNotEmpty(),
-                        enter = fadeIn(),
-                        exit = fadeOut(),
-                    ) {
-                        SectionHeader(text = "Recent activity")
+                if (recentTransactions.isNotEmpty()) {
+                    // Its own item, there at its full height in the frame
+                    // the rows arrive in, fading in with them. Inside an
+                    // AnimatedVisibility it took its height a frame late and
+                    // the rows under it slid down on a cold start.
+                    item(key = "section-header", contentType = "section-header") {
+                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem())
                     }
                 }
                 if (recentTransactions.isEmpty()) {
