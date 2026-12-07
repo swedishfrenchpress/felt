@@ -6,25 +6,31 @@ import SwiftUI
 /// compiled out of Release entirely.
 ///
 /// Pages: `matrix`, `history-rows`, `receipt-received`, `receipt-receiving`,
-/// `receipt-sent`, `receive-pending`, `receive-received`, `send-review`,
+/// `receipt-sent`, `receive-pending`, `receive-received`, `send-to`, `send-review`,
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
-/// `send-landing`, `send-landed`,
+/// `send-landing`, `send-landed`, `history`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
 /// `empty-history`, `empty-search`, `empty-filter`, `wrap-field`,
 /// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`, `vault-row`,
 /// `vault-intro`, `vault-moving-in`, `vault-protected`, `vault-opening`,
 /// `vault-sending`, `vault-moving-out`, `vault-moved-out`, `vault-settled`,
-/// `vault-espresso`, `vault-demo`.
+/// `vault-espresso`, `vault-demo`, `settings`.
+///
+/// Every page can show data chosen to break it: `CATALOG_DATA=worst` (or
+/// `empty`, `one`, `many`), or the picker at the bottom of the screen. See
+/// `CatalogData`.
 #if DEBUG
 struct ComponentCatalogView: View {
     enum Page {
         case matrix
         case historyRows
-        case receipt(WalletTransaction)
-        case receivePayment(OnchainDepositStatus)
+        case history
+        case settings
+        case receipt(CatalogSamples.ReceiptKind)
+        case receivePayment(received: Bool)
         case send(SendSheet.Preview)
         case feeSpeeds
-        case empty(title: String, systemImage: String, description: String)
+        case empty(CatalogSamples.EmptyKind)
         case wrapField(strength: Double)
         case vault(VaultCatalogPage)
         case newestBlocks(NewestBlocksCatalogView.Mode)
@@ -36,13 +42,16 @@ struct ComponentCatalogView: View {
             }
             switch rawValue {
             case "history-rows": self = .historyRows
-            case "receipt-received": self = .receipt(CatalogSamples.received)
-            case "receipt-receiving": self = .receipt(CatalogSamples.receiving)
-            case "receipt-sending": self = .receipt(CatalogSamples.sending)
-            case "receipt-landed": self = .receipt(CatalogSamples.landed)
-            case "receipt-sent": self = .receipt(CatalogSamples.sent)
-            case "receive-pending": self = .receivePayment(.pending(amount: 50_000))
-            case "receive-received": self = .receivePayment(.received(amount: 50_000))
+            case "history": self = .history
+            case "settings": self = .settings
+            case "receipt-received": self = .receipt(.received)
+            case "receipt-receiving": self = .receipt(.receiving)
+            case "receipt-sending": self = .receipt(.sending)
+            case "receipt-landed": self = .receipt(.landed)
+            case "receipt-sent": self = .receipt(.sent)
+            case "receive-pending": self = .receivePayment(received: false)
+            case "receive-received": self = .receivePayment(received: true)
+            case "send-to": self = .send(.sendTo)
             case "send-review": self = .send(.review)
             case "send-insufficient": self = .send(.insufficient)
             case "send-fees-unavailable": self = .send(.feesUnavailable)
@@ -62,21 +71,9 @@ struct ComponentCatalogView: View {
             case "empty-wallet-live": self = .newestBlocks(.live)
             case "empty-wallet-burst": self = .newestBlocks(.burst)
             case "empty-wallet-regtest": self = .newestBlocks(.regtest)
-            case "empty-history":
-                self = .empty(
-                    title: "No Activity Yet", systemImage: "clock.arrow.circlepath",
-                    description: "Your first payment will show up here."
-                )
-            case "empty-search":
-                self = .empty(
-                    title: "No Results", systemImage: "magnifyingglass",
-                    description: "No activity matches \"coffee\"."
-                )
-            case "empty-filter":
-                self = .empty(
-                    title: "Nothing Here", systemImage: "line.3.horizontal.decrease.circle",
-                    description: "No transactions match this filter."
-                )
+            case "empty-history": self = .empty(.history)
+            case "empty-search": self = .empty(.search)
+            case "empty-filter": self = .empty(.filter)
             default: self = .matrix
             }
         }
@@ -85,65 +82,95 @@ struct ComponentCatalogView: View {
     var page: Page = .matrix
     @EnvironmentObject private var walletManager: WalletManager
     @ObservedObject private var settings = SettingsManager.shared
+    /// The data the page shows, flipped by the picker at the bottom.
+    @ObservedObject private var catalogData = CatalogDataStore.shared
 
     var body: some View {
+        content(catalogData.data)
+            .background(CatalogDataPickerBridge())
+    }
+
+    /// The page with `data`. A page in a sheet keeps its sheet up and swaps
+    /// what is in it; any other page is built again.
+    @ViewBuilder
+    private func content(_ data: CatalogData) -> some View {
         switch page {
         case .matrix:
             padded {
-                noticeMatrix
-                bannerSection
+                noticeMatrix(data)
+                bannerSection(data)
             }
+            .id(data)
         case .wrapField(let strength):
             WrapFieldView(staticTime: 2.71, strength: strength)
                 .ignoresSafeArea()
         case .vault(let vault):
-            VaultCatalogView(page: vault)
+            VaultCatalogView(page: vault, data: data)
+                .id(data)
         case .newestBlocks(let mode):
-            NewestBlocksCatalogView(mode: mode)
-        case .empty(let title, let systemImage, let description):
-            NativeEmptyState(title: title, systemImage: systemImage, description: description)
+            NewestBlocksCatalogView(mode: mode, data: data)
+                .id(data)
+        case .empty(let kind):
+            let state = CatalogSamples.emptyState(kind, data)
+            NativeEmptyState(title: state.title, systemImage: state.systemImage, description: state.description)
+                .id(data)
         case .historyRows:
-            padded {
-                ForEach(CatalogSamples.rows) { transaction in
-                    TransactionRowView(transaction: transaction) {}
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(CatalogSamples.snapshot(for: data.sample).transactions) { transaction in
+                        TransactionRowView(transaction: transaction) {}
+                    }
                 }
+                .padding(16)
             }
-        case .receipt(let transaction):
+            .id(data)
+        case .history:
+            NavigationStack {
+                HistoryView()
+            }
+            .task(id: data) {
+                walletManager.showActivityForPreview(CatalogSamples.snapshot(for: data.sample))
+            }
+        case .settings:
+            NavigationStack {
+                SettingsView()
+            }
+        case .receipt(let kind):
             Color.clear
                 .sheet(isPresented: .constant(true)) {
-                    TransactionDetailView(transaction: transaction)
+                    TransactionDetailView(transaction: CatalogSamples.receipt(kind, data))
                         .environmentObject(walletManager)
+                        .id(data)
                 }
-                .onAppear { walletManager.showRecentBlocksForPreview(CatalogSamples.blocks()) }
-        case .receivePayment(let status):
+                .task(id: data) { walletManager.showRecentBlocksForPreview(CatalogSamples.receiptBlocks(data)) }
+        case .receivePayment(let received):
+            let sample = CatalogSamples.receivePayment(received: received, data)
             VStack(spacing: 24) {
                 ReceivePaymentFace(
-                    status: status, useBitcoinSymbol: settings.useBitcoinSymbol,
-                    story: .payment(BlockConfirmation.Payment(
-                        isIncoming: true, sentAt: Date().addingTimeInterval(-240), expectedWait: nil,
-                        confirmedHeight: status == .received(amount: status.amount) ? 978_929 : nil,
-                        confirmedAt: status == .received(amount: status.amount) ? Date().addingTimeInterval(-240) : nil,
-                        amount: status.amount
-                    )),
-                    blocks: CatalogSamples.blocks()
+                    status: sample.status, useBitcoinSymbol: settings.useBitcoinSymbol,
+                    story: .payment(sample.payment),
+                    blocks: CatalogSamples.receiptBlocks(data)
                 )
                     .frame(width: 312, height: 312)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .id(data)
         case .send(let preview):
             Color.clear
                 .sheet(isPresented: .constant(true)) {
-                    SendSheet(preview: preview)
+                    SendSheet(preview: preview, data: data)
                         .environmentObject(walletManager)
+                        .id(data)
                 }
         case .feeSpeeds:
             Color.clear
                 .sheet(isPresented: .constant(true)) {
                     FeeSpeedPickerSheet(
                         selected: .normal,
-                        fees: [.fast: 1_410, .normal: 705, .slow: 141],
+                        fees: CatalogSamples.send(data).fees,
                         onSelect: { _ in }
                     )
+                    .id(data)
                 }
         }
     }
@@ -159,22 +186,21 @@ struct ComponentCatalogView: View {
 
     // MARK: - Shared contract
 
-    private var noticeMatrix: some View {
-        section("InlineNotice, the inline channel (never boxed)") {
-            InlineNotice(message: "Couldn't connect to this server", severity: .error)
-            InlineNotice(message: "Not a Bitcoin address", severity: .caution)
-            InlineNotice(
-                message: MainWalletView.serverNoticeSpoken,
-                severity: .info
-            )
+    private func noticeMatrix(_ data: CatalogData) -> some View {
+        let messages = CatalogSamples.notices(data)
+        return section("InlineNotice, the inline channel (never boxed)") {
+            InlineNotice(message: messages.error, severity: .error)
+            InlineNotice(message: messages.caution, severity: .caution)
+            InlineNotice(message: MainWalletView.serverNoticeSpoken, severity: .info)
             InlineNotice(message: "Saved.", severity: .success)
         }
     }
 
-    private var bannerSection: some View {
-        section("ErrorBannerView, the floating channel, on .regularMaterial") {
-            ErrorBannerView(message: "Not a Bitcoin address", severity: .caution)
-            ErrorBannerView(message: "iCloud is unavailable.", severity: .error, retry: {})
+    private func bannerSection(_ data: CatalogData) -> some View {
+        let messages = CatalogSamples.notices(data)
+        return section("ErrorBannerView, the floating channel, on .regularMaterial") {
+            ErrorBannerView(message: messages.caution, severity: .caution)
+            ErrorBannerView(message: messages.retry, severity: .error, retry: {})
         }
     }
 
@@ -210,6 +236,7 @@ struct NewestBlocksCatalogView: View {
     }
 
     let mode: Mode
+    var data: CatalogData = .demo
     @State private var blocks: [ChainBlock] = []
 
     var body: some View {
@@ -222,7 +249,7 @@ struct NewestBlocksCatalogView: View {
     private func feed() async {
         switch mode {
         case .steady:
-            blocks = CatalogSamples.blocks()
+            blocks = CatalogSamples.strip(data)
         case .loading:
             try? await Task.sleep(for: .seconds(3))
             blocks = CatalogSamples.blocks()
@@ -348,6 +375,173 @@ enum CatalogSamples {
             address: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"
         ),
     ]
+
+    /// A taproot address: the longest kind there is, 62 characters with no
+    /// place to break.
+    static let taprootAddress = "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"
+
+    /// A fee at the top of a fee spike: a large payment at 500 sat/vB.
+    static let spikeFee: UInt64 = 4_180_000
+
+    /// A block height years from now, one digit longer than today's.
+    static let farTip: UInt32 = 1_234_567
+
+    /// Three days: how long a payment with too low a fee can wait.
+    static let stuck: TimeInterval = 3 * 86_400
+
+    /// The first week of Bitcoin, and block 170, the first payment.
+    static let genesisWeek = Date(timeIntervalSince1970: 1_231_731_025)
+
+    enum ReceiptKind { case receiving, received, sending, sent, landed }
+
+    /// The transaction a receipt page opens, with `data`.
+    static func receipt(_ kind: ReceiptKind, _ data: CatalogData) -> WalletTransaction {
+        let demo: WalletTransaction = switch kind {
+        case .receiving: receiving
+        case .received: received
+        case .sending: sending
+        case .sent: sent
+        case .landed: landed
+        }
+        let incoming = demo.type == .incoming
+        let pending = demo.status == .pending
+        switch data {
+        case .demo:
+            return demo
+        case .worst:
+            return WalletTransaction(
+                id: id(40), amount: incoming ? allTheBitcoin : (pending ? 546 : 1_234_567_890_123_456),
+                type: demo.type, date: Date().addingTimeInterval(pending ? -30 : -86_400), status: demo.status,
+                fee: incoming ? 0 : (pending ? 250_000 : spikeFee),
+                address: incoming ? address : taprootAddress,
+                confirmedHeight: pending ? nil : (kind == .landed ? farTip : farTip - 1),
+                confirmedAt: pending ? nil : Date().addingTimeInterval(kind == .landed ? -240 : -86_400)
+            )
+        case .empty:
+            // Every optional value missing: no address, no fee, no block.
+            return WalletTransaction(
+                id: id(41), amount: demo.amount, type: demo.type, date: demo.date, status: demo.status
+            )
+        case .one:
+            return WalletTransaction(
+                id: id(42), amount: incoming ? 1 : 546, type: demo.type,
+                date: Date().addingTimeInterval(pending ? -60 : -900), status: demo.status,
+                fee: incoming ? 0 : 110, address: address,
+                confirmedHeight: pending ? nil : 978_928, confirmedAt: pending ? nil : Date().addingTimeInterval(-600)
+            )
+        case .many:
+            // Waiting for days, or settled a million blocks ago.
+            return WalletTransaction(
+                id: id(43), amount: demo.amount, type: demo.type,
+                date: pending ? Date().addingTimeInterval(-stuck) : genesisWeek, status: demo.status,
+                fee: demo.fee, address: demo.address,
+                confirmedHeight: pending ? nil : 170, confirmedAt: pending ? nil : genesisWeek
+            )
+        }
+    }
+
+    /// The newest blocks a receipt sees.
+    static func receiptBlocks(_ data: CatalogData) -> [ChainBlock] {
+        switch data {
+        case .worst: blocks(tip: farTip)
+        case .empty: []
+        default: blocks()
+        }
+    }
+
+    /// The newest blocks on the empty wallet.
+    static func strip(_ data: CatalogData) -> [ChainBlock] {
+        switch data {
+        case .demo, .many: blocks()
+        // Far in the future, from a server that has not answered for days.
+        case .worst: blocks(tip: farTip, now: Date().addingTimeInterval(-stuck))
+        case .empty: []
+        case .one: [ChainBlock(height: 978_929, time: Date().addingTimeInterval(-60))]
+        }
+    }
+
+    /// A payment arriving on the Receive tab.
+    static func receivePayment(
+        received: Bool, _ data: CatalogData
+    ) -> (status: OnchainDepositStatus, payment: BlockConfirmation.Payment) {
+        let amount: UInt64 = switch data {
+        case .worst: allTheBitcoin
+        case .one: 1
+        default: 50_000
+        }
+        let sentAt = Date().addingTimeInterval(data == .many ? -stuck : -240)
+        let height: UInt32 = data == .worst ? farTip : 978_929
+        return (
+            received ? .received(amount: amount) : .pending(amount: amount),
+            BlockConfirmation.Payment(
+                isIncoming: true, sentAt: sentAt, expectedWait: nil,
+                confirmedHeight: received ? height : nil,
+                confirmedAt: received ? Date().addingTimeInterval(-240) : nil,
+                amount: amount
+            )
+        )
+    }
+
+    /// A payment on its way out, from the review to the sent screen.
+    struct SendSample {
+        var address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+        var amount: UInt64 = 25_000
+        var fees: [FeeSpeed: UInt64] = [.fast: 1_410, .normal: 705, .slow: 141]
+        var sentAgo: TimeInterval = 4 * 60
+    }
+
+    static func send(_ data: CatalogData) -> SendSample {
+        switch data {
+        case .demo:
+            SendSample()
+        case .worst:
+            // Everything there is, at the top of a fee spike, to the longest
+            // kind of address.
+            SendSample(
+                address: taprootAddress, amount: allTheBitcoin - spikeFee,
+                fees: [.fast: spikeFee, .normal: 1_254_000, .slow: 99_999]
+            )
+        case .empty:
+            // No speed the balance can pay for.
+            SendSample(fees: [:])
+        case .one:
+            // The least a payment can be, with the fast speed out of reach.
+            SendSample(amount: 546, fees: [.normal: 220, .slow: 110])
+        case .many:
+            SendSample(sentAgo: stuck)
+        }
+    }
+
+    /// The longest real messages, or the kind ones.
+    static func notices(_ data: CatalogData) -> (error: String, caution: String, retry: String) {
+        switch data {
+        case .worst:
+            (
+                "Couldn't reach the device's secure storage. Unlock your device and try again.",
+                BitcoinRequestError.wrongNetwork.message,
+                WalletError.serverUnreachable.userFacingWalletMessage
+            )
+        default:
+            ("Couldn't connect to this server", "Not a Bitcoin address", "iCloud is unavailable.")
+        }
+    }
+
+    enum EmptyKind { case history, search, filter }
+
+    static func emptyState(
+        _ kind: EmptyKind, _ data: CatalogData
+    ) -> (title: String, systemImage: String, description: String) {
+        switch kind {
+        case .history:
+            ("No Activity Yet", "clock.arrow.circlepath", "Your first payment will show up here.")
+        case .search:
+            // A whole address pasted into search.
+            ("No Results", "magnifyingglass",
+             "No activity matches \"\(HistorySearch.echo(data == .worst ? taprootAddress : "coffee"))\".")
+        case .filter:
+            ("Nothing Here", "line.3.horizontal.decrease.circle", "No transactions match this filter.")
+        }
+    }
 
     static let oneSatoshi = WalletTransaction(
         id: id(7), amount: 1, type: .incoming,

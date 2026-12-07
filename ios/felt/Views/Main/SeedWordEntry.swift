@@ -126,7 +126,6 @@ struct SeedWordEntryField: View {
             }
         }
         .padding(.horizontal, OnboardingMetrics.gutter)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: entry.completions)
         .animation(reduceMotion ? nil : CashuMotion.crossFade, value: rejected)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: entry.isReviewing)
     }

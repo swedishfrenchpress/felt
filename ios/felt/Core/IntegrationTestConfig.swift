@@ -17,6 +17,8 @@ import Foundation
 ///     UITEST_INITIAL_TAB=send      receive, wallet or send
 ///     UITEST_DISABLE_ANIMATIONS=1  no animations, no continuous redraws
 ///     SHOW_COMPONENT_CATALOG=page  replace the app with a debug catalog page
+///     CATALOG_DATA=worst           the catalog's data: demo, worst, empty, one or many;
+///                                  a picker at the bottom flips it (see CatalogData)
 struct IntegrationTestConfig {
     private static var environment: [String: String] { ProcessInfo.processInfo.environment }
 

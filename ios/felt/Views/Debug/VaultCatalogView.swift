@@ -25,28 +25,45 @@ enum VaultSamples {
     static let tip: UInt32 = 978_929
 
     static func status(
-        _ stage: VaultStatus.Stage, tip: UInt32 = tip, late: Bool = false, now: Date = Date()
+        _ stage: VaultStatus.Stage, tip: UInt32 = tip, late: Bool = false, now: Date = Date(),
+        data: CatalogData = .demo
     ) -> VaultStatus {
         let waiting = stage == .movingIn || stage == .movingOut
+        // Worst: everything there is, moved at the top of a fee spike.
+        // One: the least a vault takes. Empty: no fee known, no wait known.
+        // Many: waiting for days, or locked a thousand blocks ago.
+        let amount: UInt64 = switch data {
+        case .worst: CatalogSamples.allTheBitcoin
+        case .one: 10_000
+        default: 15_000
+        }
+        let fee: UInt64 = switch data {
+        case .worst: 530_000
+        case .empty: 0
+        default: 2_122
+        }
+        let waited: TimeInterval = data == .many ? CatalogSamples.stuck : (late ? 26 * 60 : 4 * 60)
         var status = VaultStatus(
             stage: stage,
             payment: waiting
                 ? VaultStatus.Payment(
                     id: "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f",
-                    sentAt: now.addingTimeInterval(late ? -26 * 60 : -4 * 60),
-                    fee: stage == .movingIn ? 153 : 2_122, usualWait: 10 * 60
+                    sentAt: now.addingTimeInterval(-waited),
+                    fee: data == .empty ? 0 : (stage == .movingIn ? (data == .worst ? CatalogSamples.spikeFee : 153) : fee),
+                    usualWait: data == .empty ? nil : 10 * 60
                 )
                 : nil,
-            amount: 15_000,
-            fee: 2_122,
+            amount: amount,
+            fee: fee,
             address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
             expectedTries: 14_484_520, forgeryBits: 72.09
         )
+        let held: UInt32 = data == .many ? 1_000 : 1
         switch stage {
         case .movingIn: break
-        case .protected, .opening, .sending: status.inHeight = tip - 1
-        case .movingOut: status.inHeight = tip - 2
-        case .movedOut: status.inHeight = tip - 3; status.outHeight = tip
+        case .protected, .opening, .sending: status.inHeight = tip - held
+        case .movingOut: status.inHeight = tip - held - 1
+        case .movedOut: status.inHeight = tip - held - 2; status.outHeight = tip
         }
         return status
     }
@@ -98,10 +115,18 @@ extension VaultSamples {
 
 struct VaultCatalogView: View {
     let page: VaultCatalogPage
+    var data: CatalogData = .demo
+
+    /// The newest block: far in the future in the worst case.
+    private var tip: UInt32 { data == .worst ? CatalogSamples.farTip : VaultSamples.tip }
+
+    private func status(_ stage: VaultStatus.Stage, late: Bool = false) -> VaultStatus {
+        VaultSamples.status(stage, tip: tip, late: late, data: data)
+    }
 
     private func vault(_ stage: VaultStatus.Stage, late: Bool = false) -> some View {
         VaultView(
-            status: VaultSamples.status(stage, late: late), blocks: CatalogSamples.blocks(tip: VaultSamples.tip),
+            status: status(stage, late: late), blocks: CatalogSamples.blocks(tip: tip),
             explorerURL: URL(string: "https://mempool.space"),
             publicListURL: VaultExplainer.publicListURL,
             espresso: VaultSamples.espresso(stage),
@@ -119,12 +144,12 @@ struct VaultCatalogView: View {
                             .padding(.horizontal, 4)
                             .padding(.top, 16)
                             .padding(.bottom, 14)
-                        VaultRow(status: VaultSamples.status(.protected)) {}
+                        VaultRow(status: status(.protected)) {}
                         SectionHeader(title: "Recent activity")
                             .padding(.horizontal, 4)
                             .padding(.top, 16)
                             .padding(.bottom, 14)
-                        ForEach(CatalogSamples.rows.prefix(3)) { transaction in
+                        ForEach(CatalogSamples.snapshot(for: data.sample).transactions.prefix(3)) { transaction in
                             TransactionRowView(transaction: transaction) {}
                         }
                     }
@@ -141,12 +166,13 @@ struct VaultCatalogView: View {
             case .guarding:
                 // Five blocks after the vault's own: its block has left the strip.
                 VaultView(
-                    status: VaultSamples.status(.protected), blocks: CatalogSamples.blocks(tip: VaultSamples.tip + 4),
+                    status: status(.protected), blocks: CatalogSamples.blocks(tip: tip + 4),
                     explorerURL: URL(string: "https://mempool.space"), publicListURL: VaultExplainer.publicListURL,
                     onMoveOut: {}, onCancel: {}, onDone: {}
                 )
             case .opening:
-                vault(.opening(tries: 3_204_518))
+                // Worst: an unlucky search, three times the usual tries.
+                vault(.opening(tries: data == .worst ? 43_453_560 : 3_204_518))
             case .sending:
                 vault(.sending)
             case .movingOut:
@@ -157,7 +183,7 @@ struct VaultCatalogView: View {
                 // Four blocks after the one that brought it back: the vault's
                 // grid with its check.
                 VaultView(
-                    status: VaultSamples.status(.movedOut), blocks: CatalogSamples.blocks(tip: VaultSamples.tip + 4),
+                    status: status(.movedOut), blocks: CatalogSamples.blocks(tip: tip + 4),
                     explorerURL: URL(string: "https://mempool.space"), publicListURL: VaultExplainer.publicListURL,
                     onMoveOut: {}, onCancel: {}, onDone: {}
                 )

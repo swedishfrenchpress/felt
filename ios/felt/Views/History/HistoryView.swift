@@ -197,7 +197,7 @@ struct HistoryView: View {
             // changes keep their own behaviour; the first load stays still.
             // Reduce motion: rows change in place, nothing moves.
             .animation(
-                didInitialLoad && !reduceMotion ? .smooth(duration: 0.4) : nil,
+                didInitialLoad && !reduceMotion ? CashuMotion.arrival : nil,
                 value: timelineKey
             )
             .refreshable {
@@ -330,7 +330,7 @@ struct HistoryView: View {
             NativeEmptyState(
                 title: "No Results",
                 systemImage: "magnifyingglass",
-                description: "No activity matches \"\(searchText)\"."
+                description: "No activity matches \"\(HistorySearch.echo(searchText))\"."
             )
         } else if filter != .all {
             NativeEmptyState(
@@ -376,6 +376,16 @@ enum HistorySearch {
         return false
     }
 
+    /// The query as the empty state repeats it. A pasted address or
+    /// transaction ID has nowhere to break, so the line wrapped it with
+    /// hyphens it does not have; it is cut in the middle instead, as the
+    /// app shows these everywhere.
+    static func echo(_ query: String) -> String {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.contains(where: \.isWhitespace) else { return trimmed }
+        return OpaqueString.middleTruncated(trimmed)
+    }
+
     private static func normalized(_ query: String) -> String {
         query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
     }
@@ -396,6 +406,10 @@ private struct HistorySearchMount: ViewModifier {
         if isMounted {
             content
                 .searchable(text: $text, isPresented: $isPresented, prompt: "Search history")
+                // What is searched for is mostly an address, a transaction ID
+                // or an amount, which autocorrect and capitals only get wrong.
+                .autocorrectionDisabled()
+                .textInputAutocapitalization(.never)
                 .searchFocused(isFocused)
         } else {
             content

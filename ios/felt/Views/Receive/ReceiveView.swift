@@ -101,7 +101,7 @@ struct ReceiveView: View {
                                     .transition(.opacity)
                                 }
                                 .buttonStyle(PressableButtonStyle())
-                                .animation(reduceMotion ? nil : CashuMotion.crossFade, value: payload)
+                                .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: payload)
                                 .opacity(showsPaymentFace ? 0 : 1)
                                 .allowsHitTesting(!showsPaymentFace)
                                 .accessibilityHidden(showsPaymentFace)
@@ -127,7 +127,7 @@ struct ReceiveView: View {
                                     .accessibilityHidden(!showsPaymentFace)
                                 }
                             }
-                            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: showsPaymentFace)
+                            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: showsPaymentFace)
 
                             addressBlock
                                 // As wide as the code's card, so the address
@@ -135,7 +135,7 @@ struct ReceiveView: View {
                                 .frame(width: qrSize + 32, alignment: .leading)
                                 // A new address fades into the old one's
                                 // place; the lines never move.
-                                .animation(reduceMotion ? nil : CashuMotion.crossFade, value: address?.address)
+                                .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: address?.address)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -308,7 +308,7 @@ struct ReceiveView: View {
     private func acknowledgePayment() {
         HapticFeedback.selection()
         guard let payment = shownPayment else { return }
-        withAnimation(reduceMotion ? nil : CashuMotion.crossFade) {
+        withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) {
             dismissedPaymentID = payment.id
         }
         Task { await walletManager.loadReceiveAddress() }
@@ -470,7 +470,7 @@ struct OnchainDepositProgress: View {
             .font(.body)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
-            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: line)
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: line)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line)
             .onChange(of: line) { _, newValue in

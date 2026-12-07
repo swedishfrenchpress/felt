@@ -407,7 +407,7 @@ struct OnboardingView: View {
     private var seedAcknowledgeRow: some View {
         Button(action: {
             HapticFeedback.selection()
-            withAnimation(CashuMotion.settle) { seedAcknowledged.toggle() }
+            withAnimation(CashuMotion.flip) { seedAcknowledged.toggle() }
         }) {
             HStack(spacing: 12) {
                 Image(systemName: seedAcknowledged ? "checkmark.circle.fill" : "circle")
@@ -416,7 +416,7 @@ struct OnboardingView: View {
                     .contentTransition(.symbolEffect(.replace))
                     // Value-scoped so the checkbox flip stays animated
                     // under the chassis' step-change shield.
-                    .animation(CashuMotion.settle, value: seedAcknowledged)
+                    .animation(CashuMotion.flip, value: seedAcknowledged)
                 Text("I've written down my seed phrase and stored it safely.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -894,8 +894,9 @@ struct OnboardingView: View {
     }
 
     private func copyMnemonic() {
-        UIPasteboard.general.string = mnemonicWords.joined(separator: " ")
-        HapticFeedback.selection()
+        SeedPhrase.copyToClipboard(mnemonicWords.joined(separator: " "))
+        // A finished copy, as every other Copy in the app confirms it.
+        HapticFeedback.notification(.success)
         ConfirmationToast.show("Copied recovery phrase")
     }
 

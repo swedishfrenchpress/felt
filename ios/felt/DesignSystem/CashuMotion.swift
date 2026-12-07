@@ -41,6 +41,10 @@ enum CashuMotion {
     /// What a moving change collapses to under Reduce Motion.
     static let reducedFade: Animation = .easeOut(duration: 0.2)
 
+    /// A payment landing in a list while it shows: the rows below glide down
+    /// and the new row fades in where it sits, under the balance's roll.
+    static let arrival: Animation = .smooth(duration: 0.4)
+
     // MARK: Numbers
 
     /// A money value rolling to a new value. Half a second, because the roll is
@@ -82,7 +86,11 @@ enum CashuMotion {
     /// The glow growing from 0.9 and turning upright as the section opens.
     static let espressoGlowBloom: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.7)
     /// The glow's slow turn while it is on screen: once every 140 seconds.
-    static let espressoGlowTurn: Animation = .linear(duration: 140).repeatForever(autoreverses: false)
+    static let espressoGlowTurnPeriod: TimeInterval = 140
+    /// How often the turning glow is drawn: 20 times a second. At this speed a
+    /// frame moves its edge about a quarter of a point, too little to see
+    /// stepping, and the blurred mark is not redrawn at the display's full rate.
+    static let espressoGlowFrameInterval: TimeInterval = 1.0 / 20
 
     // MARK: Button labels
 

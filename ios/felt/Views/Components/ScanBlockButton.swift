@@ -71,6 +71,9 @@ private struct ScanMark: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
     @State private var start = Date()
+    /// Whether anything is moving: the cells settling, then each rise. Between
+    /// rises the mark stands still and is not redrawn.
+    @State private var moving = true
 
     /// Each cell's moment to stop searching and settle, from a fixed seed so
     /// the mark comes in the same way every time.
@@ -83,12 +86,36 @@ private struct ScanMark: View {
     }()
 
     var body: some View {
-        TimelineView(.animation(paused: reduceMotion)) { context in
+        TimelineView(.animation(paused: reduceMotion || !moving)) { context in
             let elapsed = reduceMotion ? .infinity : context.date.timeIntervalSince(start)
             Canvas { canvas, size in
                 draw(in: &canvas, size: size, elapsed: elapsed)
             }
         }
+        .task(id: reduceMotion) { await runClock() }
+    }
+
+    /// Runs the clock from the first frame to the end of the first rise, then
+    /// only for each rise after it. Times are read from `start`, so a late
+    /// wake never drifts the rises the drawing expects.
+    private func runClock() async {
+        guard !reduceMotion else { return }
+        var rise = Self.firstRise
+        while !Task.isCancelled {
+            moving = true
+            // A little past the rise, so the last frame drawn is the still mark.
+            guard await sleep(until: rise + Self.riseDuration + 0.05) else { return }
+            moving = false
+            rise += Self.period
+            guard await sleep(until: rise - 0.02) else { return }
+        }
+    }
+
+    /// Sleeps until `offset` seconds after `start`. False once cancelled.
+    private func sleep(until offset: TimeInterval) async -> Bool {
+        let wait = start.addingTimeInterval(offset).timeIntervalSinceNow
+        if wait > 0 { try? await Task.sleep(for: .seconds(wait)) }
+        return !Task.isCancelled
     }
 
     private func draw(in canvas: inout GraphicsContext, size: CGSize, elapsed t: TimeInterval) {

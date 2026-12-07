@@ -333,7 +333,7 @@ struct MainWalletView: View {
             }
         }
         .frame(height: statusLineHeight)
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
+        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
     }
 
     /// What the line under the balance says while the server cannot be
@@ -379,7 +379,7 @@ struct MainWalletView: View {
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // The system list insertion: rows below glide down, the new row fades
         // in where it sits. No bounce.
-        withAnimation(reduceMotion ? CashuMotion.crossFade : .smooth(duration: 0.4)) {
+        withAnimation(reduceMotion ? CashuMotion.crossFade : CashuMotion.arrival) {
             arrival.present(beat)
         }
         if beat.delta > 0 {
@@ -391,7 +391,8 @@ struct MainWalletView: View {
                 amount: beat.delta,
                 animation: reduceMotion
                     ? CashuMotion.crossFade
-                    : CashuMotion.celebration
+                    : CashuMotion.celebration,
+                exit: CashuMotion.crossFade
             )
         }
         confirmReceipts(beat.confirmations)

@@ -1,5 +1,7 @@
 import CryptoKit
 import Foundation
+import UIKit
+import UniformTypeIdentifiers
 
 /// The wallet's seed phrase: 12 BIP39 words, no passphrase.
 ///
@@ -52,4 +54,25 @@ enum SeedPhrase {
     private static let wordIndex: [String: Int] = Dictionary(
         uniqueKeysWithValues: bip39SortedWords.enumerated().map { ($1, $0) }
     )
+}
+
+extension SeedPhrase {
+    /// How long a copied phrase stays on the clipboard: long enough to paste
+    /// it into a password manager, not so long that it is still there hours
+    /// later for whatever reads the clipboard next.
+    static let clipboardLifetime: TimeInterval = 60
+
+    /// Copies the phrase for this device only and for a minute only. A plain
+    /// `UIPasteboard.general.string` would keep it indefinitely and hand it to
+    /// the user's other devices through Universal Clipboard.
+    @MainActor
+    static func copyToClipboard(_ phrase: String) {
+        UIPasteboard.general.setItems(
+            [[UTType.utf8PlainText.identifier: phrase]],
+            options: [
+                .localOnly: true,
+                .expirationDate: Date().addingTimeInterval(clipboardLifetime),
+            ]
+        )
+    }
 }
