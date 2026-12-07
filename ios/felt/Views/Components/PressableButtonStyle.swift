@@ -15,7 +15,7 @@ struct PressableButtonStyle: ButtonStyle {
             .animation(
                 reduceMotion
                     ? nil
-                    : CashuMotion.press(isPressed: configuration.isPressed),
+                    : FeltMotion.press(isPressed: configuration.isPressed),
                 value: configuration.isPressed
             )
     }

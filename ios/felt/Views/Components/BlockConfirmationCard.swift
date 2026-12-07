@@ -74,7 +74,7 @@ private struct BlockConfirmationContent: View {
             }
             .frame(maxWidth: .infinity)
             .frame(height: BlockStrip.height(labelHeight: labelHeight))
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.blockScene, value: sceneKey)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 4) {
@@ -102,7 +102,7 @@ private struct BlockConfirmationContent: View {
                     .lineLimit(typeSize.isAccessibilitySize ? 8... : 2...)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: model.title)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: model.title)
         }
         // Straight on the page, with no surface of its own: the gaps group it.
         .padding(.horizontal, compact ? 0 : 4)
@@ -149,7 +149,7 @@ private struct BlockConfirmationContent: View {
     /// settle, after the leaving block has slid out.
     private var sceneChange: AnyTransition {
         reduceMotion ? .opacity : .asymmetric(
-            insertion: .opacity.combined(with: .scale(scale: 0.96)).animation(CashuMotion.blockScene.delay(0.45)),
+            insertion: .opacity.combined(with: .scale(scale: 0.96)).animation(FeltMotion.blockScene.delay(0.45)),
             removal: .opacity.combined(with: .scale(scale: 0.97))
         )
     }
@@ -183,14 +183,14 @@ private struct BlockStrip: View {
                         .zIndex(model.leads && index == 0 ? 10 : Double(6 - index))
                         // Each block a moment after the one before it.
                         .animation(
-                            reduceMotion ? nil : CashuMotion.blockSlide.delay(Double(index) * CashuMotion.blockCascade),
+                            reduceMotion ? nil : FeltMotion.blockSlide.delay(Double(index) * FeltMotion.blockCascade),
                             value: x
                         )
                         .transition(transition(index: index, size: size))
                 }
             }
             .frame(width: geometry.size.width, alignment: .topLeading)
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.blockSlide, value: model.items.map(\.id))
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockSlide, value: model.items.map(\.id))
         }
         .frame(height: Self.height(labelHeight: labelHeight))
     }
@@ -370,33 +370,33 @@ struct BlockFace: View {
         }
         switch (old, new) {
         case (.waiting, .waiting):
-            withAnimation(reduceMotion ? nil : CashuMotion.blockFill(seconds: 15)) { shown = new }
+            withAnimation(reduceMotion ? nil : FeltMotion.blockFill(seconds: 15)) { shown = new }
         case (.waiting, .yours), (.waiting, .vault):
             guard !reduceMotion else {
-                withAnimation(CashuMotion.reducedFade) { shown = new }
+                withAnimation(FeltMotion.reducedFade) { shown = new }
                 return
             }
-            withAnimation(CashuMotion.blockTopUp) { topUp = true }
+            withAnimation(FeltMotion.blockTopUp) { topUp = true }
             pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
                 petalsOpen = false
-                withAnimation(CashuMotion.crossFade) { shown = new; topUp = false }
+                withAnimation(FeltMotion.crossFade) { shown = new; topUp = false }
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
                 guard !Task.isCancelled else { return }
                 // The bloom opens as it settles: one motion, not two.
-                withAnimation(CashuMotion.blockSettle) { scale = 1; petalsOpen = true }
+                withAnimation(FeltMotion.blockSettle) { scale = 1; petalsOpen = true }
             }
         case (.waiting, .mined):
             // Home's next block, found: it tops up, then turns into a mined
             // block over a still copy of itself, with no settle (it is not a
             // payment of yours).
             guard !reduceMotion else {
-                withAnimation(CashuMotion.reducedFade) { shown = new }
+                withAnimation(FeltMotion.reducedFade) { shown = new }
                 return
             }
-            withAnimation(CashuMotion.blockTopUp) { topUp = true }
+            withAnimation(FeltMotion.blockTopUp) { topUp = true }
             pending = Task { @MainActor in
                 // Halfway through the top-up its strong curve is nearly full,
                 // so the still copy matches, and the block never rests on the
@@ -406,7 +406,7 @@ struct BlockFace: View {
                 turning = true
                 petalsOpen = false
                 // It opens as it turns grey: one motion.
-                withAnimation(CashuMotion.blockTurn) { shown = new; topUp = false; petalsOpen = true }
+                withAnimation(FeltMotion.blockTurn) { shown = new; topUp = false; petalsOpen = true }
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
                 turning = false
@@ -417,10 +417,10 @@ struct BlockFace: View {
             pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1200))
                 guard !Task.isCancelled else { return }
-                withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new; found = false }
+                withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) { shown = new; found = false }
             }
         default:
-            withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new }
+            withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) { shown = new }
         }
     }
 

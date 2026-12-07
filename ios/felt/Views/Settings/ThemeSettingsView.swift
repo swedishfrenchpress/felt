@@ -133,7 +133,7 @@ private struct ThemePreview: View {
                 // change. Reduce Motion keeps the plain fade.
                 .transition(reduceMotion ? .opacity : .modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false)))
         }
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: theme)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: theme)
         .task(id: theme) {
             try? await Task.sleep(for: Self.landDelay)
             guard !Task.isCancelled else { return }

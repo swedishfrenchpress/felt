@@ -142,7 +142,7 @@ struct KeypadKeyStyle: ButtonStyle {
             .opacity(configuration.isPressed ? 0.4 : 1)
             .scaleEffect(!reduceMotion && configuration.isPressed ? 0.94 : 1)
             .animation(
-                reduceMotion ? nil : CashuMotion.press(isPressed: configuration.isPressed),
+                reduceMotion ? nil : FeltMotion.press(isPressed: configuration.isPressed),
                 value: configuration.isPressed
             )
     }

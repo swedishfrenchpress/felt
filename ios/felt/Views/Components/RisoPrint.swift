@@ -51,7 +51,7 @@ struct RisoPrint: View {
             source?.stop()
             source = made
             // The print comes in after the bloom has settled into its place.
-            withAnimation(reduceMotion ? nil : CashuMotion.printIn) { shown = source != nil }
+            withAnimation(reduceMotion ? nil : FeltMotion.printIn) { shown = source != nil }
         }
         .onDisappear { source?.stop() }
         .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in

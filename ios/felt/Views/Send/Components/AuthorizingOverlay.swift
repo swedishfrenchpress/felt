@@ -208,7 +208,7 @@ struct PaymentStatusView: View {
             footerBand
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(CashuMotion.reflow, value: phaseKey)
+        .animation(FeltMotion.reflow, value: phaseKey)
         .onChange(of: phase) { _, newPhase in
             handlePhase(newPhase, announce: true)
         }
@@ -285,12 +285,12 @@ struct PaymentStatusView: View {
                     .opacity(landed ? 0 : 1)
                     .accessibilityHidden(landed)
             }
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: landed)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: landed)
         }
         .padding(.top, 16)
         .opacity(bandVisible ? 1 : 0)
         .offset(y: staged && !entered ? 8 : 0)
-        .animation(CashuMotion.reflow.delay(0.12), value: entered)
+        .animation(FeltMotion.reflow.delay(0.12), value: entered)
     }
 
     private var sentLine: String {
@@ -358,7 +358,7 @@ struct PaymentStatusView: View {
                 // Top-aligned so the line sits under the title, not
                 // floated mid-slot (Android parity).
                 .frame(minHeight: 44, alignment: .top)
-                .animation(CashuMotion.reflow, value: processingMessage)
+                .animation(FeltMotion.reflow, value: processingMessage)
             } else {
                 // Reserved slot so success ↔ failure never nudges the icon above it.
                 Text(statusMessage ?? " ")
@@ -373,7 +373,7 @@ struct PaymentStatusView: View {
         }
         .opacity(bandVisible ? 1 : 0)
         .offset(y: staged && !entered ? 8 : 0)
-        .animation(CashuMotion.reflow.delay(0.12), value: entered)
+        .animation(FeltMotion.reflow.delay(0.12), value: entered)
     }
 
     @ViewBuilder
@@ -393,7 +393,7 @@ struct PaymentStatusView: View {
             // never blur; these rows are money values.
             .opacity(bandVisible ? 1 : 0)
             .offset(y: staged && !entered ? 6 : 0)
-            .animation(CashuMotion.reflow.delay(0.2), value: entered)
+            .animation(FeltMotion.reflow.delay(0.2), value: entered)
         }
     }
 
@@ -410,7 +410,7 @@ struct PaymentStatusView: View {
         // Rides beat 3 as opacity only — the hit target never moves,
         // and opacity keeps hit-testing, so Done works from frame 1.
         .opacity(bandVisible ? 1 : 0)
-        .animation(CashuMotion.reflow.delay(0.2), value: entered)
+        .animation(FeltMotion.reflow.delay(0.2), value: entered)
     }
 
     // MARK: Morphing icon slot (fixed footprint — never moves or resizes)

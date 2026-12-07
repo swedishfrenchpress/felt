@@ -4,7 +4,7 @@ import XCTest
 /// The copy reading's timing: one pass through the Receive tab's code and
 /// address, shared by the drawing and the ticks.
 final class CopyReadingTests: XCTestCase {
-    private typealias Reading = CashuMotion.CopyReading
+    private typealias Reading = FeltMotion.CopyReading
     private let groups = GroupedAddressText.groups(of: "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu").count
 
     func testEachCellStaysUnderTheInterfaceBudget() {

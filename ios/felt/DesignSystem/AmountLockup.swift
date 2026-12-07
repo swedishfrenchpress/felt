@@ -126,7 +126,7 @@ struct AmountLockup: View {
         .frame(maxWidth: .infinity)
         // An explicit quarter second: a bare `.snappy` is a half-second spring,
         // and this runs on every key press.
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: parts)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: parts)
         .accessibilityElement(children: .combine)
     }
 

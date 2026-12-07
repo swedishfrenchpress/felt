@@ -530,8 +530,8 @@ struct ServerSettingsView: View {
         .navigationTitle("Server")
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("server-screen")
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: errorMessage)
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: didSave)
+        .animation(reduceMotion ? nil : FeltMotion.flip, value: errorMessage)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: didSave)
         .onAppear { urlInput = walletManager.serverURL }
         .onChange(of: walletManager.serverURL) { _, url in urlInput = url }
         .onChange(of: urlInput) { _, _ in
@@ -614,7 +614,7 @@ struct RestoreWalletView: View {
                     .transition(.opacity)
             }
         }
-        .animation(CashuMotion.stepSwap, value: step == .seed)
+        .animation(FeltMotion.stepSwap, value: step == .seed)
         .navigationTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
         // The system's own back button while going back is allowed, so the
@@ -746,7 +746,7 @@ struct RestoreWalletView: View {
 
             Spacer()
         }
-        .animation(reduceMotion ? nil : CashuMotion.reflow, value: step)
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: step)
         .safeAreaInset(edge: .bottom) {
             Group {
                 switch step {
@@ -914,7 +914,7 @@ struct BackupView: View {
         .flatBottomSheetSurface()
         // The sheet's own resize (`stepResize`) runs on `reflow`: the words
         // and the sheet move as one.
-        .animation(reduceMotion ? nil : CashuMotion.reflow, value: showWords)
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: showWords)
     }
 
     /// Revealing always requires authentication, regardless of the App Lock setting.
@@ -1036,14 +1036,14 @@ struct ICloudBackupSettingsView: View {
             backupError = message
             return
         }
-        withAnimation(CashuMotion.crossFade) { didBackUp = true }
+        withAnimation(FeltMotion.crossFade) { didBackUp = true }
         // One pending reset at a time: a second tap restarts the three seconds
         // instead of inheriting what is left of the first.
         backedUpResetTask?.cancel()
         backedUpResetTask = Task { @MainActor in
             try? await Task.sleep(for: .seconds(3))
             guard !Task.isCancelled else { return }
-            withAnimation(CashuMotion.crossFade) { didBackUp = false }
+            withAnimation(FeltMotion.crossFade) { didBackUp = false }
         }
     }
 

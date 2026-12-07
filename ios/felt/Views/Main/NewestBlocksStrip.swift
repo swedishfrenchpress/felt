@@ -55,7 +55,7 @@ private struct NewestBlocksContent: View {
                 .id(reduceMotion ? ids : [])
                 .transition(.opacity)
         }
-        .animation(reduceMotion ? CashuMotion.reducedFade : nil, value: ids)
+        .animation(reduceMotion ? FeltMotion.reducedFade : nil, value: ids)
         .frame(height: labelHeight * 2 + Self.labelGap * 2 + Self.maxBlock)
         .onAppear { previous = model.items }
         .onChange(of: model.items) { _, items in previous = items }
@@ -78,7 +78,7 @@ private struct NewestBlocksContent: View {
                         .zIndex(Double(Self.slotsZ - index))
                         // Keyed on the blocks, not the width: a rotation moves
                         // them at once.
-                        .animation(reduceMotion ? nil : CashuMotion.blockSlide.delay(change.delay(index)), value: ids)
+                        .animation(reduceMotion ? nil : FeltMotion.blockSlide.delay(change.delay(index)), value: ids)
                         .transition(transition(for: item, index: index, change: change))
                 }
             }
@@ -140,24 +140,24 @@ private struct NewestBlocksContent: View {
         if case .placeholder = item.kind {
             // Placeholders only ever leave by being filled: they go in place.
             return .asymmetric(
-                insertion: .opacity.animation(CashuMotion.reflow),
-                removal: .opacity.animation(CashuMotion.crossFade)
+                insertion: .opacity.animation(FeltMotion.reflow),
+                removal: .opacity.animation(FeltMotion.crossFade)
             )
         }
         let insertion: AnyTransition = change.filling
             // The first blocks fill their places where they stand.
             ? .opacity.combined(with: .scale(scale: 0.96))
-                .animation(CashuMotion.reflow.delay(Double(index) * CashuMotion.blockCascade))
+                .animation(FeltMotion.reflow.delay(Double(index) * FeltMotion.blockCascade))
             // A newer block comes in from the left, as on the card.
             : .offset(x: -46).combined(with: .opacity).combined(with: .scale(scale: 0.9))
-                .animation(CashuMotion.blockSlide.delay(change.delay(index)))
+                .animation(FeltMotion.blockSlide.delay(change.delay(index)))
         // Exits are quicker than entrances, and lead the move: the oldest
         // block makes room first. A block only leaves when newer ones come
         // in, which is when the next block has been found, so it waits out
         // the found block's turn too. (Its transition is fixed in the frame
         // before the change, so it cannot read this change's hold.)
         let removal: AnyTransition = .offset(x: 28).combined(with: .opacity).combined(with: .scale(scale: 0.9))
-            .animation(CashuMotion.reflow.delay(CashuMotion.blockFoundHold))
+            .animation(FeltMotion.reflow.delay(FeltMotion.blockFoundHold))
         return .asymmetric(insertion: insertion, removal: removal)
     }
 
@@ -180,7 +180,7 @@ private struct NewestBlocksContent: View {
         }
 
         /// A found block turns in its place first; the chain moves after it.
-        var hold: Double { landing ? CashuMotion.blockFoundHold : 0 }
+        var hold: Double { landing ? FeltMotion.blockFoundHold : 0 }
 
         /// The chain moves right, so the block furthest right moves first and
         /// each block moves into room already made: the oldest leaves, then
@@ -188,9 +188,9 @@ private struct NewestBlocksContent: View {
         /// chain. A new next block comes in once the found block is mostly
         /// out of its place.
         func delay(_ index: Int) -> Double {
-            if index == 0 { return hold + 2 * CashuMotion.blockCascade + Self.nextBlockWait }
+            if index == 0 { return hold + 2 * FeltMotion.blockCascade + Self.nextBlockWait }
             let fromRight = Double(NewestBlocks.slots - 1 - index)
-            return hold + fromRight * CashuMotion.blockCascade
+            return hold + fromRight * FeltMotion.blockCascade
         }
 
         /// How long after the found block starts moving the new next block
