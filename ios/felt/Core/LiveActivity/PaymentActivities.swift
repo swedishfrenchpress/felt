@@ -70,7 +70,7 @@ final class PaymentActivities {
 
     private func start(_ attributes: PaymentActivityAttributes, transaction: WalletTransaction?, tip: UInt32?) {
         guard canStart, !running.contains(where: { $0.attributes.txid == attributes.txid }) else { return }
-        let state = PaymentActivityContent.state(for: attributes, transaction: transaction, tip: tip, now: Date())
+        let state = PaymentActivityContent.state(for: attributes, transaction: transaction, tip: tip, blocks: blocks, now: Date())
         guard state.confirmations < PaymentActivityAttributes.goal else { return }
         let content = ActivityContent(state: state, staleDate: PaymentActivityContent.staleDate(for: attributes, state: state))
         do {
@@ -102,6 +102,10 @@ final class PaymentActivities {
     /// the two moments worth an alert: the payment in a block, and settled.
     /// A settled activity ends at the next look after that, so the alert that
     /// says so is not cut short; until then it reads "Settled".
+    /// The newest blocks, as the wallet last read them: a payment is late
+    /// only once the block it was due in has come without it.
+    var blocks: [ChainBlock] = []
+
     func update(transactions: [WalletTransaction], tip: UInt32?, now: Date = Date()) {
         let byID = Dictionary(transactions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for activity in running {
@@ -119,7 +123,7 @@ final class PaymentActivities {
                 continue
             }
             let before = activity.content.state
-            let state = PaymentActivityContent.state(for: attributes, transaction: transaction, tip: tip, now: now)
+            let state = PaymentActivityContent.state(for: attributes, transaction: transaction, tip: tip, blocks: blocks, now: now)
             let content = ActivityContent(state: state, staleDate: PaymentActivityContent.staleDate(for: attributes, state: state))
             let goal = PaymentActivityAttributes.goal
             let alerts = (before.confirmations == 0 && state.confirmations > 0)

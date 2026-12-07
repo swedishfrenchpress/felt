@@ -160,9 +160,10 @@ final class VaultManager: ObservableObject {
             if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
                 let row = wallet.transactions.first { $0.id == id }
                 let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
-                let wait = await wallet.usualWait(forTransaction: id, fee: fee)
+                let sentAt = row?.date ?? Date()
+                let wait = await wallet.usualWait(forTransaction: id, fee: fee, sentAt: sentAt)
                 guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-                payment = VaultStatus.Payment(id: id, sentAt: row?.date ?? Date(), fee: fee, usualWait: wait)
+                payment = VaultStatus.Payment(id: id, sentAt: sentAt, fee: fee, usualWait: wait)
             }
             status = VaultStatus(
                 stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
