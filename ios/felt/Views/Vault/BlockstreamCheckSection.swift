@@ -265,6 +265,7 @@ struct BlockstreamCheckSection: View {
     var isLooking = false
     var onLookAgain: () -> Void = {}
 
+    @ObservedObject private var settings = SettingsManager.shared
     @State private var isOpen: Bool
 
     init(
@@ -349,35 +350,40 @@ struct BlockstreamCheckSection: View {
 
     private var header: some View {
         HStack(spacing: 12) {
-            if let check {
-                if check.allPassed {
-                    verdictMark("checkmark.circle.fill", .green)
-                } else if !check.confirmed {
-                    Image(systemName: "clock.fill")
-                        .font(.title3)
-                        .foregroundStyle(BlockstreamPalette.blue)
-                        .accessibilityHidden(true)
+            Group {
+                if let check {
+                    if check.allPassed {
+                        verdictMark("checkmark.circle.fill", .green)
+                    } else if !check.confirmed {
+                        Image(systemName: "clock.fill")
+                            .font(.title3)
+                            .foregroundStyle(BlockstreamPalette.blue)
+                            .accessibilityHidden(true)
+                    } else {
+                        verdictMark("xmark.circle.fill", .red)
+                    }
                 } else {
-                    verdictMark("xmark.circle.fill", .red)
+                    // Tasteful crisp Blockstream emblem while waiting for the spend.
+                    ZStack {
+                        BlockstreamMarkUpperArc().fill(BlockstreamPalette.teal)
+                        BlockstreamMarkLowerArc().fill(BlockstreamPalette.blue)
+                        BlockstreamMarkPointer().fill(Color.primary.opacity(0.65))
+                    }
+                    .frame(width: 22, height: 22)
+                    .accessibilityHidden(true)
                 }
-            } else {
-                // Tasteful crisp Blockstream emblem while waiting for the spend.
-                ZStack {
-                    BlockstreamMarkUpperArc().fill(BlockstreamPalette.teal)
-                    BlockstreamMarkLowerArc().fill(BlockstreamPalette.blue)
-                    BlockstreamMarkPointer().fill(Color.primary.opacity(0.65))
-                }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
             }
+            .frame(width: 24, height: 24)
 
             VStack(alignment: .leading, spacing: 2) {
                 Text("Checked by Blockstream")
                     .font(.body.weight(.medium))
                     .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(summary)
                     .cashuText(.metadata)
                     .foregroundStyle(hasFailure ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -395,7 +401,7 @@ struct BlockstreamCheckSection: View {
     private var summary: String {
         switch state {
         case .waitingForSpend:
-            return "Once this vault spends on Liquid"
+            return "Once this vault spends on \(networkDisplayName)"
         case .looking:
             return "Reading Blockstream's Esplora API"
         case .unreachable:
@@ -406,7 +412,7 @@ struct BlockstreamCheckSection: View {
                 return "Passed all \(checks.count) Simplicity checks"
             }
             if !check.confirmed {
-                return "In Liquid mempool · waiting for block"
+                return "In \(check.networkDisplayName) mempool · waiting for block"
             }
             if check.failedCount == 1 {
                 return "1 of \(checks.count) checks did not pass"
@@ -555,12 +561,13 @@ struct BlockstreamCheckSection: View {
     private func summaryFacts(_ check: BlockstreamEsploraCheck) -> some View {
         var rows: [(String, String)] = [
             ("Scheme", "SHRINCS_L · 128-bit"),
+            (
+                "\(check.networkDisplayName) block",
+                check.blockHeight.map { "Block \($0.formatted())" } ?? "Pending"
+            ),
             ("Size", "\(check.vsize.formatted()) vB (\(check.size.formatted()) B)"),
-            ("Fee", "\(AmountFormatter.sats(check.fee, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol)) at \(check.feeRate.formatted(.number.precision(.fractionLength(2)))) sat/vB"),
+            ("Fee", "\(AmountFormatter.sats(check.fee, useBitcoinSymbol: settings.useBitcoinSymbol)) at \(check.feeRate.formatted(.number.precision(.fractionLength(2)))) sat/vB"),
         ]
-        if let height = check.blockHeight {
-            rows.insert(("Liquid block", "Block \(height.formatted())"), at: 1)
-        }
         if let prog = check.prunedProgramBytes, let wit = check.witnessPayloadBytes {
             rows.append(("Witness", "\(prog.formatted()) B program · \(wit.formatted()) B data"))
         }
@@ -590,9 +597,10 @@ struct BlockstreamCheckSection: View {
                     .cashuText(.metadata)
                     .underline()
                     .foregroundStyle(BlockstreamPalette.blue)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(DisclosurePressStyle())
             .accessibilityIdentifier("blockstream-explorer-link")
         }
         let jsonLink = check.apiURL.map { url in
@@ -601,13 +609,14 @@ struct BlockstreamCheckSection: View {
                     .cashuText(.metadata)
                     .underline()
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 6)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
             }
+            .buttonStyle(DisclosurePressStyle())
             .accessibilityIdentifier("blockstream-json-link")
         }
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 2) {
             Text("From Blockstream's public \(check.networkDisplayName) Esplora API.")
                 .cashuText(.metadata)
                 .foregroundStyle(.secondary)
@@ -618,7 +627,7 @@ struct BlockstreamCheckSection: View {
                     explorerLink
                     jsonLink
                 }
-                VStack(alignment: .leading, spacing: 8) {
+                VStack(alignment: .leading, spacing: 0) {
                     explorerLink
                     jsonLink
                 }
@@ -659,11 +668,11 @@ private struct BlockstreamGlow: View {
             return isPendingBrand ? 0.68 : 0.45
         }
         if isVerified { return 0.52 }
-        return isPendingBrand ? 0.34 : 0.14
+        return isPendingBrand ? 0.34 : 0
     }
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: FeltMotion.espressoGlowFrameInterval, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: FeltMotion.espressoGlowFrameInterval, paused: reduceMotion || opacity == 0)) { context in
             ZStack {
                 // Soft blurred light halo in Blockstream Blue + Liquid Teal.
                 ZStack {
@@ -716,6 +725,7 @@ private struct BlockstreamGlow: View {
 /// styled identically to `EspressoNerdStats`.
 private struct BlockstreamNerdStats: View {
     let check: BlockstreamEsploraCheck
+    @ObservedObject private var settings = SettingsManager.shared
     @State private var isOpen = false
 
     var body: some View {
@@ -762,7 +772,7 @@ private struct BlockstreamNerdStats: View {
     private var groups: [StatGroup] {
         var spendRows: [StatRow] = [
             StatRow(label: "Transaction ID", value: check.txid, isCode: true),
-            StatRow(label: "Version / Locktime", value: "v\(check.version), locktime \(check.locktime)"),
+            StatRow(label: "Version / Locktime", value: "v\(check.version), locktime \(check.locktime.formatted())"),
         ]
         if let height = check.blockHeight {
             spendRows.append(StatRow(label: "Block", value: "\(height.formatted())"))
@@ -778,7 +788,7 @@ private struct BlockstreamNerdStats: View {
         }
         spendRows.append(StatRow(
             label: "Fee",
-            value: "\(AmountFormatter.sats(check.fee, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol)) at \(check.feeRate.formatted(.number.precision(.fractionLength(2)))) sat/vB"
+            value: "\(AmountFormatter.sats(check.fee, useBitcoinSymbol: settings.useBitcoinSymbol)) at \(check.feeRate.formatted(.number.precision(.fractionLength(2)))) sat/vB"
         ))
         spendRows.append(StatRow(
             label: "Size & weight",
@@ -807,7 +817,10 @@ private struct BlockstreamNerdStats: View {
             ))
         }
         if let ms = check.signingMs {
-            lockRows.append(StatRow(label: "On-device signing", value: "\(ms) ms"))
+            let formattedMs = ms >= 10_000
+                ? "\((Double(ms) / 1_000.0).formatted(.number.precision(.fractionLength(2)))) s"
+                : "\(ms.formatted()) ms"
+            lockRows.append(StatRow(label: "On-device signing", value: formattedMs))
         }
         if let leaf = check.leafIndex {
             lockRows.append(StatRow(label: "Stateful leaf", value: "q = \(leaf) of 190"))

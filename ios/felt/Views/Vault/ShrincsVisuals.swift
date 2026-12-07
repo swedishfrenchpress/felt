@@ -36,11 +36,12 @@ struct ShrincsTreeCanvas: View {
     @State private var blendTarget: Double = 0
 
     private static let visibleLeaves = 6
-    private static let enterDuration: TimeInterval = 0.36
-    private static let switchDuration: TimeInterval = 0.28
-    private static let confirmDuration: TimeInterval = 0.34
+    private static let enterDuration: TimeInterval = 0.24
+    private static let switchDuration: TimeInterval = 0.24
+    private static let confirmDuration: TimeInterval = 0.28
 
-    private var isExhausted: Bool { nextLeaf > ShrincsVaultState.maxStatefulLeaves }
+    private var safeNextLeaf: Int { max(1, nextLeaf) }
+    private var isExhausted: Bool { safeNextLeaf > ShrincsVaultState.maxStatefulLeaves }
     private var isStatelessActive: Bool { stateLost || isExhausted }
 
     private func currentBlend(at now: Date) -> Double {
@@ -114,7 +115,7 @@ struct ShrincsTreeCanvas: View {
     private var legendRow: some View {
         let statefulLabel = isExhausted
             ? "All 190 stateful leaves spent"
-            : "Stateful spine · leaf \(nextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)"
+            : "Stateful spine · leaf \(safeNextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)"
         let statefulItem = HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 2.5)
                 .fill(isStatelessActive ? Color.primary.opacity(0.22) : (confirmed ? theme.found : BlockstreamPalette.blue))
@@ -178,7 +179,7 @@ struct ShrincsTreeCanvas: View {
         if stateLost {
             return "SHRINCS key tree using stateless fallback path, after seed restore."
         }
-        return "SHRINCS key tree using stateful leaf \(nextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)."
+        return "SHRINCS key tree using stateful leaf \(safeNextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)."
     }
 
     private func drawTree(in ctx: inout GraphicsContext, size: CGSize, at now: Date) {
@@ -262,14 +263,14 @@ struct ShrincsTreeCanvas: View {
         let stepY: CGFloat = 17
         let stepX: CGFloat = min(13, max(8, size.width * 0.038))
         let leafOffsetX: CGFloat = min(18, max(12, size.width * 0.055))
-        let activeIndex: Int? = isExhausted ? nil : min(max(nextLeaf - 1, 0), Self.visibleLeaves - 1)
+        let activeIndex: Int? = isExhausted ? nil : min(max(safeNextLeaf - 1, 0), Self.visibleLeaves - 1)
 
         var spineX = sfRoot.x
         var spineY = sfRoot.y + 18
 
         for idx in 0..<Self.visibleLeaves {
             let cellEnter = appearedAt.map {
-                easeOutCubic((now.timeIntervalSince($0) - Double(idx) * 0.04) / 0.32)
+                easeOutCubic((now.timeIntervalSince($0) - Double(idx) * 0.022) / 0.20)
             } ?? 1
 
             let leafCenter = CGPoint(x: spineX - leafOffsetX, y: spineY)
@@ -355,7 +356,7 @@ struct ShrincsTreeCanvas: View {
             for c in 0..<cols {
                 let idx = r * cols + c
                 let cellEnter = appearedAt.map {
-                    easeOutCubic((now.timeIntervalSince($0) - Double(r * 2 + c) * 0.025) / 0.3)
+                    easeOutCubic((now.timeIntervalSince($0) - Double(r * 2 + c) * 0.014) / 0.19)
                 } ?? 1
                 let pulseBoost: Double = {
                     guard let p = pulsePhase, isStatelessActive else { return 0 }
@@ -416,6 +417,7 @@ struct ShrincsChainAssemblyView: View {
     var liveSigningMs: UInt64? = nil
 
     @Environment(\.feltTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var startedAt = Date()
@@ -473,17 +475,10 @@ struct ShrincsChainAssemblyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 16)
 
-                HStack(alignment: .firstTextBaseline) {
-                    Text(isDone ? "\(path.signatureBytes.formatted()) bytes" : "64 chains · W = 4")
-                        .cashuText(.bodyEmphasis)
-                    Spacer(minLength: 12)
-                    Text(formattedDuration)
-                        .cashuText(.body)
-                        .foregroundStyle(.secondary)
-                }
-                .monospacedDigit()
-                .padding(.top, 20)
-                .accessibilityElement(children: .combine)
+                metricsRow
+                    .monospacedDigit()
+                    .padding(.top, 20)
+                    .accessibilityElement(children: .combine)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)
@@ -526,18 +521,55 @@ struct ShrincsChainAssemblyView: View {
             : "Your iPhone walks 64 short SHA-256 chains and prunes the unused fallback from the Simplicity program."
     }
 
-    private var formattedDuration: String {
-        let shown = Int((Double(displayMs) * (isDone ? 1 : max(progress, 0.08))).rounded())
-        if isDone && displayMs == 0 { return "< 1 ms" }
-        if shown >= 10_000 {
-            let secs = Double(shown) / 1_000.0
+    @ViewBuilder
+    private var metricsRow: some View {
+        let leading = Text(isDone ? "\(path.signatureBytes.formatted()) bytes" : "64 chains · W = 4")
+            .cashuText(.bodyEmphasis)
+            .fixedSize(horizontal: false, vertical: true)
+        let trailing = Text(formattedDuration)
+            .cashuText(.body)
+            .foregroundStyle(.secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 4) {
+                leading
+                trailing
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    leading
+                    Spacer(minLength: 12)
+                    trailing
+                }
+                VStack(alignment: .leading, spacing: 4) {
+                    leading
+                    trailing
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+    }
+
+    private func formatMs(_ ms: Int) -> String {
+        if ms == 0 { return "< 1 ms" }
+        if ms >= 10_000 {
+            let secs = Double(ms) / 1_000.0
             return "\(secs.formatted(.number.precision(.fractionLength(2)))) s"
         }
-        return "\(shown.formatted()) ms"
+        return "\(ms.formatted()) ms"
+    }
+
+    private var formattedDuration: String {
+        let shown = Int((Double(displayMs) * (isDone ? 1 : max(progress, 0.08))).rounded())
+        if isDone { return formatMs(displayMs) }
+        return formatMs(max(shown, displayMs > 0 ? 1 : 0))
     }
 
     private var doneCopy: String {
-        let dur = displayMs == 0 ? "under 1 ms" : "\(displayMs.formatted()) ms"
+        let dur = displayMs == 0 ? "under 1 ms" : formatMs(displayMs)
         return "Verified on the Simplicity BitMachine in \(dur). Sending to Liquid."
     }
 
@@ -648,6 +680,7 @@ struct ShrincsFootprintStrip: View {
     var confirmed = false
 
     @Environment(\.feltTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var waveStart: Date?
@@ -664,11 +697,12 @@ struct ShrincsFootprintStrip: View {
     }
 
     private var entries: [Entry] {
-        [
+        let statefulPath: ShrincsPath = activePath.isStateless ? .stateful(leaf: 1) : activePath
+        return [
             Entry(
                 id: "stateful",
                 label: "SHRINCS stateful",
-                detail: "\(ShrincsPath.stateful(leaf: 1).signatureBytes.formatted()) B",
+                detail: "\(statefulPath.signatureBytes.formatted()) B",
                 cells: 4,
                 isActive: !activePath.isStateless,
                 accent: BlockstreamPalette.blue
@@ -676,7 +710,7 @@ struct ShrincsFootprintStrip: View {
             Entry(
                 id: "pqsb",
                 label: "Bitcoin L1 · PQSB",
-                detail: "1,060 vB",
+                detail: "\(1_060.formatted()) vB",
                 cells: 4,
                 isActive: false,
                 accent: .primary
@@ -684,7 +718,7 @@ struct ShrincsFootprintStrip: View {
             Entry(
                 id: "stateless",
                 label: "SHRINCS stateless",
-                detail: "5,777 B",
+                detail: "\(5_777.formatted()) B",
                 cells: 20,
                 isActive: activePath.isStateless,
                 accent: BlockstreamPalette.teal
@@ -697,16 +731,7 @@ struct ShrincsFootprintStrip: View {
             VStack(alignment: .leading, spacing: 14) {
                 ForEach(entries) { entry in
                     VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(entry.label)
-                                .font(.subheadline.weight(entry.isActive ? .semibold : .regular))
-                                .foregroundStyle(entry.isActive ? .primary : .secondary)
-                            Spacer(minLength: 8)
-                            Text(entry.detail)
-                                .font(.subheadline)
-                                .monospacedDigit()
-                                .foregroundStyle(entry.isActive ? .primary : .secondary)
-                        }
+                        footprintHeader(for: entry)
                         Canvas { ctx, size in
                             let pitch: CGFloat = min(10, (size.width - 7) / CGFloat(max(entry.cells - 1, 1)))
                             let cell: CGFloat = min(7, pitch * 0.72)
@@ -714,8 +739,8 @@ struct ShrincsFootprintStrip: View {
                             for i in 0..<entry.cells {
                                 let baseRect = CGRect(x: CGFloat(i) * pitch, y: 1.5, width: cell, height: cell)
                                 if entry.isActive {
-                                    let u = easeOutCubic((elapsed - Double(i) * 0.012) / 0.22)
-                                    let wave = elapsed < 0.48 ? sin(min(u, 1) * .pi) * 0.85 : 0
+                                    let u = easeOutCubic((elapsed - Double(i) * 0.008) / 0.18)
+                                    let wave = elapsed < 0.28 ? sin(min(u, 1) * .pi) * 0.85 : 0
                                     let rect = baseRect.insetBy(dx: -CGFloat(wave), dy: -CGFloat(wave))
                                     let color = confirmed ? theme.found : entry.accent
                                     ctx.fill(theme.cell(in: rect), with: .color(color.opacity(0.25 + 0.75 * u)))
@@ -737,12 +762,46 @@ struct ShrincsFootprintStrip: View {
             let runID = waveRun
             waveStart = Date()
             animating = true
-            let total: TimeInterval = isStateless ? 0.48 : 0.28
+            let total: TimeInterval = isStateless ? 0.28 : 0.22
             Task { @MainActor in
                 try? await Task.sleep(for: .seconds(total))
                 guard waveRun == runID else { return }
                 waveStart = nil
                 animating = false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func footprintHeader(for entry: Entry) -> some View {
+        let label = Text(entry.label)
+            .font(.subheadline.weight(entry.isActive ? .semibold : .regular))
+            .foregroundStyle(entry.isActive ? .primary : .secondary)
+            .fixedSize(horizontal: false, vertical: true)
+        let detail = Text(entry.detail)
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(entry.isActive ? .primary : .secondary)
+            .fixedSize(horizontal: false, vertical: true)
+
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                label
+                detail
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    label
+                    Spacer(minLength: 8)
+                    detail
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    label
+                    detail
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
     }

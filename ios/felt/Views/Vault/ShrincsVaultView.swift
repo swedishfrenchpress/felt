@@ -12,6 +12,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     var way: VaultIntroView.Way = .moveIn
     var onMoveIn: (() -> Void)? = nil
     var onReceive: (() -> Void)? = nil
+    var onDone: (() -> Void)? = nil
     private let topAccessory: TopAccessory
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -19,6 +20,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     /// Local animated mirror of `controller.showsSigning` so the 380ms push
     /// curve never leaks onto unrelated state changes inside the root ZStack.
     @State private var showsSigning = false
+    /// Cached path while the signing sheet slides out so changing `state.stage`
+    /// to `.confirming` never snap-cuts the dismissal transition.
+    @State private var signingPath: ShrincsPath?
     @State private var showsDirectDeposit = false
     @State private var directDepositHeight: CGFloat = 0
 
@@ -27,12 +31,14 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         way: VaultIntroView.Way = .moveIn,
         onMoveIn: (() -> Void)? = nil,
         onReceive: (() -> Void)? = nil,
+        onDone: (() -> Void)? = nil,
         @ViewBuilder topAccessory: () -> TopAccessory
     ) {
         self.controller = controller
         self.way = way
         self.onMoveIn = onMoveIn
         self.onReceive = onReceive
+        self.onDone = onDone
         self.topAccessory = topAccessory()
     }
 
@@ -48,7 +54,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 }
                 .accessibilityHidden(showsSigning)
 
-            if showsSigning, case .signing(let path) = state.stage {
+            if showsSigning, let path = signingPath {
                 ShrincsChainAssemblyView(
                     path: path,
                     progress: controller.assemblyProgress,
@@ -81,12 +87,8 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         .toolbar {
             ToolbarItem(placement: .principal) {
                 ZStack {
-                    Text("Quantum vault")
-                        .opacity(showsSigning ? 0 : 1)
-                        .blur(radius: showsSigning && !reduceMotion ? 2 : 0)
-                    Text("Signing spend")
-                        .opacity(showsSigning ? 1 : 0)
-                        .blur(radius: !showsSigning && !reduceMotion ? 2 : 0)
+                    Text("Quantum vault").opacity(showsSigning ? 0 : 1)
+                    Text("Signing spend").opacity(showsSigning ? 1 : 0)
                 }
                 .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsSigning)
                 .font(.headline)
@@ -96,8 +98,16 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 .accessibilityAddTraits(.isHeader)
             }
         }
-        .onAppear { showsSigning = controller.showsSigning }
+        .onAppear {
+            if controller.showsSigning {
+                signingPath = displayedPath
+                showsSigning = true
+            }
+        }
         .onChange(of: controller.showsSigning) { _, next in
+            if next {
+                signingPath = displayedPath
+            }
             withAnimation(pushAnimation) { showsSigning = next }
         }
         .onChange(of: state.stage) { _, stage in
@@ -120,42 +130,45 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             contentHeight: directDepositHeight,
             fitsContent: true
         ) {
-            VStack(spacing: 20) {
-                PaymentCodeCard(
-                    content: directDepositAddress,
-                    size: 208,
-                    onCopy: copyDirectAddress,
-                    onShare: copyDirectAddress
-                )
-                .padding(.top, 8)
-
-                VStack(spacing: 8) {
-                    Text(directDepositAddress)
-                        .font(.footnote.monospaced())
-                        .foregroundStyle(.primary)
-                        .multilineTextAlignment(.center)
-                        .textSelection(.enabled)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    Text(
-                        controller.isMainnet
-                            ? "Send L-BTC to this confidential Liquid address (27,000 sat or more). felt automatically locks it into your SHRINCS Simplicity vault."
-                            : "Send Liquid Testnet L-BTC to this confidential address. felt automatically locks it into your SHRINCS vault."
+            ScrollView {
+                VStack(spacing: 20) {
+                    PaymentCodeCard(
+                        content: directDepositAddress,
+                        size: typeSize.isAccessibilitySize ? 168 : 208,
+                        onCopy: copyDirectAddress,
+                        onShare: copyDirectAddress
                     )
-                    .cashuText(.caption)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(.horizontal, 8)
+                    .padding(.top, 8)
 
-                Button("Copy address", action: copyDirectAddress)
-                    .flatSheetSecondaryButton()
-                    .accessibilityIdentifier("shrincs-copy-direct-address")
+                    VStack(spacing: 8) {
+                        Text(directDepositAddress)
+                            .font(.footnote.monospaced())
+                            .foregroundStyle(.primary)
+                            .multilineTextAlignment(.center)
+                            .textSelection(.enabled)
+                            .fixedSize(horizontal: false, vertical: true)
+
+                        Text(
+                            controller.isMainnet
+                                ? "Send L-BTC to this confidential Liquid address (27,000 sat or more). felt automatically locks it into your SHRINCS Simplicity vault."
+                                : "Send Liquid Testnet L-BTC to this confidential address. felt automatically locks it into your SHRINCS vault."
+                        )
+                        .cashuText(.caption)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .padding(.horizontal, 8)
+
+                    Button("Copy address", action: copyDirectAddress)
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("shrincs-copy-direct-address")
+                }
+                .padding(.horizontal, 20)
+                .padding(.bottom, 16)
+                .contentFitMeasured { directDepositHeight = $0 }
             }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 16)
-            .contentFitMeasured { directDepositHeight = $0 }
+            .scrollBounceBehavior(.basedOnSize)
             .task {
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(8))
@@ -234,17 +247,25 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     private var activeBody: some View {
         VStack(spacing: 0) {
-            AmountLockup(
-                parts: AmountFormatter.satsParts(state.amountSats, useBitcoinSymbol: settings.useBitcoinSymbol),
-                role: .amountHero
-            )
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.valueRoll, value: state.amountSats)
-            .padding(.top, HeroAmountMetrics.topInset)
-            .padding(.horizontal, HeroAmountMetrics.sideInset)
+            if state.amountSats > 0 || state.stage != .funding {
+                AmountLockup(
+                    parts: AmountFormatter.satsParts(state.amountSats, useBitcoinSymbol: settings.useBitcoinSymbol),
+                    role: .amountHero
+                )
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.valueRoll, value: state.amountSats)
+                .padding(.top, HeroAmountMetrics.topInset)
+                .padding(.horizontal, HeroAmountMetrics.sideInset)
+            } else {
+                Text("Moving bitcoin in")
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .padding(.top, HeroAmountMetrics.topInset)
+                    .padding(.horizontal, HeroAmountMetrics.sideInset)
+            }
 
             Text(statusLine)
-                .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                .minimumScaleFactor(0.75)
+                .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.6)
                 .multilineTextAlignment(.center)
                 .cashuText(.body)
                 .monospacedDigit()
@@ -327,6 +348,8 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                              : (state.stateLost ? "Seed restored · stateless fallback" : "Signing path · leaf \(state.nextLeaf)"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
+                            .multilineTextAlignment(.leading)
+                            .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.opacity)
                         Text(state.statefulExhausted
                              ? "Stateful spine is complete; future spends use the stateless subtree"
@@ -335,6 +358,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                                 : "Tap to simulate restoring 12 words on a new phone"))
                             .cashuText(.caption)
                             .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.opacity)
                     }
@@ -365,9 +389,11 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     private func liquidReceiptRows(txid: String) -> some View {
         VStack(spacing: 0) {
             PaymentMetadataRow(label: "Path", value: displayedPath.shortLabel, layout: .history)
-            if let height = state.confirmedHeight, isConfirmed {
-                PaymentMetadataRow(label: "Liquid block", value: height.formatted(), layout: .history)
-            }
+            PaymentMetadataRow(
+                label: "\(state.networkLabel) block",
+                value: state.confirmedHeight.map { $0.formatted() } ?? "Pending",
+                layout: .history
+            )
             PaymentMetadataRow(label: "Network fee", value: sats(state.feeSats), layout: .history)
             PaymentMetadataRow(
                 label: "Transaction ID",
@@ -413,19 +439,20 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             }
             .frame(maxWidth: .infinity, minHeight: 54)
         case .empty:
-            if controller.isPreparingMoveIn {
-                HStack(spacing: 8) {
-                    ProgressView().controlSize(.small)
-                    Text("Preparing swap…")
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                }
-                .padding(.vertical, 18)
-            } else {
-                VStack(spacing: 4) {
+            VStack(spacing: 4) {
+                if controller.isPreparingMoveIn {
+                    HStack(spacing: 8) {
+                        ProgressView().controlSize(.small)
+                        Text("Preparing swap…")
+                            .cashuText(.metadata)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 54)
+                } else {
                     switch way {
                     case .moveIn:
                         Button("Move bitcoin in") {
+                            HapticFeedback.selection()
                             if let onMoveIn {
                                 onMoveIn()
                             } else {
@@ -437,6 +464,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                         .accessibilityIdentifier("shrincs-move-in")
                     case .receive:
                         Button("Receive bitcoin") {
+                            HapticFeedback.selection()
                             onReceive?()
                         }
                         .flatSheetSecondaryButton()
@@ -451,19 +479,23 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                                 .multilineTextAlignment(.center)
                                 .fixedSize(horizontal: false, vertical: true)
                         }
-                        .padding(.vertical, 18)
+                        .frame(maxWidth: .infinity, minHeight: 54)
                     case .unknown:
                         EmptyView()
                     }
+                }
 
-                    if !state.address.isEmpty {
-                        Button("Deposit L-BTC directly") {
-                            HapticFeedback.selection()
-                            showsDirectDeposit = true
-                        }
-                        .ctaStackTextLinkButton()
-                        .accessibilityIdentifier("shrincs-direct-deposit")
+                // Reserve the direct-deposit row whenever the vault address is ready so
+                // switching into "Preparing swap…" never collapses the bottom bar by 44pt.
+                if !state.address.isEmpty {
+                    Button("Deposit L-BTC directly") {
+                        HapticFeedback.selection()
+                        showsDirectDeposit = true
                     }
+                    .ctaStackTextLinkButton()
+                    .disabled(controller.isPreparingMoveIn)
+                    .opacity(controller.isPreparingMoveIn ? 0.45 : 1)
+                    .accessibilityIdentifier("shrincs-direct-deposit")
                 }
             }
         case .funding:
@@ -472,6 +504,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             EmptyView()
         case .protected:
             Button("Move back to wallet") {
+                HapticFeedback.selection()
                 controller.signAndMoveBack(reduceMotion: reduceMotion)
             }
             .flatSheetSecondaryButton()
@@ -479,6 +512,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             .accessibilityIdentifier("shrincs-sign")
         case .signing:
             Button("Cancel", role: .cancel) {
+                HapticFeedback.selection()
                 controller.cancelSigning()
             }
             .flatSheetSecondaryButton()
@@ -489,7 +523,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             EmptyView()
         case .confirmed:
             Button("Done") {
+                HapticFeedback.selection()
                 controller.resetAfterConfirm()
+                onDone?()
             }
             .flatSheetSecondaryButton()
             .opaqueInBar()
@@ -518,7 +554,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     private var isEmptyOrLoading: Bool {
         switch state.stage {
-        case .loading, .empty, .funding: true
+        case .loading, .empty: true
         default: false
         }
     }
@@ -545,10 +581,12 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     private var statusLine: String {
         switch state.stage {
-        case .loading, .empty, .funding:
+        case .loading, .empty:
             state.networkLabel
+        case .funding:
+            controller.fundingStatusText
         case .protected:
-            "\(sats(state.feeSats)) Liquid fee to move back · \(displayedPath.shortLabel)"
+            "\(sats(state.feeSats)) to move back · \(displayedPath.shortLabel)"
         case .signing:
             "Signing with SHA-256 hash chains"
         case .confirming:

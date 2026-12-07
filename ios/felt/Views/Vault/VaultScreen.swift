@@ -68,7 +68,8 @@ struct VaultScreen: View {
                     controller: shrincs,
                     way: shrincsWay,
                     onMoveIn: moveInShrincs,
-                    onReceive: receive
+                    onReceive: receive,
+                    onDone: { dismiss() }
                 ) {
                     railPicker
                 }

@@ -233,6 +233,8 @@ final class ShrincsVaultController: ObservableObject {
     private var watching: AnyCancellable?
     private var seed: Data?
     private var attachedNetwork: LiquidNetwork?
+    private var isConfiguring = false
+    private var isRefreshing = false
     private var task: Task<Void, Never>?
     private var spendTxids: Set<String> = []
     private var fundingToSpend: [String: String] = [:]
@@ -421,13 +423,18 @@ final class ShrincsVaultController: ObservableObject {
 
     private func configure(mnemonic: String, network: LiquidNetwork) async {
         let derived = ShrincsEngine.deriveSeed(from: Data(mnemonic.utf8))
-        if seed == derived, attachedNetwork == network, !state.address.isEmpty {
-            await refresh()
-            return
+        if seed == derived, attachedNetwork == network {
+            if isConfiguring { return }
+            if !state.address.isEmpty {
+                await refresh()
+                return
+            }
         }
 
         seed = derived
         attachedNetwork = network
+        isConfiguring = true
+        defer { isConfiguring = false }
         errorMessage = nil
         transactions = []
         recentBlocks = []
@@ -492,7 +499,9 @@ final class ShrincsVaultController: ObservableObject {
 
     /// Poll Blockstream Esplora (and active SideSwap orders on mainnet) for live vault state.
     func refresh() async {
-        guard isLive, !state.address.isEmpty else { return }
+        guard isLive, !state.address.isEmpty, !isRefreshing else { return }
+        isRefreshing = true
+        defer { isRefreshing = false }
         errorMessage = nil
         let address = state.address
         let network = state.network
@@ -1164,18 +1173,12 @@ final class ShrincsVaultController: ObservableObject {
                     self.state.lastCostMWU = result.costMwu
                     self.state.lastSigningMs = result.signingMs
                     self.state.lastVsize = result.vsize
+                    self.assemblyProgress = 0.85
 
-                    if !reduceMotion {
-                        for step in 5...10 {
-                            self.assemblyProgress = Double(step) / 10.0
-                            try? await Task.sleep(for: .milliseconds(70))
-                            guard !Task.isCancelled else { return }
-                        }
-                    }
-
-                    // 2) Broadcast real signed Elements transaction to Liquid!
+                    // 2) Broadcast real signed Elements transaction to Liquid immediately (no artificial sleep).
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
+                    self.assemblyProgress = 1.0
 
                     let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
                     Self.saveNextLeaf(next, forCMR: cmr, network: network)
@@ -1197,7 +1200,7 @@ final class ShrincsVaultController: ObservableObject {
                     self.assemblyDone = true
                     HapticFeedback.notification(.success)
 
-                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 500 : 1_100))
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 400 : 900))
                     guard !Task.isCancelled else { return }
                     self.showsSigning = false
                     self.state.stage = .confirming(path: path)
@@ -1385,30 +1388,30 @@ final class ShrincsVaultController: ObservableObject {
     private static func describePegIn(_ entry: SideSwapClient.PegTxStatus) -> String {
         switch entry.txState {
         case "Done":
-            return "Settled onto Liquid"
+            return "Locked in the vault"
         case "Processing":
-            return "Swapping onto Liquid…"
+            return "Moving into the vault…"
         case "InsufficientAmount":
-            return "Deposit below SideSwap minimum"
+            return "Deposit below minimum"
         default:
             if let c = entry.detectedConfs, let t = entry.totalConfs, t > 0 {
                 return "Confirming on Bitcoin (\(c)/\(t))…"
             }
-            return "Confirming on Bitcoin…"
+            return "On its way into the vault…"
         }
     }
 
     private static func describePegOut(_ entry: SideSwapClient.PegTxStatus) -> String {
         switch entry.txState {
         case "Done":
-            return "Sent back to your Bitcoin wallet"
+            return "Back in your wallet"
         case "Processing":
-            return "Sending back to your Bitcoin wallet…"
+            return "Sending back to your wallet…"
         case "InsufficientAmount":
-            return "Spend below SideSwap minimum"
+            return "Amount below minimum"
         default:
             if let c = entry.detectedConfs, let t = entry.totalConfs, t > 0 {
-                return "Swapping back to Bitcoin (\(c)/\(t))…"
+                return "Returning to your wallet (\(c)/\(t))…"
             }
             return "Confirming on Liquid…"
         }

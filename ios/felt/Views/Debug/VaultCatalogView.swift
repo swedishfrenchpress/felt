@@ -212,13 +212,15 @@ struct VaultCatalogView: View {
                 VaultPreviewView()
             case .shrincs:
                 ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: false))
+                    .id("shrincs-\(data)")
             case .shrincsStateless:
                 ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: true))
+                    .id("shrincs-stateless-\(data)")
             case .shrincsSigning:
                 ShrincsChainAssemblyView(
                     path: data == .worst ? .statelessFallback : .stateful(leaf: data == .many ? 189 : 1),
-                    progress: 0.65,
-                    isDone: false,
+                    progress: data == .empty ? 0.0 : 0.65,
+                    isDone: data == .many,
                     liveSigningMs: data == .worst ? 12_450 : nil
                 )
                     .navigationTitle("Signing spend")
@@ -226,16 +228,29 @@ struct VaultCatalogView: View {
             case .shrincsBlockstream:
                 ScrollView {
                     VStack(spacing: 20) {
-                        BlockstreamCheckSection(state: .checked(.liveTestnetSample), startsOpen: true)
                         BlockstreamCheckSection(
-                            state: .waitingForSpend(
-                                cmr: ShrincsVaultState.testnetSample.cmr,
-                                prunedBytes: 3_202,
-                                costMWU: 26_388_706
-                            ),
+                            state: .checked(Self.blockstreamCheckSample(for: data)),
+                            network: data == .worst ? .mainnet : .testnet,
                             startsOpen: true
                         )
-                        BlockstreamCheckSection(state: .unreachable("Offline"), startsOpen: true)
+                        BlockstreamCheckSection(
+                            state: .waitingForSpend(
+                                cmr: data == .empty ? "" : ShrincsVaultState.testnetSample.cmr,
+                                prunedBytes: data == .worst ? 7_420 : 3_202,
+                                costMWU: data == .worst ? 51_451_322 : 26_388_706
+                            ),
+                            network: data == .worst ? .mainnet : .testnet,
+                            startsOpen: true
+                        )
+                        BlockstreamCheckSection(
+                            state: .unreachable(
+                                data == .worst
+                                    ? "The request timed out while connecting to blockstream.info/liquid/api/tx/61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097"
+                                    : "Offline"
+                            ),
+                            network: data == .worst ? .mainnet : .testnet,
+                            startsOpen: true
+                        )
                     }
                     .padding(20)
                 }
@@ -283,6 +298,36 @@ private extension VaultCatalogView {
         }
         if forceStateless { s.stateLost = true }
         return s
+    }
+
+    static func blockstreamCheckSample(for data: CatalogData) -> BlockstreamEsploraCheck {
+        switch data {
+        case .worst:
+            return BlockstreamEsploraCheck(
+                network: .mainnet,
+                txid: "61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097",
+                version: 2,
+                locktime: 4_178_579,
+                size: 58_420,
+                weight: 59_812,
+                discountVsize: 14_953,
+                fee: 530_000,
+                confirmed: false,
+                blockHeight: nil,
+                blockHash: nil,
+                blockTime: nil,
+                witnessLengths: [23_514, 7_420, 32, 33],
+                leafVersionHex: "0xbe",
+                witnessCMRHex: "9591888f03465b21d96f6406cd4ac2127214ae6a1fb52c88fec40766e5840f47",
+                expectedCMR: "9591888f03465b21d96f6406cd4ac2127214ae6a1fb52c88fec40766e5840f47",
+                rawJSON: BlockstreamEsploraCheck.liveTestnetSample.rawJSON,
+                costMWU: 51_451_322,
+                signingMs: 12_450,
+                leafIndex: 190
+            )
+        default:
+            return .liveTestnetSample
+        }
     }
 }
 
