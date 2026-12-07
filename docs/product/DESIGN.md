@@ -1062,10 +1062,16 @@ hairline `CanvasDivider` or a quiet fill.
 shapes (`Capsule`, `RoundedRectangle(cornerRadius: 12)`) that hold real
 interactive content, never on text for texture. Every toolbar item turns off
 iOS 26's shared glass background with `.withoutSharedBackground()`, so toolbar
-icons stand bare on the canvas. What iOS draws itself and gives no way to turn
-off stays as the system draws it: the floating tab bar, the navigation back
-button, menus, alerts and the keyboard. Do not replace those with custom
-controls to get rid of their glass; they stay native.
+icons stand bare on the canvas. The navigation back button is the one system
+control replaced to lose its glass: `.bareBackButton()` hides it and puts a
+bare `chevron.backward` in the leading slot, with the swipe back kept working
+(every pushed screen: Settings and the pages under it, History and the vault,
+2026-12-07; iOS gives the system back item no way to drop its shared
+background). Android's `BarBackButton` is the same bare chevron, with no
+circle behind it. What else iOS draws itself and gives no
+way to turn off stays as the system draws it: the floating tab bar, menus,
+alerts and the keyboard. Do not replace those with custom controls to get rid
+of their glass; they stay native.
 
 ## 5. Components
 
@@ -1824,15 +1830,15 @@ extension only draws.
   the Send arrow in the padlock grid's cells on its face at 55% ink with the
   rest at 10%, and no liquid, since nothing is in it. Under it "No Bitcoin to
   Send" and "Bitcoin you receive will be ready to send from here.", and
-  "Enter an amount" in Continue's place (`flatSheetSecondaryButton`). The
-  amount stays where it is, and the empty face drops "₿0 available" because
-  the amount already says zero. Enter an amount cross-fades to the keypad
-  (`FeltMotion.crossFade`); leaving the tab with nothing typed brings the
-  empty state back. Nothing moves, on arrival or after: the Send tab opens as
+  nothing in Continue's place: there is no way to enter an amount at zero.
+  The amount stays where it is, and the empty face drops "₿0 available"
+  because the amount already says zero. When bitcoin arrives, or a scan pins
+  a recipient, the keypad cross-fades in (`FeltMotion.crossFade`).
+  Nothing moves, on arrival or after: the Send tab opens as
   often as Home. The user picked Still from three readings of the block
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
-  Why: at zero the keypad offers nothing to do; the user wanted an empty
-  state that keeps the zero and the way to enter an amount.
+  Why: at zero the keypad offers nothing to do, and a button that only opens
+  the keypad onto a zero adds a step that leads nowhere.
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Espresso's check

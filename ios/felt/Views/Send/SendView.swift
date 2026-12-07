@@ -30,9 +30,6 @@ struct SendView: View {
     @State private var showsScanner = false
     /// A scan taken on this tab, held until its scanner has closed.
     @State private var scannedRequest: BitcoinRequest?
-    /// "Enter an amount" was tapped on the empty state, so the keypad shows
-    /// although there is nothing to spend.
-    @State private var entersAmount = false
     @ObservedObject private var vault = VaultManager.shared
 
     // MARK: Amount
@@ -53,7 +50,7 @@ struct SendView: View {
     /// wallet never flashes it on launch.
     private var showsEmptyState: Bool {
         walletManager.hasLoadedTransactions && walletManager.balance == 0
-            && destination == nil && amountString.isEmpty && !isUsingMax && !entersAmount
+            && destination == nil && amountString.isEmpty && !isUsingMax
     }
 
     private var exceedsBalance: Bool {
@@ -149,10 +146,6 @@ struct SendView: View {
             }
             amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
         }
-        .onChange(of: isSelected) { _, selected in
-            // Leaving with nothing typed puts the empty state back for next time.
-            if !selected, amountString.isEmpty { entersAmount = false }
-        }
         .onChange(of: walletManager.balance) { _, balance in
             // Max means the whole balance, whatever it becomes.
             if isUsingMax {
@@ -205,17 +198,6 @@ struct SendView: View {
                     Spacer(minLength: 24)
                     SendEmptyState()
                     Spacer(minLength: 24)
-                    Button {
-                        HapticFeedback.selection()
-                        entersAmount = true
-                    } label: {
-                        Text("Enter an amount")
-                    }
-                    .flatSheetSecondaryButton()
-                    .accessibilityIdentifier("send-enter-amount")
-                    .padding(.horizontal)
-                    .padding(.top, 12)
-                    .padding(.bottom, 16)
                 }
                 .transition(.opacity)
             } else {
@@ -359,7 +341,6 @@ struct SendView: View {
         isUsingMax = false
         requestedSats = nil
         destination = nil
-        entersAmount = false
         if showingHistory {
             navigationManager.openHistory()
         } else {

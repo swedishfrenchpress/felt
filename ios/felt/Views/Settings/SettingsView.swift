@@ -68,6 +68,7 @@ struct SettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Settings")
+        .bareBackButton()
         .accessibilityIdentifier("settings-screen")
         .backdropSheet(isPresented: $showCurrencySheet) {
             CurrencyPickerSheet()
@@ -286,6 +287,7 @@ struct SettingsView: View {
                 .padding(.bottom, 32)
         }
         .navigationTitle("Backup & Restore")
+        .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         // Presented here, not on the root page: this pushed page is what is
         // visible behind the sheet, so it owns the presentation and the blur.
@@ -303,6 +305,7 @@ struct SettingsView: View {
                 .padding(.bottom, 32)
         }
         .navigationTitle("App Lock")
+        .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
     }
 
@@ -528,6 +531,7 @@ struct ServerSettingsView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .navigationTitle("Server")
+        .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("server-screen")
         .animation(reduceMotion ? nil : FeltMotion.flip, value: errorMessage)
@@ -617,12 +621,10 @@ struct RestoreWalletView: View {
         .animation(FeltMotion.stepSwap, value: step == .seed)
         .navigationTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
-        // The system's own back button while going back is allowed, so the
-        // swipe from the screen's edge works here as on every other screen.
-        // A hand-made chevron in its place turned that swipe off. Forward
-        // only once the seed is being checked or the wallet has been
-        // replaced: then there is no back button and no swipe.
-        .navigationBarBackButtonHidden(step != .seed || isRestoringSeed)
+        // The bare back chevron, with the edge swipe, while going back is
+        // allowed. Forward only once the seed is being checked or the wallet
+        // has been replaced: then there is no back button and no swipe.
+        .bareBackButton(step == .seed && !isRestoringSeed)
         .toolbarBackground(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .backdropSheet(isPresented: $showReplaceConfirm) {
@@ -993,6 +995,7 @@ struct ICloudBackupSettingsView: View {
             }
         }
         .navigationTitle("iCloud Backup")
+        .bareBackButton()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)
         .backdropSheet(isPresented: $showEnableConfirm) {

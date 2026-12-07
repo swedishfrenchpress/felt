@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
-import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -128,19 +129,14 @@ class MainActivityJourneyTest {
             .awaitText("Share")
             .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendScreen)
-            // Nothing to spend: the empty block stands where the keypad would.
+            // Nothing to spend: the empty block stands where the keypad would,
+            // with nothing to continue with.
             .awaitTag(UiTestTags.SendEmptyState)
-            .tapTag(UiTestTags.SendEnterAmount)
-            .awaitText("Continue")
-            .tapTab(Routes.HOME)
+        compose.onAllNodesWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertCountEquals(0)
+        robot.tapTab(Routes.HOME)
             .awaitTag(UiTestTags.WalletScreen)
-        // Leaving with nothing typed puts the empty state back, and with
-        // nothing entered there is nothing to continue with.
-        robot.tapTab(Routes.SEND)
+            .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendEmptyState)
-            .tapTag(UiTestTags.SendEnterAmount)
-            .awaitText("Continue")
-        compose.onNodeWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertIsNotEnabled()
         assertEquals(0, app.engine.broadcastCount)
     }
 

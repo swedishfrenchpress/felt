@@ -23,14 +23,12 @@ import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 internal object SendEmptyCopy {
     const val Title = "No Bitcoin to Send"
     const val Detail = "Bitcoin you receive will be ready to send from here."
-    const val EnterAmount = "Enter an amount"
 }
 
 /**
  * The Send tab when there is nothing to spend (iOS `SendEmptyState`): an
  * empty glass block with the Send arrow on its face, a title and one line. It
- * stands where the keypad would, under the amount, and "Enter an amount"
- * brings the keypad back. The sizes and type are the full-screen empty
+ * stands where the keypad and Continue would, under the amount. The sizes and type are the full-screen empty
  * state's, so the empty screens read as one family. Nothing moves, on arrival
  * or after: the Send tab opens as often as Home.
  */

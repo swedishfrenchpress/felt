@@ -29,13 +29,6 @@ internal class SendFlowState {
     /** An amount a request asked for, waiting for the keypad to take it up. */
     var requestedAmountSats by mutableStateOf<Long?>(null)
 
-    /**
-     * "Enter an amount" was tapped on the empty state, so the keypad shows
-     * although there is nothing to spend. Leaving the tab with nothing typed
-     * lets go of it.
-     */
-    var entersAmount by mutableStateOf(false)
-
     /** What the open sheet is reviewing; null while the sheet is closed. */
     var review by mutableStateOf<SendAmount?>(null)
 
@@ -55,6 +48,5 @@ internal class SendFlowState {
         recipient = null
         requestedAmountSats = null
         review = null
-        entersAmount = false
     }
 }
