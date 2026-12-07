@@ -85,6 +85,7 @@ struct FeltApp: App {
                 #endif
             }
             .preferredColorScheme(settings.appearance.colorScheme)
+            .environment(\.feltTheme, settings.theme)
         }
     }
 

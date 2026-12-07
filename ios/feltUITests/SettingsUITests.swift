@@ -111,15 +111,23 @@ final class SettingsUITests: UITestBase {
     func testThemeChoicePersistsAcrossRelaunch() {
         navigateToSettings()
         let theme = app.buttons["settings-theme"]
-        XCTAssertTrue(theme.label.contains("System"))
+        XCTAssertTrue(theme.label.contains("Blocks"))
         tapWhenReady(theme)
+        XCTAssertTrue(app.otherElements["theme-preview"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["theme-tulip"])
         tapWhenReady(app.buttons["Dark"], timeout: 5)
-        XCTAssertTrue(theme.label.contains("Dark"))
+        XCTAssertTrue(app.buttons["theme-tulip"].isSelected)
+        tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
+        XCTAssertTrue(app.buttons["settings-theme"].label.contains("Tulip"))
         relaunchPreservingWallet()
         navigateToSettings()
-        XCTAssertTrue(app.buttons["settings-theme"].label.contains("Dark"))
+        XCTAssertTrue(app.buttons["settings-theme"].label.contains("Tulip"))
         tapWhenReady(app.buttons["settings-theme"])
-        tapWhenReady(app.buttons["System"], timeout: 5)
+        XCTAssertTrue(app.buttons["Dark"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Dark"].isSelected)
+        XCTAssertTrue(app.buttons["theme-tulip"].isSelected)
+        tapWhenReady(app.buttons["System"])
+        tapWhenReady(app.buttons["theme-blocks"])
     }
 
     func testCurrencyNamesRemainAccessibleAtLargeTextSizes() {

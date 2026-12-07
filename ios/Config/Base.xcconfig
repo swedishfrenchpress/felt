@@ -3,3 +3,8 @@
 // Signing lives outside the repo: copy Local.xcconfig.example to Local.xcconfig
 // and put your own Apple team there. Local.xcconfig is gitignored.
 #include? "Local.xcconfig"
+
+// The Tulip theme's home screen icon, set from Settings, Theme
+// (AppIconSwitcher). Listed so the asset catalog compiler builds it and
+// writes it into Info.plist as an alternate icon.
+ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES = AppIcon-Tulip

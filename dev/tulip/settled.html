@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settled bloom</title>
+<style>
+/*
+VOICE: a quiet comparison bench; the four cards are the subject
+IDEA: a contact sheet of one moment, the settled bloom, in four treatments
+PICTURE: the settled card itself at true points, footage playing, light above dark
+COLOUR and TYPE: neutral bench greys and the system font; the cards bring felt's own
+LAYOUT: recommendation first in words and in order; four columns, two rows, stacking on a phone
+*/
+:root{color-scheme:light dark;--pg:light-dark(#e8e8eb,#121214);--pi:light-dark(#1d1d1f,#ececef);--pm:light-dark(#5b5b62,#a3a3aa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.wrap{max-width:1640px;margin:0 auto;padding:32px max(3vw,16px) 64px}
+h1{font-size:40px;line-height:1.05;margin:0 0 10px;letter-spacing:-.4px}
+.lede{margin:0 0 28px;max-width:760px;color:var(--pm);font-size:17px}
+.lede b{color:var(--pi)}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:20px}
+@media(max-width:1100px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.grid{grid-template-columns:minmax(0,1fr)}}
+.opt{display:flex;flex-direction:column;gap:10px}
+.opt h2{font-size:19px;margin:0;line-height:1.2}
+.opt h2 small{font-size:14px;font-weight:600;color:#1f8a3b;margin-left:6px}
+.opt p{margin:0;font-size:15px;color:var(--pm)}
+.opt.rec .cards{box-shadow:0 0 0 3px #1f8a3b;border-radius:22px}
+.cards{display:flex;flex-direction:column;border-radius:20px;overflow:hidden}
+/* The card on its page, in iOS points and colours. */
+.ph{--bg:#fff;--l1:#000;--l2:rgba(60,60,67,.6);--sh:rgba(0,0,0,.07);--pink1:#f7a9c6;--pink2:#d9467d;--leaf:#3a8a52;background:var(--bg);color:var(--l1);padding:20px 20px 18px}
+.ph.dark{--bg:#000;--l1:#fff;--l2:rgba(235,235,245,.6);--sh:rgba(0,0,0,.3);--pink1:#f59ac0;--pink2:#e0568b;--leaf:#4cb36d}
+.scene{position:relative;height:116px;display:grid;place-items:center}
+.bloom{position:relative;width:72px;height:72px;filter:drop-shadow(0 3px 5px var(--sh))}
+.words{margin-top:24px;display:flex;flex-direction:column;gap:4px}
+.r1{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ttl{font-size:20px;line-height:25px;font-weight:600}
+.key{font-size:17px;font-weight:500;color:var(--l2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.det{font-size:15px;line-height:20px;color:var(--l2)}
+.loop{position:absolute;inset:0;overflow:hidden}
+.loop video,.loop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+/* 1. Window: a small, sharp round window, at the footage's own resolution. */
+.win{position:absolute;left:50%;top:50%;width:112px;height:112px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden}
+.win::after{content:"";position:absolute;inset:0;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.06);background:radial-gradient(closest-side,rgba(255,255,255,.28),rgba(255,255,255,0) 75%)}
+.dark .win::after{box-shadow:inset 0 0 0 1px rgba(255,255,255,.08);background:radial-gradient(closest-side,rgba(0,0,0,.35),rgba(0,0,0,0) 75%)}
+/* 2. Halo: what the Bloom page shows now. */
+.halo{position:absolute;left:50%;top:50%;width:330px;height:150px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;-webkit-mask-image:radial-gradient(closest-side,#000 50%,transparent);mask-image:radial-gradient(closest-side,#000 50%,transparent);opacity:.7;filter:blur(2.5px) saturate(.95)}
+.dark .halo{mix-blend-mode:screen;opacity:.85}
+/* 3. Panel: the footage fills the scene, sharp, behind a light scrim. */
+.panel{position:absolute;inset:0;border-radius:14px;overflow:hidden}
+.panel::after{content:"";position:absolute;inset:0;background:radial-gradient(closest-side,rgba(255,255,255,.35),rgba(255,255,255,0))}
+.dark .panel::after{background:radial-gradient(closest-side,rgba(0,0,0,.45),rgba(0,0,0,.1))}
+.credits{margin-top:28px;font-size:14px;color:var(--pm)}
+.credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>The settled bloom, four ways</h1>
+  <p class="lede"><b>Recommended: Window.</b> The footage sits sharp in a small round window behind the bloom, at about its own resolution, so you can see it is tulips without it taking over the card. Halo is today's soft version, Panel is the most footage, and Bloom only is what the app ships now. Light above, dark below; the footage is playing.</p>
+  <div class="grid" id="grid"></div>
+  <p class="credits">Footage: <a href="https://www.movingimagearchive.com/sources/amateur-film-medicus-collection-new-york-world-s-fair-1939-40-reel-5-part-i-6474d159?clip=92c8a2e2-c269-5f76-9c65-f8680b539036">Amateur film: Medicus collection: New York World's Fair, 1939–40, Reel 5, Part I</a> (1939), pink tulips, in light; <a href="https://www.movingimagearchive.com/sources/going-steady?clip=709c2e21-6e11-5f26-923c-3a493a980628">Going Steady?</a> (1951), white tulips, in dark. Both slowed to half speed and muted. Reduce Motion shows one still frame.</p>
+</div>
+<script>
+{
+const OPTIONS = [
+  { key: 'window', name: 'Window', rec: true, line: 'Sharp, small and round. The footage reads as tulips; the bloom stays the subject.' },
+  { key: 'halo', name: 'Halo', line: 'Today’s version: wide and blurred. Soft, but hard to tell what it is.' },
+  { key: 'panel', name: 'Panel', line: 'The footage fills the scene, sharp. The most film, the loudest card.' },
+  { key: 'none', name: 'Bloom only', line: 'No footage. What the app ships until the rights are confirmed.' },
+];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CLIP = { light: { src: 'footage/tulips-pink.mp4', poster: 'footage/tulips-pink.jpg' }, dark: { src: 'footage/tulips-white.mp4', poster: 'footage/tulips-white.jpg' } };
+const BLOOM = `<svg class="bloom" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pink1)"/><stop offset="1" stop-color="var(--pink2)"/></linearGradient></defs>
+  <path d="M32 46V62" stroke="var(--leaf)" stroke-width="2.6" stroke-linecap="round"/><path d="M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z" fill="var(--leaf)"/>
+  <path d="M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z" fill="var(--pink2)"/><path d="M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z" fill="var(--pink2)"/>
+  <path d="M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z" fill="url(#g)"/><path d="M26.5 27.5l4 4L37.5 22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+// Two copies half a loop apart; the top one fades out over its seam.
+function loop(clip) {
+  const el = document.createElement('div'); el.className = 'loop';
+  if (reduce) { el.innerHTML = `<img src="${clip.poster}" alt="">`; return el; }
+  const mk = (at) => { const v = document.createElement('video'); Object.assign(v, { src: clip.src, poster: clip.poster, muted: true, loop: true, playsInline: true }); v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    v.addEventListener('loadedmetadata', () => { v.currentTime = at * v.duration; v.playbackRate = 0.5; v.play().catch(() => {}); }, { once: true }); return v; };
+  const b = mk(0.5), a = mk(0); el.append(b, a);
+  const tick = () => { const d = a.duration; if (d) a.style.opacity = Math.max(0, Math.min(1, Math.min(a.currentTime, d - a.currentTime) / 0.6)); requestAnimationFrame(tick); };
+  requestAnimationFrame(tick);
+  return el;
+}
+function card(opt, scheme) {
+  const ph = document.createElement('div'); ph.className = `ph ${scheme}`;
+  ph.innerHTML = `<div class="scene"></div><div class="words"><div class="r1"><span class="ttl">Received</span><span class="key">Dec 6, 9:12 PM</span></div><span class="det">Settled in block 978,926.</span></div>`;
+  const scene = ph.querySelector('.scene');
+  if (opt.key !== 'none') { const box = document.createElement('div'); box.className = { window: 'win', halo: 'halo', panel: 'panel' }[opt.key]; box.append(loop(CLIP[scheme])); scene.append(box); }
+  scene.insertAdjacentHTML('beforeend', BLOOM);
+  return ph;
+}
+const grid = document.getElementById('grid');
+for (const opt of OPTIONS) {
+  const col = document.createElement('section'); col.className = 'opt' + (opt.rec ? ' rec' : '');
+  col.innerHTML = `<h2>${opt.name}${opt.rec ? '<small>Recommended</small>' : ''}</h2><p>${opt.line}</p><div class="cards"></div>`;
+  col.querySelector('.cards').append(card(opt, 'light'), card(opt, 'dark'));
+  grid.append(col);
+}
+}
+</script>
+</body>
+</html>

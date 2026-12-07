@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiet window</title>
+<style>
+/*
+VOICE: a quiet review bench; the two phones are the subject
+IDEA: the settled receipt on a light phone and a dark phone, side by side
+PICTURE: the Window treatment behind the bloom, in four quieter readings
+COLOUR and TYPE: neutral bench greys and the system font; the phones bring felt's own
+LAYOUT: two phones at true points, scaled only to fit; the picker floats at the bottom
+*/
+:root{color-scheme:light dark;--pg:light-dark(#e8e8eb,#121214);--pi:light-dark(#1d1d1f,#ececef);--pm:light-dark(#5b5b62,#a3a3aa)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:28px max(3vw,16px) 120px}
+.head{display:flex;flex-wrap:wrap;gap:8px 28px;align-items:baseline;margin-bottom:20px}
+.head h1{font-size:34px;line-height:1.1;margin:0;letter-spacing:-.3px}
+.head p{margin:0;color:var(--pm);max-width:620px}
+.head p b{color:var(--pi)}
+.phones{display:flex;justify-content:center;gap:24px}
+.device{width:410px;height:864px;border-radius:64px;background:#0e0e10;padding:10px;flex:none;box-shadow:0 40px 70px -30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.07)}
+.credits{margin-top:24px;font-size:14px;color:var(--pm);text-align:center}
+.credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+
+/* The phone, in iOS points and colours. */
+.ph{--bg:#fff;--l1:#000;--l2:rgba(60,60,67,.6);--grp:#f2f2f7;--blue:#007aff;--sh:rgba(0,0,0,.07);--pink1:#f7a9c6;--pink2:#d9467d;--leaf:#3a8a52;
+  width:390px;height:844px;border-radius:54px;overflow:hidden;background:var(--bg);color:var(--l1);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;line-height:1.3}
+.ph.dark{--bg:#000;--l1:#fff;--l2:rgba(235,235,245,.6);--grp:#1c1c1e;--blue:#0a84ff;--sh:rgba(0,0,0,.3);--pink1:#f59ac0;--pink2:#e0568b;--leaf:#4cb36d}
+.status{height:54px;display:flex;justify-content:space-between;align-items:center;padding:16px 34px 0 48px;font-weight:600;font-size:17px}
+.bat{width:27px;height:13px;border-radius:4px;border:1.5px solid var(--l1);position:relative;opacity:.9}
+.bat::after{content:"";position:absolute;top:1.5px;bottom:1.5px;left:1.5px;right:5px;background:var(--l1);border-radius:1.5px}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;padding:0 16px;font-size:17px}
+.nt{font-weight:600}.done{justify-self:end;color:var(--blue);font-weight:600}
+.amt{padding:18px 16px 0;text-align:center}
+.big{display:flex;justify-content:center;align-items:baseline;gap:6px}
+.big .n{font-size:44px;font-weight:600;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.big .u{font-size:22px;font-weight:600;color:var(--l2)}
+.fiat{font-size:17px;color:var(--l2);margin-top:2px;font-variant-numeric:tabular-nums}
+.card{padding:34px 20px 0}
+.scene{position:relative;height:116px;display:grid;place-items:center}
+.bloom{position:relative;width:72px;height:72px;filter:drop-shadow(0 3px 5px var(--sh))}
+.words{margin-top:24px;display:flex;flex-direction:column;gap:4px}
+.r1{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ttl{font-size:20px;line-height:25px;font-weight:600}
+.key{font-size:17px;font-weight:500;color:var(--l2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.det{font-size:15px;line-height:20px;color:var(--l2);min-height:40px}
+.rows{margin:24px 16px 0;background:var(--grp);border-radius:12px;padding:4px 16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;font-size:17px}
+.row .v{color:var(--l2);text-align:right}
+.fx{position:absolute;inset:0;pointer-events:none}
+.loop{position:absolute;inset:0;overflow:hidden}
+.loop video,.loop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* Every window: a disc behind the bloom, in the footage's own colours (black and white in dark). */
+.disc{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);border-radius:50%}
+.disc>.layer{position:absolute;inset:0;border-radius:50%;overflow:hidden}
+
+/* 1. Mist: a sharp middle that dissolves into a blurred, faded edge. */
+.v-mist .disc{width:132px;height:132px}
+.v-mist .soft{filter:blur(5px) saturate(.75);opacity:.42;-webkit-mask-image:radial-gradient(closest-side,#000 40%,transparent 100%);mask-image:radial-gradient(closest-side,#000 40%,transparent 100%)}
+.v-mist .sharp{filter:saturate(.7) contrast(.88);opacity:.5;-webkit-mask-image:radial-gradient(closest-side,#000 18%,transparent 64%);mask-image:radial-gradient(closest-side,#000 18%,transparent 64%)}
+.dark.v-mist .soft,.dark .v-mist .soft{opacity:.5}
+
+/* 2. Breath: the same feathered disc, almost gone, rising and falling slowly. */
+.v-breath .disc{width:128px;height:128px;animation:breathe 9s ease-in-out infinite}
+.v-breath .layer{filter:blur(1.5px) saturate(.7);-webkit-mask-image:radial-gradient(closest-side,#000 30%,transparent 92%);mask-image:radial-gradient(closest-side,#000 30%,transparent 92%)}
+@keyframes breathe{0%,100%{opacity:.14}50%{opacity:.5}}
+
+/* 3. Print: the footage as a faded halftone, in the page's own ink. */
+.v-print .disc{width:128px;height:128px}
+.v-print .layer{filter:grayscale(1) contrast(1.25) brightness(1.1);opacity:.4;
+  -webkit-mask-image:radial-gradient(circle,#000 .9px,transparent 1.35px),radial-gradient(closest-side,#000 35%,transparent 96%);
+  -webkit-mask-size:3px 3px,100% 100%;-webkit-mask-composite:source-in;
+  mask-image:radial-gradient(circle,#000 .9px,transparent 1.35px),radial-gradient(closest-side,#000 35%,transparent 96%);
+  mask-size:3px 3px,100% 100%;mask-composite:intersect}
+.v-print .tint{position:absolute;inset:0;border-radius:50%;background:radial-gradient(closest-side,rgba(217,70,125,.10),rgba(217,70,125,0));pointer-events:none}
+.dark .v-print .layer{opacity:.55;filter:grayscale(1) contrast(1.15) brightness(1.15)}
+.dark .v-print .tint{display:none}
+
+/* 4. Within: no disc; the footage shows only inside the bloom's petals, as their texture. */
+.v-within .petals{position:absolute;left:50%;top:50%;width:72px;height:72px;transform:translate(-50%,-50%);pointer-events:none}
+.v-within .petals .layer{position:absolute;inset:0;mix-blend-mode:overlay;opacity:.4;filter:grayscale(1) contrast(1.2) brightness(1.2)}
+.dark .v-within .petals .layer{opacity:.6}
+.v-within .ring{position:absolute;left:50%;top:50%;width:128px;height:128px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;opacity:.12;filter:blur(3px) saturate(.6);-webkit-mask-image:radial-gradient(closest-side,#000 25%,transparent 90%);mask-image:radial-gradient(closest-side,#000 25%,transparent 90%)}
+
+@media (prefers-reduced-motion:reduce){.v-breath .disc{animation:none;opacity:.32}}
+.rm .v-breath .disc{animation:none;opacity:.32}
+
+/* The picker: harness chrome, verbatim from PICKER.md. */
+.proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+.proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,.12)}
+.proto-picker[data-ready] .proto-picker-highlight{transition:transform 250ms cubic-bezier(.23,1,.32,1),width 250ms cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){.proto-picker[data-ready] .proto-picker-highlight{transition:none}}
+.proto-picker-item{position:relative;display:flex;align-items:center;height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.55);font:inherit;cursor:pointer;transition:color 150ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.proto-picker-item:hover{color:rgba(255,255,255,.85)}}
+.proto-picker-item:active{transform:scale(.97)}
+.proto-picker-item:focus-visible{outline:2px solid rgba(255,255,255,.4);outline-offset:2px}
+.proto-picker-item[data-active]{color:#fff}
+.proto-picker-divider{width:1px;height:16px;margin:0 4px;background:rgba(255,255,255,.12)}
+.proto-picker-replay{padding:0 10px;font-size:14px}
+.proto-picker[data-position="top"]{bottom:auto;top:24px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <h1 id="vname">Mist</h1>
+    <p id="vline"></p>
+  </div>
+  <div class="phones" id="phones"></div>
+  <p class="credits">Footage: <a href="https://www.movingimagearchive.com/sources/amateur-film-medicus-collection-new-york-world-s-fair-1939-40-reel-5-part-i-6474d159?clip=92c8a2e2-c269-5f76-9c65-f8680b539036">Amateur film: Medicus collection: New York World's Fair, 1939–40, Reel 5, Part I</a> (1939), pink tulips, in light; <a href="https://www.movingimagearchive.com/sources/going-steady?clip=709c2e21-6e11-5f26-923c-3a493a980628">Going Steady?</a> (1951), white tulips, in dark. Half speed, muted. Reduce Motion shows one still frame.</p>
+</div>
+
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Mist</button>
+  <button class="proto-picker-item">Breath</button>
+  <button class="proto-picker-item">Print</button>
+  <button class="proto-picker-item">Within</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<script>
+{
+const VARIANTS = [
+  { key: 'mist', name: 'Mist', axis: 'Edge', line: '<b>Edge.</b> A sharp middle that dissolves into a blurred, faded rim. Still a window, with no line where it ends.' },
+  { key: 'breath', name: 'Breath', axis: 'Time', line: '<b>Time.</b> The feathered window is almost gone, and rises and falls over nine seconds. Most of the time you barely see it.' },
+  { key: 'print', name: 'Print', axis: 'Texture', line: '<b>Texture.</b> The footage as a faded halftone in the page’s own ink, like an old printed photograph. Still, it reads as tone more than film.' },
+  { key: 'within', name: 'Within', axis: 'Placement', line: '<b>Placement.</b> No window: the footage moves inside the bloom’s petals, as their texture, with only a trace around it.' },
+];
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const CLIP = { light: { src: 'footage/tulips-pink.mp4', poster: 'footage/tulips-pink.jpg' }, dark: { src: 'footage/tulips-white.mp4', poster: 'footage/tulips-white.jpg' } };
+const PETALS = 'M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z';
+// The petals' outline at 72pt, for clipping footage to them.
+const PETAL_CLIP = `path('${PETALS.replace(/-?\d+(\.\d+)?/g, (n) => (parseFloat(n) * 72 / 64).toFixed(2))}')`;
+const BLOOM = `<svg class="bloom" viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="g" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pink1)"/><stop offset="1" stop-color="var(--pink2)"/></linearGradient></defs>
+  <path d="M32 46V62" stroke="var(--leaf)" stroke-width="2.6" stroke-linecap="round"/><path d="M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z" fill="var(--leaf)"/>
+  <path d="M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z" fill="var(--pink2)"/><path d="M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z" fill="var(--pink2)"/>
+  <path d="M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z" fill="url(#g)"/><path class="check" d="M26.5 27.5l4 4L37.5 22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+const videos = new Set();
+// Two copies half a loop apart; the top one fades out over its seam.
+function loop(clip) {
+  const el = document.createElement('div'); el.className = 'loop';
+  if (reduce) { el.innerHTML = `<img src="${clip.poster}" alt="">`; return el; }
+  const mk = (at) => { const v = document.createElement('video'); Object.assign(v, { src: clip.src, poster: clip.poster, muted: true, loop: true, playsInline: true }); v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+    v.addEventListener('loadedmetadata', () => { v.currentTime = at * v.duration; v.playbackRate = 0.5; v.play().catch(() => {}); }, { once: true }); videos.add(v); return v; };
+  const b = mk(0.5), a = mk(0); el.append(b, a); el._a = a;
+  return el;
+}
+requestAnimationFrame(function seam() {
+  for (const v of videos) { if (!v.isConnected) { v.pause(); videos.delete(v); continue; } }
+  for (const el of document.querySelectorAll('.loop')) { const a = el._a; if (a && a.duration) a.style.opacity = Math.max(0, Math.min(1, Math.min(a.currentTime, a.duration - a.currentTime) / 0.6)); }
+  requestAnimationFrame(seam);
+});
+// The footage sits in its own wrapper, so its entrance never touches a variant's own animation.
+const fx = (el) => { const w = document.createElement('div'); w.className = 'fx'; w.append(el); return w; };
+const layer = (clip, cls = '') => { const l = document.createElement('div'); l.className = 'layer ' + cls; l.append(loop(clip)); return l; };
+function scene(key, scheme) {
+  const s = document.createElement('div'); s.className = 'scene';
+  const clip = CLIP[scheme];
+  if (key === 'within') {
+    const ring = document.createElement('div'); ring.className = 'ring'; ring.append(loop(clip)); s.append(fx(ring));
+    s.insertAdjacentHTML('beforeend', BLOOM);
+    const p = document.createElement('div'); p.className = 'petals'; const l = layer(clip); l.style.clipPath = PETAL_CLIP; p.append(l); s.append(fx(p));
+    // The check stays on top of the texture.
+    s.insertAdjacentHTML('beforeend', `<svg class="bloom" viewBox="0 0 64 64" aria-hidden="true" style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);filter:none"><path d="M26.5 27.5l4 4L37.5 22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg>`);
+    return s;
+  }
+  const disc = document.createElement('div'); disc.className = 'disc';
+  if (key === 'mist') disc.append(layer(clip, 'soft'), layer(clip, 'sharp'));
+  else disc.append(layer(clip));
+  if (key === 'print') disc.insertAdjacentHTML('beforeend', '<div class="tint"></div>');
+  s.append(fx(disc));
+  s.insertAdjacentHTML('beforeend', BLOOM);
+  return s;
+}
+function phone(key, scheme) {
+  const d = document.createElement('div'); d.className = 'device';
+  d.innerHTML = `<div class="ph ${scheme} v-${key}${reduce ? ' rm' : ''}">
+    <div class="status"><span>9:41</span><span class="bat"></span></div>
+    <div class="nav"><span></span><span class="nt">Received</span><span class="done">Done</span></div>
+    <div class="amt"><div class="big"><span class="n">250,000</span><span class="u">sats</span></div><div class="fiat">$221.40</div></div>
+    <div class="card"><div class="slot"></div><div class="words"><div class="r1"><span class="ttl">Received</span><span class="key">Dec 6, 9:12 PM</span></div><span class="det">Settled in block 978,926.</span></div></div>
+    <div class="rows"><div class="row"><span>From</span><span class="v">bc1q 7xm4 … 9tkd</span></div><div class="row"><span>Network fee</span><span class="v">Paid by the sender</span></div><div class="row"><span>Transaction</span><span class="v">e4c1 9a0b … 77f2</span></div></div>
+  </div>`;
+  const sc = scene(key, scheme);
+  d.querySelector('.slot').replaceWith(sc);
+  // The window comes in once the bloom has settled, as in the app's scene change.
+  if (!reduce) for (const w of sc.querySelectorAll('.fx')) w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 700, delay: 450, easing: 'cubic-bezier(0,0,.58,1)', fill: 'backwards' });
+  return d;
+}
+const phones = document.getElementById('phones');
+function fit() {
+  const W = Math.min(phones.clientWidth || innerWidth, innerWidth - 32);
+  const two = W >= 2 * 410 * 0.55 + 24;
+  phones.style.flexWrap = two ? 'nowrap' : 'wrap';
+  const z = Math.min(1, two ? (W - 24) / 2 / 410 : W / 410);
+  for (const d of phones.children) d.style.zoom = z;
+}
+new ResizeObserver(fit).observe(phones);
+
+// ---------- the picker: PICKER.md's wiring ----------
+const variants = VARIANTS.map((v) => () => {
+  document.getElementById('vname').textContent = v.name;
+  document.getElementById('vline').innerHTML = v.line;
+  phones.replaceChildren(phone(v.key, 'light'), phone(v.key, 'dark'));
+  fit();
+});
+const stage = phones;
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+function moveHighlight() { const el = items[current]; highlight.style.width = el.offsetWidth + 'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
+function mount(i) { stage.replaceChildren(); requestAnimationFrame(() => variants[i]()); }
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j === i); if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+let requested = NaN; try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>

@@ -105,6 +105,7 @@ enum StorageKeys {
     static let hideBalances = "settings.hideBalances"
     static let appLockEnabled = "settings.appLockEnabled"
     static let appearance = "settings.appearance"
+    static let theme = "settings.theme"
     static let network = "settings.network"
     static let iCloudBackupEnabled = "settings.iCloudBackupEnabled"
 

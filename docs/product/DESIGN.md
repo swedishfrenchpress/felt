@@ -192,7 +192,9 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 - Gamified crypto consumer apps (MetaMask, Coinbase Wallet, Trust Wallet)
 - Hero-metric SaaS dashboards
 - Neon-on-black "crypto default" aesthetic
-- Heavy custom branding (mascots, illustrated empty states, signature gradients)
+- Heavy custom branding (mascots, illustrated empty states, signature gradients).
+  *Exception 2026-12-06: the Tulip look (Block confirmation card, the Tulip
+  look).*
 - Liquid chrome and any rendered 3D object (retired 2026-12-06; see The
   No-Chrome Rule, §7)
 
@@ -1460,6 +1462,88 @@ three-stop timeline (`StepTracker`, removed) and the bare "Pending" line under a
 pending receipt's amount. The user picked it from four directions prototyped
 side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
 shows the next block beside the last three.
+
+*Amended 2026-12-06, the Tulip look (iOS):* in the **Tulip theme** the
+blocks are drawn as tulips. The user picked Bloom from three directions
+prototyped side by side in `dev/tulip` (Chrome, Bloom, Film), as part of a
+rebrand exploration. *(Amended 2026-12-07: it is a theme, chosen in Settings,
+Theme; Blocks, the glass described below, stays the default.)* The geometry,
+timings, words and Reduce Motion behaviour below are unchanged; only the faces
+and the grid's cells are new, and where the bullets below describe glass,
+green and inverted-ink blocks, read the tulip stages here instead:
+
+- **The Theme page** *(2026-12-07, the user's pick, Specimen, from three
+  layouts prototyped side by side: Specimen, Pair, Gallery)*. Settings, Theme
+  pushes it (`ThemeSettingsView`); the row's value is the theme's name. At the
+  top, one live preview: a receipt's block card, 87,400 sat waiting beside the
+  three newest blocks, which lands 700 ms after the page opens and again in
+  each theme picked. Under it the themes as a plain list, each with its app
+  icon drawn in code (`ThemeIconMark`), its name and one line, and a check on
+  the one in use. Then Appearance (System, Light, Dark) as a segmented
+  control, and "The app icon changes with the theme." Picking a theme gives a
+  selection haptic; the preview cross-fades to the new theme over
+  `CashuMotion.crossFade` with a 2 pt blur while the two cards pass, so their
+  different words never ghost (a plain fade under Reduce Motion).
+- **The app icon follows the theme.** Tulip sets the alternate icon
+  `AppIcon-Tulip` (`AppIconSwitcher`): the Squared f, its grid drawn as buds
+  and the f in tulip pink, with dark and tinted versions
+  (`docs/brand/app-icon-tulip*.svg`). iOS confirms the change with its own
+  alert, which no app can hide; it is never asked for under UI tests.
+- The theme reaches every drawing through the environment (`feltTheme`), set
+  at the root from `SettingsManager.theme`; `UITEST_THEME=tulip` draws a
+  catalog page or a UI test in it.
+
+- A waiting payment is a **bud** in `secondarySystemFill` that fills with the
+  tulip's pink from the bottom as its time passes, its amount behind the
+  colour. Your bud fills to the top when its block comes, then **opens into a
+  bloom** as it settles from 1.1: the side petals turn out from 16 degrees on
+  `CashuMotion.blockSettle`, one motion with the settle, never a second beat.
+- A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
+  lighter in dark so it holds against black).
+- Your block is a **pink bloom with a white check**, its stem and leaf a
+  plant's green (`Tulip.leaf`), distinct from the confirmed-state green that
+  still colours the "Yours" label.
+- The vault is a **closed bud** in the inverted ink with a padlock in the
+  background colour.
+- The 79 secrets (guarding grid, the empty vault's padlock grid and the
+  search) are **buds in rows** instead of rounded squares, at the same pitch;
+  a blinking bud and the padlock lighting up blush pink.
+- The four read apart by shape, not colour alone: an outlined bud, an open
+  grey bloom, an open bloom with a check, a solid bud with a lock.
+- *Extended 2026-12-07 to the drawings main gained since:*
+  - **Home's newest blocks** are the same buds and grey blooms. A found next
+    bud fills to the top, then opens into a grey bloom over a still copy of
+    itself, full, on `blockTurn`: the petals turn out with the turn, one
+    motion.
+  - **The check grid** (the sent screen, the vault's end) is buds; the check's
+    cells open into small pink blooms (`Tulip.bloomCell`) as they light, in
+    stroke order and growing 1.3 times as before, so the check reads by shape
+    as well as colour. The search's found nine open the same way. The
+    "Confirmed" title keeps the confirmed-state green.
+  - **Send's empty state** is an empty bud with the Send arrow on its face at
+    55% ink, its stem and leaf grey, in the whole 140pt frame (a tulip is
+    narrower than a block). Nothing rises in it and nothing moves.
+  - **The Scan block** keeps its square QR cells, since it must read as a QR;
+    the colour that passes up through it is the bud's pink.
+  - Left as they are: the Receive tab's QR (it has to scan), Espresso's mark
+    (their brand, not ours) and the app icon.
+- **The settled bloom stands on a Riso print** (*picked 2026-12-06 from the
+  prototypes: Window, then Print, then Riso*): archive film of tulips as a
+  two-ink halftone, 132pt square behind the 72pt bloom, slightly out of
+  register. Light prints pink and grey on white from the pink tulips; dark
+  prints white with a trace of pink on black from the black and white ones.
+  Each dot is sized by the film's brightness at that spot, the print fades to
+  nothing at its rim, and the film runs at half speed. Reduce Motion, Low
+  Power Mode and UI tests show one still frame. Footage only ever sits behind
+  the bloom, never behind a number (`RisoPrint.swift`).
+- **No footage is committed.** `dev/tulip/fetch-footage.sh` copies the two
+  clips into the gitignored `ios/felt/Resources/TulipFootage/`; a build
+  without them shows the bloom alone. They stay out of the repository and of
+  any release until each archive source's rights are confirmed.
+- Rules this bends, on purpose: the semantic-only palette (tulip pink and the
+  leaf green are brand colours, defined in `Tulip` in
+  `BlockConfirmationCard.swift`), the One Green Rule (green on stems and
+  leaves), and "no illustration" (every block is now a drawing).
 
 - **Where:** the vault screen at every stage, every transaction's receipt
   (*amended 2026-12-06: not only a pending one; the card replaced the

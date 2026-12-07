@@ -91,3 +91,7 @@ CI/lightning-address-tests/__pycache__/
 
 # Local signing (Apple team ID). See ios/Config/Local.xcconfig.example.
 ios/Config/Local.xcconfig
+
+# Archive film for the Tulip look, copied in by dev/tulip/fetch-footage.sh;
+# never committed until each source's rights are confirmed.
+ios/felt/Resources/TulipFootage/

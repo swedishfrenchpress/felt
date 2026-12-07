@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tulip block card</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet">
+<style>
+/*
+VOICE: a quiet review bench; the phone is the subject, the page stays out of its way
+IDEA: a simulator on a desk, one phone at true iOS points with its controls beside it
+PICTURE: felt's block confirmation card, running live, in three tulip skins
+COLOUR and TYPE: neutral bench greys and the system font; each variant brings its own
+LAYOUT: phone left, notes and controls right; stacked below 860px
+*/
+:root{color-scheme:light dark;--pg:light-dark(#e8e8eb,#121214);--pi:light-dark(#1d1d1f,#ececef);--pm:light-dark(#5b5b62,#a3a3aa);--pc:light-dark(#ffffff,#1c1c1f);--ps:light-dark(#d9d9de,#2c2c31)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--pg);color:var(--pi);font:16px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased}
+.page{max-width:1120px;margin:0 auto;padding:32px max(4vw,16px) 128px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:48px;align-items:start}
+@media(max-width:860px){.page{grid-template-columns:minmax(0,1fr);gap:28px}}
+.bench{display:flex;justify-content:center}
+.device{width:410px;height:864px;border-radius:64px;background:#0e0e10;padding:10px;flex:none;box-shadow:0 40px 70px -30px rgba(0,0,0,.45),inset 0 0 0 1px rgba(255,255,255,.07)}
+.panel{display:flex;flex-direction:column;gap:28px;max-width:560px}
+.panel h1{font-size:44px;line-height:1.05;margin:0;letter-spacing:-.5px}
+.lede{margin:10px 0 0;color:var(--pm);font-size:17px}
+.ctl{display:flex;flex-direction:column;gap:14px;background:var(--pc);border-radius:16px;padding:16px}
+.ctlrow{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px}
+.ctlrow>span{width:96px;color:var(--pm);font-size:15px}
+.seg{display:inline-flex;background:var(--ps);border-radius:10px;padding:2px;flex-wrap:wrap}
+.seg button{font:inherit;font-size:15px;border:0;background:transparent;color:var(--pi);padding:0 14px;height:36px;border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--pc);box-shadow:0 1px 3px rgba(0,0,0,.14);font-weight:600}
+.seg button:focus-visible,.sw input:focus-visible+i{outline:2px solid var(--pi);outline-offset:2px}
+.sw{display:inline-flex;align-items:center;gap:10px;cursor:pointer;font-size:15px;min-height:36px}
+.sw input{position:absolute;opacity:0;pointer-events:none}
+.sw i{width:44px;height:26px;border-radius:13px;background:var(--ps);position:relative;transition:background .2s ease-out}
+.sw i::after{content:"";position:absolute;top:2px;left:2px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s ease-out}
+.sw input:checked+i{background:#34c759}.sw input:checked+i::after{transform:translateX(18px)}
+.about h2{font-size:28px;margin:0 0 4px;line-height:1.1}
+.about .axis{color:var(--pm);margin:0 0 12px}
+.about h3{font-size:15px;margin:16px 0 6px}
+.about ul{margin:0;padding-left:20px;display:grid;gap:6px}
+.about p{margin:0}
+.credits{font-size:14px;color:var(--pm)}
+.credits h3{color:var(--pi);font-size:15px;margin:0 0 8px}
+.credits ol{margin:0;padding-left:20px;display:grid;gap:8px}
+.credits a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.credits p{margin:10px 0 0}
+#stash{position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none;overflow:hidden}
+
+/* The phone, in iOS points, with the system colours it would use. */
+.phone{--bg:#fff;--l1:#000;--l2:rgba(60,60,67,.6);--f2:rgba(120,120,128,.16);--grp:#f2f2f7;--g2:#aeaeb2;--g3:#c7c7cc;--g4:#d1d1d6;--g5:#e5e5ea;--g6:#f2f2f7;--green:#248a3d;--caution:#c93400;--blue:#007aff;--sh:rgba(0,0,0,.07);--pink1:#f7a9c6;--pink2:#d9467d;--leaf:#3a8a52;--film:#161618;--bm1:#c7c7cc;--bm2:#d1d1d6;
+  width:390px;height:844px;border-radius:54px;overflow:hidden;position:relative;background:var(--bg);color:var(--l1);font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text",system-ui,sans-serif;-webkit-font-smoothing:antialiased;line-height:1.3}
+.phone.dark{--bg:#000;--l1:#fff;--l2:rgba(235,235,245,.6);--f2:rgba(120,120,128,.32);--grp:#1c1c1e;--g2:#636366;--g3:#48484a;--g4:#3a3a3c;--g5:#2c2c2e;--g6:#1c1c1e;--green:#30d158;--caution:#ff9f0a;--blue:#0a84ff;--sh:rgba(0,0,0,.3);--pink1:#f59ac0;--pink2:#e0568b;--leaf:#4cb36d;--film:#2a2a2e;--bm1:#636366;--bm2:#7c7c80}
+.status{height:54px;display:flex;justify-content:space-between;align-items:center;padding:16px 34px 0 48px;font-weight:600;font-size:17px}
+.bat{width:27px;height:13px;border-radius:4px;border:1.5px solid var(--l1);position:relative;opacity:.9}
+.bat::after{content:"";position:absolute;top:1.5px;bottom:1.5px;left:1.5px;right:5px;background:var(--l1);border-radius:1.5px}
+.nav{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:44px;padding:0 16px;font-size:17px}
+.nt{font-weight:600}.done{justify-self:end;color:var(--blue);font-weight:600}
+.amt{padding:18px 16px 0;text-align:center}
+.big{display:flex;justify-content:center;align-items:baseline;gap:6px}
+.big .n{font-size:44px;font-weight:600;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.big .u{font-size:22px;font-weight:600;color:var(--l2)}
+.fiat{font-size:17px;color:var(--l2);margin-top:2px;font-variant-numeric:tabular-nums}
+.cardslot{padding:26px 16px 0}
+.fcred{margin:6px 20px 0;font-family:"Instrument Serif",Georgia,serif;font-style:italic;font-size:16px;line-height:1.3;color:var(--l2)}
+.fcred:empty{display:none}
+.rows{margin:24px 16px 0;background:var(--grp);border-radius:12px;padding:4px 16px}
+.row{display:flex;justify-content:space-between;gap:12px;padding:11px 0;font-size:17px}
+.row .v{color:var(--l2);text-align:right;font-variant-numeric:tabular-nums}
+
+/* The card: BlockConfirmationCard's geometry, in points. */
+.card{padding:8px 4px;display:flex;flex-direction:column;gap:24px}
+.scene{position:relative;height:116px}
+.layer{position:absolute;inset:0}
+.col{position:absolute;top:0;left:0;display:flex;flex-direction:column;align-items:center;gap:8px}
+.lab{height:18px;line-height:18px;font-size:13px;white-space:nowrap;font-variant-numeric:tabular-nums;color:var(--l2)}
+.lab.k-yours{color:var(--green);font-weight:600}.lab.k-waiting,.lab.k-vault{color:var(--l1);font-weight:600}
+.fh{position:relative;height:64px}.fh>*{position:absolute;left:0;top:0}
+.solo{position:absolute;inset:0;display:grid;place-items:center}.solo>*{position:relative}
+.guard{position:absolute;inset:0;display:grid;place-items:center}
+.words{display:flex;flex-direction:column;gap:4px}
+.r1{display:flex;align-items:baseline;justify-content:space-between;gap:12px}
+.ttl{font-size:20px;line-height:25px;font-weight:600;white-space:nowrap}
+.key{font-size:17px;font-weight:500;color:var(--l2);font-variant-numeric:tabular-nums;white-space:nowrap}
+.key.caution{color:var(--caution)}
+.det{font-size:15px;line-height:20px;color:var(--l2);min-height:40px;font-variant-numeric:tabular-nums}
+.glyph{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+
+/* Chrome */
+.cf{position:relative}
+.cf canvas{position:absolute;inset:0}
+.cf.k-mined canvas,.cf.k-yours canvas,.cf.k-vault canvas{filter:drop-shadow(0 3px 6px var(--sh))}
+.cf .mark{position:absolute;top:13%;left:0;right:0;text-align:center;font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--l1);opacity:.8}
+.cf.k-yours .glyph{width:30%;color:#fff;filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.45))}
+.cf.k-vault .glyph{width:26%;color:var(--bg)}
+.nogl{position:absolute;inset:0;border-radius:22%;background:var(--g4)}
+
+/* Bloom */
+.bf{position:relative}.bf svg{width:100%;height:100%;overflow:visible}
+.bf.k-mined svg,.bf.k-yours svg,.bf.k-vault svg{filter:drop-shadow(0 3px 5px var(--sh))}
+.bf .mk{font:600 11px -apple-system,system-ui,sans-serif;font-variant-numeric:tabular-nums;fill:var(--l1);fill-opacity:.8}
+.halo{position:absolute;left:50%;top:50%;width:330px;height:150px;transform:translate(-50%,-50%);border-radius:50%;overflow:hidden;-webkit-mask-image:radial-gradient(closest-side,#000 50%,transparent);mask-image:radial-gradient(closest-side,#000 50%,transparent);opacity:.7;filter:blur(2.5px) saturate(.95)}
+.dark .halo{mix-blend-mode:screen;opacity:.85}
+.halo .loop{position:absolute;inset:0}
+.riso{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}
+.loop{position:relative;overflow:hidden}.loop>*{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+
+/* Film */
+.ff{position:relative}
+.ff svg.fr{position:absolute;inset:0;width:100%;height:100%}
+.ff .base{fill:var(--film)}.ff.k-waiting .base{fill:var(--f2)}.ff.k-vault .base{fill:var(--l1)}
+.ff .hole{fill:var(--bg)}
+.ff.k-mined,.ff.k-yours,.ff.k-vault{filter:drop-shadow(0 3px 6px var(--sh))}
+.ff .win{position:absolute;left:7.8%;top:18.75%;width:84.4%;height:62.5%;border-radius:2px;overflow:hidden;background:#000}
+.ff.k-waiting .win{background:rgba(120,120,128,.2)}.ff.k-vault .win{background:transparent}
+.ff .win>video,.ff .win>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.ff.k-mined .win>img{filter:grayscale(1) brightness(.78) contrast(1.1)}
+.ff .mark{position:absolute;top:3px;left:0;right:0;text-align:center;font:500 10px "Geist Mono",ui-monospace,monospace;color:var(--l1);opacity:.85}
+.ff .cue{position:absolute;right:9%;bottom:20%;width:15px;height:15px;border-radius:50%;background:rgba(0,0,0,.6);display:grid;place-items:center;color:#fff}
+.ff .cue svg{width:10px}
+.ff.k-vault .glyph{width:26%;color:var(--bg)}
+.fb{position:absolute;inset:0;border-radius:14px;overflow:hidden;background:#000}
+.fb .loop{position:absolute;inset:-6px;filter:grayscale(1) contrast(1.15) brightness(.8) blur(1.2px)}
+.fb .scrim{position:absolute;inset:0;background:radial-gradient(closest-side,rgba(0,0,0,.1),rgba(0,0,0,.6))}
+.grain{position:absolute;inset:-24px;opacity:.3;mix-blend-mode:overlay;pointer-events:none;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='180' height='180'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .6 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");animation:grain .42s steps(3) infinite}
+@keyframes grain{0%{transform:translate(0,0)}33%{transform:translate(-9px,6px)}66%{transform:translate(7px,-8px)}100%{transform:translate(0,0)}}
+.rm .grain{animation:none}
+.v-film .ttl{font-family:"Instrument Serif",Georgia,serif;font-weight:400;font-size:30px;line-height:30px}
+.v-film .key{font-family:"Geist Mono",ui-monospace,monospace;font-size:15px;font-weight:500}
+.v-film .lab{font-family:"Geist Mono",ui-monospace,monospace;font-size:12px}
+
+/* The picker: harness chrome, verbatim from PICKER.md. */
+.proto-picker{position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:2147483647;display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(10,10,10,.82);-webkit-backdrop-filter:blur(12px) saturate(1.4);backdrop-filter:blur(12px) saturate(1.4);box-shadow:0 0 0 1px rgba(255,255,255,.08) inset,0 8px 24px rgba(0,0,0,.24),0 2px 6px rgba(0,0,0,.12);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;font-size:13px;line-height:1;-webkit-font-smoothing:antialiased;user-select:none;-webkit-user-select:none}
+.proto-picker-highlight{position:absolute;top:4px;left:0;height:28px;border-radius:999px;background:rgba(255,255,255,.12)}
+.proto-picker[data-ready] .proto-picker-highlight{transition:transform 250ms cubic-bezier(.23,1,.32,1),width 250ms cubic-bezier(.23,1,.32,1)}
+@media (prefers-reduced-motion:reduce){.proto-picker[data-ready] .proto-picker-highlight{transition:none}}
+.proto-picker-item{position:relative;display:flex;align-items:center;height:28px;padding:0 12px;border:0;border-radius:999px;background:transparent;color:rgba(255,255,255,.55);font:inherit;cursor:pointer;transition:color 150ms ease-out,transform 160ms cubic-bezier(.23,1,.32,1)}
+@media (hover:hover) and (pointer:fine){.proto-picker-item:hover{color:rgba(255,255,255,.85)}}
+.proto-picker-item:active{transform:scale(.97)}
+.proto-picker-item:focus-visible{outline:2px solid rgba(255,255,255,.4);outline-offset:2px}
+.proto-picker-item[data-active]{color:#fff}
+.proto-picker-divider{width:1px;height:16px;margin:0 4px;background:rgba(255,255,255,.12)}
+.proto-picker-replay{padding:0 10px;font-size:14px}
+.proto-picker[data-position="top"]{bottom:auto;top:24px}
+</style>
+</head>
+<body>
+<main class="page">
+  <div class="bench" id="bench"><div class="device" id="device"><div class="phone" id="phone"></div></div></div>
+  <aside class="panel">
+    <div>
+      <h1>Tulip</h1>
+      <p class="lede">Three directions for felt's block confirmation card, re-skinned with tulip film from the Moving Image Archive. The geometry and timings are the iOS card's own. There is no favourite: pick by eye.</p>
+    </div>
+    <section class="ctl" aria-label="Preview controls">
+      <div class="ctlrow"><span>State</span><div class="seg" id="segState"><button data-v="waiting">Waiting</button><button data-v="lands">Lands</button><button data-v="settled">Settled</button><button data-v="vault">Vault</button></div></div>
+      <div class="ctlrow"><span>Appearance</span><div class="seg" id="segScheme"><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+      <div class="ctlrow"><span>Motion</span><label class="sw"><input type="checkbox" id="rmToggle"><i></i>Reduce Motion</label></div>
+    </section>
+    <section class="about" id="about"></section>
+    <section class="credits">
+      <h3>Footage</h3>
+      <ol id="credits"></ol>
+      <p>Each clip is a pre-cut shot from the Moving Image Archive, slowed to half speed, muted, and never shown crisp or full-bleed. The archive calls itself public domain; each source still needs confirming before anything ships in the app.</p>
+    </section>
+  </aside>
+</main>
+<div id="stash" aria-hidden="true"></div>
+
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Chrome</button>
+  <button class="proto-picker-item">Bloom</button>
+  <button class="proto-picker-item">Film</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<script>
+{
+// ---------- basics ----------
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+const fmt = (n) => n.toLocaleString('en-US');
+const MIN = 60000;
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const rmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+const S = { variant: 0, state: 'waiting', scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light', rm: rmQuery.matches };
+const rm = () => S.rm;
+const dark = () => S.scheme === 'dark';
+const phone = document.getElementById('phone');
+const stash = document.getElementById('stash');
+
+// SwiftUI's .smooth(duration:) is a spring with no bounce: x(t) = 1 - (1 + wt) e^(-wt), w = 2 pi / duration.
+// Browsers without linear() easing get the nearest cubic curve instead of an error.
+const SMOOTH = (() => { const p = []; for (let i = 0; i <= 48; i++) { const w = 2 * Math.PI * i / 48; p.push(i === 48 ? 1 : +(1 - (1 + w) * Math.exp(-w)).toFixed(4)); } const l = `linear(${p.join(',')})`; return window.CSS && CSS.supports('transition-timing-function', l) ? l : 'cubic-bezier(.2,.85,.25,1)'; })();
+if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, hh, r) { this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + hh, r); this.arcTo(x + w, y + hh, x, y + hh, r); this.arcTo(x, y + hh, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
+const EASE_OUT = 'cubic-bezier(0,0,.58,1)', EASE_IO = 'cubic-bezier(.42,0,.58,1)';
+// CashuMotion, in milliseconds.
+const M = { slide: 600, cascade: 45, topUp: 300, settle: 550, scene: 500, sceneDelay: 450, cross: 200, reduced: 200 };
+// BlockStrip and VaultGuardGrid, in points.
+const SIZE = 64, GAP = 12, APART = 10, CARD_W = 350;
+const LOCK = ['.........', '...###...', '..#...#..', '..#...#..', '.#######.', '.###.###.', '.###.###.', '.#######.', '.........'];
+
+const CLIPS = {
+  pink: { name: 'Pink tulips in rows', src: 'footage/tulips-pink.mp4', poster: 'footage/tulips-pink.jpg', title: "Amateur film: Medicus collection: New York World's Fair, 1939–40, Reel 5, Part I", year: 1939, len: '10.7 s, colour', url: 'https://www.movingimagearchive.com/sources/amateur-film-medicus-collection-new-york-world-s-fair-1939-40-reel-5-part-i-6474d159?clip=92c8a2e2-c269-5f76-9c65-f8680b539036' },
+  white: { name: 'White tulips on dark', src: 'footage/tulips-white.mp4', poster: 'footage/tulips-white.jpg', title: 'Going Steady?', year: 1951, len: '3.1 s, black and white', url: 'https://www.movingimagearchive.com/sources/going-steady?clip=709c2e21-6e11-5f26-923c-3a493a980628' },
+  clover: { name: 'Red field', src: 'footage/clover-red.mp4', poster: 'footage/clover-red.jpg', title: 'Plant Solutions Video, Mini', year: 2007, len: '2.7 s, colour', url: 'https://www.movingimagearchive.com/sources/plant-solutions-video-mini-0ae50765?clip=274d9546-a24c-5e5a-8265-ac138176c8b1' },
+  poppy: { name: 'One poppy on black', src: 'footage/poppy.mp4', poster: 'footage/poppy.jpg', title: 'Gift of Green', year: 1946, len: '7.9 s, colour', url: 'https://www.movingimagearchive.com/sources/gift-of-green-c7d650f0?clip=c78ec131-a8d7-5ea5-9ec5-5244854b0453' },
+};
+
+// One clock for everything that draws.
+const tickers = new Set();
+// One failing drawer never stops the others: the clock keeps running.
+const frame = (now) => { requestAnimationFrame(frame); for (const f of tickers) { try { if (f(now) === false) tickers.delete(f); } catch (e) { tickers.delete(f); console.warn(e); } } };
+requestAnimationFrame(frame);
+// Runs f each frame while el is on the page; stops once it has left.
+const whileShown = (el, f) => { let seen = false; tickers.add((now) => { if (!el.isConnected) { if (seen) return false; return; } seen = true; f(now); }); };
+
+// ---------- footage ----------
+function vid(clip) {
+  const v = document.createElement('video');
+  v.src = clip.src; v.poster = clip.poster; v.muted = true; v.loop = true; v.playsInline = true; v.preload = 'auto';
+  v.setAttribute('muted', ''); v.setAttribute('playsinline', '');
+  return v;
+}
+function play(v, at = 0) {
+  if (rm()) { v.pause(); return; }
+  const go = () => { if (at) v.currentTime = at * v.duration; v.playbackRate = 0.5; v.play().catch(() => {}); };
+  v.readyState >= 1 ? go() : v.addEventListener('loadedmetadata', go, { once: true });
+}
+// A small window of footage: one looping video, or its poster under Reduce Motion.
+function still(clip, cls = '') { return h(`<img class="${cls}" src="${clip.poster}" alt="">`); }
+function windowOf(clip) {
+  if (rm()) return still(clip);
+  const v = vid(clip); play(v);
+  tickers.add(() => { if (!v.isConnected && v.dataset.s) { v.pause(); return false; } if (v.isConnected) v.dataset.s = 1; });
+  return v;
+}
+// A larger stretch of footage: two copies half a loop apart, the top one fading out over its seam.
+function loopOf(clip, cls = '') {
+  const el = h(`<div class="loop ${cls}"></div>`);
+  if (rm()) { el.append(still(clip)); return el; }
+  const b = vid(clip), a = vid(clip);
+  el.append(b, a); play(b, 0.5); play(a, 0);
+  let seen = false;
+  tickers.add(() => {
+    if (!el.isConnected) { if (seen) { a.pause(); b.pause(); return false; } return; }
+    seen = true;
+    const d = a.duration; if (!d) return;
+    a.style.opacity = Math.max(0, Math.min(1, Math.min(a.currentTime, d - a.currentTime) / 0.6));
+  });
+  return el;
+}
+
+// A level that moves: the waiting block's fill.
+function level(v) {
+  const f = { v, a: null, dirty: true };
+  f.setFill = (to, ms) => { if (rm() || !ms) { f.v = to; f.a = null; f.dirty = true; return; } f.a = { from: f.v, to, t0: performance.now(), ms, out: false }; };
+  f.topUp = (ms) => { f.a = { from: f.v, to: 1, t0: performance.now(), ms, out: true }; };
+  f.step = (now) => {
+    if (!f.a) return false;
+    const u = Math.max(0, Math.min(1, (now - f.a.t0) / f.a.ms));
+    const e = f.a.out ? 1 - (1 - u) * (1 - u) : u;
+    f.v = f.a.from + (f.a.to - f.a.from) * e; f.dirty = true;
+    if (u >= 1) f.a = null;
+    return true;
+  };
+  return f;
+}
+
+const CHECK = '<svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const LOCKG = '<svg class="glyph" viewBox="0 0 24 24"><path d="M8 11V7.6a4 4 0 0 1 8 0V11" fill="none" stroke="currentColor" stroke-width="2.6"/><rect x="5" y="10.5" width="14" height="11" rx="2.8" fill="currentColor"/></svg>';
+
+// ---------- the guarding grid, shared: 79 cells, the padlock one tone brighter ----------
+function rand(seed) { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+function makeGuard(paint, o = {}) {
+  const P = 108;
+  const el = h(`<div class="guard"><canvas width="${P * DPR}" height="${P * DPR}" style="width:${P}px;height:${P}px"></canvas></div>`);
+  const ctx = el.firstElementChild.getContext('2d');
+  const ENTER = 700, BLINK = 720, LOCKIN = 1100, STAG = 40;
+  let appeared = rm() ? null : performance.now() + (o.delay || 0), pulsed = null, drawn = false;
+  function draw(now) {
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, P, P);
+    if (o.before) o.before(now);
+    const pitch = P / 9, cell = pitch * 0.58;
+    const lit = new Set();
+    if (pulsed != null && now - pulsed < BLINK) { const r = rand(Math.floor(now / 1000 * 11)); while (lit.size < 10) lit.add(Math.floor(r() * 79)); }
+    const lockIn = pulsed != null ? pulsed + BLINK : appeared != null ? appeared + ENTER + 120 : null;
+    for (let i = 0; i < 79; i++) {
+      const row = Math.floor(i / 9), col = row < 8 ? i % 9 : i - 72 + 1;
+      const lock = LOCK[row][col] === '#';
+      let a = lock ? 0.5 : 0.26, rise = 0;
+      if (appeared != null) { const s = (now - appeared) / 1000 - ((i * 37) % 23) / 23 * 0.5; a *= Math.min(1, Math.max(0, s / 0.26)); }
+      if (lit.has(i)) a = 1;
+      if (lock && lockIn != null) { const u = ((now - lockIn) - row * STAG) / LOCKIN; if (u > 0 && u < 1) { rise = u < 0.22 ? u / 0.22 : 1 - (u - 0.22) / 0.78; a += (1 - a) * rise; } }
+      paint(ctx, { x: (col + 0.5) * pitch - cell / 2, y: (row + 0.5) * pitch - cell / 2, w: cell, r: cell * 0.28 }, a, { lock, lit: lit.has(i), rise });
+    }
+  }
+  whileShown(el, (now) => {
+    const busy = (appeared != null && now - appeared < ENTER + 120 + LOCKIN + 400) || (pulsed != null && now - pulsed < BLINK + LOCKIN + 400);
+    if (!busy) { appeared = null; pulsed = null; }
+    const live = o.live && !rm();
+    if (!busy && !live && drawn && !(o.dirty && o.dirty())) return;
+    draw(now); drawn = true;
+  });
+  return { el, pulse() { if (rm()) return; pulsed = performance.now(); appeared = null; } };
+}
+
+// ---------- 1. Chrome: the app icon's shader, reflecting the footage ----------
+const VERT = `#version 300 es
+void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
+const FRAG = `#version 300 es
+precision highp float;
+// dev/artwork/chrome.frag, with a rounded block for its object and the footage for its reflection.
+uniform vec2 uRes;
+uniform sampler2D uEnv;   // the footage, the current frame, with mipmaps
+uniform int uKind;        // 0 waiting glass, 1 mined, 2 yours, 3 vault, 4 the guarding grid's slab
+uniform float uFill;      // the waiting block's liquid, 0 to 1
+uniform float uDark;      // 1 in dark appearance
+uniform float uTime;
+uniform float uZoom;
+uniform float uWave;      // 0 under Reduce Motion
+out vec4 outColor;
+#define TAU 6.2831853
+const vec3 F0 = vec3(0.86, 0.87, 0.9);
+const float MIRROR = 0.9;
+const float FILM = 0.57;
+float hash13(vec3 p3){p3=fract(p3*0.1031);p3+=dot(p3,p3.zyx+31.32);return fract((p3.x+p3.y)*p3.z);}
+float noise(vec3 p){vec3 i=floor(p);vec3 f=fract(p);vec3 u=f*f*f*(f*(f*6.0-15.0)+10.0);
+  return mix(mix(mix(hash13(i),hash13(i+vec3(1,0,0)),u.x),mix(hash13(i+vec3(0,1,0)),hash13(i+vec3(1,1,0)),u.x),u.y),
+             mix(mix(hash13(i+vec3(0,0,1)),hash13(i+vec3(1,0,1)),u.x),mix(hash13(i+vec3(0,1,1)),hash13(i+vec3(1,1,1)),u.x),u.y),u.z);}
+float roundedBox(vec3 p, vec3 b, float r){vec3 q=abs(p)-b+r;return length(max(q,0.0))+min(max(q.x,max(q.y,q.z)),0.0)-r;}
+// The block: a soft slab facing the viewer, a little pillowy so it catches the footage the way the ball does.
+float block(vec3 p){float box=roundedBox(p,vec3(0.8,0.8,0.2),0.3);float puff=(length(p/vec3(0.98,0.98,0.34))-1.0)*0.34;return mix(box,puff,0.3);}
+// The liquid in a waiting block, cut off at its level.
+float liquid(vec3 p){float inner=roundedBox(p,vec3(0.66,0.66,0.12),0.22);float lvl=mix(-0.68,0.68,uFill)+uWave*0.022*sin(p.x*5.0+uTime*1.6);return max(inner,p.y-lvl);}
+float sdf(vec3 p,int w){return w==1?liquid(p):block(p);}
+float march(vec3 ro,vec3 rd,int w,out bool hit){float t=0.0;hit=false;for(int i=0;i<90;i++){float d=sdf(ro+rd*t,w);if(d<0.0006){hit=true;break;}t+=d*0.8;if(t>6.0)break;}return t;}
+vec3 nrm(vec3 p,int w){const vec2 k=vec2(1.0,-1.0);const float e=0.001;return normalize(k.xyy*sdf(p+k.xyy*e,w)+k.yyx*sdf(p+k.yyx*e,w)+k.yxy*sdf(p+k.yxy*e,w)+k.xxx*sdf(p+k.xxx*e,w));}
+float softbox(vec3 d,vec3 l,vec3 up,vec2 size,float soft){float c=dot(d,l);if(c<=0.0)return 0.0;vec3 u=normalize(up-l*dot(up,l));vec3 v=cross(l,u);vec2 q=abs(vec2(dot(d,u),dot(d,v))/c)-size;return 1.0-smoothstep(-soft,soft,max(q.x,q.y));}
+vec3 env(vec3 d,float blur){
+  vec3 lo=mix(vec3(0.7,0.7,0.74),vec3(0.12,0.125,0.14),uDark);
+  vec3 hi=mix(vec3(1.0,1.0,1.02),vec3(0.42,0.44,0.48),uDark);
+  vec3 gr=mix(vec3(0.42,0.42,0.45),vec3(0.035,0.035,0.04),uDark);
+  vec3 sky=mix(lo,hi,smoothstep(0.0,0.85,d.y));
+  vec3 col=mix(gr,sky,smoothstep(-0.015-blur,0.015+blur,d.y));
+  float line=1.0/70.0;
+  col+=vec3(0.8,0.85,0.9)*exp(-abs(d.y-0.01)/(line+blur))*0.6*line/(line+blur);
+  vec2 uv=vec2(0.5+d.x*0.42,0.5-d.y*0.42);
+  col=mix(col,pow(textureLod(uEnv,uv,1.5+blur*6.0).rgb,vec3(2.2))*1.5,MIRROR);
+  col+=vec3(1.0)*5.0*softbox(d,normalize(vec3(0.2,1.0,0.35)),vec3(1,0,0),vec2(1.4,0.18),0.08+blur);
+  col+=vec3(0.9,0.95,1.0)*3.5*softbox(d,normalize(vec3(-1.0,0.15,0.4)),vec3(0,1,0),vec2(0.6,0.12),0.06+blur);
+  col+=vec3(1.0,0.96,0.92)*2.5*softbox(d,normalize(vec3(1.0,0.05,-0.2)),vec3(0,1,0),vec2(0.8,0.2),0.08+blur);
+  col+=vec3(0.25,0.45,1.0)*0.35*pow(max(dot(d,normalize(vec3(-0.8,-0.3,0.5))),0.0),3.0);
+  col+=vec3(1.0,0.35,0.6)*0.28*pow(max(dot(d,normalize(vec3(0.9,-0.4,0.3))),0.0),3.0);
+  return col;}
+vec3 aces(vec3 x){return clamp((x*(2.51*x+0.03))/(x*(2.43*x+0.59)+0.14),0.0,1.0);}
+vec3 chrome(vec3 rd,vec3 n,float expo,float desat){
+  vec3 r=reflect(rd,n);float blur=min(0.5*length(fwidth(r)),0.5);float ndv=clamp(dot(n,-rd),0.0,1.0);
+  float thick=noise(n*2.2+4.0);vec3 film=0.5+0.5*cos(TAU*(thick*1.6+ndv*0.9+vec3(0.0,0.33,0.67)));
+  vec3 sheen=mix(vec3(1.0),film,FILM*(0.2+pow(1.0-ndv,2.0)));vec3 fres=F0+(1.0-F0)*pow(1.0-ndv,5.0);
+  vec3 c=env(r,blur)*fres*sheen*expo;float l=dot(c,vec3(0.2126,0.7152,0.0722));c=mix(c,vec3(l),desat);
+  return pow(aces(c),vec3(1.0/2.2));}
+void main(){
+  vec2 uv=(2.0*gl_FragCoord.xy-uRes)/uRes.y;
+  vec3 ro=vec3(0.0,0.5,3.2);vec3 fwd=normalize(-ro);vec3 right=normalize(cross(fwd,vec3(0,1,0)));vec3 up=cross(right,fwd);
+  vec3 rd=normalize(fwd+(uv.x*right+uv.y*up)*uZoom);
+  bool hit;float t=march(ro,rd,0,hit);
+  vec3 n=hit?nrm(ro+rd*t,0):-rd;
+  float expo=1.0,desat=0.0;
+  if(uKind==1){expo=mix(1.08,0.72,uDark);desat=0.88;}
+  if(uKind==3){expo=mix(0.2,2.3,uDark);desat=0.75;}
+  vec3 c=chrome(rd,n,expo,desat);
+  bool lh;float tl=march(ro,rd,1,lh);
+  vec3 ln=lh?nrm(ro+rd*tl,1):-rd;
+  vec3 lc=chrome(rd,ln,1.0,0.0);
+  if(uKind!=0){outColor=vec4(c,hit?1.0:0.0);return;}
+  float ndv=clamp(dot(n,-rd),0.0,1.0);
+  float fa=hit?clamp(0.08+pow(1.0-ndv,2.5)*0.9,0.0,1.0):0.0;
+  float ba=mix(0.14,0.3,uDark);
+  vec3 g=mix(vec3(0.47,0.47,0.5),c,fa/(fa+ba));
+  float ga=hit?min(1.0,ba+fa):0.0;
+  vec3 rgb=lh?mix(lc,g,ga*0.35):g;
+  outColor=vec4(rgb,lh?1.0:ga);
+}`;
+let GLR;
+function getGL() {
+  if (GLR !== undefined) return GLR;
+  GLR = null;
+  const c = document.createElement('canvas'); c.width = c.height = 224;
+  const gl = c.getContext('webgl2', { premultipliedAlpha: false, antialias: false });
+  if (!gl) return null;
+  const prog = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) { console.warn(gl.getShaderInfoLog(s)); return null; }
+    gl.attachShader(prog, s);
+  }
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.warn(gl.getProgramInfoLog(prog)); return null; }
+  gl.useProgram(prog); gl.bindVertexArray(gl.createVertexArray());
+  const U = {}; for (const n of ['uRes', 'uEnv', 'uKind', 'uFill', 'uDark', 'uTime', 'uZoom', 'uWave']) U[n] = gl.getUniformLocation(prog, n);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([200, 110, 150, 255]));
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+  const G = { ver: 0, live: false, video: vid(CLIPS.pink) };
+  stash.append(G.video);
+  const upload = (src) => { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src); gl.generateMipmap(gl.TEXTURE_2D); G.ver++; };
+  const poster = new Image(); poster.onload = () => { if (!G.live) upload(poster); }; poster.src = CLIPS.pink.poster;
+  let last = -1;
+  tickers.add(() => { const v = G.video; if (!rm() && v.readyState >= 2 && v.currentTime !== last) { last = v.currentTime; upload(v); G.live = true; } });
+  G.draw = (ctx, w, hh, p) => {
+    gl.viewport(0, 0, w, hh); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform2f(U.uRes, w, hh); gl.uniform1i(U.uKind, p.kind); gl.uniform1f(U.uFill, p.fill || 0);
+    gl.uniform1f(U.uDark, dark() ? 1 : 0); gl.uniform1f(U.uTime, p.time || 0); gl.uniform1f(U.uZoom, p.zoom || 0.265);
+    gl.uniform1f(U.uWave, rm() ? 0 : 1);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    ctx.clearRect(0, 0, w, hh); ctx.drawImage(c, 0, c.height - hh, w, hh, 0, 0, w, hh);
+  };
+  GLR = G;
+  return G;
+}
+const KIND = { waiting: 0, mined: 1, yours: 2, vault: 3 };
+const Chrome = {
+  key: 'chrome', name: 'Chrome', axis: 'Material',
+  what: "The blocks and the vault's grid in liquid chrome: the app icon's shader with the pink tulips as the room it reflects. The footage exists only as reflection, so it can never sit behind a number. The waiting block is glass with chrome liquid rising in it.",
+  bends: ['No signature gradients (PRODUCT.md): chrome becomes a signature material on every block.', 'Faces are drawings, not surfaces (DESIGN.md): these are rendered objects, the one place felt allowed a gradient now carries a shader.', "One picture on empty states: the app icon's look now appears on every receipt."],
+  keeps: ['SF Pro and the type scale.', 'The One Green Rule: "Yours" is still the only green.', 'The motion vocabulary, unchanged.'],
+  clips: ['pink'],
+  start() { const G = getGL(); if (G) play(G.video); },
+  face(size, it) {
+    const G = getGL(); const W = Math.round(size * DPR), k = it.kind;
+    const el = h(`<div class="cf k-${k}" style="width:${size}px;height:${size}px">${k === 'waiting' && it.mark ? `<span class="mark">${it.mark}</span>` : ''}${G ? `<canvas width="${W}" height="${W}" style="width:${size}px;height:${size}px"></canvas>` : '<div class="nogl"></div>'}${k === 'yours' ? CHECK : k === 'vault' ? LOCKG : ''}</div>`);
+    const f = level(it.fill ?? 0); f.el = el;
+    if (!G) return f;
+    const ctx = el.querySelector('canvas').getContext('2d'); let ver = -1;
+    whileShown(el, (now) => {
+      const moving = f.step(now);
+      if (rm() && !moving && ver === G.ver && !f.dirty) return;
+      ver = G.ver; f.dirty = false;
+      G.draw(ctx, W, W, { kind: KIND[k], fill: f.v, time: now / 1000 });
+    });
+    return f;
+  },
+  guard(o) {
+    const G = getGL(); const P = 108;
+    const slab = document.createElement('canvas'); slab.width = slab.height = P * DPR; const sctx = slab.getContext('2d');
+    let ver = -1;
+    const ink = getComputedStyle(o.host || phone).getPropertyValue('--l1').trim();
+    // The grid stays plain ink; the padlock's own cells, and any that blink, are chrome.
+    return makeGuard((ctx, r, a, x) => {
+      ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.w, r.r);
+      ctx.globalAlpha = x.lock || x.lit ? a * 0.35 : a; ctx.fillStyle = ink; ctx.fill();
+      if (G && (x.lock || x.lit)) { ctx.clip(); ctx.globalAlpha = Math.min(1, a * 1.5); ctx.drawImage(slab, r.x * DPR, r.y * DPR, r.w * DPR, r.w * DPR, r.x, r.y, r.w, r.w); }
+      ctx.restore();
+    }, { live: true, delay: o.delay, before: (now) => { if (G) G.draw(sctx, P * DPR, P * DPR, { kind: 4, time: now / 1000, zoom: 0.2 }); }, dirty: () => (G && G.ver !== ver ? ((ver = G.ver), true) : false) });
+  },
+};
+
+// ---------- 2. Bloom: the states as tulip stages, drawn flat ----------
+const BUD = 'M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z';
+const PET_L = 'M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z';
+const PET_R = 'M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z';
+const PET_C = 'M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z';
+const LEAF = 'M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z';
+let uid = 0;
+const budPath = new Path2D(BUD);
+const Bloom = {
+  key: 'bloom', name: 'Bloom', axis: 'Form',
+  what: "The same four states as stages of a tulip, in felt's flat drawn style. The waiting bud fills with colour as its time passes and opens when its block lands. A mined block is a grey bloom, the vault is a closed bud with a padlock, and the 79 secrets are a field of buds in rows. Footage is only an accent: a two-ink Riso print behind the settled bloom.",
+  bends: ['Semantic-only palette: tulip pink becomes a brand colour on your block.', 'The One Green Rule: green also appears on stems and leaves, not only on a confirmed payment.', 'No illustration (DESIGN.md): every block becomes a drawing.', 'The motion vocabulary: petals opening on landing is a new move, riding blockSettle.'],
+  keeps: ['SF Pro and the type scale.', '"Yours" stays the green label.', 'Geometry and timings, unchanged.'],
+  clips: ['white', 'pink'],
+  face(size, it, o = {}) {
+    const k = it.kind, id = 'b' + (++uid);
+    const stem = (c) => `<path d="M32 44V62" stroke="${c}" stroke-width="2.6" stroke-linecap="round" fill="none"/><path d="${LEAF}" fill="${c}"/>`;
+    let art = '';
+    if (k === 'waiting') {
+      art = `<defs><clipPath id="${id}"><path d="${BUD}"/></clipPath></defs>${stem('var(--g3)')}
+        <path d="${BUD}" fill="var(--f2)"/>
+        ${it.mark ? `<text class="mk" x="32" y="36" text-anchor="middle">${it.mark}</text>` : ''}
+        <g clip-path="url(#${id})"><rect class="liq" x="12" y="8" width="40" height="36" fill="var(--pink2)" fill-opacity=".72"/><rect class="surf" x="12" y="8" width="40" height="1.5" fill="#fff" fill-opacity=".7"/></g>
+        <path d="${BUD}" fill="none" stroke="var(--l1)" stroke-opacity=".12"/>`;
+    } else if (k === 'vault') {
+      art = `${stem('var(--g2)')}<path d="${BUD}" fill="var(--l1)"/>
+        <path d="M29 28v-2.5C29 21.5 35 21.5 35 25.5V28" fill="none" stroke="var(--bg)" stroke-width="1.9"/><rect x="26.75" y="27.5" width="10.5" height="8.5" rx="2" fill="var(--bg)"/>`;
+    } else {
+      const yours = k === 'yours';
+      const side = yours ? 'var(--pink2)' : 'var(--bm1)', mid = yours ? `url(#${id})` : 'var(--bm2)';
+      art = `${yours ? `<defs><linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--pink1)"/><stop offset="1" stop-color="var(--pink2)"/></linearGradient></defs>` : ''}
+        <path d="M32 46V62" stroke="${yours ? 'var(--leaf)' : 'var(--bm1)'}" stroke-width="2.6" stroke-linecap="round"/><path d="${LEAF}" fill="${yours ? 'var(--leaf)' : 'var(--bm1)'}"/>
+        <path class="pl" d="${PET_L}" fill="${side}"/><path class="pr" d="${PET_R}" fill="${side}"/><path d="${PET_C}" fill="${mid}"/>
+        ${yours ? '<path d="M26.5 27.5l4 4L37.5 22" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' : ''}`;
+    }
+    const el = h(`<div class="bf k-${k}" style="width:${size}px;height:${size}px"><svg viewBox="0 0 64 64" aria-hidden="true">${art}</svg></div>`);
+    const f = level(it.fill ?? 0); f.el = el;
+    if (k === 'waiting') {
+      const liq = el.querySelector('.liq'), surf = el.querySelector('.surf');
+      const set = () => { const top = 44 - 36 * f.v; liq.setAttribute('y', top); liq.setAttribute('height', 44 - top); surf.setAttribute('y', top); surf.style.opacity = f.v > 0.01 ? 1 : 0; };
+      set();
+      whileShown(el, (now) => { if (f.step(now) || f.dirty) { set(); f.dirty = false; } });
+    }
+    if (k === 'yours' && o.landing && !rm()) {
+      // The petals open from closed as the block settles.
+      for (const [sel, deg] of [['.pl', 16], ['.pr', -16]]) {
+        const p = el.querySelector(sel); p.style.transformOrigin = '32px 46px';
+        p.animate([{ transform: `rotate(${deg}deg)` }, { transform: 'rotate(0)' }], { duration: M.settle, easing: SMOOTH });
+      }
+    }
+    return f;
+  },
+  backdrop() { return risoPrint(); },
+  guard(o) {
+    const cs = getComputedStyle(o.host || phone); const ink = cs.getPropertyValue('--l1').trim(), pink = cs.getPropertyValue('--pink2').trim();
+    return makeGuard((ctx, r, a, x) => {
+      ctx.save(); ctx.translate(r.x + r.w / 2, r.y + r.w / 2); const s = r.w * 1.3 / 36; ctx.scale(s, s); ctx.translate(-32, -26);
+      ctx.globalAlpha = a; ctx.fillStyle = x.lit ? pink : ink; ctx.fill(budPath);
+      if (x.rise > 0) { ctx.globalAlpha = x.rise; ctx.fillStyle = pink; ctx.fill(budPath); }
+      ctx.restore();
+    }, { delay: o.delay });
+  },
+};
+
+// ---------- the Riso print behind the settled bloom (RisoPrint.swift) ----------
+function risoPrint() {
+  const P = 132, pitch = 3.4, n = Math.ceil(P / pitch), isDark = dark();
+  const cv = document.createElement('canvas'); cv.className = 'riso';
+  cv.width = cv.height = P * DPR; cv.style.width = cv.style.height = P + 'px';
+  const ctx = cv.getContext('2d');
+  const clip = isDark ? CLIPS.white : CLIPS.pink;
+  const still = rm();
+  let src;
+  if (still) { src = new Image(); src.src = clip.poster; }
+  else { src = vid(clip); stash.append(src); play(src); }
+  const sc = document.createElement('canvas'); sc.width = sc.height = n; const sctx = sc.getContext('2d', { willReadFrequently: true });
+  const fade = (x, y) => { const d = Math.hypot(x - P / 2, y - P / 2) / (P / 2); const t = Math.min(1, Math.max(0, (1 - d) / 0.62)); return t * t * (3 - 2 * t); };
+  const born = performance.now() + (still ? 0 : M.sceneDelay);
+  let last = -1, done = false, seen = false;
+  tickers.add((now) => {
+    if (!cv.isConnected) { if (seen) { if (src.pause) { src.pause(); src.remove(); } return false; } return; }
+    seen = true;
+    if (done) return;
+    if (still ? !(src.complete && src.naturalWidth) : (src.readyState < 2 || src.currentTime === last)) return;
+    if (!still) last = src.currentTime;
+    const w = src.videoWidth || src.naturalWidth, hh = src.videoHeight || src.naturalHeight, side = Math.min(w, hh);
+    sctx.drawImage(src, (w - side) / 2, (hh - side) / 2, side, side, 0, 0, n, n);
+    const d = sctx.getImageData(0, 0, n, n).data;
+    const k = still ? 1 : 1 - Math.pow(1 - Math.min(1, Math.max(0, (now - born) / 700)), 3);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0); ctx.clearRect(0, 0, P, P);
+    const pass = (color, dx, dy, gain) => {
+      ctx.fillStyle = color;
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const i = (r * n + c) * 4, v = (0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2]) / 255, ink = isDark ? v : 1 - v;
+        const x = c * pitch + pitch / 2 + dx, y = r * pitch + pitch / 2 + dy;
+        const rad = Math.sqrt(ink) * pitch * 0.5 * gain * fade(x, y) * k;
+        if (rad < 0.25) continue;
+        ctx.beginPath(); ctx.arc(x, y, rad, 0, Math.PI * 2); ctx.fill();
+      }
+    };
+    if (isDark) { pass('rgba(224,86,139,.35)', 0.9, 0.7, 0.9); pass('rgba(255,255,255,.5)', 0, 0, 0.85); }
+    else { pass('rgba(217,70,125,.38)', 0.9, 0.7, 1); pass('rgba(60,60,67,.32)', 0, 0, 0.8); }
+    if (still) done = true;
+  });
+  return cv;
+}
+
+// ---------- 3. Film: type and footage ----------
+const HOLES = [3.5, 16, 28.5, 41, 53.5].map((x) => `<rect class="hole" x="${x}" y="2.6" width="7" height="4.4" rx="1.2"/><rect class="hole" x="${x}" y="57" width="7" height="4.4" rx="1.2"/>`).join('');
+const STILLS = ['clover', 'white', 'poppy', 'pink'];
+const pad = (n) => String(n).padStart(2, '0');
+const Film = {
+  key: 'film', name: 'Film', axis: 'Personality',
+  what: "Type and footage, little else. Each block is a frame of film: a mined block holds a grey still, your block plays its shot, and the waiting block develops from the bottom up as its time passes. Heights read as reel numbers, ages as running timecodes, and the archive's titles run as credits. Footage plays inside the frames and behind the settled frame, under grain and a scrim, and never behind a number.",
+  bends: ['SF Pro only: Instrument Serif for the stage and Geist Mono for heights and timecodes.', 'One picture on empty states: footage on every block.', 'Copy: "reel" for a block\'s height and a timecode for its age. Both are the real number, said another way.', 'Film frames are near-square with sprocket holes, not the rounded block.'],
+  keeps: ['Numbers stay on plain ground and stay real.', 'The One Green Rule.', 'The motion vocabulary, unchanged.'],
+  clips: ['pink', 'white', 'poppy', 'clover'],
+  bottom(it, now) {
+    if (it.kind === 'waiting') return '';
+    const s = Math.max(0, Math.floor((now - it.time) / 1000));
+    return `${pad(Math.floor(s / 3600))}:${pad(Math.floor(s / 60) % 60)}:${pad(s % 60)}`;
+  },
+  words(s) { const r = (t) => t.replace(/\bblock (\d)/g, 'reel $1').replace(/\bBlock (\d)/g, 'Reel $1'); return { ...s, key: r(s.key), detail: r(s.detail) }; },
+  credit(state) {
+    const c = { waiting: [['Tulips', 'pink']], lands: [['Tulips', 'pink']], settled: [['Tulips', 'pink'], ['White tulips', 'white']], vault: [['Poppy', 'poppy']] }[state];
+    const lines = c.map(([what, k]) => `${what} from ${CLIPS[k].title}, ${CLIPS[k].year}.`);
+    if (state !== 'settled') lines.push('Stills from Plant Solutions Video, Going Steady? and Gift of Green.');
+    return lines.join(' ');
+  },
+  face(size, it) {
+    const k = it.kind;
+    const el = h(`<div class="ff k-${k}" style="width:${size}px;height:${size}px"><svg class="fr" viewBox="0 0 64 64" aria-hidden="true"><rect class="base" width="64" height="64" rx="4"/>${HOLES}</svg><div class="win">${k === 'waiting' && it.mark ? `<span class="mark">${it.mark}</span>` : ''}</div>${k === 'yours' ? `<span class="cue">${CHECK.replace('class="glyph" ', '')}</span>` : ''}${k === 'vault' ? LOCKG : ''}</div>`);
+    const win = el.querySelector('.win');
+    const f = level(it.fill ?? 0); f.el = el;
+    if (k === 'mined') win.append(still(CLIPS[STILLS[(it.height || 0) % 4]]));
+    if (k === 'yours') win.append(windowOf(CLIPS.pink));
+    if (k === 'waiting') {
+      const m = windowOf(CLIPS.pink); win.append(m);
+      const set = () => { m.style.clipPath = `inset(${((1 - f.v) * 100).toFixed(2)}% 0 0 0)`; };
+      set();
+      whileShown(el, (now) => { if (f.step(now) || f.dirty) { set(); f.dirty = false; } });
+    }
+    return f;
+  },
+  backdrop() { const w = h('<div class="fb"></div>'); w.append(loopOf(CLIPS.white), h('<div class="scrim"></div>'), h('<div class="grain"></div>')); return w; },
+  guard(o) {
+    const v = vid(CLIPS.poppy); stash.append(v); play(v);
+    const img = new Image(); img.src = CLIPS.poppy.poster; let had = false;
+    const cs = getComputedStyle(o.host || phone); const ink = cs.getPropertyValue('--l1').trim();
+    const g = makeGuard((ctx, r, a) => {
+      const src = !rm() && v.readyState >= 2 ? v : img.complete && img.naturalWidth ? img : null;
+      ctx.save(); ctx.beginPath(); ctx.roundRect(r.x, r.y, r.w, r.w, r.r);
+      ctx.globalAlpha = a * (dark() ? 0.6 : 0.34); ctx.fillStyle = ink; ctx.fill();
+      if (src) {
+        ctx.clip();
+        const vw = src.videoWidth || src.naturalWidth, vh = src.videoHeight || src.naturalHeight, ox = (vw - vh) / 2, P = 108;
+        ctx.globalAlpha = Math.min(1, a * 1.5); ctx.globalCompositeOperation = dark() ? 'screen' : 'source-over';
+        ctx.drawImage(src, ox + r.x / P * vh, r.y / P * vh, r.w / P * vh, r.w / P * vh, r.x, r.y, r.w, r.w);
+      }
+      ctx.restore();
+    }, { live: true, delay: o.delay, dirty: () => { const ok = img.complete && img.naturalWidth > 0; if (ok && !had) { had = true; return true; } return false; } });
+    tickers.add(() => { if (!g.el.isConnected && g.el.dataset.s) { v.remove(); return false; } if (g.el.isConnected) g.el.dataset.s = 1; });
+    return g;
+  },
+};
+
+const SKINS = [Chrome, Bloom, Film];
+
+// ---------- the card: BlockConfirmationCard's behaviour ----------
+const ago = (t, now) => { const m = Math.floor((now - t) / MIN); return m < 1 ? 'just now' : m < 90 ? `${m} min ago` : `${Math.floor(m / 60)} h ago`; };
+const defTop = (it) => it.kind === 'mined' ? fmt(it.height) : it.kind === 'yours' ? 'Yours' : it.kind === 'vault' ? 'Vault' : it.top;
+const defBottom = (it, now) => it.kind === 'waiting' ? '' : ago(it.time, now);
+
+class Card {
+  constructor(skin) {
+    this.skin = skin; this.cols = new Map(); this.scene = null; this.layer = null; this.ready = false;
+    this.el = h(`<div class="card"><div class="scene"></div><div class="words"><div class="r1"><div class="ttl"></div><div class="key"></div></div><div class="det"></div></div></div>`);
+    this.sceneEl = this.el.querySelector('.scene');
+    this.ttl = this.el.querySelector('.ttl'); this.key = this.el.querySelector('.key'); this.det = this.el.querySelector('.det');
+  }
+  text(el, t, fade = true) {
+    if (el.textContent === t) return;
+    el.textContent = t;
+    if (fade && this.ready && !rm()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: M.cross, easing: EASE_IO });
+  }
+  show(s) {
+    const fresh = this.setScene(s);
+    if (s.scene === 'strip') this.strip(s, fresh);
+    const w = this.skin.words ? this.skin.words(s) : s;
+    this.text(this.ttl, w.title); this.text(this.key, w.key); this.text(this.det, w.detail);
+    this.key.classList.toggle('caution', !!s.caution);
+    if (s.pulse && this.guard) this.guard.pulse();
+    this.ready = true;
+  }
+  setScene(s) {
+    if (s.scene === this.scene) return false;
+    const first = this.scene === null, old = this.layer;
+    const L = h('<div class="layer"></div>');
+    const delay = first || rm() ? 0 : M.sceneDelay;
+    if (s.scene === 'settled') {
+      if (this.skin.backdrop) L.append(this.skin.backdrop());
+      const solo = h('<div class="solo"></div>'); solo.append(this.skin.face(72, { kind: 'yours', id: 'settled', time: s.settledAt }, {}).el); L.append(solo);
+    } else if (s.scene === 'guard') {
+      this.guard = this.skin.guard({ delay, host: this.el }); L.append(this.guard.el);
+    } else { this.cols = new Map(); this.stripEl = L; }
+    this.sceneEl.append(L); this.layer = L; this.scene = s.scene;
+    if (!first) {
+      if (old) {
+        const a = old.animate(rm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.97)' }], { duration: rm() ? M.reduced : M.scene, easing: rm() ? EASE_OUT : SMOOTH, fill: 'forwards' });
+        a.onfinish = () => old.remove();
+      }
+      L.animate(rm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'scale(1)' }], { duration: rm() ? M.reduced : M.scene, delay, easing: rm() ? EASE_OUT : SMOOTH, fill: 'backwards' });
+    }
+    return true;
+  }
+  strip(s, fresh) {
+    const size = Math.min(SIZE, Math.floor((CARD_W - 3 * GAP - APART) / 4));
+    const leads = s.leads, total = 4 * size + 3 * GAP + (leads ? APART : 0);
+    const seen = new Set(), now = Date.now();
+    s.items.forEach((it, i) => {
+      seen.add(it.id);
+      const x = (CARD_W - total) / 2 + i * (size + GAP) + (leads && i > 0 ? APART : 0) - GAP / 2;
+      let c = this.cols.get(it.id);
+      if (!c) {
+        c = this.col(it, size, now); this.cols.set(it.id, c); this.stripEl.append(c.el);
+        c.el.style.transform = `translateX(${x}px)`;
+        if (!fresh) {
+          const from = leads && i === 1 ? -(size + GAP + APART) : -46;
+          c.el.animate(rm() ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: `translateX(${x + from}px) scale(.9)`, opacity: 0 }, { transform: `translateX(${x}px)`, opacity: 1 }], { duration: rm() ? M.reduced : M.slide, easing: rm() ? EASE_OUT : SMOOTH });
+        }
+      } else {
+        if (c.x !== x) {
+          const fromT = getComputedStyle(c.el).transform;
+          c.el.style.transform = `translateX(${x}px)`;
+          if (!rm()) c.el.animate([{ transform: fromT }, { transform: `translateX(${x}px)` }], { duration: M.slide, delay: i * M.cascade, easing: SMOOTH, fill: 'backwards' });
+        }
+        this.update(c, it, now);
+      }
+      c.x = x; c.el.style.zIndex = leads && i === 0 ? 10 : 6 - i;
+    });
+    for (const [id, c] of this.cols) {
+      if (seen.has(id)) continue;
+      this.cols.delete(id);
+      const a = c.el.animate(rm() ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: `translateX(${c.x}px)`, opacity: 1 }, { transform: `translateX(${c.x + 28}px) scale(.9)`, opacity: 0 }], { duration: rm() ? M.reduced : M.slide, easing: rm() ? EASE_OUT : SMOOTH, fill: 'forwards' });
+      a.onfinish = () => c.el.remove();
+    }
+  }
+  col(it, size, now) {
+    const el = h(`<div class="col" style="width:${size + GAP}px"><div class="lab top"></div><div class="fh" style="width:${size}px"></div><div class="lab bot"></div></div>`);
+    const c = { el, item: it, size, top: el.querySelector('.top'), bot: el.querySelector('.bot'), fh: el.querySelector('.fh') };
+    c.face = this.skin.face(size, it, {}); c.fh.append(c.face.el);
+    if (it.kind === 'waiting' && it.fillTo != null) c.face.setFill(it.fillTo, it.fillMs);
+    this.labels(c, it, now, false);
+    return c;
+  }
+  labels(c, it, now, fade = true) {
+    c.top.className = 'lab top k-' + it.kind;
+    this.text(c.top, (this.skin.top || defTop)(it), fade);
+    this.text(c.bot, (this.skin.bottom || defBottom)(it, now), fade);
+  }
+  tick() { const now = Date.now(); for (const c of this.cols.values()) this.text(c.bot, (this.skin.bottom || defBottom)(c.item, now), false); }
+  update(c, it, now) {
+    const old = c.item; c.item = it;
+    if (old.kind !== it.kind) this.turn(c, old.kind, it);
+    else if (it.kind === 'waiting' && it.fillTo != null && it.fillTo !== old.fillTo) c.face.setFill(it.fillTo, it.fillMs);
+    this.labels(c, it, now);
+  }
+  // A payment's block changes in place: it fills to the top, turns, and settles from a little larger.
+  turn(c, from, it) {
+    const swap = (ms, ease, opts) => {
+      const old = c.face, nf = this.skin.face(c.size, it, opts);
+      c.fh.append(nf.el);
+      nf.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: ms, easing: ease });
+      old.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: ease, fill: 'forwards' }).onfinish = () => old.el.remove();
+      c.face = nf;
+    };
+    if (from === 'waiting' && (it.kind === 'yours' || it.kind === 'vault')) {
+      if (rm()) { swap(M.reduced, EASE_OUT, {}); return; }
+      c.face.topUp(M.topUp);
+      setTimeout(() => {
+        if (!c.el.isConnected) return;
+        swap(M.cross, EASE_IO, { landing: true });
+        c.fh.animate([{ transform: 'scale(1.1)' }, { transform: 'scale(1)' }], { duration: M.settle, easing: SMOOTH });
+      }, M.topUp);
+    } else swap(rm() ? M.reduced : M.cross, rm() ? EASE_OUT : EASE_IO, {});
+  }
+}
+
+// ---------- the stories: what each state shows, and when ----------
+const PAY = { nav: 'Received', amount: '250,000', fiat: '$221.40', rows: [['From', 'bc1q 7xm4 … 9tkd'], ['Network fee', 'Paid by the sender'], ['Transaction', 'e4c1 9a0b … 77f2']] };
+const VAULT = { nav: 'Vault', amount: '1,200,000', fiat: '$1,062.72', rows: [['Opens with', 'This wallet only'], ['Secrets', '79'], ['To open', 'About 3.2 million tries']] };
+function stories() {
+  const t0 = Date.now();
+  const B = (height, agoMin) => ({ id: 'b' + height, kind: 'mined', height, time: t0 - agoMin * MIN });
+  const pending = (fill, fillTo, fillMs) => ({
+    scene: 'strip', leads: true,
+    items: [{ id: 'tx', kind: 'waiting', top: 'Yours', mark: '250k', fill, fillTo, fillMs }, B(978930, 4), B(978929, 13), B(978928, 24)],
+    title: 'Pending', key: 'waiting', detail: 'Added to your balance once it is in a block. Block 978,931 is next.',
+  });
+  let landed = 0;
+  const yours = () => ({ id: 'tx', kind: 'yours', height: 978931, time: landed });
+  return {
+    waiting: { screen: PAY, steps: [[0, () => pending(0.5, 0.85, 40000)]] },
+    lands: {
+      screen: PAY,
+      steps: [
+        [0, () => pending(0.8)],
+        [1200, () => { landed = Date.now(); return { scene: 'strip', leads: false, items: [yours(), B(978930, 4), B(978929, 13), B(978928, 24)], title: 'Received', key: 'Block 978,931', detail: 'It counts toward your balance now.' }; }],
+        [4800, () => ({ scene: 'strip', leads: false, items: [{ ...B(978932, 0), time: Date.now() }, yours(), B(978930, 4), B(978929, 13)], title: 'Received', key: 'Block 978,931', detail: 'It counts toward your balance now. 1 block has come since.' })],
+      ],
+    },
+    settled: {
+      screen: PAY,
+      steps: [[0, () => { const at = t0 - 52 * MIN; return { scene: 'settled', settledAt: at, title: 'Received', key: new Date(at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }), detail: 'Settled in block 978,926.' }; }]],
+    },
+    vault: {
+      screen: VAULT,
+      steps: [
+        [0, () => ({ scene: 'strip', leads: false, items: [B(978931, 2), B(978930, 11), B(978929, 19), { id: 'v', kind: 'vault', height: 978928, time: t0 - 27 * MIN }], title: 'Protected', key: 'Block 978,928', detail: 'Locked by hashes. Only this wallet can open it.' })],
+        [2400, (s) => ({ ...s, items: [{ ...B(978932, 0), time: Date.now() }, B(978931, 2), B(978930, 11), B(978929, 19)] })],
+        [3100, (s) => ({ ...s, scene: 'guard', key: '4 blocks', detail: 'Locked by hashes since block 978,928. Only this wallet can open it.', newest: 978932 })],
+      ],
+      every: [7000, (s) => { const n = s.newest + 1; return { ...s, newest: n, key: `${n - 978928} blocks`, pulse: true }; }],
+    },
+  };
+}
+
+// ---------- the harness ----------
+// Runs one state's story on one phone; returns a function that stops it.
+function runPhone(el, skin, state) {
+  const timers = [];
+  const st = stories()[state];
+  el.className = `phone ${S.scheme} v-${skin.key}${S.rm ? ' rm' : ''}`;
+  el.replaceChildren(h(`<div class="screen">
+    <div class="status"><span>9:41</span><span class="bat"></span></div>
+    <div class="nav"><span></span><span class="nt">${st.screen.nav}</span><span class="done">Done</span></div>
+    <div class="amt"><div class="big"><span class="n">${st.screen.amount}</span><span class="u">sats</span></div><div class="fiat">${st.screen.fiat}</div></div>
+    <div class="cardslot"></div>
+    <p class="fcred"></p>
+    <div class="rows">${st.screen.rows.map(([a, b]) => `<div class="row"><span>${a}</span><span class="v">${b}</span></div>`).join('')}</div>
+  </div>`));
+  if (skin.start) skin.start();
+  const card = new Card(skin);
+  el.querySelector('.cardslot').append(card.el);
+  el.querySelector('.fcred').textContent = skin.credit ? skin.credit(state) : '';
+  let snap = null;
+  for (const [ms, fn] of st.steps) {
+    const go = () => { snap = fn(snap); card.show(snap); snap = { ...snap, pulse: false }; };
+    ms === 0 ? go() : timers.push(setTimeout(go, ms));
+  }
+  if (st.every) timers.push(setInterval(() => { if (snap && snap.scene === 'guard') { snap = st.every[1](snap); card.show(snap); snap = { ...snap, pulse: false }; } }, st.every[0]));
+  timers.push(setInterval(() => card.tick(), 1000));
+  return () => timers.forEach((t) => { clearTimeout(t); clearInterval(t); });
+}
+let stop = () => {};
+function run() {
+  stop();
+  for (const v of stash.querySelectorAll('video')) v.pause();
+  stop = runPhone(phone, SKINS[S.variant], S.state);
+}
+
+function about() {
+  const s = SKINS[S.variant];
+  document.getElementById('about').innerHTML = `<h2>${s.name}</h2><p class="axis">Axis: ${s.axis}</p><p>${s.what}</p>
+    <h3>Rules it bends</h3><ul>${s.bends.map((b) => `<li>${b}</li>`).join('')}</ul>
+    <h3>Rules it keeps</h3><ul>${s.keeps.map((b) => `<li>${b}</li>`).join('')}</ul>
+    <h3>Footage</h3><p>${s.clips.map((k) => CLIPS[k].name).join(', ')}.</p>`;
+}
+document.getElementById('credits').innerHTML = Object.values(CLIPS).map((c) => `<li><a href="${c.url}">${c.title}</a>, ${c.year}. ${c.name}, ${c.len}.</li>`).join('');
+
+function seg(id, key) {
+  const el = document.getElementById(id);
+  const sync = () => el.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === S[key])));
+  el.addEventListener('click', (e) => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.v; sync(); run(); });
+  sync();
+}
+seg('segState', 'state'); seg('segScheme', 'scheme');
+const rmToggle = document.getElementById('rmToggle');
+rmToggle.checked = S.rm;
+rmToggle.addEventListener('change', () => { S.rm = rmToggle.checked; run(); });
+rmQuery.addEventListener('change', () => { S.rm = rmToggle.checked = rmQuery.matches; run(); });
+
+// The phone at true points, scaled down only when the page is narrower than it.
+const device = document.getElementById('device'), bench = document.getElementById('bench');
+function fit() { const z = Math.min(1, (Math.min(bench.clientWidth, window.innerWidth - 32)) / 410); device.style.zoom = z; }
+new ResizeObserver(fit).observe(bench); fit();
+
+// ---------- the picker: PICKER.md's wiring ----------
+const variants = SKINS.map((_, i) => () => { S.variant = i; about(); run(); });
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+function moveHighlight() { const el = items[current]; highlight.style.width = el.offsetWidth + 'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
+function mount(i) { phone.replaceChildren(); requestAnimationFrame(() => variants[i]()); }
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j === i); if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+let requested = NaN; try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>
