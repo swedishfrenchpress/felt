@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=38">
+<link rel="stylesheet" href="styles.css?v=39">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -60,7 +60,7 @@
       <div class="vault" id="vault" role="img" aria-label="The vault's 79 cells, with a padlock lit among them"></div>
     </div>
     <h1>A bitcoin wallet with a <span class="noted">quantum vault.<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">unaudited</span></span></h1>
-    <p class="lede">Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
+    <p class="lede">Run <button type="button" class="pqsb-trigger" id="pqsb-trigger" aria-expanded="false" aria-controls="pqsb-pop">PQSB<span class="pqsb-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button> on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
     <div class="cta" id="get">
       <div class="buttons">
         <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
@@ -197,6 +197,17 @@
   </div>
   <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
 </footer>
+
+<div class="pqsb-pop" id="pqsb-pop" role="dialog" aria-label="What PQSB means">
+  <span class="pqsb-caret" aria-hidden="true"></span>
+  <div class="matrix-strip" id="matrix-strip" aria-hidden="true"></div>
+  <p class="pqsb-title">Practical Quantum Safe Bitcoin</p>
+  <p class="pqsb-copy">Adds 79 hash-locked secrets to a standard SegWit script. Opening a vault reveals the 9 that fit that exact spend, on Bitcoin today with no soft fork.</p>
+  <div class="pqsb-foot">
+    <span class="matrix-stat"><b>9</b> of 79 secrets</span>
+    <a class="pqsb-link" href="#how">How the vault works<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 2.2v7.6M2.8 6.8 6 10l3.2-3.2"/></svg></a>
+  </div>
+</div>
 
 <script>
   // Store links. Each store button stays disabled with its "Coming soon" badge
@@ -600,6 +611,189 @@
     }
     again.addEventListener("click", search);
     cv.addEventListener("click", search);
+  })();
+
+  // PQSB cellular underline hint and Matrix explainer popover.
+  // One quiet monochrome flicker right after "unaudited" finishes (~3.05s).
+  // Hover + focus on desktop, tap-to-toggle on touch, instant on keyboard.
+  (function () {
+    var trigger = document.getElementById("pqsb-trigger");
+    var pop = document.getElementById("pqsb-pop");
+    var strip = document.getElementById("matrix-strip");
+    if (!trigger || !pop || !strip) return;
+    var caret = pop.querySelector(".pqsb-caret");
+    var link = pop.querySelector(".pqsb-link");
+    var dots = [].slice.call(trigger.querySelectorAll(".pqsb-dots i"));
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var hover = window.matchMedia("(hover: hover) and (pointer: fine)");
+    var ease = "cubic-bezier(0.23, 1, 0.32, 1)";
+
+    // Build the 79 vault cells once.
+    var cells = [];
+    for (var i = 0; i < 79; i++) {
+      var cell = document.createElement("i");
+      strip.appendChild(cell);
+      cells.push(cell);
+    }
+
+    // One monochrome opacity-only flicker on the 9 underline cells after "unaudited" finishes.
+    if (!still.matches && dots.length) {
+      var order = [4, 1, 7, 2, 8, 0, 5, 3, 6];
+      setTimeout(function () {
+        order.forEach(function (idx, step) {
+          var el = dots[idx];
+          if (!el || !el.animate) return;
+          el.animate([
+            { opacity: 0.34 },
+            { opacity: 0.96, offset: 0.32 },
+            { opacity: 0.14, offset: 0.64 },
+            { opacity: 0.34, offset: 1 }
+          ], { duration: 340, delay: step * 26, easing: ease });
+        });
+      }, 3050);
+    }
+
+    // First-open 9-of-79 matrix search (~240ms total); instant locked state thereafter or on keyboard.
+    var WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
+    var WAVE = [0, 18, 34, 48, 60, 70, 78, 84, 88];
+    var hasAnimatedMatrix = false;
+    var matrixTimers = [];
+
+    function stopMatrix() {
+      matrixTimers.forEach(clearTimeout);
+      matrixTimers = [];
+      strip.classList.remove("searching");
+    }
+
+    function showLockedMatrix() {
+      stopMatrix();
+      cells.forEach(function (c) { c.style.opacity = ""; c.classList.remove("hit"); });
+      WINNERS.forEach(function (idx) { cells[idx].classList.add("hit"); });
+    }
+
+    function playMatrix(instant) {
+      if (instant || still.matches || hasAnimatedMatrix) {
+        showLockedMatrix();
+        return;
+      }
+      hasAnimatedMatrix = true;
+      stopMatrix();
+      cells.forEach(function (c) { c.classList.remove("hit"); c.style.opacity = ""; });
+      strip.classList.add("searching");
+      var tick = 0;
+      function step() {
+        cells.forEach(function (c) { c.style.opacity = "0.16"; });
+        for (var k = 0; k < 14; k++) {
+          var r = Math.floor(Math.random() * cells.length);
+          cells[r].style.opacity = (0.45 + Math.random() * 0.45).toFixed(2);
+        }
+        tick++;
+        if (tick < 2) {
+          matrixTimers.push(setTimeout(step, 45));
+        } else {
+          matrixTimers.push(setTimeout(function () {
+            strip.classList.remove("searching");
+            cells.forEach(function (c) { c.style.opacity = ""; });
+            WINNERS.forEach(function (idx, n) {
+              matrixTimers.push(setTimeout(function () {
+                cells[idx].classList.add("hit");
+              }, WAVE[n]));
+            });
+          }, 45));
+        }
+      }
+      matrixTimers.push(setTimeout(step, 25));
+    }
+
+    var isOpen = false, openTimer = 0, closeTimer = 0, openScrollY = 0, openedAt = 0;
+    function clearTimers() { clearTimeout(openTimer); clearTimeout(closeTimer); }
+
+    // Positioned in page coordinates so scrolling moves it natively with zero JS work.
+    function position() {
+      var rect = trigger.getBoundingClientRect();
+      var popRect = pop.getBoundingClientRect();
+      var gutter = 16, gap = 11, vw = window.innerWidth;
+      var w = popRect.width || 328;
+      var center = rect.left + rect.width / 2;
+      var left = Math.max(gutter, Math.min(vw - gutter - w, center - w / 2));
+      var originX = Math.max(20, Math.min(w - 20, center - left));
+      pop.style.left = Math.round(left + window.scrollX) + "px";
+      pop.style.top = Math.round(rect.bottom + window.scrollY + gap) + "px";
+      pop.style.transformOrigin = Math.round(originX) + "px top";
+      if (caret) caret.style.transform = "translateX(" + Math.round(originX - 4.5) + "px) rotate(45deg)";
+    }
+
+    function open(instant) {
+      clearTimers();
+      position();
+      if (isOpen) return;
+      isOpen = true;
+      openedAt = Date.now();
+      openScrollY = window.scrollY;
+      if (instant) pop.setAttribute("data-instant", "");
+      else pop.removeAttribute("data-instant");
+      trigger.setAttribute("aria-expanded", "true");
+      pop.classList.add("open");
+      playMatrix(instant);
+    }
+
+    function close(instant) {
+      clearTimers();
+      if (!isOpen) return;
+      isOpen = false;
+      if (instant) pop.setAttribute("data-instant", "");
+      else pop.removeAttribute("data-instant");
+      trigger.setAttribute("aria-expanded", "false");
+      pop.classList.remove("open");
+      stopMatrix();
+    }
+
+    function scheduleOpen(ms) { clearTimers(); openTimer = setTimeout(function () { open(false); }, ms); }
+    function scheduleClose(ms) { clearTimers(); closeTimer = setTimeout(function () { close(false); }, ms); }
+
+    trigger.addEventListener("pointerenter", function () { if (hover.matches) scheduleOpen(85); });
+    trigger.addEventListener("pointerleave", function () { if (hover.matches) scheduleClose(150); });
+    pop.addEventListener("pointerenter", function () { if (hover.matches) clearTimers(); });
+    pop.addEventListener("pointerleave", function () { if (hover.matches) scheduleClose(150); });
+
+    trigger.addEventListener("focus", function () {
+      if (trigger.matches && trigger.matches(":focus-visible")) open(true);
+    });
+    function onFocusOut(e) {
+      var next = e.relatedTarget;
+      if (next && (trigger.contains(next) || pop.contains(next))) return;
+      if (next) close(true);
+      else scheduleClose(100);
+    }
+    trigger.addEventListener("focusout", onFocusOut);
+    pop.addEventListener("focusout", onFocusOut);
+
+    trigger.addEventListener("click", function (e) {
+      e.preventDefault();
+      if (isOpen && hover.matches && Date.now() - openedAt < 350) return;
+      if (isOpen) close(false);
+      else open(false);
+    });
+
+    if (link) link.addEventListener("click", function () { close(false); });
+
+    document.addEventListener("pointerdown", function (e) {
+      if (!isOpen) return;
+      if (trigger.contains(e.target) || pop.contains(e.target)) return;
+      close(false);
+    });
+
+    document.addEventListener("keydown", function (e) {
+      if (e.key === "Escape" && isOpen) {
+        close(true);
+        trigger.focus();
+      }
+    });
+
+    window.addEventListener("resize", function () { if (isOpen) position(); });
+    window.addEventListener("scroll", function () {
+      if (isOpen && Math.abs(window.scrollY - openScrollY) > 96) close(false);
+    }, { passive: true });
   })();
 </script>
 </body>
