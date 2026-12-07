@@ -3,309 +3,286 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>felt: a wallet for testing quantum-safe bitcoin</title>
-<meta name="description" content="felt is a simple Bitcoin wallet for iPhone and Android, built to receive a spend from Espresso's quantum-safe vault. For research and education only.">
-<meta name="color-scheme" content="light">
-<meta name="theme-color" content="#0b0b0c">
+<title>felt: a bitcoin wallet with a quantum vault</title>
+<meta name="description" content="felt is a simple bitcoin wallet for iPhone with a quantum vault built in. Move bitcoin into a vault locked by hashes, and back, in one app. Built on the Bitcoin Dev Kit and Espresso's PQSB design.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#000000">
+<link rel="canonical" href="https://feltwallet.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="felt">
+<meta property="og:url" content="https://feltwallet.com/">
+<meta property="og:title" content="felt: a bitcoin wallet with a quantum vault">
+<meta property="og:description" content="Move bitcoin into a vault locked by hashes, and back, in one app on your iPhone.">
+<meta property="og:image" content="https://feltwallet.com/img/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="felt: a bitcoin wallet with a quantum vault">
+<meta name="twitter:description" content="Move bitcoin into a vault locked by hashes, and back, in one app on your iPhone.">
+<meta name="twitter:image" content="https://feltwallet.com/img/og.png">
+<meta name="twitter:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..100,700..800&display=swap">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css?v=32">
+<script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 
-<div class="banner" id="banner" role="note">
-  <strong>For research and education only</strong>
-  <span>Do not use felt to store personal funds. This is an unaudited experiment, and anything you send may be lost.</span>
-</div>
+<header class="wrap top">
+  <a class="wordmark" href="#">felt</a>
+</header>
 
 <main>
 
-  <!-- ─────────────────────────────── Hero -->
-  <header class="hero wrap">
-    <div class="mark">
-      <img src="img/icon.png" width="132" height="132" alt="felt's app icon: a crystal ball with roses inside">
+  <section class="wrap hero">
+    <div class="stage">
+      <div class="vault" id="vault" role="img" aria-label="The vault's 79 cells, with a padlock lit among them"></div>
     </div>
-    <h1>Test the<br><span class="nowrap">quantum-safe</span><br>vault</h1>
-    <p class="lede">felt is a simple Bitcoin wallet for iPhone and Android. This research build is the receiving end of one experiment: spending bitcoin out of Espresso's quantum-safe vault, which unlocks with hashes instead of a signature, and watching it arrive in an ordinary wallet.</p>
-    <div class="downloads">
-      <a class="btn" data-link="testflight" href="#"><small>iPhone</small><b>Join the TestFlight</b></a>
-      <a class="btn light" data-link="apk" href="#"><small>Android</small><b>Download the APK</b></a>
-    </div>
-    <p class="under-buttons"><a href="#guide">Read the guide</a> first. It takes about 15 minutes.</p>
-  </header>
-
-  <!-- ─────────────────────────────── What this is -->
-  <section id="what" class="wrap centered">
-    <h2>Three places,<br>two payments</h2>
-    <div class="prose">
-      <p class="lede">You pay a little bitcoin into a vault. You spend it back out to felt. That is the whole test.</p>
-      <p class="dim">The vault is <a href="https://quantum.espressosys.com">PQSB</a>, Practical Quantum Safe Bitcoin, from Espresso Systems. It is a standard P2WSH script that today's nodes already relay and mine, so it needs no soft fork. Their tools make the vault and spend it. felt is only the wallet the coins come back to, which shows that to the rest of the network a quantum-safe spend is ordinary bitcoin.</p>
-    </div>
-    <div class="flow" aria-label="The test in three places">
-      <div><span class="dot" aria-hidden="true"></span><b>Your wallet</b><span>Pays the vault once, 10,000 to 20,000 sat, from any wallet you already use.</span></div>
-      <div><span class="dot" aria-hidden="true"></span><b>The vault</b><span>Guarded by hashes, not a signature. Spends once, to felt.</span></div>
-      <div><span class="dot solid" aria-hidden="true"></span><b>felt</b><span>Receives the spend like any other payment.</span></div>
-    </div>
-  </section>
-
-  <!-- ─────────────────────────────── The vault -->
-  <section id="vault" class="wrap">
-    <h2>No signature<br>to break</h2>
-    <div class="split">
-      <div class="prose">
-        <p><strong>The worry.</strong> <span class="dim">Ordinary bitcoin is guarded by an elliptic-curve signature. Spending shows your public key, and a large enough quantum computer could work out the private key from it and sign a different payment before yours confirms. No such machine exists today.</span></p>
-        <p><strong>The vault.</strong> <span class="dim">A vault is guarded by hashes instead, the one-way scrambling that mining already runs on. Hash-based signatures are the family of cryptography believed to hold up against both quantum computers and new code-breaking methods. The vault's script commits to the hashes of 79 secrets. The secrets themselves stay in a file on your computer.</span></p>
-        <p><strong>Spending.</strong> <span class="dim">Bitcoin Script cannot read the transaction it approves, so it cannot check a hash-based signature directly. Instead, the vault's script turns the transaction's fingerprint into nine slots, and a secret fits a slot only by a fluke of arithmetic. Your computer changes the transaction's locktime, which does not affect who gets paid, and tries again: about 3.7 billion tries on average, checking each against all 79 secrets with a sorted lookup, until all nine slots are filled. Those nine secrets, published with the transaction, take the place of a signature. The paper calls this an introspection signature.</span></p>
-        <p><strong>Why a thief cannot follow.</strong> <span class="dim">Everyone sees your nine secrets once you spend. To redirect the coins, a thief needs a different transaction whose nine slots are filled by those same nine. You drew from 79. They have nine, and only until your spend is in a block, about ten minutes.</span></p>
-        <dl class="figures">
-          <div><dt>Time to find your spend</dt><dd>About a second on an NVIDIA RTX 5090, about a minute on a MacBook M3, a minute or two on four CPU cores.</dd></div>
-          <div><dt>A thief's odds</dt><dd>At level 80, about 2<sup>80</sup> tries on ordinary computers, or about a trillion steps on a quantum computer, all before your spend confirms.</dd></div>
-          <div><dt>Size and fee</dt><dd>About 1,060 vB, seven times a normal payment: about 2,100 sat at 2 sat/vB.</dd></div>
-        </dl>
-        <p><strong>What it does not claim.</strong> <span class="dim">These are the authors' own limits.</span></p>
-        <ul class="limits">
-          <li>The security levels describe the spend window. A stronger level takes longer to sign: about half an hour at level 91.</li>
-          <li>The mathematics is machine-checked in <a href="https://github.com/EspressoSystems/PQSB/tree/main/pqsb-lean">Lean</a>. The scripts themselves are not, and nothing here is audited.</li>
-          <li>Coins are protected only while they sit in the vault. Once they land in felt, they are ordinary bitcoin again.</li>
-        </ul>
-        <p class="dim">Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">interactive walkthrough</a>, the <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a> and the <a href="https://github.com/EspressoSystems/PQSB">code</a>.</p>
+    <h1>A bitcoin wallet with a <span class="noted">quantum vault.<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">unaudited</span></span></h1>
+    <p class="lede">One app for your bitcoin, and a vault that locks it with hashes instead of a signature a quantum computer could forge.</p>
+    <div class="cta" id="get">
+      <div class="buttons">
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
+        <span class="btn soon" data-link="testflight" aria-disabled="true"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight<span class="badge">Coming soon</span></span>
+        <span class="btn soon" aria-disabled="true"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android<span class="badge">Coming soon</span></span>
       </div>
-      <figure class="sticky-figure">
-        <div class="secrets" id="secrets" role="img" aria-label="79 squares, nine of them filled in"></div>
-        <figcaption>The vault's 79 sealed secrets. One spend opens nine of them: the nine that happen to fit that one transaction, and no other.</figcaption>
+      <p class="meta oneline">Experimental and unaudited. Use only an amount you could lose.</p>
+    </div>
+  </section>
+
+  <section class="steps" id="steps" aria-label="Move bitcoin in, lock it, move it back">
+    <div class="pin">
+      <div class="wrap narr">
+        <div>
+          <p class="sent"><span class="w" data-s="0">Move</span> <span class="w" data-s="0">bitcoin</span> <span class="w" data-s="0">into</span> <span class="w" data-s="0">the</span> <span class="w" data-s="0">vault.</span> <span class="w" data-s="1">One</span> <span class="w" data-s="1">block</span> <span class="w" data-s="1">later</span> <span class="w" data-s="1">it</span> <span class="w" data-s="1">is</span> <span class="w" data-s="1">locked</span> <span class="w" data-s="1">by</span> <span class="w" data-s="1">hashes,</span> <span class="w" data-s="1">and</span> <span class="w" data-s="1">only</span> <span class="w" data-s="1">your</span> <span class="w" data-s="1">12</span> <span class="w" data-s="1">words</span> <span class="w" data-s="1">can</span> <span class="w" data-s="1">open</span> <span class="w" data-s="1">it.</span> <span class="w" data-s="2">Move</span> <span class="w" data-s="2">it</span> <span class="w" data-s="2">back</span> <span class="w" data-s="2">whenever</span> <span class="w" data-s="2">you</span> <span class="w" data-s="2">want.</span></p>
+          <div class="meter" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i></div>
+        </div>
+        <figure class="screen"><video class="on" muted playsinline preload="auto" poster="media/screen-in.jpg" width="604" height="1314" aria-label="felt on iPhone: the Wallet tab, the empty quantum vault, 21,000 sat typed and sent into the vault"><source src="media/screen-in.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-protected.jpg" width="604" height="1314" aria-label="felt's vault screen: the payment waits beside the newest blocks, then locks, and the vault says Protected"><source src="media/screen-protected.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-out.jpg" width="604" height="1314" aria-label="felt's vault screen: Move back to wallet, the spend waits for a block, turns green, and ends on a check"><source src="media/screen-out.mp4" type="video/mp4"></video></figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap espresso" id="espresso">
+    <div class="espresso-sun" aria-hidden="true">
+      <svg class="soft" viewBox="0 0 323 323" focusable="false"><path d="M203.305 102.1C207.105 102.1 210.705 102.5 214.305 103.1L214.305 10.0996L192.305 10.0996L192.305 103.2C195.805 102.5 199.505 102.1 203.305 102.1ZM170.303 112.1L80.6031 20L62.2031 38.4L154.303 128.2C158.603 121.9 164.003 116.4 170.303 112.1ZM154.105 128.5L25.0047 72.0996L14.3047 97.9996L145.405 149.4C147.005 141.8 150.005 134.7 154.105 128.5ZM260.603 147.2L312.503 124.5L306.403 109.7L253.703 130.4C256.803 135.5 259.103 141.2 260.603 147.2ZM235.205 111.5L264.105 40.4998L245.605 32.7998L215.805 103.4C222.805 105 229.305 107.7 235.205 111.5ZM251.302 126.9L296.102 80.9002L283.402 68.2002L237.402 113C242.802 116.9 247.502 121.6 251.302 126.9ZM191.505 103.3L149.505 0L127.305 9.2L170.605 111.9C176.905 107.8 183.905 104.8 191.505 103.3ZM203.305 220.1C199.505 220.1 195.905 219.7 192.305 219.1L192.305 312.4L214.305 312.4L214.305 219.1C210.705 219.7 207.005 220.1 203.305 220.1ZM215.805 218.8L245.705 289.6L264.205 281.9L235.305 210.7C229.305 214.5 222.805 217.3 215.805 218.8ZM237.402 209.2L283.502 254.1L296.202 241.4L251.302 195.3C247.502 200.7 242.802 205.4 237.402 209.2ZM145.403 172.8L14.2031 224.3L24.9031 250.2L154.103 193.8C150.003 187.5 147.003 180.4 145.403 172.8ZM170.705 210.3L127.305 313.2L149.505 322.4L191.605 218.9C183.905 217.4 176.905 214.4 170.705 210.3ZM154.304 194L62.0039 284L80.4039 302.4L170.304 210.1C164.004 205.8 158.604 200.4 154.304 194ZM315.602 168.2L0.101562 176L0.101562 146L315.702 154.2L315.602 168.2Z"/></svg>
+      <svg class="sharp" viewBox="0 0 323 323" focusable="false"><path d="M203.305 102.1C207.105 102.1 210.705 102.5 214.305 103.1L214.305 10.0996L192.305 10.0996L192.305 103.2C195.805 102.5 199.505 102.1 203.305 102.1ZM170.303 112.1L80.6031 20L62.2031 38.4L154.303 128.2C158.603 121.9 164.003 116.4 170.303 112.1ZM154.105 128.5L25.0047 72.0996L14.3047 97.9996L145.405 149.4C147.005 141.8 150.005 134.7 154.105 128.5ZM260.603 147.2L312.503 124.5L306.403 109.7L253.703 130.4C256.803 135.5 259.103 141.2 260.603 147.2ZM235.205 111.5L264.105 40.4998L245.605 32.7998L215.805 103.4C222.805 105 229.305 107.7 235.205 111.5ZM251.302 126.9L296.102 80.9002L283.402 68.2002L237.402 113C242.802 116.9 247.502 121.6 251.302 126.9ZM191.505 103.3L149.505 0L127.305 9.2L170.605 111.9C176.905 107.8 183.905 104.8 191.505 103.3ZM203.305 220.1C199.505 220.1 195.905 219.7 192.305 219.1L192.305 312.4L214.305 312.4L214.305 219.1C210.705 219.7 207.005 220.1 203.305 220.1ZM215.805 218.8L245.705 289.6L264.205 281.9L235.305 210.7C229.305 214.5 222.805 217.3 215.805 218.8ZM237.402 209.2L283.502 254.1L296.202 241.4L251.302 195.3C247.502 200.7 242.802 205.4 237.402 209.2ZM145.403 172.8L14.2031 224.3L24.9031 250.2L154.103 193.8C150.003 187.5 147.003 180.4 145.403 172.8ZM170.705 210.3L127.305 313.2L149.505 322.4L191.605 218.9C183.905 217.4 176.905 214.4 170.705 210.3ZM154.304 194L62.0039 284L80.4039 302.4L170.304 210.1C164.004 205.8 158.604 200.4 154.304 194ZM315.602 168.2L0.101562 176L0.101562 146L315.702 154.2L315.602 168.2Z"/></svg>
+    </div>
+    <h2 class="big">Designed by<br>Espresso Systems.</h2>
+    <p class="lede">The vault is Practical Quantum Safe Bitcoin, PQSB. Espresso Systems designed it, machine-checked its mathematics and published it for anyone to build on. felt brings their design to your iPhone.</p>
+    <p class="meta people">By the researcher who publishes as gets, with Ben Fisch, Espresso's CEO and a professor of computer science at Yale, and Benedikt Bünz, its Chief Scientist and a professor of computer science at NYU.</p>
+    <p class="reads"><a href="https://x.com/EspressoSys/status/2128882010231918709">Their announcement</a><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The paper</a><a href="https://github.com/EspressoSystems/PQSB">The code</a></p>
+    <p class="independent"><strong>felt is independent.</strong> It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems.</p>
+    <div class="checked">
+      <figure class="screen">
+        <video data-clip muted playsinline preload="metadata" poster="media/screen-espresso.jpg" width="604" height="1314" aria-label="felt's vault screen: Checked by Espresso opens on Espresso's seven passed checks, then Statistics for nerds opens on everything Espresso's public list holds about the spend">
+          <source src="media/screen-espresso.mp4" type="video/mp4">
+        </video>
       </figure>
+      <div class="copy">
+        <h2>Every spend, checked by them.</h2>
+        <p class="lede">Espresso lists every vault spend on Bitcoin and checks each one with their own tools. felt reads that list and shows their checks on the receipt, and under Statistics for nerds, everything the list holds about your spend.</p>
+        <p class="meta proof">First opened from an iPhone on Bitcoin's main network in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a>, and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
+      </div>
     </div>
   </section>
 
-  <!-- ─────────────────────────────── Screens -->
-  <section id="app" class="wrap centered">
-    <h2>One balance.<br>Nothing else.</h2>
-    <p class="lede intro">felt holds on-chain bitcoin and nothing more: one seed phrase, one balance, an address to receive on, and a way to send.</p>
-    <div class="shots">
-      <figure>
-        <div class="phone"><img src="img/onboarding.png" width="640" height="1391" alt="felt's first screen: Your bitcoin. In your pocket. With Create Wallet and Restore Wallet buttons." loading="lazy"></div>
-        <figcaption>Start with a wallet of your own.</figcaption>
-      </figure>
-      <figure>
-        <div class="phone"><img src="img/wallet.png" width="640" height="1391" alt="felt's Wallet tab showing three payments of 47,800 sat received" loading="lazy"></div>
-        <figcaption>Three vault spends received on a private test network (regtest).</figcaption>
-      </figure>
+  <section class="wrap how" id="how">
+    <div class="cols">
+      <div class="prose">
+        <h2>How the vault works</h2>
+        <p>Ordinary bitcoin is guarded by a signature. Spending it shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
+        <p>The vault is guarded by hashes instead. Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Finding a transaction they fit takes your iPhone millions of tries. A thief who sees the nine would need a different transaction they also fit, before yours is in a block.</p>
+        <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
+        <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
+      </div>
+      <dl class="numbers">
+        <div><dt>Secrets in a vault</dt><dd>79</dd></div>
+        <div><dt>Shown to open it</dt><dd>9</dd></div>
+        <div><dt>Least you can move in</dt><dd>10,000 <small>sat</small></dd></div>
+        <div><dt>Fee to move back</dt><dd>~2,100 <small>sat</small></dd></div>
+        <div><dt>Size of the spend</dt><dd>1,060 <small>vB</small></dd></div>
+        <div><dt>Tries to find it</dt><dd>14.5 <small>million</small></dd></div>
+      </dl>
     </div>
   </section>
 
-  <!-- ─────────────────────────────── Guide -->
-  <section id="guide" class="wrap narrow">
-    <h2>How to test it</h2>
-    <p class="lede">Two parts. The first is on your phone and anyone can do it. The second needs a computer with a terminal: Linux, macOS, or Windows through WSL. The search runs on an NVIDIA graphics card, on Apple silicon, or on the CPU, whichever is fastest.</p>
-
-    <div class="part">
-      <h3 class="part-title">Part one: your phone</h3>
-      <ol class="steps">
-        <li><div class="body">
-          <h3>Install felt</h3>
-          <p>On iPhone, join the TestFlight. On Android, download the APK, and when Android asks, allow your browser to install apps.</p>
-        </div></li>
-        <li><div class="body">
-            <h3>Make a wallet that is yours</h3>
-            <p>Tap <strong>Create Wallet</strong> and write the 12 words on paper. Real bitcoin will land here, and the words are the only way back to it.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Copy your address</h3>
-          <p>Open the <strong>Receive</strong> tab and tap the address to copy it. It starts with <code>bc1q</code>. This is where the vault will pay.</p>
-        </div></li>
-      </ol>
-    </div>
-
-    <div class="part">
-      <h3 class="part-title">Part two: the vault, on a computer</h3>
-      <ol class="steps">
-        <li><div class="body">
-          <h3>Get Espresso's tools</h3>
-          <p>Clone their repository into your home folder and follow its README to build it. The last command starts their app in your browser. It has three tabs, Setup secrets, Fund PQSB vault and Spend PQSB, and a How it works tab.</p>
-          <div class="cmd"><pre>cd ~
-git clone https://github.com/EspressoSystems/PQSB
-cd PQSB/pqai-btc-everything/implementation-app
-python3 tools/pqsb_app.py</pre><button type="button">Copy</button></div>
-        </div></li>
-        <li><div class="body">
-          <h3>Set up secrets, then back them up</h3>
-          <p>Choose <strong>SegWit PQSB</strong>, <strong>Mainnet</strong> and 80 bits, then press <strong>Set up secrets</strong>. Each vault is a folder in <code>~/pqsb</code>: <code>vault-01</code>, then <code>vault-02</code>, and so on. The app shows the folder at the top right and opens on the newest vault that has not been spent, so it may already say the secrets are set up.</p>
-          <p>The secrets are one file in that folder, <code>LOCK.json</code>. <strong>If it is lost, the coins are lost. Anyone who has it can take them.</strong> Copy the whole folder somewhere safe before you pay the vault.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Pay the vault, once</h3>
-          <p>On <strong>Fund PQSB vault</strong>, copy the address and send <strong>one</strong> payment of 10,000 to 20,000 sat to it from any wallet you already use. It is a P2WSH address, longer than felt's because it commits to a whole script rather than one key. Any wallet can pay it.</p>
-          <p>Wait for one confirmation, then paste your payment's transaction ID and press <strong>Find my payment</strong>. The app fetches the payment from mempool.space and saves it in the folder as <code>FUND.hex</code>.</p>
-          <p class="note"><b>One payment in, one spend out.</b> A second payment to the same vault would be stuck: getting it out means revealing more secrets, which weakens the vault.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Build the spend to felt</h3>
-          <p>On <strong>Spend PQSB</strong>, paste felt's address from part one into <strong>Pay to</strong>, leave the fee at 2 sat/vB, and press <strong>Search and build the spend</strong>. The search takes about a minute on a MacBook or a second on an NVIDIA card; the Output panel shows its progress. The finished spend is saved as <code>LOCK.spend.hex</code>. Nothing is sent yet.</p>
-          <p class="note"><b>Read felt's address twice.</b> The address is part of the transaction the search solves for, so the result fits that address only. Once the spend is built, the vault will not build a different one.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Read it before you send it</h3>
-          <p>felt's reader says what the spend takes, pays and costs, runs Bitcoin Core's own consensus code on it through Espresso's verifier, and shows that the same secrets are refused if the payment changes by one satoshi. It never opens your secrets. Send only if every line says <code>ok</code>.</p>
-          <p>Run these with your vault's folder and felt's address in place of <code>vault-01</code> and <code>YOUR_FELT_ADDRESS</code>.</p>
-          <div class="cmd"><pre>cd ~/pqsb/vault-01
-curl -sO https://felt-quantum-vault.vercel.app/read-spend.py
-PQSB_HOME=~/PQSB python3 read-spend.py \
-  FUND.hex LOCK.spend.hex \
-  --expect YOUR_FELT_ADDRESS</pre><button type="button">Copy</button></div>
-          <p>It is one short Python file with no dependencies. <a href="read-spend.py">Read it</a> before you run it.</p>
-        </div></li>
-        <li><div class="body">
-          <h3>Send it</h3>
-          <p>This is the one step that cannot be undone. On <strong>Spend PQSB</strong>, press <strong>Copy hex</strong> and paste it into <a href="https://mempool.space/tx/push">mempool.space/tx/push</a>, or run this in the vault's folder:</p>
-          <div class="cmd"><pre>tr -d '\n\r ' &lt; LOCK.spend.hex \
-  | curl -sS -X POST --data-binary @- \
-    https://mempool.space/api/tx; echo</pre><button type="button">Copy</button></div>
-          <p>It prints 64 hexadecimal characters: your spend's transaction ID. Anything else is an error message, and nothing was sent.</p>
-        </div></li>
-        <li><div class="body">
-            <h3>Watch it arrive</h3>
-            <p>Keep felt's Receive tab open. Within seconds it shows <strong>Receiving Bitcoin</strong>, then <strong>Bitcoin received</strong> after the next block, in green on the Wallet tab.</p>
-            <p>On mempool.space, the spend has one input with about 50 witness items where a normal payment has 2, and is about 1,060 vB. A day or so later it appears on <a href="https://quantum.espressosys.com">Espresso's public list of vault spends</a>, which rechecks every one.</p>
-        </div></li>
-      </ol>
-    </div>
-  </section>
-
-  <!-- ─────────────────────────────── Know this -->
-  <section id="know" class="wrap narrow">
-    <h2>What you should know</h2>
-    <ul class="facts">
-      <li><b>This is real bitcoin</b><span>The test runs on Bitcoin's main network. Use an amount you would be fine never seeing again.</span></li>
-      <li><b>felt itself is not quantum-safe</b><span>Only the vault is. Coins that land in felt are guarded by an ordinary signature, like any other wallet.</span></li>
-      <li><b>One vault, one spend</b><span>Each vault takes one payment in and one spend out. For another go, make a new vault.</span></li>
-      <li><b>The secrets file is the money</b><span>Lose <code>LOCK.json</code> and the coins are gone. Share it and they can be taken. Back it up before you pay the vault.</span></li>
-      <li><b>It costs more than a normal payment</b><span>A vault spend is about 1,060 vB against about 140 for a normal payment, so it pays about seven times the fee.</span></li>
-      <li><b>Nothing here is audited</b><span>Espresso calls PQSB research. Its first SegWit spend was mined in block 978,456. felt's research build has not been reviewed for real use either.</span></li>
-    </ul>
-  </section>
-
-  <!-- ─────────────────────────────── FAQ -->
-  <section id="faq" class="wrap narrow">
-    <h2>FAQ</h2>
-    <div class="faq">
-      <details>
-        <summary>Does felt protect my bitcoin from quantum computers?</summary>
-        <div class="answer"><p>No. felt is an ordinary Bitcoin wallet. The quantum-safe part is the vault, which Espresso's tools make and spend. felt is where the coins arrive afterwards, and from then on they are ordinary bitcoin.</p></div>
-      </details>
-      <details>
-        <summary>Can felt make the vault itself?</summary>
-        <div class="answer"><p>Yes, the iPhone app can. It has a quantum vault built in: you move bitcoin in, and later move it back, all on the phone. Its engine was written for felt from Espresso's published design and does not contain their code, because their repository has no licence yet. The test guide on this page uses Espresso's own tools on a computer instead, which is how you check felt against their original.</p></div>
-      </details>
-      <details>
-        <summary>Do I need a particular computer?</summary>
-        <div class="answer"><p>No. Espresso's tools run on Linux, macOS, and Windows through WSL. The search uses an NVIDIA graphics card if you have one, which takes under a second, then Apple silicon's graphics chip, about a minute, then the CPU, a minute or two on four cores.</p></div>
-      </details>
-      <details>
-        <summary>Can I keep my savings in felt?</summary>
-        <div class="answer"><p>No. This build is for research and education. It has not been audited, and it may change or stop working without notice. Keep only what you are testing with, and move it out when you are done.</p></div>
-      </details>
-      <details>
-        <summary>How much will the test cost?</summary>
-        <div class="answer"><p>The amount you put in the vault comes back to you, less the spend's fee: about 2,100 sat at 2 sat/vB. Your own wallet charges its usual fee for the payment in.</p></div>
-      </details>
-      <details>
-        <summary>Can a quantum computer steal bitcoin today?</summary>
-        <div class="answer"><p>No machine that can is known to exist. The vault is a way to be ready before one does, and this test is a way to see that it already works on today's Bitcoin.</p></div>
-      </details>
-      <details>
-        <summary>What if the spend never shows up in felt?</summary>
-        <div class="answer"><p>Pull down on the Wallet tab to check again. If mempool.space shows the payment at your felt address, the coins are yours whatever felt shows: your 12 words restore them in any wallet that uses <code>bc1q</code> addresses.</p></div>
-      </details>
-      <details>
-        <summary>Who can see my wallet?</summary>
-        <div class="answer"><p>felt has no accounts and sends nothing about you to its makers. To learn your balance it asks mempool.space by default, which then knows which addresses you look up, and it fetches the bitcoin price from Coinbase. You can point felt at your own server in Settings.</p></div>
-      </details>
-      <details>
-        <summary>Who makes felt, and who makes the vault?</summary>
-        <div class="answer"><p>felt is an open-source wallet built on the Bitcoin Dev Kit, under the MIT licence. The vault, its paper and its tools are Espresso Systems' work, credited below. felt is a separate project that lets you try it.</p></div>
-      </details>
-    </div>
-  </section>
-
-  <!-- ─────────────────────────────── Credits -->
-  <section id="credits" class="wrap narrow">
-    <h2>Credits</h2>
-    <div class="prose">
-      <p class="lede">The vault is not ours. felt only gives you a wallet to try it with.</p>
-      <p class="dim"><strong>Practical Quantum Safe Bitcoin</strong> was developed at <a href="https://espressosys.com">Espresso Systems</a> by the product researcher who publishes as gets, with CEO Ben Fisch, a professor of computer science at Yale, and Chief Scientist Benedikt Bünz, a professor of computer science at NYU. Read their <a href="https://x.com/EspressoSys/status/2128882010231918709">announcement</a> and <a href="https://x.com/benafisch/status/2128895138852122881">Ben Fisch's thread</a>.</p>
-      <p class="dim">It builds on earlier work: QSB by Avihu Levy at StarkWare, PQB from Fireblocks, and research by Robin Linus. <a href="https://x.com/mononaut">mononaut</a> spotted Espresso's first SegWit test spend in the mempool before anyone had said a word about it.</p>
-    </div>
-  </section>
-
-  <!-- ─────────────────────────────── Closing -->
   <section class="wrap closing">
-    <h2>Try it with<br>a little</h2>
-    <div class="downloads">
-      <a class="btn" data-link="testflight" href="#"><small>iPhone</small><b>Join the TestFlight</b></a>
-      <a class="btn light" data-link="apk" href="#"><small>Android</small><b>Download the APK</b></a>
+    <h2>Try it with a little.</h2>
+    <div class="cta">
+      <div class="buttons">
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
+        <span class="btn soon" data-link="testflight" aria-disabled="true"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight<span class="badge">Coming soon</span></span>
+        <span class="btn soon" aria-disabled="true"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android<span class="badge">Coming soon</span></span>
+      </div>
     </div>
-    <p class="under-buttons">For research and education only. Not for personal funds.</p>
   </section>
+
 </main>
 
-<footer class="wrap">
-  <div class="foot">
-    <span>felt, research build. MIT licence.</span>
-    <nav>
-      <a href="https://github.com/swedishfrenchpress/felt">Source</a>
-      <a href="https://quantum.espressosys.com">Espresso's quantum vault</a>
-      <a href="https://github.com/EspressoSystems/PQSB">PQSB on GitHub</a>
+<footer>
+  <div class="wrap foot">
+    <div class="brand">
+      <svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></svg>
+      <div>
+        <p class="name">felt</p>
+        <p class="meta">A bitcoin wallet with a quantum vault.</p>
+      </div>
+    </div>
+    <nav class="groups" aria-label="Links">
+      <div>
+        <p class="group">The vault</p>
+        <ul>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a></li>
+          <li><a href="https://quantum.espressosys.com">Espresso's explorer</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">felt</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">Source on GitHub</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/blob/main/LICENSE">MIT licence</a></li>
+          <li><a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">Builds on</p>
+        <ul>
+          <li><a href="https://espressosys.com">Espresso Systems</a></li>
+          <li>QSB by Avihu Levy</li>
+          <li>PQB from Fireblocks</li>
+          <li>Robin Linus</li>
+        </ul>
+      </div>
     </nav>
+    <div class="legal">
+      <p class="disclaimer"><strong>Independent.</strong> felt is an open-source prototype for trying Espresso Systems' published vault design. It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems. Their name and mark appear here only to credit their work.</p>
+      <p class="fine">Experimental and unaudited. Use only an amount you could lose.</p>
+    </div>
   </div>
 </footer>
 
 <script>
-  // Download links. Paste the real URLs here; an empty one shows the button as coming soon.
+  // Store links. Each store button stays disabled with its "Coming soon" badge
+  // until its link is set here. TestFlight's is https://testflight.apple.com/join/4KSKmFhw.
   var LINKS = {
-    testflight: "",
-    apk: ""
+    testflight: ""
   };
+  document.querySelectorAll("[data-link]").forEach(function (el) {
+    var url = LINKS[el.getAttribute("data-link")];
+    if (!url) return;
+    var a = document.createElement("a");
+    a.className = "btn"; a.href = url; a.innerHTML = el.querySelector("svg").outerHTML + "Join the TestFlight";
+    el.replaceWith(a);
+  });
 
-  document.querySelectorAll("[data-link]").forEach(function (a) {
-    var url = LINKS[a.getAttribute("data-link")];
-    if (url) {
-      a.href = url;
-    } else {
-      a.removeAttribute("href");
-      a.setAttribute("aria-disabled", "true");
-      a.querySelector("small").textContent += ", link coming soon";
+  // The hero's vault: the guarding grid's 79 cells (eight rows of nine and a
+  // short last row of seven), with the padlock among them. It comes in row by
+  // row, then every few seconds a band of light rises through it and the
+  // padlock brightens and settles. Opacity only, on the compositor.
+  (function () {
+    var root = document.getElementById("vault");
+    if (!root) return;
+    var LOCK = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6], 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
+    var REST_LOCK = 0.5, REST = 0.2, LIT = 1, GLOW = 0.32;
+    var PERIOD = 6400, RISE = 70; // ms per row as the light climbs
+    var ease = "cubic-bezier(0.23, 1, 0.32, 1)", easeInOut = "cubic-bezier(0.65, 0, 0.35, 1)";
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    var seed = 7; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var loops = [];
+    for (var r = 0; r < 9; r++) {
+      var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
+      cols.forEach(function (c) {
+        var cell = document.createElement("i");
+        cell.style.gridRow = r + 1; cell.style.gridColumn = c + 1;
+        var lock = (LOCK[r] || []).indexOf(c) >= 0;
+        var rest = lock ? REST_LOCK : REST + (rand() - 0.5) * 0.06;
+        cell.style.opacity = rest;
+        root.appendChild(cell);
+        if (still || !cell.animate) return;
+        var jitter = rand() * 40;
+        cell.animate([{ opacity: 0, transform: "scale(0.92)" }, { opacity: rest, transform: "scale(1)" }],
+          { duration: 620, delay: 120 + r * 42 + jitter, easing: ease, fill: "backwards" });
+        var t = function (ms) { return ms / PERIOD; };
+        var frames = lock
+          ? [{ opacity: rest, offset: 0, easing: ease }, { opacity: LIT, offset: t(520), easing: "linear" }, { opacity: LIT, offset: t(1500), easing: easeInOut }, { opacity: rest, offset: t(2900) }, { opacity: rest, offset: 1 }]
+          : [{ opacity: rest, offset: 0, easing: ease }, { opacity: rest + GLOW - REST, offset: t(380), easing: easeInOut }, { opacity: rest, offset: t(1500) }, { opacity: rest, offset: 1 }];
+        loops.push(cell.animate(frames, { duration: PERIOD, delay: 3100 + (8 - r) * RISE + jitter * 0.5, iterations: Infinity }));
+      });
     }
-  });
+    // Rest while the hero is out of view or the tab is hidden.
+    if ("IntersectionObserver" in window && loops.length) {
+      new IntersectionObserver(function (e) {
+        loops.forEach(function (a) { e[0].isIntersecting ? a.play() : a.pause(); });
+      }).observe(root);
+    }
+  })();
 
-  // The 79 secrets, nine of them open.
-  var open = [4, 11, 19, 27, 33, 46, 52, 61, 70];
-  var grid = document.getElementById("secrets");
-  for (var i = 0; i < 79; i++) {
-    var cell = document.createElement("i");
-    if (open.indexOf(i) !== -1) cell.className = "open";
-    grid.appendChild(cell);
-  }
+  // The three steps: pinned while you scroll past them. The words light up as
+  // you go, and the phone plays the step the lit words have reached.
+  (function () {
+    var sec = document.getElementById("steps");
+    if (!sec) return;
+    var ws = [].slice.call(sec.querySelectorAll(".w"));
+    var bars = [].slice.call(sec.querySelectorAll(".meter b"));
+    var vids = [].slice.call(sec.querySelectorAll("video"));
+    var counts = [0, 0, 0];
+    ws.forEach(function (w) { counts[+w.dataset.s]++; });
+    var starts = [0, counts[0], counts[0] + counts[1]];
+    var step = -1;
+    // With Reduce Motion the phone shows each step's still frame and does not play.
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    function show(n) {
+      if (n === step) return;
+      step = n;
+      vids.forEach(function (v, j) {
+        v.classList.toggle("on", j === n);
+        if (j === n && !still.matches) { try { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+        else v.pause();
+      });
+    }
+    function frame() {
+      var r = sec.getBoundingClientRect(), span = r.height - innerHeight;
+      var p = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 1;
+      var lit = p * ws.length * 1.08;
+      ws.forEach(function (w, i) { w.classList.toggle("lit", i < lit); });
+      var n = lit > starts[2] ? 2 : lit > starts[1] ? 1 : 0;
+      // A little give at each boundary, so resting on one does not flip the
+      // phone back and forth and restart its clip.
+      if (step >= 0 && n !== step && Math.abs(lit - starts[Math.max(n, step)]) < 0.6) n = step;
+      bars.forEach(function (b, j) { b.style.transform = "scaleX(" + Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])) + ")"; });
+      if (r.top < innerHeight && r.bottom > 0) show(n);
+      else { vids.forEach(function (v) { v.pause(); }); step = -1; }
+    }
+    addEventListener("scroll", frame, { passive: true });
+    addEventListener("resize", frame);
+    frame();
+  })();
 
-  // Keep anchors clear of the sticky banner.
-  var banner = document.getElementById("banner");
-  function measure() { document.documentElement.style.setProperty("--banner-h", banner.offsetHeight + "px"); }
-  measure();
-  window.addEventListener("resize", measure);
-
-  // Copy buttons on commands.
-  document.querySelectorAll(".cmd button").forEach(function (button) {
-    button.addEventListener("click", function () {
-      var text = button.parentNode.querySelector("pre").textContent;
-      var done = function () {
-        button.textContent = "Copied";
-        setTimeout(function () { button.textContent = "Copy"; }, 1400);
-      };
-      if (navigator.clipboard) navigator.clipboard.writeText(text).then(done, function () {});
-    });
-  });
+  // Clips play while on screen. With Reduce Motion they stay on their poster.
+  (function () {
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var clips = document.querySelectorAll("video[data-clip]");
+    if (!("IntersectionObserver" in window)) return;
+    var seen = new IntersectionObserver(function (entries) {
+      entries.forEach(function (e) {
+        var v = e.target;
+        if (still.matches) { v.pause(); return; }
+        if (e.isIntersecting) {
+          // A screen recording plays once and holds its last frame; seen again
+          // after leaving the view, it starts over.
+          if (!v.loop && v.dataset.left) { v.currentTime = 0; delete v.dataset.left; }
+          var p = v.play(); if (p && p.catch) p.catch(function () {});
+        } else {
+          v.pause();
+          if (!v.loop && v.currentTime > 0) v.dataset.left = "1";
+        }
+      });
+    }, { threshold: 0.4 });
+    clips.forEach(function (v) { seen.observe(v); });
+  })();
 </script>
 </body>
 </html>
