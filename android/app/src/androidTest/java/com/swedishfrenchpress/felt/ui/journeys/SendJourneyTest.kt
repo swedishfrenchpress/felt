@@ -152,7 +152,6 @@ class SendJourneyTest {
         // As on iOS, Send stays and cannot send; back closes the review.
         compose.onNode(
             hasText("Send") and hasClickAction() and hasAnyAncestor(hasTestTag(UiTestTags.SendSheet)),
-            useUnmergedTree = true,
         ).assertIsNotEnabled()
         Espresso.pressBack()
         robot.assertTagDoesNotExist(UiTestTags.SendSheet)
@@ -248,17 +247,24 @@ class SendJourneyTest {
         key.performTouchInput { up() }
         compose.mainClock.autoAdvance = true
 
-        assertTrue("resting $resting, pressed $pressed", pressed < resting * 0.85)
+        // Measured as ink, a dim under way at 60 ms is a tenth or so off the
+        // resting digit; a held-back press is none.
+        assertTrue("resting $resting, pressed $pressed", pressed < resting * 0.95)
         // And the press typed its digit.
         robot.awaitDescription("Send amount: 5 sats")
     }
 
-    /** How much light a picture gives off: the sum of its pixels' brightness. */
+    /**
+     * How much ink a picture holds: how far each pixel stands from the
+     * background (its corner), summed. A dimmed digit holds less in light and
+     * dark alike, where plain brightness goes up in one and down in the other.
+     */
     private fun ImageBitmap.brightness(): Double {
         val pixels = toPixelMap()
+        val background = pixels[0, 0].luminance()
         var total = 0.0
         for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) total += pixels[x, y].luminance()
+            for (x in 0 until pixels.width) total += kotlin.math.abs(pixels[x, y].luminance() - background)
         }
         return total
     }
