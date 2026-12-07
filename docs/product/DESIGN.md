@@ -1829,8 +1829,10 @@ titles cross-fade with it. It opens on the search itself (a new
   through (`VaultSearchLanes`). The counts are VaultKit's own
   (`VaultSearchProgress.piecesByThread`), never drawn for show. Lanes are not
   named performance or efficiency: iOS decides which core runs each thread,
-  so the app cannot know. Each lane keeps room for two rows from the start;
-  a long search grows it to four, then keeps the newest four.
+  so the app cannot know. Every lane is two rows tall from the start and
+  keeps its newest two rows in view, so nothing below moves however long the
+  search runs (at level 80 a lane would otherwise grow and push the tries
+  under Cancel).
 - A line saying what a lane and a square are, then the tries so far and the
   seconds, in tabular digits. Cancel sits in the vault's own bar.
 - Found: shown only once the push has landed. The nine light one after

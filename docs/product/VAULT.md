@@ -7,8 +7,10 @@ and Android apps as of 6 December 2026.
 ## In one paragraph
 
 felt has a quantum vault built in. You move bitcoin from your felt balance into
-the vault, and later move it back. While it is in the vault it is locked by
-hashes, not by a signature a quantum computer could forge. Everything happens
+the vault, and later move it back. While it is in the vault it is locked mostly by
+hashes. Its one ordinary signature stays hidden until the bitcoin is moved back,
+and a quantum computer that forged it would still need nine of the vault's
+secrets to fit another transaction. Everything happens
 on the phone: felt makes the vault, and felt finds and sends the spend that
 opens it. No computer, no terminal, and none of Espresso's tools are needed.
 
@@ -99,7 +101,7 @@ presenting the vault as theirs (below).
 | Vault | PQSB SegWit lock with pins: 79 commitments, 9 positions, 4 pins, script of 1,985 bytes |
 | Spend | about 1,060 vB, 51 witness items, one input, one output |
 | Strength in felt | level 72: someone who has seen the spend succeeds with a chance of at most 2^-72 for each transaction they try, and only until the spend is in a block |
-| Espresso's default | level 80. felt uses 72 so the search takes seconds on a phone. This is one constant in the app |
+| Espresso's default | level 80, and their advice for SegWit vaults holding real value is 80 or more. felt uses 72 so the search takes seconds on a phone, and says so before the first use ("lighter than Espresso advises for real value"). This is one constant in the app |
 | Search at level 72 | about 14.5 million tries on average; under a second on a Mac's processor. Not yet timed on an iPhone |
 | Search at level 80 | about 3.7 billion tries on average; two to four minutes on a Mac's processor in two runs here |
 

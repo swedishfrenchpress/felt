@@ -218,7 +218,7 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(protected.items[0].id, "in")
         XCTAssertEqual(protected.items[0].kind, .vault)
         XCTAssertEqual(protected.items[0].top, "Vault")
-        XCTAssertEqual(protected.detail, "Locked by hashes in block 978,930. Only this wallet can open it.")
+        XCTAssertEqual(protected.detail, "Locked by hashes in block 978,930. Only your 12 words can open it.")
 
         let searching = BlockConfirmation(story: vault(.searching, inHeight: 978_930, tries: 3_200_000), blocks: chain(tip: 978_930), now: now)
         XCTAssertEqual(searching.items.map(\.id), ["out", "in", "h978929", "h978928"])
@@ -273,10 +273,10 @@ final class BlockConfirmationTests: XCTestCase {
     func testTheVaultGuardsOnceItsBlockHasLeftTheStrip() {
         let three = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_933), now: now)
         XCTAssertEqual(three.scene, .strip)
-        XCTAssertEqual(three.detail, "Locked by hashes since block 978,930, 3 blocks ago. Only this wallet can open it.")
+        XCTAssertEqual(three.detail, "Locked by hashes since block 978,930, 3 blocks ago. Only your 12 words can open it.")
         let four = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_934), now: now)
         XCTAssertEqual(four.scene, .guarding(blocks: 4))
-        XCTAssertEqual(four.detail, "Locked by hashes since block 978,930, 4 blocks ago. Only this wallet can open it.")
+        XCTAssertEqual(four.detail, "Locked by hashes since block 978,930, 4 blocks ago. Only your 12 words can open it.")
         let searching = BlockConfirmation(story: vault(.searching, inHeight: 978_930), blocks: chain(tip: 978_940), now: now)
         XCTAssertEqual(searching.scene, .strip, "the search always shows the strip")
     }
@@ -399,5 +399,12 @@ final class BlockConfirmationTests: XCTestCase {
         let model = NewestBlocks(blocks: ahead, network: .bitcoin, now: now)
         XCTAssertEqual(model.items[0].bottom, "in ~10 min")
         XCTAssertEqual(model.items[1].bottom, "just now")
+    }
+
+    /// A level 80 search runs into the billions: it is said as billions, not thousands of millions.
+    func testTriesAreSaidInBillionsPastABillion() {
+        XCTAssertEqual(UInt64(640_000).millionsText, "640 thousand")
+        XCTAssertEqual(UInt64(14_030_000).millionsText, "14.0 million")
+        XCTAssertEqual(UInt64(3_080_100_000).millionsText, "3.1 billion")
     }
 }
