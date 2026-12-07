@@ -67,8 +67,7 @@ struct VaultIntroView: View {
                 SectionHeader(title: "What to know")
                     .padding(.top, 28)
                     .padding(.bottom, 18)
-                VaultFactList(facts: VaultFact.beforeFirstUse(level: selectedLevel))
-                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: selectedLevel)
+                VaultIntroFactList(selectedLevel: selectedLevel)
 
                 if let publicListURL {
                     VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: nil))
@@ -140,10 +139,11 @@ private struct VaultLevelPairPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             Group {
-                if typeSize.isAccessibilitySize {
+                if typeSize >= .xxxLarge {
                     VStack(spacing: 10) { tiles }
                 } else {
-                    HStack(spacing: 10) { tiles }
+                    HStack(alignment: .top, spacing: 10) { tiles }
+                        .fixedSize(horizontal: false, vertical: true)
                 }
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: selectedLevel)
@@ -213,6 +213,8 @@ private struct VaultLevelTile: View {
                     }
                     .font(.caption.weight(.semibold))
                     .monospacedDigit()
+                    .lineLimit(1)
+                    .fixedSize()
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
                     .background(
@@ -234,7 +236,7 @@ private struct VaultLevelTile: View {
                     .padding(.top, 2)
             }
             .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(
                 Color(.secondarySystemFill).opacity(isSelected ? 0.9 : 0.48),
                 in: RoundedRectangle(cornerRadius: 16, style: .continuous)
@@ -266,20 +268,25 @@ private struct VaultWorkBlockGrid: View {
             let cell = pitch * 0.64
             let originX = (area.width - pitch * CGFloat(cols)) / 2
             let originY = (area.height - pitch * CGFloat(cols)) / 2
+            let unitCell = theme.cell(in: CGRect(x: -cell / 2, y: -cell / 2, width: cell, height: cell))
 
             for index in 0..<256 {
                 let row = index / cols
                 let col = index % cols
                 let isLit = index < litSquares
-                let x = originX + (CGFloat(col) + 0.5) * pitch - cell / 2
-                let y = originY + (CGFloat(row) + 0.5) * pitch - cell / 2
-                var rect = CGRect(x: x, y: y, width: cell, height: cell)
+                let cx = originX + (CGFloat(col) + 0.5) * pitch
+                let cy = originY + (CGFloat(row) + 0.5) * pitch
+                let opacity = isLit ? (litSquares == 1 ? 0.96 : 0.84) : 0.14
                 // Make the single lit cell in level 72 clearly legible at 64 pt.
                 if litSquares == 1 && index == 0 {
-                    rect = rect.insetBy(dx: -0.6, dy: -0.6)
+                    let rect = CGRect(x: cx - cell / 2, y: cy - cell / 2, width: cell, height: cell)
+                        .insetBy(dx: -0.6, dy: -0.6)
+                    canvas.fill(theme.cell(in: rect), with: .color(.primary.opacity(opacity)))
+                } else {
+                    var cellCanvas = canvas
+                    cellCanvas.translateBy(x: cx, y: cy)
+                    cellCanvas.fill(unitCell, with: .color(.primary.opacity(opacity)))
                 }
-                let opacity = isLit ? (litSquares == 1 ? 0.96 : 0.84) : 0.14
-                canvas.fill(theme.cell(in: rect), with: .color(.primary.opacity(opacity)))
             }
         }
     }

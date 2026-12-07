@@ -14,6 +14,7 @@ struct VaultSearchView: View {
     var revealsFound = true
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var isFound: Bool { board.isFound && revealsFound }
     private var isLevel80: Bool { board.level == .level80 }
@@ -49,7 +50,7 @@ struct VaultSearchView: View {
                         .padding(.top, 24)
                         .accessibilityHidden(true)
 
-                    Text("Each square above is one Level 72 search (14.5 million tries). \(board.lanes.count) cores feed it below.")
+                    Text("Each square above is one Level 72 search (14.5 million tries). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
                         .cashuText(.metadata)
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -66,29 +67,44 @@ struct VaultSearchView: View {
                         .padding(.top, 16)
                 }
 
-                HStack(alignment: .firstTextBaseline) {
-                    Text(board.totalTries < 1_000 ? "0 tries" : "\(board.totalTries.millionsText) tries")
-                        .cashuText(.bodyEmphasis)
-                    Spacer(minLength: 12)
-                    Text(Self.elapsed(board.totalElapsed))
-                        .cashuText(.body)
-                        .foregroundStyle(.secondary)
+                Group {
+                    if typeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 2) {
+                            triesText
+                            elapsedText
+                        }
+                    } else {
+                        HStack(alignment: .firstTextBaseline) {
+                            triesText
+                            Spacer(minLength: 12)
+                            elapsedText
+                        }
+                    }
                 }
                 .monospacedDigit()
                 .padding(.top, 20)
                 .accessibilityElement(children: .combine)
 
                 if isLevel80 {
-                    Text(level80StatusLine)
-                        .cashuText(.caption)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .contentTransition(.opacity)
-                        .opacity(isFound ? 0 : 1)
-                        .accessibilityHidden(isFound)
-                        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isFound)
-                        .animation(FeltMotion.reducedFade, value: level80StatusLine)
-                        .padding(.top, 6)
+                    // Reserve the height of the longest guidance line so crossing
+                    // expectedTries never shifts scroll height mid-search.
+                    ZStack(alignment: .topLeading) {
+                        Text(Self.longestLevel80StatusLine)
+                            .cashuText(.caption)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .opacity(0)
+                            .accessibilityHidden(true)
+                        Text(level80StatusLine)
+                            .cashuText(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .contentTransition(.opacity)
+                            .opacity(isFound ? 0 : 1)
+                            .accessibilityHidden(isFound)
+                            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isFound)
+                            .animation(FeltMotion.reducedFade, value: level80StatusLine)
+                    }
+                    .padding(.top, 6)
                 }
             }
             .padding(.horizontal, 24)
@@ -106,6 +122,17 @@ struct VaultSearchView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    private var triesText: some View {
+        Text(board.totalTries < 1_000 ? "0 tries" : "\(board.totalTries.millionsText) tries")
+            .cashuText(.bodyEmphasis)
+    }
+
+    private var elapsedText: some View {
+        Text(Self.elapsed(board.totalElapsed))
+            .cashuText(.body)
+            .foregroundStyle(.secondary)
+    }
+
     private var searching: String {
         "Your iPhone changes a counter inside the transaction until nine of the vault's secrets fit."
     }
@@ -114,25 +141,44 @@ struct VaultSearchView: View {
         "Nine of 79 fit, after \(board.totalTries.millionsText) tries in \(Self.elapsed(board.totalElapsed, long: true))."
     }
 
+    private static let longestLevel80StatusLine =
+        "Taking longer than usual — every try has the same odds · Safe to pause"
+
     /// Honest, unhurried guidance for a multi-minute Level 80 search:
     /// never hardcodes an unmeasured minute count or a fake percentage.
     private var level80StatusLine: String {
         if Double(board.totalTries) > board.expectedTries {
-            return "Taking longer than usual — every try has the same odds · Safe to pause"
+            return Self.longestLevel80StatusLine
         }
         if board.resumedFrom > 0 {
-            return "Resumed from \(board.resumedFrom.millionsText) tries · Keep felt open or pause anytime"
+            return "Resumed from \(board.resumedFrom.millionsText) tries · Keep felt open, or pause anytime"
         }
         return "Minutes on average · Keep felt open, or pause anytime"
     }
 
-    /// "0.41 s" under 10 s, "24 s" under a minute, "1:42" from a minute up;
-    /// long form ("0.41 seconds", "24 seconds", "1m 42s") for sentences.
+    /// "0.41 s" under 10 s, "24 s" under a minute, "1:42" under an hour,
+    /// "1:05:12" from an hour up; long form ("0.41 seconds", "24 seconds",
+    /// "1m 42s", "1h 5m") for sentences.
     static func elapsed(_ value: TimeInterval, long: Bool = false) -> String {
-        if value >= 60 {
-            let total = Int(value.rounded())
-            let minutes = total / 60
-            let rem = total % 60
+        guard value.isFinite, value > 0 else {
+            return seconds(0, long: long)
+        }
+        let rounded = Int(value.rounded())
+        if rounded >= 3_600 {
+            let hours = rounded / 3_600
+            let minutes = (rounded % 3_600) / 60
+            let rem = rounded % 60
+            if long {
+                if minutes == 0 {
+                    return "\(hours) \(hours == 1 ? "hour" : "hours")"
+                }
+                return "\(hours)h \(minutes)m"
+            }
+            return "\(hours):\(String(format: "%02d:%02d", minutes, rem))"
+        }
+        if rounded >= 60 {
+            let minutes = rounded / 60
+            let rem = rounded % 60
             if long {
                 return rem == 0
                     ? "\(minutes) \(minutes == 1 ? "minute" : "minutes")"
@@ -145,9 +191,10 @@ struct VaultSearchView: View {
 
     /// "0.41 s" beside the tries; "0.41 seconds" in a sentence.
     static func seconds(_ value: TimeInterval, long: Bool = false) -> String {
-        let number = value < 10
-            ? value.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US_POSIX")))
-            : "\(Int(value.rounded()))"
+        let clamped = value.isFinite && value > 0 ? value : 0
+        let number = clamped < 10
+            ? clamped.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US_POSIX")))
+            : "\(Int(clamped.rounded()))"
         return long ? "\(number) seconds" : "\(number) s"
     }
 }
@@ -168,6 +215,7 @@ private struct VaultTwoTierBoard: View {
 
     @Environment(\.feltTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var winPhase: WinPhase = .idle
     @State private var phaseStartedAt: Date?
     @State private var winRun = 0
@@ -191,16 +239,12 @@ private struct VaultTwoTierBoard: View {
         VStack(spacing: 14) {
             // Top tier: 256-square macro ledger
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("256-square ledger")
-                        .cashuText(.overline)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(passIndex == 0 ? "\(completedSquares) of 256" : "Pass \(passIndex + 1) · \(completedSquares)")
-                        .cashuText(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+                headerRow(
+                    title: "256-square ledger",
+                    detail: passIndex == 0
+                        ? "\(completedSquares.formatted()) of 256"
+                        : "Pass \((passIndex + 1).formatted()) · \(completedSquares.formatted())"
+                )
                 TimelineView(.animation(paused: !isAnimating)) { context in
                     let dim = dimProgress(at: context.date)
                     let win = winProgress(at: context.date)
@@ -219,16 +263,11 @@ private struct VaultTwoTierBoard: View {
 
             // Bottom tier: live per-core heartbeat strip
             VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text("\(board.lanes.count) cores live")
-                        .cashuText(.overline)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 8)
-                    Text(speedText)
-                        .cashuText(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                }
+                headerRow(
+                    title: "\(board.lanes.count) \(board.lanes.count == 1 ? "core" : "cores") live",
+                    detail: speedText,
+                    fadeDetailOnFound: true
+                )
                 TimelineView(.animation(paused: winPhase != .dimming)) { context in
                     let dim = dimProgress(at: context.date)
                     Canvas { canvas, area in
@@ -309,14 +348,48 @@ private struct VaultTwoTierBoard: View {
         }
     }
 
+    @ViewBuilder
+    private func headerRow(title: String, detail: String, fadeDetailOnFound: Bool = false) -> some View {
+        let detailView = Text(detail)
+            .cashuText(.caption)
+            .foregroundStyle(.secondary)
+            .monospacedDigit()
+            .contentTransition(fadeDetailOnFound ? .opacity : .identity)
+            .animation(
+                fadeDetailOnFound ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) : nil,
+                value: isFound
+            )
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .cashuText(.overline)
+                    .foregroundStyle(.secondary)
+                detailView
+            }
+        } else {
+            HStack(alignment: .firstTextBaseline) {
+                Text(title)
+                    .cashuText(.overline)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                Spacer(minLength: 8)
+                detailView
+                    .lineLimit(1)
+                    .layoutPriority(1)
+            }
+        }
+    }
+
     private var speedText: String {
         if isFound { return "Found" }
-        guard board.triesPerSecond >= 1_000_000 else {
-            return board.triesPerSecond >= 1_000
-                ? "\(Int((board.triesPerSecond / 1_000).rounded()))k tries/s"
-                : "Starting…"
+        let rate = board.triesPerSecond
+        guard rate.isFinite, rate >= 1_000 else { return "Starting…" }
+        if rate >= 999_500 {
+            let millions = rate / 1_000_000
+            let format = millions < 10 ? "%.1f" : "%.0f"
+            return "\(String(format: format, locale: Locale(identifier: "en_US_POSIX"), millions))M tries/s"
         }
-        return "\(String(format: "%.0f", locale: Locale(identifier: "en_US_POSIX"), board.triesPerSecond / 1_000_000))M tries/s"
+        return "\(Int((rate / 1_000).rounded()))k tries/s"
     }
 
     private func drawLedger(in canvas: GraphicsContext, area: CGSize, dimProgress: Double, winProgress: Double) {
@@ -446,6 +519,7 @@ struct VaultSearchLanes: View {
 
     @Environment(\.feltTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var width: CGFloat = 0
     @State private var foundAt: Date?
     @State private var lighting = false

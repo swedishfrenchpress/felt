@@ -194,7 +194,7 @@ fun VaultSearchView(
                 )
 
                 Text(
-                    text = "Each square above is one Level 72 search (14.5 million tries). ${board.lanes.size} cores feed it below.",
+                    text = "Each square above is one Level 72 search (14.5 million tries). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
                     style = CashuTheme.type.metadata,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
@@ -221,51 +221,91 @@ fun VaultSearchView(
                 )
             }
 
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = CashuTheme.spacing.loose)
-                    .semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = if (board.totalTries < 1_000L) "0 tries" else "${BlockConfirmation.millionsText(board.totalTries)} tries",
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = VaultSearchCopy.elapsed(board.totalElapsedSeconds),
-                    style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+            val largeText = density.fontScale >= 1.5f
+            val triesLabel = if (board.totalTries < 1_000L) "0 tries" else "${BlockConfirmation.millionsText(board.totalTries)} tries"
+            val elapsedLabel = VaultSearchCopy.elapsed(board.totalElapsedSeconds)
+            if (largeText) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = CashuTheme.spacing.loose)
+                        .semantics(mergeDescendants = true) {},
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = triesLabel,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = elapsedLabel,
+                        style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = CashuTheme.spacing.loose)
+                        .semantics(mergeDescendants = true) {},
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = triesLabel,
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = elapsedLabel,
+                        style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
 
             if (isLevel80) {
-                AnimatedContent(
-                    targetState = VaultSearchCopy.level80StatusLine(board),
-                    transitionSpec = {
-                        val transform = if (reduceMotion) {
-                            val spec = CashuMotion.reducedFade<Float>()
-                            fadeIn(spec) togetherWith fadeOut(spec)
-                        } else {
-                            quietFade()
-                        }
-                        transform using SizeTransform(clip = false) { _, _ -> snap() }
-                    },
+                // Reserve the height of the longest guidance line so crossing
+                // expectedTries never shifts scroll height mid-search.
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.tight)
-                        .graphicsLayer { alpha = 1f - foundProgress }
-                        .then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier),
-                    label = "vault-level80-status",
-                ) { line ->
+                        .padding(top = CashuTheme.spacing.tight),
+                    contentAlignment = Alignment.TopStart,
+                ) {
                     Text(
-                        text = line,
+                        text = VaultSearchCopy.LONGEST_LEVEL80_STATUS_LINE,
                         style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = 0f }
+                            .clearAndSetSemantics { },
                     )
+                    AnimatedContent(
+                        targetState = VaultSearchCopy.level80StatusLine(board),
+                        transitionSpec = {
+                            val transform = if (reduceMotion) {
+                                val spec = CashuMotion.reducedFade<Float>()
+                                fadeIn(spec) togetherWith fadeOut(spec)
+                            } else {
+                                quietFade()
+                            }
+                            transform using SizeTransform(clip = false) { _, _ -> snap() }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .graphicsLayer { alpha = 1f - foundProgress }
+                            .then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier),
+                        label = "vault-level80-status",
+                    ) { line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }
@@ -288,12 +328,26 @@ private fun SearchSentence(lead: String, rest: String, modifier: Modifier = Modi
 
 /** Formatting helpers shared with tests. */
 object VaultSearchCopy {
-    /** "0.41 s" under 10 s, "24 s" under a minute, "1:42" from a minute up. */
+    /** "0.41 s" under 10 s, "24 s" under a minute, "1:42" under an hour, "1:05:12" from an hour up. */
     fun elapsed(value: Double, long: Boolean = false): String {
-        if (value >= 60.0) {
-            val total = value.roundToInt()
-            val minutes = total / 60
-            val rem = total % 60
+        if (!value.isFinite() || value <= 0.0) return seconds(0.0, long = long)
+        val rounded = value.roundToInt()
+        if (rounded >= 3_600) {
+            val hours = rounded / 3_600
+            val minutes = (rounded % 3_600) / 60
+            val rem = rounded % 60
+            if (long) {
+                return if (minutes == 0) {
+                    "$hours ${if (hours == 1) "hour" else "hours"}"
+                } else {
+                    "${hours}h ${minutes}m"
+                }
+            }
+            return "$hours:${String.format(Locale.US, "%02d:%02d", minutes, rem)}"
+        }
+        if (rounded >= 60) {
+            val minutes = rounded / 60
+            val rem = rounded % 60
             if (long) {
                 return if (rem == 0) {
                     "$minutes ${if (minutes == 1) "minute" else "minutes"}"
@@ -308,19 +362,22 @@ object VaultSearchCopy {
 
     /** "0.41 s" beside the tries; "0.41 seconds" in a sentence. */
     fun seconds(value: Double, long: Boolean = false): String {
-        val number = if (value < 10.0) {
-            String.format(Locale.US, "%.2f", value)
+        val clamped = if (value.isFinite() && value > 0.0) value else 0.0
+        val number = if (clamped < 10.0) {
+            String.format(Locale.US, "%.2f", clamped)
         } else {
-            value.roundToInt().toString()
+            clamped.roundToInt().toString()
         }
         return if (long) "$number seconds" else "$number s"
     }
 
+    const val LONGEST_LEVEL80_STATUS_LINE =
+        "Taking longer than usual — every try has the same odds · Safe to pause"
+
     fun level80StatusLine(board: VaultSearchBoard): String = when {
-        board.totalTries.toDouble() > board.expectedTries ->
-            "Taking longer than usual — every try has the same odds · Safe to pause"
+        board.totalTries.toDouble() > board.expectedTries -> LONGEST_LEVEL80_STATUS_LINE
         board.resumedFrom > 0L ->
-            "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries · Keep felt open or pause anytime"
+            "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries · Keep felt open, or pause anytime"
         else ->
             "Minutes on average · Keep felt open, or pause anytime"
     }
@@ -382,6 +439,7 @@ private fun VaultTwoTierBoard(
     val exactSquares = board.totalTries.toDouble() / squareTries
     val passIndex = floor(exactSquares / 256.0).toInt()
     val completedSquares = floor(exactSquares).toInt()
+    val largeText = LocalDensity.current.fontScale >= 1.5f
     val cardShape = RoundedCornerShape(16.dp)
     val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
 
@@ -397,22 +455,15 @@ private fun VaultTwoTierBoard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "256-SQUARE LEDGER",
-                    style = CashuTheme.type.overline,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (passIndex == 0) "$completedSquares of 256" else "Pass ${passIndex + 1} · $completedSquares",
-                    style = MaterialTheme.typography.labelMedium.withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TwoTierHeaderRow(
+                title = "256-SQUARE LEDGER",
+                detail = if (passIndex == 0) {
+                    "${BlockConfirmation.number(completedSquares.toDouble())} of 256"
+                } else {
+                    "Pass ${BlockConfirmation.number((passIndex + 1).toDouble())} · ${BlockConfirmation.number(completedSquares.toDouble())}"
+                },
+                stacked = largeText,
+            )
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -489,13 +540,15 @@ private fun VaultTwoTierBoard(
             }
         }
 
-        val speedText = when {
-            isFound -> "Found"
-            board.triesPerSecond >= 1_000_000.0 ->
-                "${String.format(Locale.US, "%.0f", board.triesPerSecond / 1_000_000.0)}M tries/s"
-            board.triesPerSecond >= 1_000.0 ->
-                "${(board.triesPerSecond / 1_000.0).roundToInt()}k tries/s"
-            else -> "Starting…"
+        val rate = board.triesPerSecond
+        val rateText = when {
+            !rate.isFinite() || rate < 1_000.0 -> "Starting…"
+            rate >= 999_500.0 -> {
+                val millions = rate / 1_000_000.0
+                val fmt = if (millions < 10.0) "%.1f" else "%.0f"
+                "${String.format(Locale.US, fmt, millions)}M tries/s"
+            }
+            else -> "${(rate / 1_000.0).roundToInt()}k tries/s"
         }
         Column(
             modifier = Modifier
@@ -505,22 +558,13 @@ private fun VaultTwoTierBoard(
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = "${board.lanes.size} CORES LIVE",
-                    style = CashuTheme.type.overline,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = speedText,
-                    style = MaterialTheme.typography.labelMedium.withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TwoTierHeaderRow(
+                title = "${board.lanes.size} ${if (board.lanes.size == 1) "CORE" else "CORES"} LIVE",
+                detail = rateText,
+                stacked = largeText,
+                animateOnFound = isFound,
+                reduceMotion = reduceMotion,
+            )
             Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -563,6 +607,75 @@ private fun VaultTwoTierBoard(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun TwoTierHeaderRow(
+    title: String,
+    detail: String,
+    stacked: Boolean,
+    animateOnFound: Boolean? = null,
+    reduceMotion: Boolean = false,
+) {
+    val detailContent: @Composable (Modifier) -> Unit = { mod ->
+        if (animateOnFound != null) {
+            AnimatedContent(
+                targetState = animateOnFound,
+                transitionSpec = {
+                    val spec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+                    (fadeIn(spec) togetherWith fadeOut(spec)) using SizeTransform(clip = false) { _, _ -> snap() }
+                },
+                modifier = mod,
+                label = "vault-speed-found",
+            ) { found ->
+                Text(
+                    text = if (found) "Found" else detail,
+                    style = MaterialTheme.typography.labelMedium.withMonoDigits(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = if (stacked) Int.MAX_VALUE else 1,
+                    softWrap = stacked,
+                )
+            }
+        } else {
+            Text(
+                text = detail,
+                style = MaterialTheme.typography.labelMedium.withMonoDigits(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (stacked) Int.MAX_VALUE else 1,
+                softWrap = stacked,
+                modifier = mod,
+            )
+        }
+    }
+
+    if (stacked) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = title,
+                style = CashuTheme.type.overline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            detailContent(Modifier)
+        }
+    } else {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = title,
+                style = CashuTheme.type.overline,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            detailContent(Modifier.padding(start = 8.dp))
         }
     }
 }

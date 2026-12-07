@@ -27,17 +27,20 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -54,7 +57,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
@@ -252,10 +254,9 @@ fun VaultIntroView(
         )
         Spacer(Modifier.height(CashuTheme.spacing.page))
         SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
-        VaultFactList(
-            facts = VaultExplainer.beforeFirstUse(selectedLevel),
+        VaultIntroFactList(
+            selectedLevel = selectedLevel,
             modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-            animateCopyChanges = true,
         )
         if (publicListUrl != null) {
             VaultPublicList(
@@ -421,6 +422,8 @@ fun VaultView(
                     text = "Level 80",
                     style = MaterialTheme.typography.labelMedium.withMonoDigits(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false,
                     modifier = Modifier
                         .padding(end = CashuTheme.spacing.comfortable)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
@@ -852,7 +855,10 @@ private fun VaultLevelPairPicker(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (stacked) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_72,
                     time = "Seconds",
@@ -876,7 +882,10 @@ private fun VaultLevelPairPicker(
             }
         } else {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max)
+                    .selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 VaultLevelTile(
@@ -887,7 +896,7 @@ private fun VaultLevelPairPicker(
                     isSelected = selectedLevel == VaultLevel.LEVEL_72,
                     tag = UiTestTags.VaultLevel72,
                     onClick = { pick(VaultLevel.LEVEL_72) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_80,
@@ -897,7 +906,7 @@ private fun VaultLevelPairPicker(
                     isSelected = selectedLevel == VaultLevel.LEVEL_80,
                     tag = UiTestTags.VaultLevel80,
                     onClick = { pick(VaultLevel.LEVEL_80) },
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
                 )
             }
         }
@@ -964,14 +973,14 @@ private fun VaultLevelTile(
             .clip(shape)
             .background(bg)
             .border(BorderStroke(1.dp, borderColor), shape)
-            .clickable(
+            .selectable(
+                selected = isSelected,
                 interactionSource = interactionSource,
                 indication = LocalIndication.current,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
             .semantics(mergeDescendants = true) {
-                selected = isSelected
                 contentDescription = "Level ${level.bits}, $time to open, $subtitle"
             }
             .testTag(tag)
@@ -992,6 +1001,8 @@ private fun VaultLevelTile(
                 text = level.bits.toString(),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
                 color = pillFg,
+                maxLines = 1,
+                softWrap = false,
                 modifier = Modifier
                     .background(pillBg, CircleShape)
                     .padding(horizontal = 8.dp, vertical = 4.dp),
@@ -1033,7 +1044,8 @@ private fun VaultWorkBlockGrid(
                 originX + (col + 0.5f) * pitch,
                 originY + (row + 0.5f) * pitch,
             )
-            val side = if (litSquares == 1 && index == 0) cell + 1.2f else cell
+            val heroGrow = 1.2.dp.toPx()
+            val side = if (litSquares == 1 && index == 0) cell + heroGrow else cell
             val alpha = if (isLit) (if (litSquares == 1) 0.96f else 0.84f) else 0.14f
             drawThemeCell(theme, center, side, ink.copy(alpha = alpha))
         }

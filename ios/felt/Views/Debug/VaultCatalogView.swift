@@ -44,6 +44,7 @@ enum VaultSamples {
         default: 2_122
         }
         let waited: TimeInterval = data == .many ? CatalogSamples.stuck : (late ? 26 * 60 : 4 * 60)
+        let level: VaultLevel = data == .worst ? .level80 : .level72
         var status = VaultStatus(
             stage: stage,
             payment: waiting
@@ -57,7 +58,8 @@ enum VaultSamples {
             amount: amount,
             fee: fee,
             address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
-            expectedTries: 14_484_520, forgeryBits: 72.09
+            level: level,
+            expectedTries: level.expectedTries, forgeryBits: level.forgeryBits
         )
         let held: UInt32 = data == .many ? 1_000 : 1
         switch stage {
@@ -157,7 +159,7 @@ struct VaultCatalogView: View {
                     .padding(.horizontal, 16)
                 }
             case .intro:
-                VaultIntroView {}
+                VaultIntroView(selectedLevel: data == .worst ? .level80 : .level72) {}
             case .movingIn:
                 vault(.movingIn)
             case .movingInLate:
