@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt Live Activity</title>
+<style>
+  /*
+    VOICE: felt's own, a system utility: quiet while waiting, clear when final.
+    IDEA: a Live Activity that follows one payment until six blocks are on top of it.
+    PICTURE: two phones, the Lock Screen banner and the Home Screen's Dynamic Island.
+    ROUND: Digits with f mark's island; three ways to size the count beside the f.
+    COLOUR and TYPE: the app's semantic palette, green only once it is in a block; SF.
+    LAYOUT: picker on top, the phones centred, the run's controls under them, notes at the side.
+  */
+  :root {
+    color-scheme: light;
+    --backdrop: #e9e9ee; --page-ink: #1d1d1f; --page-sec: rgba(60, 60, 67, 0.78); --chip: rgba(120, 120, 128, 0.14);
+    --wall: linear-gradient(170deg, #d9e3ec, #d6d9e4 60%, #dcd6e3);
+    --lk-ink: #1c1c1e; --banner: rgba(255, 255, 255, 0.62); --icon: rgba(255, 255, 255, 0.5);
+    --ink-rgb: 0, 0, 0; --ink: #000; --sec: rgba(60, 60, 67, 0.6);
+    --green: #34c759; --g1: #71d88b; --g2: #34c759; --g3: #2eaf4e; --gf1: #32bf55; --gf2: #2dab4c;
+    --glass: rgba(120, 120, 128, 0.16);
+    --m1: #f2f2f7; --m2: #e5e5ea; --m3: #d1d1d6; --mf1: #f2f2f7; --mf2: #e5e5ea;
+    --edge: rgba(255, 255, 255, 0.55); --drop: rgba(0, 0, 0, 0.07); --lit: rgba(255, 255, 255, 0.7);
+    --strong: cubic-bezier(0.23, 1, 0.32, 1);
+    --smooth: cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      color-scheme: dark;
+      --backdrop: #141416; --page-ink: #f5f5f7; --page-sec: rgba(235, 235, 245, 0.6); --chip: rgba(120, 120, 128, 0.24);
+      --wall: linear-gradient(170deg, #182230, #10141c 55%, #16121f);
+      --lk-ink: #fff; --banner: rgba(30, 30, 32, 0.55); --icon: rgba(255, 255, 255, 0.14);
+      --ink-rgb: 255, 255, 255; --ink: #fff; --sec: rgba(235, 235, 245, 0.6);
+      --green: #30d158; --g1: #6edf8a; --g2: #30d158; --g3: #2ab84d; --gf1: #2ec855; --gf2: #29b34b;
+      --glass: rgba(120, 120, 128, 0.32);
+      --m1: #48484a; --m2: #3a3a3c; --m3: #2c2c2e; --mf1: #2c2c2e; --mf2: #1c1c1e;
+      --edge: rgba(255, 255, 255, 0.22); --drop: rgba(0, 0, 0, 0.3); --lit: rgba(255, 255, 255, 0.5);
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --backdrop: #141416; --page-ink: #f5f5f7; --page-sec: rgba(235, 235, 245, 0.6); --chip: rgba(120, 120, 128, 0.24);
+    --wall: linear-gradient(170deg, #182230, #10141c 55%, #16121f);
+    --lk-ink: #fff; --banner: rgba(30, 30, 32, 0.55); --icon: rgba(255, 255, 255, 0.14);
+    --ink-rgb: 255, 255, 255; --ink: #fff; --sec: rgba(235, 235, 245, 0.6);
+    --green: #30d158; --g1: #6edf8a; --g2: #30d158; --g3: #2ab84d; --gf1: #2ec855; --gf2: #29b34b;
+    --glass: rgba(120, 120, 128, 0.32);
+    --m1: #48484a; --m2: #3a3a3c; --m3: #2c2c2e; --mf1: #2c2c2e; --mf2: #1c1c1e;
+    --edge: rgba(255, 255, 255, 0.22); --drop: rgba(0, 0, 0, 0.3); --lit: rgba(255, 255, 255, 0.5);
+  }
+
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; }
+  body {
+    background: var(--backdrop); color: var(--page-ink); overflow-x: clip;
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+    padding: 76px max(16px, 2vw) 28px;
+  }
+  main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 20px; max-width: 1440px; margin: 0 auto; }
+  @media (min-width: 1180px) { main { grid-template-columns: 270px minmax(0, 1fr); gap: 28px; } }
+
+  /* ---------- notes beside the phones ---------- */
+  .about { color: var(--page-sec); font-size: 15px; line-height: 1.5; padding-top: 8px; order: 2; max-width: 620px; }
+  @media (min-width: 1180px) { .about { order: 0; } }
+  .about h2 { margin: 0 0 8px; color: var(--page-ink); font-size: 20px; line-height: 1.2; font-weight: 600; letter-spacing: -0.01em; }
+  .about p { margin: 0 0 12px; }
+  .about .small { font-size: 13px; }
+
+  /* ---------- the phones ---------- */
+  .stage { display: flex; flex-direction: column; align-items: center; }
+  .phones-box { position: relative; width: 100%; }
+  .phones { position: absolute; left: 50%; top: 0; display: flex; gap: 64px; transform-origin: top center; }
+  .phone-col { margin: 0; display: flex; flex-direction: column; align-items: center; }
+  .phone-col figcaption { margin-top: 30px; font-size: 17px; color: var(--page-sec); text-align: center; }
+  body[data-narrow] .phones { gap: 0; }
+  body[data-narrow][data-screen="lock"] .phone-col[data-screen="home"],
+  body[data-narrow][data-screen="home"] .phone-col[data-screen="lock"] { display: none; }
+
+  .phone {
+    position: relative; width: 393px; height: 852px; margin: 11px; border-radius: 56px; overflow: hidden; isolation: isolate;
+    background: var(--wall);
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+    user-select: none; -webkit-user-select: none; color: var(--lk-ink);
+  }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 54px; z-index: 5;
+    display: flex; align-items: center; justify-content: space-between; padding: 6px 34px 0 52px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; margin-left: auto; }
+  .home .statusbar { padding-left: 26px; padding-right: 30px; }
+  .home[data-busy] .statusbar .icons svg:not(:last-child) { display: none; }
+  .homebar { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: var(--lk-ink); opacity: 0.85; }
+
+  /* Lock Screen */
+  .lk-date { position: absolute; top: 74px; left: 0; right: 0; text-align: center; font: 600 19px/1.2 -apple-system, BlinkMacSystemFont, sans-serif; opacity: 0.9; }
+  .lk-time { position: absolute; top: 96px; left: 0; right: 0; text-align: center; font: 600 98px/1 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; letter-spacing: -0.02em; opacity: 0.92; }
+  .lk-btn {
+    position: absolute; bottom: 46px; width: 50px; height: 50px; border-radius: 50%; display: grid; place-items: center;
+    background: rgba(0, 0, 0, 0.22); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px); color: #fff;
+  }
+  .lk-btn.l { left: 46px; } .lk-btn.r { right: 46px; }
+
+  /* The Live Activity on the Lock Screen: the system's own material, no glass of ours. */
+  .la {
+    position: absolute; left: 16px; right: 16px; bottom: 118px; padding: 16px; border-radius: 24px;
+    background: var(--banner); -webkit-backdrop-filter: blur(30px) saturate(1.6); backdrop-filter: blur(30px) saturate(1.6);
+    color: var(--ink);
+  }
+
+  /* Home Screen */
+  .apps { position: absolute; top: 76px; left: 27px; right: 27px; display: grid; grid-template-columns: repeat(4, 62px); justify-content: space-between; row-gap: 22px; }
+  .app { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 500 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .tile {
+    width: 62px; height: 62px; border-radius: 15px; display: grid; place-items: center; overflow: hidden;
+    background: var(--icon); -webkit-backdrop-filter: blur(20px) saturate(1.4); backdrop-filter: blur(20px) saturate(1.4);
+  }
+  .tile svg { width: 62px; height: 62px; }
+  .dots { position: absolute; bottom: 126px; left: 50%; transform: translateX(-50%); display: flex; gap: 8px; }
+  .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--lk-ink); opacity: 0.3; }
+  .dots i:first-child { opacity: 0.9; }
+  .dock {
+    position: absolute; left: 12px; right: 12px; bottom: 12px; height: 92px; border-radius: 36px; padding: 0 15px;
+    display: grid; grid-template-columns: repeat(4, 62px); justify-content: space-between; align-items: center;
+    background: var(--icon); -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  }
+
+  /* ---------- the Dynamic Island: always black, so always the dark palette ---------- */
+  .di, .di-min {
+    --ink-rgb: 255, 255, 255; --ink: #fff; --sec: rgba(235, 235, 245, 0.6);
+    --green: #30d158; --g1: #6edf8a; --g2: #30d158; --g3: #2ab84d; --gf1: #2ec855; --gf2: #29b34b;
+    --glass: rgba(120, 120, 128, 0.32);
+    --m1: #48484a; --m2: #3a3a3c; --m3: #2c2c2e; --mf1: #2c2c2e; --mf2: #1c1c1e;
+    --edge: rgba(255, 255, 255, 0.22); --drop: rgba(0, 0, 0, 0.3); --lit: rgba(255, 255, 255, 0.5);
+    color: #fff;
+  }
+  .di {
+    position: absolute; top: 11px; left: 50%; transform: translateX(-50%); z-index: 20;
+    width: 126px; height: 37px; border-radius: 18.5px; background: #000; overflow: hidden;
+    transition: width 520ms cubic-bezier(0.3, 1.18, 0.5, 1), height 520ms cubic-bezier(0.3, 1.18, 0.5, 1), border-radius 520ms var(--smooth);
+  }
+  .home .di { cursor: pointer; }
+  .di > div { position: absolute; top: 0; left: 0; opacity: 0; pointer-events: none; transition: opacity 160ms ease-out; }
+  .di-c, .di-t, .di-o { width: 100%; height: 37px; }
+  .di-x { width: 371px; left: 50% !important; transform: translateX(-50%); }
+  .di[data-mode="compact"] .di-c, .di[data-mode="expanded"] .di-x, .di[data-mode="two"] .di-t, .di[data-mode="other"] .di-o {
+    opacity: 1; transition: opacity 240ms ease-out 140ms;
+  }
+  .di-min {
+    position: absolute; top: 11px; left: calc(50% + 100px); z-index: 20; width: 37px; height: 37px; border-radius: 50%; background: #000;
+    display: grid; place-items: center; opacity: 0; transform: scale(0.6);
+    transition: opacity 200ms ease-out, transform 420ms cubic-bezier(0.3, 1.18, 0.5, 1);
+  }
+  .di-min[data-on] { opacity: 1; transform: scale(1); }
+  .lead, .trail { position: absolute; top: 50%; transform: translateY(-50%); display: flex; align-items: center; }
+  .lead { left: 12px; } .trail { right: 13px; }
+  .ctext { font: 600 13.5px/1 -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .ctext.sec { color: var(--sec); }
+  .timer { color: #ff9f0a; }
+
+  /* ---------- words, the block card's Split layout ---------- */
+  .t { font-weight: 600; font-size: 17px; line-height: 22px; letter-spacing: -0.01em; white-space: nowrap; }
+  .k { font-weight: 500; font-size: 15px; line-height: 20px; color: var(--sec); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .d { font-size: 15px; line-height: 20px; color: var(--sec); font-variant-numeric: tabular-nums; }
+  .row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .one { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+  /* ---------- felt's cells: 62% of the pitch, corners at 28% ---------- */
+  .grid { position: relative; flex: none; }
+  .cl {
+    position: absolute; border-radius: 28%; background: rgba(var(--ink-rgb), 0.26);
+    transition: background-color 240ms var(--strong), transform 240ms var(--strong);
+  }
+  .cl.lv { background: rgba(var(--ink-rgb), 0.5); }
+  .cl.on { background: var(--green); transform: scale(1.3); }
+
+  /* Digits and Check: the grid beside the words */
+  .la-grid { display: flex; align-items: center; gap: 18px; }
+  .la-grid .col { display: flex; flex-direction: column; }
+  .la-grid .k { margin-top: 1px; }
+  .la-grid .d { margin-top: 6px; }
+
+  /* The compact island's pieces */
+  .pair { display: flex; align-items: center; gap: 4px; }
+  .pair .ctext { font-size: 13px; }
+  .pair .ctext.lg, .ctext.lg { font-size: 15px; }
+  .tot .cl.on { background: rgba(var(--ink-rgb), 0.85); }
+  .ctext.grn, .ctext .grn { color: var(--green); }
+  .ctext .sec { color: var(--sec); }
+  [hidden] { display: none !important; }
+
+  /* Expanded island regions */
+  .xa { position: absolute; top: 15px; left: 24px; font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+  .xk { position: absolute; top: 16px; right: 24px; }
+  .xs { position: absolute; left: 20px; right: 20px; }
+  .xt { position: absolute; left: 24px; right: 24px; }
+  .x-t { font-size: 15px; line-height: 20px; }
+  .x-d { font-size: 13px; line-height: 17px; }
+
+  /* ---------- the run's controls ---------- */
+  .controls { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 14px; margin-top: 6px; }
+  .controls .seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; background: var(--chip); }
+  .controls button {
+    height: 40px; padding: 0 16px; border: 0; border-radius: 999px; background: transparent; color: var(--page-ink);
+    font: 500 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+    transition: transform 160ms var(--strong), background-color 150ms ease-out, color 150ms ease-out;
+  }
+  .controls > button { background: var(--chip); }
+  .controls .seg button { height: 36px; color: var(--page-sec); }
+  .controls .seg button[aria-pressed="true"] { background: var(--backdrop); color: var(--page-ink); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+  .controls button:active { transform: scale(0.97); }
+  .controls button:disabled { color: var(--page-sec); cursor: default; transform: none; opacity: 0.6; }
+  .controls button:focus-visible { outline: 2px solid var(--page-sec); outline-offset: 2px; }
+  .narrow-only { display: none !important; }
+  @media (max-width: 520px) { .controls { gap: 6px 8px; } .controls button { padding: 0 12px; font-size: 14px; } }
+  body[data-narrow] .narrow-only { display: inline-flex !important; }
+
+  /* ---------- picker: harness chrome, verbatim from the prototype skill's spec ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker-replay { padding: 0 10px; font-size: 14px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .cl, .di, .di-min { transition-property: opacity, background-color !important; }
+    .cl.on { transform: none; }
+  }
+</style>
+</head>
+<body>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Matched</button>
+  <button class="proto-picker-item">Pair</button>
+  <button class="proto-picker-item">Typed</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<main>
+  <aside class="about" id="about" aria-live="polite"></aside>
+
+  <section class="stage">
+    <div class="phones-box" id="box">
+      <div class="phones" id="phones">
+        <figure class="phone-col" data-screen="lock">
+          <div class="phone lock">
+            <div class="statusbar"><span class="icons" data-icons></span></div>
+            <div class="di"></div>
+            <div class="lk-date">Monday, December 7</div>
+            <div class="lk-time">9:41</div>
+            <div class="la" id="la"></div>
+            <div class="lk-btn l" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor"><path d="M7 2.5h10v2.6l-2.6 4V20a1.5 1.5 0 0 1-1.5 1.5h-1.8A1.5 1.5 0 0 1 9.6 20V9.1L7 5.1Z"/><circle cx="12" cy="13" r="1.2" fill="#000" fill-opacity=".45"/></svg></div>
+            <div class="lk-btn r" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="2.5" y="6" width="19" height="14" rx="3.5"/><circle cx="12" cy="13" r="3.6"/><path d="M8.5 6l1.4-2.2h4.2L15.5 6"/></svg></div>
+            <div class="homebar"></div>
+          </div>
+          <figcaption>Lock Screen</figcaption>
+        </figure>
+
+        <figure class="phone-col" data-screen="home">
+          <div class="phone home" id="home">
+            <div class="statusbar"><span>9:41</span><span class="icons" data-icons></span></div>
+            <div class="di" id="di" role="button" tabindex="0" aria-label="Dynamic Island">
+              <div class="di-c"><div class="lead" id="lead"></div><div class="trail" id="trail"></div></div>
+              <div class="di-x" id="dix"></div>
+              <div class="di-t"><div class="lead timer"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8.5"/><path d="M12 13V8.5M9.5 2.5h5"/></svg></div></div>
+              <div class="di-o"><div class="lead timer"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="13" r="8.5"/><path d="M12 13V8.5M9.5 2.5h5"/></svg></div><div class="trail ctext timer">12:04</div></div>
+            </div>
+            <div class="di-min" id="dimin"></div>
+            <div class="apps" id="apps"></div>
+            <div class="dots"><i></i><i></i></div>
+            <div class="dock" id="dock"></div>
+            <div class="homebar"></div>
+          </div>
+          <figcaption>Home Screen. Tap the island to expand it.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <div class="controls" id="controls">
+      <button id="step">Next block</button>
+      <button id="play">Pause</button>
+      <button id="restart">Start over</button>
+      <span class="seg" role="group" aria-label="Payment">
+        <button data-dir="sent" aria-pressed="true">Sent</button>
+        <button data-dir="received" aria-pressed="false">Received</button>
+      </span>
+      <span class="seg" role="group" aria-label="Activities">
+        <button data-two="0" aria-pressed="true">One activity</button>
+        <button data-two="1" aria-pressed="false">Two activities</button>
+      </span>
+      <span class="seg narrow-only" role="group" aria-label="Screen">
+        <button data-screen="lock" aria-pressed="false">Lock Screen</button>
+        <button data-screen="home" aria-pressed="true">Home Screen</button>
+      </span>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let Q = new URLSearchParams();
+try { Q = new URLSearchParams(location.search); } catch (e) {}
+if (Q.get('still') === '1') document.head.insertAdjacentHTML('beforeend', '<style>*,*::before,*::after{transition:none!important;animation:none!important}</style>');
+if (Q.get('theme') === 'dark' || Q.get('theme') === 'light') document.documentElement.dataset.theme = Q.get('theme');
+
+// ---------------- the sample payment ----------------
+const TX = 978931;      // the block the payment lands in
+const TIP0 = 978930;    // the newest block when it was sent
+const ADDR = 'bc1qm4tz…r8xd2e';
+const PAY = {
+  sent: { amount: '₿48,200', short: '₿48,200', mark: '' },
+  received: { amount: '₿120,000', short: '₿120k', mark: '120k' },
+};
+// While it waits: minutes until it is due and how full its block is. A
+// received payment's timing is the sender's, so it fills only to 85%.
+const WAIT = {
+  sent: [[6, 0.25], [4, 0.5], [2, 0.75], [1, 0.88]],
+  received: [[0, 0.2], [0, 0.4], [0, 0.6], [0, 0.75]],
+};
+const GOAL = 6;
+const fmtH = (h) => h.toLocaleString('en-US');
+const fill = (s) => (s.conf ? 1 : WAIT[s.dir][s.w][1]);
+
+function words(s) {
+  const p = PAY[s.dir], sent = s.dir === 'sent';
+  if (s.conf === 0) {
+    return sent
+      ? { title: 'Waiting for a block', key: `in ${WAIT.sent[s.w][0]} min`, short: `${WAIT.sent[s.w][0]} min`, detail: `${p.amount} to ${ADDR}` }
+      : { title: 'Pending', key: 'waiting', short: `0 of ${GOAL}`, detail: `${p.amount} on its way to you` };
+  }
+  if (s.conf < GOAL) {
+    return {
+      title: sent ? 'Confirmed' : 'Received', key: `${s.conf} of ${GOAL}`, short: `${s.conf} of ${GOAL}`,
+      detail: sent ? `${p.amount} to ${ADDR}` : `${p.amount} is in your balance`,
+    };
+  }
+  return { title: 'Settled', key: `Block ${fmtH(TX)}`, short: 'Settled', detail: sent ? `${p.amount} to ${ADDR}` : `${p.amount} is in your balance` };
+}
+
+// ---------------- small helpers ----------------
+// Words change with the app's cross-fade (CashuMotion.crossFade, 200 ms
+// ease-in-out): the old words fade out over the new as they fade in. A count,
+// "2 of 6" to "3 of 6", rolls its number the way the balance does
+// (.contentTransition(.numericText())). Under Reduce Motion both are a plain
+// cross-fade: gentler, not gone.
+const COUNT = /^(\d+)( of \d+)$/;
+function ghostOf(node, text) {
+  const host = node.offsetParent;
+  if (!host) return null;
+  const cs = getComputedStyle(node), g = document.createElement('span');
+  g.textContent = text;
+  g.setAttribute('aria-hidden', 'true');
+  Object.assign(g.style, {
+    position: 'absolute', left: node.offsetLeft + 'px', top: node.offsetTop + 'px', width: node.offsetWidth + 'px', margin: 0,
+    font: cs.font, letterSpacing: cs.letterSpacing, color: cs.color, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', pointerEvents: 'none',
+  });
+  host.append(g);
+  return g;
+}
+function setText(node, text, animate) {
+  if (!node) return;
+  const old = node.textContent;
+  if (old === text) return;
+  const a = COUNT.exec(old), b = COUNT.exec(text);
+  if (animate && !reduce && a && b && a[2] === b[2]) {
+    node.innerHTML = `<span style="display:inline-block">${b[1]}</span>${b[2]}`;
+    const digit = node.firstChild, ghost = ghostOf(digit, a[1]);
+    const roll = { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' };
+    digit.animate([{ transform: 'translateY(55%)', opacity: 0 }, { transform: 'none', opacity: 1 }], roll);
+    if (ghost) { ghost.animate([{ transform: 'none', opacity: 1 }, { transform: 'translateY(-55%)', opacity: 0 }], { ...roll, fill: 'forwards' }); setTimeout(() => ghost.remove(), 340); }
+    return;
+  }
+  const ghost = animate && old ? ghostOf(node, old) : null;
+  node.textContent = text;
+  if (!animate) return;
+  const fade = { duration: 200, easing: 'ease-in-out' };
+  node.animate([{ opacity: 0 }, { opacity: 1 }], fade);
+  if (ghost) { ghost.animate([{ opacity: 1 }, { opacity: 0 }], { ...fade, fill: 'forwards' }); setTimeout(() => ghost.remove(), 240); }
+}
+
+// ---------------- felt's cells: the vault's grid and its smaller kin ----------------
+const DIGITS = {
+  1: ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
+  2: ['.###.', '#...#', '....#', '...#.', '..#..', '.#...', '#####'],
+  3: ['.###.', '#...#', '....#', '..##.', '....#', '#...#', '.###.'],
+  4: ['...#.', '..##.', '.#.#.', '#..#.', '#####', '...#.', '...#.'],
+  5: ['#####', '#....', '####.', '....#', '....#', '#...#', '.###.'],
+  6: ['..##.', '.#...', '#....', '####.', '#...#', '#...#', '.###.'],
+};
+// The check grid's check, on the vault's nine by nine, and a small one.
+const CHECK9 = ['.........', '.........', '.......#.', '......##.', '.....##..', '.##.##...', '..###....', '...#.....', '.........'];
+const CHECK57 = ['.....', '....#', '...##', '#.##.', '###..', '.#...', '.....'];
+
+// The rows a tone brighter. While it waits, from the bottom, as its time
+// passes (the check grid's level). With `depth`, once it is in a block, from
+// the top, a sixth of the grid for each block that lands on it.
+function litRows(s, R, depth) {
+  if (s.conf === 0) { const n = Math.round(fill(s) * R); return (r) => r >= R - n; }
+  if (depth) { const n = Math.round(((s.conf - 1) / (GOAL - 1)) * R); return (r) => r < n; }
+  return () => false;
+}
+
+// One grid. `mark(conf, vault)` gives the mark drawn in green, or null.
+function grid(host, { vault, pitch, rows = 9, cols = 9, mark, depth = false }) {
+  const cells = [];
+  const size = pitch * 0.62;
+  if (vault) {
+    // The vault's 79: nine rows of nine, the last row of seven centred.
+    for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (r < 8 || (c >= 1 && c <= 7)) cells.push({ r, c });
+  } else {
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) cells.push({ r, c });
+  }
+  const R = vault ? 9 : rows, C = vault ? 9 : cols;
+  host.classList.add('grid');
+  host.style.width = C * pitch + 'px';
+  host.style.height = R * pitch + 'px';
+  host.innerHTML = cells.map((p) => `<i class="cl" style="left:${(p.c * pitch + (pitch - size) / 2).toFixed(2)}px;top:${(p.r * pitch + (pitch - size) / 2).toFixed(2)}px;width:${size.toFixed(2)}px;height:${size.toFixed(2)}px"></i>`).join('');
+  const els = [...host.children];
+
+  // The order a mark is drawn in: a digit top to bottom; the check down its
+  // short leg and up its long one, as the app's check grid lights it.
+  function order(pat, list) {
+    const isCheck = pat === CHECK9 || pat === CHECK57;
+    const pivot = vault ? 3 : 1;
+    return [...list].sort((a, b) => {
+      const A = cells[a], B = cells[b];
+      if (isCheck) {
+        if (A.c !== B.c) return A.c - B.c;
+        return A.c <= pivot ? A.r - B.r : B.r - A.r;
+      }
+      return A.r - B.r || A.c - B.c;
+    });
+  }
+  // The steps of a change still to come. A new change cancels them, so an
+  // earlier one never lands on top of it (BlockFace's `pending`).
+  let timers = [];
+  const later = (ms, fn) => timers.push(setTimeout(fn, ms));
+  return {
+    update(s, prev, animate) {
+      timers.forEach(clearTimeout);
+      timers = [];
+      const pat = mark(s.conf, vault);
+      const lit = litRows(s, R, depth);
+      const on = new Set();
+      if (pat) cells.forEach((p, i) => { if (pat[p.r] && pat[p.r][p.c] === '#') on.add(i); });
+      const landing = animate && prev && prev.conf === 0 && s.conf > 0;
+      const rank = new Map(order(pat, [...on].filter((i) => !els[i].classList.contains('on'))).map((i, n) => [i, n]));
+      // Rows coming on light one after another, 40 ms apart, in the order
+      // they grow: up from the bottom while it waits, down from the top as
+      // blocks land on it. A single row lights at once.
+      const rowsOn = [...new Set(cells.filter((p, i) => lit(p.r) && !on.has(i) && !els[i].classList.contains('lv')).map((p) => p.r))]
+        .sort((x, y) => (s.conf === 0 ? y - x : x - y));
+      const rowRank = new Map(rowsOn.map((r, n) => [r, n]));
+      if (!animate) els.forEach((e) => { e.style.transition = 'none'; });
+      const turn = () => {
+        els.forEach((e, i) => {
+          const r = cells[i].r;
+          const lv = lit(r) && !on.has(i);
+          let delay = 0;
+          if (animate && !reduce) {
+            if (rank.has(i)) delay = 80 + rank.get(i) * 40;
+            else if (lv && rowRank.has(r)) delay = rowRank.get(r) * 40;
+          }
+          e.style.transitionDelay = `${delay}ms`;
+          e.classList.toggle('on', on.has(i));
+          e.classList.toggle('lv', lv);
+        });
+      };
+      if (landing && !reduce) {
+        // The first block, as the check grid takes it: the level tops up
+        // over 300 ms on the strong ease-out (blockTopUp), each row lighting
+        // as the level passes it; 150 ms in, the mark lights cell by cell;
+        // once the level is full, the other cells settle back.
+        const unlit = [...new Set(cells.filter((p, i) => !els[i].classList.contains('lv')).map((p) => p.r))].sort((x, y) => y - x);
+        const passes = (n) => 300 * (1 - Math.pow(1 - (n + 1) / unlit.length, 0.25));
+        els.forEach((e, i) => {
+          const n = unlit.indexOf(cells[i].r);
+          e.style.transitionDelay = n < 0 ? '0ms' : `${Math.round(passes(n))}ms`;
+          e.classList.add('lv');
+        });
+        later(150, () => els.forEach((e, i) => {
+          if (!rank.has(i)) return;
+          e.style.transitionDelay = `${rank.get(i) * 40}ms`;
+          e.classList.add('on');
+          e.classList.remove('lv');
+        }));
+        later(400, turn);
+      } else turn();
+      if (!animate) { host.offsetWidth; els.forEach((e) => { e.style.transition = ''; }); }
+    },
+  };
+}
+
+// The marks each direction draws.
+const digitMark = (conf, vault) => {
+  if (conf === 0) return null;
+  const g = DIGITS[Math.min(conf, GOAL)];
+  // On the nine by nine the digit sits in columns 2 to 6, rows 1 to 7.
+  return vault ? Array.from({ length: 9 }, (_, r) => (r >= 1 && r <= 7 ? '..' + g[r - 1] + '..' : '.........')) : g;
+};
+
+// The Lock Screen and the expanded island: Digits, as picked. The amount is
+// said once, in the line under the stage, so the expanded island has nothing
+// in its top right. The same in all three; only the count on the right of
+// the compact island changes.
+function digitsBase(H) {
+  H.lock.className = 'la la-grid';
+  H.lock.innerHTML = `<div class="g"></div><div class="col"><span class="t"></span><span class="k"></span><span class="d"></span></div>`;
+  H.x.innerHTML = `<div class="g" style="position:absolute;left:20px;top:22px"></div>
+    <div class="xt" style="left:142px;top:48px"><div class="t"></div><div class="k"></div><div class="d x-d" style="margin-top:6px"></div></div>`;
+  H.min.innerHTML = '<div class="g"></div>';
+  const parts = [
+    grid(H.lock.querySelector('.g'), { vault: true, pitch: 11, mark: digitMark }),
+    grid(H.x.querySelector('.g'), { vault: true, pitch: 11, mark: digitMark }),
+    grid(H.min.querySelector('.g'), { pitch: 3.4, rows: 7, cols: 5, mark: digitMark }),
+  ];
+  return {
+    update(s, prev, animate) {
+      const w = words(s);
+      parts.forEach((p) => p.update(s, prev, animate));
+      [H.lock, H.x].forEach((root) => {
+        setText(root.querySelector('.t'), w.title, animate);
+        setText(root.querySelector('.k'), w.key, animate);
+        setText(root.querySelector('.d'), w.detail, animate);
+      });
+    },
+  };
+}
+
+// felt's own mark, the app icon's f over its grid, without the tile.
+function feltMark(size) {
+  let cells = '';
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) cells += `<rect x="${141.3 + c * 86}" y="${141.3 + r * 86}" width="53.3" height="53.3" rx="14.9"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="120 120 784 784" aria-hidden="true"><g fill="#fff" fill-opacity=".2">${cells}</g>
+    <g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></svg>`;
+}
+
+// A three by five face for digits drawn as small as the words beside them.
+const DIGITS35 = {
+  1: ['.#.', '##.', '.#.', '.#.', '###'],
+  2: ['##.', '..#', '.#.', '#..', '###'],
+  3: ['##.', '..#', '.#.', '..#', '##.'],
+  4: ['#.#', '#.#', '###', '..#', '..#'],
+  5: ['###', '#..', '##.', '..#', '##.'],
+  6: ['.##', '#..', '###', '#.#', '###'],
+};
+const smallMark = (conf) => (conf === 0 ? null : DIGITS35[Math.min(conf, GOAL)]);
+const sixMark = () => DIGITS[GOAL];
+
+// Every version: felt's f on the left, the count on the right. While a sent
+// payment waits, the right says only when it is due.
+function fMark(H, build) {
+  const base = digitsBase(H);
+  H.lead.innerHTML = feltMark(24);
+  const right = build(H.trail);
+  return {
+    update(s, prev, animate) {
+      base.update(s, prev, animate);
+      right(s, prev, animate);
+    },
+  };
+}
+
+// ================================================================
+// 1. Matched: the digit drawn in a smaller face, as tall as the words
+//    beside it, so "2 of 6" reads as one line.
+// ================================================================
+const matchedV = {
+  name: 'Matched',
+  side: 66, xh: 140,
+  about: `<p>f mark, with the count's digit drawn in a smaller face of three by five cells, as tall as "of 6" beside it, so "2 of 6" reads as one line with the 2 in green cells.</p>
+    <p>While a payment waits, the right says when it is due, "4 min", or for a received one "0 of 6".</p>
+    <p>All three: the expanded island no longer shows the amount in its top right. It is said once, in the line under "Confirmed".</p>`,
+  mount: (H) => fMark(H, (host) => {
+    host.innerHTML = '<div class="pair" style="gap:5px"><div class="g"></div><span class="ctext lg"></span></div>';
+    const g = grid(host.querySelector('.g'), { pitch: 2.5, rows: 5, cols: 3, mark: smallMark });
+    const label = host.querySelector('.ctext');
+    return (s, prev, animate) => {
+      // The words first, so the old ones fade out where they stood.
+      setText(label, s.conf > 0 ? `of ${GOAL}` : words(s).short, animate);
+      g.update(s, prev, animate);
+      const gEl = host.querySelector('.g');
+      if (s.conf > 0 && gEl.hidden) {
+        gEl.hidden = false;
+        if (animate) gEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' });
+      } else if (s.conf === 0) gEl.hidden = true;
+    };
+  }),
+};
+
+// ================================================================
+// 2. Pair: both numbers in cells, the same size, "of" small between.
+// ================================================================
+const pairV = {
+  name: 'Pair',
+  side: 66, xh: 140,
+  about: `<p>f mark, with both numbers drawn in cells at the same size and a small "of" between them: the count in green, the 6 in white. Neither number is bigger than the other, so it reads as a pair, the way a score does.</p>
+    <p>While a sent payment waits, the right says when it is due, "4 min". A received one waits with the grid filling beside the 6.</p>
+    <p>All three: the expanded island no longer shows the amount in its top right. It is said once, in the line under "Confirmed".</p>`,
+  mount: (H) => fMark(H, (host) => {
+    host.innerHTML = `<div class="pair" style="gap:4px"><div class="g n1"></div><span class="ctext sec of">of</span><div class="g tot"></div><span class="ctext sec due"></span></div>`;
+    const count = grid(host.querySelector('.n1'), { pitch: 2.8, rows: 7, cols: 5, mark: digitMark });
+    const total = grid(host.querySelector('.tot'), { pitch: 2.8, rows: 7, cols: 5, mark: sixMark });
+    const due = host.querySelector('.due');
+    return (s, prev, animate) => {
+      count.update(s, prev, animate);
+      total.update({ ...s, conf: GOAL }, null, false);
+      const waiting = s.conf === 0 && s.dir === 'sent';
+      setText(due, waiting ? words(s).short : '', animate);
+      due.hidden = !waiting;
+      host.querySelectorAll('.n1, .of, .tot').forEach((n) => { n.hidden = waiting; });
+    };
+  }),
+};
+
+// ================================================================
+// 3. Typed: "2 of 6" in the island's own type, the 2 in green. The cells
+//    are left to the f on the other side.
+// ================================================================
+const typedV = {
+  name: 'Typed',
+  side: 66, xh: 140,
+  about: `<p>f mark, with the count typed: "2 of 6", the 2 in green, in the island's own type at one size. The cells are left to the f on the other side, so the island has one drawing and one number.</p>
+    <p>While a payment waits, the right says when it is due, "4 min", or for a received one "0 of 6".</p>
+    <p>All three: the expanded island no longer shows the amount in its top right. It is said once, in the line under "Confirmed".</p>`,
+  mount: (H) => fMark(H, (host) => {
+    host.innerHTML = '<span class="ctext lg"><span class="n grn"></span><span class="sec u"></span></span>';
+    const n = host.querySelector('.n'), u = host.querySelector('.u');
+    return (s, prev, animate) => {
+      if (s.conf > 0) { setText(n, String(s.conf), animate); setText(u, ` of ${GOAL}`, false); }
+      else { setText(n, '', false); setText(u, words(s).short, animate); }
+    };
+  }),
+};
+
+const variants = [matchedV, pairV, typedV];
+
+
+
+// ---------------- the phones' furniture ----------------
+const STATUS_ICONS = `<svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+  <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+  <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity="0.4"/></svg>`;
+document.querySelectorAll('[data-icons]').forEach((n) => { n.innerHTML = STATUS_ICONS; });
+
+const G = (body) => `<svg viewBox="0 0 62 62" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity="0.85">${body}</svg>`;
+const GLYPHS = {
+  Clock: G('<circle cx="31" cy="31" r="16"/><path d="M31 21v10l7 5"/>'),
+  Notes: G('<path d="M20 22h22M20 31h22M20 40h14"/>'),
+  Camera: G('<rect x="15" y="21" width="32" height="22" rx="5"/><circle cx="31" cy="32" r="6"/>'),
+  Photos: G('<circle cx="26" cy="27" r="8"/><circle cx="36" cy="27" r="8"/><circle cx="31" cy="36" r="8"/>'),
+  Maps: G('<path d="M31 46s11-10.5 11-18a11 11 0 0 0-22 0c0 7.5 11 18 11 18z"/><circle cx="31" cy="28" r="3.5"/>'),
+  Weather: G('<circle cx="31" cy="31" r="7"/><path d="M31 15v4M31 43v4M15 31h4M43 31h4M19.7 19.7l2.8 2.8M39.5 39.5l2.8 2.8M19.7 42.3l2.8-2.8M39.5 22.5l2.8-2.8"/>'),
+  Calendar: G('<text x="31" y="41" text-anchor="middle" font-size="27" font-weight="300" fill="currentColor" stroke="none" font-family="-apple-system, sans-serif">7</text>'),
+  Mail: G('<rect x="15" y="20" width="32" height="22" rx="4"/><path d="M16 22l15 11 15-11"/>'),
+  Music: G('<path d="M27 40V22l14-3v17"/><circle cx="23.5" cy="40" r="3.5"/><circle cx="37.5" cy="36" r="3.5"/>'),
+  Files: G('<path d="M16 23a3 3 0 0 1 3-3h8l3 4h13a3 3 0 0 1 3 3v13a3 3 0 0 1-3 3H19a3 3 0 0 1-3-3z"/>'),
+  Settings: G('<circle cx="31" cy="31" r="6"/><circle cx="31" cy="31" r="14" stroke-dasharray="4 3.3"/>'),
+  Phone: G('<path d="M23 18c2 0 4.5 5 4.5 7s-3 3-3 4 5 8 8 8 2-3 4-3 7 2.5 7 4.5-3 5.5-6 5.5c-10 0-20.5-10.5-20.5-20.5 0-3 4-5.5 6-5.5z"/>'),
+  Safari: G('<circle cx="31" cy="31" r="16"/><path d="M37 25l-4 8-8 4 4-8z"/>'),
+  Messages: G('<path d="M31 18c9 0 16 5.5 16 12.5S40 43 31 43c-2 0-4-.3-5.8-.8L18 45l2.6-5.6C17.7 37.2 15 34.1 15 30.5 15 23.5 22 18 31 18z"/>'),
+  Podcasts: G('<circle cx="31" cy="28" r="5"/><path d="M22 39a12.5 12.5 0 1 1 18 0M31 36v9"/>'),
+};
+// felt's own icon, the Squared f: the padlock grid's cells and the f's bars.
+function feltIcon() {
+  let cells = '';
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) cells += `<rect x="${141.3 + c * 86}" y="${141.3 + r * 86}" width="53.3" height="53.3" rx="14.9"/>`;
+  return `<svg viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16">${cells}</g>
+    <g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></svg>`;
+}
+const APPS = ['Clock', 'Notes', 'Camera', 'Photos', 'Maps', 'Weather', 'Calendar', 'felt', 'Mail', 'Music', 'Files', 'Settings'];
+document.getElementById('apps').innerHTML = APPS.map((a) => `<div class="app"><div class="tile"${a === 'felt' ? ' style="background:#000"' : ''}>${a === 'felt' ? feltIcon() : GLYPHS[a]}</div>${a}</div>`).join('');
+document.getElementById('dock').innerHTML = ['Phone', 'Safari', 'Messages', 'Podcasts'].map((a) => `<div class="tile">${GLYPHS[a]}</div>`).join('');
+
+// ---------------- the run ----------------
+const H = {
+  lock: document.getElementById('la'),
+  lead: document.getElementById('lead'),
+  trail: document.getElementById('trail'),
+  x: document.getElementById('dix'),
+  min: document.getElementById('dimin'),
+};
+const di = document.getElementById('di');
+const about = document.getElementById('about');
+const btn = { step: document.getElementById('step'), play: document.getElementById('play'), restart: document.getElementById('restart') };
+
+let current = 0, ctrl = null, timer = null, alertTimer = null;
+let S = { dir: 'sent', conf: 0, w: 0 };
+let playing = true, two = false, userX = false, alerting = false, ended = false;
+
+function islandMode() {
+  if (alerting || (userX && !ended)) return 'expanded';
+  if (ended) return two ? 'other' : 'rest';
+  return two ? 'two' : 'compact';
+}
+// The compact island is as wide as its content: each side's content plus
+// its margin from the edge, and a little room before the camera.
+function compactSide(v) {
+  const l = H.lead.offsetWidth, t = H.trail.offsetWidth;
+  if (!l && !t) return v.side;
+  // iOS keeps the compact island clear of the time and the battery.
+  return Math.min(66, Math.max(l + 12, t + 13) + 4);
+}
+function syncIsland() {
+  const v = variants[current], mode = islandMode();
+  di.dataset.mode = mode;
+  const g = {
+    rest: [126, 37, 18.5],
+    compact: [126 + 2 * compactSide(v), 37, 18.5],
+    two: [126 + 2 * 30, 37, 18.5],
+    other: [126 + 2 * 54, 37, 18.5],
+    expanded: [371, v.xh, 46],
+  }[mode];
+  di.style.width = g[0] + 'px';
+  di.style.height = g[1] + 'px';
+  di.style.borderRadius = g[2] + 'px';
+  H.min.toggleAttribute('data-on', mode === 'two');
+  document.getElementById('home').toggleAttribute('data-busy', mode !== 'rest');
+  di.setAttribute('aria-expanded', String(mode === 'expanded'));
+}
+function syncButtons() {
+  btn.step.disabled = S.conf >= GOAL;
+  btn.play.disabled = S.conf >= GOAL;
+  btn.play.textContent = playing && S.conf < GOAL ? 'Pause' : 'Play';
+  document.querySelectorAll('[data-dir]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.dir === S.dir)));
+  document.querySelectorAll('[data-two]').forEach((b) => b.setAttribute('aria-pressed', String((b.dataset.two === '1') === two)));
+}
+
+// iOS opens the island by itself for an update that alerts: when the
+// payment is in a block, and when it has six. At six the activity ends.
+function alertIsland(final) {
+  clearTimeout(alertTimer);
+  alerting = true;
+  syncIsland();
+  alertTimer = setTimeout(() => {
+    alerting = false;
+    if (final) ended = true;
+    syncIsland();
+  }, 3400);
+}
+
+function apply(prev) {
+  ctrl.update(S, prev, true);
+  syncIsland();
+  if (S.conf !== prev.conf && (S.conf === 1 || S.conf === GOAL)) alertIsland(S.conf === GOAL);
+  syncButtons();
+}
+function advance() {
+  const prev = { ...S };
+  if (S.conf === 0 && S.w < WAIT[S.dir].length - 1) S.w++;
+  else if (S.conf < GOAL) S.conf++;
+  apply(prev);
+}
+function schedule() {
+  clearTimeout(timer);
+  if (!playing || S.conf >= GOAL) { playing = playing && S.conf < GOAL; syncButtons(); return; }
+  const wait = S.conf === 0 ? 1500 : S.conf === 1 ? 3800 : 2400;
+  timer = setTimeout(() => { advance(); schedule(); }, wait);
+}
+
+function mount(i, opts = {}) {
+  clearTimeout(timer); clearTimeout(alertTimer);
+  const v = variants[i];
+  alerting = false; ended = false; userX = false;
+  S = { dir: opts.dir || S.dir, conf: opts.conf || 0, w: opts.w || 0 };
+  H.lock.innerHTML = ''; H.lead.innerHTML = ''; H.trail.innerHTML = ''; H.x.innerHTML = ''; H.min.innerHTML = '';
+  about.innerHTML = `<h2>${v.name}</h2>${v.about}
+    <p class="small">Sample payment: the amount, address, block heights and times are made up. The banner stays under the 160 points iOS allows on the Lock Screen.</p>`;
+  ctrl = v.mount(H);
+  ctrl.update(S, null, false);
+  if (S.conf >= GOAL && !opts.expanded) ended = true;
+  userX = !!opts.expanded;
+  syncIsland();
+  playing = opts.play !== false && S.conf < GOAL;
+  syncButtons();
+  schedule();
+}
+
+// ---------------- controls ----------------
+btn.step.addEventListener('click', () => {
+  playing = false; clearTimeout(timer);
+  const prev = { ...S };
+  if (S.conf < GOAL) S.conf++;
+  apply(prev);
+  syncButtons();
+});
+btn.play.addEventListener('click', () => { playing = !playing; schedule(); syncButtons(); });
+btn.restart.addEventListener('click', () => mount(current));
+document.querySelectorAll('[data-dir]').forEach((b) => b.addEventListener('click', () => {
+  if (S.dir === b.dataset.dir) return;
+  S.dir = b.dataset.dir;
+  mount(current);
+}));
+document.querySelectorAll('[data-two]').forEach((b) => b.addEventListener('click', () => {
+  two = b.dataset.two === '1';
+  syncIsland(); syncButtons();
+}));
+document.querySelectorAll('[data-screen]').forEach((b) => b.addEventListener('click', () => {
+  if (!b.matches('button')) return;
+  document.body.dataset.screen = b.dataset.screen;
+  document.querySelectorAll('button[data-screen]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  fit(); syncIsland();
+}));
+const toggleX = () => { if (ended && !alerting) return; userX = !userX; syncIsland(); };
+di.addEventListener('click', (e) => { e.stopPropagation(); toggleX(); });
+di.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleX(); } });
+document.getElementById('home').addEventListener('click', () => { if (userX) { userX = false; syncIsland(); } });
+
+// ---------------- fit the phones to the window ----------------
+const box = document.getElementById('box'), phones = document.getElementById('phones');
+function fit() {
+  const narrow = innerWidth < 820;
+  document.body.toggleAttribute('data-narrow', narrow);
+  if (!document.body.dataset.screen) document.body.dataset.screen = 'home';
+  const W = narrow ? 415 : 894, Hh = 930;
+  const controlsH = document.getElementById('controls').offsetHeight + 24;
+  const availH = Math.max(420, innerHeight - 76 - 28 - controlsH);
+  // On a phone the page scrolls, so the phone fills the width.
+  const s = narrow ? Math.min(1, box.clientWidth / W) : Math.min(1, box.clientWidth / W, availH / Hh);
+  phones.style.transform = `translateX(-50%) scale(${s})`;
+  box.style.height = Math.ceil(Hh * s) + 'px';
+}
+addEventListener('resize', () => { fit(); moveHighlight(); });
+
+// ---------------- picker wiring (from the skill's reference) ----------------
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function setActive(i, opts) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i, opts);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+fit();
+const requested = parseInt(Q.get('v'), 10);
+const startOpts = {};
+if (Q.has('conf')) startOpts.conf = Math.max(0, Math.min(GOAL, parseInt(Q.get('conf'), 10) || 0));
+if (Q.has('w')) startOpts.w = Math.max(0, Math.min(3, parseInt(Q.get('w'), 10) || 0));
+if (Q.get('dir') === 'received') startOpts.dir = 'received';
+if (Q.get('x') === '1') startOpts.expanded = true;
+if (Q.get('two') === '1') two = true;
+if (Q.get('play') === '0') startOpts.play = false;
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0, startOpts);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>
