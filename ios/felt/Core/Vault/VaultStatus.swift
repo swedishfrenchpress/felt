@@ -76,3 +76,27 @@ struct VaultStatus: Equatable {
         ))
     }
 }
+
+/// The search for the vault's spend as its screen draws it: the pieces each
+/// search thread has gone through, one thread for each of the phone's cores,
+/// and the thread that found the spend once it is in hand.
+struct VaultSearchBoard: Equatable {
+    /// Tries in one piece: VaultKit cuts the search into pieces of 2^18.
+    static let pieceSize: UInt64 = 1 << 18
+
+    /// One search, from the moment it starts: its screen opens on a new one.
+    var id = UUID()
+    /// Pieces gone through in vain, by thread.
+    var lanes: [Int]
+    var tries: UInt64 = 0
+    var elapsed: TimeInterval = 0
+    /// The thread whose piece held the spend. Set only once the spend is found and checked.
+    var foundBy: Int?
+
+    var isFound: Bool { foundBy != nil }
+
+    /// A search about to start on every core.
+    static func starting(threads: Int = ProcessInfo.processInfo.activeProcessorCount) -> VaultSearchBoard {
+        VaultSearchBoard(lanes: Array(repeating: 0, count: max(1, threads)))
+    }
+}

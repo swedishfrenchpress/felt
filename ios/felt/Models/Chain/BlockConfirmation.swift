@@ -440,7 +440,7 @@ private extension String {
     var capitalizedFirst: String { prefix(1).uppercased() + dropFirst() }
 }
 
-private extension UInt64 {
+extension UInt64 {
     /// "3.2 million", "640 thousand".
     var millionsText: String {
         self >= 1_000_000

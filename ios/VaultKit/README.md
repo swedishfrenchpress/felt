@@ -40,7 +40,8 @@ let funding = try VaultFunding(transaction: rawFundingTransaction, payingTo: vau
 let size = try vault.spendVirtualSize(to: .address(destination))         // about 1,060 vB
 let spend = try await vault.spend(funding: funding, to: .address(destination), fee: UInt64(size) * 2) { progress in
     // about ten times a second, from a search thread
-    // progress.tries, progress.expectedTries, progress.triesPerSecond, progress.checkpoint
+    // progress.tries, progress.expectedTries, progress.triesPerSecond, progress.checkpoint,
+    // progress.piecesByThread (pieces of 2^18 each thread has gone through), progress.foundBy (at the end)
 }
 spend.rawTransaction                            // checked; broadcast it once
 spend.txid

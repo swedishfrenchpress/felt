@@ -14,6 +14,7 @@ struct VaultScreen: View {
             if let status = vault.status {
                 VaultView(
                     status: status,
+                    search: vault.search,
                     blocks: walletManager.recentBlocks,
                     notice: vault.errorMessage,
                     explorerURL: status.payment.flatMap {

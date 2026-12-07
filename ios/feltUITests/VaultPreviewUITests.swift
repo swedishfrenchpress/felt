@@ -35,10 +35,13 @@ final class VaultPreviewUITests: XCTestCase {
         moveInAndWaitUntilProtected(app).tap()
 
         XCTAssertTrue(app.buttons["vault-cancel"].waitForExistence(timeout: 5), "the search can be cancelled")
-        let card = app.descendants(matching: .any)["block-confirmation"]
-        XCTAssertTrue(card.label.hasPrefix("Searching"), card.label)
-        XCTAssertTrue(card.label.contains("Keep felt open."), card.label)
+        // The search has a screen of its own, pushed over the vault, and gives it back once the spend is found.
+        let search = app.descendants(matching: .any)["vault-search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Opening the vault"].exists)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Found it.'")).firstMatch.waitForExistence(timeout: 15))
         XCTAssertTrue(app.buttons["vault-done"].waitForExistence(timeout: 20))
+        XCTAssertFalse(search.exists)
     }
 
     func testCancellingTheSearchLeavesTheVaultProtected() {
@@ -49,6 +52,7 @@ final class VaultPreviewUITests: XCTestCase {
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
         cancel.tap()
 
+        XCTAssertFalse(app.descendants(matching: .any)["vault-search"].waitForExistence(timeout: 2), "a stopped search leaves its screen at once")
         let moveOut = app.buttons["vault-move-out"]
         XCTAssertTrue(moveOut.waitForExistence(timeout: 5))
         XCTAssertTrue(moveOut.isEnabled)
