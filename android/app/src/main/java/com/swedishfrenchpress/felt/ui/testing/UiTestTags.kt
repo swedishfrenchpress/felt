@@ -62,7 +62,6 @@ object UiTestTags {
     const val SendMax = "felt.send.max"
     const val SendContinue = "felt.send.continue"
     const val SendEmptyState = "felt.send.empty-state"
-    const val SendEnterAmount = "felt.send.enter-amount"
     const val SendToScan = "felt.send.to-scan"
     const val SendSheet = "felt.sheet.send"
     const val SendDestination = "felt.send.destination"

@@ -119,9 +119,11 @@ struct MainWalletView: View {
             }
             .navigationDestination(isPresented: $navigationManager.showsHistory) {
                 HistoryView()
+                    .bareBackButton()
             }
             .navigationDestination(isPresented: $showsVault) {
                 VaultScreen()
+                    .bareBackButton()
             }
             .task {
                 vault.attach(to: walletManager)

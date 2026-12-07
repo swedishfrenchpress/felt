@@ -2,8 +2,7 @@ import SwiftUI
 
 /// The Send tab when there is nothing to spend: an empty glass block with the
 /// Send arrow on its face (an empty bud, in the Tulip theme), a title and one
-/// line. It stands where the keypad
-/// would, under the amount, and "Enter an amount" brings the keypad back. The
+/// line. It stands where the keypad and Continue would, under the amount. The
 /// user picked it (Still) from three readings of the block prototyped side by
 /// side in `dev/prototypes/send-empty-state`.
 struct SendEmptyState: View {

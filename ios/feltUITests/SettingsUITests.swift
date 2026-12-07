@@ -254,6 +254,25 @@ final class SettingsUITests: UITestBase {
         }
     }
 
+    /// The back control is a bare chevron, not the system's glass button,
+    /// and the swipe from the screen's edge still goes back.
+    func testBareBackButtonAndEdgeSwipeReturnToSettings() {
+        navigateToSettings()
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["nav-back"].exists)
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "App Lock")).firstMatch)
+        XCTAssertTrue(app.navigationBars["App Lock"].waitForExistence(timeout: 5))
+        let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
+        edge.press(
+            forDuration: 0.01,
+            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5)),
+            withVelocity: .default,
+            thenHoldForDuration: 0.1
+        )
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+    }
+
     /// Backup offers the seed phrase, a restore and the optional iCloud copy.
     func testBackupScreenListsSeedPhraseRestoreAndICloud() {
         navigateToSettings()
