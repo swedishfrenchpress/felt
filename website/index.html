@@ -29,7 +29,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=43">
+<link rel="stylesheet" href="styles.css?v=44">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -64,7 +64,7 @@
       <div class="vault" id="vault" role="img" aria-label="The vault's 79 cells, with a padlock lit among them"></div>
     </div>
     <h1>A bitcoin wallet with a <span class="noted">quantum vault.<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">unaudited</span></span></h1>
-    <p class="lede">A native Bitcoin wallet for trying cutting-edge Bitcoin features on your phone. First up: a <button type="button" class="pqsb-trigger" id="pqsb-trigger" aria-expanded="false" aria-controls="pqsb-pop">PQSB<span class="pqsb-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button> quantum vault on Bitcoin as it is today — no soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
+    <p class="lede">A native Bitcoin wallet for trying cutting-edge Bitcoin features on your phone. First up: a <button type="button" class="pqsb-trigger" id="pqsb-trigger" aria-expanded="false" aria-controls="pqsb-pop">PQSB<span class="pqsb-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button> quantum vault on Bitcoin as it is today, with no soft fork, no laptop, and no command line. One wallet and one seed phrase.</p>
     <div class="cta" id="get">
       <div class="buttons">
         <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
@@ -75,7 +75,7 @@
     </div>
   </section>
 
-  <!-- 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock (centerpiece) → Back out.
+  <!-- 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock (centerpiece) → Settled.
        Each highlight clip is all-intra encoded so scrolling forward or backward scrubs
        every frame 1:1 with the narrative and its live cell telemetry. -->
   <section class="story" id="story" aria-label="How the quantum vault works, step by step">
@@ -86,18 +86,18 @@
             <button type="button" class="beat-pill active" data-beat="0" aria-current="step"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Deposit</span></button>
             <button type="button" class="beat-pill" data-beat="1"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Sealed</span></button>
             <button type="button" class="beat-pill" data-beat="2"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Unlock</span></button>
-            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Back out</span></button>
+            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Settled</span></button>
           </nav>
 
           <div class="beats">
             <article class="beat on" data-beat="0">
               <h2>Move bitcoin into the vault.</h2>
-              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault — it settles on Bitcoin in one block, under the same seed phrase.</p>
+              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault. It settles on Bitcoin in one block, under the same seed phrase.</p>
             </article>
 
             <article class="beat" data-beat="1">
               <h2>Locked by 79 hashes, not just a key.</h2>
-              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today — no soft fork required.</p>
+              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today, with no soft fork required.</p>
             </article>
 
             <article class="beat" data-beat="2">
@@ -114,12 +114,38 @@
 
             <article class="beat" data-beat="3">
               <h2>Back in your wallet, one block later.</h2>
-              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance — and the used vault retires.</p>
+              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance, and the used vault retires.</p>
             </article>
           </div>
 
-          <div class="scrub-track" aria-hidden="true">
-            <div class="scrub-fill" id="scrub-fill"></div>
+          <div class="scrub-blocks" id="scrub-blocks" role="group" aria-label="Vault steps progress">
+            <button type="button" class="scrub-block active" data-beat="0" aria-label="Deposit" aria-current="step">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><span class="scrub-block-dot"></span></span>
+              <span class="scrub-block-label">Deposit</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="1" aria-label="Sealed">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="11" viewBox="0 0 10 11" fill="none" aria-hidden="true"><path d="M2.6 4.8V3.4a2.4 2.4 0 1 1 4.8 0v1.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><rect x="1.6" y="4.8" width="6.8" height="5.2" rx="1.6" fill="currentColor"/></svg></span>
+              <span class="scrub-block-label">Sealed</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="2" aria-label="Unlock">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x=".5" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y=".5" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="7.2" width="2.3" height="2.3" rx=".7"/></svg></span>
+              <span class="scrub-block-label">Unlock</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="3" aria-label="Settled">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="11" height="10" viewBox="0 0 11 10" fill="none" aria-hidden="true"><path d="M2 5.4 4.4 7.8 9.2 2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="scrub-block-label">Settled</span>
+            </button>
           </div>
         </div>
 
@@ -396,7 +422,7 @@ OP_CHECKSIGVERIFY</code></pre>
     <div class="verify-card">
       <div class="verify-copy">
         <h2>Built on PQSB, verifiable on-chain.</h2>
-        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools — and felt reads those checks right onto your receipt.</p>
+        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
         <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
         <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
       </div>
@@ -566,7 +592,7 @@ OP_CHECKSIGVERIFY</code></pre>
     }
   })();
 
-  // 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock → Back out.
+  // 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock → Settled.
   // Videos are all-intra encoded (-g 1 -bf 0), so seeking forward and backward
   // tracks scroll smoothly 1:1 via a damped rAF loop.
   (function () {
@@ -575,7 +601,10 @@ OP_CHECKSIGVERIFY</code></pre>
     var beats = [].slice.call(sec.querySelectorAll(".beat"));
     var pills = [].slice.call(sec.querySelectorAll(".beat-pill"));
     var vids = [].slice.call(sec.querySelectorAll("video"));
-    var fill = document.getElementById("scrub-fill");
+    var scrubBlocks = [].slice.call(sec.querySelectorAll(".scrub-block"));
+    var scrubLinks = [].slice.call(sec.querySelectorAll(".scrub-block-link"));
+    var scrubFills = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-fill"); });
+    var scrubEdges = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-edge"); });
     var unlockStrip = document.getElementById("unlock-strip");
     var unlockTries = document.getElementById("unlock-tries");
     var unlockStatus = document.getElementById("unlock-status");
@@ -724,8 +753,6 @@ OP_CHECKSIGVERIFY</code></pre>
       var span = r.height - innerHeight;
       var P = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
 
-      if (fill) fill.style.transform = "scaleX(" + P.toFixed(4) + ")";
-
       // Determine active beat and local progress [0, 1].
       var b = 0;
       for (var i = 0; i < SPANS.length; i++) {
@@ -747,17 +774,33 @@ OP_CHECKSIGVERIFY</code></pre>
           if (j === b) btn.setAttribute("aria-current", "step");
           else btn.removeAttribute("aria-current");
         });
+        scrubBlocks.forEach(function (btn, j) {
+          btn.classList.toggle("active", j === b);
+          btn.classList.toggle("past", j < b);
+          if (j === b) btn.setAttribute("aria-current", "step");
+          else btn.removeAttribute("aria-current");
+        });
+        scrubLinks.forEach(function (lk, j) {
+          lk.classList.toggle("done", j < b);
+        });
         var rail = sec.querySelector(".beat-rail");
         if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b] && pills[b].scrollIntoView) {
           pills[b].scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "nearest", inline: "nearest" });
         }
       }
 
+      // Update 4-block chained progress fills and leading edge.
+      scrubBlocks.forEach(function (btn, j) {
+        var bp = j < b ? 1 : j > b ? 0 : localP;
+        if (scrubFills[j]) scrubFills[j].style.transform = "scaleX(" + bp.toFixed(4) + ")";
+        if (scrubEdges[j]) scrubEdges[j].style.transform = "translateX(" + Math.max(0, Math.min(123, bp * 123)).toFixed(2) + "px)";
+      });
+
       // Update 3×3 mini cell meters in every pill (only when quantized state changes).
       pills.forEach(function (_, j) {
         var bp = j < b ? 1 : j > b ? 0 : localP;
         var litCount = Math.round(bp * 9);
-        var greenDone = (j === 2 && bp >= 0.80) || (j === 3 && bp >= 0.60);
+        var greenDone = j === 3 && bp >= 0.60;
         var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
         if (pKey === lastPillState[j]) return;
         lastPillState[j] = pKey;
@@ -783,15 +826,19 @@ OP_CHECKSIGVERIFY</code></pre>
     }
 
     // Clicking a chapter pill scrolls to that beat; keyboard activation jumps instantly.
-    function jumpToBeat(idx, instant) {
+    function scrollToStoryP(targetP, instant) {
       var rect = sec.getBoundingClientRect();
       var secTop = rect.top + window.scrollY;
       var span = sec.offsetHeight - window.innerHeight;
-      var targetP = idx === 0 ? 0.04 : SPANS[idx][0] + (SPANS[idx][1] - SPANS[idx][0]) * 0.12;
+      var clamped = Math.min(1, Math.max(0, targetP));
       window.scrollTo({
-        top: Math.round(secTop + targetP * span),
-        behavior: (instant || still.matches) ? "auto" : "smooth"
+        top: Math.round(secTop + clamped * span),
+        behavior: (instant || still.matches) ? "instant" : "smooth"
       });
+    }
+    function jumpToBeat(idx, instant) {
+      var targetP = idx === 0 ? 0.04 : SPANS[idx][0] + (SPANS[idx][1] - SPANS[idx][0]) * 0.12;
+      scrollToStoryP(targetP, instant);
     }
     pills.forEach(function (btn, idx) {
       btn.addEventListener("click", function (e) {
@@ -802,6 +849,46 @@ OP_CHECKSIGVERIFY</code></pre>
           e.preventDefault();
           var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
           pills[next].focus();
+          jumpToBeat(next, true);
+        }
+      });
+    });
+
+    // Clicking a block jumps to that beat; dragging inside the expanded active block scrubs it.
+    scrubBlocks.forEach(function (btn, idx) {
+      var downX = 0, dragged = false, capturing = false;
+      btn.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (!btn.classList.contains("active")) return;
+        downX = e.clientX;
+        dragged = false;
+        capturing = true;
+        if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
+      });
+      btn.addEventListener("pointermove", function (e) {
+        if (!capturing) return;
+        if (Math.abs(e.clientX - downX) > 3) dragged = true;
+        var rect = btn.getBoundingClientRect();
+        var lp = rect.width > 0 ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0;
+        var s0 = SPANS[idx][0], s1 = SPANS[idx][1];
+        scrollToStoryP(s0 + lp * (s1 - s0), true);
+      });
+      function release(e) {
+        if (!capturing) return;
+        capturing = false;
+        if (btn.releasePointerCapture) { try { btn.releasePointerCapture(e.pointerId); } catch (err) {} }
+      }
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointercancel", release);
+      btn.addEventListener("click", function (e) {
+        if (dragged) { dragged = false; return; }
+        jumpToBeat(idx, e.detail === 0);
+      });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
+          scrubBlocks[next].focus();
           jumpToBeat(next, true);
         }
       });
