@@ -224,7 +224,7 @@
           <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
           <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
           <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift and Kotlin code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
-          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
+          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
         </div>
         <dl class="numbers">
           <div><dt>Secrets in a vault</dt><dd>79</dd></div>
@@ -424,7 +424,7 @@ OP_CHECKSIGVERIFY</code></pre>
         <h2>Built on PQSB, verifiable on-chain.</h2>
         <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
         <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
-        <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
+        <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
       </div>
       <p class="independent"><strong>felt is independent.</strong> It is an open-source developer wallet, not an Espresso Systems project, and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
     </div>
