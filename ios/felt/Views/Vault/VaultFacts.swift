@@ -29,7 +29,7 @@ struct VaultFact: Identifiable {
         VaultFact(
             mark: .symbol("exclamationmark"),
             title: "Experimental",
-            detail: "New and unaudited. Only use an amount you could lose."
+            detail: "New and unaudited, and lighter than Espresso advises for real value, so the search takes seconds, not minutes. Only use an amount you could lose."
         ),
     ]
 }
