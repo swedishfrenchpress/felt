@@ -224,7 +224,7 @@
           <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
           <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
           <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift and Kotlin code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
-          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
+          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
         </div>
         <dl class="numbers">
           <div><dt>Secrets in a vault</dt><dd>79</dd></div>
@@ -424,7 +424,7 @@ OP_CHECKSIGVERIFY</code></pre>
         <h2>Built on PQSB, verifiable on-chain.</h2>
         <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
         <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
-        <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
+        <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
       </div>
       <p class="independent"><strong>felt is independent.</strong> It is an open-source developer wallet, not an Espresso Systems project, and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
     </div>
@@ -651,19 +651,53 @@ OP_CHECKSIGVERIFY</code></pre>
     }
 
     // Per-video damped scrub state.
-    var state = vids.map(function () { return { target: 0, cur: 0, ready: false }; });
-    vids.forEach(function (v, idx) {
-      v.pause();
-      function markReady() {
-        if (!isFinite(v.duration) || v.duration <= 0) return;
-        state[idx].ready = true;
-        if (!still.matches) {
-          try { v.currentTime = state[idx].target; state[idx].cur = state[idx].target; } catch (e) {}
-        }
+    // On iOS WebKit, preload="auto" stops at HAVE_METADATA (readyState 1) until
+    // play() is called, and setting currentTime at readyState 1 clears the poster
+    // into a black frame. Guard seeks on readyState >= 2 and prime each muted
+    // inline video with play() -> pause() once visible or touched.
+    var state = vids.map(function () { return { target: 0, cur: 0, ready: false, priming: false }; });
+
+    function markReady(idx) {
+      var v = vids[idx], s = state[idx];
+      if (s.ready || !isFinite(v.duration) || v.duration <= 0 || v.readyState < 2) return;
+      s.ready = true;
+      s.priming = false;
+      if (!still.matches) {
+        if (!v.paused) v.pause();
+        syncScroll();
+        var clamped = Math.max(0, Math.min(v.duration - 0.03, s.target));
+        try { v.currentTime = clamped; s.cur = clamped; } catch (e) {}
       }
-      if (v.readyState >= 1) markReady();
-      v.addEventListener("loadedmetadata", markReady);
-    });
+    }
+
+    function primeVideo(idx) {
+      if (still.matches || idx < 0 || idx >= vids.length) return;
+      var v = vids[idx], s = state[idx];
+      if (s.ready || s.priming) return;
+      if (v.readyState >= 2) { markReady(idx); return; }
+      s.priming = true;
+      v.muted = true;
+      v.playsInline = true;
+      var pr;
+      try { pr = v.play(); } catch (e) { s.priming = false; return; }
+      if (pr && pr.then) {
+        pr.then(function () {
+          v.pause();
+          s.priming = false;
+          markReady(idx);
+        }).catch(function () {
+          s.priming = false;
+        });
+      } else {
+        v.pause();
+        s.priming = false;
+        markReady(idx);
+      }
+    }
+
+    function primeAll() {
+      for (var i = 0; i < vids.length; i++) primeVideo(i);
+    }
 
     var activeBeat = -1;
     var rafId = 0;
@@ -720,7 +754,7 @@ OP_CHECKSIGVERIFY</code></pre>
       var needsMore = false;
       for (var j = 0; j < vids.length; j++) {
         var v = vids[j], s = state[j];
-        if (!s.ready || !isFinite(v.duration) || v.duration <= 0) continue;
+        if (!s.ready || v.readyState < 2 || !isFinite(v.duration) || v.duration <= 0) continue;
         var diff = s.target - s.cur;
         if (Math.abs(diff) < 0.008) {
           if (Math.abs(v.currentTime - s.target) > 0.02 && !v.seeking) {
@@ -768,6 +802,8 @@ OP_CHECKSIGVERIFY</code></pre>
           el.classList.toggle("past", j < b);
         });
         vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
+        primeVideo(b);
+        if (b + 1 < vids.length) primeVideo(b + 1);
         pills.forEach(function (btn, j) {
           btn.classList.toggle("active", j === b);
           btn.classList.toggle("past", j < b);
@@ -897,6 +933,32 @@ OP_CHECKSIGVERIFY</code></pre>
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) lastTick = 0;
     });
+
+    vids.forEach(function (v, idx) {
+      v.muted = true;
+      v.playsInline = true;
+      if (v.readyState >= 2) markReady(idx);
+      v.addEventListener("loadeddata", function () { markReady(idx); });
+      v.addEventListener("canplay", function () { markReady(idx); });
+    });
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) primeAll();
+      }, { rootMargin: "300px 0px" }).observe(sec);
+    } else {
+      primeAll();
+    }
+
+    function unlockOnGesture() {
+      primeAll();
+      if (state.every(function (s) { return s.ready; })) {
+        document.removeEventListener("touchstart", unlockOnGesture);
+        document.removeEventListener("pointerdown", unlockOnGesture);
+      }
+    }
+    document.addEventListener("touchstart", unlockOnGesture, { passive: true });
+    document.addEventListener("pointerdown", unlockOnGesture, { passive: true });
 
     addEventListener("scroll", syncScroll, { passive: true });
     addEventListener("resize", syncScroll);
