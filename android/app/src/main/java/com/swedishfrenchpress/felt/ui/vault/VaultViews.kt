@@ -1,5 +1,8 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,13 +184,12 @@ fun VaultIntroView(
                 )
             }
         }
+        // iOS `VaultIntroView`: 36 above the header and 18 under it, in the screen's 24 margin.
         Spacer(Modifier.height(36.dp))
-        SectionHeader(text = "What to know")
+        SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
         VaultFactList(
             facts = VaultExplainer.beforeFirstUse,
-            modifier = Modifier
-                .padding(horizontal = CashuTheme.spacing.comfortable)
-                .padding(top = CashuTheme.spacing.snug),
+            modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
         )
         if (publicListUrl != null) {
             VaultPublicList(
@@ -333,12 +335,11 @@ fun VaultView(
                 .padding(top = CashuTheme.spacing.default)
                 .testTag(UiTestTags.VaultExplainer),
         ) {
-            SectionHeader(text = "What is happening")
+            // iOS `VaultView`: 28 above the header (12 here and 16 in it), 18 under it, 24 in.
+            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
             VaultFactList(
                 facts = VaultExplainer.facts(status, sats),
-                modifier = Modifier
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(top = CashuTheme.spacing.snug),
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
             )
         }
 
@@ -468,12 +469,11 @@ private fun VaultScaffold(
     Scaffold(
         modifier = Modifier.testTag(testTag),
         topBar = {
-            TopAppBar(
-                title = { if (title != null) Text(title, style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { if (title != null) Text(title, style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -555,3 +555,7 @@ internal fun vaultSentText(sentAtMillis: Long, nowMillis: Long, dates: DateDispl
 
 /** Where the largest text sizes start: the line under the amount wraps there. */
 private const val LARGEST_TEXT_SCALE = 1.5f
+
+/** A vault section's header in the vault screens' 24 margin, 18 above its rows (iOS). */
+private fun VaultSectionHeaderPadding(top: androidx.compose.ui.unit.Dp) =
+    androidx.compose.foundation.layout.PaddingValues(start = 24.dp, end = 24.dp, top = top, bottom = 18.dp)

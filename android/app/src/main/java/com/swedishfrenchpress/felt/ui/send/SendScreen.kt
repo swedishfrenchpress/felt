@@ -41,7 +41,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cancel
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -302,9 +302,9 @@ internal fun SendScreenContent(
                             .testTag(UiTestTags.SendScan),
                     ) {
                         ToolbarIcon(
-                            imageVector = Icons.Outlined.QrCodeScanner,
+                            imageVector = Icons.Outlined.CropFree,
                             contentDescription = "Scan QR Code",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 },

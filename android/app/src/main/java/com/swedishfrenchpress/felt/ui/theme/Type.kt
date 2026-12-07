@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.sp
 /** Prose and UI text. Roomy enough to read a paragraph in. */
 const val LeadingText = 1.4f
 
-/** Display numerals. Big type needs proportionally less air, not more. */
-const val LeadingHero = 1.1f
+/** Display numerals, on San Francisco's own line, as iOS's amounts are: 1.194 times the size. */
+const val LeadingHero = 1.194f
 
 /** Single-line labels: buttons, sheet titles, overlines. */
 const val LeadingLabel = 1.3f
@@ -120,6 +120,16 @@ private val M3 = Typography()
 private fun TextStyle.on(family: FontFamily): TextStyle = copy(fontFamily = family)
 
 /**
+ * An iOS text style's size, in sp, at the default text size, on the line
+ * SwiftUI gives it: San Francisco's own line height, 1.194 times its size
+ * (17 sets on 20.3), not the looser leading Apple's tables list.
+ */
+private fun TextStyle.iosSize(size: Int): TextStyle =
+    copy(fontSize = size.sp, lineHeight = (size * IOS_LINE).sp)
+
+private const val IOS_LINE = 1.194f
+
+/**
  * The Material 3 type scale, written out in full.
  *
  * Every role is listed even where it matches stock. That is deliberate: the
@@ -129,10 +139,12 @@ private fun TextStyle.on(family: FontFamily): TextStyle = copy(fontFamily = fami
  * Material upgrade that moves a token underneath us fails loudly instead of
  * quietly reshaping the app.
  *
- * Sizes, line heights and tracking are Material's own. Geist's cap height and
- * x-height are within a thousandth of Roboto's, so Material's Roboto-tuned
- * reading tracking transfers rather than needing to be re-authored; see
- * [CashuTracking.Geist].
+ * Sizes and line heights are the iPhone's text styles at its default text
+ * size, so a screen sets the same words at the same size on both platforms:
+ * each Material role takes the iOS style it stands for (bodyLarge is iOS body,
+ * 17; bodySmall is footnote, 13). Tracking stays Material's.
+ * Geist's cap height and x-height are within a thousandth of Roboto's, so
+ * Material's Roboto-tuned reading tracking transfers; see [CashuTracking.Geist].
  */
 fun cashuTypography(fonts: CashuFonts): Typography {
     val sans = fonts.sans
@@ -140,18 +152,18 @@ fun cashuTypography(fonts: CashuFonts): Typography {
         displayLarge = M3.displayLarge.on(sans),
         displayMedium = M3.displayMedium.on(sans),
         displaySmall = M3.displaySmall.on(sans),
-        headlineLarge = M3.headlineLarge.on(sans),
-        headlineMedium = M3.headlineMedium.on(sans),
-        headlineSmall = M3.headlineSmall.on(sans),
-        titleLarge = M3.titleLarge.on(sans),
-        titleMedium = M3.titleMedium.on(sans),
-        titleSmall = M3.titleSmall.on(sans),
-        bodyLarge = M3.bodyLarge.on(sans),
-        bodyMedium = M3.bodyMedium.on(sans),
-        bodySmall = M3.bodySmall.on(sans),
-        labelLarge = M3.labelLarge.on(sans),
-        labelMedium = M3.labelMedium.on(sans),
-        labelSmall = M3.labelSmall.on(sans),
+        headlineLarge = M3.headlineLarge.on(sans).iosSize(34),
+        headlineMedium = M3.headlineMedium.on(sans).iosSize(28),
+        headlineSmall = M3.headlineSmall.on(sans).iosSize(22),
+        titleLarge = M3.titleLarge.on(sans).iosSize(22),
+        titleMedium = M3.titleMedium.on(sans).iosSize(17),
+        titleSmall = M3.titleSmall.on(sans).iosSize(15),
+        bodyLarge = M3.bodyLarge.on(sans).iosSize(17),
+        bodyMedium = M3.bodyMedium.on(sans).iosSize(15),
+        bodySmall = M3.bodySmall.on(sans).iosSize(13),
+        labelLarge = M3.labelLarge.on(sans).iosSize(15),
+        labelMedium = M3.labelMedium.on(sans).iosSize(12),
+        labelSmall = M3.labelSmall.on(sans).iosSize(11),
     )
 }
 
@@ -254,12 +266,12 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
             .withMonoDigits(),
 
         amountConfirm = m3.displaySmall
-            .atSize(40.sp, leading = LeadingHero, trackingEm = t.amountConfirm)
+            .atSize(48.sp, leading = LeadingHero, trackingEm = t.amountConfirm)
             .copy(fontWeight = FontWeight.SemiBold)
             .withMonoDigits(),
 
         amountCompact = m3.headlineMedium
-            .atSize(28.sp, leading = 1.15f, trackingEm = t.amountCompact)
+            .atSize(36.sp, leading = LeadingHero, trackingEm = t.amountCompact)
             .copy(fontWeight = FontWeight.SemiBold)
             .withMonoDigits(),
 
@@ -267,7 +279,7 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
         // carries +0.5sp of Roboto reading compensation, which on an amount
         // column reads as slack rather than legibility.
         amountRow = m3.bodyLarge
-            .atSize(16.sp, leading = 1.5f, trackingEm = t.amountRow)
+            .atSize(17.sp, leading = LeadingHero, trackingEm = t.amountRow)
             .copy(fontWeight = FontWeight.Medium)
             .withMonoDigits(),
 
@@ -286,11 +298,11 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
         compactButtonLabel = m3.titleMedium.atSize(17.sp, leading = LeadingLabel, trackingEm = t.buttonLabel)
             .copy(fontWeight = FontWeight.SemiBold),
         buttonLabel = m3.titleMedium
-            .atSize(18.sp, leading = LeadingLabel, trackingEm = t.buttonLabel)
+            .atSize(17.sp, leading = LeadingLabel, trackingEm = t.buttonLabel)
             .copy(fontWeight = FontWeight.SemiBold),
 
         sheetTitle = m3.titleMedium
-            .atSize(19.sp, leading = 1.26f, trackingEm = t.sheetTitle)
+            .atSize(17.sp, leading = 22f / 17f, trackingEm = t.sheetTitle)
             .copy(fontWeight = FontWeight.SemiBold),
 
         // iOS uses a 17pt semibold supporting amount.
@@ -310,7 +322,8 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
         // Timestamps and secondary row text. One step up from the 12sp floor:
         // metadata is already demoted by secondary ink, and 12sp on top of that
         // is a double demotion that pushes it under the legibility line.
-        metadata = m3.bodyMedium,
+        // iOS `.metadata`: footnote, 13.
+        metadata = m3.bodySmall,
 
         // The value a QR/receipt sheet displays under its code — the technical
         // string as the sheet's second focal point, not a caption-sized

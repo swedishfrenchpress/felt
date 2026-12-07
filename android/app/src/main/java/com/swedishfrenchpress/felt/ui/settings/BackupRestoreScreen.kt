@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -43,12 +47,11 @@ fun BackupRestoreScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Backup & Restore", style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { Text("Backup & Restore", style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

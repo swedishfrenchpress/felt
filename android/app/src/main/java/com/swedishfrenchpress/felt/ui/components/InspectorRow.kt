@@ -86,10 +86,11 @@ fun InspectorRow(
      */
     keepsValueWhole: Boolean = false,
 ) {
-    val rowStyle = if (style == InspectorRowStyle.Standard) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium
+    // iOS's detail rows are footnote-size, 13.
+    val rowStyle = if (style == InspectorRowStyle.Standard) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall
     val columnModifier = when (style) {
         InspectorRowStyle.Payment -> modifier.paymentDetailWidth()
-        InspectorRowStyle.History -> modifier.fillMaxWidth().heightIn(min = 48.dp)
+        InspectorRowStyle.History -> modifier.fillMaxWidth().heightIn(min = 44.dp)
         InspectorRowStyle.Standard -> modifier.fillMaxWidth()
     }
     // Standard rows never stack, so bypass BoxWithConstraints subcomposition
@@ -178,7 +179,7 @@ private fun InspectorRowContent(
     val paymentDetails = style == InspectorRowStyle.Payment
     val rowMod = if (onClick != null) {
         modifier
-            .heightIn(min = 48.dp)
+            .heightIn(min = 44.dp)
             .clickable(enabled = enabled, onClick = onClick)
             .alpha(if (enabled) 1f else 0.5f)
     } else {

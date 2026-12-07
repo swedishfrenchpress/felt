@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.send
 
+import androidx.compose.ui.graphics.Color
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Arrangement
@@ -106,7 +107,7 @@ private const val TYPE_DEBOUNCE_MS = 400L
 private const val ConfirmTopFraction = 0.16f
 private val ConfirmHeroMinHeight = 220.dp
 private val ConfirmGlyphSlotSize = 72.dp
-private val ConfirmGlyphSize = 64.dp
+private val ConfirmGlyphSize = 72.dp
 
 /** What the review knows about the transaction it is about to send. */
 internal sealed interface ReviewState {
@@ -283,19 +284,18 @@ internal fun SendSheet(
             .testTag(UiTestTags.SendSheet),
     ) {
         // The chrome sits above the body swap, so the title holds still while
-        // the faces change under it.
-        SheetHeader(
-            title = when {
-                // The status screen carries its own words, as on iOS.
-                status != null -> ""
-                step == SendSheetStep.Review -> "Review"
-                else -> "Send to"
-            },
-            navigationIcon = Icons.AutoMirrored.Outlined.ArrowBack
-                .takeIf { status == null && step == SendSheetStep.Review },
-            navigationContentDescription = "Back",
-            onNavigationClick = goBack,
-        )
+        // the faces change under it. The status screen covers the whole
+        // sheet, header and all, as iOS's overlay does: it carries its own words.
+        if (status == null) {
+            SheetHeader(
+                title = if (step == SendSheetStep.Review) "Review" else "Send to",
+                // No back button on Review, as on iOS: the sheet is swiped
+                // or backed away, and the Send tab keeps what was entered.
+                navigationIcon = null,
+                navigationContentDescription = null,
+                onNavigationClick = goBack,
+            )
+        }
         // One content key for every status value keeps a single status
         // screen mounted from Sending to the result, so the spinner turns
         // into the check or the X in place.
@@ -700,7 +700,8 @@ internal fun ConfirmCautionFace(message: String) {
             Icon(
                 imageVector = Icons.Rounded.Warning,
                 contentDescription = null,
-                tint = CashuTheme.colors.onPendingContainer,
+                // iOS's system orange: a caution spends nothing, so never the failures' red.
+                tint = if (isDarkCanvas()) Color(0xFFFF9F0A) else Color(0xFFFF9500),
                 modifier = Modifier.size(ConfirmGlyphSize),
             )
         }

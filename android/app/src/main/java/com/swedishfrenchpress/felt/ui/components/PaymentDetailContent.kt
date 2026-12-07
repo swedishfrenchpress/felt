@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -26,9 +27,12 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 internal val LocalCompactPaymentDetails = compositionLocalOf { false }
 
 /**
- * Fits the QR around the actual receipt text, with scrolling for oversized
- * content. Both slots are told the QR's size, so what is under the code can
- * be as wide as its card.
+ * The Receive tab's code and the address under it, centred together in the
+ * room above the actions, as iOS `ReceiveView` sets them; they scroll only
+ * when large text or a small screen leaves no room. The code is as large as
+ * fits, iOS's rule: at least 160, at most 280, 96 narrower than the screen
+ * and 184 shorter than the room. Both slots are told the code's size, so
+ * what is under it can be as wide as its card.
  */
 @Composable
 fun PaymentDetailContent(
@@ -37,24 +41,25 @@ fun PaymentDetailContent(
     hero: @Composable (Dp) -> Unit,
     details: @Composable ColumnScope.(Dp) -> Unit,
 ) {
-    var detailsHeight by remember { mutableIntStateOf(0) }
-    val density = LocalDensity.current
     BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
         val compact = !fitsContent && maxHeight < 600.dp
-        val qrSize = if (fitsContent) minOf(280.dp, maxWidth - 64.dp) else minOf(280.dp, maxWidth - 64.dp,
-            maxHeight - with(density) { detailsHeight.toDp() } - 64.dp).coerceAtLeast(120.dp)
+        val qrSize = if (fitsContent) {
+            minOf(280.dp, maxWidth - 96.dp)
+        } else {
+            maxOf(160.dp, minOf(280.dp, maxWidth - 96.dp, maxHeight - 184.dp))
+        }
+        val room = maxHeight
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .heightIn(min = room)
                 .padding(horizontal = CashuTheme.spacing.comfortable, vertical = CashuTheme.spacing.snug),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable, Alignment.CenterVertically),
         ) {
             hero(qrSize)
             CompositionLocalProvider(LocalCompactPaymentDetails provides compact) {
                 Column(
-                    modifier = Modifier.fillMaxWidth().onSizeChanged { size ->
-                        detailsHeight = size.height
-                    },
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
                 ) {

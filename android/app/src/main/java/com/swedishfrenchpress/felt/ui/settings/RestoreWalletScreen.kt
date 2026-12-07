@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.activity.compose.BackHandler
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import androidx.compose.runtime.collectAsState
@@ -89,14 +93,13 @@ fun RestoreWalletScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Restore", style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { Text("Restore", style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
                     // Forward-only on the scan: the wallet is already replaced.
                     if (step == InAppRestoreStep.Seed) {
-                        IconButton(onClick = onClose, enabled = !restoring) {
-                            ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                        }
+                        BarBackButton(onClick = onClose, enabled = !restoring)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

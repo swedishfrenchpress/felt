@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.ui.history
 
+import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.animation.AnimatedVisibility
@@ -136,9 +138,7 @@ fun HistoryScreen(
                 title = "History",
                 scrollBehavior = scrollBehavior,
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 actions = {
                     // Toggle search — same as iOS History toolbar Search
@@ -343,7 +343,16 @@ internal fun HistoryTimeline(
                 key = "header-${section.title}",
                 contentType = "section-header",
             ) {
-                SectionHeader(section.title.uppercase())
+                // iOS's History groups: 24 above every group's header after the first.
+                SectionHeader(
+                    section.title.uppercase(),
+                    contentPadding = PaddingValues(
+                        start = CashuTheme.spacing.loose,
+                        end = CashuTheme.spacing.loose,
+                        top = if (section == sections.first()) CashuTheme.spacing.comfortable else CashuTheme.spacing.section,
+                        bottom = 14.dp,
+                    ),
+                )
             }
             items(
                 items = section.transactions,

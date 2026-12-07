@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.atSize
 
 /**
  * A whole Bitcoin address, written to be checked by eye: monospaced, in
@@ -64,7 +65,8 @@ fun GroupedAddress(
     startsAtEdge: Boolean = false,
     readingElapsed: () -> Double? = { null },
 ) {
-    val style = CashuTheme.type.monoBody
+    // iOS `GroupedAddressText`: body-size mono, 17, its lines 6 apart.
+    val style = CashuTheme.type.monoDisplay.let { it.atSize(it.fontSize, leading = 26f / 17f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
     val primary = MaterialTheme.colorScheme.onSurface
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
@@ -113,7 +115,7 @@ fun GroupedAddress(
         Box(
             modifier = Modifier
                 // The text, not its press highlight, sits on the edge.
-                .then(if (startsAtEdge) Modifier.hangingOutBy(AddressPaddingHorizontal) else Modifier)
+                .then(if (startsAtEdge) Modifier.hangingOutBy(AddressPaddingHorizontal, AddressPaddingVertical) else Modifier)
                 .clip(MaterialTheme.shapes.medium)
                 .clickable(onClickLabel = "Copy address", role = Role.Button, onClick = onClick)
                 .semantics { contentDescription = "Bitcoin address, $address" }
@@ -185,16 +187,19 @@ private fun readingHighlight(): Color {
  * counts it as that much narrower: its inner edge, not its outer one, lines
  * up with its neighbours, and its padding hangs outside.
  */
-private fun Modifier.hangingOutBy(padding: Dp): Modifier = layout { measurable, constraints ->
+private fun Modifier.hangingOutBy(padding: Dp, vertical: Dp = 0.dp): Modifier = layout { measurable, constraints ->
     val hang = padding.roundToPx()
+    val hangY = vertical.roundToPx()
     val wider = if (constraints.hasBoundedWidth) {
         constraints.copy(maxWidth = constraints.maxWidth + hang * 2)
     } else {
         constraints
     }
     val placeable = measurable.measure(wider)
-    layout((placeable.width - hang * 2).coerceAtLeast(0), placeable.height) {
-        placeable.place(-hang, 0)
+    // The press area reaches past the text on every side, as iOS's
+    // `padding(12)` then `padding(-12)` does, without moving the text.
+    layout((placeable.width - hang * 2).coerceAtLeast(0), (placeable.height - hangY * 2).coerceAtLeast(0)) {
+        placeable.place(-hang, -hangY)
     }
 }
 
