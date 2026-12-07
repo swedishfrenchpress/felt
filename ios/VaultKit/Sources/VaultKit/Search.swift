@@ -40,6 +40,10 @@ final class Search: @unchecked Sendable {
     private var rejected = 0
     private var running = 0
     private var lastReport: TimeInterval = 0
+    /// Pieces each thread has gone through in vain, by thread number.
+    private var piecesDone: [Int]
+    /// The thread whose spend is kept, once there is one.
+    private var winner: Int?
     private var completion: ((Result<VaultSpend, Error>) -> Void)?
 
     private let reportLock = NSLock()
@@ -74,6 +78,7 @@ final class Search: @unchecked Sendable {
             self.firstPiece = 0
         }
         self.nextPiece = firstPiece
+        self.piecesDone = Array(repeating: 0, count: threadCount)
         self.table = .allocate(capacity: 1)
         self.stop = .allocate(capacity: 1)
         self.stop.initialize(to: 0)
@@ -115,7 +120,7 @@ final class Search: @unchecked Sendable {
 
         for number in 0..<threadCount {
             let thread = Thread { [self] in
-                work()
+                work(thread: number)
                 finished()
             }
             thread.name = "VaultKit search \(number)"
@@ -138,9 +143,10 @@ final class Search: @unchecked Sendable {
     }
 
     /// A thread has gone through a whole piece and found no spend in it.
-    private func complete(_ piece: UInt64) {
+    private func complete(_ piece: UInt64, by thread: Int) {
         lock.lock()
         inFlight.remove(piece)
+        piecesDone[thread] += 1
         lock.unlock()
     }
 
@@ -153,10 +159,11 @@ final class Search: @unchecked Sendable {
 
     private func progressLocked(at now: TimeInterval) -> VaultSearchProgress {
         VaultSearchProgress(tries: tries, expectedTries: plan.vault.level.expectedTries, elapsed: now,
-                            resumedFrom: firstPiece * Self.pieceSize, checkpoint: checkpointLocked)
+                            resumedFrom: firstPiece * Self.pieceSize, checkpoint: checkpointLocked,
+                            piecesByThread: piecesDone, foundBy: winner)
     }
 
-    private func work() {
+    private func work(thread: Int) {
         let perSequence = UInt64(SpendTransaction.locktimeCount)
         var jobsFor: UInt32?
         var jobs: [vk_digest] = []
@@ -176,19 +183,19 @@ final class Search: @unchecked Sendable {
                 var tried: UInt64 = 0
                 let outcome = vk_search(table, jobs, SpendTransaction.firstLocktime + offset, remaining, stop, mode, &hit, &tried)
                 add(tries: tried)
-                if outcome == Int32(VK_NONE) { complete(piece) }
+                if outcome == Int32(VK_NONE) { complete(piece, by: thread) }
                 guard outcome == Int32(VK_FOUND) else { break }   // nothing in the rest of the piece, or told to stop
 
                 if measuring {
                     offset += UInt32(tried)
                     remaining -= UInt32(tried)
-                    if remaining == 0 { complete(piece) }
+                    if remaining == 0 { complete(piece, by: thread) }
                     continue
                 }
                 do {
                     switch try plan.evaluate(sequenceIndex: sequenceIndex, locktime: hit.locktime) {
                     case .spend(let spend):
-                        offer(spend, nonce: spend.tries - 1)
+                        offer(spend, nonce: spend.tries - 1, by: thread)
                         remaining = 0
                     case .rejected(.noOpening):
                         throw VaultError.checkFailed("the search kernel reported a transaction that has no opening at some position")
@@ -197,7 +204,7 @@ final class Search: @unchecked Sendable {
                         noteRejected()
                         offset += UInt32(tried)
                         remaining -= UInt32(tried)
-                        if remaining == 0 { complete(piece) }
+                        if remaining == 0 { complete(piece, by: thread) }
                     }
                 } catch {
                     fail(error)
@@ -224,9 +231,9 @@ final class Search: @unchecked Sendable {
         }
     }
 
-    private func offer(_ spend: VaultSpend, nonce: UInt64) {
+    private func offer(_ spend: VaultSpend, nonce: UInt64, by thread: Int) {
         lock.lock()
-        if best == nil || nonce < best!.nonce { best = (nonce, spend) }
+        if best == nil || nonce < best!.nonce { best = (nonce, spend); winner = thread }
         lock.unlock()
     }
 

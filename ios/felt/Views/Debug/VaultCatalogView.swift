@@ -216,6 +216,7 @@ struct VaultCatalogView: View {
 /// block comes three seconds after each payment. No bitcoin moves.
 struct VaultPreviewView: View {
     @State private var status: VaultStatus?
+    @State private var search: VaultSearchBoard?
     @State private var tip = VaultSamples.tip
     @State private var clock: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
@@ -224,7 +225,7 @@ struct VaultPreviewView: View {
         Group {
             if let status {
                 VaultView(
-                    status: status, blocks: CatalogSamples.blocks(tip: tip),
+                    status: status, search: search, blocks: CatalogSamples.blocks(tip: tip),
                     onMoveOut: open, onCancel: cancel, onDone: finish
                 )
             } else {
@@ -261,16 +262,29 @@ struct VaultPreviewView: View {
         }
     }
 
-    /// The search counts for eight seconds, then the payment takes three more.
+    /// The search runs for eight seconds on six made-up cores, two of them
+    /// twice as fast, then the payment takes three more.
     private func open() {
         run {
-            var tries: UInt64 = 0
-            status = sample(.opening(tries: tries))
+            var board = VaultSearchBoard.starting(threads: 6)
+            let start = Date()
+            search = board
+            status = sample(.opening(tries: 0))
             for _ in 0..<32 {
                 try await Task.sleep(for: .milliseconds(250))
-                tries += 450_000 + UInt64.random(in: 0..<40_000)
-                status = sample(.opening(tries: tries))
+                for lane in board.lanes.indices {
+                    board.lanes[lane] += (lane < 2 ? 2 : 1) + (Bool.random() ? 1 : 0)
+                }
+                board.tries = UInt64(board.lanes.reduce(0, +)) * VaultSearchBoard.pieceSize
+                board.elapsed = Date().timeIntervalSince(start)
+                search = board
+                status = sample(.opening(tries: board.tries))
             }
+            board.foundBy = Int.random(in: 0..<6)
+            board.tries += VaultSearchBoard.pieceSize / 2
+            search = board
+            status = sample(.sending)
+            try await Task.sleep(for: .seconds(2))
             status = sample(.movingOut)
             try await Task.sleep(for: .seconds(4))
             tip += 1
@@ -280,6 +294,7 @@ struct VaultPreviewView: View {
 
     private func cancel() {
         clock?.cancel()
+        search = nil
         status = sample(.protected)
     }
 

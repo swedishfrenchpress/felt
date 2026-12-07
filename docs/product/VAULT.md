@@ -30,7 +30,10 @@ against Bitcoin Core's consensus library.
 3. **Wait for one block,** about ten minutes. The vault screen goes from
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
-   one transaction that opens the vault, then sends it. Keep felt open while
+   one transaction that opens the vault, then sends it. The search has a
+   screen of its own, "Opening the vault": one lane for each of the phone's
+   cores, a square in it for each piece of 262,144 tries, and the nine
+   secrets lighting up once the spend is found. Keep felt open while
    it searches. The screen says "Sending to the network" until the network
    has taken it; if the network cannot be reached, the vault stays as it was
    and the same transaction is sent the next time.

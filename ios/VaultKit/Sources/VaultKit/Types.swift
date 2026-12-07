@@ -232,6 +232,12 @@ public struct VaultSearchProgress: Sendable, Equatable {
     public let resumedFrom: UInt64
     /// Where to take the search up again if this run is cut short.
     public let checkpoint: VaultSearchCheckpoint
+    /// The pieces of 2^18 tries each search thread has gone through in vain in
+    /// this run, by thread number: one thread for each core.
+    public let piecesByThread: [Int]
+    /// The thread that found the spend, once one has. A piece other threads
+    /// had started before it may still turn up an earlier spend, which then wins.
+    public let foundBy: Int?
 
     /// Tries per second in this run.
     public var triesPerSecond: Double {

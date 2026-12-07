@@ -26,6 +26,13 @@ final class SearchControlTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(last.tries, spend.tries)
         XCTAssertEqual(last.expectedTries, VaultLevel.level72.expectedTries)
         XCTAssertGreaterThan(last.triesPerSecond, 0)
+        // One count for each thread, and the last report names the thread that found it.
+        XCTAssertEqual(last.piecesByThread.count, ProcessInfo.processInfo.activeProcessorCount)
+        let finder = try XCTUnwrap(last.foundBy)
+        XCTAssertTrue(last.piecesByThread.indices.contains(finder))
+        // The pieces gone through in vain, with the one that held the spend, cover the nonces up to it.
+        let pieces = UInt64(last.piecesByThread.reduce(0, +) + 1)
+        XCTAssertGreaterThanOrEqual(pieces * Search.pieceSize, spend.tries)
     }
 
     func testACancelledSearchStopsAndLeavesNothingBehind() async throws {
