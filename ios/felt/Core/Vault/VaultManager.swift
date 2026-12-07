@@ -390,7 +390,15 @@ final class VaultManager: ObservableObject {
                 activeSearchContext = (mnemonic, network, priorElapsed)
                 search = .starting(level: activeLevel, resumedFrom: resumedTries, priorElapsed: priorElapsed)
                 UIApplication.shared.isIdleTimerDisabled = true
+                // Pause and checkpoint on background even if the user navigated away from VaultScreen.
+                let backgroundObserver = Task { @MainActor [weak self] in
+                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                        self?.pauseSearch()
+                        break
+                    }
+                }
                 defer {
+                    backgroundObserver.cancel()
                     isSearching = false
                     activeSearchContext = nil
                     UIApplication.shared.isIdleTimerDisabled = false

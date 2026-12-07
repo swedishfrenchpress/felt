@@ -80,18 +80,68 @@ struct VaultFactList: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(fact.title)
                             .font(.body.weight(.medium))
-                            .contentTransition(.opacity)
                         Text(fact.detail)
                             .cashuText(.metadata)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .accessibilityElement(children: .combine)
             }
         }
+    }
+}
+
+/// Intro facts with zero layout shift when toggling between Level 72 and Level 80:
+/// each row that changes holds both variants in a `ZStack` so it takes the taller
+/// variant's height from the first frame and nothing below moves on toggle.
+struct VaultIntroFactList: View {
+    let selectedLevel: VaultLevel
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var isLevel80: Bool { selectedLevel == .level80 }
+    private var facts72: [VaultFact] { VaultFact.beforeFirstUse(level: .level72) }
+    private var facts80: [VaultFact] { VaultFact.beforeFirstUse(level: .level80) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 24) {
+            ForEach(Array(zip(facts72, facts80).enumerated()), id: \.offset) { _, pair in
+                let (f72, f80) = pair
+                HStack(alignment: .top, spacing: 14) {
+                    VaultMark(mark: f72.mark)
+                    if f72.title == f80.title && f72.detail == f80.detail {
+                        factCopy(f72)
+                    } else {
+                        ZStack(alignment: .topLeading) {
+                            factCopy(f72)
+                                .opacity(isLevel80 ? 0 : 1)
+                                .blur(radius: isLevel80 && !reduceMotion ? 2 : 0)
+                                .accessibilityHidden(isLevel80)
+                            factCopy(f80)
+                                .opacity(isLevel80 ? 1 : 0)
+                                .blur(radius: isLevel80 || reduceMotion ? 0 : 2)
+                                .accessibilityHidden(!isLevel80)
+                        }
+                        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: selectedLevel)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+
+    private func factCopy(_ fact: VaultFact) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(fact.title)
+                .font(.body.weight(.medium))
+            Text(fact.detail)
+                .cashuText(.metadata)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 

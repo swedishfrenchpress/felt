@@ -1,11 +1,7 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import android.os.Build
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +23,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -39,9 +39,10 @@ import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
-import com.swedishfrenchpress.felt.ui.theme.quietFade
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
+import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 
 /** One thing to know about the vault: a small mark, a title and a line. */
 data class VaultFact(
@@ -72,9 +73,7 @@ private val MarkTextSize = 14.dp
 fun VaultFactList(
     facts: List<VaultFact>,
     modifier: Modifier = Modifier,
-    animateCopyChanges: Boolean = false,
 ) {
-    val reduceMotion = rememberReducedMotion()
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
@@ -87,58 +86,102 @@ fun VaultFactList(
                 verticalAlignment = Alignment.Top,
             ) {
                 VaultMark(fact.mark)
-                if (animateCopyChanges) {
-                    AnimatedContent(
-                        targetState = fact.title to fact.detail,
-                        transitionSpec = {
-                            val transform = if (reduceMotion) {
-                                val spec = CashuMotion.reducedFade<Float>()
-                                fadeIn(spec) togetherWith fadeOut(spec)
-                            } else {
-                                quietFade()
-                            }
-                            transform using SizeTransform(clip = false) { _, _ -> snap() }
-                        },
-                        modifier = Modifier.weight(1f),
-                        label = "vault-fact-copy",
-                    ) { (title, detail) ->
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(3.dp),
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.bodyLarge,
-                                fontWeight = FontWeight.Medium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            Text(
-                                text = detail,
-                                style = CashuTheme.type.metadata,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+                VaultFactCopy(fact, modifier = Modifier.weight(1f))
+            }
+        }
+    }
+}
+
+/**
+ * Intro facts with zero layout shift when toggling between Level 72 and Level 80:
+ * each row that changes holds both variants in a [Box] so it reserves the taller
+ * variant's height from the first frame and nothing below moves on toggle.
+ */
+@Composable
+fun VaultIntroFactList(
+    selectedLevel: VaultLevel,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = rememberReducedMotion()
+    val isLevel80 = selectedLevel == VaultLevel.LEVEL_80
+    val level80Progress by animateFloatAsState(
+        targetValue = if (isLevel80) 1f else 0f,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else quietSpec(),
+        label = "vault-intro-facts",
+    )
+    val density = LocalDensity.current
+    val maxBlurPx = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        with(density) { 2.dp.toPx() }
+    } else {
+        0f
+    }
+    val facts72 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_72)
+    val facts80 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_80)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+    ) {
+        facts72.zip(facts80).forEach { (f72, f80) ->
+            Row(
+                modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
+                verticalAlignment = Alignment.Top,
+            ) {
+                VaultMark(f72.mark)
+                if (f72.title == f80.title && f72.detail == f80.detail) {
+                    VaultFactCopy(f72, modifier = Modifier.weight(1f))
                 } else {
-                    Column(
+                    Box(
                         modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        contentAlignment = Alignment.TopStart,
                     ) {
-                        Text(
-                            text = fact.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
+                        VaultFactCopy(
+                            f72,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = 1f - level80Progress
+                                    val blur = maxBlurPx * level80Progress
+                                    renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+                                }
+                                .then(if (isLevel80) Modifier.clearAndSetSemantics { } else Modifier),
                         )
-                        Text(
-                            text = fact.detail,
-                            style = CashuTheme.type.metadata,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        VaultFactCopy(
+                            f80,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .graphicsLayer {
+                                    alpha = level80Progress
+                                    val blur = maxBlurPx * (1f - level80Progress)
+                                    renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+                                }
+                                .then(if (!isLevel80) Modifier.clearAndSetSemantics { } else Modifier),
                         )
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VaultFactCopy(fact: VaultFact, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            text = fact.title,
+            style = MaterialTheme.typography.bodyLarge,
+            fontWeight = FontWeight.Medium,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = fact.detail,
+            style = CashuTheme.type.metadata,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 

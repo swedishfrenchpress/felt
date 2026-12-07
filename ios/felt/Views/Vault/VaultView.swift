@@ -102,6 +102,8 @@ struct VaultView: View {
                         .cashuText(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(Color(.secondarySystemFill), in: Capsule())
