@@ -13,7 +13,8 @@ follows its `docs/pins.md`, `docs/p2wsh.md`, `docs/security.md` and the paper.
 
 ## Where the code comes from
 
-Espresso's repository has no licence, so nothing in this package is copied or translated from it. VaultKit was
+Nothing in this package is copied or translated from Espresso's repository, which had no licence when it was
+written. (Since 7 December 2026 their implementation and Lean proofs are MIT licensed.) VaultKit was
 written from their documents, their paper, and public transactions (a spend on mainnet shows the exact script and
 witness). Their tools are only run from the outside, to compare results: the tests make locks with their tool and
 check that VaultKit builds the same bytes, and let their tool spend a VaultKit vault. Their source files were not
