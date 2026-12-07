@@ -27,6 +27,7 @@
   --ink: #f5f5f7;
   --ink-2: #a1a1a6;                    /* secondary text, 8.1:1 on black */
   --ink-3: rgba(245, 245, 247, 0.28);  /* underlines and rings only, never text */
+  --green: #30d158;                    /* the system green, for the vault's found nine as in the app */
   --pencil: rgba(245, 245, 247, 0.74); /* the hand-drawn marks */
   --gutter: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
@@ -396,36 +397,67 @@ html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .closing { text-align: center; padding-block: clamp(140px, 20vh, 220px) 0; }
 
 footer { margin-top: clamp(120px, 18vh, 180px); background: #0a0a0b; }
-.foot {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 56px 48px;
-  padding-block: clamp(56px, 9vh, 88px) max(48px, env(safe-area-inset-bottom));
-}
+.foot { padding-block: 0 max(48px, env(safe-area-inset-bottom)); }
 .foot p { margin: 0; }
-.foot .brand { display: flex; align-items: center; gap: 16px; align-self: start; }
-.foot .brand .icon { width: 56px; height: 56px; border-radius: 13px; box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.12); flex: none; }
-.foot .brand .name { font-family: var(--display); font-size: 22px; line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; }
-.foot .brand .meta { margin-top: 2px; }
-.foot .groups { display: grid; grid-template-columns: repeat(3, auto); gap: 32px clamp(32px, 5vw, 72px); }
-.foot .group { font-size: 14px; font-weight: 600; letter-spacing: -0.016em; color: var(--ink); margin-bottom: 12px; }
-.foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
-.foot ul a { color: var(--ink-2); text-decoration: none; transition: color 160ms ease; }
+
+/* The vault's search, set like the hero: a heading, its lede, the action, then
+   one quiet proof line. */
+.foot .search { display: grid; justify-items: center; text-align: center; padding-top: clamp(72px, 11vh, 112px); }
+.nine { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); width: min(300px, 72vw); aspect-ratio: 1; margin-bottom: 40px; }
+.nine i { display: grid; place-items: center; }
+/* As in the app: cells are 62% of the pitch with corners at 28% of the cell.
+   While it searches, ten flicker white; the found nine are green and a little larger. */
+.nine i::before { content: ""; width: 62%; aspect-ratio: 1; border-radius: 28%; background: var(--ink); opacity: 0.2; transition: opacity 180ms var(--ease-out), transform 220ms var(--ease-out); }
+.nine i[data-lit]::before { opacity: 1; background: var(--green); transform: scale(1.3); }
+.nine i[data-try]::before { opacity: 1; transition: none; }
+.nine i[data-pop]::before { animation: nine-pop 260ms var(--ease-out) backwards; }
+@keyframes nine-pop { from { opacity: 0.2; background: var(--ink); transform: scale(1); } }
+.foot .count { max-width: 22em; font-family: var(--display); font-size: clamp(28px, 3.2vw, 36px); line-height: 1.12; font-weight: 600; letter-spacing: 0.002em; text-wrap: balance; }
+.foot .count span { color: #6e6e73; }
+.foot .search .lede { max-width: 38rem; margin-top: 16px; text-wrap: balance; }
+.foot .again {
+  margin-top: 28px;
+  min-height: 34px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(118, 118, 128, 0.24);
+  color: var(--ink);
+  font: 500 14px/1 var(--sans);
+  letter-spacing: -0.016em;
+  cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 160ms ease;
+}
+.foot .again:active { transform: scale(0.97); }
+.foot .again:focus-visible { outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .foot .again:hover { background: rgba(118, 118, 128, 0.32); } }
+.foot .proof { margin-top: 14px; }
+.foot .proof a { color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) { .foot .proof a:hover { color: var(--ink); } }
+
+.foot .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 24px; padding-top: clamp(72px, 10vh, 104px); }
+.foot .group { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); margin-bottom: 10px; }
+.foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 17px; line-height: 1.35; color: var(--ink-2); }
+.foot ul a { color: var(--ink); text-decoration: none; transition: color 160ms ease; }
 /* On touch screens the small links get room to be tapped. */
 @media (pointer: coarse) {
   .foot ul { gap: 0; }
-  .foot ul a { display: inline-block; padding-block: 9px; }
+  .foot ul a { display: inline-block; padding-block: 7px; }
   .espresso .reads a { display: inline-block; padding-block: 10px; }
 }
-@media (hover: hover) and (pointer: fine) { .foot ul a:hover { color: var(--ink); } }
-.foot .legal { grid-column: 1 / -1; display: grid; gap: 10px; }
-.foot .disclaimer { max-width: 46rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
+@media (hover: hover) and (pointer: fine) { .foot ul a:hover { color: var(--ink-2); } }
+.foot .legal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 40px; align-items: end; padding-top: clamp(56px, 8vh, 88px); }
+.foot .disclaimer { max-width: 44rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 .foot .disclaimer strong { color: var(--ink); font-weight: 600; }
 .foot .fine { font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 
 @media (max-width: 760px) {
-  .foot { grid-template-columns: 1fr; }
   .foot .groups { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foot .legal { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nine i::before { transition: none; }
+  .nine i[data-pop]::before { animation: none; }
 }
 
 /* ── Narrow screens: one column, the screen under its words */
