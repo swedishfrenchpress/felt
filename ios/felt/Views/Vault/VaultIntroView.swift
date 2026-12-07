@@ -10,8 +10,10 @@ struct VaultIntroView: View {
     enum Way: Equatable {
         /// The wallet holds enough: move some in.
         case moveIn
-        /// The wallet holds too little: receive bitcoin first.
-        case receive(note: String)
+        /// The wallet holds too little: receive bitcoin first. The button
+        /// stands alone: a line above it would sit over the facts as they
+        /// scroll under the bar.
+        case receive
         /// Bitcoin is on its way to the wallet: nothing to do but wait.
         case waiting(note: String)
         /// The wallet's records have not been read yet: nothing is offered.
@@ -80,8 +82,7 @@ struct VaultIntroView: View {
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
                         .accessibilityIdentifier("vault-move-in")
-                case .receive(let note):
-                    self.note(note)
+                case .receive:
                     Button("Receive bitcoin", action: onReceive)
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
@@ -97,9 +98,11 @@ struct VaultIntroView: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
+            // Where the Receive and Send tabs put theirs: the page's own
+            // inset at the sides, 16 points above the bottom.
+            .padding(.horizontal)
             .padding(.top, 8)
-            .padding(.bottom, 8)
+            .padding(.bottom, 16)
         }
         .navigationBarTitleDisplayMode(.inline)
     }

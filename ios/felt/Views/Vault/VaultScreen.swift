@@ -62,10 +62,7 @@ struct VaultScreen: View {
         if hasBitcoinOnItsWay {
             return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
         }
-        let least = AmountFormatter.sats(
-            vault.minimumAmount, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol
-        )
-        return .receive(note: "The vault is filled from your wallet. It takes \(least) or more.")
+        return .receive
     }
 
     /// What Espresso's list says about the vault, once its bitcoin is moving
