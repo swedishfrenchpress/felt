@@ -38,6 +38,7 @@ struct ThemeSettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .navigationTitle("Theme")
+        .bareBackButton()
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("theme-screen")
     }

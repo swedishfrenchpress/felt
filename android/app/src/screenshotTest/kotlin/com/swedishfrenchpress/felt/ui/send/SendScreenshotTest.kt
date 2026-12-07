@@ -31,7 +31,7 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 private const val Address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
 
-/** Nothing to spend: the empty block, its words and "Enter an amount" under the zero. */
+/** Nothing to spend: the empty block, and its words under the zero, with nothing under them. */
 @PreviewTest
 @Preview(name = "send-empty", widthDp = 402, heightDp = 874, showBackground = true)
 @Preview(name = "send-empty-dark", widthDp = 402, heightDp = 875, uiMode = Configuration.UI_MODE_NIGHT_YES)
@@ -143,7 +143,6 @@ private fun SendTab(amount: String, balance: Long, empty: Boolean) {
         onContinue = {},
         continueEnabled = amount.isNotEmpty(),
         showsEmptyState = empty,
-        onEnterAmount = {},
         onScan = {},
         contentPadding = PaddingValues(0.dp),
     )

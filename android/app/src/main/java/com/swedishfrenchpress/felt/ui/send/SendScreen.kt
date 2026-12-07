@@ -12,10 +12,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.windowInsetsBottomHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.DisposableEffect
-import com.swedishfrenchpress.felt.Core.WalletHaptic
-import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
@@ -137,7 +133,6 @@ internal fun SendScreen(
     val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
     val copy = rememberCopyAction()
-    val haptics = rememberWalletHaptics()
 
     val entryFiatPrice = priceState.btcPrice.takeIf { settings.showFiatBalance && it > 0 }
     val entryContext = SendAmountEntry.context(settings.amountDisplayPrimary, entryFiatPrice ?: 0.0)
@@ -195,11 +190,7 @@ internal fun SendScreen(
     // state. Only once the wallet's history has been read, so a funded wallet
     // never flashes it on launch.
     val showsEmptyState = walletState.hasLoadedTransactions && balance == 0L &&
-        flow.recipient == null && flow.amountRaw.isEmpty() && !flow.usesMax && !flow.entersAmount
-    // Leaving the tab with nothing typed puts the empty state back for next time.
-    DisposableEffect(flow) {
-        onDispose { if (flow.amountRaw.isEmpty()) flow.entersAmount = false }
-    }
+        flow.recipient == null && flow.amountRaw.isEmpty() && !flow.usesMax
 
     SendScreenContent(
         amountRaw = flow.amountRaw,
@@ -236,10 +227,6 @@ internal fun SendScreen(
             (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)) &&
             VaultSendRule.allows(vaultState, flow.recipient, enteredSats, walletState.transactions),
         showsEmptyState = showsEmptyState,
-        onEnterAmount = {
-            haptics.perform(WalletHaptic.Selection)
-            flow.entersAmount = true
-        },
         onScan = onScan,
         contentPadding = contentPadding,
     )
@@ -275,7 +262,6 @@ internal fun SendScreenContent(
     onContinue: () -> Unit,
     continueEnabled: Boolean,
     showsEmptyState: Boolean,
-    onEnterAmount: () -> Unit,
     onScan: () -> Unit,
     contentPadding: PaddingValues,
 ) {
@@ -390,7 +376,7 @@ internal fun SendScreenContent(
                             )
                         }
                         // The empty state, centred in the room between the
-                        // amount and "Enter an amount", with at least 24 dp
+                        // amount and the tab bar, with at least 24 dp
                         // above and below it. Where that room is short (large
                         // text, a small screen) it scrolls instead of being cut.
                         AnimatedVisibility(
@@ -430,13 +416,9 @@ internal fun SendScreenContent(
                     label = "send-empty-or-keypad",
                 ) { empty ->
                     if (empty) {
+                        // Nothing under the empty state: at zero there is no
+                        // amount to enter.
                         Column {
-                            Spacer(Modifier.height(CashuTheme.spacing.default))
-                            PrimaryButton(
-                                text = SendEmptyCopy.EnterAmount,
-                                onClick = onEnterAmount,
-                                modifier = Modifier.testTag(UiTestTags.SendEnterAmount),
-                            )
                             Spacer(Modifier.height(CashuTheme.spacing.comfortable))
                             Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
                         }

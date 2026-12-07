@@ -73,12 +73,26 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("23-receive-copied")
 
         tapTab("Send")
-        // A wallet with nothing spendable yet opens on the empty state.
-        let enterAmount = app.buttons["send-enter-amount"]
-        if enterAmount.waitForExistence(timeout: 3) {
+        // A wallet with nothing spendable yet opens on the empty state, with
+        // no keypad; the send screens need a balance.
+        if app.descendants(matching: .any)["send-empty-state"].waitForExistence(timeout: 3) {
             saveScreenshot("29-send-empty")
-            enterAmount.tap()
+        } else {
+            sendJourney()
         }
+
+        tapTab("Wallet")
+        tapWhenReady(app.buttons["wallet-view-all"], timeout: 10)
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
+        saveScreenshot("40-history")
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bitcoin received'")).firstMatch)
+        XCTAssertTrue(screen("transaction-detail").waitForExistence(timeout: 5))
+        saveScreenshot("41-receipt-received")
+    }
+
+    /// Send with a balance: the keypad, not enough, an amount, Send to, and
+    /// the review.
+    private func sendJourney() {
         XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 10))
         saveScreenshot("30-send")
         for key in ["9", "9", "9", "9", "9", "9", "9"] { tapWhenReady(app.buttons[key]) }
@@ -106,14 +120,6 @@ final class ScreenshotJourneyUITests: UITestBase {
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
         XCTAssertTrue(app.buttons["send-to-row"].waitForExistence(timeout: 10))
         saveScreenshot("36-send-with-recipient")
-
-        tapTab("Wallet")
-        tapWhenReady(app.buttons["wallet-view-all"], timeout: 10)
-        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
-        saveScreenshot("40-history")
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Bitcoin received'")).firstMatch)
-        XCTAssertTrue(screen("transaction-detail").waitForExistence(timeout: 5))
-        saveScreenshot("41-receipt-received")
     }
 
     func testSettingsScreens() {
