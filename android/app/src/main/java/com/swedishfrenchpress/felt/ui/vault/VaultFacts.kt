@@ -69,13 +69,13 @@ fun VaultFactList(facts: List<VaultFact>, modifier: Modifier = Modifier) {
             Row(
                 // One stop for TalkBack: the title, then the line under it.
                 modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-                horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                horizontalArrangement = Arrangement.spacedBy(14.dp),
                 verticalAlignment = Alignment.Top,
             ) {
                 VaultMark(fact.mark)
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
                 ) {
                     Text(
                         text = fact.title,

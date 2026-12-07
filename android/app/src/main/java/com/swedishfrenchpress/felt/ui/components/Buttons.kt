@@ -50,9 +50,9 @@ import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
-// Full-width CTAs (incl. home Receive/Send). +10% over the original 58/16
-// iOS-large glass capsule sizing for a taller Android press target.
-internal val ButtonMinHeight = 64.dp
+// Full-width CTAs: the iPhone's flat capsule, its 17 semibold label with 18
+// above and below, about 56 tall.
+internal val ButtonMinHeight = 56.dp
 private val ButtonContentVertical = 18.dp
 private val ButtonProgressSize = 24.dp
 // Chevron-scale glyph inside GhostButton labels.

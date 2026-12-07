@@ -8,7 +8,25 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
+import com.swedishfrenchpress.felt.ui.send.isDarkCanvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
@@ -16,8 +34,6 @@ import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CurrencyBitcoin
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -32,7 +48,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.swedishfrenchpress.felt.App.AppContainer
-import com.swedishfrenchpress.felt.ui.components.CanvasDivider
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
 import com.swedishfrenchpress.felt.ui.send.SendFlowState
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
@@ -58,9 +73,11 @@ internal fun WalletScaffold(
     val selectedTab = Routes.TopTabs.firstOrNull { it.route == currentRoute }
     Scaffold(
         bottomBar = {
-            // Slide the bar away on pushed destinations instead of blinking it out.
+            // On every screen, pushed ones too, as the iPhone's tab bar stays;
+            // only restoring a wallet takes the whole screen (iOS hides it
+            // there alone). Slides away rather than blinking out.
             AnimatedVisibility(
-                visible = selectedTab != null,
+                visible = currentRoute != Routes.SETTINGS_RESTORE,
                 enter = slideInVertically(
                     spring(
                         stiffness = Spring.StiffnessMediumLow,
@@ -98,8 +115,12 @@ internal fun WalletScaffold(
 }
 
 /**
- * Receive, Wallet, Send: three icon-only tabs. Each icon carries its tab's
- * name as a content description, since the bar shows no text.
+ * Receive, Wallet, Send: three icon-only tabs in a capsule floating over the
+ * bottom of the screen, as the iPhone's tab bar is (iOS 26 `TabView`): 275 by
+ * 63, 21 above the screen's bottom edge, the chosen tab on a grey pill. Drawn
+ * flat, a filled capsule with a faint edge and a soft shadow, never glass
+ * (DESIGN.md, the No-Chrome Rule). Each icon carries its tab's name as a
+ * content description, since the bar shows no text.
  */
 @Composable
 private fun CashuNavigationBar(
@@ -107,33 +128,66 @@ private fun CashuNavigationBar(
     onSelect: (TopTab) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    // Unified with the canvas: the bar shares the page background (white/black
-    // inverted ink) instead of sitting on a tonal surface band; a full-bleed
-    // hairline is the only separation — nearly invisible in dark mode.
-    Column {
-        CanvasDivider(leadingInset = 0.dp, trailingInset = 0.dp)
-        NavigationBar(containerColor = MaterialTheme.colorScheme.background) {
+    val dark = isDarkCanvas()
+    val fill = if (dark) Color(0xFF1C1C1E) else Color(0xFFFCFCFC)
+    val edge = if (dark) Color.White.copy(alpha = 0.12f) else Color.Black.copy(alpha = 0.12f)
+    val pill = if (dark) Color.White.copy(alpha = 0.14f) else Color(0xFFE8E8E8)
+    // The iPhone's 21 above the bottom edge, or above the system's own
+    // navigation where that is taller (three-button navigation).
+    val navInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val bottom = maxOf(TabBarBottomGap, navInset)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = bottom),
+        contentAlignment = Alignment.Center,
+    ) {
+        Row(
+            modifier = Modifier
+                .size(TabBarWidth, TabBarHeight)
+                .shadow(16.dp, CircleShape, ambientColor = Color.Black.copy(alpha = 0.08f), spotColor = Color.Black.copy(alpha = 0.08f))
+                .background(fill, CircleShape)
+                .border(0.5.dp, edge, CircleShape)
+                .padding(TabBarPillInset)
+                .selectableGroup(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Routes.TopTabs.forEach { tab ->
                 val isSelected = tab == selected
-                NavigationBarItem(
-                    selected = isSelected,
-                    onClick = {
-                        if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        onSelect(tab)
-                    },
-                    icon = {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            modifier = Modifier.size(CashuTheme.iconSizes.navigation),
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(CircleShape)
+                        .background(if (isSelected) pill else Color.Transparent)
+                        .selectable(
+                            selected = isSelected,
+                            role = Role.Tab,
+                            onClick = {
+                                if (!isSelected) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                onSelect(tab)
+                            },
                         )
-                    },
-                    modifier = Modifier.testTag(UiTestTags.tab(tab.route)),
-                )
+                        .testTag(UiTestTags.tab(tab.route)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = tab.icon,
+                        contentDescription = tab.label,
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(TabIconSize),
+                    )
+                }
             }
         }
     }
 }
+
+private val TabBarWidth = 275.dp
+private val TabBarHeight = 63.dp
+private val TabBarPillInset = 4.dp
+private val TabBarBottomGap = 21.dp
+private val TabIconSize = 28.dp
 
 private val TopTab.icon: ImageVector
     get() = when (this) {

@@ -77,6 +77,7 @@ internal fun ReceivePaymentFace(
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                // iOS's 10.
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (amountParts != null) {

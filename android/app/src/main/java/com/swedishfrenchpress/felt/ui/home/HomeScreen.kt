@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -263,6 +263,7 @@ fun HomeScreen(
                     .fillMaxSize()
                     .scrollEdgeFade(top = pinnedTopDp),
                 contentPadding = PaddingValues(
+                    // iOS's 8 above the vault.
                     top = pinnedTopDp + CashuTheme.spacing.snug,
                     bottom = CashuTheme.spacing.section,
                 ),
@@ -277,7 +278,8 @@ fun HomeScreen(
                     // AnimatedVisibility it took its height a frame late and
                     // the rows under it slid down on a cold start.
                     item(key = "section-header", contentType = "section-header") {
-                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem())
+                        // 8 above it, as iOS's recent list has.
+                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem().padding(top = CashuTheme.spacing.snug))
                     }
                 }
                 if (recentTransactions.isEmpty()) {
@@ -403,10 +405,12 @@ private fun PinnedTop(
         // Wallet-level navigation affordances: settings on the leading edge,
         // scanner on the trailing edge. IconButton preserves a 48dp touch target.
         // The row is as tall as the other tabs' top bar.
+        // The two buttons' centres 46 from the edges, as on the iPhone.
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(TabTopBarHeight),
+                .height(TabTopBarHeight)
+                .padding(horizontal = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -417,7 +421,7 @@ private fun PinnedTop(
                 ToolbarIcon(
                     imageVector = Icons.Outlined.Settings,
                     contentDescription = "Settings",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
             IconButton(
@@ -425,9 +429,9 @@ private fun PinnedTop(
                 modifier = Modifier.testTag(UiTestTags.WalletScan),
             ) {
                 ToolbarIcon(
-                    imageVector = Icons.Outlined.QrCodeScanner,
+                    imageVector = Icons.Outlined.CropFree,
                     contentDescription = "Scan QR",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurface,
                 )
             }
         }

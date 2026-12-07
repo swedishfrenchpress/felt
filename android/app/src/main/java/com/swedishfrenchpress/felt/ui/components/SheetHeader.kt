@@ -34,7 +34,7 @@ import com.swedishfrenchpress.felt.ui.theme.quietSpec
 // Chrome under the system drag handle. Fixed height, not a minimum: a leading
 // back arrow is a 48dp target, so a `heightIn(40.dp)` header grew by 8dp the
 // moment a step was pushed and the title stepped down mid-crossfade.
-private val SheetHeaderHeight = 48.dp
+private val SheetHeaderHeight = 44.dp
 // 8 here plus the IconButton's own 12dp inset lands the glyph on the 20dp
 // gutter every sheet body uses, so the arrow shares the content's left edge.
 private val SheetHeaderEdgePadding = 8.dp
@@ -44,7 +44,7 @@ private val SheetHeaderTitleSideInset = 48.dp
 // M3's headline-to-content minimum. Without it the first body element sits
 // flush against the title — invisible while that element is text, obvious the
 // moment it is a filled container with a hard edge.
-private val SheetHeaderBottomPadding = 16.dp
+private val SheetHeaderBottomPadding = 10.dp
 
 /**
  * Header row for flow bottom sheets — replaces `TopAppBar` for content hosted

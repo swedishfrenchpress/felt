@@ -38,8 +38,8 @@ import kotlin.math.roundToInt
 
 // Leading muted directional arrow on a soft circle. Glyph slightly larger
 // than half the 40dp circle for clearer direction without growing the pad.
-internal val DirectionIconCircle = 40.dp
-private val DirectionIconSize = 24.dp
+internal val DirectionIconCircle = 36.dp
+private val DirectionIconSize = 18.dp
 
 data class TransactionRowModel(
     val transaction: WalletTransaction,
@@ -117,9 +117,8 @@ fun TransactionRow(
                 onLongClick = onLongClick,
                 onLongClickLabel = onLongClickLabel,
             )
-            // Slightly looser than the original 16pt so home Recent + History
-            // breathe between rows without going sparse.
-            .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
+            // iOS `TransactionRowView` in its list: 20 from the screen's edge, 16 above and below.
+            .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
         icon = {
             DirectionIcon(incoming = incoming, isTransfer = isTransfer)
         },
@@ -198,7 +197,7 @@ internal fun LedgerRowLayout(
     secondaryAmount: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val gap = CashuTheme.spacing.default
+    val gap = 14.dp
     val stackedGap = CashuTheme.spacing.micro
     Layout(
         contents = listOf(icon, title, subtitle, amount, secondaryAmount),

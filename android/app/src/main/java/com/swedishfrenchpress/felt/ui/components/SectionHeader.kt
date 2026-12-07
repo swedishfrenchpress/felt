@@ -7,12 +7,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
-/** Uppercase, letter-spaced overline used for section group headers.
- *  16dp top + 8dp bottom matches iOS visual rhythm; DESIGN.md §3.1's 28dp top is
- *  carved out (Android value documented as 16dp).
+/** Uppercase, letter-spaced overline used for section group headers: the
+ *  iPhone's, 20 from the edge, 16 above and 14 below (iOS `sectionHeader`).
  *
  *  [contentPadding] exists for hosts that already own their horizontal gutter and
  *  vertical rhythm; leave it defaulted everywhere else. */
@@ -21,10 +21,10 @@ fun SectionHeader(
     text: String,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(
-        start = CashuTheme.spacing.comfortable,
-        end = CashuTheme.spacing.comfortable,
+        start = CashuTheme.spacing.loose,
+        end = CashuTheme.spacing.loose,
         top = CashuTheme.spacing.comfortable,
-        bottom = CashuTheme.spacing.snug,
+        bottom = 14.dp,
     ),
 ) {
     Text(
