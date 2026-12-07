@@ -65,7 +65,7 @@ object VaultExplainer {
         VaultFact(
             mark = VaultFact.Mark.Exclamation,
             title = "Experimental",
-            detail = "New and unaudited. Only use an amount you could lose.",
+            detail = "New and unaudited, and lighter than Espresso advises for real value, so the search takes seconds, not minutes. Only use an amount you could lose.",
         ),
     )
 
@@ -84,7 +84,7 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "The vault is locked by hashes",
-                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only this wallet can work those secrets out, from your 12 words. No signature guards it, so there is no signature for a quantum computer to forge.",
+                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only your 12 words can work those secrets out. The lock is mostly hashes: its one ordinary signature stays hidden until you move the bitcoin back, and is not enough on its own to take it.",
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Check,
@@ -96,7 +96,7 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "Your bitcoin is in the vault",
-                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them.",
+                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only your 12 words can work them out.",
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Hidden,

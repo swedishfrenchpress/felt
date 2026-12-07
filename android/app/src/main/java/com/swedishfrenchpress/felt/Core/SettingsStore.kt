@@ -16,8 +16,11 @@ interface SettingsPersistence : PriceSettingsStore {
     /** Private mode for the home balance and the History list. */
     var hideBalances: Boolean
 
-    /** The Theme setting, as [AppAppearance.rawValue]. */
+    /** Appearance: light, dark, or system, as [AppAppearance.rawValue]. */
     var appearance: String
+
+    /** Theme: how the app draws its pictures, as [AppTheme.rawValue]. */
+    var theme: String
     var appLockEnabled: Boolean
     var onboardingCompleted: Boolean
     var walletRestoreIncomplete: Boolean
@@ -68,6 +71,10 @@ class SettingsStore(
     override var appearance: String
         get() = store.string(StorageKeys.settingsAppearance) ?: AppAppearance.System.rawValue
         set(value) = store.putString(StorageKeys.settingsAppearance, value)
+
+    override var theme: String
+        get() = store.string(StorageKeys.settingsTheme) ?: AppTheme.Blocks.rawValue
+        set(value) = store.putString(StorageKeys.settingsTheme, value)
 
     override var appLockEnabled: Boolean
         get() = store.boolean(StorageKeys.settingsAppLockEnabled, false)

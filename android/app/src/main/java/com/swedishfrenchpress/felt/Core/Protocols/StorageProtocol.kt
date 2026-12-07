@@ -47,6 +47,7 @@ object StorageKeys {
     const val settingsAppLockEnabled = "settings.appLockEnabled"
 
     const val settingsAppearance = "settings.appearance"
+    const val settingsTheme = "settings.theme"
 
     /** The network the wallet runs on. */
     const val settingsNetwork = "settings.network"

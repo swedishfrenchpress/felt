@@ -60,6 +60,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.produceState
 import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.blocks.CheckGrid
 import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -628,6 +629,8 @@ data class SentPayment(
     val recipient: String,
     val facts: List<Pair<String, String>>,
     val nowMillis: Long? = null,
+    /** The newest blocks: a payment is late only once the block it was due in has come without it. */
+    val blocks: List<ChainBlock> = emptyList(),
 ) {
     val landed: Boolean get() = landedHeight != null
 
@@ -641,7 +644,7 @@ data class SentPayment(
     fun dueLine(now: Long): Pair<String, Boolean> {
         val stage = "Waiting for a block"
         val sentAt = sentAtMillis ?: return stage to false
-        BlockConfirmation.minutesLate(sentAt, expectedWaitMillis, now)?.let {
+        BlockConfirmation.minutesLate(sentAt, expectedWaitMillis, now, blocks)?.let {
             return "$stage, ${BlockConfirmation.lateText(it)}" to true
         }
         val due = BlockConfirmation.dueText(sentAt, expectedWaitMillis, now)

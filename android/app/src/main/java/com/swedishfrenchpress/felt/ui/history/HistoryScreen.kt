@@ -88,6 +88,7 @@ import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
+import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
@@ -374,6 +375,7 @@ internal fun HistoryTimeline(
                             transaction = tx,
                             title = TransactionDisplay.title(tx),
                             timestamp = formatRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
+                            shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
                             primaryAmount = amountDisplay.primary,
                             secondaryAmount = amountDisplay.secondary,
                             holdsSecondaryLine = settings.showFiatBalance,

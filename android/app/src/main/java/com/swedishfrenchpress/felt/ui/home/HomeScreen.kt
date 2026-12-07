@@ -69,6 +69,7 @@ import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.balanceHeroHeight
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
+import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -333,6 +334,7 @@ fun HomeScreen(
                                     transaction = tx,
                                     title = TransactionDisplay.title(tx),
                                     timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
+                                    shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     primaryAmount = amountDisplay.primary,
                                     secondaryAmount = amountDisplay.secondary,
                                     holdsSecondaryLine = settings.showFiatBalance,

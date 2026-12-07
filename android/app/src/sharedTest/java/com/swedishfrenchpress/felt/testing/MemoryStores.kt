@@ -80,6 +80,7 @@ class MemorySettings : SettingsPersistence {
     override var homeBalancePrimary = "sats"
     override var hideBalances = false
     override var appearance = "system"
+    override var theme = "blocks"
     override var appLockEnabled = false
     override var onboardingCompleted = false
     override var walletRestoreIncomplete = false

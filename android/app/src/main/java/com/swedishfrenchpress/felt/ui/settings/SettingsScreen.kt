@@ -14,20 +14,18 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -51,7 +49,6 @@ import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
-import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
@@ -66,6 +63,7 @@ fun SettingsScreen(
     settingsManager: SettingsManager,
     priceService: PriceService,
     onClose: () -> Unit,
+    onOpenTheme: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenAppLock: () -> Unit,
     onOpenServer: () -> Unit,
@@ -86,7 +84,6 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
-    var themePickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -112,7 +109,7 @@ fun SettingsScreen(
         SettingsList(
             settings = settings,
             deleting = deleting,
-            onTheme = { themePickerOpen = true },
+            onTheme = onOpenTheme,
             onCurrency = { currencyPickerOpen = true },
             onUseBitcoinSymbol = settingsManager::setUseBitcoinSymbol,
             onOpenBackupRestore = onOpenBackupRestore,
@@ -130,17 +127,6 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             priceService = priceService,
             onDismiss = { currencyPickerOpen = false },
-        )
-    }
-
-    if (themePickerOpen) {
-        ThemePickerSheet(
-            selected = settings.appearance,
-            onSelect = {
-                themePickerOpen = false
-                settingsManager.setAppearance(it)
-            },
-            onDismiss = { themePickerOpen = false },
         )
     }
 
@@ -201,11 +187,8 @@ internal fun SettingsList(
         item("theme") {
             NavRow(
                 title = "Theme",
-                leadingIcon = Icons.Outlined.Contrast,
-                trailingValue = settings.appearance.title,
-                // A chooser that opens in place says so with the
-                // up-and-down chevron; the plain chevron promises a page.
-                trailingIcon = Icons.Outlined.UnfoldMore,
+                leadingIcon = Icons.Outlined.Palette,
+                trailingValue = settings.theme.title,
                 onClick = onTheme,
                 modifier = Modifier.testTag(UiTestTags.SettingsTheme),
             )

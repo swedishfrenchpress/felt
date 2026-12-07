@@ -140,4 +140,22 @@ class RelativeTimeTest {
         assertEquals("Mar 15", at("2026-03-15T10:00:00Z", us))
         assertEquals("Dec 15, 2025", at("2025-12-15T10:00:00Z", us))
     }
+
+    @Test
+    fun shortRelativeTimestampCompressesRangesForTightRows() {
+        val us24 = DateDisplay(locale = Locale.US, uses24HourClock = true, zone = zone)
+        fun shortAt(iso: String) = formatShortRelativeTimestamp(Instant.parse(iso).toEpochMilli(), nowMillis, us24)
+        assertEquals(
+            "Now",
+            formatShortRelativeTimestamp(nowMillis - TimeUnit.SECONDS.toMillis(30), nowMillis, us24),
+        )
+        assertEquals(
+            "59m",
+            formatShortRelativeTimestamp(nowMillis - TimeUnit.MINUTES.toMillis(59), nowMillis, us24),
+        )
+        assertEquals("09:30", shortAt("2026-08-02T09:30:00Z"))
+        assertEquals("Yesterday", shortAt("2026-08-01T22:15:00Z"))
+        assertEquals("May 22", shortAt("2026-05-22T12:00:00Z"))
+        assertEquals("12/22/25", shortAt("2025-12-22T12:00:00Z"))
+    }
 }

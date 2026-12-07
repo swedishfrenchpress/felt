@@ -1,5 +1,23 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import android.os.Build
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -18,14 +36,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.blocks.PadlockGrid
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -116,14 +143,11 @@ fun VaultIntroView(
                             onClick = onMoveIn,
                             modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
                         )
-                        is VaultWay.Receive -> {
-                            VaultNote(way.note)
-                            PrimaryButton(
-                                text = "Receive bitcoin",
-                                onClick = onReceive,
-                                modifier = Modifier.testTag(UiTestTags.VaultReceive),
-                            )
-                        }
+                        VaultWay.Receive -> PrimaryButton(
+                            text = "Receive bitcoin",
+                            onClick = onReceive,
+                            modifier = Modifier.testTag(UiTestTags.VaultReceive),
+                        )
                         is VaultWay.Waiting -> Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                             horizontalArrangement = Arrangement.spacedBy(
@@ -206,9 +230,16 @@ fun VaultIntroView(
     }
 }
 
+internal const val VAULT_SEARCH_TITLE = "Opening the vault"
+
+/** How long the found spend stays on screen before the vault comes back. */
+internal const val VAULT_SEARCH_FOUND_HOLD_MS = 1_800L
+
 /**
  * The vault while it is in use, on one screen: the amount, one line about
  * it, the block confirmation card for the stage it is at, and one button.
+ * While the phone searches, [VaultSearchView] pushes over the vault and
+ * stays a moment once the spend is found.
  */
 @Composable
 fun VaultView(
@@ -226,6 +257,8 @@ fun VaultView(
     onDone: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    /** The search for the vault's spend, while it runs and once it has found it. */
+    search: VaultSearchBoard? = null,
     /** The newest blocks on the chain, for the card. */
     blocks: List<ChainBlock> = emptyList(),
     /**
@@ -243,32 +276,109 @@ fun VaultView(
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
     val stage = status.stage
+    val reduceMotion = rememberReducedMotion()
+    val haptics = rememberWalletHaptics()
+
+    val isOpening = stage is VaultStatus.Stage.Opening
+    var showsSearch by remember { mutableStateOf(isOpening && search != null) }
+    var shownAtMillis by remember { mutableStateOf<Long?>(if (showsSearch) 0L else null) }
+    var revealsFound by remember { mutableStateOf(true) }
+    val pushLengthMs = if (reduceMotion) 200L else 380L
+
+    // A search starting brings its screen; one stopped or failed before it
+    // found anything takes it straight away. Keyed on the search itself, so
+    // a search over before the screen ever drew it still shows.
+    val searchId = search?.id
+    var seenSearchId by remember { mutableStateOf(if (showsSearch) searchId else null) }
+    LaunchedEffect(searchId) {
+        if (searchId == seenSearchId) return@LaunchedEffect
+        seenSearchId = searchId
+        if (searchId != null) {
+            shownAtMillis = System.currentTimeMillis()
+            revealsFound = false
+            showsSearch = true
+        } else {
+            showsSearch = false
+        }
+    }
+
+    val searchFound = search?.isFound == true
+    LaunchedEffect(searchFound, showsSearch) {
+        if (!searchFound || !showsSearch) return@LaunchedEffect
+        // The moment it is found waits for the screen to have landed.
+        val waited = shownAtMillis?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
+        if (waited < pushLengthMs) delay(pushLengthMs - waited)
+        revealsFound = true
+        haptics.perform(WalletHaptic.Success)
+        delay(VAULT_SEARCH_FOUND_HOLD_MS)
+        showsSearch = false
+    }
 
     // Every button here is the app's quiet filled one, as Send's "Continue"
     // and "Done" are: none of them shouts. While the payment in waits for its
     // block nothing can be done, so no button is shown switched off: the rows
     // say where it is.
-    val action: (@Composable () -> Unit)? = when (stage) {
-        VaultStatus.Stage.MovingIn -> null
-        VaultStatus.Stage.Protected -> {
-            { PrimaryButton("Move back to wallet", onMoveOut, Modifier.testTag(UiTestTags.VaultMoveOut)) }
-        }
-        is VaultStatus.Stage.Opening -> {
-            { PrimaryButton("Cancel", onCancel, Modifier.testTag(UiTestTags.VaultCancel)) }
-        }
-        // Being handed to the network: nothing can be done, so no button.
-        VaultStatus.Stage.Sending -> null
-        VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> {
-            { PrimaryButton("Done", onDone, Modifier.testTag(UiTestTags.VaultDone)) }
-        }
+    val bottomAction = when (stage) {
+        VaultStatus.Stage.MovingIn, VaultStatus.Stage.Sending -> VaultBottomAction.None
+        VaultStatus.Stage.Protected -> VaultBottomAction.MoveBack
+        is VaultStatus.Stage.Opening -> VaultBottomAction.Cancel
+        VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> VaultBottomAction.Done
     }
 
+    val titleProgress by animateFloatAsState(
+        targetValue = if (showsSearch) 1f else 0f,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+        label = "vault-title-push",
+    )
+    val density = LocalDensity.current
+    val titleMaxBlurPx = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        with(density) { 2.dp.toPx() }
+    } else {
+        0f
+    }
+    // Retain the last active search board while the overlay slides out on Cancel
+    // so the exit transition animates the search view instead of an empty box.
+    var lastSearch by remember { mutableStateOf(search) }
+    if (search != null) lastSearch = search
+
     VaultScaffold(
-        title = VAULT_TITLE,
+        title = if (showsSearch) VAULT_SEARCH_TITLE else VAULT_TITLE,
+        titleContent = {
+            // The title passes from one to the other with a 2 dp blur so the
+            // two strings blend rather than ghosting over each other.
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier.clearAndSetSemantics {
+                    contentDescription = if (showsSearch) VAULT_SEARCH_TITLE else VAULT_TITLE
+                    heading()
+                },
+            ) {
+                Text(
+                    text = VAULT_TITLE,
+                    style = CashuTheme.type.sheetTitle,
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = 1f - titleProgress
+                        val blur = titleMaxBlurPx * titleProgress
+                        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+                    },
+                )
+                Text(
+                    text = VAULT_SEARCH_TITLE,
+                    style = CashuTheme.type.sheetTitle,
+                    maxLines = 1,
+                    modifier = Modifier.graphicsLayer {
+                        alpha = titleProgress
+                        val blur = titleMaxBlurPx * (1f - titleProgress)
+                        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+                    },
+                )
+            }
+        },
         testTag = UiTestTags.VaultScreen,
         onClose = onClose,
         contentPadding = contentPadding,
-        bottomBar = if (action == null && notice == null) {
+        bottomBar = if (bottomAction == VaultBottomAction.None && notice == null) {
             null
         } else {
             {
@@ -279,9 +389,69 @@ fun VaultView(
                         modifier = Modifier.testTag(UiTestTags.VaultNotice),
                     )
                 }
-                action?.invoke()
+                // One button gives way to the next cleanly, never a cut:
+                // Cancel leaving as the spend is found most of all.
+                AnimatedContent(
+                    targetState = bottomAction,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            val spec = CashuMotion.reducedFade<Float>()
+                            fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ -> snap() }
+                        } else {
+                            val enterSpec = tween<Float>(180, easing = CashuMotion.StrongEaseOut)
+                            val exitSpec = tween<Float>(150, easing = CashuMotion.StrongEaseOut)
+                            (fadeIn(enterSpec) + scaleIn(initialScale = 0.96f, animationSpec = enterSpec)) togetherWith
+                                (fadeOut(exitSpec) + scaleOut(targetScale = 0.96f, animationSpec = exitSpec)) using
+                                SizeTransform(clip = false) { _, _ -> snap() }
+                        }
+                    },
+                    label = "vault-action",
+                ) { shownAction ->
+                    when (shownAction) {
+                        VaultBottomAction.MoveBack -> PrimaryButton(
+                            "Move back to wallet",
+                            onMoveOut,
+                            Modifier.testTag(UiTestTags.VaultMoveOut),
+                        )
+                        VaultBottomAction.Cancel -> PrimaryButton(
+                            "Cancel",
+                            onCancel,
+                            Modifier.testTag(UiTestTags.VaultCancel),
+                        )
+                        VaultBottomAction.Done -> PrimaryButton(
+                            "Done",
+                            onDone,
+                            Modifier.testTag(UiTestTags.VaultDone),
+                        )
+                        VaultBottomAction.None -> Unit
+                    }
+                }
             }
         },
+        overlay = {
+            AnimatedVisibility(
+                visible = showsSearch && search != null,
+                enter = if (reduceMotion) {
+                    fadeIn(CashuMotion.reducedFade())
+                } else {
+                    slideInHorizontally(CashuMotion.searchPush()) { it }
+                },
+                exit = if (reduceMotion) {
+                    fadeOut(CashuMotion.reducedFade())
+                } else {
+                    slideOutHorizontally(CashuMotion.searchPush()) { it }
+                },
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                lastSearch?.let { activeSearch ->
+                    VaultSearchView(
+                        board = activeSearch,
+                        revealsFound = revealsFound,
+                    )
+                }
+            }
+        },
+        vaultPushedAside = showsSearch && !reduceMotion,
     ) {
         AmountHero(
             parts = formatter.satsParts(status.amount, useBitcoinSymbol),
@@ -457,6 +627,9 @@ private fun VaultNote(text: String, modifier: Modifier = Modifier, textAlign: Te
     )
 }
 
+/** The primary action pinned at the bottom of the vault page, keyed for cross-fade transitions. */
+private enum class VaultBottomAction { None, MoveBack, Cancel, Done }
+
 /**
  * The vault's page: a compact top bar with the way back, the content
  * scrolling under it, and what can be done fixed at the bottom. The content
@@ -470,9 +643,18 @@ private fun VaultScaffold(
     testTag: String,
     onClose: () -> Unit,
     contentPadding: PaddingValues = PaddingValues(),
+    titleContent: (@Composable () -> Unit)? = null,
+    overlay: (@Composable () -> Unit)? = null,
+    vaultPushedAside: Boolean = false,
     bottomBar: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val reduceMotion = rememberReducedMotion()
+    val asideFraction by animateFloatAsState(
+        targetValue = if (vaultPushedAside) 1f else 0f,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.searchPush(),
+        label = "vault-pushed-aside",
+    )
     Scaffold(
         modifier = Modifier
             .testTag(testTag)
@@ -483,7 +665,13 @@ private fun VaultScaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { if (title != null) Text(title, style = CashuTheme.type.sheetTitle) },
+                title = {
+                    if (titleContent != null) {
+                        titleContent()
+                    } else if (title != null) {
+                        Text(title, style = CashuTheme.type.sheetTitle)
+                    }
+                },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },
@@ -517,24 +705,44 @@ private fun VaultScaffold(
                     modifier = Modifier
                         .widthIn(max = VaultContentMaxWidth)
                         .fillMaxWidth()
+                        .graphicsLayer {
+                            translationX = -size.width * 0.3f * asideFraction
+                        }
                         .verticalScroll(scroll)
                         // Room after the last line: scrolled to the end, it
                         // stops short of the button.
                         .padding(bottom = CashuTheme.spacing.section),
                     content = content,
                 )
+                overlay?.invoke()
             }
-            if (bottomBar != null) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = VaultContentMaxWidth)
-                        .fillMaxWidth()
-                        .padding(horizontal = CashuTheme.spacing.comfortable)
-                        .padding(top = CashuTheme.spacing.snug, bottom = CashuTheme.spacing.comfortable),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
-                    content = bottomBar,
-                )
+            var lastBottomBar by remember { mutableStateOf(bottomBar) }
+            if (bottomBar != null) lastBottomBar = bottomBar
+            AnimatedVisibility(
+                visible = bottomBar != null,
+                enter = if (reduceMotion) {
+                    fadeIn(CashuMotion.reducedFade())
+                } else {
+                    fadeIn(tween(180, easing = CashuMotion.StrongEaseOut)) + expandVertically(CashuMotion.reflow())
+                },
+                exit = if (reduceMotion) {
+                    fadeOut(CashuMotion.reducedFade())
+                } else {
+                    fadeOut(tween(150, easing = CashuMotion.StrongEaseOut)) + shrinkVertically(CashuMotion.reflow())
+                },
+            ) {
+                lastBottomBar?.let { bar ->
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = VaultContentMaxWidth)
+                            .fillMaxWidth()
+                            .padding(horizontal = CashuTheme.spacing.comfortable)
+                            .padding(top = CashuTheme.spacing.snug, bottom = CashuTheme.spacing.comfortable),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                        content = bar,
+                    )
+                }
             }
         }
     }

@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.Core.Vault
 
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.WalletTransaction
+import java.util.UUID
 
 /**
  * What the quantum vault is doing, as the screens draw it.
@@ -115,6 +116,35 @@ data class VaultStatus(
         }
 }
 
+/**
+ * The search for the vault's spend as its screen draws it: the pieces each
+ * search thread has gone through, one thread for each of the phone's cores,
+ * and the thread that found the spend once it is in hand.
+ */
+data class VaultSearchBoard(
+    /** One search, from the moment it starts: its screen opens on a new one. */
+    val id: String = UUID.randomUUID().toString(),
+    /** Pieces gone through in vain, by thread. */
+    val lanes: List<Int>,
+    val tries: Long = 0L,
+    val elapsedSeconds: Double = 0.0,
+    /** The thread whose piece held the spend. Set only once the spend is found and checked. */
+    val foundBy: Int? = null,
+    /** Tries in one piece: 2^18 on the native kernel. */
+    val pieceSize: Long = PIECE_SIZE,
+) {
+    val isFound: Boolean get() = foundBy != null
+
+    companion object {
+        /** Tries in one piece: VaultKit cuts the search into pieces of 2^18 on native. */
+        const val PIECE_SIZE: Long = 1L shl 18
+
+        /** A search about to start on every core. */
+        fun starting(threads: Int = Runtime.getRuntime().availableProcessors()): VaultSearchBoard =
+            VaultSearchBoard(lanes = List(maxOf(1, threads)) { 0 })
+    }
+}
+
 /** The vault as the screens see it: what it holds, and what can be done with it. */
 data class VaultState(
     /** Null while no bitcoin is in the vault. */
@@ -137,6 +167,11 @@ data class VaultState(
      * (typed before the wallet's history showed it used) is refused.
      */
     val usedAddresses: Set<String> = emptySet(),
+    /**
+     * The search for the vault's spend, core by core, while it runs and once
+     * it has found the spend. Null when no search was run, or it was stopped.
+     */
+    val search: VaultSearchBoard? = null,
 ) {
     /**
      * The least worth moving in: it has to be worth the fee of moving it

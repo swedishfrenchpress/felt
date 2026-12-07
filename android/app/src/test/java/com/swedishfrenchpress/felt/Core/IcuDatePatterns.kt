@@ -13,14 +13,14 @@ internal object IcuDatePatterns {
     private val us = mapOf(
         "jm" to "h:mm a", "hm" to "h:mm a", "Hm" to "HH:mm",
         "jms" to "h:mm:ss a", "hms" to "h:mm:ss a", "Hms" to "HH:mm:ss",
-        "MMMd" to "MMM d", "yMMMd" to "MMM d, y",
+        "MMMd" to "MMM d", "yMMMd" to "MMM d, y", "yyMd" to "M/d/yy",
     )
     private val uk = mapOf(
         "jm" to "HH:mm", "hm" to "h:mm a", "Hm" to "HH:mm",
         "jms" to "HH:mm:ss", "hms" to "h:mm:ss a", "Hms" to "HH:mm:ss",
-        "MMMd" to "d MMM", "yMMMd" to "d MMM y",
+        "MMMd" to "d MMM", "yMMMd" to "d MMM y", "yyMd" to "dd/MM/yy",
     )
-    private val germany = uk + mapOf("MMMd" to "d. MMM", "yMMMd" to "d. MMM y")
+    private val germany = uk + mapOf("MMMd" to "d. MMM", "yMMMd" to "d. MMM y", "yyMd" to "dd.MM.yy")
 
     private val byLocale = mapOf(
         "en-US" to us,

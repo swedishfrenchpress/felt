@@ -142,9 +142,14 @@ fun CashuApp(
     }
     // Until the settings are read the app follows the phone, as the launch
     // screen already does.
-    val appearance = container?.settingsManager?.state?.collectAsState()?.value?.appearance
+    val settingsState = container?.settingsManager?.state?.collectAsState()?.value
+    val appearance = settingsState?.appearance
+    val feltTheme = settingsState?.theme ?: com.swedishfrenchpress.felt.Core.AppTheme.Blocks
     SystemNightMode(appearance)
-    CashuTheme(darkTheme = appearance?.isDark ?: isSystemInDarkTheme()) {
+    CashuTheme(
+        darkTheme = appearance?.isDark ?: isSystemInDarkTheme(),
+        theme = feltTheme,
+    ) {
         val confirmationToastController = remember { ConfirmationToastController() }
         CompositionLocalProvider(
             LocalConfirmationToastController provides confirmationToastController,
