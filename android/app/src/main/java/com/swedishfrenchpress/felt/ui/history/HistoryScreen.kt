@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -65,6 +66,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.SettingsState
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Core.HistoryFilter
@@ -100,7 +102,6 @@ fun HistoryScreen(
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
-    val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
 
     var filter by remember { mutableStateOf(HistoryFilter.All) }
@@ -296,57 +297,82 @@ fun HistoryScreen(
                             listState.animateScrollToItem(0)
                         }
                     }
-                    val dates = DateDisplay()
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            top = CashuTheme.spacing.snug,
-                            bottom = CashuTheme.spacing.section,
+                    HistoryTimeline(
+                        sections = sections,
+                        settings = settings,
+                        btcPrice = priceState.btcPrice,
+                        listState = listState,
+                        onOpen = { tx ->
+                            keyboardController?.hide()
+                            onOpenTransaction(tx)
+                        },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * History's rows under their section headers, newest first: the list itself,
+ * without the screen's search, filter and refresh, so it can be drawn on its
+ * own (screenshot tests).
+ */
+@Composable
+internal fun HistoryTimeline(
+    sections: List<HistorySection>,
+    settings: SettingsState,
+    btcPrice: Double,
+    onOpen: (WalletTransaction) -> Unit,
+    modifier: Modifier = Modifier,
+    listState: LazyListState = rememberLazyListState(),
+    dates: DateDisplay = DateDisplay(),
+    nowMillis: Long = System.currentTimeMillis(),
+) {
+    val formatter = remember { AmountFormatter() }
+    LazyColumn(
+        state = listState,
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(
+            top = CashuTheme.spacing.snug,
+            bottom = CashuTheme.spacing.section,
+        ),
+    ) {
+        sections.forEach { section ->
+            item(
+                key = "header-${section.title}",
+                contentType = "section-header",
+            ) {
+                SectionHeader(section.title.uppercase())
+            }
+            items(
+                items = section.transactions,
+                key = { it.id },
+                contentType = { "transaction" },
+            ) { tx ->
+                // Spring-animated placement on filter/search changes.
+                Column(modifier = Modifier.animateItem()) {
+                    val amountDisplay = formatter.displayTransactionAmount(
+                        amount = tx.amount,
+                        preferredPrimary = settings.homeBalancePrimary,
+                        showFiat = settings.showFiatBalance,
+                        btcPrice = btcPrice,
+                        currencyCode = settings.bitcoinPriceCurrency,
+                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                    )
+                    TransactionRow(
+                        model = TransactionRowModel(
+                            transaction = tx,
+                            title = TransactionDisplay.title(tx),
+                            timestamp = formatRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
+                            primaryAmount = amountDisplay.primary,
+                            secondaryAmount = amountDisplay.secondary,
+                            holdsSecondaryLine = settings.showFiatBalance,
+                            amountHidden = settings.hideBalances,
                         ),
-                    ) {
-                        sections.forEach { section ->
-                            item(
-                                key = "header-${section.title}",
-                                contentType = "section-header",
-                            ) {
-                                SectionHeader(section.title.uppercase())
-                            }
-                            items(
-                                items = section.transactions,
-                                key = { it.id },
-                                contentType = { "transaction" },
-                            ) { tx ->
-                                // Spring-animated placement on filter/search changes.
-                                Column(modifier = Modifier.animateItem()) {
-                                    val amountDisplay = formatter.displayTransactionAmount(
-                                        amount = tx.amount,
-                                        preferredPrimary = settings.homeBalancePrimary,
-                                        showFiat = settings.showFiatBalance,
-                                        btcPrice = priceState.btcPrice,
-                                        currencyCode = settings.bitcoinPriceCurrency,
-                                        useBitcoinSymbol = settings.useBitcoinSymbol,
-                                    )
-                                    TransactionRow(
-                                        model = TransactionRowModel(
-                                            transaction = tx,
-                                            title = TransactionDisplay.title(tx),
-                                            timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
-                                            primaryAmount = amountDisplay.primary,
-                                            secondaryAmount = amountDisplay.secondary,
-                                            holdsSecondaryLine = settings.showFiatBalance,
-                                            amountHidden = settings.hideBalances,
-                                        ),
-                                        onClick = {
-                                            keyboardController?.hide()
-                                            onOpenTransaction(tx)
-                                        },
-                                        modifier = Modifier.testTag(UiTestTags.transactionRow(tx.id)),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        onClick = { onOpen(tx) },
+                        modifier = Modifier.testTag(UiTestTags.transactionRow(tx.id)),
+                    )
                 }
             }
         }
@@ -354,7 +380,7 @@ fun HistoryScreen(
 }
 
 @Composable
-private fun HistoryEmptyState(
+internal fun HistoryEmptyState(
     filter: HistoryFilter,
     query: String,
     modifier: Modifier = Modifier,

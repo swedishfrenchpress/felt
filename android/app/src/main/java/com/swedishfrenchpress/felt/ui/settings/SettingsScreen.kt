@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextAlign
 import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.SettingsState
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
 import com.swedishfrenchpress.felt.ui.components.NavRow
@@ -106,114 +107,20 @@ fun SettingsScreen(
             )
         },
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .testTag(UiTestTags.SettingsList),
-            // Generous bottom inset so the footer clears the navigation bar.
-            contentPadding = PaddingValues(bottom = CashuTheme.spacing.section + CashuTheme.spacing.snug),
-        ) {
-            item("display-header") { SectionHeader("Display") }
-            item("theme") {
-                NavRow(
-                    title = "Theme",
-                    leadingIcon = Icons.Outlined.Contrast,
-                    trailingValue = settings.appearance.title,
-                    // A chooser that opens in place says so with the
-                    // up-and-down chevron; the plain chevron promises a page.
-                    trailingIcon = Icons.Outlined.UnfoldMore,
-                    onClick = { themePickerOpen = true },
-                    modifier = Modifier.testTag(UiTestTags.SettingsTheme),
-                )
-            }
-            item("currency") {
-                NavRow(
-                    title = "Currency",
-                    leadingIcon = Icons.Outlined.Payments,
-                    trailingValue = if (settings.showFiatBalance) settings.bitcoinPriceCurrency else "Off",
-                    onClick = { currencyPickerOpen = true },
-                )
-            }
-            item("btc-symbol") {
-                ToggleRow(
-                    title = "Use ₿ symbol",
-                    leadingIcon = Icons.Outlined.CurrencyBitcoin,
-                    checked = settings.useBitcoinSymbol,
-                    onCheckedChange = settingsManager::setUseBitcoinSymbol,
-                    modifier = Modifier.testTag(UiTestTags.BitcoinSymbolToggle),
-                )
-            }
-
-            item("backup-header") { SectionHeader("Backup & Security") }
-            item("backup-restore") {
-                NavRow(
-                    title = "Backup & Restore",
-                    leadingIcon = Icons.Outlined.Key,
-                    onClick = onOpenBackupRestore,
-                )
-            }
-            item("app-lock") {
-                NavRow(
-                    title = "App Lock",
-                    leadingIcon = Icons.Outlined.Security,
-                    onClick = onOpenAppLock,
-                )
-            }
-
-            item("network-header") { SectionHeader("Network") }
-            item("server") {
-                NavRow(
-                    title = "Server",
-                    leadingIcon = Icons.Outlined.Dns,
-                    trailingValue = if (settings.usesDefaultServer) "Default" else "Custom",
-                    onClick = onOpenServer,
-                    modifier = Modifier.testTag(UiTestTags.SettingsServer),
-                )
-            }
-            item("network") {
-                NavRow(
-                    title = "Network",
-                    leadingIcon = Icons.Outlined.Lan,
-                    trailingValue = settings.network.displayName,
-                    trailingIcon = Icons.Outlined.UnfoldMore,
-                    onClick = { networkPickerOpen = true },
-                    modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
-                )
-            }
-
-            item("about-header") { SectionHeader("About") }
-            item("licenses") {
-                NavRow(
-                    title = "Licenses",
-                    leadingIcon = Icons.Outlined.Description,
-                    onClick = onOpenLicenses,
-                )
-            }
-
-            item("danger-header") { SectionHeader("Danger") }
-            item("delete") {
-                NavRow(
-                    title = "Delete Wallet",
-                    leadingIcon = Icons.Outlined.DeleteOutline,
-                    onClick = { if (!deleting) confirmDelete = true },
-                    enabled = !deleting,
-                    tint = MaterialTheme.colorScheme.error,
-                    showChevron = false,
-                )
-            }
-
-            item("footer") {
-                Spacer(Modifier.height(CashuTheme.spacing.section))
-                Text(
-                    text = "felt ${BuildConfig.VERSION_NAME}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
+        SettingsList(
+            settings = settings,
+            deleting = deleting,
+            onTheme = { themePickerOpen = true },
+            onCurrency = { currencyPickerOpen = true },
+            onUseBitcoinSymbol = settingsManager::setUseBitcoinSymbol,
+            onOpenBackupRestore = onOpenBackupRestore,
+            onOpenAppLock = onOpenAppLock,
+            onOpenServer = onOpenServer,
+            onNetwork = { networkPickerOpen = true },
+            onOpenLicenses = onOpenLicenses,
+            onDelete = { if (!deleting) confirmDelete = true },
+            modifier = Modifier.padding(padding),
+        )
     }
 
     if (currencyPickerOpen) {
@@ -258,5 +165,134 @@ fun SettingsScreen(
             },
             onDismiss = { confirmDelete = false },
         )
+    }
+}
+
+/**
+ * The Settings list itself, without the screen's sheets and state, so it can
+ * be drawn on its own (screenshot tests).
+ */
+@Composable
+internal fun SettingsList(
+    settings: SettingsState,
+    deleting: Boolean,
+    onTheme: () -> Unit,
+    onCurrency: () -> Unit,
+    onUseBitcoinSymbol: (Boolean) -> Unit,
+    onOpenBackupRestore: () -> Unit,
+    onOpenAppLock: () -> Unit,
+    onOpenServer: () -> Unit,
+    onNetwork: () -> Unit,
+    onOpenLicenses: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LazyColumn(
+        modifier = Modifier
+            .fillMaxSize()
+            .then(modifier)
+            .testTag(UiTestTags.SettingsList),
+        // Generous bottom inset so the footer clears the navigation bar.
+        contentPadding = PaddingValues(bottom = CashuTheme.spacing.section + CashuTheme.spacing.snug),
+    ) {
+        item("display-header") { SectionHeader("Display") }
+        item("theme") {
+            NavRow(
+                title = "Theme",
+                leadingIcon = Icons.Outlined.Contrast,
+                trailingValue = settings.appearance.title,
+                // A chooser that opens in place says so with the
+                // up-and-down chevron; the plain chevron promises a page.
+                trailingIcon = Icons.Outlined.UnfoldMore,
+                onClick = onTheme,
+                modifier = Modifier.testTag(UiTestTags.SettingsTheme),
+            )
+        }
+        item("currency") {
+            NavRow(
+                title = "Currency",
+                leadingIcon = Icons.Outlined.Payments,
+                trailingValue = if (settings.showFiatBalance) settings.bitcoinPriceCurrency else "Off",
+                onClick = onCurrency,
+            )
+        }
+        item("btc-symbol") {
+            ToggleRow(
+                title = "Use ₿ symbol",
+                leadingIcon = Icons.Outlined.CurrencyBitcoin,
+                checked = settings.useBitcoinSymbol,
+                onCheckedChange = onUseBitcoinSymbol,
+                modifier = Modifier.testTag(UiTestTags.BitcoinSymbolToggle),
+            )
+        }
+
+        item("backup-header") { SectionHeader("Backup & Security") }
+        item("backup-restore") {
+            NavRow(
+                title = "Backup & Restore",
+                leadingIcon = Icons.Outlined.Key,
+                onClick = onOpenBackupRestore,
+            )
+        }
+        item("app-lock") {
+            NavRow(
+                title = "App Lock",
+                leadingIcon = Icons.Outlined.Security,
+                onClick = onOpenAppLock,
+            )
+        }
+
+        item("network-header") { SectionHeader("Network") }
+        item("server") {
+            NavRow(
+                title = "Server",
+                leadingIcon = Icons.Outlined.Dns,
+                trailingValue = if (settings.usesDefaultServer) "Default" else "Custom",
+                onClick = onOpenServer,
+                modifier = Modifier.testTag(UiTestTags.SettingsServer),
+            )
+        }
+        item("network") {
+            NavRow(
+                title = "Network",
+                leadingIcon = Icons.Outlined.Lan,
+                trailingValue = settings.network.displayName,
+                trailingIcon = Icons.Outlined.UnfoldMore,
+                onClick = onNetwork,
+                modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
+            )
+        }
+
+        item("about-header") { SectionHeader("About") }
+        item("licenses") {
+            NavRow(
+                title = "Licenses",
+                leadingIcon = Icons.Outlined.Description,
+                onClick = onOpenLicenses,
+            )
+        }
+
+        item("danger-header") { SectionHeader("Danger") }
+        item("delete") {
+            NavRow(
+                title = "Delete Wallet",
+                leadingIcon = Icons.Outlined.DeleteOutline,
+                onClick = onDelete,
+                enabled = !deleting,
+                tint = MaterialTheme.colorScheme.error,
+                showChevron = false,
+            )
+        }
+
+        item("footer") {
+            Spacer(Modifier.height(CashuTheme.spacing.section))
+            Text(
+                text = "felt ${BuildConfig.VERSION_NAME}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     }
 }
