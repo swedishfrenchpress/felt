@@ -525,9 +525,20 @@ final class WalletManager: ObservableObject {
             do {
                 let owesFullScan = self.needsFullScan
                 let scanning = owesFullScan || lookingFromScratch
+                #if DEBUG
+                let startMsg = "[sync] start network=\(self.network.rawValue) scanning=\(scanning) addr=\(self.receiveAddress?.address ?? "nil")"
+                AppLogger.network.notice("\(startMsg, privacy: .public)")
+                print(startMsg)
+                #endif
                 let snapshot = try await self.askServer(scanning: scanning, session: session)
                 guard self.walletSession == session else { return }
                 if owesFullScan { self.needsFullScan = false }
+                #if DEBUG
+                let pending = snapshot.transactions.filter { $0.status == .pending }.count
+                let okMsg = "[sync] ok balance=\(snapshot.balance) txs=\(snapshot.transactions.count) pending=\(pending)"
+                AppLogger.network.notice("\(okMsg, privacy: .public)")
+                print(okMsg)
+                #endif
                 // A restore's history is not news: nothing in it is announced.
                 self.publish(snapshot, announcingArrivals: !owesFullScan)
                 self.isServerUnreachable = false
@@ -536,6 +547,11 @@ final class WalletManager: ObservableObject {
                 await self.loadRecentBlocks(session: session)
             } catch {
                 guard self.walletSession == session else { return }
+                #if DEBUG
+                let errMsg = "[sync] error=\(error.localizedDescription)"
+                AppLogger.network.error("\(errMsg, privacy: .public)")
+                print(errMsg)
+                #endif
                 self.isServerUnreachable = true
             }
         }

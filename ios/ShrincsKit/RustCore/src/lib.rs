@@ -8,12 +8,15 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use simplicityhl::ast::ElementsJetHinter;
 use simplicityhl::elements::{
-    confidential,
+    bitcoin,
+    confidential::{self, AssetBlindingFactor, Nonce, ValueBlindingFactor},
     encode::{deserialize, serialize},
-    secp256k1_zkp::{Secp256k1, XOnlyPublicKey},
+    secp256k1_zkp::{Message, PublicKey, Secp256k1, SecretKey, XOnlyPublicKey},
+    sighash::SighashCache,
     taproot::{LeafVersion, TaprootBuilder, TaprootSpendInfo},
-    Address, AddressParams, BlockHash, LockTime, OutPoint, Script, Sequence, Transaction, TxIn,
-    TxInWitness, TxOut, TxOutWitness,
+    Address, AddressParams, AssetId, BlockHash, EcdsaSighashType, LockTime, OutPoint,
+    RangeProofMessage, Script, Sequence, Transaction, TxIn, TxInWitness, TxOut, TxOutSecrets,
+    TxOutWitness,
 };
 use simplicityhl::simplicity::{
     jet::elements::{ElementsEnv, ElementsUtxo},
@@ -27,6 +30,10 @@ const LIQUID_TESTNET_GENESIS: &str =
     "a771da8e52ee6ad581ed1e9a99825e5b3b7992225534eaa2ae23244fe26ab1c1";
 const LIQUID_MAINNET_GENESIS: &str =
     "1466275836220db2944ca059a3a10ef6fd2ea684b0688d2c379296888a206003";
+const LIQUID_TESTNET_LBTC: &str =
+    "144c654344aa716d6f3abcc1ca90e5641e4e2a7f633bc09fe3baf64585819a49";
+const LIQUID_MAINNET_LBTC: &str =
+    "6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d";
 
 // SHRINCS_L parameters (aligned with shrincs-cpp and shrincs_template.simf)
 const N: usize = 16;
@@ -385,12 +392,57 @@ fn nums_internal_key() -> XOnlyPublicKey {
     .unwrap()
 }
 
-fn network_params(network: u8) -> (&'static AddressParams, &'static str) {
+fn network_params(network: u8) -> (&'static AddressParams, &'static str, &'static str) {
     if network == 1 {
-        (&AddressParams::LIQUID, LIQUID_MAINNET_GENESIS)
+        (
+            &AddressParams::LIQUID,
+            LIQUID_MAINNET_GENESIS,
+            LIQUID_MAINNET_LBTC,
+        )
     } else {
-        (&AddressParams::LIQUID_TESTNET, LIQUID_TESTNET_GENESIS)
+        (
+            &AddressParams::LIQUID_TESTNET,
+            LIQUID_TESTNET_GENESIS,
+            LIQUID_TESTNET_LBTC,
+        )
     }
+}
+
+struct StagingKeys {
+    spend_sk: SecretKey,
+    spend_pk: bitcoin::PublicKey,
+    blind_sk: SecretKey,
+    blind_pk: PublicKey,
+}
+
+fn derive_staging_keys(seed: &[u8; 48]) -> Result<StagingKeys, String> {
+    let secp = Secp256k1::new();
+    let mut spend_h = Sha256::new();
+    spend_h.update(b"felt-shrincs-staging-spend-v1");
+    spend_h.update(seed);
+    let spend_bytes: [u8; 32] = spend_h.finalize().into();
+    let spend_sk = SecretKey::from_slice(&spend_bytes).map_err(|e| e.to_string())?;
+    let spend_pk = bitcoin::PublicKey::new(PublicKey::from_secret_key(&secp, &spend_sk));
+
+    let mut blind_h = Sha256::new();
+    blind_h.update(b"felt-shrincs-staging-blind-v1");
+    blind_h.update(seed);
+    let blind_bytes: [u8; 32] = blind_h.finalize().into();
+    let blind_sk = SecretKey::from_slice(&blind_bytes).map_err(|e| e.to_string())?;
+    let blind_pk = PublicKey::from_secret_key(&secp, &blind_sk);
+
+    Ok(StagingKeys {
+        spend_sk,
+        spend_pk,
+        blind_sk,
+        blind_pk,
+    })
+}
+
+fn staging_addresses(keys: &StagingKeys, params: &'static AddressParams) -> (Address, Address) {
+    let conf = Address::p2wpkh(&keys.spend_pk, Some(keys.blind_pk), params);
+    let unconf = Address::p2wpkh(&keys.spend_pk, None, params);
+    (conf, unconf)
 }
 
 fn compile_for_key(key: &ShrincsKey) -> Result<CompiledProgram, String> {
@@ -430,6 +482,21 @@ struct VaultInfoResponse {
     sl_root: String,
     cmr: String,
     address: String,
+    staging_address: String,
+    staging_unconfidential_address: String,
+}
+
+#[derive(Serialize)]
+struct SweepResponse {
+    ok: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+    txid: String,
+    raw_hex: String,
+    amount_in: u64,
+    amount_out: u64,
+    fee: u64,
+    vsize: usize,
 }
 
 #[derive(Serialize)]
@@ -452,8 +519,10 @@ fn vault_info_impl(seed: &[u8; 48], network: u8) -> Result<VaultInfoResponse, St
     let key = ShrincsKey::from_seed(seed);
     let prog = compile_for_key(&key)?;
     let cmr = prog.commit().cmr();
-    let (params, _) = network_params(network);
+    let (params, _, _) = network_params(network);
     let (_, addr) = taproot_info(cmr, params);
+    let staging_keys = derive_staging_keys(seed)?;
+    let (staging_conf, staging_unconf) = staging_addresses(&staging_keys, params);
     Ok(VaultInfoResponse {
         ok: true,
         error: None,
@@ -463,6 +532,192 @@ fn vault_info_impl(seed: &[u8; 48], network: u8) -> Result<VaultInfoResponse, St
         sl_root: hex::encode(key.sl_root),
         cmr: cmr.to_string(),
         address: addr.to_string(),
+        staging_address: staging_conf.to_string(),
+        staging_unconfidential_address: staging_unconf.to_string(),
+    })
+}
+
+/// Build a 0-sat confidential `OP_RETURN` output whose blinding factors close the
+/// Elements Pedersen commitment equation (`sum(inputs) == sum(outputs)`), using
+/// `min_value = 0` in the rangeproof so zero sats are burned.
+fn make_zero_op_return_balancer(
+    secp: &Secp256k1<simplicityhl::elements::secp256k1_zkp::All>,
+    lbtc: AssetId,
+    blinding_pk: PublicKey,
+    input_secrets: &[TxOutSecrets],
+    other_outputs: &[(u64, AssetBlindingFactor, ValueBlindingFactor)],
+) -> Result<TxOut, String> {
+    let mut rng = rand::thread_rng();
+    let spk = Script::new_op_return(&[]);
+    let out_abf = AssetBlindingFactor::new(&mut rng);
+    let (out_asset, surj_proof) = confidential::Asset::Explicit(lbtc)
+        .blind(&mut rng, secp, out_abf, input_secrets)
+        .map_err(|e| format!("balancer asset blind: {:?}", e))?;
+    let out_asset_gen = out_asset
+        .commitment()
+        .ok_or_else(|| "missing balancer asset commitment".to_string())?;
+    let inp_tuples: Vec<(u64, AssetBlindingFactor, ValueBlindingFactor)> = input_secrets
+        .iter()
+        .map(|s| (s.value, s.asset_bf, s.value_bf))
+        .collect();
+    let out_vbf = ValueBlindingFactor::last(secp, 0, out_abf, &inp_tuples, other_outputs);
+    let out_value = confidential::Value::new_confidential(secp, 0, out_asset_gen, out_vbf);
+    let out_value_comm = out_value
+        .commitment()
+        .ok_or_else(|| "missing balancer value commitment".to_string())?;
+    let eph_sk = SecretKey::new(&mut rng);
+    let (nonce, shared_secret) = Nonce::with_ephemeral_sk(secp, eph_sk, &blinding_pk);
+    let msg = RangeProofMessage::new(lbtc, out_abf);
+    let rangeproof = confidential::RangeProof::new(
+        secp,
+        0, // min_value = 0 for 0-sat confidential OP_RETURN balancer
+        out_value_comm,
+        0,
+        out_vbf.into_inner(),
+        &msg.to_byte_array(),
+        spk.as_bytes(),
+        shared_secret,
+        TxOut::RANGEPROOF_EXP_SHIFT,
+        TxOut::RANGEPROOF_MIN_PRIV_BITS,
+        out_asset_gen,
+    )
+    .map_err(|e| format!("balancer rangeproof: {:?}", e))?;
+
+    Ok(TxOut {
+        asset: out_asset,
+        value: out_value,
+        nonce,
+        script_pubkey: spk,
+        witness: TxOutWitness {
+            surjection_proof: surj_proof,
+            rangeproof,
+        },
+    })
+}
+
+fn sweep_staging_impl(
+    seed: &[u8; 48],
+    funding_tx_hex: &str,
+    vout: u32,
+    fee_sats: u64,
+    network: u8,
+) -> Result<SweepResponse, String> {
+    let secp = Secp256k1::new();
+    let key = ShrincsKey::from_seed(seed);
+    let prog = compile_for_key(&key)?;
+    let cmr = prog.commit().cmr();
+    let (params, _, lbtc_str) = network_params(network);
+    let (_, vault_addr) = taproot_info(cmr, params);
+    let staging_keys = derive_staging_keys(seed)?;
+    let (_, staging_unconf) = staging_addresses(&staging_keys, params);
+    let expected_lbtc = AssetId::from_str(lbtc_str).map_err(|e| e.to_string())?;
+
+    let funding_bytes = hex::decode(funding_tx_hex.trim()).map_err(|e| e.to_string())?;
+    let funding_tx: Transaction = deserialize(&funding_bytes).map_err(|e| e.to_string())?;
+    let funding_txid = funding_tx.txid();
+    let prev_out = funding_tx
+        .output
+        .get(vout as usize)
+        .ok_or_else(|| "vout out of range".to_string())?
+        .clone();
+    if prev_out.script_pubkey != staging_unconf.script_pubkey() {
+        return Err("funding output does not pay to this vault's staging address".to_string());
+    }
+
+    let (secrets, was_confidential) = if prev_out.value.is_confidential() || prev_out.asset.is_confidential() {
+        let s = prev_out
+            .unblind(&secp, staging_keys.blind_sk)
+            .map_err(|e| format!("failed to unblind staging UTXO: {:?}", e))?;
+        (s, true)
+    } else {
+        let value = prev_out
+            .value
+            .explicit()
+            .ok_or_else(|| "missing explicit value".to_string())?;
+        let asset = prev_out
+            .asset
+            .explicit()
+            .ok_or_else(|| "missing explicit asset".to_string())?;
+        (
+            TxOutSecrets::new(
+                asset,
+                AssetBlindingFactor::zero(),
+                value,
+                ValueBlindingFactor::zero(),
+            ),
+            false,
+        )
+    };
+
+    if secrets.asset != expected_lbtc {
+        return Err("staging UTXO is not L-BTC".to_string());
+    }
+    if secrets.value <= fee_sats {
+        return Err("staging UTXO does not cover sweep fee".to_string());
+    }
+    let amount_out = secrets.value - fee_sats;
+
+    let mut outputs = vec![TxOut {
+        asset: confidential::Asset::Explicit(expected_lbtc),
+        value: confidential::Value::Explicit(amount_out),
+        nonce: Nonce::Null,
+        script_pubkey: vault_addr.script_pubkey(),
+        witness: TxOutWitness::default(),
+    }];
+    if was_confidential {
+        let balancer = make_zero_op_return_balancer(
+            &secp,
+            expected_lbtc,
+            staging_keys.blind_pk,
+            &[secrets],
+            &[
+                (amount_out, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+                (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+            ],
+        )?;
+        outputs.push(balancer);
+    }
+    outputs.push(TxOut::new_fee(fee_sats, expected_lbtc));
+
+    let mut tx = Transaction {
+        version: 2,
+        lock_time: LockTime::ZERO,
+        input: vec![TxIn {
+            previous_output: OutPoint::new(funding_txid, vout),
+            is_pegin: false,
+            script_sig: Script::new(),
+            sequence: Sequence::ENABLE_RBF_NO_LOCKTIME,
+            asset_issuance: Default::default(),
+            witness: TxInWitness::default(),
+        }],
+        output: outputs,
+    };
+
+    // Standard P2WPKH SegWit v0 script code: OP_DUP OP_HASH160 <pubkey_hash> OP_EQUALVERIFY OP_CHECKSIG
+    let pkh = staging_keys.spend_pk.pubkey_hash();
+    let script_code = Script::new_p2pkh(&pkh);
+    let sighash = SighashCache::new(&tx).segwitv0_sighash(
+        0,
+        &script_code,
+        prev_out.value,
+        EcdsaSighashType::All,
+    );
+    let msg = Message::from_digest_slice(sighash.as_byte_array()).map_err(|e| e.to_string())?;
+    let ecdsa_sig = secp.sign_ecdsa(&msg, &staging_keys.spend_sk);
+    let mut sig_bytes = ecdsa_sig.serialize_der().to_vec();
+    sig_bytes.push(EcdsaSighashType::All as u8);
+    tx.input[0].witness.script_witness = vec![sig_bytes, staging_keys.spend_pk.to_bytes()].into();
+
+    let raw = serialize(&tx);
+    Ok(SweepResponse {
+        ok: true,
+        error: None,
+        txid: tx.txid().to_string(),
+        raw_hex: hex::encode(&raw),
+        amount_in: secrets.value,
+        amount_out,
+        fee: fee_sats,
+        vsize: tx.vsize(),
     })
 }
 
@@ -476,11 +731,13 @@ fn vault_spend_impl(
     network: u8,
 ) -> Result<SpendResponse, String> {
     let start = Instant::now();
+    let secp = Secp256k1::new();
     let key = ShrincsKey::from_seed(seed);
     let prog = compile_for_key(&key)?;
     let cmr = prog.commit().cmr();
-    let (params, genesis_str) = network_params(network);
+    let (params, genesis_str, _) = network_params(network);
     let (spend_info, vault_addr) = taproot_info(cmr, params);
+    let staging_keys = derive_staging_keys(seed)?;
     let leaf_ver = LeafVersion::from_u8(0xbe).unwrap();
     let script = Script::from(cmr.as_ref().to_vec());
     let control_block = spend_info
@@ -510,6 +767,69 @@ fn vault_spend_impl(
         return Err("funding amount does not cover fee".to_string());
     }
     let dest_addr = Address::from_str(dest_addr_str.trim()).map_err(|e| e.to_string())?;
+    let send_amount = amount - fee_sats;
+
+    // If destination is a confidential Liquid address (e.g. SideSwap `lq1qq...` peg-out),
+    // blind the payout output + a 0-sat confidential OP_RETURN balancer so SideSwap and
+    // standard Liquid wallets receive a 100% authentic confidential output!
+    let outputs = if let Some(dest_blind_pk) = dest_addr.blinding_pubkey {
+        let mut rng = rand::thread_rng();
+        let inp_secret = TxOutSecrets::new(
+            explicit_asset,
+            AssetBlindingFactor::zero(),
+            amount,
+            ValueBlindingFactor::zero(),
+        );
+        let abf0 = AssetBlindingFactor::new(&mut rng);
+        let vbf0 = ValueBlindingFactor::new(&mut rng);
+        let (out0_asset, out0_surj) = confidential::Asset::Explicit(explicit_asset)
+            .blind(&mut rng, &secp, abf0, &[inp_secret])
+            .map_err(|e| format!("dest asset blind: {:?}", e))?;
+        let eph_sk0 = SecretKey::new(&mut rng);
+        let msg0 = RangeProofMessage::new(explicit_asset, abf0);
+        let (out0_value, out0_nonce, out0_rp) = confidential::Value::Explicit(send_amount)
+            .blind(
+                &secp,
+                vbf0,
+                dest_blind_pk,
+                eph_sk0,
+                &dest_addr.script_pubkey(),
+                &msg0,
+            )
+            .map_err(|e| format!("dest value blind: {:?}", e))?;
+        let out0 = TxOut {
+            asset: out0_asset,
+            value: out0_value,
+            nonce: out0_nonce,
+            script_pubkey: dest_addr.script_pubkey(),
+            witness: TxOutWitness {
+                surjection_proof: out0_surj,
+                rangeproof: out0_rp,
+            },
+        };
+        let balancer = make_zero_op_return_balancer(
+            &secp,
+            explicit_asset,
+            staging_keys.blind_pk,
+            &[inp_secret],
+            &[
+                (send_amount, abf0, vbf0),
+                (fee_sats, AssetBlindingFactor::zero(), ValueBlindingFactor::zero()),
+            ],
+        )?;
+        vec![out0, balancer, TxOut::new_fee(fee_sats, explicit_asset)]
+    } else {
+        vec![
+            TxOut {
+                asset,
+                value: confidential::Value::Explicit(send_amount),
+                nonce: Nonce::Null,
+                script_pubkey: dest_addr.script_pubkey(),
+                witness: TxOutWitness::default(),
+            },
+            TxOut::new_fee(fee_sats, explicit_asset),
+        ]
+    };
 
     let mut tx = Transaction {
         version: 2,
@@ -522,16 +842,7 @@ fn vault_spend_impl(
             asset_issuance: Default::default(),
             witness: TxInWitness::default(),
         }],
-        output: vec![
-            TxOut {
-                asset,
-                value: confidential::Value::Explicit(amount - fee_sats),
-                nonce: confidential::Nonce::Null,
-                script_pubkey: dest_addr.script_pubkey(),
-                witness: TxOutWitness::default(),
-            },
-            TxOut::new_fee(fee_sats, explicit_asset),
-        ],
+        output: outputs,
     };
 
     let utxos = vec![ElementsUtxo {
@@ -647,6 +958,30 @@ pub unsafe extern "C" fn shrincs_vault_spend(
 }
 
 #[no_mangle]
+pub unsafe extern "C" fn shrincs_sweep_staging(
+    seed_48: *const u8,
+    funding_tx_hex: *const c_char,
+    vout: u32,
+    fee_sats: u64,
+    network: u8,
+) -> *mut c_char {
+    if seed_48.is_null() || funding_tx_hex.is_null() {
+        return to_c_string(r#"{"ok":false,"error":"null pointer"}"#.to_string());
+    }
+    let slice = std::slice::from_raw_parts(seed_48, 48);
+    let mut seed = [0u8; 48];
+    seed.copy_from_slice(slice);
+    let funding_str = match CStr::from_ptr(funding_tx_hex).to_str() {
+        Ok(s) => s,
+        Err(_) => return to_c_string(r#"{"ok":false,"error":"invalid funding hex utf8"}"#.to_string()),
+    };
+    match sweep_staging_impl(&seed, funding_str, vout, fee_sats, network) {
+        Ok(resp) => to_c_string(serde_json::to_string(&resp).unwrap()),
+        Err(e) => to_c_string(serde_json::json!({"ok": false, "error": e}).to_string()),
+    }
+}
+
+#[no_mangle]
 pub unsafe extern "C" fn shrincs_free_string(ptr: *mut c_char) {
     if !ptr.is_null() {
         let _ = CString::from_raw(ptr);
@@ -694,6 +1029,65 @@ mod tests {
         println!(
             "PURE RUST SHRINCS PASSED BITMACHINE! addr={} vsize={} sign_ms={} cost_mwu={}",
             info.address, spend.vsize, spend.signing_ms, spend.cost_mwu
+        );
+    }
+
+    #[test]
+    fn pure_rust_shrincs_mainnet_passes_simplicity_bitmachine() {
+        let mut seed = [0u8; 48];
+        for (i, b) in seed.iter_mut().enumerate() {
+            *b = (i as u8).wrapping_mul(7).wrapping_add(3);
+        }
+        let info = vault_info_impl(&seed, 1).expect("mainnet vault_info");
+        assert!(info.address.starts_with("ex1p"), "got {}", info.address);
+
+        let vault_addr = Address::from_str(&info.address).unwrap();
+        // Liquid Mainnet policy asset (L-BTC)
+        let lbtc_asset = simplicityhl::elements::AssetId::from_str(
+            "6f0279e9ed041c3d710a9f57d0c02928416460c4b722ae3457a11eec381c526d",
+        )
+        .unwrap();
+        let funding_tx = Transaction {
+            version: 2,
+            lock_time: LockTime::ZERO,
+            input: vec![],
+            output: vec![TxOut {
+                asset: confidential::Asset::Explicit(lbtc_asset),
+                value: confidential::Value::Explicit(30_000),
+                nonce: confidential::Nonce::Null,
+                script_pubkey: vault_addr.script_pubkey(),
+                witness: TxOutWitness::default(),
+            }],
+        };
+        let funding_hex = hex::encode(serialize(&funding_tx));
+        // Real Liquid Mainnet confidential SideSwap peg_addr format
+        let dest = "lq1qq2panjsnlxrcxnjhzp657wd58ej99afa3vwy0xxhc96gx6chgrsr0fll5zdvagk9058ue0ry72jwsxq9jwj6szkpm02dgjgz9";
+
+        let spend = vault_spend_impl(&seed, 1, &funding_hex, 0, dest, 1_500, 1).expect("mainnet spend");
+        assert!(spend.ok);
+        assert_eq!(spend.chain_steps.len(), 64);
+        assert_eq!(spend.chain_steps.iter().map(|&x| x as u32).sum::<u32>(), SWN);
+        println!(
+            "MAINNET SHRINCS PASSED BITMACHINE! addr={} staging={} vsize={} sign_ms={} cost_mwu={}",
+            info.address, info.staging_address, spend.vsize, spend.signing_ms, spend.cost_mwu
+        );
+        assert!(info.staging_address.starts_with("lq1q"), "got {}", info.staging_address);
+        assert!(info.staging_unconfidential_address.starts_with("ex1q"));
+
+        // Also test full confidential staging round-trip:
+        // 1) Spend explicit vault UTXO -> our own confidential staging address (produces a real confidential UTXO)
+        let to_staging = vault_spend_impl(&seed, 2, &funding_hex, 0, &info.staging_address, 1_500, 1)
+            .expect("spend to confidential staging");
+        assert!(to_staging.ok);
+        // 2) Sweep that confidential UTXO from lq1q... -> back into our explicit ex1p... SHRINCS vault!
+        let sweep = sweep_staging_impl(&seed, &to_staging.raw_hex, 0, 300, 1)
+            .expect("sweep confidential staging");
+        assert!(sweep.ok);
+        assert_eq!(sweep.amount_in, 28_500);
+        assert_eq!(sweep.amount_out, 28_200);
+        println!(
+            "CONFIDENTIAL STAGING SWEEP PASSED! in={} out={} fee={} vsize={}",
+            sweep.amount_in, sweep.amount_out, sweep.fee, sweep.vsize
         );
     }
 }

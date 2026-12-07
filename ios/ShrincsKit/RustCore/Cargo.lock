@@ -722,6 +722,7 @@ name = "shrincs_core"
 version = "0.1.0"
 dependencies = [
  "hex",
+ "rand",
  "serde",
  "serde_json",
  "sha2",

@@ -28,6 +28,20 @@ public struct ShrincsVaultInfo: Sendable, Equatable {
     public let slRoot: String
     public let cmr: String
     public let address: String
+    /// Confidential P2WPKH staging address (`lq1qq...` / `tlq1qq...`) accepted by
+    /// SideSwap, Aqua, and all standard Liquid wallets; automatically swept into `address`.
+    public let stagingAddress: String
+    /// Unconfidential form (`ex1q...` / `tex1q...`) sharing the same scriptPubKey for Esplora lookup.
+    public let stagingUnconfidentialAddress: String
+}
+
+public struct ShrincsSweepResult: Sendable, Equatable {
+    public let txid: String
+    public let rawHex: String
+    public let amountIn: UInt64
+    public let amountOut: UInt64
+    public let fee: UInt64
+    public let vsize: Int
 }
 
 public struct ShrincsSpendResult: Sendable, Equatable {
@@ -101,7 +115,51 @@ public enum ShrincsEngine {
             sfRoot: wire.sf_root ?? "",
             slRoot: wire.sl_root ?? "",
             cmr: wire.cmr ?? "",
-            address: wire.address ?? ""
+            address: wire.address ?? "",
+            stagingAddress: wire.staging_address ?? "",
+            stagingUnconfidentialAddress: wire.staging_unconfidential_address ?? ""
+        )
+    }
+
+    /// Unblind (if confidential) and sweep an L-BTC UTXO from the vault's deterministic
+    /// confidential staging address (`lq1qq...` / `tlq1qq...`) straight into the explicit
+    /// SHRINCS Simplicity vault (`ex1p...` / `tex1p...`).
+    public static func sweepStaging(
+        seed: Data,
+        fundingTxHex: String,
+        vout: UInt32,
+        feeSats: UInt64,
+        network: LiquidNetwork = .testnet
+    ) throws -> ShrincsSweepResult {
+        guard seed.count == 48 else { throw ShrincsError.invalidSeedLength(seed.count) }
+        let jsonString: String = seed.withUnsafeBytes { raw in
+            let ptr = raw.bindMemory(to: UInt8.self).baseAddress!
+            return fundingTxHex.withCString { fundingC in
+                let cStr = shrincs_sweep_staging(
+                    ptr,
+                    fundingC,
+                    vout,
+                    feeSats,
+                    network.rawValue
+                )
+                defer { shrincs_free_string(cStr) }
+                return cStr.map { String(cString: $0) } ?? ""
+            }
+        }
+        guard let data = jsonString.data(using: .utf8),
+              let wire = try? JSONDecoder().decode(WireSweep.self, from: data) else {
+            throw ShrincsError.decodeFailed
+        }
+        guard wire.ok else {
+            throw ShrincsError.coreError(wire.error ?? "Unknown ShrincsCore sweep error")
+        }
+        return ShrincsSweepResult(
+            txid: wire.txid ?? "",
+            rawHex: wire.raw_hex ?? "",
+            amountIn: wire.amount_in ?? 0,
+            amountOut: wire.amount_out ?? 0,
+            fee: wire.fee ?? 0,
+            vsize: wire.vsize ?? 0
         )
     }
 
@@ -164,6 +222,19 @@ public enum ShrincsEngine {
         let sl_root: String?
         let cmr: String?
         let address: String?
+        let staging_address: String?
+        let staging_unconfidential_address: String?
+    }
+
+    private struct WireSweep: Decodable {
+        let ok: Bool
+        let error: String?
+        let txid: String?
+        let raw_hex: String?
+        let amount_in: UInt64?
+        let amount_out: UInt64?
+        let fee: UInt64?
+        let vsize: Int?
     }
 
     private struct WireSpend: Decodable {

@@ -4,6 +4,7 @@ import SwiftUI
 struct HistoryView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum FilterMode: String, CaseIterable, Identifiable {
@@ -132,8 +133,9 @@ struct HistoryView: View {
                 // Opening History asks the server once, so a payment that just
                 // confirmed shows without a pull.
                 await walletManager.sync()
+                await shrincs.attach(to: walletManager)
             }
-            .onChange(of: walletManager.transactions.count) { _, count in
+            .onChange(of: allTransactions.count) { _, count in
                 visibleCount = min(visibleCount, max(pageStep, count))
             }
         .bottomSheetBackdropHost()
@@ -202,6 +204,7 @@ struct HistoryView: View {
             )
             .refreshable {
                 await walletManager.refresh()
+                await shrincs.refresh()
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId = visible.first?.id {
@@ -299,15 +302,25 @@ struct HistoryView: View {
 
     // MARK: - Computed Properties
 
+    /// On-chain Bitcoin transactions merged with live Liquid SHRINCS vault activity.
+    private var allTransactions: [WalletTransaction] {
+        var seen = Set<String>()
+        var merged: [WalletTransaction] = []
+        for tx in walletManager.transactions + shrincs.transactions where seen.insert(tx.id).inserted {
+            merged.append(tx)
+        }
+        return merged.sorted { $0.date > $1.date }
+    }
+
     /// Identity and order of everything the wallet put on the timeline,
     /// before filter and search.
     private var timelineKey: [String] {
-        walletManager.transactions.map(\.id)
+        allTransactions.map(\.id)
     }
 
     /// Every transaction, filtered by toolbar mode and search text.
     private var filteredItems: [HistoryItem] {
-        let filtered = walletManager.transactions.filter { matchesFilter(transaction: $0) }
+        let filtered = allTransactions.filter { matchesFilter(transaction: $0) }
         guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             return filtered
         }

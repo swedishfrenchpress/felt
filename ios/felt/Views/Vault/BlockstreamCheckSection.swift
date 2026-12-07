@@ -1,8 +1,10 @@
+import ShrincsKit
 import SwiftUI
 import UIKit
 
 /// Independent verification of a Liquid SHRINCS Simplicity spend read directly
-/// from Blockstream's Esplora JSON API (`blockstream.info/liquidtestnet/api/tx/<txid>`).
+/// from Blockstream's Esplora JSON API (`blockstream.info/liquid/api/tx/<txid>`
+/// on mainnet, or `liquidtestnet` on testnet).
 struct BlockstreamEsploraCheck: Equatable {
     struct NamedCheck: Equatable, Identifiable {
         let id: String
@@ -11,6 +13,7 @@ struct BlockstreamEsploraCheck: Equatable {
         let passed: Bool
     }
 
+    let network: LiquidNetwork
     let txid: String
     let version: Int
     let locktime: Int
@@ -45,12 +48,17 @@ struct BlockstreamEsploraCheck: Equatable {
     var witnessPayloadBytes: Int? { witnessLengths.count > 0 ? witnessLengths[0] : nil }
     var prunedProgramBytes: Int? { witnessLengths.count > 1 ? witnessLengths[1] : nil }
 
+    var networkDisplayName: String {
+        network == .mainnet ? "Liquid" : "Liquid Testnet"
+    }
+
     var namedChecks: [NamedCheck] {
         let isSimplicityLeaf = leafVersionHex?.lowercased() == "0xbe"
         let cmrMatches = witnessCMRHex?.lowercased() == expectedCMR.lowercased()
         let zeroAnnex = witnessLengths.count == 4
         let hasProgram = (prunedProgramBytes ?? 0) > 0
         let hasWitness = (witnessPayloadBytes ?? 0) > 0
+        let net = networkDisplayName
 
         return [
             NamedCheck(
@@ -95,10 +103,10 @@ struct BlockstreamEsploraCheck: Equatable {
             ),
             NamedCheck(
                 id: "confirmed",
-                title: "Confirmed on Liquid Testnet",
+                title: "Confirmed on \(net)",
                 detail: confirmed
-                    ? "Included in Liquid Testnet block \((blockHeight ?? 0).formatted())."
-                    : "Accepted in the Liquid Testnet mempool; waiting for the next 1-minute block.",
+                    ? "Included in \(net) block \((blockHeight ?? 0).formatted())."
+                    : "Accepted in the \(net) mempool; waiting for the next 1-minute block.",
                 passed: confirmed
             ),
         ]
@@ -107,16 +115,14 @@ struct BlockstreamEsploraCheck: Equatable {
     var allPassed: Bool { namedChecks.allSatisfy(\.passed) }
     var failedCount: Int { namedChecks.filter { !$0.passed }.count }
 
-    static let explorerBase = "https://blockstream.info/liquidtestnet/tx/"
-    static let apiBase = "https://blockstream.info/liquidtestnet/api/tx/"
-
-    var explorerURL: URL? { URL(string: Self.explorerBase + txid) }
-    var apiURL: URL? { URL(string: Self.apiBase + txid) }
+    var explorerURL: URL? { network.explorerTransactionURL(txid: txid) }
+    var apiURL: URL? { network.esploraBaseURL.appendingPathComponent("tx/\(txid)") }
 
     /// Parse directly from Blockstream's live Esplora `/tx/<txid>` JSON response.
     static func decode(
         data: Data,
         expectedCMR: String,
+        network: LiquidNetwork = .testnet,
         costMWU: UInt64? = nil,
         signingMs: UInt64? = nil,
         leafIndex: Int? = nil
@@ -162,6 +168,7 @@ struct BlockstreamEsploraCheck: Equatable {
         }
 
         return BlockstreamEsploraCheck(
+            network: network,
             txid: tx.txid,
             version: tx.version,
             locktime: tx.locktime,
@@ -186,6 +193,7 @@ struct BlockstreamEsploraCheck: Equatable {
 
     /// Real Liquid Testnet SHRINCS spend confirmed in block 2,738,388 (for catalog & offline previews).
     static let liveTestnetSample = BlockstreamEsploraCheck(
+        network: .testnet,
         txid: "c9ba05b2d46ccbfe718543e0393e3429146a6976368d1d8686aa59fb2093661f",
         version: 2,
         locktime: 0,
@@ -253,6 +261,7 @@ enum BlockstreamCheckState: Equatable {
 ///   and direct links to both Blockstream Explorer and the raw Esplora API endpoint.
 struct BlockstreamCheckSection: View {
     let state: BlockstreamCheckState
+    var network: LiquidNetwork = .mainnet
     var isLooking = false
     var onLookAgain: () -> Void = {}
 
@@ -260,14 +269,24 @@ struct BlockstreamCheckSection: View {
 
     init(
         state: BlockstreamCheckState,
+        network: LiquidNetwork = .mainnet,
         isLooking: Bool = false,
         startsOpen: Bool = false,
         onLookAgain: @escaping () -> Void = {}
     ) {
         self.state = state
+        self.network = network
         self.isLooking = isLooking
         self.onLookAgain = onLookAgain
         _isOpen = State(initialValue: startsOpen)
+    }
+
+    private var effectiveNetwork: LiquidNetwork {
+        check?.network ?? network
+    }
+
+    private var networkDisplayName: String {
+        effectiveNetwork == .mainnet ? "Liquid" : "Liquid Testnet"
     }
 
     private var check: BlockstreamEsploraCheck? {
@@ -276,8 +295,15 @@ struct BlockstreamCheckSection: View {
     }
 
     private var isVerified: Bool { check?.allPassed == true }
+    /// True once Blockstream's mempool accepted the spend and all 5 cryptographic witness
+    /// checks passed — only waiting on the next Liquid block to confirm.
+    private var isPendingAccepted: Bool {
+        guard let check, !check.confirmed else { return false }
+        return check.namedChecks.dropLast().allSatisfy(\.passed)
+    }
+    private var hasBrandTint: Bool { isVerified || isPendingAccepted }
     private var hasFailure: Bool {
-        if let check, !check.allPassed, check.confirmed { return true }
+        if let check, !check.allPassed, !isPendingAccepted { return true }
         return false
     }
 
@@ -303,13 +329,17 @@ struct BlockstreamCheckSection: View {
     private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         return shape
-            .fill(isOpen && isVerified ? BlockstreamPalette.ice : Color(.quaternarySystemFill))
+            .fill(isOpen && hasBrandTint ? BlockstreamPalette.ice : Color(.quaternarySystemFill))
             .animation(FeltMotion.espressoTint, value: isOpen)
-            .animation(FeltMotion.espressoTint, value: isVerified)
+            .animation(FeltMotion.espressoTint, value: hasBrandTint)
             .overlay(alignment: .topTrailing) {
                 if !hasFailure {
-                    BlockstreamGlow(isOpen: isOpen, isVerified: isVerified)
-                        .offset(x: 72, y: -48)
+                    BlockstreamGlow(
+                        isOpen: isOpen,
+                        isVerified: isVerified,
+                        isPendingBrand: isPendingAccepted
+                    )
+                    .offset(x: 72, y: -48)
                 }
             }
             .clipShape(shape)
@@ -323,7 +353,10 @@ struct BlockstreamCheckSection: View {
                 if check.allPassed {
                     verdictMark("checkmark.circle.fill", .green)
                 } else if !check.confirmed {
-                    verdictMark("clock.fill", BlockstreamPalette.blue)
+                    Image(systemName: "clock.fill")
+                        .font(.title3)
+                        .foregroundStyle(BlockstreamPalette.blue)
+                        .accessibilityHidden(true)
                 } else {
                     verdictMark("xmark.circle.fill", .red)
                 }
@@ -393,7 +426,16 @@ struct BlockstreamCheckSection: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             if let check {
-                checkList(check.namedChecks.map { ($0.title, $0.detail, Optional($0.passed)) })
+                checkList(check.namedChecks.map { item in
+                    let rowState: CheckRowState = if item.passed {
+                        .passed
+                    } else if item.id == "confirmed" && !check.confirmed {
+                        .pending
+                    } else {
+                        .failed
+                    }
+                    return (item.title, item.detail, rowState)
+                })
                 summaryFacts(check)
                 BlockstreamNerdStats(check: check)
                 sourceLinks(check: check)
@@ -401,7 +443,7 @@ struct BlockstreamCheckSection: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("What Blockstream's API will show")
                         .font(.subheadline.weight(.semibold))
-                    checkList(Self.pendingChecks.map { ($0, nil, nil) })
+                    checkList(pendingChecks.map { ($0, nil, .unchecked) })
                 }
                 if case .waitingForSpend(let cmr, let prunedBytes, let costMWU) = state, !cmr.isEmpty {
                     VStack(spacing: 0) {
@@ -411,13 +453,13 @@ struct BlockstreamCheckSection: View {
                             label: "Execution cost",
                             value: "\((Double(costMWU) / 1_000_000).formatted(.number.precision(.fractionLength(2))))M mWU"
                         )
-                        BlockstreamFactRow(label: "Taproot leaf", value: "0xbe · Liquid Testnet")
+                        BlockstreamFactRow(label: "Taproot leaf", value: "0xbe · \(networkDisplayName)")
                     }
                 }
                 if case .unreachable = state {
                     lookAgain
                 }
-                Text("Read directly from Blockstream's public Liquid Testnet Esplora API, independently of felt's local BitMachine.")
+                Text("Read directly from Blockstream's public \(networkDisplayName) Esplora API, independently of felt's local BitMachine.")
                     .cashuText(.metadata)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -430,31 +472,48 @@ struct BlockstreamCheckSection: View {
         case .waitingForSpend:
             return "A Simplicity vault's SHRINCS verifier stays committed behind its 32-byte CMR until spent. Once you sign and broadcast, felt reads Blockstream's Esplora JSON to verify the on-chain witness."
         case .looking:
-            return "felt is reading your transaction directly from Blockstream's Liquid Testnet Esplora API."
+            return "felt is reading your transaction directly from Blockstream's \(networkDisplayName) Esplora API."
         case .unreachable(let reason):
             let clean = reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)
             return clean.isEmpty
                 ? "felt couldn't read Blockstream's Esplora API. Check your connection and look again."
                 : "felt couldn't read Blockstream's Esplora API (\(clean)). Check your connection and look again."
         case .checked(let check):
+            let net = check.networkDisplayName
             if check.allPassed {
-                return "Blockstream's Liquid Testnet node accepted and confirmed your SHRINCS Simplicity spend. Every witness and commitment check passed."
+                return "Blockstream's \(net) node accepted and confirmed your SHRINCS Simplicity spend. Every witness and commitment check passed."
             } else if !check.confirmed {
-                return "Blockstream's Liquid Testnet mempool accepted your Simplicity spend. It will confirm in the next 1-minute block."
+                return "Blockstream's \(net) mempool accepted your Simplicity spend. It will confirm in the next 1-minute block."
             }
             return "Blockstream's Esplora API returned this spend, and one or more witness checks did not match expectations."
         }
     }
 
-    private func checkList(_ rows: [(title: String, detail: String?, passed: Bool?)]) -> some View {
+    private enum CheckRowState {
+        case passed
+        case pending
+        case failed
+        case unchecked
+
+        var accessibilityText: String {
+            switch self {
+            case .passed: "Passed"
+            case .pending: "Waiting for block"
+            case .failed: "Did not pass"
+            case .unchecked: "Not checked yet"
+            }
+        }
+    }
+
+    private func checkList(_ rows: [(title: String, detail: String?, state: CheckRowState)]) -> some View {
         VStack(alignment: .leading, spacing: 16) {
             ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
                 HStack(alignment: .top, spacing: 12) {
-                    checkMark(row.passed)
+                    checkMark(row.state)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(row.title)
-                            .font(row.passed == nil ? .subheadline : .subheadline.weight(.medium))
-                            .foregroundStyle(row.passed == nil ? .secondary : .primary)
+                            .font(row.state == .unchecked ? .subheadline : .subheadline.weight(.medium))
+                            .foregroundStyle(row.state == .unchecked ? .secondary : .primary)
                         if let detail = row.detail {
                             Text(detail)
                                 .cashuText(.metadata)
@@ -464,25 +523,29 @@ struct BlockstreamCheckSection: View {
                     }
                 }
                 .accessibilityElement(children: .combine)
-                .accessibilityValue(row.passed.map { $0 ? "Passed" : "Did not pass" } ?? "Not checked yet")
+                .accessibilityValue(row.state.accessibilityText)
             }
         }
     }
 
     @ViewBuilder
-    private func checkMark(_ passed: Bool?) -> some View {
-        switch passed {
-        case .some(true):
+    private func checkMark(_ state: CheckRowState) -> some View {
+        switch state {
+        case .passed:
             Image(systemName: "checkmark.circle.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, .green)
                 .font(.title3)
-        case .some(false):
+        case .pending:
+            Image(systemName: "clock.fill")
+                .foregroundStyle(BlockstreamPalette.blue)
+                .font(.title3)
+        case .failed:
             Image(systemName: "xmark.circle.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.white, .red)
                 .font(.title3)
-        case .none:
+        case .unchecked:
             Image(systemName: "circle")
                 .foregroundStyle(.tertiary)
                 .font(.title3)
@@ -545,7 +608,7 @@ struct BlockstreamCheckSection: View {
         }
 
         return VStack(alignment: .leading, spacing: 8) {
-            Text("From Blockstream's public Liquid Testnet Esplora API.")
+            Text("From Blockstream's public \(check.networkDisplayName) Esplora API.")
                 .cashuText(.metadata)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -563,14 +626,16 @@ struct BlockstreamCheckSection: View {
         }
     }
 
-    private static let pendingChecks = [
-        "Simplicity Taproot leaf (0xbe)",
-        "Program commitment (CMR)",
-        "Zero Taproot annex",
-        "Pruned Simplicity program",
-        "SHRINCS signature & budget",
-        "Confirmed on Liquid Testnet",
-    ]
+    private var pendingChecks: [String] {
+        [
+            "Simplicity Taproot leaf (0xbe)",
+            "Program commitment (CMR)",
+            "Zero Taproot annex",
+            "Pruned Simplicity program",
+            "SHRINCS signature & budget",
+            "Confirmed on \(networkDisplayName)",
+        ]
+    }
 }
 
 // MARK: - Blockstream Glow
@@ -581,13 +646,20 @@ struct BlockstreamCheckSection: View {
 private struct BlockstreamGlow: View {
     let isOpen: Bool
     let isVerified: Bool
+    var isPendingBrand = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var start = Date()
 
+    private var usesBrandColor: Bool { isVerified || isPendingBrand }
+
     private var opacity: Double {
-        if isOpen { return isVerified ? 1 : 0.45 }
-        return isVerified ? 0.52 : 0.14
+        if isOpen {
+            if isVerified { return 1 }
+            return isPendingBrand ? 0.68 : 0.45
+        }
+        if isVerified { return 0.52 }
+        return isPendingBrand ? 0.34 : 0.14
     }
 
     var body: some View {
@@ -596,23 +668,23 @@ private struct BlockstreamGlow: View {
                 // Soft blurred light halo in Blockstream Blue + Liquid Teal.
                 ZStack {
                     BlockstreamMarkUpperArc()
-                        .fill(isVerified ? BlockstreamPalette.teal : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.teal : Color.secondary)
                     BlockstreamMarkLowerArc()
-                        .fill(isVerified ? BlockstreamPalette.cyan : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.cyan : Color.secondary)
                     BlockstreamMarkPointer()
-                        .fill(isVerified ? BlockstreamPalette.blue : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.blue : Color.secondary)
                 }
                 .blur(radius: 20)
-                .opacity(isVerified ? 0.72 : 0.24)
+                .opacity(isVerified ? 0.72 : (isPendingBrand ? 0.50 : 0.24))
 
                 // Faint crisp inner silhouette so the geometric mark reads subtly.
                 ZStack {
                     BlockstreamMarkUpperArc()
-                        .fill(isVerified ? BlockstreamPalette.teal : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.teal : Color.secondary)
                     BlockstreamMarkLowerArc()
-                        .fill(isVerified ? BlockstreamPalette.blue : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.blue : Color.secondary)
                     BlockstreamMarkPointer()
-                        .fill(isVerified ? BlockstreamPalette.deep : Color.secondary)
+                        .fill(usesBrandColor ? BlockstreamPalette.deep : Color.secondary)
                 }
                 .opacity(0.16)
             }
@@ -742,7 +814,10 @@ private struct BlockstreamNerdStats: View {
         }
 
         let apiRows: [StatRow] = [
-            StatRow(label: "Network", value: "Liquid Testnet (Elements)"),
+            StatRow(
+                label: "Network",
+                value: check.network == .mainnet ? "Liquid Mainnet (Elements)" : "Liquid Testnet (Elements)"
+            ),
             StatRow(label: "Esplora JSON", value: check.apiURL?.absoluteString ?? "", isCode: true),
             StatRow(label: "Explorer", value: check.explorerURL?.absoluteString ?? "", isCode: true),
         ]

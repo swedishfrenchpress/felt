@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import ShrincsKit
 import SwiftUI
@@ -59,22 +60,22 @@ enum ShrincsPath: Equatable, Hashable {
     }
 }
 
-/// Live or simulated state of a Liquid SHRINCS Simplicity vault.
+/// Live or preview state of a Liquid SHRINCS Simplicity vault.
 struct ShrincsVaultState: Equatable {
     enum Stage: Equatable {
         /// Deriving key & compiling the Simplicity contract.
         case loading
-        /// Nothing locked yet; ready to fund the Liquid Testnet Simplicity address.
+        /// Nothing locked yet; ready to move bitcoin in.
         case empty
-        /// Requesting tL-BTC from the Liquid Testnet faucet and waiting for Esplora.
+        /// Moving bitcoin in (SideSwap BTC → L-BTC on mainnet, or faucet on testnet).
         case funding
         /// L-BTC locked in the Simplicity P2TR (`0xbe`) contract.
         case protected
         /// Building the SHRINCS signature (WOTS+C chains + Merkle path) and verifying on BitMachine.
         case signing(path: ShrincsPath)
-        /// Broadcast to Liquid; waiting for the next 1-minute block.
+        /// Broadcast to Liquid; waiting for Liquid confirmation (and SideSwap BTC payout on mainnet).
         case confirming(path: ShrincsPath)
-        /// Confirmed in a Liquid block.
+        /// Confirmed on Liquid (and returned to wallet on mainnet).
         case confirmed(path: ShrincsPath)
     }
 
@@ -87,23 +88,31 @@ struct ShrincsVaultState: Equatable {
     /// Maximum compact stateful leaves on the SHRINCS_L unbalanced XMSS spine.
     static let maxStatefulLeaves = 190
 
+    var network: LiquidNetwork = .mainnet
     var stage: Stage
     var amountSats: UInt64
     var feeSats: UInt64
     /// Next unused stateful leaf index (`1...190`; `191` means all stateful leaves are spent).
     var nextLeaf: Int
-    /// Whether local leaf state was lost (simulated seed restore -> stateless fallback).
+    /// Whether local leaf state was lost (testnet/catalog simulation -> stateless fallback).
     var stateLost: Bool
     /// Simplicity Commitment Merkle Root (CMR) of the vault contract.
     var cmr: String
-    /// Liquid Testnet P2TR (`0xbe`) vault address.
+    /// Liquid P2TR (`0xbe`) vault address (`ex1p...` on mainnet, `tex1p...` on testnet).
     var address: String
+    /// Confidential Liquid P2WPKH staging address (`lq1qq...` / `tlq1qq...`) accepted by
+    /// SideSwap and Aqua; automatically unblinded and swept into `address`.
+    var stagingAddress: String = ""
+    /// Unconfidential form of `stagingAddress` (`ex1q...` / `tex1q...`) for Esplora UTXO lookup.
+    var stagingUnconfidentialAddress: String = ""
     /// Live funding UTXO currently locked in the vault, when known.
     var utxo: FundingUTXO?
-    /// Real Liquid Testnet spend transaction ID once broadcast.
+    /// Real Liquid spend transaction ID once broadcast.
     var spendTxid: String?
     /// Liquid block height when confirmed.
     var confirmedHeight: UInt32?
+    /// Bitcoin mainnet payout transaction ID returned by SideSwap on peg-out.
+    var btcPayoutTxid: String?
     /// Measured values from the most recent real `ShrincsEngine.spend` call.
     var lastPrunedProgramBytes: Int?
     var lastWitnessBytes: Int?
@@ -114,15 +123,23 @@ struct ShrincsVaultState: Equatable {
     var statefulExhausted: Bool { nextLeaf > Self.maxStatefulLeaves }
 
     var activePath: ShrincsPath {
-        (stateLost || statefulExhausted) ? .statelessFallback : .stateful(leaf: nextLeaf)
+        if network == .mainnet {
+            return statefulExhausted ? .statelessFallback : .stateful(leaf: nextLeaf)
+        }
+        return (stateLost || statefulExhausted) ? .statelessFallback : .stateful(leaf: nextLeaf)
     }
 
     var receivedSats: UInt64 {
         amountSats > feeSats ? amountSats - feeSats : 0
     }
 
+    var networkLabel: String {
+        network == .mainnet ? "Liquid" : "Liquid Testnet"
+    }
+
     /// Pre-populated with the real Liquid Testnet SHRINCS spend verified in the spike (for catalog previews).
     static let testnetSample = ShrincsVaultState(
+        network: .testnet,
         stage: .protected,
         amountSats: 100_000,
         feeSats: 5_000,
@@ -136,9 +153,10 @@ struct ShrincsVaultState: Equatable {
     )
 
     static let loadingInitial = ShrincsVaultState(
+        network: .mainnet,
         stage: .loading,
         amountSats: 0,
-        feeSats: 5_000,
+        feeSats: 1_500,
         nextLeaf: 1,
         stateLost: false,
         cmr: "",
@@ -148,25 +166,59 @@ struct ShrincsVaultState: Equatable {
         confirmedHeight: nil
     )
 
-    static func explorerURL(txid: String) -> URL? {
-        LiquidNetwork.testnet.explorerTransactionURL(txid: txid)
+    func explorerURL(txid: String) -> URL? {
+        network.explorerTransactionURL(txid: txid)
     }
 }
 
-/// Live Liquid Testnet SHRINCS vault controller backed by `ShrincsKit`
+/// Live Liquid SHRINCS vault controller backed by `ShrincsKit`
 /// (pure-Rust SHRINCS_L signer + `simplicityhl` compiler + local `BitMachine`
-/// verification + Liquid Testnet Esplora).
+/// verification + Blockstream Esplora + SideSwap Mainnet BTC ↔ L-BTC swaps).
 @MainActor
 final class ShrincsVaultController: ObservableObject {
-    /// Liquid Testnet faucet return address used as the default destination for live spends.
+    /// App-wide shared controller (mirrors `VaultManager.shared`) so the Liquid
+    /// SHRINCS balance, vault state, active SideSwap orders, and Esplora history
+    /// persist across Home, History, SendView, TransactionDetailView, and VaultScreen.
+    static let shared = ShrincsVaultController()
+
+    /// Liquid Mainnet fee (~0.164 sat/vB for ~9,136 vB confidential SHRINCS spend — >1.6x Liquid's 0.1 sat/vB floor).
+    static let mainnetLiquidFeeSats: UInt64 = 1_500
+    /// Liquid sweep fee (~0.22 sat/vB for ~1,364 vB confidential staging -> explicit vault sweep).
+    static let stagingSweepFeeSats: UInt64 = 300
+    /// Liquid Testnet fee.
+    static let testnetLiquidFeeSats: UInt64 = 5_000
+    /// Minimum BTC → L-BTC move-in on mainnet so every deposit stays safely above
+    /// SideSwap's 25,000 sat peg-out minimum after peg-in + Liquid spend fees.
+    static let mainnetMinimumMoveInSats: UInt64 = 30_000
+    /// SideSwap Mainnet minimum peg-out (`min_peg_out_amount`).
+    static let mainnetMinimumPegOutSats: UInt64 = 25_000
+    /// Liquid Testnet faucet return address used only when the app is on Testnet/Signet.
     static let faucetReturnAddress =
         "tlq1qq2tmze58e74rl0tw9cx23j47zxk0ddas95gdy0j2wzkcuejxwj8yypv93ju8yay2s3r4y6fwpuw0l322965qvse6u6zdd5mf5"
 
     @Published var state: ShrincsVaultState
     @Published var errorMessage: String?
-    /// Independent verification read from Blockstream's Liquid Testnet Esplora JSON API.
+    /// Independent verification read from Blockstream's Liquid Esplora JSON API.
     @Published var blockstreamCheck: BlockstreamCheckState
     @Published var isLookingUpBlockstream = false
+    /// Cached per-spend Blockstream Esplora verification results for receipts.
+    @Published private(set) var checksByTxid: [String: BlockstreamCheckState] = [:]
+    /// Live Liquid deposits into and SHRINCS spends out of this vault,
+    /// surfaced in Home Recent Activity and History.
+    @Published private(set) var transactions: [WalletTransaction] = []
+    /// Newest Liquid blocks from Blockstream Esplora (`GET /blocks`),
+    /// so `BlockConfirmationCard` renders the real 4-block strip identically to Bitcoin L1.
+    @Published private(set) var recentBlocks: [ChainBlock] = []
+    /// Live status label while funding (SideSwap peg-in on mainnet or faucet on testnet).
+    @Published private(set) var fundingStatusText = "Moving bitcoin in…"
+    /// Live status label while SideSwap completes a mainnet peg-out back to Bitcoin L1.
+    @Published private(set) var pegOutStatusText: String?
+    /// True while creating a SideSwap peg-in order before handing off to the Send tab.
+    @Published private(set) var isPreparingMoveIn = false
+    /// Active SideSwap mainnet peg-in (`BTC → L-BTC`), persisted across restarts.
+    @Published private(set) var activePegIn: SideSwapClient.PegOrder?
+    /// Active SideSwap mainnet peg-out (`L-BTC → BTC`), persisted across restarts.
+    @Published private(set) var activePegOut: SideSwapClient.PegOrder?
     /// Visual progress (`0...1`) of the WOTS+C hash-chain assembly overlay.
     @Published var assemblyProgress: Double = 0
     /// Whether the signing animation has completed and bloomed the root.
@@ -177,8 +229,138 @@ final class ShrincsVaultController: ObservableObject {
     @Published var chainSteps: [Int]?
 
     let isLive: Bool
+    private weak var wallet: WalletManager?
+    private var watching: AnyCancellable?
     private var seed: Data?
+    private var attachedNetwork: LiquidNetwork?
     private var task: Task<Void, Never>?
+    private var spendTxids: Set<String> = []
+    private var fundingToSpend: [String: String] = [:]
+    private var knownPegInAddresses: Set<String> = []
+    private var sweptStagingOutpoints: Set<String> = []
+    private var isSweepingStaging = false
+    private var firstSeenAt: [String: Date] = [:]
+    private var fundingStartedAt: Date?
+    private var spendStartedAt: Date?
+
+    var isMainnet: Bool { state.network == .mainnet }
+
+    var minimumMoveInSats: UInt64 {
+        isMainnet ? Self.mainnetMinimumMoveInSats : 10_000
+    }
+
+    /// True while the SHRINCS vault currently holds or is moving coins.
+    var hasActiveVault: Bool {
+        switch state.stage {
+        case .funding, .protected, .signing, .confirming: true
+        case .loading, .empty, .confirmed: false
+        }
+    }
+
+    /// Adapter for Home's `VaultRow` so the Liquid SHRINCS balance and stage
+    /// remain visible on the Home screen just like Bitcoin PQSB.
+    var vaultRowStatus: VaultStatus? {
+        switch state.stage {
+        case .loading, .empty, .confirmed:
+            return nil
+        case .funding:
+            return VaultStatus(
+                stage: .movingIn,
+                payment: VaultStatus.Payment(
+                    id: activePegIn?.orderId ?? state.utxo?.txid ?? "liquid-funding",
+                    sentAt: fundingStartedAt ?? activePegIn?.createdAt ?? Date(),
+                    fee: 0,
+                    usualWait: isMainnet ? 20 * 60 : 20
+                ),
+                spendID: nil,
+                amount: state.amountSats > 0 ? state.amountSats : (activePegIn?.expectedAmountSats ?? 0),
+                fee: state.feeSats,
+                address: state.address
+            )
+        case .protected:
+            return VaultStatus(
+                stage: .protected,
+                payment: nil,
+                spendID: nil,
+                amount: state.amountSats,
+                fee: state.feeSats,
+                address: state.address
+            )
+        case .signing:
+            return VaultStatus(
+                stage: .opening(tries: 0),
+                payment: nil,
+                spendID: nil,
+                amount: state.amountSats,
+                fee: state.feeSats,
+                address: state.address
+            )
+        case .confirming:
+            return VaultStatus(
+                stage: .movingOut,
+                payment: VaultStatus.Payment(
+                    id: state.spendTxid ?? "liquid-spend",
+                    sentAt: spendStartedAt ?? activePegOut?.createdAt ?? Date(),
+                    fee: state.feeSats,
+                    usualWait: isMainnet ? 120 : 60
+                ),
+                spendID: state.spendTxid,
+                amount: state.amountSats,
+                fee: state.feeSats,
+                address: state.address
+            )
+        }
+    }
+
+    /// True when `address` is a SideSwap peg-in address created for this SHRINCS vault.
+    func isPegInAddress(_ address: String) -> Bool {
+        if activePegIn?.pegAddress == address { return true }
+        return knownPegInAddresses.contains(address)
+    }
+
+    /// Mirrors `VaultManager.allowsPayment(to:amount:)` for SendView guardrails.
+    func allowsPayment(to address: String, amount: UInt64) -> Bool {
+        guard isPegInAddress(address) else { return true }
+        guard case .empty = state.stage else { return false }
+        return amount >= minimumMoveInSats
+    }
+
+    /// True when `txid` belongs to this SHRINCS Simplicity vault on Liquid.
+    func isShrincsTransaction(_ txid: String) -> Bool {
+        if spendTxids.contains(txid) || fundingToSpend[txid] != nil { return true }
+        if state.spendTxid == txid || state.utxo?.txid == txid { return true }
+        return transactions.contains { $0.id == txid }
+    }
+
+    /// Returns the SHRINCS spend transaction ID associated with `txid`, if any.
+    func blockstreamSpendTxid(forTransaction txid: String) -> String? {
+        if spendTxids.contains(txid) || state.spendTxid == txid {
+            return txid
+        }
+        return fundingToSpend[txid]
+    }
+
+    /// Blockstream verification state for a receipt in `TransactionDetailView`:
+    /// - SHRINCS spend tx: always shows Checked by Blockstream (live lookup).
+    /// - Funding tx spent by a SHRINCS spend: shows Checked by Blockstream once
+    ///   that spend exists (mirrors `EspressoChecks.state(forTransaction:)`).
+    /// - Any unrelated transaction: `nil` (never shown).
+    func blockstreamState(forTransaction txid: String) -> BlockstreamCheckState? {
+        if spendTxids.contains(txid) || state.spendTxid == txid {
+            if let cached = checksByTxid[txid] { return cached }
+            if txid == state.spendTxid {
+                switch blockstreamCheck {
+                case .waitingForSpend: return .looking
+                default: return blockstreamCheck
+                }
+            }
+            return .looking
+        }
+        if let spendTxid = fundingToSpend[txid] {
+            return checksByTxid[spendTxid] ?? .looking
+        }
+        return nil
+    }
 
     init(initial: ShrincsVaultState = .loadingInitial, isLive: Bool = true) {
         self.state = initial
@@ -194,33 +376,111 @@ final class ShrincsVaultController: ObservableObject {
         }
     }
 
-    /// Derive the real SHRINCS Simplicity vault from the wallet's mnemonic and sync with Liquid Testnet Esplora.
-    func attach(mnemonic: String?) async {
+    // MARK: - Following the wallet
+
+    /// Attach to `WalletManager`, matching `wallet.network` (Bitcoin mainnet -> Liquid mainnet
+    /// with live SideSwap swaps; non-mainnet -> Liquid Testnet with faucet).
+    func attach(to wallet: WalletManager) async {
         guard isLive else { return }
-        let entropy = Data((mnemonic ?? "felt-liquid-testnet-shrincs-demo").utf8)
-        let derived = ShrincsEngine.deriveSeed(from: entropy)
-        if seed == derived, !state.address.isEmpty {
+        if self.wallet !== wallet {
+            self.wallet = wallet
+            watching = wallet.$transactions.map { _ in () }
+                .merge(with: wallet.$network.map { _ in () })
+                .merge(with: wallet.$needsOnboarding.map { _ in () })
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] in
+                    guard let self, let wallet = self.wallet else { return }
+                    Task { await self.attach(to: wallet) }
+                }
+        }
+
+        guard let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else {
+            resetForDisconnectedWallet()
+            return
+        }
+
+        let targetNetwork: LiquidNetwork = (wallet.network == .bitcoin) ? .mainnet : .testnet
+        await configure(mnemonic: mnemonic, network: targetNetwork)
+    }
+
+    private func resetForDisconnectedWallet() {
+        seed = nil
+        attachedNetwork = nil
+        activePegIn = nil
+        activePegOut = nil
+        transactions = []
+        recentBlocks = []
+        spendTxids = []
+        fundingToSpend = [:]
+        checksByTxid = [:]
+        state = .loadingInitial
+        state.stage = .empty
+    }
+
+    private func configure(mnemonic: String, network: LiquidNetwork) async {
+        let derived = ShrincsEngine.deriveSeed(from: Data(mnemonic.utf8))
+        if seed == derived, attachedNetwork == network, !state.address.isEmpty {
             await refresh()
             return
         }
+
         seed = derived
+        attachedNetwork = network
         errorMessage = nil
-        state.stage = .loading
+        transactions = []
+        recentBlocks = []
+        spendTxids = []
+        fundingToSpend = [:]
+        checksByTxid = [:]
+        pegOutStatusText = nil
+        state = ShrincsVaultState(
+            network: network,
+            stage: .loading,
+            amountSats: 0,
+            feeSats: network == .mainnet ? Self.mainnetLiquidFeeSats : Self.testnetLiquidFeeSats,
+            nextLeaf: 1,
+            stateLost: false,
+            cmr: "",
+            address: "",
+            utxo: nil,
+            spendTxid: nil,
+            confirmedHeight: nil
+        )
 
         do {
             let info = try await Task.detached(priority: .userInitiated) {
-                try ShrincsEngine.vaultInfo(seed: derived, network: .testnet)
+                try ShrincsEngine.vaultInfo(seed: derived, network: network)
             }.value
+            guard seed == derived, attachedNetwork == network else { return }
             state.cmr = info.cmr
             state.address = info.address
-            state.nextLeaf = Self.loadNextLeaf(forCMR: info.cmr)
-            if case .waitingForSpend = blockstreamCheck {
-                blockstreamCheck = .waitingForSpend(
-                    cmr: info.cmr,
-                    prunedBytes: state.activePath.prunedProgramBytes,
-                    costMWU: state.activePath.costMWU
-                )
+            state.stagingAddress = info.stagingAddress
+            state.stagingUnconfidentialAddress = info.stagingUnconfidentialAddress
+            #if DEBUG
+            let initMsg = "[shrincs] configured network=\(state.networkLabel) vault=\(info.address) staging=\(info.stagingAddress)"
+            AppLogger.network.notice("\(initMsg, privacy: .public)")
+            print(initMsg)
+            #endif
+            state.nextLeaf = Self.loadNextLeaf(forCMR: info.cmr, network: network)
+            knownPegInAddresses = Self.loadKnownPegInAddresses(forCMR: info.cmr, network: network)
+            let loadedPegIn = Self.loadOrder(key: Self.pegInKey(cmr: info.cmr, network: network))
+            if let loadedPegIn, loadedPegIn.receiveAddress == info.stagingAddress {
+                activePegIn = loadedPegIn
+            } else {
+                // Drop any legacy peg-in targeting an unconfidential ex1p... address so
+                // it never blocks new confidential lq1q... swaps.
+                activePegIn = nil
+                UserDefaults.standard.removeObject(forKey: Self.pegInKey(cmr: info.cmr, network: network))
             }
+            activePegOut = Self.loadOrder(key: Self.pegOutKey(cmr: info.cmr, network: network))
+            if let pegOut = activePegOut, let spend = pegOut.spendTxid {
+                state.spendTxid = spend
+            }
+            blockstreamCheck = .waitingForSpend(
+                cmr: info.cmr,
+                prunedBytes: state.activePath.prunedProgramBytes,
+                costMWU: state.activePath.costMWU
+            )
             await refresh()
         } catch {
             errorMessage = error.localizedDescription
@@ -228,53 +488,362 @@ final class ShrincsVaultController: ObservableObject {
         }
     }
 
-    /// Poll Liquid Testnet Esplora for live UTXOs at this SHRINCS Simplicity vault address.
+    /// Poll Blockstream Esplora (and active SideSwap orders on mainnet) for live vault state.
     func refresh() async {
         guard isLive, !state.address.isEmpty else { return }
         errorMessage = nil
+        let address = state.address
+        let network = state.network
         do {
-            let utxos = try await LiquidEsplora.utxos(for: state.address)
-            if let spendable = utxos.first(where: { $0.value > state.feeSats }) {
+            #if DEBUG
+            let startMsg = "[shrincs] refresh network=\(state.networkLabel) addr=\(address)"
+            AppLogger.network.notice("\(startMsg, privacy: .public)")
+            print(startMsg)
+            #endif
+            async let utxosCall = LiquidEsplora.utxos(for: address, network: network)
+            async let txsCall = LiquidEsplora.addressTransactions(for: address, network: network)
+            async let blocksCall = LiquidEsplora.recentBlocks(network: network)
+            let stagingLookup = state.stagingUnconfidentialAddress
+            async let stagingUtxosCall: [LiquidEsplora.UTXO] = stagingLookup.isEmpty
+                ? []
+                : ((try? await LiquidEsplora.utxos(for: stagingLookup, network: network)) ?? [])
+            let utxos = try await utxosCall
+            let rawTxs = try? await txsCall
+            if let rawTxs {
+                applyAddressHistory(rawTxs, vaultAddress: address, network: network)
+            }
+            if let blocks = try? await blocksCall, !blocks.isEmpty {
+                recentBlocks = blocks
+            }
+            let stagingUtxos = await stagingUtxosCall
+            #if DEBUG
+            let utxoDesc = utxos.map { "\($0.txid.prefix(8)):\($0.vout)=\($0.value.map(String.init) ?? "blinded")" }.joined(separator: ",")
+            let resMsg = "[shrincs] utxos=\(utxos.count) [\(utxoDesc)] staging=\(stagingUtxos.count) txs=\(rawTxs?.count ?? -1) stage=\(state.stage)"
+            AppLogger.network.notice("\(resMsg, privacy: .public)")
+            print(resMsg)
+            #endif
+
+            // If L-BTC arrived at our confidential staging address (from SideSwap or Aqua),
+            // automatically unblind and sweep it into our explicit SHRINCS Simplicity vault!
+            if !stagingUtxos.isEmpty, await sweepConfidentialStagingIfNeeded(stagingUtxos, network: network) {
+                return
+            }
+
+            let spendableUtxos = utxos
+                .compactMap { u -> (txid: String, vout: UInt32, value: UInt64)? in
+                    guard let value = u.value, value > state.feeSats else { return nil }
+                    return (u.txid, u.vout, value)
+                }
+                .sorted { $0.value > $1.value }
+
+            if let spendable = spendableUtxos.first {
                 state.utxo = ShrincsVaultState.FundingUTXO(
                     txid: spendable.txid,
                     vout: spendable.vout,
                     value: spendable.value
                 )
                 state.amountSats = spendable.value
+
+                // If a peg-in was in flight and L-BTC has now landed, clear the pending order.
+                if activePegIn != nil {
+                    clearActivePegIn()
+                }
+
                 if case .confirming = state.stage {
                     // Wait for broadcast spend to consume the UTXO.
+                } else if case .signing = state.stage {
+                    // Keep active signing flow untouched.
                 } else {
                     state.stage = .protected
                 }
             } else {
                 state.utxo = nil
-                if case .confirming(let path) = state.stage, let txid = state.spendTxid {
-                    if let height = try? await LiquidEsplora.confirmedHeight(txid: txid) {
-                        state.confirmedHeight = height
-                        state.stage = .confirmed(path: path)
-                    }
-                } else if case .confirmed = state.stage {
-                    // Keep the confirmed receipt on screen until the user taps Done / Try next.
+                if isMainnet {
+                    await syncMainnetOrdersWhenVaultEmpty()
                 } else {
-                    state.amountSats = 0
-                    state.stage = .empty
+                    await syncTestnetStateWhenVaultEmpty()
                 }
             }
+        } catch is CancellationError {
+            return
+        } catch let urlError as URLError where urlError.code == .cancelled {
+            return
         } catch {
-            errorMessage = "Couldn't reach Liquid Testnet Esplora: \(error.localizedDescription)"
+            #if DEBUG
+            let errMsg = "[shrincs] refresh error=\(error.localizedDescription)"
+            AppLogger.network.error("\(errMsg, privacy: .public)")
+            print(errMsg)
+            #endif
+            errorMessage = "Couldn't reach Blockstream \(state.networkLabel) Esplora: \(error.localizedDescription)"
             if case .loading = state.stage { state.stage = .empty }
         }
     }
 
-    /// Request 100,000 sat tL-BTC from the public Liquid Testnet faucet to this vault address.
+    /// Unblind any confidential (or explicit) L-BTC UTXO arriving at `stagingAddress`
+    /// (`lq1qq...` / `tlq1qq...`) and sweep it into our explicit SHRINCS Simplicity vault.
+    private func sweepConfidentialStagingIfNeeded(
+        _ stagingUtxos: [LiquidEsplora.UTXO],
+        network: LiquidNetwork
+    ) async -> Bool {
+        guard !isSweepingStaging, let seed else { return false }
+        guard let candidate = stagingUtxos.first(where: { !sweptStagingOutpoints.contains("\($0.txid):\($0.vout)") }) else {
+            return false
+        }
+        let outpointKey = "\(candidate.txid):\(candidate.vout)"
+        isSweepingStaging = true
+        defer { isSweepingStaging = false }
+
+        do {
+            fundingStatusText = "Locking into SHRINCS vault…"
+            let fundingHex = try await LiquidEsplora.transactionHex(txid: candidate.txid, network: network)
+            let sweepFee = Self.stagingSweepFeeSats
+            let sweep = try await Task.detached(priority: .userInitiated) {
+                try ShrincsEngine.sweepStaging(
+                    seed: seed,
+                    fundingTxHex: fundingHex,
+                    vout: candidate.vout,
+                    feeSats: sweepFee,
+                    network: network
+                )
+            }.value
+            let sweepTxid = try await LiquidEsplora.broadcast(rawHex: sweep.rawHex, network: network)
+            sweptStagingOutpoints.insert(outpointKey)
+            #if DEBUG
+            let okMsg = "[shrincs] swept staging \(outpointKey) -> \(sweepTxid) in=\(sweep.amountIn) out=\(sweep.amountOut) fee=\(sweep.fee)"
+            AppLogger.network.notice("\(okMsg, privacy: .public)")
+            print(okMsg)
+            #endif
+            state.utxo = ShrincsVaultState.FundingUTXO(
+                txid: sweepTxid,
+                vout: 0,
+                value: sweep.amountOut
+            )
+            state.amountSats = sweep.amountOut
+            if activePegIn?.receiveAddress == state.stagingAddress {
+                clearActivePegIn()
+            }
+            state.stage = .protected
+            fundingStatusText = "Moving bitcoin in…"
+            HapticFeedback.notification(.success)
+            if let rawTxs = try? await LiquidEsplora.addressTransactions(for: state.address, network: network) {
+                applyAddressHistory(rawTxs, vaultAddress: state.address, network: network)
+            }
+            return true
+        } catch {
+            #if DEBUG
+            let errMsg = "[shrincs] sweep error for \(outpointKey): \(error.localizedDescription)"
+            AppLogger.network.error("\(errMsg, privacy: .public)")
+            print(errMsg)
+            #endif
+            // Ignore non-L-BTC or dust staging UTXOs so they don't loop forever.
+            if error.localizedDescription.contains("not L-BTC") || error.localizedDescription.contains("cover sweep fee") {
+                sweptStagingOutpoints.insert(outpointKey)
+            } else {
+                errorMessage = "Couldn't lock staged L-BTC into vault: \(error.localizedDescription)"
+            }
+            return false
+        }
+    }
+
+    private func syncTestnetStateWhenVaultEmpty() async {
+        if case .confirming(let path) = state.stage, let txid = state.spendTxid {
+            if let height = try? await LiquidEsplora.confirmedHeight(txid: txid, network: .testnet) {
+                state.confirmedHeight = height
+                state.stage = .confirmed(path: path)
+            }
+        } else if case .confirmed = state.stage {
+            // Keep confirmed receipt until user taps Done.
+        } else if case .funding = state.stage {
+            // Keep active faucet flow untouched.
+        } else {
+            state.amountSats = 0
+            state.stage = .empty
+        }
+    }
+
+    private func syncMainnetOrdersWhenVaultEmpty() async {
+        // 1) Check active peg-out (L-BTC -> BTC back to felt wallet).
+        if let pegOut = activePegOut {
+            let path = state.activePath
+            if let spendTxid = pegOut.spendTxid {
+                state.spendTxid = spendTxid
+                if let height = try? await LiquidEsplora.confirmedHeight(txid: spendTxid, network: .mainnet) {
+                    state.confirmedHeight = height
+                }
+            }
+            if let status = try? await SideSwapClient.pegStatus(orderId: pegOut.orderId, isPegIn: false),
+               let entry = status.list.first {
+                if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
+                    state.btcPayoutTxid = payoutTxid
+                    pegOutStatusText = "Sent back to your Bitcoin wallet"
+                    clearActivePegOut()
+                    state.stage = .confirmed(path: path)
+                    await refreshBlockstreamCheck()
+                    await wallet?.sync()
+                    return
+                }
+                pegOutStatusText = Self.describePegOut(entry)
+                if case .confirmed = state.stage {
+                    // Already marked confirmed.
+                } else {
+                    state.stage = .confirming(path: path)
+                }
+                return
+            }
+            if case .confirming = state.stage { return }
+            if pegOut.spendTxid != nil {
+                state.stage = .confirming(path: path)
+                pegOutStatusText = pegOutStatusText ?? "Confirming on Liquid…"
+                return
+            }
+        }
+
+        // 2) Check active peg-in (BTC -> L-BTC into our SHRINCS ex1p... address).
+        if let pegIn = activePegIn {
+            let localTx = wallet?.transactions.first {
+                $0.type == .outgoing && $0.address == pegIn.pegAddress
+            }
+            let sideSwapStatus = try? await SideSwapClient.pegStatus(orderId: pegIn.orderId, isPegIn: true)
+            let remoteEntry = sideSwapStatus?.list.first
+
+            if localTx != nil || remoteEntry != nil {
+                let amount = remoteEntry?.amount ?? localTx?.amount ?? pegIn.expectedAmountSats ?? 0
+                state.amountSats = amount
+                fundingStartedAt = fundingStartedAt ?? localTx?.date ?? pegIn.createdAt
+                if let entry = remoteEntry {
+                    fundingStatusText = Self.describePegIn(entry)
+                } else if localTx?.status == .completed {
+                    fundingStatusText = "Confirming on Bitcoin (1/2)…"
+                } else {
+                    fundingStatusText = "Confirming on Bitcoin (0/2)…"
+                }
+                state.stage = .funding
+                return
+            }
+        }
+
+        if case .confirmed = state.stage {
+            // Keep confirmed receipt until Done.
+        } else {
+            state.amountSats = 0
+            state.stage = .empty
+        }
+    }
+
+    private func applyAddressHistory(_ rawTxs: [LiquidEsplora.AddressTx], vaultAddress: String, network: LiquidNetwork) {
+        var mapped: [WalletTransaction] = []
+        var spends: Set<String> = []
+        var fundingMap: [String: String] = [:]
+
+        for tx in rawTxs {
+            let spendingInputs = tx.vin.filter { $0.prevout?.scriptpubkey_address == vaultAddress }
+            let isSpend = !spendingInputs.isEmpty
+            let confirmed = tx.status.confirmed
+            let confirmedAt = tx.status.block_time.map { Date(timeIntervalSince1970: TimeInterval($0)) }
+            let date: Date
+            if let confirmedAt {
+                date = confirmedAt
+            } else {
+                if firstSeenAt[tx.txid] == nil { firstSeenAt[tx.txid] = Date() }
+                date = firstSeenAt[tx.txid] ?? Date()
+            }
+
+            if isSpend {
+                spends.insert(tx.txid)
+                for input in spendingInputs {
+                    if let prevTxid = input.txid {
+                        fundingMap[prevTxid] = tx.txid
+                    }
+                }
+                let spentTotal = spendingInputs.reduce(UInt64(0)) { $0 + ($1.prevout?.value ?? 0) }
+                let fee = tx.fee ?? state.feeSats
+                let netAmount = spentTotal > fee ? spentTotal - fee : spentTotal
+                let destination = tx.vout.first(where: {
+                    $0.scriptpubkey_type != "fee" && $0.scriptpubkey_address != vaultAddress
+                })?.scriptpubkey_address
+
+                mapped.append(WalletTransaction(
+                    id: tx.txid,
+                    amount: netAmount,
+                    type: .outgoing,
+                    isSelfTransfer: true,
+                    date: date,
+                    status: confirmed ? .completed : .pending,
+                    fee: fee,
+                    address: destination,
+                    confirmedHeight: tx.status.block_height,
+                    confirmedAt: confirmedAt
+                ))
+            } else {
+                let fundedTotal = tx.vout
+                    .filter { $0.scriptpubkey_address == vaultAddress }
+                    .reduce(UInt64(0)) { $0 + ($1.value ?? 0) }
+                guard fundedTotal > 0 else { continue }
+                mapped.append(WalletTransaction(
+                    id: tx.txid,
+                    amount: fundedTotal,
+                    type: .incoming,
+                    isSelfTransfer: false,
+                    date: date,
+                    status: confirmed ? .completed : .pending,
+                    fee: 0,
+                    address: vaultAddress,
+                    confirmedHeight: tx.status.block_height,
+                    confirmedAt: confirmedAt
+                ))
+            }
+        }
+
+        spendTxids = spends
+        fundingToSpend = fundingMap
+        transactions = mapped.sorted { $0.date > $1.date }
+
+        // Never reuse a stateful leaf if chain history shows more spends than local storage.
+        let floorNextLeaf = min(spends.count + 1, ShrincsVaultState.maxStatefulLeaves + 1)
+        if floorNextLeaf > state.nextLeaf, !state.cmr.isEmpty {
+            state.nextLeaf = floorNextLeaf
+            Self.saveNextLeaf(floorNextLeaf, forCMR: state.cmr, network: network)
+        }
+    }
+
+    // MARK: - Moving bitcoin in
+
+    /// Mainnet: create (or reuse) a SideSwap BTC → L-BTC peg-in order paying into our
+    /// confidential Liquid Mainnet staging address (`lq1qq...`), which `felt` automatically
+    /// unblinds and sweeps into the explicit SHRINCS Simplicity vault (`ex1p...`).
+    func prepareMainnetMoveInAddress() async -> String? {
+        guard isLive, isMainnet, !state.stagingAddress.isEmpty else { return nil }
+        if let existing = activePegIn, existing.receiveAddress == state.stagingAddress {
+            return existing.pegAddress
+        }
+        errorMessage = nil
+        isPreparingMoveIn = true
+        defer { isPreparingMoveIn = false }
+        do {
+            let order = try await SideSwapClient.createPegIn(liquidReceiveAddress: state.stagingAddress)
+            activePegIn = order
+            knownPegInAddresses.insert(order.pegAddress)
+            Self.saveOrder(order, key: Self.pegInKey(cmr: state.cmr, network: .mainnet))
+            Self.saveKnownPegInAddresses(knownPegInAddresses, forCMR: state.cmr, network: .mainnet)
+            return order.pegAddress
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
+    }
+
+    /// Testnet only: request 100,000 sat tL-BTC from the public Liquid Testnet faucet.
     func fundFromFaucet() {
         guard isLive, !state.address.isEmpty else {
             state.amountSats = 100_000
             state.stage = .protected
             return
         }
+        guard !isMainnet else { return }
         task?.cancel()
         errorMessage = nil
+        fundingStartedAt = Date()
+        fundingStatusText = "Requesting test sats…"
         state.stage = .funding
         let address = state.address
 
@@ -282,26 +851,34 @@ final class ShrincsVaultController: ObservableObject {
             guard let self else { return }
             do {
                 _ = try await LiquidEsplora.requestFaucet(address: address)
-                // Poll Esplora up to ~20s for the faucet transaction to propagate.
-                for _ in 0..<8 {
-                    try? await Task.sleep(for: .seconds(2.5))
+                guard !Task.isCancelled else { return }
+                self.fundingStatusText = "Waiting for Liquid mempool…"
+                for _ in 0..<15 {
+                    try? await Task.sleep(for: .seconds(2))
                     guard !Task.isCancelled else { return }
-                    let utxos = (try? await LiquidEsplora.utxos(for: address)) ?? []
-                    if let spendable = utxos.first(where: { $0.value > self.state.feeSats }) {
+                    let utxos = (try? await LiquidEsplora.utxos(for: address, network: .testnet)) ?? []
+                    if let spendable = utxos.first(where: { ($0.value ?? 0) > self.state.feeSats }),
+                       let value = spendable.value {
                         self.state.utxo = ShrincsVaultState.FundingUTXO(
                             txid: spendable.txid,
                             vout: spendable.vout,
-                            value: spendable.value
+                            value: value
                         )
-                        self.state.amountSats = spendable.value
+                        self.state.amountSats = value
                         self.state.stage = .protected
+                        self.fundingStatusText = "Moving bitcoin in…"
                         HapticFeedback.notification(.success)
+                        if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: .testnet) {
+                            self.applyAddressHistory(rawTxs, vaultAddress: address, network: .testnet)
+                        }
                         return
                     }
                 }
+                self.fundingStatusText = "Moving bitcoin in…"
                 self.errorMessage = "Faucet sent coins, still waiting for Liquid Testnet Esplora. Pull to refresh in a moment."
                 self.state.stage = .empty
             } catch {
+                self.fundingStatusText = "Moving bitcoin in…"
                 self.errorMessage = error.localizedDescription
                 self.state.stage = .empty
             }
@@ -309,33 +886,88 @@ final class ShrincsVaultController: ObservableObject {
     }
 
     func toggleSeedRestore() {
-        guard case .protected = state.stage else { return }
+        guard !isMainnet, case .protected = state.stage else { return }
         state.stateLost.toggle()
         HapticFeedback.selection()
     }
 
-    /// Sign on-device with `ShrincsKit` (BitMachine-verified) and broadcast live to Liquid Testnet.
+    // MARK: - Moving bitcoin back to wallet
+
+    /// Sign on-device with `ShrincsKit` (BitMachine-verified) and broadcast live.
+    /// On Mainnet, creates a SideSwap L-BTC → BTC peg-out straight back to a fresh
+    /// Bitcoin Mainnet receive address from `felt`'s wallet.
     func signAndMoveBack(reduceMotion: Bool) {
         guard case .protected = state.stage else { return }
         let path = state.activePath
         errorMessage = nil
+
+        if isLive, isMainnet {
+            guard !path.isStateless else {
+                errorMessage = "All 190 stateful leaves have been spent. Stateless mainnet proving is not yet enabled."
+                return
+            }
+            guard let utxo = state.utxo else {
+                errorMessage = "No spendable Liquid UTXO found in vault."
+                return
+            }
+            guard utxo.value > state.feeSats, (utxo.value - state.feeSats) >= Self.mainnetMinimumPegOutSats else {
+                errorMessage = "Vault balance (\(utxo.value.formatted()) sat) is below SideSwap's \(Self.mainnetMinimumPegOutSats.formatted()) sat peg-out minimum after fees."
+                return
+            }
+            guard wallet != nil else {
+                errorMessage = "Wallet is not ready yet."
+                return
+            }
+        }
+
         task?.cancel()
         assemblyProgress = reduceMotion ? 1 : 0
         assemblyDone = reduceMotion
         chainSteps = nil
+        pegOutStatusText = nil
+        state.btcPayoutTxid = nil
         state.stage = .signing(path: path)
         showsSigning = true
 
-        // Live stateful spend on Liquid Testnet when we have a real seed and UTXO.
+        // Live stateful spend on Liquid (Mainnet via SideSwap, or Testnet via faucet return).
         if isLive, !path.isStateless, let seed, let utxo = state.utxo {
             let leaf = UInt32(state.nextLeaf)
             let fee = state.feeSats
             let cmr = state.cmr
+            let address = state.address
+            let network = state.network
+
             task = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    if !reduceMotion { self.assemblyProgress = 0.2 }
-                    let fundingHex = try await LiquidEsplora.transactionHex(txid: utxo.txid)
+                    if !reduceMotion { self.assemblyProgress = 0.15 }
+
+                    // 1) Resolve destination Liquid address:
+                    //    - Mainnet: create SideSwap L-BTC -> BTC peg-out to our own felt Bitcoin address!
+                    //    - Testnet: return to Liquid Testnet faucet address.
+                    let destinationLiquidAddress: String
+                    var createdPegOut: SideSwapClient.PegOrder?
+                    if network == .mainnet {
+                        guard let wallet = self.wallet else {
+                            throw SideSwapClient.ClientError.serverError("Wallet unavailable.")
+                        }
+                        let btcReturnAddress = try await wallet.engine.receiveAddress().address
+                        let order = try await SideSwapClient.createPegOut(
+                            bitcoinReceiveAddress: btcReturnAddress,
+                            blocks: 2
+                        )
+                        createdPegOut = order
+                        self.activePegOut = order
+                        Self.saveOrder(order, key: Self.pegOutKey(cmr: cmr, network: .mainnet))
+                        destinationLiquidAddress = order.pegAddress
+                    } else {
+                        destinationLiquidAddress = Self.faucetReturnAddress
+                    }
+
+                    guard !Task.isCancelled else { return }
+                    if !reduceMotion { self.assemblyProgress = 0.30 }
+
+                    let fundingHex = try await LiquidEsplora.transactionHex(txid: utxo.txid, network: network)
                     if !reduceMotion { self.assemblyProgress = 0.45 }
 
                     let result = try await Task.detached(priority: .userInitiated) {
@@ -344,9 +976,9 @@ final class ShrincsVaultController: ObservableObject {
                             leafIndex: leaf,
                             fundingTxHex: fundingHex,
                             vout: utxo.vout,
-                            destinationAddress: Self.faucetReturnAddress,
+                            destinationAddress: destinationLiquidAddress,
                             feeSats: fee,
-                            network: .testnet
+                            network: network
                         )
                     }.value
                     guard !Task.isCancelled else { return }
@@ -366,15 +998,27 @@ final class ShrincsVaultController: ObservableObject {
                         }
                     }
 
-                    // Broadcast real signed Elements transaction to Liquid Testnet!
-                    let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex)
+                    // 2) Broadcast real signed Elements transaction to Liquid!
+                    let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
 
                     let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
-                    Self.saveNextLeaf(next, forCMR: cmr)
+                    Self.saveNextLeaf(next, forCMR: cmr, network: network)
                     self.state.nextLeaf = next
                     self.state.spendTxid = broadcastTxid
                     self.state.confirmedHeight = nil
+                    self.spendStartedAt = Date()
+                    self.spendTxids.insert(broadcastTxid)
+                    self.fundingToSpend[utxo.txid] = broadcastTxid
+
+                    if var order = createdPegOut {
+                        order.spendTxid = broadcastTxid
+                        order.expectedAmountSats = utxo.value > fee ? utxo.value - fee : 0
+                        self.activePegOut = order
+                        Self.saveOrder(order, key: Self.pegOutKey(cmr: cmr, network: .mainnet))
+                        self.pegOutStatusText = "Confirming on Liquid (0/2)…"
+                    }
+
                     self.assemblyDone = true
                     HapticFeedback.notification(.success)
 
@@ -383,18 +1027,46 @@ final class ShrincsVaultController: ObservableObject {
                     self.showsSigning = false
                     self.state.stage = .confirming(path: path)
                     await self.refreshBlockstreamCheck()
+                    await self.refreshRecentBlocks()
+                    if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: network) {
+                        self.applyAddressHistory(rawTxs, vaultAddress: address, network: network)
+                    }
 
-                    // Poll Liquid Testnet Esplora until the 1-minute block confirms it.
-                    for _ in 0..<24 {
+                    // 3) Poll until Liquid confirms (and on mainnet, until SideSwap broadcasts BTC payout).
+                    for _ in 0..<60 {
                         try? await Task.sleep(for: .seconds(5))
                         guard !Task.isCancelled else { return }
-                        if let height = try? await LiquidEsplora.confirmedHeight(txid: broadcastTxid) {
+
+                        if self.state.confirmedHeight == nil,
+                           let height = try? await LiquidEsplora.confirmedHeight(txid: broadcastTxid, network: network) {
                             self.state.confirmedHeight = height
                             self.state.utxo = nil
-                            self.state.stage = .confirmed(path: path)
                             await self.refreshBlockstreamCheck()
-                            HapticFeedback.notification(.success)
-                            return
+                            await self.refreshRecentBlocks()
+                            if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: network) {
+                                self.applyAddressHistory(rawTxs, vaultAddress: address, network: network)
+                            }
+                            if network == .testnet {
+                                self.state.stage = .confirmed(path: path)
+                                HapticFeedback.notification(.success)
+                                return
+                            }
+                        }
+
+                        if network == .mainnet, let order = self.activePegOut,
+                           let status = try? await SideSwapClient.pegStatus(orderId: order.orderId, isPegIn: false),
+                           let entry = status.list.first {
+                            self.pegOutStatusText = Self.describePegOut(entry)
+                            if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
+                                self.state.btcPayoutTxid = payoutTxid
+                                self.state.utxo = nil
+                                self.clearActivePegOut()
+                                self.state.stage = .confirmed(path: path)
+                                await self.refreshBlockstreamCheck()
+                                await self.wallet?.sync()
+                                HapticFeedback.notification(.success)
+                                return
+                            }
                         }
                     }
                 } catch {
@@ -406,7 +1078,7 @@ final class ShrincsVaultController: ObservableObject {
             return
         }
 
-        // Offline catalog preview or stateless fallback UI demonstration.
+        // Offline catalog preview or testnet stateless fallback UI demonstration.
         task = Task { [weak self] in
             guard let self else { return }
             if !reduceMotion {
@@ -453,11 +1125,19 @@ final class ShrincsVaultController: ObservableObject {
         showsSigning = false
         assemblyProgress = 0
         assemblyDone = false
+        pegOutStatusText = nil
         if isLive {
             state.stage = .empty
             Task { await refresh() }
         } else {
             state.stage = .protected
+        }
+    }
+
+    func refreshRecentBlocks() async {
+        guard isLive else { return }
+        if let blocks = try? await LiquidEsplora.recentBlocks(network: state.network), !blocks.isEmpty {
+            recentBlocks = blocks
         }
     }
 
@@ -470,54 +1150,192 @@ final class ShrincsVaultController: ObservableObject {
             )
             return
         }
+        await lookUpBlockstreamCheck(forTransaction: txid, force: true)
+    }
+
+    /// Fetch and verify a SHRINCS spend transaction's raw Esplora JSON from Blockstream,
+    /// caching the result for both `ShrincsVaultView` and `TransactionDetailView`.
+    func lookUpBlockstreamCheck(forTransaction txid: String, force: Bool = false) async {
+        guard let spendTxid = blockstreamSpendTxid(forTransaction: txid) else { return }
+        if !force, case .checked(let existing) = checksByTxid[spendTxid], existing.confirmed {
+            if spendTxid == state.spendTxid { blockstreamCheck = .checked(existing) }
+            return
+        }
         guard isLive else {
-            blockstreamCheck = .checked(.liveTestnetSample)
+            let sample = BlockstreamCheckState.checked(.liveTestnetSample)
+            checksByTxid[spendTxid] = sample
+            if spendTxid == state.spendTxid { blockstreamCheck = sample }
             return
         }
         isLookingUpBlockstream = true
-        if case .waitingForSpend = blockstreamCheck { blockstreamCheck = .looking }
+        if checksByTxid[spendTxid] == nil {
+            checksByTxid[spendTxid] = .looking
+        }
+        if spendTxid == state.spendTxid, case .waitingForSpend = blockstreamCheck {
+            blockstreamCheck = .looking
+        }
         defer { isLookingUpBlockstream = false }
+        let network = state.network
         do {
-            let data = try await LiquidEsplora.transactionJSON(txid: txid)
-            let leaf: Int? = {
+            let data = try await LiquidEsplora.transactionJSON(txid: spendTxid, network: network)
+            let isLatestSpend = (spendTxid == state.spendTxid)
+            let leaf: Int? = isLatestSpend ? {
                 switch state.stage {
                 case .confirming(.stateful(let q)), .confirmed(.stateful(let q)): return q
                 default: return max(1, state.nextLeaf - 1)
                 }
-            }()
+            }() : nil
             let parsed = try BlockstreamEsploraCheck.decode(
                 data: data,
                 expectedCMR: state.cmr,
-                costMWU: state.lastCostMWU,
-                signingMs: state.lastSigningMs,
+                network: network,
+                costMWU: isLatestSpend ? state.lastCostMWU : nil,
+                signingMs: isLatestSpend ? state.lastSigningMs : nil,
                 leafIndex: leaf
             )
-            blockstreamCheck = .checked(parsed)
+            let result = BlockstreamCheckState.checked(parsed)
+            checksByTxid[spendTxid] = result
+            if isLatestSpend { blockstreamCheck = result }
         } catch {
-            blockstreamCheck = .unreachable(error.localizedDescription)
+            let failure = BlockstreamCheckState.unreachable(error.localizedDescription)
+            checksByTxid[spendTxid] = failure
+            if spendTxid == state.spendTxid { blockstreamCheck = failure }
         }
     }
 
-    private static func loadNextLeaf(forCMR cmr: String) -> Int {
-        max(1, UserDefaults.standard.integer(forKey: "shrincs.nextLeaf.\(cmr)"))
+    // MARK: - SideSwap status helpers & persistence
+
+    private static func describePegIn(_ entry: SideSwapClient.PegTxStatus) -> String {
+        switch entry.txState {
+        case "Done":
+            return "Settled onto Liquid"
+        case "Processing":
+            return "Swapping onto Liquid…"
+        case "InsufficientAmount":
+            return "Deposit below SideSwap minimum"
+        default:
+            if let c = entry.detectedConfs, let t = entry.totalConfs, t > 0 {
+                return "Confirming on Bitcoin (\(c)/\(t))…"
+            }
+            return "Confirming on Bitcoin…"
+        }
     }
 
-    private static func saveNextLeaf(_ leaf: Int, forCMR cmr: String) {
-        UserDefaults.standard.set(leaf, forKey: "shrincs.nextLeaf.\(cmr)")
+    private static func describePegOut(_ entry: SideSwapClient.PegTxStatus) -> String {
+        switch entry.txState {
+        case "Done":
+            return "Sent back to your Bitcoin wallet"
+        case "Processing":
+            return "Sending back to your Bitcoin wallet…"
+        case "InsufficientAmount":
+            return "Spend below SideSwap minimum"
+        default:
+            if let c = entry.detectedConfs, let t = entry.totalConfs, t > 0 {
+                return "Swapping back to Bitcoin (\(c)/\(t))…"
+            }
+            return "Confirming on Liquid…"
+        }
+    }
+
+    private func clearActivePegIn() {
+        activePegIn = nil
+        if !state.cmr.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.pegInKey(cmr: state.cmr, network: state.network))
+        }
+    }
+
+    private func clearActivePegOut() {
+        activePegOut = nil
+        if !state.cmr.isEmpty {
+            UserDefaults.standard.removeObject(forKey: Self.pegOutKey(cmr: state.cmr, network: state.network))
+        }
+    }
+
+    private static func networkTag(_ network: LiquidNetwork) -> String {
+        network == .mainnet ? "mainnet" : "testnet"
+    }
+
+    private static func pegInKey(cmr: String, network: LiquidNetwork) -> String {
+        "shrincs.pegIn.\(networkTag(network)).\(cmr)"
+    }
+
+    private static func pegOutKey(cmr: String, network: LiquidNetwork) -> String {
+        "shrincs.pegOut.\(networkTag(network)).\(cmr)"
+    }
+
+    private static func saveOrder(_ order: SideSwapClient.PegOrder, key: String) {
+        if let data = try? JSONEncoder().encode(order) {
+            UserDefaults.standard.set(data, forKey: key)
+        }
+    }
+
+    private static func loadOrder(key: String) -> SideSwapClient.PegOrder? {
+        guard let data = UserDefaults.standard.data(forKey: key) else { return nil }
+        return try? JSONDecoder().decode(SideSwapClient.PegOrder.self, from: data)
+    }
+
+    private static func loadKnownPegInAddresses(forCMR cmr: String, network: LiquidNetwork) -> Set<String> {
+        let arr = UserDefaults.standard.stringArray(forKey: "shrincs.pegInAddrs.\(networkTag(network)).\(cmr)") ?? []
+        return Set(arr)
+    }
+
+    private static func saveKnownPegInAddresses(_ set: Set<String>, forCMR cmr: String, network: LiquidNetwork) {
+        UserDefaults.standard.set(Array(set), forKey: "shrincs.pegInAddrs.\(networkTag(network)).\(cmr)")
+    }
+
+    private static func loadNextLeaf(forCMR cmr: String, network: LiquidNetwork) -> Int {
+        let key = "shrincs.nextLeaf.\(networkTag(network)).\(cmr)"
+        let stored = UserDefaults.standard.integer(forKey: key)
+        if stored > 0 { return stored }
+        if network == .testnet {
+            return max(1, UserDefaults.standard.integer(forKey: "shrincs.nextLeaf.\(cmr)"))
+        }
+        return 1
+    }
+
+    private static func saveNextLeaf(_ leaf: Int, forCMR cmr: String, network: LiquidNetwork) {
+        UserDefaults.standard.set(leaf, forKey: "shrincs.nextLeaf.\(networkTag(network)).\(cmr)")
     }
 }
 
-/// Minimal Liquid Testnet Esplora + faucet client for the experimental SHRINCS vault.
+/// Minimal Blockstream Liquid Esplora (mainnet + testnet) + testnet faucet client.
 private enum LiquidEsplora {
     struct UTXO: Decodable {
         let txid: String
         let vout: UInt32
-        let value: UInt64
+        let value: UInt64?
+        let asset: String?
     }
 
     struct TxStatus: Decodable {
         let confirmed: Bool
         let block_height: UInt32?
+        let block_time: UInt64?
+    }
+
+    struct AddressTx: Decodable {
+        struct Prevout: Decodable {
+            let scriptpubkey_address: String?
+            let value: UInt64?
+        }
+
+        struct Vin: Decodable {
+            let txid: String?
+            let vout: UInt32?
+            let prevout: Prevout?
+        }
+
+        struct Vout: Decodable {
+            let scriptpubkey_address: String?
+            let scriptpubkey_type: String?
+            let value: UInt64?
+        }
+
+        let txid: String
+        let fee: UInt64?
+        let vin: [Vin]
+        let vout: [Vout]
+        let status: TxStatus
     }
 
     enum ClientError: LocalizedError {
@@ -530,10 +1348,8 @@ private enum LiquidEsplora {
         }
     }
 
-    private static let base = LiquidNetwork.testnet.esploraBaseURL
-
-    static func utxos(for address: String) async throws -> [UTXO] {
-        let url = base.appendingPathComponent("address/\(address)/utxo")
+    static func utxos(for address: String, network: LiquidNetwork) async throws -> [UTXO] {
+        let url = network.esploraBaseURL.appendingPathComponent("address/\(address)/utxo")
         let (data, resp) = try await URLSession.shared.data(from: url)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw ClientError.badResponse("Esplora UTXO lookup failed.")
@@ -541,8 +1357,26 @@ private enum LiquidEsplora {
         return try JSONDecoder().decode([UTXO].self, from: data)
     }
 
-    static func transactionHex(txid: String) async throws -> String {
-        let url = base.appendingPathComponent("tx/\(txid)/hex")
+    static func addressTransactions(for address: String, network: LiquidNetwork) async throws -> [AddressTx] {
+        let url = network.esploraBaseURL.appendingPathComponent("address/\(address)/txs")
+        let (data, resp) = try await URLSession.shared.data(from: url)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ClientError.badResponse("Esplora transaction history lookup failed.")
+        }
+        return try JSONDecoder().decode([AddressTx].self, from: data)
+    }
+
+    static func recentBlocks(network: LiquidNetwork) async throws -> [ChainBlock] {
+        let url = network.esploraBaseURL.appendingPathComponent("blocks")
+        let (data, resp) = try await URLSession.shared.data(from: url)
+        guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw ClientError.badResponse("Esplora recent blocks lookup failed.")
+        }
+        return try ChainBlock.decodeEsploraBlocks(data)
+    }
+
+    static func transactionHex(txid: String, network: LiquidNetwork) async throws -> String {
+        let url = network.esploraBaseURL.appendingPathComponent("tx/\(txid)/hex")
         let (data, resp) = try await URLSession.shared.data(from: url)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode),
               let hex = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -552,8 +1386,8 @@ private enum LiquidEsplora {
         return hex
     }
 
-    static func transactionJSON(txid: String) async throws -> Data {
-        let url = base.appendingPathComponent("tx/\(txid)")
+    static func transactionJSON(txid: String, network: LiquidNetwork) async throws -> Data {
+        let url = network.esploraBaseURL.appendingPathComponent("tx/\(txid)")
         let (data, resp) = try await URLSession.shared.data(from: url)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             throw ClientError.badResponse("Esplora returned HTTP \((resp as? HTTPURLResponse)?.statusCode ?? 0).")
@@ -561,8 +1395,8 @@ private enum LiquidEsplora {
         return data
     }
 
-    static func broadcast(rawHex: String) async throws -> String {
-        let url = base.appendingPathComponent("tx")
+    static func broadcast(rawHex: String, network: LiquidNetwork) async throws -> String {
+        let url = network.esploraBaseURL.appendingPathComponent("tx")
         var req = URLRequest(url: url)
         req.httpMethod = "POST"
         req.httpBody = Data(rawHex.utf8)
@@ -570,13 +1404,14 @@ private enum LiquidEsplora {
         let body = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             let trimmed = body.prefix(140).replacingOccurrences(of: "\n", with: " ")
-            throw ClientError.badResponse(trimmed.isEmpty ? "The Liquid Testnet node refused this transaction." : "Broadcast refused: \(trimmed)")
+            let label = network == .mainnet ? "Liquid" : "Liquid Testnet"
+            throw ClientError.badResponse(trimmed.isEmpty ? "The \(label) node refused this transaction." : "Broadcast refused: \(trimmed)")
         }
         return body
     }
 
-    static func confirmedHeight(txid: String) async throws -> UInt32? {
-        let url = base.appendingPathComponent("tx/\(txid)/status")
+    static func confirmedHeight(txid: String, network: LiquidNetwork) async throws -> UInt32? {
+        let url = network.esploraBaseURL.appendingPathComponent("tx/\(txid)/status")
         let (data, resp) = try await URLSession.shared.data(from: url)
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
             return nil

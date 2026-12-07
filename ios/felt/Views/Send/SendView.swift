@@ -31,6 +31,7 @@ struct SendView: View {
     /// A scan taken on this tab, held until its scanner has closed.
     @State private var scannedRequest: BitcoinRequest?
     @ObservedObject private var vault = VaultManager.shared
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
 
     // MARK: Amount
 
@@ -59,7 +60,10 @@ struct SendView: View {
 
     private var canContinue: Bool {
         walletManager.isRuntimeReady && amountSats > 0 && !exceedsBalance && vaultNote == nil
-            && destination.map { vault.allowsPayment(to: $0.address, amount: amountSats) } ?? true
+            && destination.map {
+                vault.allowsPayment(to: $0.address, amount: amountSats)
+                    && shrincs.allowsPayment(to: $0.address, amount: amountSats)
+            } ?? true
     }
 
     private var amountNote: AmountNote? {
@@ -71,6 +75,12 @@ struct SendView: View {
     /// has to be worth the fee of moving it back.
     private var vaultNote: String? {
         guard let destination else { return nil }
+        if shrincs.isPegInAddress(destination.address) {
+            if shrincs.hasActiveVault { return "The vault already holds bitcoin" }
+            guard amountSats > 0, amountSats < shrincs.minimumMoveInSats else { return nil }
+            let least = AmountFormatter.sats(shrincs.minimumMoveInSats, useBitcoinSymbol: settings.useBitcoinSymbol)
+            return "The vault takes \(least) or more"
+        }
         if vault.isUsedVault(destination.address) { return "This vault was used already" }
         guard vault.isVault(destination.address) else { return nil }
         if vault.status != nil { return "The vault already holds bitcoin" }
@@ -256,7 +266,7 @@ struct SendView: View {
                 Text("To")
                     .cashuText(.textLink)
                     .foregroundStyle(.secondary)
-                Text(vault.isNamedVault(destination.address)
+                Text(vault.isNamedVault(destination.address) || shrincs.isPegInAddress(destination.address)
                      ? "Quantum vault" : OpaqueString.middleTruncated(destination.address))
                     // Inside `cashuText`: a role applies its own line limit
                     // next to the text, which would win over one added after.
@@ -931,7 +941,7 @@ struct SendSheet: View {
         if let send = sent ?? selectedSend {
             rows.append(.init(
                 label: "To",
-                value: VaultManager.shared.isNamedVault(send.address)
+                value: (VaultManager.shared.isNamedVault(send.address) || ShrincsVaultController.shared.isPegInAddress(send.address))
                     ? "Quantum vault" : OpaqueString.middleTruncated(send.address),
                 isRecipient: true
             ))

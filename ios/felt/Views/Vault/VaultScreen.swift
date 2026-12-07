@@ -14,8 +14,8 @@ struct VaultScreen: View {
     @EnvironmentObject private var navigationManager: NavigationManager
     @ObservedObject private var vault = VaultManager.shared
     @ObservedObject private var espresso = EspressoChecks.shared
-    @StateObject private var shrincs = ShrincsVaultController()
-    @State private var rail: Rail = .pqsb
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
+    @AppStorage("vault.selectedRail") private var rail: Rail = .pqsb
     @Environment(\.dismiss) private var dismiss
 
     private var railPicker: some View {
@@ -64,15 +64,23 @@ struct VaultScreen: View {
             case .shrincs:
                 // Pass `railPicker` into ShrincsVaultView's base layer so the pushed
                 // signing screen slides cleanly over it with zero 44pt vertical jump.
-                ShrincsVaultView(controller: shrincs) {
+                ShrincsVaultView(
+                    controller: shrincs,
+                    way: shrincsWay,
+                    onMoveIn: moveInShrincs,
+                    onReceive: receive
+                ) {
                     railPicker
                 }
             }
         }
         .task {
+            if vault.status == nil, shrincs.hasActiveVault {
+                rail = .shrincs
+            }
             vault.attach(to: walletManager)
             await vault.refresh()
-            await shrincs.attach(mnemonic: walletManager.mnemonic)
+            await shrincs.attach(to: walletManager)
             if espressoState != nil { await espresso.lookUp() }
             // While this screen is waiting on the network (bitcoin on its way
             // to the wallet, into the vault or back out of it), look often, as
@@ -80,10 +88,40 @@ struct VaultScreen: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))
                 if isWaitingOnTheNetwork { await walletManager.sync() }
+                if isWaitingOnShrincsNetwork { await shrincs.refresh() }
                 // Espresso's list, only while the vault's spend is in a block
                 // and not yet found in it. At most once a minute.
                 if espressoState != nil { await espresso.lookUp() }
             }
+        }
+    }
+
+    private var shrincsWay: VaultIntroView.Way {
+        guard shrincs.isMainnet else { return .moveIn }
+        if walletManager.balance >= shrincs.minimumMoveInSats {
+            return .moveIn
+        }
+        if hasBitcoinOnItsWay {
+            return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
+        }
+        return .receive
+    }
+
+    private var isWaitingOnShrincsNetwork: Bool {
+        switch shrincs.state.stage {
+        case .funding, .confirming: true
+        default: shrincs.activePegIn != nil || shrincs.activePegOut != nil
+        }
+    }
+
+    private func moveInShrincs() {
+        guard shrincs.isMainnet else {
+            shrincs.fundFromFaucet()
+            return
+        }
+        Task {
+            guard let pegAddress = await shrincs.prepareMainnetMoveInAddress() else { return }
+            navigationManager.deliver(BitcoinRequest(address: pegAddress, amountSats: nil))
         }
     }
 

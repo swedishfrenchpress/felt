@@ -1,11 +1,17 @@
+import ShrincsKit
 import SwiftUI
 
-/// Experimental Liquid SHRINCS vault screen built in felt's native design system:
-/// hero balance, naked `TimelineView`-animated unbalanced tree, hairline path
-/// toggle, live signature footprint, Blockstream Esplora verification card with
-/// rotating cyan/teal glow + Statistics for nerds, and a pushed WOTS+C signing view.
+/// Experimental Liquid SHRINCS vault screen aligned 1:1 with `VaultIntroView`
+/// and `VaultView`:
+/// - Empty: tree visual on top, title + one line, "What to know", single bottom CTA.
+/// - Active: hero amount, one line, live unbalanced tree, spend rows &
+///   "Checked by Blockstream" (only once a spend exists), "What is happening",
+///   and one single bottom CTA.
 struct ShrincsVaultView<TopAccessory: View>: View {
     @ObservedObject var controller: ShrincsVaultController
+    var way: VaultIntroView.Way = .moveIn
+    var onMoveIn: (() -> Void)? = nil
+    var onReceive: (() -> Void)? = nil
     private let topAccessory: TopAccessory
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -13,9 +19,20 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     /// Local animated mirror of `controller.showsSigning` so the 380ms push
     /// curve never leaks onto unrelated state changes inside the root ZStack.
     @State private var showsSigning = false
+    @State private var showsDirectDeposit = false
+    @State private var directDepositHeight: CGFloat = 0
 
-    init(controller: ShrincsVaultController, @ViewBuilder topAccessory: () -> TopAccessory) {
+    init(
+        controller: ShrincsVaultController,
+        way: VaultIntroView.Way = .moveIn,
+        onMoveIn: (() -> Void)? = nil,
+        onReceive: (() -> Void)? = nil,
+        @ViewBuilder topAccessory: () -> TopAccessory
+    ) {
         self.controller = controller
+        self.way = way
+        self.onMoveIn = onMoveIn
+        self.onReceive = onReceive
         self.topAccessory = topAccessory()
     }
 
@@ -84,96 +101,87 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         .onChange(of: controller.showsSigning) { _, next in
             withAnimation(pushAnimation) { showsSigning = next }
         }
+        .onChange(of: state.stage) { _, stage in
+            if case .protected = stage, showsDirectDeposit {
+                showsDirectDeposit = false
+            }
+        }
+        .sheet(isPresented: $showsDirectDeposit) {
+            directDepositSheet
+        }
+    }
+
+    private var directDepositAddress: String {
+        state.stagingAddress.isEmpty ? state.address : state.stagingAddress
+    }
+
+    private var directDepositSheet: some View {
+        ActivityDetailSheet(
+            title: "Liquid vault address",
+            contentHeight: directDepositHeight,
+            fitsContent: true
+        ) {
+            VStack(spacing: 20) {
+                PaymentCodeCard(
+                    content: directDepositAddress,
+                    size: 208,
+                    onCopy: copyDirectAddress,
+                    onShare: copyDirectAddress
+                )
+                .padding(.top, 8)
+
+                VStack(spacing: 8) {
+                    Text(directDepositAddress)
+                        .font(.footnote.monospaced())
+                        .foregroundStyle(.primary)
+                        .multilineTextAlignment(.center)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+
+                    Text(
+                        controller.isMainnet
+                            ? "Send L-BTC to this confidential Liquid address (27,000 sat or more). felt automatically locks it into your SHRINCS Simplicity vault."
+                            : "Send Liquid Testnet L-BTC to this confidential address. felt automatically locks it into your SHRINCS vault."
+                    )
+                    .cashuText(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 8)
+
+                Button("Copy address", action: copyDirectAddress)
+                    .flatSheetSecondaryButton()
+                    .accessibilityIdentifier("shrincs-copy-direct-address")
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
+            .contentFitMeasured { directDepositHeight = $0 }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(8))
+                    await controller.refresh()
+                }
+            }
+        }
+    }
+
+    private func copyDirectAddress() {
+        guard !directDepositAddress.isEmpty else { return }
+        UIPasteboard.general.string = directDepositAddress
+        HapticFeedback.notification(.success)
+        ConfirmationToast.show("Copied Liquid address")
     }
 
     private var content: some View {
         VStack(spacing: 0) {
             topAccessory
             ScrollView {
-                VStack(spacing: 0) {
-                    // Fixed minimum hero height so loading -> empty -> protected
-                    // never shifts ShrincsTreeCanvas or controls below it.
-                    Group {
-                        if isEmptyOrLoading {
-                            emptyHero
-                        } else {
-                            activeHero
-                        }
-                    }
-                    .frame(minHeight: 118, alignment: .top)
-
-                    // Unbalanced tree directly on the system canvas (no stacked card box).
-                    ShrincsTreeCanvas(
-                        nextLeaf: state.nextLeaf,
-                        stateLost: state.stateLost,
-                        confirmed: isConfirmed
-                    )
-                    .padding(.top, 20)
-                    .padding(.horizontal, 24)
-
-                    // Hairline-framed path switcher (zero nested card container).
-                    if case .protected = state.stage {
-                        seedRestoreRow
-                            .padding(.top, 20)
-                            .padding(.horizontal, 20)
-                    }
-
-                    // Always reserve the Vault address row slot while deriving so
-                    // BlockstreamCheckSection never jumps down when `vaultInfo` returns.
-                    VStack(spacing: 0) {
-                        PaymentMetadataRow(
-                            label: "Vault address",
-                            value: state.address.isEmpty ? "tex1p0000…000000" : OpaqueString.middleTruncated(state.address),
-                            layout: .history,
-                            symbol: "doc.on.doc",
-                            hint: "Copies the Liquid Testnet SHRINCS vault address"
-                        ) {
-                            guard !state.address.isEmpty else { return }
-                            UIPasteboard.general.string = state.address
-                            HapticFeedback.notification(.success)
-                            ConfirmationToast.show("Copied vault address")
-                        }
-                        .redacted(reason: state.address.isEmpty ? .placeholder : [])
-                        .disabled(state.address.isEmpty)
-                        if let txid = state.spendTxid, isBroadcastOrConfirmed {
-                            liquidReceiptRows(txid: txid)
-                        }
-                    }
-                    .padding(.top, 14)
-                    .padding(.horizontal, 20)
-
-                    // Checked by Blockstream card — sibling of `EspressoCheckSection`,
-                    // with Blockstream's rotating cyan/teal mark glow, 6 live Esplora
-                    // JSON checks, Statistics for nerds, and explorer + JSON API links.
-                    BlockstreamCheckSection(
-                        state: controller.blockstreamCheck,
-                        isLooking: controller.isLookingUpBlockstream,
-                        onLookAgain: { Task { await controller.refreshBlockstreamCheck() } }
-                    )
-                    .padding(.top, 24)
-                    .padding(.horizontal, 20)
-
-                    // Signature footprint comparison with smooth TimelineView wave.
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionHeader(title: "Signature footprint")
-                            .padding(.bottom, 16)
-                        ShrincsFootprintStrip(activePath: displayedPath, confirmed: isConfirmed)
-                    }
-                    .padding(.top, 28)
-                    .padding(.horizontal, 24)
-
-                    // Plain-words facts, honest about Liquid's federation tradeoff.
-                    VStack(alignment: .leading, spacing: 0) {
-                        SectionHeader(title: "What to know")
-                            .padding(.bottom, 18)
-                        VaultFactList(facts: ShrincsVaultFacts.items)
-                    }
-                    .padding(.top, 28)
-                    .padding(.horizontal, 24)
+                if isEmptyOrLoading {
+                    emptyBody
+                } else {
+                    activeBody
                 }
-                .padding(.bottom, 24)
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
             }
             .refreshable {
                 await controller.refresh()
@@ -184,25 +192,48 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         }
     }
 
-    private var emptyHero: some View {
-        VStack(spacing: 4) {
-            Text("SHRINCS on Liquid")
-                .font(.title2.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .accessibilityAddTraits(.isHeader)
-            Text(state.stage == .loading
-                 ? "Deriving your SHRINCS key and compiling the Simplicity contract…"
-                 : "Hash-based signatures verified by Simplicity on Liquid Testnet. Fast stateful spends, with a stateless fallback if you restore your seed.")
-                .font(.body)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
+    // MARK: - Empty state (matches VaultIntroView 1:1)
+
+    private var emptyBody: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 12) {
+                ShrincsTreeCanvas(
+                    nextLeaf: state.nextLeaf,
+                    stateLost: state.stateLost,
+                    confirmed: false
+                )
+                .padding(.top, 8)
+
+                VStack(spacing: 4) {
+                    Text("Nothing in the Vault")
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
+                    Text("Bitcoin here is locked by SHRINCS hash chains and verified by Simplicity on \(state.networkLabel).")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(.horizontal, 8)
+            .padding(.top, 12)
+            .frame(maxWidth: .infinity)
+
+            SectionHeader(title: "What to know")
+                .padding(.top, 36)
+                .padding(.bottom, 18)
+            VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
         }
-        .padding(.top, 20)
-        .padding(.horizontal, 28)
+        .padding(.horizontal, 24)
+        .padding(.bottom, 24)
+        .frame(maxWidth: 560, alignment: .leading)
+        .frame(maxWidth: .infinity)
     }
 
-    private var activeHero: some View {
+    // MARK: - Active state (matches VaultView 1:1)
+
+    private var activeBody: some View {
         VStack(spacing: 0) {
             AmountLockup(
                 parts: AmountFormatter.satsParts(state.amountSats, useBitcoinSymbol: settings.useBitcoinSymbol),
@@ -222,10 +253,64 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 6)
                 .padding(.horizontal, 24)
+
+            ShrincsTreeCanvas(
+                nextLeaf: state.nextLeaf,
+                stateLost: state.stateLost,
+                confirmed: isConfirmed
+            )
+            .padding(.top, 28)
+            .padding(.horizontal, 24)
+
+            if case .protected = state.stage, !controller.isMainnet {
+                seedRestoreRow
+                    .padding(.top, 20)
+                    .padding(.horizontal, 20)
+            }
+
+            if let txid = state.spendTxid, isBroadcastOrConfirmed {
+                liquidReceiptRows(txid: txid)
+                    .padding(.top, 20)
+                    .padding(.horizontal, 20)
+            }
+
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "Signature footprint")
+                    .padding(.bottom, 16)
+                ShrincsFootprintStrip(activePath: displayedPath, confirmed: isConfirmed)
+            }
+            .padding(.top, 28)
+            .padding(.horizontal, 24)
+
+            VStack(alignment: .leading, spacing: 0) {
+                SectionHeader(title: "What is happening")
+                    .padding(.bottom, 18)
+                VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
+            }
+            .padding(.top, 28)
+            .padding(.horizontal, 24)
+
+            // Checked by Blockstream appears only once a SHRINCS spend has been
+            // broadcast or confirmed — exact sibling of `EspressoCheckSection`.
+            if isBroadcastOrConfirmed, state.spendTxid != nil {
+                BlockstreamCheckSection(
+                    state: controller.blockstreamCheck,
+                    network: state.network,
+                    isLooking: controller.isLookingUpBlockstream,
+                    onLookAgain: { Task { await controller.refreshBlockstreamCheck() } }
+                )
+                .padding(.top, 28)
+                .padding(.horizontal, 20)
+                .transition(.opacity)
+            }
         }
+        .padding(.bottom, 24)
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
     }
 
-    /// Native hairline-separated row to flip between stateful spine & stateless seed-restore fallback.
+    // MARK: - Subviews
+
     private var seedRestoreRow: some View {
         VStack(spacing: 0) {
             Rectangle()
@@ -279,7 +364,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     }
 
     private func liquidReceiptRows(txid: String) -> some View {
-        Group {
+        VStack(spacing: 0) {
             PaymentMetadataRow(label: "Path", value: displayedPath.shortLabel, layout: .history)
             if let height = state.confirmedHeight, isConfirmed {
                 PaymentMetadataRow(label: "Liquid block", value: height.formatted(), layout: .history)
@@ -296,11 +381,26 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 HapticFeedback.notification(.success)
                 ConfirmationToast.show("Copied transaction ID")
             }
-            if let url = ShrincsVaultState.explorerURL(txid: txid) {
-                PaymentExplorerLink(label: "View transaction in Blockstream Explorer", url: url, layout: .history)
+            if let btcPayout = state.btcPayoutTxid {
+                PaymentMetadataRow(
+                    label: "Bitcoin payout",
+                    value: OpaqueString.middleTruncated(btcPayout),
+                    layout: .history,
+                    symbol: "doc.on.doc",
+                    hint: "Copies the Bitcoin transaction ID to clipboard"
+                ) {
+                    UIPasteboard.general.string = btcPayout
+                    HapticFeedback.notification(.success)
+                    ConfirmationToast.show("Copied Bitcoin transaction ID")
+                }
+            }
+            if let url = state.explorerURL(txid: txid) {
+                PaymentExplorerLink(label: "View transaction in block explorer", url: url, layout: .history)
             }
         }
     }
+
+    // MARK: - Single bottom CTA (matches VaultIntroView & VaultView)
 
     @ViewBuilder
     private var action: some View {
@@ -308,27 +408,86 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         case .loading:
             HStack(spacing: 8) {
                 ProgressView().controlSize(.small)
-                Text("Compiling Simplicity contract…")
+                Text("Preparing vault…")
                     .cashuText(.metadata)
                     .foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, minHeight: 54)
         case .empty:
-            Button(controller.isLive ? "Fund from Liquid Testnet faucet" : "Lock 100,000 sat (Testnet demo)") {
-                controller.fundFromFaucet()
+            if controller.isPreparingMoveIn {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text("Preparing swap…")
+                        .cashuText(.metadata)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, minHeight: 54)
+            } else {
+                VStack(spacing: 4) {
+                    switch way {
+                    case .moveIn:
+                        Button("Move bitcoin in") {
+                            if let onMoveIn {
+                                onMoveIn()
+                            } else {
+                                controller.fundFromFaucet()
+                            }
+                        }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("shrincs-move-in")
+                    case .receive:
+                        Button("Receive bitcoin") {
+                            onReceive?()
+                        }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("shrincs-receive")
+                    case .waiting(let note):
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text(note)
+                                .cashuText(.metadata)
+                                .foregroundStyle(.secondary)
+                                .multilineTextAlignment(.center)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 54)
+                    case .unknown:
+                        EmptyView()
+                    }
+
+                    if !state.address.isEmpty {
+                        Button("Deposit L-BTC directly") {
+                            HapticFeedback.selection()
+                            showsDirectDeposit = true
+                        }
+                        .ctaStackTextLinkButton()
+                        .accessibilityIdentifier("shrincs-direct-deposit")
+                    }
+                }
             }
-            .flatSheetSecondaryButton()
-            .accessibilityIdentifier("shrincs-move-in")
         case .funding:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Requesting tL-BTC from Liquid Testnet faucet…")
-                    .cashuText(.metadata)
-                    .foregroundStyle(.secondary)
+            VStack(spacing: 4) {
+                HStack(spacing: 8) {
+                    ProgressView().controlSize(.small)
+                    Text(controller.fundingStatusText)
+                        .cashuText(.metadata)
+                        .foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
+                }
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: controller.fundingStatusText)
+                .frame(maxWidth: .infinity, minHeight: 54)
+
+                if !directDepositAddress.isEmpty {
+                    Button("Deposit L-BTC directly") {
+                        HapticFeedback.selection()
+                        showsDirectDeposit = true
+                    }
+                    .ctaStackTextLinkButton()
+                    .accessibilityIdentifier("shrincs-direct-deposit")
+                }
             }
-            .frame(maxWidth: .infinity, minHeight: 54)
         case .protected:
-            Button((state.stateLost || state.statefulExhausted) ? "Preview stateless fallback" : "Sign & move back (leaf \(state.nextLeaf))") {
+            Button("Move back to wallet") {
                 controller.signAndMoveBack(reduceMotion: reduceMotion)
             }
             .flatSheetSecondaryButton()
@@ -340,15 +499,10 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             .flatSheetSecondaryButton()
             .accessibilityIdentifier("shrincs-cancel")
         case .confirming:
-            HStack(spacing: 8) {
-                ProgressView().controlSize(.small)
-                Text("Waiting for a Liquid block…")
-                    .cashuText(.metadata)
-                    .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, minHeight: 54)
+            // Nothing to tap until the spend settles — exact same pattern as VaultView.
+            EmptyView()
         case .confirmed:
-            Button(controller.isLive ? "Done · Fund leaf \(state.nextLeaf)" : "Try next spend (leaf \(state.nextLeaf))") {
+            Button("Done") {
                 controller.resetAfterConfirm()
             }
             .flatSheetSecondaryButton()
@@ -358,13 +512,20 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     private var actionKey: Int {
         switch state.stage {
-        case .loading: -1
-        case .empty: 0
-        case .funding: 1
-        case .protected: state.stateLost ? 11 : 10
-        case .signing: 2
-        case .confirming: 3
-        case .confirmed: 4
+        case .loading: return 0
+        case .empty:
+            if controller.isPreparingMoveIn { return 10 }
+            switch way {
+            case .moveIn: return 1
+            case .receive: return 11
+            case .waiting: return 12
+            case .unknown: return 13
+            }
+        case .funding: return 2
+        case .protected: return 3
+        case .signing: return 4
+        case .confirming: return 5
+        case .confirmed: return 6
         }
     }
 
@@ -398,42 +559,59 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     private var statusLine: String {
         switch state.stage {
         case .loading, .empty, .funding:
-            "Liquid Testnet"
+            state.networkLabel
         case .protected:
-            "\(displayedPath.shortLabel) · verified on-device via Simplicity"
+            "\(sats(state.feeSats)) Liquid fee to move back · \(displayedPath.shortLabel)"
         case .signing:
             "Signing with SHA-256 hash chains"
         case .confirming:
-            "Sent on Liquid Testnet · 1-minute block"
+            if let swapStatus = controller.pegOutStatusText {
+                swapStatus
+            } else {
+                "\(sats(state.receivedSats)) on its way · \(state.networkLabel)"
+            }
         case .confirmed:
-            "\(sats(state.receivedSats)) back · confirmed on Liquid Testnet"
+            if controller.isMainnet {
+                "\(sats(state.receivedSats)) back in your Bitcoin wallet"
+            } else {
+                "\(sats(state.receivedSats)) back · \(state.networkLabel)"
+            }
         }
     }
 
     private func sats(_ amount: UInt64) -> String {
         AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
     }
-
 }
 
 private enum ShrincsVaultFacts {
-    static let items: [VaultFact] = [
-        VaultFact(
-            mark: .text("190×"),
-            title: "Reusable vault address",
-            detail: "Unlike a single-use PQSB vault, one SHRINCS address supports up to 190 compact stateful spends along the shallow spine."
-        ),
-        VaultFact(
-            mark: .symbol("arrow.triangle.branch"),
-            title: "Two paths, one public key",
-            detail: "Normal spends use the shallow stateful spine. If you restore your 12 words on a new phone and lose the counter, the stateless fallback still unlocks your coins."
-        ),
-        VaultFact(
-            mark: .symbol("exclamationmark"),
-            title: "Experimental · Liquid sidechain",
-            detail: "SHRINCS signatures are verified live by Simplicity on Liquid Testnet, but Liquid's Bitcoin peg is still a federated multisig."
-        ),
-    ]
+    static func items(for network: LiquidNetwork) -> [VaultFact] {
+        let railFact: VaultFact = network == .mainnet
+            ? VaultFact(
+                mark: .symbol("arrow.left.arrow.right"),
+                title: "Automatic swap · Liquid Mainnet",
+                detail: "Moving in and out swaps BTC ↔ L-BTC via SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated."
+            )
+            : VaultFact(
+                mark: .symbol("exclamationmark"),
+                title: "Experimental · Liquid Testnet",
+                detail: "SHRINCS signatures are verified live by Simplicity on Liquid Testnet, using free testnet coins from Blockstream's faucet."
+            )
+
+        return [
+            VaultFact(
+                mark: .text("190×"),
+                title: "Reusable vault address",
+                detail: "Unlike a single-use PQSB vault, one SHRINCS address supports up to 190 compact stateful spends along the shallow spine."
+            ),
+            VaultFact(
+                mark: .symbol("arrow.triangle.branch"),
+                title: "Two paths, one public key",
+                detail: "Normal spends use the shallow stateful spine. A single 32-byte key also commits to a stateless fallback subtree."
+            ),
+            railFact,
+        ]
+    }
 }
 
 extension ShrincsVaultView where TopAccessory == EmptyView {
