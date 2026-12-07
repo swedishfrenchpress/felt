@@ -1,5 +1,8 @@
 package com.swedishfrenchpress.felt.ui.shell
 
+import com.swedishfrenchpress.felt.Core.DebugLaunch
+import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
+import com.swedishfrenchpress.felt.ui.debug.CatalogDataPicker
 import com.swedishfrenchpress.felt.Core.AppAppearance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -162,6 +165,19 @@ fun CashuApp(
                     )
                 } else {
                     CashuAppContent(container = checkNotNull(container))
+                }
+                if (BuildConfig.DEBUG && CatalogDataStore.active && container != null) {
+                    val current = checkNotNull(container)
+                    CatalogDataPicker(
+                        onPick = { data ->
+                            // A catalog page reads the store itself; the app
+                            // under made-up data is given the new set.
+                            if (catalogPage == null) {
+                                current.walletManager.launch { current.walletManager.applyDebugLaunch(DebugLaunch(sample = data)) }
+                            }
+                        },
+                        modifier = Modifier.align(Alignment.BottomCenter),
+                    )
                 }
                 val lockState = container?.appLockManager?.state?.collectAsState()?.value
                 if (lockState?.isLocked != true && lockState?.isObscured != true) {
