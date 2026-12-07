@@ -5,6 +5,8 @@ import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -42,10 +44,14 @@ fun BackupRestoreScreen(
     appLockManager: AppLockManager,
     onClose: () -> Unit,
     onOpenRestore: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     var showBackupSheet by remember { mutableStateOf(false) }
 
     Scaffold(
+        modifier = Modifier
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,

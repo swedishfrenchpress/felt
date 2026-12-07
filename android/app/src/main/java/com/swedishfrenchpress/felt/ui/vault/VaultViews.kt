@@ -7,8 +7,10 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -97,11 +99,13 @@ fun VaultIntroView(
     onMoveIn: () -> Unit,
     onReceive: () -> Unit,
     onOpenLink: (String) -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     VaultScaffold(
         title = null,
         testTag = UiTestTags.VaultIntro,
         onClose = onClose,
+        contentPadding = contentPadding,
         bottomBar = when (way) {
             VaultWay.Unknown -> null
             else -> {
@@ -234,6 +238,7 @@ fun VaultView(
     nowMillis: () -> Long = System::currentTimeMillis,
     /** A fixed clock for the card, for previews and screenshots; null follows the phone's. */
     cardNowMillis: Long? = null,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
@@ -262,6 +267,7 @@ fun VaultView(
         title = VAULT_TITLE,
         testTag = UiTestTags.VaultScreen,
         onClose = onClose,
+        contentPadding = contentPadding,
         bottomBar = if (action == null && notice == null) {
             null
         } else {
@@ -463,11 +469,17 @@ private fun VaultScaffold(
     title: String?,
     testTag: String,
     onClose: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
     bottomBar: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
-        modifier = Modifier.testTag(testTag),
+        modifier = Modifier
+            .testTag(testTag)
+            .padding(contentPadding)
+            // The shell scaffold's padding already carries the status-bar inset;
+            // consume it so the nested TopAppBar doesn't apply it a second time.
+            .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
