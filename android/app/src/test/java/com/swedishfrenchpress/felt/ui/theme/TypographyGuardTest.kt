@@ -113,13 +113,28 @@ class TypographyGuardTest {
      * we did not choose.
      */
     @Test
-    fun `the Material scale differs from stock only in font family`() {
+    fun `the Material scale is the iPhone's text sizes in Geist`() {
+        // Each role at the iOS text style it stands for, at the default text
+        // size, on San Francisco's line (1.194 times the size). Display roles
+        // keep Material's own sizes; nothing uses them.
+        val ios = mapOf(
+            "headlineLarge" to 34, "headlineMedium" to 28, "headlineSmall" to 22,
+            "titleLarge" to 22, "titleMedium" to 17, "titleSmall" to 15,
+            "bodyLarge" to 17, "bodyMedium" to 15, "bodySmall" to 13,
+            "labelLarge" to 15, "labelMedium" to 12, "labelSmall" to 11,
+        )
         val stock = Typography()
         val ours = cashuTypography(CashuFonts.Geist)
         materialRoles(stock).forEach { (name, stockStyle) ->
             val ourStyle = materialRoles(ours).getValue(name)
-            assertEquals("$name size drifted", stockStyle.fontSize, ourStyle.fontSize)
-            assertEquals("$name line height drifted", stockStyle.lineHeight, ourStyle.lineHeight)
+            val size = ios[name]
+            if (size == null) {
+                assertEquals("$name size drifted", stockStyle.fontSize, ourStyle.fontSize)
+                assertEquals("$name line height drifted", stockStyle.lineHeight, ourStyle.lineHeight)
+            } else {
+                assertEquals("$name is not the iOS size", size.sp, ourStyle.fontSize)
+                assertEquals("$name is not on the iOS line", size * 1.194f, ourStyle.lineHeight.value, 0.01f)
+            }
             assertEquals("$name tracking drifted", stockStyle.letterSpacing, ourStyle.letterSpacing)
             assertEquals("$name weight drifted", stockStyle.fontWeight, ourStyle.fontWeight)
             assertEquals("$name should carry Geist", CashuFonts.Geist.sans, ourStyle.fontFamily)

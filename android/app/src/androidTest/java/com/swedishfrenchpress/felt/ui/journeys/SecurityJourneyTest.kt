@@ -67,6 +67,9 @@ class SecurityJourneyTest {
         val app = fixture!!
         robot.awaitTag(UiTestTags.WalletScreen).tapDescription("Settings")
             .tapText("Backup & Restore").tapText("Restore").awaitText("Restore Wallet")
+        // The seed field opens with the keyboard up; a first back press
+        // only puts the keyboard away, as on any Android screen.
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
         robot.pressSystemBack().awaitText("Backup seed phrase")
         assertEquals(AppTestFixture.FundedBalance, app.container.walletManager.state.value.balance)
         assertEquals(3, app.container.walletManager.state.value.transactions.size)

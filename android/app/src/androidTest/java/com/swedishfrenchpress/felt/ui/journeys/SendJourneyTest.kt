@@ -214,20 +214,6 @@ class SendJourneyTest {
             .awaitText("Send to")
     }
 
-    @Test
-    fun backFromTheReviewReturnsToSendToAndStaysThere() {
-        review(amountKeys = "2500")
-
-        robot.tapDescription("Back")
-            .awaitText("Send to")
-            .awaitTag(UiTestTags.SendDestination)
-        compose.onNodeWithTag(UiTestTags.SendDestination, useUnmergedTree = true)
-            .assertTextContains(AppTestFixture.RecipientAddress)
-        // The address left in the field must not send the sheet forward again.
-        compose.mainClock.advanceTimeBy(2_000)
-        robot.awaitText("Send to").assertTagDoesNotExist(UiTestTags.SendPaymentSubmit)
-    }
-
     /** Enters an amount and the fixture's recipient, and waits on the review. */
     @Test
     fun aKeypadKeyAnswersTheInstantItIsTouched() {

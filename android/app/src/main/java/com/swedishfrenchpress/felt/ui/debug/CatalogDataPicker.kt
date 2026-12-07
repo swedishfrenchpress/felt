@@ -59,15 +59,16 @@ val SampleActivity.pickerLabel: String
 fun CatalogDataPicker(onPick: (SampleActivity) -> Unit, modifier: Modifier = Modifier) {
     val density = LocalDensity.current
     CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 1f)) {
-        Box(modifier.fillMaxWidth().navigationBarsPadding(), contentAlignment = Alignment.BottomCenter) {
+        // Over the gesture handle, below the tab bar, as iOS's sits over the home indicator.
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.BottomCenter) {
             // A grey track with a white pill on the chosen set: plain chrome.
             Row(
                 modifier = Modifier
                     .padding(horizontal = 4.dp, vertical = 2.dp)
                     .widthIn(max = 400.dp)
                     .fillMaxWidth()
-                    .height(36.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .height(28.dp)
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Color(0xFFE5E5EA))
                     .padding(2.dp)
                     .testTag("catalog-data-picker"),
@@ -78,7 +79,7 @@ fun CatalogDataPicker(onPick: (SampleActivity) -> Unit, modifier: Modifier = Mod
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(16.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (chosen) Color.White else Color.Transparent)
                             .clickable {
                                 CatalogDataStore.data = data

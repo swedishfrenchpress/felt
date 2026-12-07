@@ -1,5 +1,8 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.Arrangement
@@ -57,12 +60,11 @@ fun AppLockScreen(
     }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("App Lock", style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { Text("App Lock", style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

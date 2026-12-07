@@ -1,5 +1,19 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import com.swedishfrenchpress.felt.ui.theme.atSize
+import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
@@ -376,7 +390,8 @@ fun OnboardingStepHeader(
         if (subhead != null) {
             Text(
                 text = subhead,
-                style = MaterialTheme.typography.bodyLarge,
+                // iOS `.callout`: 16.
+                style = MaterialTheme.typography.bodyLarge.atSize(16.sp, leading = 1.194f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
@@ -403,10 +418,23 @@ fun OnboardingBackButton(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    IconButton(onClick = onBack, modifier = modifier, colors = barButtonColors()) {
+    // iOS's chevron in a 44 circle on a quiet surface; flat, never glass.
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(if (dark) Color(0xFF1C1C1E) else Color(0xFFF4F4F5))
+            .border(0.5.dp, (if (dark) Color.White else Color.Black).copy(alpha = 0.08f), CircleShape)
+            .clickable(onClickLabel = null, role = Role.Button, onClick = onBack)
+            .semantics { contentDescription = "Back" },
+        contentAlignment = Alignment.Center,
+    ) {
         Icon(
-            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-            contentDescription = "Back",
+            imageVector = Icons.AutoMirrored.Filled.ArrowBackIos,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(18.dp).offset(x = 3.dp),
         )
     }
 }

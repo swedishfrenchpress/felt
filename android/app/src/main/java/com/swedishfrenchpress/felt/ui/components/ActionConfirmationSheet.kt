@@ -44,6 +44,7 @@ fun ActionConfirmationSheet(
     var submitted by remember { mutableStateOf(false) }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        dragHandle = { SheetGrabber() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         scrimColor = CashuTheme.colors.sheetScrim,
     ) {

@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.receive
 
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -143,7 +144,14 @@ fun ReceiveScreen(
     }
 
     val address = shown
-    val payment = address?.let { receivedPayment(walletState.transactions, it.address) }
+    // Done puts away the payment on show, by its transaction, as iOS's
+    // `dismissedPaymentID` does: the code comes back even while the wallet's
+    // next address is still the same one, and a later payment shows again.
+    var dismissedPayment by remember { mutableStateOf<String?>(null) }
+    val seenPayment = address?.let { receivedTransaction(walletState.transactions, it.address)?.id }
+    val payment = address
+        ?.takeIf { seenPayment == null || seenPayment != dismissedPayment }
+        ?.let { receivedPayment(walletState.transactions, it.address) }
     val takeover = payment != null
 
     // While the tab is on screen, ask about the shown address every ten
@@ -162,6 +170,7 @@ fun ReceiveScreen(
     }
 
     val startOver: () -> Unit = {
+        dismissedPayment = seenPayment
         shown = walletManager.state.value.receiveAddress
     }
 
@@ -203,6 +212,7 @@ fun ReceiveScreen(
             .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
                 title = {
                     Crossfade(
                         targetState = if (takeover) payment.title else "Receive",
@@ -254,6 +264,8 @@ fun ReceiveScreen(
                             ToolbarIcon(
                                 Icons.Filled.Refresh,
                                 contentDescription = "Use new address",
+                                // Full ink, as the iPhone's bar buttons are.
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.graphicsLayer { rotationZ = turn },
                             )
                         }

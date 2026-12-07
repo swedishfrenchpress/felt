@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.SheetGrabber
 import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
@@ -91,6 +92,7 @@ fun BackupSeedSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        dragHandle = { SheetGrabber() },
         scrimColor = CashuTheme.colors.sheetScrim,
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,

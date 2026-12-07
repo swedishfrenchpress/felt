@@ -60,7 +60,7 @@ fun VaultRow(
             .semantics { contentDescription = spoken.joinToString(", ") }
             .clickable(role = Role.Button, onClickLabel = "Open the vault", onClick = onClick)
             // An activity row's own padding, so the two kinds of row line up.
-            .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
+            .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
         icon = {
             // The vault's own block, small, as its screen shows it: glass
             // filling while bitcoin moves in or out, the locked vault block

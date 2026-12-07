@@ -1,5 +1,16 @@
 package com.swedishfrenchpress.felt.ui.components
 
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.background
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -84,12 +95,39 @@ fun CashuModalBottomSheet(
                 sheetGesturesEnabled = sheetGesturesEnabled,
                 properties = properties,
                 contentWindowInsets = contentWindowInsets,
+                dragHandle = { SheetGrabber() },
             ) {
                 val columnScope = this
                 // Buttons and content transitions retain the normal effects springs.
                 WithMotionScheme(baseMotion) { columnScope.content() }
             }
         }
+    }
+}
+
+/**
+ * The iPhone's sheet grabber: 36 by 5, 5 below the sheet's top edge, in a
+ * strip 16 tall, so the sheet's 44-tall header centres its title 38 below
+ * the edge, as iOS's does.
+ */
+@Composable
+fun SheetGrabber() {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(16.dp)
+            .padding(top = 5.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
+        Box(
+            Modifier
+                .size(width = 36.dp, height = 5.dp)
+                .background(
+                    (if (dark) Color.White else Color.Black).copy(alpha = if (dark) 0.3f else 0.2f),
+                    RoundedCornerShape(2.5.dp),
+                ),
+        )
     }
 }
 

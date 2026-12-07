@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
 import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
@@ -734,16 +736,18 @@ internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
+        // iOS's system orange.
+        val orange = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF9F0A) else Color(0xFFFF9500)
         Icon(
             imageVector = Icons.Filled.Warning,
             contentDescription = null,
-            tint = CashuTheme.colors.onPendingContainer,
+            tint = orange,
             modifier = Modifier.size(AckIconSize),
         )
         Text(
             text = "Never share these words with anyone.",
             style = MaterialTheme.typography.bodyMedium,
-            color = CashuTheme.colors.onPendingContainer,
+            color = orange,
         )
     }
 }
@@ -867,6 +871,8 @@ internal fun ShowMnemonicStageContent(
                 context = TextButtonContext.Compact,
                 text = "Copy",
                 leadingIcon = Icons.Outlined.ContentCopy,
+                // Secondary ink, as the iPhone's Copy under the words.
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
                 onClick = {
                     // Marked sensitive and cleared after a minute, as in Backup.
                     SeedPhraseClipboard.copy(context, words.joinToString(" "))

@@ -1,5 +1,8 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -42,15 +45,11 @@ fun LicensesScreen(onClose: () -> Unit) {
     }
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text("Licenses", style = MaterialTheme.typography.titleMedium) },
+            CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
+                title = { Text("Licenses", style = CashuTheme.type.sheetTitle) },
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(
-                            Icons.AutoMirrored.Outlined.ArrowBack,
-                            contentDescription = "Back",
-                        )
-                    }
+                    BarBackButton(onClick = onClose)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

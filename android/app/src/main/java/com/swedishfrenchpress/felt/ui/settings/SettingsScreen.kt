@@ -1,5 +1,8 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
+import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.PaddingValues
@@ -95,14 +98,13 @@ fun SettingsScreen(
             .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
+                expandedHeight = TabTopBarHeight,
                 title = { Text("Settings", style = CashuTheme.type.sheetTitle) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
                 navigationIcon = {
-                    IconButton(onClick = onClose) {
-                        ToolbarIcon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Back")
-                    }
+                    BarBackButton(onClick = onClose)
                 },
             )
         },
@@ -195,7 +197,7 @@ internal fun SettingsList(
         // Generous bottom inset so the footer clears the navigation bar.
         contentPadding = PaddingValues(bottom = CashuTheme.spacing.section + CashuTheme.spacing.snug),
     ) {
-        item("display-header") { SectionHeader("Display") }
+        item("display-header") { SectionHeader("Display", contentPadding = SettingsHeaderPadding(top = 25.dp)) }
         item("theme") {
             NavRow(
                 title = "Theme",
@@ -226,7 +228,7 @@ internal fun SettingsList(
             )
         }
 
-        item("backup-header") { SectionHeader("Backup & Security") }
+        item("backup-header") { SectionHeader("Backup & Security", contentPadding = SettingsHeaderPadding()) }
         item("backup-restore") {
             NavRow(
                 title = "Backup & Restore",
@@ -242,7 +244,7 @@ internal fun SettingsList(
             )
         }
 
-        item("network-header") { SectionHeader("Network") }
+        item("network-header") { SectionHeader("Network", contentPadding = SettingsHeaderPadding()) }
         item("server") {
             NavRow(
                 title = "Server",
@@ -263,7 +265,7 @@ internal fun SettingsList(
             )
         }
 
-        item("about-header") { SectionHeader("About") }
+        item("about-header") { SectionHeader("About", contentPadding = SettingsHeaderPadding()) }
         item("licenses") {
             NavRow(
                 title = "Licenses",
@@ -272,7 +274,7 @@ internal fun SettingsList(
             )
         }
 
-        item("danger-header") { SectionHeader("Danger") }
+        item("danger-header") { SectionHeader("Danger", contentPadding = SettingsHeaderPadding()) }
         item("delete") {
             NavRow(
                 title = "Delete Wallet",
@@ -296,3 +298,7 @@ internal fun SettingsList(
         }
     }
 }
+
+/** iOS's grouped list headers: 20 in, 9 above the first row. */
+private fun SettingsHeaderPadding(top: androidx.compose.ui.unit.Dp = 16.dp) =
+    androidx.compose.foundation.layout.PaddingValues(start = 20.dp, end = 20.dp, top = top, bottom = 9.dp)

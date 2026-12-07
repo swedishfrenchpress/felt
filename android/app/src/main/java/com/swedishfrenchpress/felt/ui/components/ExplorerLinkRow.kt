@@ -37,7 +37,7 @@ fun ExplorerLinkRow(
 ) {
     Row(
         modifier = (if (style == InspectorRowStyle.Payment) modifier.paymentDetailWidth() else modifier.fillMaxWidth())
-            .heightIn(min = 48.dp)
+            .heightIn(min = 44.dp)
             .clickable(onClick = onClick)
             .padding(
                 horizontal = CashuTheme.spacing.comfortable,
@@ -46,16 +46,12 @@ fun ExplorerLinkRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(EXPLORER_GLYPH_SIZE),
-        )
+        // iOS `PaymentExplorerLink`: the label in secondary ink, the mark
+        // at the end only.
         Text(
             text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.weight(1f),
         )
         Icon(
