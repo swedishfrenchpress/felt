@@ -2388,6 +2388,13 @@ code must be).
    same way on the same clock, its ticks a `VibrationEffect` composition of
    low ticks (one light tick where the phone has none).
 
+*(2026-12-07: switching between Receive, the wallet and Send is left to the
+system. On iOS 26 the tab view already cross-fades the outgoing tab into the
+incoming one in about a tenth of a second, which is as much motion as a switch
+made dozens of times a day should carry. A second fade on top was built,
+filmed and removed: it made the outgoing tab linger as a ghost under the
+incoming one. Add no tab transition of felt's own, no slide, scale or blur.)*
+
 **Allowed easings.** `.smooth(duration:)` for entrances and reflows.
 `.snappy(duration:)` for state flips and presses (.09 / .18 / .25 / .28 / .35
 are the canonical durations). `.easeInOut(duration: 0.2–0.3)` for
