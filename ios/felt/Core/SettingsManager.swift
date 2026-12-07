@@ -49,9 +49,9 @@ class SettingsManager: ObservableObject {
         }
     }
 
-    /// The private step of the home balance cycle: masks the home balance and
-    /// the Recent and History row amounts. Detail screens and pay flows still
-    /// show amounts.
+    /// The private step of the home balance cycle: masks the home balance, the
+    /// vault row, and the Recent and History row amounts. Detail screens and
+    /// pay flows still show amounts.
     @Published var hideBalances: Bool {
         didSet {
             settingsStore.hideBalances = hideBalances

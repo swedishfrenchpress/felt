@@ -2151,7 +2151,9 @@ bitcoin. While private:
 - the fiat line empties but keeps its slot, and the received beat reads `+****`
   with its usual timing and haptic;
 - Recent and History rows show `****` with no sign, in the row's ink (green for
-  a receipt), and the fiat line keeps its height without its value.
+  a receipt), and the fiat line keeps its height without its value;
+- the Wallet tab's vault row shows `****` in place of what the vault holds, and
+  VoiceOver reads "amount hidden"; the vault's own screen keeps the real amount.
 
 Screens opened on purpose keep real amounts: transaction detail, the Mints tab
 and every pay flow. VoiceOver and TalkBack read "Balance hidden" and name the

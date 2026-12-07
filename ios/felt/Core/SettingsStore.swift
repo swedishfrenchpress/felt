@@ -34,8 +34,9 @@ final class SettingsStore {
         set { set(newValue, forKey: StorageKeys.homeBalancePrimary) }
     }
 
-    /// Private mode for the home balance, History rows and Recent rows. A device
-    /// preference like `homeBalancePrimary`, so wallet resets keep it.
+    /// Private mode for the home balance, vault row, History rows and Recent
+    /// rows. A device preference like `homeBalancePrimary`, so wallet resets
+    /// keep it.
     var hideBalances: Bool {
         get { bool(StorageKeys.hideBalances, default: false) }
         set { set(newValue, forKey: StorageKeys.hideBalances) }
