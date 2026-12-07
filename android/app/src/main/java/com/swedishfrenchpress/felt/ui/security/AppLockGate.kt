@@ -44,14 +44,31 @@ fun SecureWindowEffect(enabled: Boolean) {
     val activity = remember(view) { view.context.findActivity() }
     DisposableEffect(activity, enabled) {
         val window = activity?.window
-        if (enabled) {
-            window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        } else {
-            window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        }
+        if (enabled && window != null) SecureWindowHolds.hold(window)
         onDispose {
-            if (enabled) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (enabled && window != null) SecureWindowHolds.release(window)
         }
+    }
+}
+
+/**
+ * Who wants the window kept out of screenshots and the recent apps' picture:
+ * app lock, and any screen showing the recovery words. The flag stays on
+ * while anyone holds it, so one leaving never uncovers another's.
+ */
+private object SecureWindowHolds {
+    private val holds = java.util.WeakHashMap<android.view.Window, Int>()
+
+    fun hold(window: android.view.Window) {
+        val count = (holds[window] ?: 0) + 1
+        holds[window] = count
+        if (count == 1) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
+
+    fun release(window: android.view.Window) {
+        val count = ((holds[window] ?: 0) - 1).coerceAtLeast(0)
+        holds[window] = count
+        if (count == 0) window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 }
 

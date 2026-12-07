@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
@@ -804,6 +805,8 @@ internal fun ShowMnemonicStageContent(
     val words = remember(mnemonic) { mnemonic.trim().split(' ').filter { it.isNotBlank() } }
 
     var revealed by remember { mutableStateOf(false) }
+    // The words never reach a screenshot or the recent apps' picture.
+    SecureWindowEffect(enabled = revealed)
 
     // Tapping the card toggles the phrase, like iOS — the seed should be easy
     // to put away once it's been written down, not stuck on screen for the
