@@ -2,8 +2,9 @@ import SwiftUI
 
 /// A payment waiting on the network, set beside the newest blocks: the
 /// payment's own block first, a little apart, then the last three mined, each
-/// with its height above it and how long ago it came below. Under the blocks,
-/// the stage on the left, its one number on the right, and a line under both.
+/// with its height above it and how long ago it came below; the payment's own
+/// block has when it is due below. Under the blocks, centred, the stage and a
+/// line saying where it stands.
 ///
 /// The waiting block fills as its time passes and is full when the payment
 /// is late. When the payment's block comes, it fills to the top and turns into
@@ -77,31 +78,19 @@ private struct BlockConfirmationContent: View {
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .accessibilityHidden(true)
 
-            VStack(alignment: .leading, spacing: 4) {
-                // The stage on the left, its one number on the right. At the
-                // largest sizes the number drops under the stage.
-                ViewThatFits(in: .horizontal) {
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        title
-                        Spacer(minLength: 0)
-                        key
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        title
-                        key
-                    }
-                }
+            // The stage and one line under it, centred under the blocks as
+            // the sheet's title and amount are above them.
+            VStack(spacing: 4) {
+                title
                 Text(model.detail)
                     .font(.subheadline)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
-                    // Room for two lines whatever the stage, so the card never
-                    // changes height when the words do; a longer sentence (a
-                    // payment gone late) takes the lines it needs rather than
-                    // being cut off.
-                    .lineLimit(typeSize.isAccessibilitySize ? 8... : 2...)
+                    .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
             }
+            .frame(maxWidth: .infinity)
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: model.title)
         }
         // Straight on the page, with no surface of its own: the gaps group it.
@@ -122,16 +111,6 @@ private struct BlockConfirmationContent: View {
             .fontWeight(.semibold)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
-            .contentTransition(.opacity)
-    }
-
-    private var key: some View {
-        Text(model.key)
-            .cashuText(.body)
-            .fontWeight(.medium)
-            .monospacedDigit()
-            .foregroundStyle(model.keyIsCaution ? AnyShapeStyle(ErrorSeverity.caution.noteForeground) : AnyShapeStyle(.secondary))
-            .lineLimit(1)
             .contentTransition(.opacity)
     }
 
@@ -227,6 +206,17 @@ private struct BlockColumn: View {
             BlockFace(kind: item.kind, size: size, mark: item.mark)
                 .frame(height: 64, alignment: .center)
             label(item.bottom)
+                .foregroundStyle(item.bottomIsCaution ? AnyShapeStyle(ErrorSeverity.caution.noteForeground) : AnyShapeStyle(.primary))
+                .fontWeight(isLead ? .semibold : .regular)
+        }
+    }
+
+    /// The payment's own block, not yet in one: its time to go is the
+    /// number the card is about.
+    private var isLead: Bool {
+        switch item.kind {
+        case .waiting, .searching: true
+        default: false
         }
     }
 
