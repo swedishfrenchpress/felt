@@ -3,13 +3,13 @@ package com.swedishfrenchpress.felt.ui.screenshots
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.QrCodeScanner
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -26,7 +26,6 @@ import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
-import com.swedishfrenchpress.felt.ui.components.MethodActionRow
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.NumberPad
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
@@ -36,6 +35,7 @@ import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
+import com.swedishfrenchpress.felt.ui.send.ScanBlockButton
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 @PreviewTest
@@ -354,23 +354,17 @@ private fun CompactMethodSheetPreview() {
             color = CashuTheme.colors.compactSheetContainer,
             shape = MaterialTheme.shapes.extraLarge,
         ) {
-            Column(
+            Row(
                 modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 CashuTextField(
                     value = "",
                     onValueChange = {},
                     placeholder = "Bitcoin address",
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.weight(1f),
                 )
-                MethodActionRow(
-                    icon = Icons.Outlined.QrCodeScanner,
-                    title = "Scan QR code",
-                    subtitle = "Scan a Bitcoin address",
-                    accessibilityLabel = "Scan QR code",
-                    onClick = {},
-                )
+                ScanBlockButton(onClick = {})
             }
         }
     }

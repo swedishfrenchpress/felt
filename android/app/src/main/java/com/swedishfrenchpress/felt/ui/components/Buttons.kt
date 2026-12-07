@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -57,6 +58,10 @@ private val ButtonProgressSize = 24.dp
 // Chevron-scale glyph inside GhostButton labels.
 private val GhostButtonIconSize = 16.dp
 private const val PressedScale = 0.97f
+
+// A fitted label (iOS `.lineLimit(2).minimumScaleFactor(0.4)`).
+private const val FittedLabelMaxLines = 2
+private const val FittedLabelMinScale = 0.4f
 // iOS TextLinkButtonStyle: text links dim to 0.6 while pressed.
 private const val TextLinkPressedAlpha = 0.6f
 private const val DestructiveActionStateDescription = "Destructive action"
@@ -150,6 +155,12 @@ fun PrimaryButton(
     enabled: Boolean = true,
     loading: Boolean = false,
     colors: ButtonColors? = null,
+    /**
+     * The label takes two lines at most and shrinks to fit them rather than
+     * breaking a word, for a label that carries an amount ("Send ₿25,000"):
+     * the amount may go under the verb, but its digits are never split.
+     */
+    fitsLabel: Boolean = false,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val scaleState = rememberPressScale(interactionSource)
@@ -246,10 +257,14 @@ fun PrimaryButton(
                         color = LocalContentColor.current,
                     )
                 } else {
+                    val labelStyle = CashuTheme.type.buttonLabel
                     Text(
                         text = current,
                         modifier = morph,
-                        style = CashuTheme.type.buttonLabel,
+                        style = labelStyle,
+                        textAlign = if (fitsLabel) TextAlign.Center else TextAlign.Unspecified,
+                        maxLines = if (fitsLabel) FittedLabelMaxLines else Int.MAX_VALUE,
+                        autoSize = if (fitsLabel) labelStyle.shrinkingToFit(FittedLabelMinScale) else null,
                     )
                 }
             }

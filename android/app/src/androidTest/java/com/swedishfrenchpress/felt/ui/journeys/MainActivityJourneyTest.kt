@@ -127,11 +127,18 @@ class MainActivityJourneyTest {
             .awaitText("Share")
             .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendScreen)
+            // Nothing to spend: the empty block stands where the keypad would.
+            .awaitTag(UiTestTags.SendEmptyState)
+            .tapTag(UiTestTags.SendEnterAmount)
             .awaitText("Continue")
             .tapTab(Routes.HOME)
             .awaitTag(UiTestTags.WalletScreen)
-        // With nothing entered there is nothing to continue with.
+        // Leaving with nothing typed puts the empty state back, and with
+        // nothing entered there is nothing to continue with.
         robot.tapTab(Routes.SEND)
+            .awaitTag(UiTestTags.SendEmptyState)
+            .tapTag(UiTestTags.SendEnterAmount)
+            .awaitText("Continue")
         compose.onNodeWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertIsNotEnabled()
         assertEquals(0, app.engine.broadcastCount)
     }

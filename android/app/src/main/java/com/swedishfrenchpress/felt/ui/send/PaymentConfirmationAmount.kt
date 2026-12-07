@@ -14,6 +14,7 @@ import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
+import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -105,10 +106,16 @@ internal fun PaymentConfirmationAmount(
         )
         // The conversion is plain secondary text under the amount, as on iOS.
         presentation.alternate?.let { alternate ->
+            // One line, whole: a long conversion shrinks rather than
+            // breaking in the middle of its digits.
+            val style = MaterialTheme.typography.labelLarge.withMonoDigits()
             Text(
                 text = alternate,
-                style = MaterialTheme.typography.labelLarge.withMonoDigits(),
+                style = style,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                autoSize = style.shrinkingToFit(0.5f),
             )
         }
     }

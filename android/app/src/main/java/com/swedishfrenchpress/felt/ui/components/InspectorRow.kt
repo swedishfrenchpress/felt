@@ -33,6 +33,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 // Inspector leading icon stays at 18dp (a touch smaller than the 20dp body icon size)
@@ -78,6 +79,12 @@ fun InspectorRow(
     secondaryValue: String? = null,
     loading: Boolean = false,
     style: InspectorRowStyle = InspectorRowStyle.Payment,
+    /**
+     * The value is a number that must not break across lines (an amount, a
+     * fee): stacked under its label it keeps to one line and shrinks to half
+     * size before it would be cut.
+     */
+    keepsValueWhole: Boolean = false,
 ) {
     val rowStyle = if (style == InspectorRowStyle.Standard) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodyMedium
     val columnModifier = when (style) {
@@ -142,6 +149,7 @@ fun InspectorRow(
             valueColor = valueColor,
             secondaryValue = secondaryValue,
             loading = loading,
+            keepsValueWhole = keepsValueWhole,
             modifier = Modifier,
         )
     }
@@ -164,6 +172,7 @@ private fun InspectorRowContent(
     valueColor: Color?,
     secondaryValue: String?,
     loading: Boolean,
+    keepsValueWhole: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val paymentDetails = style == InspectorRowStyle.Payment
@@ -212,17 +221,19 @@ private fun InspectorRowContent(
                     Column(horizontalAlignment = if (stacked) Alignment.Start else Alignment.End) {
                         // Stacked, a long value wraps: a server's host at its dots
                         // and hyphens, not mid-word.
-                        val drawnValue = if (stacked) withHostBreaks(value) else value
+                        val drawnValue = if (stacked && !keepsValueWhole) withHostBreaks(value) else value
+                        val valueStyle = if (valueMonospaced) rowStyle.withMonoDigits() else rowStyle
+                        val whole = stacked && keepsValueWhole
                         Text(
                             text = drawnValue,
                             modifier = if (stacked) Modifier.fillMaxWidth().plainTextSemantics(value, drawnValue) else Modifier,
-                            style = if (valueMonospaced) {
-                                rowStyle.withMonoDigits()
-                            } else rowStyle,
+                            style = valueStyle,
                             color = valueColor ?: MaterialTheme.colorScheme.onSurface,
-                            maxLines = if (stacked) Int.MAX_VALUE else if (style == InspectorRowStyle.Standard) 1 else 2,
+                            maxLines = if (whole) 1 else if (stacked) Int.MAX_VALUE else if (style == InspectorRowStyle.Standard) 1 else 2,
+                            softWrap = !whole,
                             overflow = if (stacked) TextOverflow.Clip else TextOverflow.MiddleEllipsis,
                             textAlign = if (stacked) TextAlign.Start else TextAlign.End,
+                            autoSize = if (whole) valueStyle.shrinkingToFit(0.5f) else null,
                         )
                         if (secondaryValue != null) {
                             Text(
