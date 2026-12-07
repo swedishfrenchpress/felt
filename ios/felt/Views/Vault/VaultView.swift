@@ -105,9 +105,11 @@ struct VaultView: View {
                     .opaqueInBar()
             }
             .frame(maxWidth: .infinity)
-            .padding(.horizontal, 24)
+            // Where the Receive and Send tabs put theirs: the page's own
+            // inset at the sides, 16 points above the bottom.
+            .padding(.horizontal)
             .padding(.top, 8)
-            .padding(.bottom, 8)
+            .padding(.bottom, 16)
         }
         .navigationTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
