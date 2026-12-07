@@ -211,15 +211,16 @@ struct VaultCatalogView: View {
             case .demo:
                 VaultPreviewView()
             case .shrincs:
-                ShrincsCatalogHost(initial: .testnetSample)
+                ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: false))
             case .shrincsStateless:
-                ShrincsCatalogHost(initial: {
-                    var s = ShrincsVaultState.testnetSample
-                    s.stateLost = true
-                    return s
-                }())
+                ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: true))
             case .shrincsSigning:
-                ShrincsChainAssemblyView(path: .stateful(leaf: 1), progress: 0.65, isDone: false)
+                ShrincsChainAssemblyView(
+                    path: data == .worst ? .statelessFallback : .stateful(leaf: data == .many ? 189 : 1),
+                    progress: 0.65,
+                    isDone: false,
+                    liveSigningMs: data == .worst ? 12_450 : nil
+                )
                     .navigationTitle("Signing spend")
                     .navigationBarTitleDisplayMode(.inline)
             case .shrincsBlockstream:
@@ -254,8 +255,34 @@ private struct ShrincsCatalogHost: View {
 
     var body: some View {
         ShrincsVaultView(controller: controller)
-            .navigationTitle("Quantum vault")
-            .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+private extension VaultCatalogView {
+    /// Worst-case & edge fixtures for `break-ui` testing through `felt`'s existing `CatalogData` switch.
+    static func shrincsState(for data: CatalogData, forceStateless: Bool) -> ShrincsVaultState {
+        var s = ShrincsVaultState.testnetSample
+        switch data {
+        case .demo:
+            break
+        case .worst:
+            s.amountSats = CatalogSamples.allTheBitcoin
+            s.feeSats = 530_000
+            s.nextLeaf = 191 // exhausted stateful spine -> forces stateless fallback
+            s.confirmedHeight = CatalogSamples.farTip
+        case .empty:
+            s.stage = .empty
+            s.amountSats = 0
+            s.spendTxid = nil
+        case .one:
+            s.amountSats = 10_000
+            s.nextLeaf = 1
+        case .many:
+            s.nextLeaf = 189
+            s.stage = .confirmed(path: .stateful(leaf: 189))
+        }
+        if forceStateless { s.stateLost = true }
+        return s
     }
 }
 

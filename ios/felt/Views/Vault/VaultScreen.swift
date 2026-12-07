@@ -18,24 +18,25 @@ struct VaultScreen: View {
     @State private var rail: Rail = .pqsb
     @Environment(\.dismiss) private var dismiss
 
-    var body: some View {
-        VStack(spacing: 0) {
-            if !(rail == .shrincs && shrincs.showsSigning) {
-                Picker("Vault protocol", selection: $rail) {
-                    ForEach(Rail.allCases) { item in
-                        Text(item.rawValue).tag(item)
-                    }
-                }
-                .pickerStyle(.segmented)
-                .padding(.horizontal, 20)
-                .padding(.top, 8)
-                .padding(.bottom, 4)
-                .accessibilityIdentifier("vault-rail-picker")
+    private var railPicker: some View {
+        Picker("Vault protocol", selection: $rail) {
+            ForEach(Rail.allCases) { item in
+                Text(item.rawValue).tag(item)
             }
+        }
+        .pickerStyle(.segmented)
+        .padding(.horizontal, 20)
+        .padding(.top, 8)
+        .padding(.bottom, 4)
+        .accessibilityIdentifier("vault-rail-picker")
+    }
 
-            Group {
-                switch rail {
-                case .pqsb:
+    var body: some View {
+        Group {
+            switch rail {
+            case .pqsb:
+                VStack(spacing: 0) {
+                    railPicker
                     if let status = vault.status {
                         VaultView(
                             status: status,
@@ -59,8 +60,12 @@ struct VaultScreen: View {
                     } else {
                         VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
                     }
-                case .shrincs:
-                    ShrincsVaultView(controller: shrincs)
+                }
+            case .shrincs:
+                // Pass `railPicker` into ShrincsVaultView's base layer so the pushed
+                // signing screen slides cleanly over it with zero 44pt vertical jump.
+                ShrincsVaultView(controller: shrincs) {
+                    railPicker
                 }
             }
         }

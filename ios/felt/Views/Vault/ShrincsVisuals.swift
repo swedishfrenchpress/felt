@@ -22,6 +22,7 @@ struct ShrincsTreeCanvas: View {
     var confirmed = false
 
     @Environment(\.feltTheme) private var theme
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var appearedAt: Date?
@@ -29,13 +30,24 @@ struct ShrincsTreeCanvas: View {
     @State private var confirmedAt: Date?
     @State private var animating = false
     @State private var clockRun = 0
-    /// Previous `stateLost` value so we interpolate smoothly between branches.
-    @State private var previousStateLost = false
+    /// Live interpolated branch weight (`0` = stateful, `1` = stateless) captured at
+    /// the exact instant of a toggle so rapid taps retarget mid-flight with zero jump.
+    @State private var blendFrom: Double = 0
+    @State private var blendTarget: Double = 0
 
     private static let visibleLeaves = 6
-    private static let enterDuration: TimeInterval = 0.6
-    private static let switchDuration: TimeInterval = 0.52
-    private static let confirmDuration: TimeInterval = 0.48
+    private static let enterDuration: TimeInterval = 0.36
+    private static let switchDuration: TimeInterval = 0.28
+    private static let confirmDuration: TimeInterval = 0.34
+
+    private var isExhausted: Bool { nextLeaf > ShrincsVaultState.maxStatefulLeaves }
+    private var isStatelessActive: Bool { stateLost || isExhausted }
+
+    private func currentBlend(at now: Date) -> Double {
+        guard let switchedAt else { return blendTarget }
+        let u = easeOutCubic(now.timeIntervalSince(switchedAt) / Self.switchDuration)
+        return blendFrom + (blendTarget - blendFrom) * u
+    }
 
     var body: some View {
         VStack(spacing: 14) {
@@ -45,55 +57,104 @@ struct ShrincsTreeCanvas: View {
                 }
             }
             .frame(height: 162)
+            .frame(maxWidth: 380)
             .frame(maxWidth: .infinity)
 
-            HStack(spacing: 12) {
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2.5)
-                        .fill(stateLost ? Color.primary.opacity(0.22) : (confirmed ? theme.found : BlockstreamPalette.blue))
-                        .frame(width: 8, height: 8)
-                    Text("Stateful spine · leaf \(nextLeaf) of 190")
-                        .cashuText(.caption)
-                        .monospacedDigit()
-                        .foregroundStyle(stateLost ? .tertiary : .secondary)
-                }
-                Spacer(minLength: 8)
-                HStack(spacing: 6) {
-                    RoundedRectangle(cornerRadius: 2.5)
-                        .fill(stateLost ? (confirmed ? theme.found : BlockstreamPalette.teal) : Color.primary.opacity(0.22))
-                        .frame(width: 8, height: 8)
-                    Text("Stateless fallback")
-                        .cashuText(.caption)
-                        .foregroundStyle(stateLost ? .primary : .tertiary)
-                }
-            }
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: stateLost)
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: confirmed)
+            legendRow
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: isStatelessActive)
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: confirmed)
         }
         .onAppear {
-            previousStateLost = stateLost
+            let initial = isStatelessActive ? 1.0 : 0.0
+            blendFrom = initial
+            blendTarget = initial
             guard !reduceMotion else { return }
             appearedAt = Date()
-            runClock(for: Self.enterDuration + 0.15) { appearedAt = nil }
+            runClock(for: Self.enterDuration + 0.08) { appearedAt = nil }
         }
-        .onChange(of: stateLost) { old, new in
-            previousStateLost = old
-            guard !reduceMotion, old != new else { return }
-            switchedAt = Date()
-            runClock(for: Self.switchDuration + 0.1) { switchedAt = nil }
+        .onChange(of: isStatelessActive) { old, new in
+            let now = Date()
+            let nextTarget = new ? 1.0 : 0.0
+            guard !reduceMotion, old != new else {
+                blendFrom = nextTarget
+                blendTarget = nextTarget
+                switchedAt = nil
+                return
+            }
+            // Interruptible retarget: start from live interpolated value, never snap.
+            blendFrom = currentBlend(at: now)
+            blendTarget = nextTarget
+            switchedAt = now
+            runClock(for: Self.switchDuration + 0.06) {
+                blendFrom = blendTarget
+                switchedAt = nil
+            }
         }
         .onChange(of: nextLeaf) { old, new in
             guard !reduceMotion, old != new else { return }
-            switchedAt = Date()
-            runClock(for: Self.switchDuration + 0.1) { switchedAt = nil }
+            let now = Date()
+            blendFrom = currentBlend(at: now)
+            blendTarget = isStatelessActive ? 1.0 : 0.0
+            switchedAt = now
+            runClock(for: Self.switchDuration + 0.06) {
+                blendFrom = blendTarget
+                switchedAt = nil
+            }
         }
         .onChange(of: confirmed) { old, new in
             guard !reduceMotion, !old, new else { return }
             confirmedAt = Date()
-            runClock(for: Self.confirmDuration + 0.1) { confirmedAt = nil }
+            runClock(for: Self.confirmDuration + 0.06) { confirmedAt = nil }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilitySummary)
+    }
+
+    @ViewBuilder
+    private var legendRow: some View {
+        let statefulLabel = isExhausted
+            ? "All 190 stateful leaves spent"
+            : "Stateful spine · leaf \(nextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)"
+        let statefulItem = HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2.5)
+                .fill(isStatelessActive ? Color.primary.opacity(0.22) : (confirmed ? theme.found : BlockstreamPalette.blue))
+                .frame(width: 8, height: 8)
+            Text(statefulLabel)
+                .cashuText(.caption)
+                .monospacedDigit()
+                .foregroundStyle(isStatelessActive ? .tertiary : .secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        let statelessItem = HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2.5)
+                .fill(isStatelessActive ? (confirmed ? theme.found : BlockstreamPalette.teal) : Color.primary.opacity(0.22))
+                .frame(width: 8, height: 8)
+            Text("Stateless fallback")
+                .cashuText(.caption)
+                .foregroundStyle(isStatelessActive ? .primary : .tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+
+        if typeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                statefulItem
+                statelessItem
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    statefulItem
+                    Spacer(minLength: 8)
+                    statelessItem
+                }
+                VStack(alignment: .leading, spacing: 6) {
+                    statefulItem
+                    statelessItem
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
     }
 
     private func runClock(for seconds: TimeInterval, then finish: @escaping () -> Void) {
@@ -111,23 +172,23 @@ struct ShrincsTreeCanvas: View {
     }
 
     private var accessibilitySummary: String {
+        if isExhausted {
+            return "SHRINCS key tree: all 190 stateful leaves spent, using stateless fallback."
+        }
         if stateLost {
             return "SHRINCS key tree using stateless fallback path, after seed restore."
         }
-        return "SHRINCS key tree using stateful leaf \(nextLeaf) of 190."
+        return "SHRINCS key tree using stateful leaf \(nextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)."
     }
 
     private func drawTree(in ctx: inout GraphicsContext, size: CGSize, at now: Date) {
         let enterP: Double = appearedAt.map { easeOutCubic(now.timeIntervalSince($0) / Self.enterDuration) } ?? 1
-        let switchU: Double = switchedAt.map { easeOutCubic(now.timeIntervalSince($0) / Self.switchDuration) } ?? 1
         let confirmP: Double = confirmed
             ? (confirmedAt.map { easeOutCubic(now.timeIntervalSince($0) / Self.confirmDuration) } ?? 1)
             : 0
 
-        // Smooth branch blend: 0 = stateful active, 1 = stateless active.
-        let targetBlend = stateLost ? 1.0 : 0.0
-        let startBlend = previousStateLost ? 1.0 : 0.0
-        let branchBlend = switchedAt != nil ? (startBlend + (targetBlend - startBlend) * switchU) : targetBlend
+        // Interruptible branch blend: 0 = stateful active, 1 = stateless active.
+        let branchBlend = currentBlend(at: now)
         let sfWeight = 1.0 - branchBlend
         let slWeight = branchBlend
 
@@ -140,21 +201,25 @@ struct ShrincsTreeCanvas: View {
 
         let sfColor: Color = confirmed ? theme.found : BlockstreamPalette.blue
         let slColor: Color = confirmed ? theme.found : BlockstreamPalette.teal
-        let rootColor: Color = confirmed ? theme.found : (stateLost ? BlockstreamPalette.teal : BlockstreamPalette.blue)
+        let rootColor: Color = confirmed ? theme.found : (isStatelessActive ? BlockstreamPalette.teal : BlockstreamPalette.blue)
 
-        let sfRoot = CGPoint(x: size.width * 0.27, y: 44)
-        let slRoot = CGPoint(x: size.width * 0.75, y: 44)
+        let sfRoot = CGPoint(x: size.width * 0.26, y: 44)
+        let slRoot = CGPoint(x: size.width * 0.76, y: 44)
         let subSize: CGFloat = 11
 
-        // Subtle ambient glow behind pk_root (very quiet, matches Blockstream cyan/green).
-        let glowRect = rootRect.insetBy(dx: -10, dy: -10)
-        ctx.drawLayer { layer in
-            layer.addFilter(.blur(radius: 10))
-            layer.fill(
-                Path(ellipseIn: glowRect),
-                with: .color(rootColor.opacity((confirmed ? 0.42 : 0.22) * enterP))
+        // GPU-cheap radial gradient halo behind pk_root (zero per-frame offscreen blur).
+        let haloCenter = CGPoint(x: rootRect.midX, y: rootRect.midY)
+        let haloRadius: CGFloat = 22
+        let haloRect = CGRect(x: haloCenter.x - haloRadius, y: haloCenter.y - haloRadius, width: haloRadius * 2, height: haloRadius * 2)
+        ctx.fill(
+            Path(ellipseIn: haloRect),
+            with: .radialGradient(
+                Gradient(colors: [rootColor.opacity((confirmed ? 0.34 : 0.18) * enterP), rootColor.opacity(0)]),
+                center: haloCenter,
+                startRadius: 2,
+                endRadius: haloRadius
             )
-        }
+        )
 
         // Top connectors from pk_root to sf_root & sl_root.
         let sfTopOpacity = (0.14 + 0.44 * sfWeight) * enterP
@@ -192,11 +257,12 @@ struct ShrincsTreeCanvas: View {
             with: .color(slWeight > 0.5 ? slColor.opacity((0.25 + 0.65 * slWeight) * enterP) : Color.primary.opacity((0.18 + 0.25 * slWeight) * enterP))
         )
 
-        // LEFT: Unbalanced XMSS spine staircase.
+        // LEFT: Unbalanced XMSS spine staircase (adapts horizontal step on narrow 320pt screens).
         let cell: CGFloat = 10
         let stepY: CGFloat = 17
-        let stepX: CGFloat = 13
-        let activeIndex = min(max(nextLeaf - 1, 0), Self.visibleLeaves - 1)
+        let stepX: CGFloat = min(13, max(8, size.width * 0.038))
+        let leafOffsetX: CGFloat = min(18, max(12, size.width * 0.055))
+        let activeIndex: Int? = isExhausted ? nil : min(max(nextLeaf - 1, 0), Self.visibleLeaves - 1)
 
         var spineX = sfRoot.x
         var spineY = sfRoot.y + 18
@@ -206,11 +272,11 @@ struct ShrincsTreeCanvas: View {
                 easeOutCubic((now.timeIntervalSince($0) - Double(idx) * 0.04) / 0.32)
             } ?? 1
 
-            let leafCenter = CGPoint(x: spineX - 18, y: spineY)
+            let leafCenter = CGPoint(x: spineX - leafOffsetX, y: spineY)
             let nextCenter = CGPoint(x: spineX + stepX, y: spineY + stepY)
-            let isSpent = idx < activeIndex
-            let isCurrent = idx == activeIndex
-            let onPath = idx <= activeIndex
+            let isSpent = activeIndex.map { idx < $0 } ?? true
+            let isCurrent = activeIndex == idx
+            let onPath = activeIndex.map { idx <= $0 } ?? false
 
             let pathStrength = onPath ? sfWeight : 0
             let lineColor = pathStrength > 0.4
@@ -230,7 +296,7 @@ struct ShrincsTreeCanvas: View {
                 width: 0.75 + CGFloat(0.65 * leafLineStrength)
             )
             if idx < Self.visibleLeaves - 1 {
-                let contStrength = idx < activeIndex ? sfWeight : 0
+                let contStrength = (activeIndex.map { idx < $0 } ?? false) ? sfWeight : 0
                 drawLine(
                     in: &ctx,
                     from: CGPoint(x: spineX, y: spineY - 7),
@@ -241,7 +307,7 @@ struct ShrincsTreeCanvas: View {
             }
 
             let pulseBoost: Double = {
-                guard let p = pulsePhase, !stateLost else { return 0 }
+                guard let p = pulsePhase, !isStatelessActive else { return 0 }
                 let target = Double(idx + 1) / Double(Self.visibleLeaves + 1)
                 let dist = abs(p - target)
                 return max(0, 1 - dist * 4.5)
@@ -292,7 +358,7 @@ struct ShrincsTreeCanvas: View {
                     easeOutCubic((now.timeIntervalSince($0) - Double(r * 2 + c) * 0.025) / 0.3)
                 } ?? 1
                 let pulseBoost: Double = {
-                    guard let p = pulsePhase, stateLost else { return 0 }
+                    guard let p = pulsePhase, isStatelessActive else { return 0 }
                     let target = Double(r + 1) / Double(rows + 1)
                     return max(0, 1 - abs(p - target) * 3.8)
                 }()
@@ -411,7 +477,7 @@ struct ShrincsChainAssemblyView: View {
                     Text(isDone ? "\(path.signatureBytes.formatted()) bytes" : "64 chains · W = 4")
                         .cashuText(.bodyEmphasis)
                     Spacer(minLength: 12)
-                    Text("\(Int((Double(displayMs) * (isDone ? 1 : max(progress, 0.08))).rounded())) ms")
+                    Text(formattedDuration)
                         .cashuText(.body)
                         .foregroundStyle(.secondary)
                 }
@@ -423,7 +489,7 @@ struct ShrincsChainAssemblyView: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color(.systemBackground))
+        .background(Color(.systemBackground).ignoresSafeArea())
         .onAppear {
             startedAt = Date()
             animating = !reduceMotion
@@ -460,8 +526,19 @@ struct ShrincsChainAssemblyView: View {
             : "Your iPhone walks 64 short SHA-256 chains and prunes the unused fallback from the Simplicity program."
     }
 
+    private var formattedDuration: String {
+        let shown = Int((Double(displayMs) * (isDone ? 1 : max(progress, 0.08))).rounded())
+        if isDone && displayMs == 0 { return "< 1 ms" }
+        if shown >= 10_000 {
+            let secs = Double(shown) / 1_000.0
+            return "\(secs.formatted(.number.precision(.fractionLength(2)))) s"
+        }
+        return "\(shown.formatted()) ms"
+    }
+
     private var doneCopy: String {
-        "Verified on the Simplicity BitMachine in \(displayMs) ms. Sending to Liquid."
+        let dur = displayMs == 0 ? "under 1 ms" : "\(displayMs.formatted()) ms"
+        return "Verified on the Simplicity BitMachine in \(dur). Sending to Liquid."
     }
 
     private func drawChains(in ctx: inout GraphicsContext, size: CGSize, at now: Date) {
@@ -543,10 +620,18 @@ struct ShrincsChainAssemblyView: View {
         ctx.stroke(fold, with: .color(foldColor.opacity(isDone ? 0.55 : 0.45)), lineWidth: 1.25)
 
         if isDone && bloomP > 0 {
-            ctx.drawLayer { layer in
-                layer.addFilter(.blur(radius: 9))
-                layer.fill(Path(ellipseIn: rootRect.insetBy(dx: -8, dy: -8)), with: .color(theme.found.opacity(0.45 * bloomP)))
-            }
+            let haloCenter = CGPoint(x: rootRect.midX, y: rootRect.midY)
+            let haloRadius: CGFloat = 20
+            let haloRect = CGRect(x: haloCenter.x - haloRadius, y: haloCenter.y - haloRadius, width: haloRadius * 2, height: haloRadius * 2)
+            ctx.fill(
+                Path(ellipseIn: haloRect),
+                with: .radialGradient(
+                    Gradient(colors: [theme.found.opacity(0.38 * bloomP), theme.found.opacity(0)]),
+                    center: haloCenter,
+                    startRadius: 2,
+                    endRadius: haloRadius
+                )
+            )
         }
 
         ctx.fill(
@@ -567,6 +652,7 @@ struct ShrincsFootprintStrip: View {
 
     @State private var waveStart: Date?
     @State private var animating = false
+    @State private var waveRun = 0
 
     private struct Entry: Identifiable {
         let id: String
@@ -613,23 +699,23 @@ struct ShrincsFootprintStrip: View {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .firstTextBaseline) {
                             Text(entry.label)
-                                .cashuText(entry.isActive ? .bodyEmphasis : .metadata)
+                                .font(.subheadline.weight(entry.isActive ? .semibold : .regular))
                                 .foregroundStyle(entry.isActive ? .primary : .secondary)
                             Spacer(minLength: 8)
                             Text(entry.detail)
-                                .cashuText(.metadata)
+                                .font(.subheadline)
                                 .monospacedDigit()
                                 .foregroundStyle(entry.isActive ? .primary : .secondary)
                         }
-                        Canvas { ctx, _ in
-                            let cell: CGFloat = 7
-                            let pitch: CGFloat = 10
+                        Canvas { ctx, size in
+                            let pitch: CGFloat = min(10, (size.width - 7) / CGFloat(max(entry.cells - 1, 1)))
+                            let cell: CGFloat = min(7, pitch * 0.72)
                             let elapsed = waveStart.map { context.date.timeIntervalSince($0) } ?? .infinity
                             for i in 0..<entry.cells {
                                 let baseRect = CGRect(x: CGFloat(i) * pitch, y: 1.5, width: cell, height: cell)
                                 if entry.isActive {
-                                    let u = easeOutCubic((elapsed - Double(i) * 0.018) / 0.24)
-                                    let wave = elapsed < 0.85 ? sin(min(u, 1) * .pi) * 0.9 : 0
+                                    let u = easeOutCubic((elapsed - Double(i) * 0.012) / 0.22)
+                                    let wave = elapsed < 0.48 ? sin(min(u, 1) * .pi) * 0.85 : 0
                                     let rect = baseRect.insetBy(dx: -CGFloat(wave), dy: -CGFloat(wave))
                                     let color = confirmed ? theme.found : entry.accent
                                     ctx.fill(theme.cell(in: rect), with: .color(color.opacity(0.25 + 0.75 * u)))
@@ -645,16 +731,18 @@ struct ShrincsFootprintStrip: View {
                 }
             }
         }
-        .onChange(of: activePath.isStateless) { _, _ in
+        .onChange(of: activePath.isStateless) { _, isStateless in
             guard !reduceMotion else { return }
+            waveRun += 1
+            let runID = waveRun
             waveStart = Date()
             animating = true
+            let total: TimeInterval = isStateless ? 0.48 : 0.28
             Task { @MainActor in
-                try? await Task.sleep(for: .seconds(0.85))
-                if !Task.isCancelled {
-                    waveStart = nil
-                    animating = false
-                }
+                try? await Task.sleep(for: .seconds(total))
+                guard waveRun == runID else { return }
+                waveStart = nil
+                animating = false
             }
         }
     }

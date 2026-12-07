@@ -84,10 +84,13 @@ struct ShrincsVaultState: Equatable {
         let value: UInt64
     }
 
+    /// Maximum compact stateful leaves on the SHRINCS_L unbalanced XMSS spine.
+    static let maxStatefulLeaves = 190
+
     var stage: Stage
     var amountSats: UInt64
     var feeSats: UInt64
-    /// Next unused stateful leaf index (`1...190`).
+    /// Next unused stateful leaf index (`1...190`; `191` means all stateful leaves are spent).
     var nextLeaf: Int
     /// Whether local leaf state was lost (simulated seed restore -> stateless fallback).
     var stateLost: Bool
@@ -108,8 +111,10 @@ struct ShrincsVaultState: Equatable {
     var lastSigningMs: UInt64?
     var lastVsize: Int?
 
+    var statefulExhausted: Bool { nextLeaf > Self.maxStatefulLeaves }
+
     var activePath: ShrincsPath {
-        stateLost ? .statelessFallback : .stateful(leaf: nextLeaf)
+        (stateLost || statefulExhausted) ? .statelessFallback : .stateful(leaf: nextLeaf)
     }
 
     var receivedSats: UInt64 {
@@ -365,7 +370,7 @@ final class ShrincsVaultController: ObservableObject {
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex)
                     guard !Task.isCancelled else { return }
 
-                    let next = min(Int(leaf) + 1, 190)
+                    let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
                     Self.saveNextLeaf(next, forCMR: cmr)
                     self.state.nextLeaf = next
                     self.state.spendTxid = broadcastTxid
@@ -429,7 +434,7 @@ final class ShrincsVaultController: ObservableObject {
             state.stage = .confirmed(path: path)
             state.confirmedHeight = (state.confirmedHeight ?? 2_738_388) + 1
             if case .stateful(let leaf) = path {
-                state.nextLeaf = min(leaf + 1, 190)
+                state.nextLeaf = min(leaf + 1, ShrincsVaultState.maxStatefulLeaves + 1)
             }
             HapticFeedback.notification(.success)
         }
@@ -564,7 +569,8 @@ private enum LiquidEsplora {
         let (data, resp) = try await URLSession.shared.data(for: req)
         let body = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard let http = resp as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            throw ClientError.badResponse("Broadcast refused: \(body)")
+            let trimmed = body.prefix(140).replacingOccurrences(of: "\n", with: " ")
+            throw ClientError.badResponse(trimmed.isEmpty ? "The Liquid Testnet node refused this transaction." : "Broadcast refused: \(trimmed)")
         }
         return body
     }

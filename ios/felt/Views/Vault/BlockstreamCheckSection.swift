@@ -375,6 +375,9 @@ struct BlockstreamCheckSection: View {
             if !check.confirmed {
                 return "In Liquid mempool · waiting for block"
             }
+            if check.failedCount == 1 {
+                return "1 of \(checks.count) checks did not pass"
+            }
             return "\(check.failedCount) of \(checks.count) checks did not pass"
         }
     }
@@ -429,7 +432,10 @@ struct BlockstreamCheckSection: View {
         case .looking:
             return "felt is reading your transaction directly from Blockstream's Liquid Testnet Esplora API."
         case .unreachable(let reason):
-            return "felt couldn't read Blockstream's Esplora API (\(reason)). Check your connection and look again."
+            let clean = reason.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120)
+            return clean.isEmpty
+                ? "felt couldn't read Blockstream's Esplora API. Check your connection and look again."
+                : "felt couldn't read Blockstream's Esplora API (\(clean)). Check your connection and look again."
         case .checked(let check):
             if check.allPassed {
                 return "Blockstream's Liquid Testnet node accepted and confirmed your SHRINCS Simplicity spend. Every witness and commitment check passed."
@@ -515,30 +521,43 @@ struct BlockstreamCheckSection: View {
     }
 
     private func sourceLinks(check: BlockstreamEsploraCheck) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let explorerLink = check.explorerURL.map { url in
+            Link(destination: url) {
+                Text("Open in Blockstream Explorer")
+                    .cashuText(.metadata)
+                    .underline()
+                    .foregroundStyle(BlockstreamPalette.blue)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("blockstream-explorer-link")
+        }
+        let jsonLink = check.apiURL.map { url in
+            Link(destination: url) {
+                Text("View raw JSON API")
+                    .cashuText(.metadata)
+                    .underline()
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 6)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityIdentifier("blockstream-json-link")
+        }
+
+        return VStack(alignment: .leading, spacing: 8) {
             Text("From Blockstream's public Liquid Testnet Esplora API.")
                 .cashuText(.metadata)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
 
-            HStack(spacing: 16) {
-                if let explorerURL = check.explorerURL {
-                    Link(destination: explorerURL) {
-                        Text("Open in Blockstream Explorer")
-                            .cashuText(.metadata)
-                            .underline()
-                            .foregroundStyle(BlockstreamPalette.blue)
-                    }
-                    .accessibilityIdentifier("blockstream-explorer-link")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 16) {
+                    explorerLink
+                    jsonLink
                 }
-                if let apiURL = check.apiURL {
-                    Link(destination: apiURL) {
-                        Text("View raw JSON API")
-                            .cashuText(.metadata)
-                            .underline()
-                            .foregroundStyle(.secondary)
-                    }
-                    .accessibilityIdentifier("blockstream-json-link")
+                VStack(alignment: .leading, spacing: 8) {
+                    explorerLink
+                    jsonLink
                 }
             }
         }
@@ -583,7 +602,7 @@ private struct BlockstreamGlow: View {
                     BlockstreamMarkPointer()
                         .fill(isVerified ? BlockstreamPalette.blue : Color.secondary)
                 }
-                .blur(radius: 26)
+                .blur(radius: 20)
                 .opacity(isVerified ? 0.72 : 0.24)
 
                 // Faint crisp inner silhouette so the geometric mark reads subtly.
@@ -679,7 +698,7 @@ private struct BlockstreamNerdStats: View {
         if let hash = check.blockHash {
             spendRows.append(StatRow(label: "Block hash", value: hash, isCode: true))
         }
-        if let time = check.blockTime {
+        if let time = check.blockTime, time > 0 {
             spendRows.append(StatRow(
                 label: "Block time",
                 value: Date(timeIntervalSince1970: time).formatted(date: .abbreviated, time: .standard)
@@ -792,7 +811,7 @@ private struct BlockstreamDisclosureStyle: DisclosureGroupStyle {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(DisclosurePressStyle())
                 .accessibilityValue(configuration.isExpanded ? "Expanded" : "Collapsed")
                 .accessibilityHint(configuration.isExpanded ? "Hides the details" : "Shows the details")
 
@@ -802,5 +821,20 @@ private struct BlockstreamDisclosureStyle: DisclosureGroupStyle {
                 }
             }
         }
+    }
+}
+
+/// Immediate finger-down acknowledgment for disclosure headers without distorting
+/// the enclosing rounded card's edges. Honors Reduce Motion.
+private struct DisclosurePressStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.6 : 1.0)
+            .animation(
+                reduceMotion ? nil : FeltMotion.press(isPressed: configuration.isPressed),
+                value: configuration.isPressed
+            )
     }
 }
