@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -85,6 +86,8 @@ fun BackupSeedSheet(
     val contentSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
 
     var revealed by remember { mutableStateOf(false) }
+    // The words never reach a screenshot or the recent apps' picture.
+    SecureWindowEffect(enabled = revealed)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
