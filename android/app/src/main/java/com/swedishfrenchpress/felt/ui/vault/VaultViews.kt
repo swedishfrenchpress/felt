@@ -43,6 +43,7 @@ import kotlinx.coroutines.delay
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
@@ -198,6 +199,13 @@ fun VaultView(
     onOpenLink: (String) -> Unit,
     /** The time it is, in milliseconds; a test or a still stands in for the clock. */
     nowMillis: () -> Long = System::currentTimeMillis,
+    /**
+     * What Espresso's list says about the vault's spend, from the moment its
+     * bitcoin moves back out. Takes the place of the link to their list.
+     */
+    espresso: EspressoChecks.State? = null,
+    isLookingUpEspresso: Boolean = false,
+    onLookAgain: () -> Unit = {},
 ) {
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
@@ -319,7 +327,17 @@ fun VaultView(
             )
         }
 
-        if (publicListUrl != null) {
+        if (espresso != null) {
+            EspressoCheckSection(
+                state = espresso,
+                useBitcoinSymbol = useBitcoinSymbol,
+                isLooking = isLookingUpEspresso,
+                onLookAgain = onLookAgain,
+                modifier = Modifier
+                    .padding(top = CashuTheme.spacing.page)
+                    .padding(horizontal = CashuTheme.spacing.comfortable),
+            )
+        } else if (publicListUrl != null) {
             VaultPublicList(
                 label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
                 note = VaultExplainer.publicListNote(stage),

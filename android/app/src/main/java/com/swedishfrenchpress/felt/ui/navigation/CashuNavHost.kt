@@ -126,6 +126,7 @@ internal fun CashuNavHost(
                 onClose = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 onMoveIn = onMoveIntoVault,
                 onReceive = { navController.navigateToTab(TopTab.Receive) },
+                espressoChecks = container.espressoChecks,
             )
         }
         composable(Routes.SETTINGS) {
@@ -185,6 +186,7 @@ internal fun CashuNavHost(
             priceService = container.priceService,
             onDismissRequest = { receiptTransaction = null },
             onBackdropVisibilityChanged = { receiptBackdropVisible = it },
+            espressoChecks = container.espressoChecks,
         )
     }
 }

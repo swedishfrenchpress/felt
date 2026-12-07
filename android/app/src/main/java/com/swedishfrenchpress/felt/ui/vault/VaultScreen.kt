@@ -6,13 +6,16 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
@@ -36,9 +39,22 @@ fun VaultScreen(
     /** Moving in is an ordinary payment to the vault's address, on the Send tab. */
     onMoveIn: (address: String) -> Unit,
     onReceive: () -> Unit,
+    /** Espresso's list of vault spends, read for the vault once its bitcoin moves back out. */
+    espressoChecks: EspressoChecks? = null,
 ) {
     val walletState by walletManager.state.collectAsState()
     val vault by vaultManager.state.collectAsState()
+    // What Espresso's list says about the vault, once its bitcoin is moving
+    // back out: before that there is nothing of it anyone can check.
+    // Bitcoin's main network only.
+    val espresso = espressoChecks?.snapshot?.collectAsState()?.value
+    val espressoState = vault.status
+        ?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+        ?.takeIf { it.stage == VaultStatus.Stage.MovingOut || it.stage == VaultStatus.Stage.MovedOut }
+        ?.spendId
+        ?.let { espresso?.state(it) }
+    val looksUpEspresso by rememberUpdatedState(espressoState != null)
+    val espressoScope = rememberCoroutineScope()
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val copy = rememberCopyAction()
@@ -51,9 +67,13 @@ fun VaultScreen(
     val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
     LaunchedEffect(vaultManager) {
         vaultManager.refresh()
+        if (looksUpEspresso) espressoChecks?.lookUp()
         while (true) {
             delay(WAITING_SYNC_MS)
             if (waiting) walletManager.sync()
+            // Espresso's list, only while the vault's spend is in a block and
+            // not yet found in it. At most once a minute.
+            if (looksUpEspresso) espressoChecks?.lookUp()
         }
     }
 
@@ -82,6 +102,9 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
+            espresso = espressoState,
+            isLookingUpEspresso = espresso?.isLooking == true,
+            onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
         )
     } else {
         VaultIntroView(

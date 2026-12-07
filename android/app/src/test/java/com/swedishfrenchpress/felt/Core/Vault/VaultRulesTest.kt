@@ -220,7 +220,9 @@ class VaultRulesTest {
         assertEquals("Your phone is searching", words.first().title)
         assertTrue(words.first().detail.contains("It takes about 14 million tries on average."))
         val protected = VaultExplainer.facts(status(VaultStatus.Stage.Protected), sats)
-        assertEquals("It will cost about 2,122 sat", protected[2].title)
+        // Second, what no one can see until it is opened (as on iPhone).
+        assertEquals("Hidden until you move it back", protected[1].title)
+        assertEquals("It will cost about 2,122 sat", protected[3].title)
         val out = VaultExplainer.facts(status(VaultStatus.Stage.MovingOut), sats)
         assertEquals(
             "It is waiting for a block. 17,878 sat will arrive in your wallet: what the vault held, less the 2,122 sat fee.",
