@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,20 +78,41 @@ internal object VaultSamples {
     /** The newest block on the made-up chain. */
     const val TIP = SampleActivityData.SAMPLE_TIP
 
+    /** A payment in at the top of a fee spike. */
+    private const val SPIKE_FEE = 4_180_000L
+
+    /** A payment stuck for three days. */
+    private const val STUCK_MINUTES = 3 * 24 * 60L
+
     fun status(
         stage: VaultStatus.Stage,
         nowMillis: Long,
         sentMinutesAgo: Long? = null,
         tip: Long = TIP,
+        data: SampleActivity = SampleActivity.Demo,
     ): VaultStatus {
         val waits = stage == VaultStatus.Stage.MovingIn || stage == VaultStatus.Stage.MovingOut
-        val ago = sentMinutesAgo ?: 4L
+        // Worst: everything there is, moved at the top of a fee spike. One:
+        // the least a vault takes. Empty: no fee known, no wait known. Many:
+        // waiting for days, or locked a thousand blocks ago (iOS `VaultSamples`).
+        val amount = when (data) {
+            SampleActivity.Worst -> SampleActivityData.ALL_THE_BITCOIN
+            SampleActivity.One -> 10_000L
+            else -> 15_000L
+        }
+        val fee = when (data) {
+            SampleActivity.Worst -> 530_000L
+            SampleActivity.Empty -> 0L
+            else -> 2_122L
+        }
+        val ago = if (data == SampleActivity.Huge) STUCK_MINUTES else sentMinutesAgo ?: 4L
+        val held = if (data == SampleActivity.Huge) 1_000L else 1L
         // The vault's blocks on the made-up chain: in a block ago, back in the newest.
         val inHeight = when (stage) {
             VaultStatus.Stage.MovingIn -> null
-            VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> tip - 1
-            VaultStatus.Stage.MovingOut -> tip - 2
-            VaultStatus.Stage.MovedOut -> tip - 3
+            VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> tip - held
+            VaultStatus.Stage.MovingOut -> tip - held - 1
+            VaultStatus.Stage.MovedOut -> tip - held - 2
         }
         return VaultStatus(
             stage = stage,
@@ -98,15 +120,20 @@ internal object VaultSamples {
                 VaultStatus.Payment(
                     id = TXID,
                     sentAtMillis = nowMillis - ago * MINUTE,
-                    fee = if (stage == VaultStatus.Stage.MovingIn) 153L else 2_122L,
-                    usualWaitMillis = 10 * MINUTE,
+                    fee = when {
+                        data == SampleActivity.Empty -> 0L
+                        stage != VaultStatus.Stage.MovingIn -> fee
+                        data == SampleActivity.Worst -> SPIKE_FEE
+                        else -> 153L
+                    },
+                    usualWaitMillis = (10 * MINUTE).takeIf { data != SampleActivity.Empty },
                 )
             } else {
                 null
             },
             spendId = TXID.takeIf { stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut },
-            amount = 15_000L,
-            fee = 2_122L,
+            amount = amount,
+            fee = fee,
             address = ADDRESS,
             expectedTries = VaultManager.LEVEL.expectedTries,
             forgeryBits = VaultManager.LEVEL.forgeryBits,
@@ -119,6 +146,8 @@ internal object VaultSamples {
 @Composable
 fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     val now = remember { System.currentTimeMillis() }
+    // Flipped by the debug picker at the bottom of the screen.
+    val data = CatalogDataStore.data
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
 
@@ -166,12 +195,12 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
                 VaultStatus.Stage.MovingOut,
             )
             stages.forEach { stage ->
-                val status = stage?.let { VaultSamples.status(it, now) }
+                val status = stage?.let { VaultSamples.status(it, now, data = data) }
                 VaultRow(status = status, amount = status?.let { sats(it.amount) }, amountHidden = false, onClick = {})
             }
             VaultRow(
-                status = VaultSamples.status(VaultStatus.Stage.Protected, now),
-                amount = sats(15_000L),
+                status = VaultSamples.status(VaultStatus.Stage.Protected, now, data = data),
+                amount = sats(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data).amount),
                 amountHidden = true,
                 onClick = {},
             )
@@ -202,21 +231,21 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.IntroReceive ->
             intro(VaultWay.Receive("The vault is filled from your wallet. It takes ${sats(10_000L)} or more."))
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
-        VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now))
+        VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->
-            vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, sentMinutesAgo = 26L))
-        VaultCatalogPage.Protected -> vault(VaultSamples.status(VaultStatus.Stage.Protected, now))
+            vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, sentMinutesAgo = 26L, data = data))
+        VaultCatalogPage.Protected -> vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data))
         VaultCatalogPage.ProtectedNotice ->
-            vault(VaultSamples.status(VaultStatus.Stage.Protected, now), notice = VaultManager.NOT_KNOWN_SENT)
+            vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), notice = VaultManager.NOT_KNOWN_SENT)
         VaultCatalogPage.Opening ->
-            vault(VaultSamples.status(VaultStatus.Stage.Opening(tries = 1_204_518_400L), now))
-        VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now))
-        VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now))
-        VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now))
+            vault(VaultSamples.status(VaultStatus.Stage.Opening(tries = 1_204_518_400L), now, data = data))
+        VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now, data = data))
+        VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now, data = data))
+        VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data))
         VaultCatalogPage.Guarding ->
-            vault(VaultSamples.status(VaultStatus.Stage.Protected, now), tip = VaultSamples.TIP + 4)
+            vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), tip = VaultSamples.TIP + 4)
         VaultCatalogPage.Settled ->
-            vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now), tip = VaultSamples.TIP + 4)
+            vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data), tip = VaultSamples.TIP + 4)
         VaultCatalogPage.Demo -> VaultDemo(useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
     }
 }
@@ -274,7 +303,7 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
         )
         return
     }
-    val sample = VaultSamples.status(current, now, tip = tip).let { status ->
+    val sample = VaultSamples.status(current, now, tip = tip, data = CatalogDataStore.data).let { status ->
         status.copy(
             payment = status.payment?.copy(sentAtMillis = sentAt),
             inHeight = inHeight,

@@ -248,9 +248,10 @@ fun HomeScreen(
                     bottom = CashuTheme.spacing.section,
                 ),
             ) {
-                if (vaultSection != null) {
-                    item(key = "vault", contentType = "vault") { vaultSection(false) }
-                }
+                // Always the list's first item, empty until the wallet is
+                // open: a vault row arriving above the rows would otherwise
+                // push them down and leave the list scrolled past its header.
+                item(key = "vault", contentType = "vault") { vaultSection?.invoke(false) }
                 item(key = "section-header", contentType = "section-header") {
                     // Fades in with a wallet's first row instead of popping.
                     AnimatedVisibility(

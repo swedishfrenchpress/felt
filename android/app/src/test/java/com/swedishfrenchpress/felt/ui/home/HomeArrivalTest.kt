@@ -9,9 +9,22 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
+import java.util.Locale
 
 class HomeArrivalLedgerTest {
+    // Amounts are grouped the way the phone's region groups them; these
+    // cases are written for an American phone, whatever the test machine is.
+    private val phoneLocale = Locale.getDefault()
+
+    @Before
+    fun americanPhone() = Locale.setDefault(Locale.US)
+
+    @After
+    fun restorePhone() = Locale.setDefault(phoneLocale)
+
     private val base = snapshot(listOf("old" to true), sats = 1_000)
     private val landed = snapshot(listOf("new" to true, "old" to true), sats = 3_500)
     private val paid = HomeReceipt(2_500)
