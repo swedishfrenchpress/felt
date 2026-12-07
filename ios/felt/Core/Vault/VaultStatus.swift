@@ -1,4 +1,5 @@
 import Foundation
+import VaultKit
 
 /// What the quantum vault is doing, as the screens draw it.
 ///
@@ -45,10 +46,14 @@ struct VaultStatus: Equatable {
     /// the size of an ordinary payment.
     var fee: UInt64
     var address: String
+    /// The vault's PQSB security level, fixed when the vault was funded.
+    var level: VaultLevel = .level72
     /// The tries the search for the vault's spend takes on average, and the
     /// odds against someone else reusing its secrets, as a power of two.
     var expectedTries: Double = 0
     var forgeryBits: Double = 0
+    /// Tries already searched and saved in a checkpoint for a paused unlock.
+    var pausedTries: UInt64?
     /// The height of the block that took the bitcoin in, once there is one.
     var inHeight: UInt32?
     /// The height of the block that took the vault's spend, once there is one.
@@ -86,17 +91,42 @@ struct VaultSearchBoard: Equatable {
 
     /// One search, from the moment it starts: its screen opens on a new one.
     var id = UUID()
-    /// Pieces gone through in vain, by thread.
+    /// The vault's level: level 72 uses 6-core lanes, level 80 uses the two-tier board.
+    var level: VaultLevel = .level72
+    /// Average tries for this level (256 × 14.5M at level 80).
+    var expectedTries: Double = VaultLevel.level72.expectedTries
+    /// Pieces gone through in vain in this run, by thread.
     var lanes: [Int]
+    /// Tries completed in this run.
     var tries: UInt64 = 0
+    /// Tries already completed before this run (from a saved checkpoint).
+    var resumedFrom: UInt64 = 0
+    /// Seconds elapsed in this run.
     var elapsed: TimeInterval = 0
+    /// Seconds elapsed in earlier runs before pausing.
+    var priorElapsed: TimeInterval = 0
+    /// Live measured speed in this run, in tries per second.
+    var triesPerSecond: Double = 0
     /// The thread whose piece held the spend. Set only once the spend is found and checked.
     var foundBy: Int?
 
     var isFound: Bool { foundBy != nil }
+    var totalTries: UInt64 { resumedFrom + tries }
+    var totalElapsed: TimeInterval { priorElapsed + elapsed }
 
     /// A search about to start on every core.
-    static func starting(threads: Int = ProcessInfo.processInfo.activeProcessorCount) -> VaultSearchBoard {
-        VaultSearchBoard(lanes: Array(repeating: 0, count: max(1, threads)))
+    static func starting(
+        level: VaultLevel = .level72,
+        resumedFrom: UInt64 = 0,
+        priorElapsed: TimeInterval = 0,
+        threads: Int = ProcessInfo.processInfo.activeProcessorCount
+    ) -> VaultSearchBoard {
+        VaultSearchBoard(
+            level: level,
+            expectedTries: level.expectedTries,
+            lanes: Array(repeating: 0, count: max(1, threads)),
+            resumedFrom: resumedFrom,
+            priorElapsed: priorElapsed
+        )
     }
 }

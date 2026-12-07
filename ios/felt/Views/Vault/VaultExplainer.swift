@@ -98,7 +98,9 @@ enum VaultExplainer {
                 VaultFact(
                     mark: .symbol("hand.raised"),
                     title: "Nothing has been sent yet",
-                    detail: "Cancel is safe. The bitcoin stays in the vault and you can start again."
+                    detail: status.level == .level80
+                        ? "Pause is safe. Your progress is saved so you can pick up right here later."
+                        : "Cancel is safe. The bitcoin stays in the vault and you can start again."
                 ),
             ]
         case .sending:

@@ -957,11 +957,16 @@ private struct VaultGuardGrid: View {
 /// The vault's 79 secrets with its padlock drawn in them, still: the empty
 /// vault's mark. Open, the shackle's right leg is lifted clear of the body;
 /// once bitcoin is in and protected, the guarding grid shows it closed.
-struct PadlockGrid: View {
+struct PadlockGrid: View, Animatable {
     var open = true
     /// The grid's tone, and the padlock's, one step brighter.
     var rest = 0.2
     var lock = 0.55
+
+    var animatableData: Double {
+        get { lock }
+        set { lock = newValue }
+    }
 
     @Environment(\.feltTheme) private var theme
 
