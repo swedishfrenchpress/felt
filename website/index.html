@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=32">
+<link rel="stylesheet" href="styles.css?v=33">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -57,7 +57,7 @@
       <div class="wrap narr">
         <div>
           <p class="sent"><span class="w" data-s="0">Move</span> <span class="w" data-s="0">bitcoin</span> <span class="w" data-s="0">into</span> <span class="w" data-s="0">the</span> <span class="w" data-s="0">vault.</span> <span class="w" data-s="1">One</span> <span class="w" data-s="1">block</span> <span class="w" data-s="1">later</span> <span class="w" data-s="1">it</span> <span class="w" data-s="1">is</span> <span class="w" data-s="1">locked</span> <span class="w" data-s="1">by</span> <span class="w" data-s="1">hashes,</span> <span class="w" data-s="1">and</span> <span class="w" data-s="1">only</span> <span class="w" data-s="1">your</span> <span class="w" data-s="1">12</span> <span class="w" data-s="1">words</span> <span class="w" data-s="1">can</span> <span class="w" data-s="1">open</span> <span class="w" data-s="1">it.</span> <span class="w" data-s="2">Move</span> <span class="w" data-s="2">it</span> <span class="w" data-s="2">back</span> <span class="w" data-s="2">whenever</span> <span class="w" data-s="2">you</span> <span class="w" data-s="2">want.</span></p>
-          <div class="meter" aria-hidden="true"><i><b></b></i><i><b></b></i><i><b></b></i></div>
+          <div class="meter" aria-hidden="true"></div>
         </div>
         <figure class="screen"><video class="on" muted playsinline preload="auto" poster="media/screen-in.jpg" width="604" height="1314" aria-label="felt on iPhone: the Wallet tab, the empty quantum vault, 21,000 sat typed and sent into the vault"><source src="media/screen-in.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-protected.jpg" width="604" height="1314" aria-label="felt's vault screen: the payment waits beside the newest blocks, then locks, and the vault says Protected"><source src="media/screen-protected.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-out.jpg" width="604" height="1314" aria-label="felt's vault screen: Move back to wallet, the spend waits for a block, turns green, and ends on a check"><source src="media/screen-out.mp4" type="video/mp4"></video></figure>
       </div>
@@ -226,7 +226,6 @@
     var sec = document.getElementById("steps");
     if (!sec) return;
     var ws = [].slice.call(sec.querySelectorAll(".w"));
-    var bars = [].slice.call(sec.querySelectorAll(".meter b"));
     var vids = [].slice.call(sec.querySelectorAll("video"));
     var counts = [0, 0, 0];
     ws.forEach(function (w) { counts[+w.dataset.s]++; });
@@ -234,6 +233,54 @@
     var step = -1;
     // With Reduce Motion the phone shows each step's still frame and does not play.
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    // The meter: the vault's 79 cells in small. Each step owns nine of them,
+    // scattered, and lights them as its words light. While you scroll the cell
+    // to light next blinks and a few others flicker, as the vault's grid does
+    // while the phone searches; at rest it all holds still.
+    var meter = sec.querySelector(".meter"), cells = [], owned = [[], [], []];
+    var prog = [0, 0, 0], lastScroll = -1e9, ticking = false, last = 0;
+    var seed = 7; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    if (meter) {
+      for (var r = 0; r < 9; r++) (r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7]).forEach(function (c) {
+        var cell = document.createElement("i");
+        cell.style.gridRow = r + 1; cell.style.gridColumn = c + 1;
+        cell.until = 0; cell.level = 0;
+        meter.appendChild(cell); cells.push(cell);
+      });
+      var order = cells.map(function (_, i) { return i; });
+      for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
+      owned = [order.slice(0, 9), order.slice(9, 18), order.slice(18, 27)];
+    }
+    function set(c, o) { if (c.o !== o) { c.o = o; c.style.opacity = o; } }
+    function paint(now) {
+      var dt = Math.min(64, now - last); last = now;
+      var moving = now - lastScroll < 450 && !still.matches;
+      var active = prog[0] < 1 ? 0 : prog[1] < 1 ? 1 : prog[2] < 1 ? 2 : -1;
+      var lit = {};
+      owned.forEach(function (s, j) {
+        var n = Math.floor(prog[j] * 9 + 1e-6);
+        s.forEach(function (idx, k) {
+          if (k < n) lit[idx] = 1;
+          else if (k === n && j === active) lit[idx] = moving ? ((now % 420) < 210 ? 0.9 : 0.28) : 0.5;
+        });
+      });
+      cells.forEach(function (c, i) {
+        if (lit[i]) { c.until = 0; set(c, lit[i]); return; }
+        if (moving && active >= 0 && now >= c.until && rand() < dt / 2400) { c.until = now + 70 + rand() * 130; c.level = +((0.45 + rand() * 0.4) * 0.7).toFixed(2); }
+        set(c, moving && now < c.until ? c.level : 0.16);
+      });
+      // Keep drawing only while the blink and flicker run, then one last still frame.
+      if (moving) requestAnimationFrame(paint); else ticking = false;
+    }
+    // Only while the meter is on screen and shown: elsewhere on the page it rests.
+    function wake() {
+      if (!cells.length || !meter.offsetWidth) return;
+      var r = meter.getBoundingClientRect();
+      if (r.top >= innerHeight || r.bottom <= 0) return;
+      lastScroll = performance.now();
+      if (!ticking) { ticking = true; last = lastScroll; requestAnimationFrame(paint); }
+    }
     function show(n) {
       if (n === step) return;
       step = n;
@@ -252,13 +299,14 @@
       // A little give at each boundary, so resting on one does not flip the
       // phone back and forth and restart its clip.
       if (step >= 0 && n !== step && Math.abs(lit - starts[Math.max(n, step)]) < 0.6) n = step;
-      bars.forEach(function (b, j) { b.style.transform = "scaleX(" + Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])) + ")"; });
+      prog = [0, 1, 2].map(function (j) { return Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])); });
       if (r.top < innerHeight && r.bottom > 0) show(n);
       else { vids.forEach(function (v) { v.pause(); }); step = -1; }
     }
-    addEventListener("scroll", frame, { passive: true });
-    addEventListener("resize", frame);
+    addEventListener("scroll", function () { frame(); wake(); }, { passive: true });
+    addEventListener("resize", function () { frame(); wake(); });
     frame();
+    if (cells.length) { ticking = true; requestAnimationFrame(paint); }
   })();
 
   // Clips play while on screen. With Reduce Motion they stay on their poster.
