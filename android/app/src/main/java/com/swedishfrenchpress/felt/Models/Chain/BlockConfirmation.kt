@@ -143,7 +143,10 @@ data class BlockConfirmation(
     val spoken: String
         get() {
             val blocks = if (scene == Scene.Strip) items.map { it.spoken } else emptyList()
-            return (listOf(title, key, detail) + blocks).filter { it.isNotEmpty() }.joinToString(". ")
+            // Each part without its own full stop, so a sentence that ends
+            // in one is not read with two.
+            return (listOf(title, key, detail) + blocks).map { it.trimEnd('.') }.filter { it.isNotEmpty() }
+                .joinToString(". ")
         }
 
     companion object {
