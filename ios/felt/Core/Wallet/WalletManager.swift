@@ -555,6 +555,15 @@ final class WalletManager: ObservableObject {
         if transactions != snapshot.transactions { transactions = snapshot.transactions }
         if !hasLoadedTransactions { hasLoadedTransactions = true }
 
+        // The Live Activities follow what the wallet now knows: a payment
+        // found coming in starts one, and every running one is brought up to date.
+        PaymentActivities.shared.walletDidSync(
+            previous: previous,
+            transactions: snapshot.transactions,
+            tip: recentBlocks.first?.height,
+            startingArrivals: announcingArrivals && wasLoaded
+        )
+
         guard announcingArrivals, wasLoaded else { return }
         // An incoming payment counts from its first confirmation.
         for transaction in snapshot.transactions
@@ -643,6 +652,8 @@ final class WalletManager: ObservableObject {
         guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
               walletSession == session else { return }
         if recentBlocks != blocks { recentBlocks = blocks }
+        // A new block is a new count on a payment's Live Activity.
+        PaymentActivities.shared.update(transactions: transactions, tip: blocks.first?.height)
     }
 
     /// How long a payment this wallet made usually waits for its block, from
@@ -682,8 +693,27 @@ final class WalletManager: ObservableObject {
     func broadcast(_ send: PreparedSend) async throws -> BroadcastOutcome {
         let session = walletSession
         let outcome = try await engine.broadcast(id: send.id)
+        let sentAt = Date()
         if let snapshot = try? await engine.snapshot(), walletSession == session {
             publish(snapshot, announcingArrivals: false)
+        }
+        if case .sent = outcome {
+            // Follow it on the Lock Screen until six blocks are on it. The
+            // usual wait is asked for first: it is what "in 6 min" counts down.
+            Task { [weak self] in
+                guard let self else { return }
+                let wait = await self.usualWait(forTransaction: send.txid, fee: send.fee)
+                guard self.walletSession == session else { return }
+                PaymentActivities.shared.startSent(
+                    txid: send.txid,
+                    amount: send.amount,
+                    address: send.address,
+                    sentAt: sentAt,
+                    expectedWait: wait,
+                    transactions: self.transactions,
+                    tip: self.recentBlocks.first?.height
+                )
+            }
         }
         Task { [weak self] in
             // A moment for the server to index what it just accepted.

@@ -58,7 +58,11 @@ struct FeltApp: App {
         }
         #endif
         _settings = ObservedObject(wrappedValue: SettingsManager.shared)
-        _walletManager = StateObject(wrappedValue: WalletManager())
+        let walletManager = WalletManager()
+        _walletManager = StateObject(wrappedValue: walletManager)
+        // Before launch finishes, as iOS requires: the background sync that
+        // keeps a payment's Live Activity up to date while felt is closed.
+        PaymentActivities.registerBackgroundRefresh(walletManager: walletManager)
         _navigationManager = StateObject(wrappedValue: NavigationManager(
             selectedTab: IntegrationTestConfig.initialTab.flatMap(AppTab.init(rawValue:)) ?? .wallet
         ))
@@ -100,6 +104,9 @@ struct FeltApp: App {
                 .environmentObject(appLockManager)
                 .task {
                     await walletManager.initialize()
+                    #if DEBUG
+                    PaymentActivities.shared.startSampleIfAsked()
+                    #endif
                     // Start price refresh deterministically on cold launch
                     // once initial wallet state is loaded; scenePhase
                     // resume is gated on returning from background.
@@ -140,6 +147,8 @@ struct FeltApp: App {
                 // write kicks off in the window before suspension.
                 walletManager.stopSyncing()
                 PriceService.shared.stopAutoRefresh()
+                // While a Live Activity runs, ask iOS for time to sync.
+                PaymentActivities.shared.scheduleRefresh()
             @unknown default:
                 break
             }
