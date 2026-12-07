@@ -57,8 +57,8 @@ class SendJourneyTest {
         val app = review(amountKeys = "2500")
 
         robot.awaitText("Send ₿2,500")
+            // The fee row shows the fee itself, as on iOS; the speed is in its sheet.
             .awaitText("₿1,128")
-            .awaitText("Normal")
             .awaitText("₿3,628")
             .tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Bitcoin sent")
