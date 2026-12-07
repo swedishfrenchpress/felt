@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>felt: a bitcoin wallet with a quantum vault</title>
-<meta name="description" content="felt is a simple bitcoin wallet with a quantum vault built in. Run PQSB on your phone, on Bitcoin as it is today, with no soft fork, no laptop, and no command line. Built on the Bitcoin Dev Kit and Espresso's published PQSB design.">
+<meta name="description" content="felt is a native Bitcoin wallet for trying cutting-edge Bitcoin ideas on your phone. First up: a PQSB quantum vault on Bitcoin as it is today, with no soft fork, no laptop, and no command line.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="canonical" href="https://feltwallet.com/">
@@ -12,36 +12,36 @@
 <meta property="og:site_name" content="felt">
 <meta property="og:url" content="https://feltwallet.com/">
 <meta property="og:title" content="felt: a bitcoin wallet with a quantum vault">
-<meta property="og:description" content="Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.">
+<meta property="og:description" content="A native Bitcoin wallet for cutting-edge Bitcoin features. Run PQSB on your phone, on Bitcoin as it is today. One wallet and one seed phrase.">
 <meta property="og:image" content="https://feltwallet.com/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="felt: a bitcoin wallet with a quantum vault">
-<meta name="twitter:description" content="Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.">
+<meta name="twitter:description" content="A native Bitcoin wallet for cutting-edge Bitcoin features. Run PQSB on your phone, on Bitcoin as it is today. One wallet and one seed phrase.">
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png">
 <meta name="twitter:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=41">
+<link rel="stylesheet" href="styles.css?v=42">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
 
-<!-- felt's icon, the Squared f, drawn once and used in the bar, the masthead and the footer. -->
+<!-- felt's icon, the Squared f, drawn once and used in the bar and masthead. -->
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="felt-icon" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></symbol></svg>
 
 <header class="top" id="top">
   <div class="wrap bar">
     <nav class="side" aria-label="Sections">
-      <a href="#steps">The vault</a>
-      <a class="wide" href="#espresso">Espresso</a>
+      <a href="#story">The vault</a>
+      <a class="wide" href="#how">How it works</a>
     </nav>
     <a class="home" href="#" aria-label="felt, back to the top"><svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg></a>
     <nav class="side end" aria-label="More">
-      <a class="wide" href="#how">How it works</a>
+      <a class="wide" href="#verify">Verify</a>
       <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
     </nav>
   </div>
@@ -60,7 +60,7 @@
       <div class="vault" id="vault" role="img" aria-label="The vault's 79 cells, with a padlock lit among them"></div>
     </div>
     <h1>A bitcoin wallet with a <span class="noted">quantum vault.<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">unaudited</span></span></h1>
-    <p class="lede">Run <button type="button" class="pqsb-trigger" id="pqsb-trigger" aria-expanded="false" aria-controls="pqsb-pop">PQSB<span class="pqsb-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button> on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
+    <p class="lede">A native Bitcoin wallet for trying cutting-edge Bitcoin features on your phone. First up: a <button type="button" class="pqsb-trigger" id="pqsb-trigger" aria-expanded="false" aria-controls="pqsb-pop">PQSB<span class="pqsb-dots" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></button> quantum vault on Bitcoin as it is today — no soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
     <div class="cta" id="get">
       <div class="buttons">
         <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
@@ -71,38 +71,70 @@
     </div>
   </section>
 
-  <section class="steps" id="steps" aria-label="Move bitcoin in, lock it, move it back">
+  <!-- 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock (centerpiece) → Back out.
+       Each highlight clip is all-intra encoded so scrolling forward or backward scrubs
+       every frame 1:1 with the narrative and its live cell telemetry. -->
+  <section class="story" id="story" aria-label="How the quantum vault works, step by step">
     <div class="pin">
-      <div class="wrap narr">
-        <div>
-          <p class="sent"><span class="clause" data-s="0"><span class="w" data-s="0">Move</span> <span class="w" data-s="0">bitcoin</span> <span class="w" data-s="0">into</span> <span class="w" data-s="0">the</span> <span class="w" data-s="0">vault.</span></span> <span class="clause" data-s="1"><span class="w" data-s="1">One</span> <span class="w" data-s="1">block</span> <span class="w" data-s="1">later</span> <span class="w" data-s="1">it</span> <span class="w" data-s="1">is</span> <span class="w" data-s="1">locked</span> <span class="w" data-s="1">by</span> <span class="w" data-s="1">hashes,</span> <span class="w" data-s="1">and</span> <span class="w" data-s="1">only</span> <span class="w" data-s="1">this</span> <span class="w" data-s="1">wallet</span> <span class="w" data-s="1">can</span> <span class="w" data-s="1">open</span> <span class="w" data-s="1">it.</span></span> <span class="clause" data-s="2"><span class="w" data-s="2">Move</span> <span class="w" data-s="2">it</span> <span class="w" data-s="2">back</span> <span class="w" data-s="2">whenever</span> <span class="w" data-s="2">you</span> <span class="w" data-s="2">want.</span></span></p>
-          <div class="meter" aria-hidden="true"></div>
-        </div>
-        <figure class="screen"><video class="on" muted playsinline preload="auto" poster="media/screen-in.jpg" width="604" height="1314" aria-label="felt on iPhone: the Wallet tab, the empty quantum vault, 21,000 sat typed and sent into the vault"><source src="media/screen-in.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-protected.jpg" width="604" height="1314" aria-label="felt's vault screen: the payment waits beside the newest blocks, then locks, and the vault says Protected"><source src="media/screen-protected.mp4" type="video/mp4"></video><video class="" muted playsinline preload="metadata" poster="media/screen-out.jpg" width="604" height="1314" aria-label="felt's vault screen: Move back to wallet, the spend waits for a block, turns green, and ends on a check"><source src="media/screen-out.mp4" type="video/mp4"></video></figure>
-      </div>
-    </div>
-  </section>
+      <div class="wrap stage-grid">
+        <div class="story-copy">
+          <nav class="beat-rail" aria-label="Vault steps">
+            <button type="button" class="beat-pill active" data-beat="0" aria-current="step"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Deposit</span></button>
+            <button type="button" class="beat-pill" data-beat="1"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Sealed</span></button>
+            <button type="button" class="beat-pill" data-beat="2"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Unlock</span></button>
+            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Back out</span></button>
+          </nav>
 
-  <section class="wrap espresso" id="espresso">
-    <div class="espresso-sun" aria-hidden="true">
-      <svg class="soft" viewBox="0 0 323 323" focusable="false"><path d="M203.305 102.1C207.105 102.1 210.705 102.5 214.305 103.1L214.305 10.0996L192.305 10.0996L192.305 103.2C195.805 102.5 199.505 102.1 203.305 102.1ZM170.303 112.1L80.6031 20L62.2031 38.4L154.303 128.2C158.603 121.9 164.003 116.4 170.303 112.1ZM154.105 128.5L25.0047 72.0996L14.3047 97.9996L145.405 149.4C147.005 141.8 150.005 134.7 154.105 128.5ZM260.603 147.2L312.503 124.5L306.403 109.7L253.703 130.4C256.803 135.5 259.103 141.2 260.603 147.2ZM235.205 111.5L264.105 40.4998L245.605 32.7998L215.805 103.4C222.805 105 229.305 107.7 235.205 111.5ZM251.302 126.9L296.102 80.9002L283.402 68.2002L237.402 113C242.802 116.9 247.502 121.6 251.302 126.9ZM191.505 103.3L149.505 0L127.305 9.2L170.605 111.9C176.905 107.8 183.905 104.8 191.505 103.3ZM203.305 220.1C199.505 220.1 195.905 219.7 192.305 219.1L192.305 312.4L214.305 312.4L214.305 219.1C210.705 219.7 207.005 220.1 203.305 220.1ZM215.805 218.8L245.705 289.6L264.205 281.9L235.305 210.7C229.305 214.5 222.805 217.3 215.805 218.8ZM237.402 209.2L283.502 254.1L296.202 241.4L251.302 195.3C247.502 200.7 242.802 205.4 237.402 209.2ZM145.403 172.8L14.2031 224.3L24.9031 250.2L154.103 193.8C150.003 187.5 147.003 180.4 145.403 172.8ZM170.705 210.3L127.305 313.2L149.505 322.4L191.605 218.9C183.905 217.4 176.905 214.4 170.705 210.3ZM154.304 194L62.0039 284L80.4039 302.4L170.304 210.1C164.004 205.8 158.604 200.4 154.304 194ZM315.602 168.2L0.101562 176L0.101562 146L315.702 154.2L315.602 168.2Z"/></svg>
-      <svg class="sharp" viewBox="0 0 323 323" focusable="false"><path d="M203.305 102.1C207.105 102.1 210.705 102.5 214.305 103.1L214.305 10.0996L192.305 10.0996L192.305 103.2C195.805 102.5 199.505 102.1 203.305 102.1ZM170.303 112.1L80.6031 20L62.2031 38.4L154.303 128.2C158.603 121.9 164.003 116.4 170.303 112.1ZM154.105 128.5L25.0047 72.0996L14.3047 97.9996L145.405 149.4C147.005 141.8 150.005 134.7 154.105 128.5ZM260.603 147.2L312.503 124.5L306.403 109.7L253.703 130.4C256.803 135.5 259.103 141.2 260.603 147.2ZM235.205 111.5L264.105 40.4998L245.605 32.7998L215.805 103.4C222.805 105 229.305 107.7 235.205 111.5ZM251.302 126.9L296.102 80.9002L283.402 68.2002L237.402 113C242.802 116.9 247.502 121.6 251.302 126.9ZM191.505 103.3L149.505 0L127.305 9.2L170.605 111.9C176.905 107.8 183.905 104.8 191.505 103.3ZM203.305 220.1C199.505 220.1 195.905 219.7 192.305 219.1L192.305 312.4L214.305 312.4L214.305 219.1C210.705 219.7 207.005 220.1 203.305 220.1ZM215.805 218.8L245.705 289.6L264.205 281.9L235.305 210.7C229.305 214.5 222.805 217.3 215.805 218.8ZM237.402 209.2L283.502 254.1L296.202 241.4L251.302 195.3C247.502 200.7 242.802 205.4 237.402 209.2ZM145.403 172.8L14.2031 224.3L24.9031 250.2L154.103 193.8C150.003 187.5 147.003 180.4 145.403 172.8ZM170.705 210.3L127.305 313.2L149.505 322.4L191.605 218.9C183.905 217.4 176.905 214.4 170.705 210.3ZM154.304 194L62.0039 284L80.4039 302.4L170.304 210.1C164.004 205.8 158.604 200.4 154.304 194ZM315.602 168.2L0.101562 176L0.101562 146L315.702 154.2L315.602 168.2Z"/></svg>
-    </div>
-    <h2 class="big">Designed by<br>Espresso Systems.</h2>
-    <p class="lede">The vault is the SegWit kind of Practical Quantum Safe Bitcoin, PQSB. Espresso Systems designed it, machine-checked much of its mathematics and published it for anyone to build on. felt brings their design to your phone.</p>
-    <p class="meta people">By Espresso Systems. Ben Fisch, its CEO and a professor of computer science at Yale, announced it.</p>
-    <p class="reads"><a href="https://x.com/EspressoSys/status/2128882010231918709">Their announcement</a><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The paper</a><a href="https://github.com/EspressoSystems/PQSB">The code</a></p>
-    <p class="independent"><strong>felt is independent.</strong> It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems.</p>
-    <div class="checked">
-      <figure class="screen">
-        <video data-clip muted playsinline preload="metadata" poster="media/screen-espresso.jpg" width="604" height="1314" aria-label="felt's vault screen: Checked by Espresso opens on Espresso's seven passed checks, then Statistics for nerds opens on everything Espresso's public list holds about the spend">
-          <source src="media/screen-espresso.mp4" type="video/mp4">
-        </video>
-      </figure>
-      <div class="copy">
-        <h2>Every spend, checked by them.</h2>
-        <p class="lede">Espresso lists every vault spend on Bitcoin and checks each one with their own tools. felt reads that list and shows their checks on the receipt, and under Statistics for nerds, everything the list holds about your spend.</p>
-        <p class="meta proof">First opened from an iPhone on Bitcoin's main network in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a>, and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
+          <div class="beats">
+            <article class="beat on" data-beat="0">
+              <h2>Move bitcoin into the vault.</h2>
+              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault — it settles on Bitcoin in one block, under the same seed phrase.</p>
+            </article>
+
+            <article class="beat" data-beat="1">
+              <h2>Locked by 79 hashes, not just a key.</h2>
+              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today — no soft fork required.</p>
+            </article>
+
+            <article class="beat" data-beat="2">
+              <h2>Your phone finds the 9 secrets that fit.</h2>
+              <p class="lede">To open the vault, your phone hashes millions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
+              <div class="unlock-meter" id="unlock-meter" aria-hidden="true">
+                <div class="unlock-strip" id="unlock-strip"></div>
+                <div class="unlock-readout">
+                  <span class="unlock-tries" id="unlock-tries">0 tries</span>
+                  <span class="unlock-status" id="unlock-status">Searching 79 secrets</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="beat" data-beat="3">
+              <h2>Back in your wallet, one block later.</h2>
+              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance — and the used vault retires.</p>
+            </article>
+          </div>
+
+          <div class="scrub-track" aria-hidden="true">
+            <div class="scrub-fill" id="scrub-fill"></div>
+          </div>
+        </div>
+
+        <figure class="highlight-stage" aria-live="polite">
+          <div class="highlight-frame">
+            <video class="on" muted playsinline preload="auto" poster="media/vault-deposit.jpg" width="720" height="720" aria-label="felt depositing 21,000 sat into the quantum vault and waiting for a block">
+              <source src="media/vault-deposit.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-seal.jpg" width="720" height="720" aria-label="The vault block confirming through four blocks and morphing into the 79-cell padlock grid">
+              <source src="media/vault-seal.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching millions of tries until nine cells light green">
+              <source src="media/vault-unlock.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-out.jpg" width="720" height="720" aria-label="The unlocked bitcoin confirming in a green block and settling back into the wallet">
+              <source src="media/vault-out.mp4" type="video/mp4">
+            </video>
+          </div>
+        </figure>
       </div>
     </div>
   </section>
@@ -356,8 +388,20 @@ OP_CHECKSIGVERIFY</code></pre>
     </div>
   </section>
 
+  <section class="wrap verify" id="verify">
+    <div class="verify-card">
+      <div class="verify-copy">
+        <h2>Built on PQSB, verifiable on-chain.</h2>
+        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools — and felt reads those checks right onto your receipt.</p>
+        <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
+        <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
+      </div>
+      <p class="independent"><strong>felt is independent.</strong> It is an open-source developer wallet, not an Espresso Systems project, and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
+    </div>
+  </section>
+
   <section class="wrap closing">
-    <h2>Try it with a little.</h2>
+    <h2>Built for what's next.<br>Try it with a little.</h2>
     <div class="cta">
       <div class="buttons">
         <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
@@ -375,9 +419,9 @@ OP_CHECKSIGVERIFY</code></pre>
       <div>
         <p class="group">The vault</p>
         <ul>
+          <li><a href="#story">How it opens</a></li>
           <li><a href="#how">How it works</a></li>
           <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a></li>
-          <li><a href="https://quantum.espressosys.com">Espresso's explorer</a></li>
         </ul>
       </div>
       <div>
@@ -407,13 +451,13 @@ OP_CHECKSIGVERIFY</code></pre>
       </div>
     </nav>
     <div class="legal">
-      <p class="disclaimer"><strong>Independent.</strong> felt is an open-source prototype for trying Espresso Systems' published vault design. It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems. Their name and mark appear here only to credit their work.</p>
+      <p class="disclaimer"><strong>Independent.</strong> felt is an open-source developer wallet and prototype for trying cutting-edge Bitcoin designs, starting with Espresso Systems' published PQSB vault. It is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
       <p class="fine">Experimental and unaudited. Use only an amount you could lose.</p>
     </div>
     <div class="act">
       <div>
         <p class="say" id="say">Nine of 79. <span>About 14.5 million tries, on average, to find them.</span></p>
-        <p class="meta search-line">Your iPhone changes a counter inside the transaction until nine of the vault's secrets fit. Each square below is a piece of 262,144 tries, done by one of its six cores.</p>
+        <p class="meta search-line">Your phone changes a counter inside the transaction until nine of the vault's secrets fit. Each square below is a piece of 262,144 tries, done by one of its six cores.</p>
         <p class="sr" id="told" aria-live="polite"></p>
       </div>
       <button type="button" class="again" id="again">Search a vault</button>
@@ -468,15 +512,13 @@ OP_CHECKSIGVERIFY</code></pre>
   })();
 
   // The hero's vault: the guarding grid's 79 cells (eight rows of nine and a
-  // short last row of seven), with the padlock among them. It comes in row by
-  // row, then every few seconds a band of light rises through it and the
-  // padlock brightens and settles. Opacity only, on the compositor.
+  // short last row of seven), with the padlock among them.
   (function () {
     var root = document.getElementById("vault");
     if (!root) return;
     var LOCK = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6], 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
     var REST_LOCK = 0.5, REST = 0.2, LIT = 1, GLOW = 0.32;
-    var PERIOD = 6400, RISE = 70; // ms per row as the light climbs
+    var PERIOD = 6400, RISE = 70;
     var ease = "cubic-bezier(0.23, 1, 0.32, 1)", easeInOut = "cubic-bezier(0.65, 0, 0.35, 1)";
     var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var seed = 7; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
@@ -501,7 +543,6 @@ OP_CHECKSIGVERIFY</code></pre>
         loops.push(cell.animate(frames, { duration: PERIOD, delay: 3100 + (8 - r) * RISE + jitter * 0.5, iterations: Infinity }));
       });
     }
-    // Rest while the hero is out of view or the tab is hidden.
     if ("IntersectionObserver" in window && loops.length) {
       new IntersectionObserver(function (e) {
         loops.forEach(function (a) { e[0].isIntersecting ? a.play() : a.pause(); });
@@ -509,147 +550,258 @@ OP_CHECKSIGVERIFY</code></pre>
     }
   })();
 
-  // The three steps: pinned while you scroll past them. The words light up as
-  // you go, and the phone plays the step the lit words have reached.
+  // 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock → Back out.
+  // Videos are all-intra encoded (-g 1 -bf 0), so seeking forward and backward
+  // tracks scroll smoothly 1:1 via a damped rAF loop.
   (function () {
-    var sec = document.getElementById("steps");
+    var sec = document.getElementById("story");
     if (!sec) return;
-    var ws = [].slice.call(sec.querySelectorAll(".w"));
+    var beats = [].slice.call(sec.querySelectorAll(".beat"));
+    var pills = [].slice.call(sec.querySelectorAll(".beat-pill"));
     var vids = [].slice.call(sec.querySelectorAll("video"));
-    // On a phone only the clause the phone is playing is shown, one at a time.
-    var clauses = [].slice.call(sec.querySelectorAll(".clause")), said = -1;
-    var counts = [0, 0, 0];
-    ws.forEach(function (w) { counts[+w.dataset.s]++; });
-    var starts = [0, counts[0], counts[0] + counts[1]];
-    var step = -1;
-    // With Reduce Motion the phone shows each step's still frame and does not play.
+    var fill = document.getElementById("scrub-fill");
+    var unlockStrip = document.getElementById("unlock-strip");
+    var unlockTries = document.getElementById("unlock-tries");
+    var unlockStatus = document.getElementById("unlock-status");
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    // The meter: three blocks of nine, one for each step. A step's block lights
-    // cell by cell, in a scattered order, as its words light. While you scroll
-    // the cell to light next blinks and the block's dark cells flicker, as the
-    // vault's grid does while the phone searches; at rest it all holds still.
-    // When a step is done its block brightens row by row, top to bottom.
-    var meter = sec.querySelector(".meter"), blocks = [], order = [], done = [0, 0, 0];
-    var prog = [0, 0, 0], lastScroll = -1e9, ticking = false, last = 0;
-    var seed = 23; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-    var DIM = 0.16, LIT = 0.72;
-    if (meter) {
-      for (var b = 0; b < 3; b++) {
-        var g = document.createElement("span"), cs = [], ord = [];
-        for (var i = 0; i < 9; i++) {
-          var cell = document.createElement("i");
-          cell.until = 0; cell.level = 0;
-          g.appendChild(cell); cs.push(cell); ord.push(i);
-        }
-        for (i = 8; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
-        meter.appendChild(g); blocks.push(cs); order.push(ord);
+    // Weighted scroll spans: Beat 2 (Unlock) gets extra travel as the centerpiece.
+    var SPANS = [
+      [0.00, 0.24],
+      [0.24, 0.48],
+      [0.48, 0.78],
+      [0.78, 1.00]
+    ];
+
+    // Build 3×3 mini cell meters inside each beat pill (fills 1:1 with scroll).
+    var pillCells = [], pillOrder = [];
+    var seed = 31; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    pills.forEach(function (btn) {
+      var box = btn.querySelector(".beat-cells");
+      var cells = [], ord = [];
+      for (var i = 0; i < 9; i++) {
+        var el = document.createElement("i");
+        box.appendChild(el);
+        cells.push(el);
+        ord.push(i);
+      }
+      for (i = 8; i > 0; i--) {
+        var j = Math.floor(rand() * (i + 1)), tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
+      }
+      pillCells.push(cells);
+      pillOrder.push(ord);
+    });
+
+    // Build the 79-cell scroll-scrubbed telemetry strip for Beat 2 (Unlock).
+    var uCells = [];
+    var U_WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
+    var U_WIN_SET = {};
+    U_WINNERS.forEach(function (idx) { U_WIN_SET[idx] = true; });
+    if (unlockStrip) {
+      for (var u = 0; u < 79; u++) {
+        var uc = document.createElement("i");
+        unlockStrip.appendChild(uc);
+        uCells.push(uc);
       }
     }
-    function set(c, o) { if (c.o !== o) { c.o = o; c.style.opacity = o; } }
-    function paint(now) {
-      var dt = Math.min(64, now - last); last = now;
-      var moving = now - lastScroll < 450 && !still.matches, sweeping = false;
-      var active = prog[0] < 1 ? 0 : prog[1] < 1 ? 1 : prog[2] < 1 ? 2 : -1;
-      blocks.forEach(function (cs, j) {
-        if (prog[j] >= 1) {
-          if (!done[j]) done[j] = still.matches ? 1 : now;
-          var since = now - done[j];
-          cs.forEach(function (c, i) {
-            var k = Math.min(1, Math.max(0, (since - Math.floor(i / 3) * 70) / 180));
-            set(c, +(LIT + (1 - LIT) * (1 - Math.pow(1 - k, 3))).toFixed(3));
-          });
-          if (since < 320) sweeping = true;
-          return;
+
+    // Per-video damped scrub state.
+    var state = vids.map(function () { return { target: 0, cur: 0, ready: false }; });
+    vids.forEach(function (v, idx) {
+      v.pause();
+      function markReady() {
+        if (!isFinite(v.duration) || v.duration <= 0) return;
+        state[idx].ready = true;
+        if (!still.matches) {
+          try { v.currentTime = state[idx].target; state[idx].cur = state[idx].target; } catch (e) {}
         }
-        done[j] = 0;
-        var n = Math.floor(prog[j] * 9 + 1e-6), on = moving && j === active;
-        order[j].forEach(function (idx, k) {
-          var c = cs[idx];
-          if (k < n) { c.until = 0; set(c, LIT); return; }
-          if (k === n && j === active) { c.until = 0; set(c, on ? ((now % 420) < 210 ? 0.9 : 0.28) : 0.5); return; }
-          if (on && now >= c.until && rand() < dt / 900) { c.until = now + 70 + rand() * 130; c.level = +Math.max(DIM, (0.45 + rand() * 0.4) * 0.6).toFixed(2); }
-          set(c, on && now < c.until ? c.level : DIM);
+      }
+      if (v.readyState >= 1) markReady();
+      v.addEventListener("loadedmetadata", markReady);
+    });
+
+    var activeBeat = -1;
+    var rafId = 0;
+    var lastTick = 0;
+    var lastUnlockKey = "";
+    var lastPillState = ["", "", "", ""];
+
+    function updateUnlockTelemetry(localP) {
+      if (!uCells.length || !unlockTries || !unlockStatus) return;
+      var foundAt = 0.80;
+      if (localP >= foundAt) {
+        var foundP = Math.min(1, (localP - foundAt) / 0.14);
+        var litWinners = Math.ceil(foundP * U_WINNERS.length);
+        var key = "F:" + litWinners;
+        if (key === lastUnlockKey) return;
+        lastUnlockKey = key;
+        uCells.forEach(function (c, i) {
+          var isWin = Boolean(U_WIN_SET[i] && U_WINNERS.indexOf(i) < litWinners);
+          c.classList.toggle("hit", isWin);
+          c.style.opacity = isWin ? "1" : "0.14";
+        });
+        unlockTries.textContent = "14.5M tries";
+        unlockStatus.textContent = "9 of 79 found";
+        unlockStatus.classList.add("found");
+      } else {
+        var searchP = Math.max(0, Math.min(1, localP / foundAt));
+        var stepKey = Math.floor(searchP * 60);
+        var key = "S:" + stepKey;
+        if (key === lastUnlockKey) return;
+        lastUnlockKey = key;
+        var tries = Math.round(searchP * 14500000);
+        // Deterministic pseudo-random flicker keyed directly to scroll position so
+        // scrolling forward AND backward produces smooth, reversible hash activity.
+        uCells.forEach(function (c, i) {
+          c.classList.remove("hit");
+          var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
+          var active = (h % 13) === 0;
+          c.style.opacity = searchP <= 0.01 ? "0.16" : (active ? "0.88" : "0.16");
+        });
+        unlockTries.textContent = tries >= 1000000
+          ? (tries / 1000000).toFixed(1) + "M tries"
+          : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries"));
+        unlockStatus.textContent = "Searching 79 secrets";
+        unlockStatus.classList.remove("found");
+      }
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (still.matches) return;
+      var dt = lastTick ? Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000)) : 0.016;
+      lastTick = now;
+      var alpha = 1 - Math.exp(-dt * 15);
+      var needsMore = false;
+      for (var j = 0; j < vids.length; j++) {
+        var v = vids[j], s = state[j];
+        if (!s.ready || !isFinite(v.duration) || v.duration <= 0) continue;
+        var diff = s.target - s.cur;
+        if (Math.abs(diff) < 0.008) {
+          if (Math.abs(v.currentTime - s.target) > 0.02 && !v.seeking) {
+            try { v.currentTime = s.target; } catch (e) {}
+          }
+          s.cur = s.target;
+          continue;
+        }
+        needsMore = true;
+        // Snap inactive videos immediately; frame-rate-independent damping on active video.
+        if (j === activeBeat) {
+          s.cur += diff * alpha;
+        } else {
+          s.cur = s.target;
+        }
+        if (!v.seeking) {
+          try { v.currentTime = Math.max(0, Math.min(v.duration - 0.03, s.cur)); } catch (e) {}
+        }
+      }
+      if (needsMore) rafId = requestAnimationFrame(tick);
+      else lastTick = 0;
+    }
+
+    function kick() {
+      if (!rafId && !still.matches) rafId = requestAnimationFrame(tick);
+    }
+
+    function syncScroll() {
+      var r = sec.getBoundingClientRect();
+      var span = r.height - innerHeight;
+      var P = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+
+      if (fill) fill.style.transform = "scaleX(" + P.toFixed(4) + ")";
+
+      // Determine active beat and local progress [0, 1].
+      var b = 0;
+      for (var i = 0; i < SPANS.length; i++) {
+        if (P >= SPANS[i][0]) b = i;
+      }
+      var s0 = SPANS[b][0], s1 = SPANS[b][1];
+      var localP = Math.min(1, Math.max(0, (P - s0) / (s1 - s0)));
+
+      if (b !== activeBeat) {
+        activeBeat = b;
+        beats.forEach(function (el, j) {
+          el.classList.toggle("on", j === b);
+          el.classList.toggle("past", j < b);
+        });
+        vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
+        pills.forEach(function (btn, j) {
+          btn.classList.toggle("active", j === b);
+          btn.classList.toggle("past", j < b);
+          if (j === b) btn.setAttribute("aria-current", "step");
+          else btn.removeAttribute("aria-current");
+        });
+        var rail = sec.querySelector(".beat-rail");
+        if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b] && pills[b].scrollIntoView) {
+          pills[b].scrollIntoView({ behavior: still.matches ? "auto" : "smooth", block: "nearest", inline: "nearest" });
+        }
+      }
+
+      // Update 3×3 mini cell meters in every pill (only when quantized state changes).
+      pills.forEach(function (_, j) {
+        var bp = j < b ? 1 : j > b ? 0 : localP;
+        var litCount = Math.round(bp * 9);
+        var greenDone = (j === 2 && bp >= 0.80) || (j === 3 && bp >= 0.60);
+        var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
+        if (pKey === lastPillState[j]) return;
+        lastPillState[j] = pKey;
+        pillOrder[j].forEach(function (cellIdx, k) {
+          var c = pillCells[j][cellIdx];
+          var isOn = k < litCount;
+          c.classList.toggle("hit", isOn && greenDone);
+          c.style.opacity = isOn ? (j < b ? "0.75" : "1") : "0.18";
         });
       });
-      // Keep drawing only while the blink, flicker or a sweep runs, then one last still frame.
-      if (moving || sweeping) requestAnimationFrame(paint); else ticking = false;
+
+      // Update Beat 2 (Unlock) live telemetry strip.
+      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : localP);
+
+      // Update target timestamps for all 4 scrubbable videos.
+      for (var j = 0; j < vids.length; j++) {
+        var dur = (vids[j].duration && isFinite(vids[j].duration)) ? vids[j].duration : 8;
+        var maxT = Math.max(0, dur - 0.04);
+        var jp = j < b ? 1 : j > b ? 0 : localP;
+        state[j].target = jp * maxT;
+      }
+      kick();
     }
-    // Only while the meter is on screen and shown: elsewhere on the page it rests.
-    function wake() {
-      if (!blocks.length || !meter.offsetWidth) return;
-      var r = meter.getBoundingClientRect();
-      if (r.top >= innerHeight || r.bottom <= 0) return;
-      lastScroll = performance.now();
-      if (!ticking) { ticking = true; last = lastScroll; requestAnimationFrame(paint); }
-    }
-    function show(n) {
-      if (n === step) return;
-      step = n;
-      vids.forEach(function (v, j) {
-        v.classList.toggle("on", j === n);
-        if (j === n && !still.matches) { try { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
-        else v.pause();
+
+    // Clicking a chapter pill scrolls to that beat; keyboard activation jumps instantly.
+    function jumpToBeat(idx, instant) {
+      var rect = sec.getBoundingClientRect();
+      var secTop = rect.top + window.scrollY;
+      var span = sec.offsetHeight - window.innerHeight;
+      var targetP = idx === 0 ? 0.04 : SPANS[idx][0] + (SPANS[idx][1] - SPANS[idx][0]) * 0.12;
+      window.scrollTo({
+        top: Math.round(secTop + targetP * span),
+        behavior: (instant || still.matches) ? "auto" : "smooth"
       });
     }
-    function say(n) {
-      if (n === said) return;
-      said = n;
-      clauses.forEach(function (c, j) { c.classList.toggle("on", j === n); });
-    }
-    function frame() {
-      var r = sec.getBoundingClientRect(), span = r.height - innerHeight;
-      var p = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 1;
-      var lit = p * ws.length * 1.08;
-      ws.forEach(function (w, i) { w.classList.toggle("lit", i < lit); });
-      var n = lit > starts[2] ? 2 : lit > starts[1] ? 1 : 0;
-      // A little give at each boundary, so resting on one does not flip the
-      // phone back and forth and restart its clip.
-      if (step >= 0 && n !== step && Math.abs(lit - starts[Math.max(n, step)]) < 0.6) n = step;
-      prog = [0, 1, 2].map(function (j) { return Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])); });
-      say(n);
-      if (r.top < innerHeight && r.bottom > 0) show(n);
-      else { vids.forEach(function (v) { v.pause(); }); step = -1; }
-    }
-    addEventListener("scroll", function () { frame(); wake(); }, { passive: true });
-    addEventListener("resize", function () { frame(); wake(); });
-    frame();
-    if (blocks.length) { ticking = true; requestAnimationFrame(paint); }
-  })();
-
-  // Clips play while on screen. With Reduce Motion they stay on their poster.
-  (function () {
-    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var clips = document.querySelectorAll("video[data-clip]");
-    if (!("IntersectionObserver" in window)) return;
-    var seen = new IntersectionObserver(function (entries) {
-      entries.forEach(function (e) {
-        var v = e.target;
-        if (still.matches) { v.pause(); return; }
-        if (e.isIntersecting) {
-          // A screen recording plays once and holds its last frame; seen again
-          // after leaving the view, it starts over.
-          if (!v.loop && v.dataset.left) { v.currentTime = 0; delete v.dataset.left; }
-          var p = v.play(); if (p && p.catch) p.catch(function () {});
-        } else {
-          v.pause();
-          if (!v.loop && v.currentTime > 0) v.dataset.left = "1";
+    pills.forEach(function (btn, idx) {
+      btn.addEventListener("click", function (e) {
+        jumpToBeat(idx, e.detail === 0);
+      });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
+          pills[next].focus();
+          jumpToBeat(next, true);
         }
       });
-    }, { threshold: 0.4 });
-    clips.forEach(function (v) { seen.observe(v); });
+    });
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) lastTick = 0;
+    });
+
+    addEventListener("scroll", syncScroll, { passive: true });
+    addEventListener("resize", syncScroll);
+    syncScroll();
   })();
 
-  // The footer ends on felt's name, drawn in the vault's cells. It draws in
-  // cell by cell when it comes into view, and on a computer the cells under
-  // the pointer swell. "Search a vault", or a tap on the name, runs one search
-  // with VaultKit's own numbers, slowed ten times: the six cores take pieces of
-  // 262,144 tries in turn, each square a finished piece, until the piece that
-  // holds the answer; then nine of the name's cells turn green. How many tries
-  // a search takes is luck, so each one draws its own count, averaging level
-  // 72's 14,484,520. Speeds are from VaultKit's README: 9.6 and 4.7 million
-  // tries a second on one performance and one efficiency core of an M1 Max,
-  // which suggests about 38 million on an iPhone. That is an estimate.
+  // The footer ends on felt's name, drawn in the vault's cells, with an
+  // interactive 6-core vault search.
   (function () {
     var box = document.getElementById("mark"), say = document.getElementById("say"), again = document.getElementById("again");
     var coresEl = document.getElementById("cores"), told = document.getElementById("told");
@@ -681,7 +833,6 @@ OP_CHECKSIGVERIFY</code></pre>
       var size = 100 * (cols * pitch * 0.94) / tw;
       if (size * th / 100 > maxH) size = 100 * maxH / th;
       rows = Math.ceil(size * th / 100 / pitch) + 2;
-      // Draw the word at 8px a cell, then call a cell lit when the letter covers most of it.
       var S = 8, off = document.createElement("canvas");
       off.width = cols * S; off.height = rows * S;
       var o = off.getContext("2d"), k = S / pitch;
@@ -716,7 +867,6 @@ OP_CHECKSIGVERIFY</code></pre>
     function paint(now) {
       if (!W) return;
       ctx.clearRect(0, 0, W, H);
-      // While it searches, a new handful of the letters' cells flickers every 70ms, as the app's grid does.
       if (searching && now - lastFlick > 70) {
         lastFlick = now; tries = {};
         var n = Math.max(6, Math.round(letters.length * 0.05));
@@ -771,7 +921,6 @@ OP_CHECKSIGVERIFY</code></pre>
       searching = false;
       var a = letters.slice();
       for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
-      // The nine light from left to right.
       a = a.slice(0, 9).sort(function (x, y) { return (x % cols) - (y % cols) || x - y; });
       nine = {}; nineCount = a.length;
       a.forEach(function (idx, k) { nine[idx] = k; });
@@ -783,7 +932,6 @@ OP_CHECKSIGVERIFY</code></pre>
       timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(counting); reveal();
       for (var l = 0; l < lanes.length; l++) lanes[l].innerHTML = "";
       var n = Math.max(1, Math.round(-Math.log(1 - Math.random()) * MEAN)), pieces = Math.ceil(n / PIECE);
-      // Each core takes the next piece when it finishes one; the piece that holds the answer ends the search.
       var free = [0, 0, 0, 0, 0, 0], rate = [P_RATE, P_RATE, E_RATE, E_RATE, E_RATE, E_RATE], done = [];
       for (var p = 0; p < pieces; p++) {
         var c = 0;
@@ -821,8 +969,6 @@ OP_CHECKSIGVERIFY</code></pre>
   })();
 
   // PQSB cellular underline hint and Matrix explainer popover.
-  // One quiet monochrome flicker right after "unaudited" finishes (~3.05s).
-  // Hover + focus on desktop, tap-to-toggle on touch, instant on keyboard.
   (function () {
     var trigger = document.getElementById("pqsb-trigger");
     var pop = document.getElementById("pqsb-pop");
@@ -835,7 +981,6 @@ OP_CHECKSIGVERIFY</code></pre>
     var hover = window.matchMedia("(hover: hover) and (pointer: fine)");
     var ease = "cubic-bezier(0.23, 1, 0.32, 1)";
 
-    // Build the 79 vault cells once.
     var cells = [];
     for (var i = 0; i < 79; i++) {
       var cell = document.createElement("i");
@@ -843,7 +988,6 @@ OP_CHECKSIGVERIFY</code></pre>
       cells.push(cell);
     }
 
-    // One monochrome opacity-only flicker on the 9 underline cells after "unaudited" finishes.
     if (!still.matches && dots.length) {
       var order = [4, 1, 7, 2, 8, 0, 5, 3, 6];
       setTimeout(function () {
@@ -860,7 +1004,6 @@ OP_CHECKSIGVERIFY</code></pre>
       }, 3050);
     }
 
-    // First-open 9-of-79 matrix search (~240ms total); instant locked state thereafter or on keyboard.
     var WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
     var WAVE = [0, 18, 34, 48, 60, 70, 78, 84, 88];
     var hasAnimatedMatrix = false;
@@ -915,7 +1058,6 @@ OP_CHECKSIGVERIFY</code></pre>
     var isOpen = false, openTimer = 0, closeTimer = 0, openScrollY = 0, openedAt = 0;
     function clearTimers() { clearTimeout(openTimer); clearTimeout(closeTimer); }
 
-    // Positioned in page coordinates so scrolling moves it natively with zero JS work.
     function position() {
       var rect = trigger.getBoundingClientRect();
       var popRect = pop.getBoundingClientRect();
