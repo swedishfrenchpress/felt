@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -283,15 +282,15 @@ private class ShrunkToFit(private val placeable: Placeable, room: Int) {
 }
 
 /**
- * Muted directional arrow on a soft neutral circle (iOS TransactionIcon). A
- * payment the wallet sent to itself is neither received nor sent, so it takes
- * a two-way arrow.
+ * Muted directional arrow on a soft neutral circle (iOS TransactionIcon): down
+ * for a payment in, up for one the wallet sent, to itself included.
  */
 @Composable
 internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false) {
     val (glyph, description) = when {
-        // The title already says "Sent to yourself"; the glyph adds nothing to hear.
-        isTransfer -> Icons.Filled.SwapHoriz to null
+        // As on iOS, the up arrow: the wallet sent it. The title already
+        // says "Sent to yourself"; the glyph adds nothing to hear.
+        isTransfer -> Icons.Filled.ArrowUpward to null
         incoming -> Icons.Filled.ArrowDownward to "Incoming"
         else -> Icons.Filled.ArrowUpward to "Outgoing"
     }

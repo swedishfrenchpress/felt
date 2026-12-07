@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.App
 
 import android.content.Intent
+import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import android.os.Bundle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -41,9 +42,21 @@ class MainActivity : FragmentActivity() {
 
     private fun handleIntent(intent: Intent?) {
         val application = application as FeltApplication
+        if (BuildConfig.DEBUG) noteCatalogData(intent)
         if (BuildConfig.DEBUG) application.handleDebugLaunch(intent?.debugLaunch())
         if (BuildConfig.DEBUG) application.showDebugCatalog(intent?.debugCatalog())
         if (intent?.action == Intent.ACTION_VIEW) application.handleDeepLink(intent.dataString)
+    }
+
+    /**
+     * Made-up data, or a catalog page: the picker at the bottom of the screen
+     * flips between the data sets while looking (iOS `CATALOG_DATA`).
+     */
+    private fun noteCatalogData(intent: Intent?) {
+        val sample = SampleActivity.fromId(intent?.getStringExtra(EXTRA_SAMPLE_ACTIVITY))
+        if (sample == null && intent?.debugCatalog() == null) return
+        CatalogDataStore.active = true
+        if (sample != null) CatalogDataStore.data = sample
     }
 
     /**
