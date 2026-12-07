@@ -293,6 +293,7 @@ fun ReceiveScreen(
                                 ReceivePaymentFace(
                                     status = payment,
                                     amountLabel = formatter.satsParts(payment.amount, settings.useBitcoinSymbol).joined,
+                                    amountParts = formatter.satsParts(payment.amount, settings.useBitcoinSymbol),
                                     story = address.let { receivedTransaction(walletState.transactions, it.address) }
                                         ?.receiveStory(),
                                     blocks = walletState.recentBlocks,

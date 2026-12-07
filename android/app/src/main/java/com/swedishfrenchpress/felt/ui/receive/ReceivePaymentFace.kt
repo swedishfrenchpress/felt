@@ -21,6 +21,9 @@ import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.components.AmountText
+import com.swedishfrenchpress.felt.ui.components.AmountHero
+import com.swedishfrenchpress.felt.ui.theme.AmountScale
+import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
@@ -55,6 +58,8 @@ internal fun ReceivePaymentFace(
     status: OnchainDepositStatus,
     amountLabel: String,
     story: BlockConfirmation.Story?,
+    /** The amount as value and unit, so the unit is set quieter, as iOS's lockup does. */
+    amountParts: AmountParts? = null,
     blocks: List<ChainBlock>,
     modifier: Modifier = Modifier,
     nowMillis: Long? = null,
@@ -74,12 +79,20 @@ internal fun ReceivePaymentFace(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                AmountText(
-                    text = amountLabel,
-                    style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                )
+                if (amountParts != null) {
+                    AmountHero(
+                        parts = amountParts,
+                        scale = AmountScale.Confirm,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                } else {
+                    AmountText(
+                        text = amountLabel,
+                        style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                    )
+                }
                 BlockConfirmationCard(story = story, blocks = blocks, compact = true, nowMillis = nowMillis)
             }
         }.first().measure(loose.copy(maxHeight = Constraints.Infinity))

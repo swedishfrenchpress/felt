@@ -286,7 +286,8 @@ internal fun SendSheet(
         // the faces change under it.
         SheetHeader(
             title = when {
-                status != null -> "Send"
+                // The status screen carries its own words, as on iOS.
+                status != null -> ""
                 step == SendSheetStep.Review -> "Review"
                 else -> "Send to"
             },

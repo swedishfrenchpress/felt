@@ -20,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -89,9 +90,10 @@ fun SheetHeader(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = TextAlign.Center,
+                // An empty title holds the header's height and says nothing.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .semantics { heading() },
+                    .then(if (current.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
             )
         }
         // The leading control fades in and out rather than popping: a sheet
