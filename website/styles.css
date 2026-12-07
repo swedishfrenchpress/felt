@@ -282,9 +282,10 @@ html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .narr .screen { position: relative; width: min(clamp(240px, 23vw, 296px), calc(82svh * 604 / 1314)); aspect-ratio: 604 / 1314; }
 .narr .screen video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; filter: blur(6px); transition: opacity 360ms var(--ease-out), filter 360ms var(--ease-out); }
 .narr .screen video.on { opacity: 1; filter: none; }
-/* The meter: the vault's 79 cells in small, and each step lights nine of them. */
-.narr .meter { display: grid; grid-template-columns: repeat(9, 4px); grid-template-rows: repeat(9, 4px); gap: 2px; width: max-content; margin-top: 28px; }
-.narr .meter i { width: 4px; height: 4px; border-radius: 1.1px; background: var(--ink); opacity: 0.16; }
+/* The meter: three blocks of nine, one for each step. */
+.narr .meter { display: flex; gap: 14px; width: max-content; margin-top: 28px; }
+.narr .meter span { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; }
+.narr .meter i { width: 5px; height: 5px; border-radius: 1.4px; background: var(--ink); opacity: 0.16; }
 
 /* Phones: one centred column. The stage pins under the bar, not behind it,
    and shows one clause at a time above the phone, which takes the rest of the

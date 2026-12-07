@@ -25,7 +25,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=36">
+<link rel="stylesheet" href="styles.css?v=37">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -300,48 +300,59 @@
     // With Reduce Motion the phone shows each step's still frame and does not play.
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
 
-    // The meter: the vault's 79 cells in small. Each step owns nine of them,
-    // scattered, and lights them as its words light. While you scroll the cell
-    // to light next blinks and a few others flicker, as the vault's grid does
-    // while the phone searches; at rest it all holds still.
-    var meter = sec.querySelector(".meter"), cells = [], owned = [[], [], []];
+    // The meter: three blocks of nine, one for each step. A step's block lights
+    // cell by cell, in a scattered order, as its words light. While you scroll
+    // the cell to light next blinks and the block's dark cells flicker, as the
+    // vault's grid does while the phone searches; at rest it all holds still.
+    // When a step is done its block brightens row by row, top to bottom.
+    var meter = sec.querySelector(".meter"), blocks = [], order = [], done = [0, 0, 0];
     var prog = [0, 0, 0], lastScroll = -1e9, ticking = false, last = 0;
-    var seed = 7; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var seed = 23; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    var DIM = 0.16, LIT = 0.72;
     if (meter) {
-      for (var r = 0; r < 9; r++) (r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7]).forEach(function (c) {
-        var cell = document.createElement("i");
-        cell.style.gridRow = r + 1; cell.style.gridColumn = c + 1;
-        cell.until = 0; cell.level = 0;
-        meter.appendChild(cell); cells.push(cell);
-      });
-      var order = cells.map(function (_, i) { return i; });
-      for (var i = order.length - 1; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = order[i]; order[i] = order[j]; order[j] = t; }
-      owned = [order.slice(0, 9), order.slice(9, 18), order.slice(18, 27)];
+      for (var b = 0; b < 3; b++) {
+        var g = document.createElement("span"), cs = [], ord = [];
+        for (var i = 0; i < 9; i++) {
+          var cell = document.createElement("i");
+          cell.until = 0; cell.level = 0;
+          g.appendChild(cell); cs.push(cell); ord.push(i);
+        }
+        for (i = 8; i > 0; i--) { var j = Math.floor(rand() * (i + 1)), t = ord[i]; ord[i] = ord[j]; ord[j] = t; }
+        meter.appendChild(g); blocks.push(cs); order.push(ord);
+      }
     }
     function set(c, o) { if (c.o !== o) { c.o = o; c.style.opacity = o; } }
     function paint(now) {
       var dt = Math.min(64, now - last); last = now;
-      var moving = now - lastScroll < 450 && !still.matches;
+      var moving = now - lastScroll < 450 && !still.matches, sweeping = false;
       var active = prog[0] < 1 ? 0 : prog[1] < 1 ? 1 : prog[2] < 1 ? 2 : -1;
-      var lit = {};
-      owned.forEach(function (s, j) {
-        var n = Math.floor(prog[j] * 9 + 1e-6);
-        s.forEach(function (idx, k) {
-          if (k < n) lit[idx] = 1;
-          else if (k === n && j === active) lit[idx] = moving ? ((now % 420) < 210 ? 0.9 : 0.28) : 0.5;
+      blocks.forEach(function (cs, j) {
+        if (prog[j] >= 1) {
+          if (!done[j]) done[j] = still.matches ? 1 : now;
+          var since = now - done[j];
+          cs.forEach(function (c, i) {
+            var k = Math.min(1, Math.max(0, (since - Math.floor(i / 3) * 70) / 180));
+            set(c, +(LIT + (1 - LIT) * (1 - Math.pow(1 - k, 3))).toFixed(3));
+          });
+          if (since < 320) sweeping = true;
+          return;
+        }
+        done[j] = 0;
+        var n = Math.floor(prog[j] * 9 + 1e-6), on = moving && j === active;
+        order[j].forEach(function (idx, k) {
+          var c = cs[idx];
+          if (k < n) { c.until = 0; set(c, LIT); return; }
+          if (k === n && j === active) { c.until = 0; set(c, on ? ((now % 420) < 210 ? 0.9 : 0.28) : 0.5); return; }
+          if (on && now >= c.until && rand() < dt / 900) { c.until = now + 70 + rand() * 130; c.level = +Math.max(DIM, (0.45 + rand() * 0.4) * 0.6).toFixed(2); }
+          set(c, on && now < c.until ? c.level : DIM);
         });
       });
-      cells.forEach(function (c, i) {
-        if (lit[i]) { c.until = 0; set(c, lit[i]); return; }
-        if (moving && active >= 0 && now >= c.until && rand() < dt / 2400) { c.until = now + 70 + rand() * 130; c.level = +((0.45 + rand() * 0.4) * 0.7).toFixed(2); }
-        set(c, moving && now < c.until ? c.level : 0.16);
-      });
-      // Keep drawing only while the blink and flicker run, then one last still frame.
-      if (moving) requestAnimationFrame(paint); else ticking = false;
+      // Keep drawing only while the blink, flicker or a sweep runs, then one last still frame.
+      if (moving || sweeping) requestAnimationFrame(paint); else ticking = false;
     }
     // Only while the meter is on screen and shown: elsewhere on the page it rests.
     function wake() {
-      if (!cells.length || !meter.offsetWidth) return;
+      if (!blocks.length || !meter.offsetWidth) return;
       var r = meter.getBoundingClientRect();
       if (r.top >= innerHeight || r.bottom <= 0) return;
       lastScroll = performance.now();
@@ -378,7 +389,7 @@
     addEventListener("scroll", function () { frame(); wake(); }, { passive: true });
     addEventListener("resize", function () { frame(); wake(); });
     frame();
-    if (cells.length) { ticking = true; requestAnimationFrame(paint); }
+    if (blocks.length) { ticking = true; requestAnimationFrame(paint); }
   })();
 
   // Clips play while on screen. With Reduce Motion they stay on their poster.
