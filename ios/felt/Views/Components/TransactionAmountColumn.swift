@@ -12,6 +12,8 @@ import SwiftUI
 // fiat line keeps its height without its value, so hiding never moves a row.
 struct TransactionAmountColumn: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.cashuFonts) private var fonts
 
     let transaction: WalletTransaction
     /// The row is stacked (the accessibility sizes): the amount sits under
@@ -27,24 +29,21 @@ struct TransactionAmountColumn: View {
         let display = amountDisplay
         return ZStack(alignment: Alignment(horizontal: alignment, vertical: .center)) {
             VStack(alignment: alignment, spacing: 2) {
-                // The Row rung of the amount ladder. It carries the tabular figures,
-                // the line limit, the digit transition and the deliberate absence of
-                // autoscale — see `CashuTextRole.amountRow`, which documents why
-                // those last two cannot both be on.
+                // The Row rung of the amount ladder. It carries tabular figures,
+                // a single-line limit, and autoscale (`CashuTextRole.rowScaleFloor`)
+                // without `.numericText` — see `CashuTextRole.amountRow`.
+                // Pinned to the unscaled line box so autoscaling never shrinks
+                // row height relative to neighbouring rows.
                 Group {
                     if settings.hideBalances {
                         HiddenDigitsText(role: .amountRow)
                             .cashuText(.amountRow)
-                    } else if isStacked {
-                        // No digit roll here: it can't share a Text with
-                        // scaling (`CashuTextRole.amountRowFitted`).
-                        Text(amountSign + display.primary)
-                            .cashuText(.amountRowFitted)
                     } else {
                         Text(amountSign + display.primary)
-                            .cashuAmount(.amountRow, value: Double(transaction.amount))
+                            .cashuText(.amountRow)
                     }
                 }
+                .frame(height: CashuTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
                 .foregroundStyle(amountColor)
 
                 // With fiat on, the line is there before the price is: when
@@ -56,7 +55,8 @@ struct TransactionAmountColumn: View {
                         .font(.subheadline)
                         .monospacedDigit()
                         .lineLimit(1)
-                        .minimumScaleFactor(isStacked ? 0.5 : 1)
+                        .minimumScaleFactor(CashuTextRole.rowScaleFloor)
+                        .frame(height: ceil(CashuTypeScale.lineHeight(.subheadline, at: typeSize)))
                         .foregroundStyle(.secondary)
                         .opacity(settings.hideBalances || display.secondary == nil ? 0 : 1)
                         .accessibilityHidden(display.secondary == nil)

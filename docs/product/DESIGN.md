@@ -653,8 +653,9 @@ turning fiat off in Settings clears the entire app uniformly.
 — both the transaction `arrow.triangle.2.circlepath` refresh button and the
 waiting-Cashu-Request `clock` were removed (2026-06-01). Every row's amount
 anchors to the trailing edge so the column reads as one straight vertical line
-down the list. The `Spacer(minLength:)` before the amount column pushes the
-amount right; the trailing edge stays fixed.
+down the list. The title column's flexible frame (scaled `72pt` minimum, `maxWidth: .infinity`)
+pushes the trailing amount column right without a `Spacer`; the trailing edge
+stays fixed.
 
 ## 3. Typography
 
@@ -865,8 +866,9 @@ turning fiat off in Settings clears the entire app uniformly.
 — both the transaction `arrow.triangle.2.circlepath` refresh button and the
 waiting-Cashu-Request `clock` were removed (2026-06-01). Every row's amount
 anchors to the trailing edge so the column reads as one straight vertical line
-down the list. The `Spacer(minLength:)` before the amount column pushes the
-amount right; the trailing edge stays fixed.
+down the list. The title column's flexible frame (scaled `72pt` minimum, `maxWidth: .infinity`)
+pushes the trailing amount column right without a `Spacer`; the trailing edge
+stays fixed.
 
 ## 3. Typography
 
@@ -973,6 +975,11 @@ amount (`AmountLockup` with `isEntry`) is one view per glyph, each named by
 its place in the typing. The digit just typed arrives at the end, the others
 slide aside, and a moved separator blur-replaces. Past full size it is the one
 `Text` with `.numericText` again, so a long amount still scales as a unit.
+
+*Amended 2026-12-07: row amounts (`.amountRow`) omit `.numericText`.* Row
+amounts autoscale (`minimumScaleFactor: 0.3`) to stay on one line at any
+magnitude, and `.minimumScaleFactor < 1` collides with `.numericText`. Rows
+still carry `.monospacedDigit()` and cross-fade unit/privacy swaps as a whole.
 
 **The System-Style Rule.** *Amended 2026-08-03.* Text is applied by role
 (`.cashuText(_:)` / `.cashuAmount(_:value:)`), and roles resolve to named iOS
@@ -1172,18 +1179,23 @@ The canonical list pattern. Defined in
   receive status**.)*
 - **Timestamp**: `.caption`, `Color.secondary`, immediately under the title.
   Formatted with `RelativeDateTimeFormatter(.abbreviated)` ("2 hr ago", "3 d ago").
-- **Trailing amount**: `.system(.body, design: .rounded).weight(.medium)
-  .monospacedDigit()`, `.contentTransition(.numericText(value:))`. Completed
+- **Trailing amount**: `.cashuText(.amountRow)` (`.body`, `.medium`, tabular
+  digits, single line, scales down to `0.3` without `.numericText`). Completed
   incoming → green `+amount`; completed outgoing → unsigned `.primary`; pending
   or expired → unsigned `.secondary`.
-- **Never cut short** *(2026-12-04)*: the amount, its fiat line and the time
-  are never truncated or split mid-number; the title gives way first, ending in
-  an ellipsis. When they can't share a line (the accessibility text sizes on
-  iOS; on Android, whenever the time no longer fits beside the amount, as with
-  a nine-digit amount on a small phone or the largest font), the row stacks:
-  title, time, then the amount and its fiat line at the start, and a stacked
-  iOS amount scales down rather than being cut. iOS `TransactionRowView`,
-  Android `LedgerRowLayout`.
+- **Never cut short** *(2026-12-04, amended 2026-12-07)*: on iOS, a row's shape
+  never depends on its amount. At the seven standard text sizes every row stays
+  horizontal with the amount anchored to the trailing edge, yielding in order:
+  (1) slack between title and amount down to the 14pt stack gap, (2) the title
+  truncates with a tail ellipsis down to a scaled 72pt floor while long
+  timestamps use their short form ("59 min ago" → "59m", "Yesterday 10:42 PM" →
+  "Yesterday", prior-year dates → short numeric date) as soon as the title
+  column narrows past them, and (3) the amount and its fiat line scale down to
+  `0.3` inside their unscaled line boxes. At accessibility text sizes iOS stacks every row
+  uniformly (title, time, then amount and fiat at the leading edge, still
+  scaling to `0.3`). On Android, whenever the time no longer fits beside the
+  amount, as with a nine-digit amount on a small phone or the largest font, the
+  row stacks (`LedgerRowLayout`). iOS `TransactionRowView` and `VaultRow`.
 - **Edges** *(2026-12-04)*: History's and Home's rows run on under the tab bar,
   which fades them itself (Home's top mask reaches under the bar,
   `scrollEdgeFade(underTabBar:)`; it used to stop at the bar and cut the last

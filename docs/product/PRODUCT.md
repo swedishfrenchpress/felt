@@ -410,8 +410,11 @@ kept for it, and a label that changes keeps the width of its longer form.
   the server field ("Couldn't connect to this server") is always there, empty,
   so the buttons under it hold still when an answer lands.
 - "Max" keeps the width of "Using Max".
-- A transaction row whose title and amount cannot both be shown whole on one
-  line stacks them. An amount is never cut short.
+- On iOS, a transaction or vault row keeps its shape regardless of the amount:
+  at standard text sizes the amount stays on the trailing edge (the title
+  shortens first, long timestamps use their short form, and extreme amounts
+  scale down), while accessibility text sizes stack every row uniformly. An
+  amount is never cut short.
 
 ## Out of scope for the first version
 

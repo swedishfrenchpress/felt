@@ -133,6 +133,46 @@ final class TypographyGuardTests: XCTestCase {
         )
     }
 
+    /// **Ban.** A ledger or vault row's shape depends only on text size, never
+    /// on its amount. `ViewThatFits` or `Spacer(` inside the row views lets a
+    /// long title or amount drop onto its own line at standard text sizes.
+    func testLedgerRowsNeverChooseALayoutByContent() throws {
+        let targets: Set<String> = [
+            "Views/Components/TransactionRowView.swift",
+            "Views/Vault/VaultRow.swift",
+        ]
+        let files = try sources().filter { targets.contains($0.path) }
+        XCTAssertEqual(files.count, targets.count, "Expected both ledger row files to exist")
+
+        for file in files {
+            XCTAssertEqual(
+                occurrences(of: #"\bViewThatFits\b"#, in: file.text), 0,
+                "\(file.path) must not use ViewThatFits — row shape depends only on Dynamic Type"
+            )
+            XCTAssertEqual(
+                occurrences(of: #"\bSpacer\("#, in: file.text), 0,
+                "\(file.path) must not use Spacer — HStack spacing applies on both sides of Spacer"
+            )
+        }
+    }
+
+    /// **Ban.** `amountRow` scales down (`rowScaleFloor`) rather than cutting
+    /// short, which collides with `.numericText` in `.cashuAmount`. Row amounts
+    /// must always be applied with `.cashuText(.amountRow)`.
+    func testRowAmountNeverTakesTheDigitRoll() throws {
+        let offenders = try sources()
+            .filter { occurrences(of: #"\.cashuAmount\(\s*\.amountRow\b"#, in: $0.text) > 0 }
+            .map(\.path)
+
+        XCTAssertTrue(
+            offenders.isEmpty,
+            """
+            `.cashuAmount(.amountRow, ...)` collides with autoscale. Use `.cashuText(.amountRow)` \
+            instead. Offenders: \(offenders.sorted())
+            """
+        )
+    }
+
     // MARK: - The vocabulary
 
     private static let roles: [(String, CashuTextRole)] = [

@@ -1,50 +1,73 @@
 import SwiftUI
 
+/// Shared geometry for ledger and vault rows on Home and History.
+enum LedgerRowMetrics {
+    static let iconSize: CGFloat = 36
+    static let gap: CGFloat = 14
+    /// Base title column floor at `.large`; scaled with `@ScaledMetric(relativeTo: .body)`
+    /// in the rows so timestamps stay whole at larger standard text sizes.
+    static let titleFloor: CGFloat = 72
+}
+
 /// Shared ledger row; hosts retain navigation.
 struct TransactionRowView: View {
-    @ObservedObject private var settings = SettingsManager.shared
-    @ObservedObject private var priceService = PriceService.shared
     let transaction: WalletTransaction
     var horizontalPadding: CGFloat = 4
     var verticalPadding: CGFloat = 16
     var accessibilityHint: String = "Opens transaction details"
+    @ObservedObject var settings: SettingsManager = .shared
+    @ObservedObject var priceService: PriceService = .shared
     let onSelect: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
     /// A body line at the current text size, to sit the icon on the title's
     /// first line when the row stacks.
     @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
+    @ScaledMetric(relativeTo: .body) private var titleFloor: CGFloat = LedgerRowMetrics.titleFloor
 
     var body: some View {
         let title = transaction.displayTitle
         let relativeDate = Self.formatRelativeDate(transaction.date)
+        let shortRelativeDate = Self.formatShortRelativeDate(transaction.date)
+        // A payment not yet in a block says so where the time sits: the
+        // grey amount alone read as money already settled.
+        let subtitleFull = transaction.status == .pending
+            ? transaction.displayStatusText
+            : relativeDate
+        let subtitleShort = transaction.status == .pending
+            ? transaction.displayStatusText
+            : shortRelativeDate
         Button(action: onSelect) {
             Group {
-                // At the accessibility sizes the amount moves under the time, at
-                // the start, and the title takes the whole width (Android
-                // `LedgerRowLayout`). The same happens at any size when the
-                // title and the amount cannot both be shown whole on one
-                // line: an amount is never cut short, and a title cut to
-                // "Rece…" says nothing.
+                // A row's shape depends only on text size, never on the amount.
+                // At the accessibility sizes every row stacks so the amount
+                // sits under the time at the leading edge. At standard sizes
+                // every row stays horizontal: slack gives way first, then the
+                // title truncates down to the scaled `titleFloor` while long
+                // timestamps use their short form, and finally the amount
+                // scales down to `CashuTextRole.rowScaleFloor`.
                 if typeSize.isAccessibilitySize {
-                    stackedRow(title, relativeDate)
+                    stackedRow(title, subtitleFull, subtitleShort)
                 } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 14) {
-                            icon
+                    HStack(spacing: LedgerRowMetrics.gap) {
+                        icon
 
-                            VStack(alignment: .leading, spacing: 4) {
-                                titleText(title, lineLimit: 1)
-                                subtitleText(relativeDate)
-                            }
-                            .fixedSize(horizontal: true, vertical: false)
-
-                            Spacer(minLength: 8)
-
-                            TransactionAmountColumn(transaction: transaction)
-                                .fixedSize()
+                        VStack(alignment: .leading, spacing: 4) {
+                            titleText(title, lineLimit: 1)
+                            RowTimeText(full: subtitleFull, short: subtitleShort)
                         }
-                        stackedRow(title, relativeDate)
+                        .frame(
+                            minWidth: titleFloor,
+                            maxWidth: .infinity,
+                            alignment: .leading
+                        )
+
+                        TransactionAmountColumn(
+                            transaction: transaction,
+                            settings: settings,
+                            priceService: priceService
+                        )
+                        .layoutPriority(1)
                     }
                 }
             }
@@ -58,42 +81,33 @@ struct TransactionRowView: View {
         .accessibilityHint(accessibilityHint)
     }
 
-    private func stackedRow(_ title: String, _ relativeDate: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
+    private func stackedRow(_ title: String, _ subtitleFull: String, _ subtitleShort: String) -> some View {
+        HStack(alignment: .top, spacing: LedgerRowMetrics.gap) {
             icon
-                .padding(.top, max(0, (bodyLineHeight - Self.iconSize) / 2))
+                .padding(.top, max(0, (bodyLineHeight - LedgerRowMetrics.iconSize) / 2))
             VStack(alignment: .leading, spacing: 4) {
                 titleText(title, lineLimit: 2)
-                subtitleText(relativeDate)
-                TransactionAmountColumn(transaction: transaction, isStacked: true)
+                RowTimeText(full: subtitleFull, short: subtitleShort)
+                TransactionAmountColumn(
+                    transaction: transaction,
+                    isStacked: true,
+                    settings: settings,
+                    priceService: priceService
+                )
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 
-    private static let iconSize: CGFloat = 36
-
     private var icon: some View {
         TransactionIcon(direction: transaction.type)
-        .frame(width: Self.iconSize, height: Self.iconSize)
+            .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
     }
 
     private func titleText(_ title: String, lineLimit: Int) -> some View {
         Text(title)
             .font(.body.weight(.medium))
             .lineLimit(lineLimit)
-    }
-
-    private func subtitleText(_ relativeDate: String) -> some View {
-        // A payment not yet in a block says so where the time sits: the
-        // grey amount alone read as money already settled.
-        Text(transaction.status == .pending
-             ? transaction.displayStatusText
-             : relativeDate)
-            // One line: a date is never broken in the middle of a word.
-            .lineLimit(1)
-            .cashuText(.metadata)
-            .foregroundStyle(.secondary)
     }
 
     private func rowAccessibilityLabel(
@@ -146,6 +160,15 @@ struct TransactionRowView: View {
         return f
     }()
 
+    /// A two-digit year in every locale ("12/30/25", "25-12-30", "30.12.25"):
+    /// `.short` gives some locales a four-digit year ("2025-12-30"), too wide
+    /// for the title floor.
+    private static let shortOtherYearDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("yyMd")
+        return f
+    }()
+
     /// A date ahead of the phone's clock (a payment made on a phone whose
     /// clock was wrong) reads as the time or date it carries, never "Now"
     /// until it comes.
@@ -167,6 +190,33 @@ struct TransactionRowView: View {
         }
         let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
         return (sameYear ? Self.sameYearDateFormatter : Self.otherYearDateFormatter).string(from: date)
+    }
+
+    /// Shorter relative date used when a wide amount squeezes the title column.
+    /// Compacts recent minutes ("59m"), drops the clock time for yesterday
+    /// ("Yesterday"), and uses a compact numeric date for prior years so dates
+    /// never truncate mid-word.
+    static func formatShortRelativeDate(_ date: Date, now: Date = Date()) -> String {
+        let delta = now.timeIntervalSince(date)
+        if abs(delta) >= 60 {
+            let calendar = Calendar.current
+            if calendar.isDate(date, inSameDayAs: now) {
+                if delta > 0, delta < 3600 {
+                    let minutes = max(1, Int(delta / 60))
+                    return "\(minutes)m"
+                }
+            } else {
+                if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+                   calendar.isDate(date, inSameDayAs: yesterday) {
+                    return "Yesterday"
+                }
+                let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+                if !sameYear {
+                    return Self.shortOtherYearDateFormatter.string(from: date)
+                }
+            }
+        }
+        return formatRelativeDate(date, now: now)
     }
 
 }

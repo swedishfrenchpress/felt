@@ -23,7 +23,8 @@ struct CashuTextRole: Equatable {
     var weight: Font.Weight = .regular
     /// Selects this role's entry in the family's tracking table.
     var trackingKey: KeyPath<CashuTracking, CGFloat> = \.body
-    /// Tabular figures **and** the numeric digit transition, together.
+    /// Tabular figures; also opts into the `.numericText` digit transition when
+    /// applied via `cashuAmount(_:value:)` (omitted by `amountRow`, which autoscales).
     var isNumeric: Bool = false
     var uppercase: Bool = false
     var lineLimit: Int? = nil
@@ -131,40 +132,24 @@ extension CashuTextRole {
         minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
 
-    /// No autoscale, deliberately — the one rung of the ladder that sets it to 1.
-    ///
-    /// `minimumScaleFactor` collides with `.numericText`: mid-transition the
-    /// numeric renderer reports a tiny intermediate width, and the scale factor
-    /// then shrinks even short amounts toward its floor. The two amount columns
-    /// found this independently and each dropped autoscale in a comment rather
-    /// than in the type system, which is precisely the drift this layer exists
-    /// to end. Row amounts use compact grouped formatting and always fit, so
-    /// autoscale buys nothing here and costs a visible mis-scale.
-    ///
-    /// The hero rungs keep theirs: a typed amount is genuinely unbounded, and on
-    /// the focal element of the screen a clipped number is worse than a
-    /// momentary mis-scale.
+    /// How far a row amount may shrink to stay on its line when the title hits
+    /// its floor. Low enough that the largest amount there can be
+    /// (2,099,999,997,690,000 sat, with its unit or sign) still shows whole at
+    /// the largest non-accessibility text size on a 320pt screen, and in a
+    /// stacked row at the largest accessibility size.
+    static let rowScaleFloor: CGFloat = 0.3
+
+    /// Row amounts scale down rather than cutting short, so they go without the
+    /// `.numericText` digit transition: `minimumScaleFactor < 1` collides with
+    /// `.numericText` mid-transition, shrinking even short amounts toward the
+    /// floor. Apply with `cashuText(.amountRow)`, never `cashuAmount`.
     static let amountRow = CashuTextRole(
         size: .style(.body),
         weight: .medium,
         trackingKey: \.amountRow,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: 1
-    )
-
-    /// `amountRow` in a row stacked at the accessibility sizes, where a
-    /// nine-digit amount has a line to itself and can still outrun it. It
-    /// scales down rather than being cut short, so it goes without the digit
-    /// transition (see `amountRow`): apply it with `cashuText`, not
-    /// `cashuAmount`.
-    static let amountRowFitted = CashuTextRole(
-        size: .style(.body),
-        weight: .medium,
-        trackingKey: \.amountRow,
-        isNumeric: true,
-        lineLimit: 1,
-        minimumScaleFactor: 0.3
+        minimumScaleFactor: CashuTextRole.rowScaleFloor
     )
 
     /// Keypad digits — same family and the same tabular treatment as the number
