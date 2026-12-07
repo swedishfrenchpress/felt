@@ -631,11 +631,12 @@ internal fun ReviewFace(
                     text = "Try Again",
                     onClick = onRetryFees,
                 )
-                // The amount is what can be changed, and it lives on the tab
-                // under this sheet.
+                // As on iOS: the button stays, and cannot send. The amount is
+                // changed on the tab under this sheet.
                 problem != null -> PrimaryButton(
-                    text = "Change Amount",
-                    onClick = onChangeAmount,
+                    text = "Send",
+                    onClick = {},
+                    enabled = false,
                 )
                 prepared != null -> PrimaryButton(
                     text = sendCommitLabel(formatter.formatWalletSats(prepared.amountSats, useBitcoinSymbol)),
