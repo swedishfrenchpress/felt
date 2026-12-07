@@ -1,18 +1,20 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.FilterQuality
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.res.imageResource
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -24,7 +26,6 @@ import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.ui.components.AmountText
-import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.DirectionIconCircle
 import com.swedishfrenchpress.felt.ui.components.LedgerRowLayout
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -61,14 +62,22 @@ fun VaultRow(
             // An activity row's own padding, so the two kinds of row line up.
             .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 18.dp),
         icon = {
-            // The vault's own chrome object, small: the row belongs with the
-            // vault's screen, not with the payments below it.
-            Image(
-                bitmap = ImageBitmap.imageResource(Artwork.Padlock.drawable),
-                contentDescription = null,
-                modifier = Modifier.size(DirectionIconCircle),
-                filterQuality = FilterQuality.High,
-            )
+            // The lock in the circle an activity row's direction sits in.
+            // The chrome padlock that stood here is retired (DESIGN.md §7,
+            // The No-Chrome Rule).
+            Box(
+                modifier = Modifier
+                    .size(DirectionIconCircle)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    Icons.Outlined.Lock,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
         },
         title = {
             Text(

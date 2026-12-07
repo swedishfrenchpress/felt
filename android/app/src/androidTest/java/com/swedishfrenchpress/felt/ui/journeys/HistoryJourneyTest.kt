@@ -73,7 +73,7 @@ class HistoryJourneyTest {
             .awaitTag(UiTestTags.transactionRow(app.history.sentTxid))
             .assertTagDoesNotExist(UiTestTags.transactionRow(app.history.receivedTxid))
             .replaceTextInTag(UiTestTags.HistorySearch, "no such payment")
-            .awaitText("No matches")
+            .awaitText("No Results")
     }
 
     @Test

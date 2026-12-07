@@ -6,8 +6,10 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
@@ -66,7 +68,87 @@ object CashuMotion {
     /** A sheet body giving way to the payment status screen, and back. */
     const val StatusFadeInMs = 200
     const val StatusFadeOutMs = 150
+
+    /**
+     * A button's word giving way to another in place ("Copy" to "Copied"), iOS
+     * `labelOut` and `labelIn`: the old word blurs out quickly, the new one
+     * comes into focus a beat later. See [labelOut] and [labelIn].
+     */
+    const val LabelOutMs = 160
+    const val LabelInMs = 260
+    const val LabelInDelayMs = 60
+
+    /**
+     * One reading through the Receive tab's code and address when the address
+     * is copied (DESIGN.md §6, "Copy reading"; iOS `CashuMotion.CopyReading`).
+     * The code's squares open into the rounded cells of the vault's grid, row
+     * by row from the top, while the address lights group by group; a faint
+     * tick plays for each group. One clock drives the code, the address and
+     * the ticks, so they stay in step. Times are in seconds, as on iOS.
+     */
+    object CopyReading {
+        /** How much later each group of the address starts than the one before. */
+        const val STRIDE = 0.03
+
+        /** How long one group, or one row of the code, takes to rise and settle. */
+        const val CELL_LENGTH = 0.28
+
+        /** The share of [CELL_LENGTH] spent rising; the rest settles back. */
+        const val RISE = 0.22
+
+        /** A module at its peak is the vault grid's cell: 58% of its pitch, with corners at 28% of its side. */
+        const val PEAK_CELL_SIZE = 0.58
+        const val PEAK_CORNER_RATIO = 0.28
+
+        /** The ticks: faint, and the last one, the end of the address, firmer. */
+        const val TICK_INTENSITY = 0.28f
+        const val LAST_TICK_INTENSITY = 0.5f
+
+        /** Starts fast, so the first cell moves as the first tick lands. */
+        private val riseCurve = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
+
+        /** iOS `UnitCurve.easeInOut`. */
+        private val settleCurve = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+
+        /** From the first group starting to the last one settling. */
+        fun duration(groups: Int): Double = STRIDE * (groups - 1).coerceAtLeast(0) + CELL_LENGTH
+
+        /**
+         * How far a cell is lifted, from 0 at rest to 1 at its peak, given how
+         * far it is through its own [CELL_LENGTH].
+         */
+        fun lift(progress: Double): Double {
+            if (progress <= 0.0 || progress >= 1.0) return 0.0
+            if (progress < RISE) return riseCurve.transform((progress / RISE).toFloat()).toDouble()
+            return 1.0 - settleCurve.transform(((progress - RISE) / (1 - RISE)).toFloat()).toDouble()
+        }
+
+        /** The lift of one group of the address, [elapsed] seconds into the reading. */
+        fun groupLift(elapsed: Double, group: Int): Double =
+            lift((elapsed - group * STRIDE) / CELL_LENGTH)
+
+        /**
+         * The lift of one row of the code. The rows start over the same span as
+         * the groups, top row with the first group and bottom row with the
+         * last, so the code and the address are read together.
+         */
+        fun rowLift(elapsed: Double, row: Int, rows: Int, groups: Int): Double {
+            val span = STRIDE * (groups - 1).coerceAtLeast(0)
+            val start = if (rows > 1) row.toDouble() / (rows - 1) * span else 0.0
+            return lift((elapsed - start) / CELL_LENGTH)
+        }
+
+        /** When each tick plays, from the start of the reading: one per group, as that group starts to light. */
+        fun tickTimes(groups: Int): List<Double> = (0 until groups.coerceAtLeast(0)).map { it * STRIDE }
+    }
 }
+
+/** The word leaving a button as another takes its place (iOS `CashuMotion.labelOut`, ease-out 0.16 s). */
+fun <T> labelOut(): FiniteAnimationSpec<T> = tween(CashuMotion.LabelOutMs, easing = LinearOutSlowInEasing)
+
+/** The word arriving, a beat after the old one starts to leave (iOS `labelIn`, `.smooth(0.26)` after 0.06 s). */
+fun <T> labelIn(): FiniteAnimationSpec<T> =
+    tween(CashuMotion.LabelInMs, delayMillis = CashuMotion.LabelInDelayMs, easing = FastOutSlowInEasing)
 
 /**
  * The spring behind every quiet change in place: an amount, a sheet title or a

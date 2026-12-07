@@ -65,10 +65,19 @@ fun QrCard(
     copyText: String = content,
     shareSubject: String = "Bitcoin address",
     confirmationMessage: String = "Copied",
+    /**
+     * What a tap or the menu's Copy does, in place of copying [copyText] with
+     * the usual confirmation: the Receive tab reads the address instead.
+     */
+    onCopy: (() -> Unit)? = null,
+    /** Seconds into a copy reading while one runs (QRCodeView). */
+    readingElapsed: () -> Double? = { null },
+    readingGroups: Int = 0,
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val copy = rememberCopyAction()
+    val copyAction = rememberCopyAction()
+    val copy: () -> Unit = onCopy ?: { copyAction(copyText, confirmationMessage) }
     var menuOpen by remember { mutableStateOf(false) }
     val interactionSource = remember { MutableInteractionSource() }
     val pressScale by rememberPressScale(interactionSource)
@@ -101,7 +110,7 @@ fun QrCard(
                     interactionSource = interactionSource,
                     indication = LocalIndication.current,
                     enabled = !loading,
-                    onClick = { copy(copyText, confirmationMessage) },
+                    onClick = copy,
                     onClickLabel = "Copy",
                     onLongClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -122,6 +131,9 @@ fun QrCard(
                 QRCodeView(
                     content = shown,
                     modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
+                    // Only the code on show is read, never one fading out.
+                    readingElapsed = if (shown == content) readingElapsed else { { null } },
+                    readingGroups = readingGroups,
                 )
             }
             if (loading) {
@@ -141,7 +153,7 @@ fun QrCard(
                 leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
                 onClick = {
                     menuOpen = false
-                    copy(copyText, confirmationMessage)
+                    copy()
                 },
             )
             DropdownMenuItem(

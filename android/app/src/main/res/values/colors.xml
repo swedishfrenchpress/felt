@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="cashu_icon_background">#000000</color>
+    <!-- The app icon (docs/brand/app-icon.svg, app-icon-dark.svg). The grid is
+         the ink at 9% in light and 16% in dark, as drawn there. -->
+    <color name="felt_icon_background">#FFFFFF</color>
+    <color name="felt_icon_ink">#000000</color>
+    <color name="felt_icon_grid">#17000000</color>
     <color name="cashu_accent">#000000</color>
     <color name="cashu_accent_inverse">#FFFFFF</color>
     <!-- Matches Compose LightInkColorScheme.background — splash → loading handoff. -->

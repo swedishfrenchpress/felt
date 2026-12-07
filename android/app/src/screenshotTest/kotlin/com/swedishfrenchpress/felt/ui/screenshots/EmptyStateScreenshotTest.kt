@@ -18,13 +18,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
-import com.swedishfrenchpress.felt.ui.components.Artwork
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.EmptyStateSize
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
-// The empty states and the illustration each one carries (PRODUCT.md,
-// Artwork). Distinct viewport sizes keep Layoutlib from reusing a cached layer.
+// The empty states, each with its glyph and words: the chrome illustrations
+// are retired (DESIGN.md §7, The No-Chrome Rule). Distinct viewport sizes keep
+// Layoutlib from reusing a cached layer.
 
 /**
  * The four empty states as their screens show them: the Wallet tab and
@@ -39,37 +39,30 @@ fun emptyStatesScreenshot() {
     EmptyStateFrame {
         EmptyState(
             icon = Icons.Outlined.Inbox,
-            artwork = Artwork.Ball,
             title = "No Activity Yet",
             supporting = "Your recent payments will show up here.",
             fillHeight = false,
         )
         EmptyState(
             icon = Icons.Outlined.History,
-            artwork = Artwork.Hourglass,
             title = "No Activity Yet",
             supporting = "Your first payment will show up here.",
             fillHeight = false,
         )
         EmptyState(
             icon = Icons.Outlined.Search,
-            artwork = Artwork.Magnifier,
             title = "No matches",
             fillHeight = false,
         )
         EmptyState(
             icon = Icons.Outlined.Schedule,
-            artwork = Artwork.Pot,
             title = "No pending transactions",
             fillHeight = false,
         )
     }
 }
 
-/**
- * An illustration at the two smaller sizes, and the glyph a state without an
- * illustration still falls back to.
- */
+/** An empty state at the two smaller sizes and the full one. */
 @PreviewTest
 @Preview(name = "empty-state-sizes", widthDp = 390, heightDp = 560, showBackground = true)
 @Composable
@@ -77,7 +70,6 @@ fun emptyStateSizesScreenshot() {
     EmptyStateFrame {
         EmptyState(
             icon = Icons.Outlined.Inbox,
-            artwork = Artwork.Ball,
             title = "No Activity Yet",
             supporting = "Your recent payments will show up here.",
             fillHeight = false,
@@ -85,7 +77,6 @@ fun emptyStateSizesScreenshot() {
         )
         EmptyState(
             icon = Icons.Outlined.Inbox,
-            artwork = Artwork.Ball,
             title = "No Activity Yet",
             supporting = "Your recent payments will show up here.",
             fillHeight = false,
