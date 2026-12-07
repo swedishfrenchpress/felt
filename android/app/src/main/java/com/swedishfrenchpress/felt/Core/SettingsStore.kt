@@ -42,7 +42,7 @@ class SettingsStore(
     override fun <T> withReadSnapshot(block: () -> T): T = store.withReadSnapshot(block)
 
     override var useBitcoinSymbol: Boolean
-        get() = store.boolean(StorageKeys.settingsUseBitcoinSymbol, true)
+        get() = store.boolean(StorageKeys.settingsUseBitcoinSymbol, false)
         set(value) = store.putBoolean(StorageKeys.settingsUseBitcoinSymbol, value)
 
     override var showFiatBalance: Boolean
