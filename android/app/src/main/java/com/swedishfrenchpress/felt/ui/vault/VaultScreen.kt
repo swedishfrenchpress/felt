@@ -82,6 +82,10 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
+            blocks = walletState.recentBlocks,
+            // Espresso's check goes here, from Moving out on, on Bitcoin's
+            // main network: built by its own slice.
+            espressoCheck = null,
         )
     } else {
         VaultIntroView(

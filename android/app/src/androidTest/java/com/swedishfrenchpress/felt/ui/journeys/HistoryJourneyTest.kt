@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.ui.journeys
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
@@ -15,6 +16,7 @@ import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.AppTestFixture
 import com.swedishfrenchpress.felt.test.fixtures.FixtureMode
 import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
+import com.swedishfrenchpress.felt.ui.blocks.BLOCK_CONFIRMATION_TAG
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -83,9 +85,8 @@ class HistoryJourneyTest {
         robot.tapTag(UiTestTags.transactionRow(app.history.sentTxid))
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         receipt("Bitcoin sent")
-        receipt("Status")
-        receipt("Confirmed")
-        receipt("Date")
+        // Status and Date are the block card's: its stage, and when it settled.
+        receiptCard("Confirmed")
         receipt("Network fee")
         receipt("₿500")
         receipt("Address")
@@ -105,7 +106,7 @@ class HistoryJourneyTest {
         robot.tapTag(UiTestTags.transactionRow(app.history.receivedTxid))
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         receipt("Bitcoin received")
-        receipt("Confirmed")
+        receiptCard("Received")
         receipt(TransactionDisplay.middleTruncated(app.engine.address(0)))
         // The sender paid the fee; it is not this wallet's to report.
         robot.assertTextDoesNotExist("Network fee")
@@ -118,12 +119,12 @@ class HistoryJourneyTest {
         robot.tapTag(UiTestTags.transactionRow(app.history.pendingTxid))
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         receipt("Receiving Bitcoin")
-        receipt("Pending")
+        receiptCard("Pending")
 
         app.engine.confirm(app.history.pendingTxid)
         app.sync()
         receipt("Bitcoin received")
-        receipt("Confirmed")
+        receiptCard("Received")
         robot.assertTextDoesNotExist("Pending")
     }
 
@@ -154,6 +155,16 @@ class HistoryJourneyTest {
     /** A line of the open transaction detail. */
     private fun receipt(text: String) {
         val matcher = hasText(text) and hasAnyAncestor(hasTestTag(UiTestTags.TransactionReceiptSheet))
+        compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
+            compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    /** The block confirmation card on the receipt, one element whose words start with [title]. */
+    private fun receiptCard(title: String) {
+        val matcher = hasTestTag(BLOCK_CONFIRMATION_TAG) and
+            hasContentDescription("$title.", substring = true) and
+            hasAnyAncestor(hasTestTag(UiTestTags.TransactionReceiptSheet))
         compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
             compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }

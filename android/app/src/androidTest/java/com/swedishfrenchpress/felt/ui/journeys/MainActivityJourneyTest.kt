@@ -14,6 +14,7 @@ import com.swedishfrenchpress.felt.test.fixtures.FixtureMode
 import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
 import com.swedishfrenchpress.felt.testing.FakeAddresses
 import com.swedishfrenchpress.felt.testing.FakeWalletEngine
+import com.swedishfrenchpress.felt.ui.home.HOME_NEWEST_BLOCKS_TAG
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
@@ -43,7 +44,7 @@ class MainActivityJourneyTest {
         val app = launch(FixtureMode.EmptyWallet)
 
         robot.completeCreateWallet()
-            .awaitText("No Activity Yet")
+            .awaitTag(HOME_NEWEST_BLOCKS_TAG)
         // A new wallet has no history to look for, so it never scans.
         assertEquals(0, app.engine.fullScanCount)
         assertFalse(app.container.walletManager.state.value.needsOnboarding)
@@ -88,7 +89,7 @@ class MainActivityJourneyTest {
             .awaitText("No bitcoin found for this seed phrase.")
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
-            .awaitText("No Activity Yet")
+            .awaitTag(HOME_NEWEST_BLOCKS_TAG)
     }
 
     @Test
@@ -121,7 +122,7 @@ class MainActivityJourneyTest {
         val app = launch(FixtureMode.Seeded)
 
         robot.awaitTag(UiTestTags.WalletScreen)
-            .awaitText("No Activity Yet")
+            .awaitTag(HOME_NEWEST_BLOCKS_TAG)
             .tapTab(Routes.RECEIVE)
             .awaitTag(UiTestTags.ReceiveScreen)
             .awaitText("Share")

@@ -60,7 +60,6 @@ import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.components.PaymentDetailContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.QrCard
@@ -88,9 +87,7 @@ private const val COPIED_LABEL_MS = 2_000L
  * address just the same.
  */
 internal fun receivedPayment(transactions: List<WalletTransaction>, address: String): OnchainDepositStatus? {
-    val payment = transactions.firstOrNull {
-        it.address == address && (it.type == TransactionType.Incoming || it.isSelfTransfer)
-    } ?: return null
+    val payment = receivedTransaction(transactions, address) ?: return null
     return if (payment.status == TransactionStatus.Completed) {
         OnchainDepositStatus.Received(payment.amount)
     } else {
@@ -255,9 +252,13 @@ fun ReceiveScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                OnchainDepositProgress(
+                                ReceivePaymentFace(
                                     status = payment,
                                     amountLabel = formatter.satsParts(payment.amount, settings.useBitcoinSymbol).joined,
+                                    story = address.let { receivedTransaction(walletState.transactions, it.address) }
+                                        ?.receiveStory(),
+                                    blocks = walletState.recentBlocks,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         } else {

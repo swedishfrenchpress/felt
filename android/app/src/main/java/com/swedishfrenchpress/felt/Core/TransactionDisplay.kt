@@ -47,8 +47,6 @@ object TransactionDisplay {
      */
     fun detailFields(transaction: WalletTransaction, formatFee: (Long) -> String): List<TransactionDetailField> =
         buildList {
-            add(TransactionDetailField("Status", statusText(transaction)))
-            add(TransactionDetailField("Date", DateDisplay().dateAndTime(transaction.dateEpochMillis)))
             if (transaction.type == TransactionType.Outgoing && transaction.fee > 0) {
                 add(TransactionDetailField("Network fee", formatFee(transaction.fee)))
             }

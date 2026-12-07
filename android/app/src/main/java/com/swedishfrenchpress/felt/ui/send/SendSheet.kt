@@ -83,6 +83,7 @@ import com.swedishfrenchpress.felt.ui.components.MethodActionRow
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
+import com.swedishfrenchpress.felt.ui.components.SentPayment
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SheetHeader
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
@@ -117,7 +118,12 @@ internal sealed interface SendStatus {
     val prepared: PreparedSend
 
     data class Sending(override val prepared: PreparedSend) : SendStatus
-    data class Sent(override val prepared: PreparedSend) : SendStatus
+    /** Went out at [sentAtMillis] as [txid]. */
+    data class Sent(
+        override val prepared: PreparedSend,
+        val txid: String = "",
+        val sentAtMillis: Long? = null,
+    ) : SendStatus
 
     /** Went out, but the server could not be asked whether it arrived. */
     data class Unconfirmed(override val prepared: PreparedSend) : SendStatus
@@ -183,6 +189,13 @@ internal fun SendSheet(
     var feePickerOpen by remember { mutableStateOf(false) }
     var reviewGeneration by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<SendStatus?>(null) }
+    /** How long a payment of the sent one's fee usually waits for its block. */
+    var expectedWait by remember { mutableStateOf<Long?>(null) }
+    val sentTxid = (status as? SendStatus.Sent)?.txid
+    LaunchedEffect(sentTxid) {
+        val sent = status as? SendStatus.Sent ?: return@LaunchedEffect
+        if (sent.txid.isNotEmpty()) expectedWait = walletManager.usualWaitMillis(sent.txid, sent.prepared.feeSats)
+    }
 
     val amount = flow.review ?: SendAmount.Exact(0L)
     val recipient = flow.recipient
@@ -249,7 +262,7 @@ internal fun SendSheet(
         status = SendStatus.Sending(prepared)
         scope.launch {
             status = when (val outcome = walletManager.send(prepared)) {
-                is SendOutcome.Sent -> SendStatus.Sent(prepared)
+                is SendOutcome.Sent -> SendStatus.Sent(prepared, outcome.txid, System.currentTimeMillis())
                 is SendOutcome.Unconfirmed -> SendStatus.Unconfirmed(prepared)
                 is SendOutcome.Failed -> SendStatus.Failed(prepared, SendCopy.failure(outcome.reason))
             }
@@ -291,8 +304,14 @@ internal fun SendSheet(
             contentKey = { it != null },
         ) { current ->
             if (current != null) {
+                // The block the sent payment is in, once the wallet has seen it.
+                val landedHeight = (current as? SendStatus.Sent)?.let { sent ->
+                    walletState.transactions.firstOrNull { it.id == sent.txid }?.confirmedHeight
+                }
                 SendStatusTerminal(
                     status = current,
+                    expectedWaitMillis = expectedWait,
+                    landedHeight = landedHeight,
                     toVault = vaultState.isNamedVault(current.prepared.address),
                     formatter = formatter,
                     useBitcoinSymbol = settings.useBitcoinSymbol,
@@ -656,6 +675,8 @@ internal fun ConfirmCautionFace(message: String) {
 @Composable
 private fun SendStatusTerminal(
     status: SendStatus,
+    expectedWaitMillis: Long?,
+    landedHeight: Long?,
     toVault: Boolean,
     formatter: AmountFormatter,
     useBitcoinSymbol: Boolean,
@@ -697,8 +718,19 @@ private fun SendStatusTerminal(
             is SendStatus.Unconfirmed -> onViewHistory
             is SendStatus.Failed -> onRetry
         },
-        successActionLabel = "View in History",
-        onSuccessAction = onViewHistory.takeIf { status is SendStatus.Sent },
+        // Sent, the face offers only Done; History only when unconfirmed.
+        sent = (status as? SendStatus.Sent)?.let { sent ->
+            SentPayment(
+                sentAtMillis = sent.sentAtMillis,
+                expectedWaitMillis = expectedWaitMillis,
+                landedHeight = landedHeight,
+                recipient = if (toVault) VaultSendRule.RECIPIENT else TransactionDisplay.middleTruncated(prepared.address),
+                facts = listOf(
+                    "Network fee" to formatter.formatWalletSats(prepared.feeSats, useBitcoinSymbol),
+                    "Total" to formatter.formatWalletSats(prepared.totalSats, useBitcoinSymbol),
+                ),
+            )
+        },
         rows = {
             InspectorRow(
                 label = "To",
