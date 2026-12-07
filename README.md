@@ -10,10 +10,14 @@
 A simple Bitcoin wallet with a quantum vault built in. Native on iPhone and
 Android.
 
+[Website](https://www.feltwallet.com/),
+[iPhone on TestFlight](https://testflight.apple.com/join/4KSKmFhw),
+[Android APK](https://github.com/swedishfrenchpress/felt/releases/latest).
+
 <p align="center">
-  <img src="docs/readme/wallet.png" width="260" alt="The Wallet tab: the balance and recent activity">
+  <img src="docs/readme/wallet.png" width="260" alt="The Wallet tab: the balance, the quantum vault and recent activity">
   &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/readme/vault.png" width="260" alt="The quantum vault holding bitcoin: its locked block beside the newest blocks on the chain">
+  <img src="docs/readme/vault.png" width="260" alt="Opening the vault: nine of the 79 secrets lit, and one lane of finished work for each of the phone's six cores">
 </p>
 
 felt holds on-chain bitcoin and nothing else: one seed phrase, one balance, an
@@ -21,8 +25,9 @@ address to receive on, and a way to send. You hold the keys. There are no
 accounts, no mints and no Lightning.
 
 It also has a quantum vault: a place inside the wallet where bitcoin is locked
-by hashes instead of by a signature a quantum computer could forge. The phone
-makes the vault and opens it again by itself. No computer is needed.
+mostly by hashes, so that forging a signature, as a quantum computer could, is
+no longer enough to take it. The phone makes the vault and opens it again by
+itself. No computer is needed.
 
 **felt is experimental.** The vault is new, unaudited research. Only put in an
 amount you could lose.
@@ -36,7 +41,8 @@ amount you could lose.
   confirm (about 10 minutes, 1 hour or 1 day), review, and send.
 - **See what happened.** The Wallet tab shows the balance and recent activity.
   Each payment opens to its details and a block explorer link. Tapping the
-  balance switches it between bitcoin, your currency, and hidden.
+  balance switches it between bitcoin, your currency, and hidden. On iPhone a
+  Live Activity follows a payment to six confirmations.
 - **Protect bitcoin in the quantum vault.** Move bitcoin from the balance into
   the vault and move it back later. See [The quantum vault](#the-quantum-vault).
 - **Back up and restore.** A 12-word seed phrase covers everything, the vault
@@ -46,12 +52,17 @@ amount you could lose.
   switches to a second one when the first does not answer. You can pick another
   from a list or use your own, which keeps your addresses to yourself.
 - **Choose your network.** Bitcoin, Signet or Regtest, in every build.
+- **Choose a look.** On iPhone, the Tulip theme draws every block as a bud or a
+  bloom, with an app icon to match.
 
 ## The quantum vault
 
 Bitcoin is normally guarded by a signature. A large enough quantum computer
-could forge one. A vault guards bitcoin with hashes instead, which are not
-known to fall to quantum computers.
+could forge one. A vault adds a guard of hashes, which are not known to fall to
+quantum computers: its script commits to 79 secrets, and a spend must reveal
+the nine that happen to fit that exact transaction. A spend still carries one
+ordinary signature, which stays hidden until then, and forging it is not
+enough.
 
 The design is PQSB, Practical Quantum Safe Bitcoin, by
 [Espresso Systems](https://github.com/EspressoSystems/PQSB). It is an ordinary
@@ -66,20 +77,22 @@ Bitcoin.
 3. Wait for one block, about ten minutes. The vault goes from "Moving in" to
    "Protected".
 4. Tap **Move back to wallet**. The phone searches for the one transaction that
-   opens the vault, then sends it. Keep felt open while it searches.
+   opens the vault, then sends it. Keep felt open while it searches. On iPhone
+   the search has a screen of its own, with a lane for each core.
 5. Wait for one more block. The bitcoin is back in the wallet, less the network
    fee.
 
-While it waits, the vault's screen says in plain words what is happening, and
-links to the spend on Espresso's own explorer so you can check it somewhere
-that is not felt.
+While it waits, the vault's screen says in plain words what is happening. Once
+the bitcoin is moving back out, **Checked by Espresso** shows what Espresso
+Systems' own public list says about the spend, and links to their explorer so
+you can check it somewhere that is not felt.
 
 ### What to know
 
 - **A vault is used once.** Bitcoin moves in all at once and back out all at
   once. felt makes a new vault for the next time, by itself.
 - **Moving back costs more.** The transaction that opens a vault is about seven
-  times the size of an ordinary payment: about 2,100 sat at 2 sat/vB. The fee
+  times the size of an ordinary payment: about 2,120 sat at 2 sat/vB. The fee
   is fixed before the search and cannot be raised afterwards.
 - **The least a vault takes is 10,000 sat,** so that what comes back is worth
   the fee.
@@ -87,6 +100,14 @@ that is not felt.
   and what it holds is read from the wallet's own payments.
 - **Only bitcoin in the vault is protected.** In the wallet it is ordinary
   bitcoin.
+- **felt's level is lighter than Espresso advises.** felt uses level 72, so the
+  search is about 14.5 million tries on average. Espresso's default is level 80,
+  about 3.7 billion tries, and for real value they advise 80 or more. A level is
+  the forger's bound on one try, once the spend is public: 1 in 2^72 for felt.
+- **The proof does not cover every choice.** felt, like Espresso's own lock,
+  varies the transaction's locktime and sequence number to search. Their paper
+  states its bound for a different kind of nonce. See
+  [where felt differs from the paper](docs/product/VAULT.md#where-felt-differs-from-the-paper).
 
 ### What has been shown
 
@@ -131,8 +152,9 @@ The vault's engine is felt's own, once for each platform:
   the Swift one by tests: the same vault and the same transaction, byte for
   byte.
 
-felt uses the vault at level 72, where the search is about 14.5 million tries
-on average. Espresso's default is level 80, about 3.7 billion tries.
+The website's "How the vault works" explains all of this, and its Nerd mode
+goes through the lock in Espresso's own terms, with a link to the source beside
+each part.
 
 The interface comes from the [Cashu Me](https://github.com/cashubtc/wallet)
 native wallet, which felt is a fork of.
@@ -149,10 +171,11 @@ in [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
 | [`android/`](android/) | Kotlin and Jetpack Compose app and Android tests |
 | [`android/vaultkit/`](android/vaultkit/) | The vault's engine for Android, a Kotlin library |
 | [`docs/product/`](docs/product/) | Product description, the vault's description and design guidance |
-| [`docs/brand/`](docs/brand/) | The app icon's SVG masters, light and dark |
+| [`docs/brand/`](docs/brand/) | The app icon's SVG masters |
 | [`dev/regtest/`](dev/regtest/) | A private Bitcoin network in Docker, for testing with coins worth nothing |
 | [`dev/pqsb/`](dev/pqsb/) | A reader that checks a vault's spend from outside the app, and notes on Espresso's own tools |
-| [`website/`](website/) | The static page for the research build |
+| [`dev/prototypes/`](dev/prototypes/), [`dev/tulip/`](dev/tulip/) | Design studies, not part of either app |
+| [`website/`](website/) | The static page at feltwallet.com |
 
 ### Building
 
@@ -175,8 +198,9 @@ To run on a device, copy `ios/Config/Local.xcconfig.example` to
 `ios/Config/Local.xcconfig` and set your Apple team ID. That file is not
 committed.
 
-Android needs JDK 17 and an Android SDK (point `local.properties` or
-`ANDROID_HOME` at it). The app runs on Android 8 and later:
+Android needs a JDK, 17 or later, and an Android SDK (point `local.properties`
+or `ANDROID_HOME` at it). Gradle runs on JDK 21 and fetches it if it is
+missing. The app runs on Android 8 and later:
 
 ```sh
 cd android
@@ -220,6 +244,10 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 ## License
 
 [MIT](LICENSE)
+
+The vault's design and paper are Espresso Systems'. Since 7 December 2026 their
+implementation and Lean proofs are MIT licensed; their paper and explorer are
+not. felt contains none of their code.
 
 The iPhone engine vendors
 [bitcoin-core/secp256k1](https://github.com/bitcoin-core/secp256k1) (MIT). The

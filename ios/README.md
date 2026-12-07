@@ -50,9 +50,13 @@ to have the screenshot journey save each screen to a folder.
 - `felt/Core/Bitcoin`: the wallet engine (BDK), networks, `bitcoin:` requests,
   fee speeds, seed phrase checks
 - `felt/Core/Wallet`: `WalletManager`, the facade the views observe
+- `felt/Core/Vault`: the quantum vault's manager, records and Espresso's check
+- `felt/Core/LiveActivity`, `feltLiveActivity`: the Live Activity that follows
+  a payment
+- `VaultKit`: the vault's engine, a Swift package
 - `felt/DesignSystem`: type roles, motion roles, the amount lockup
 - `felt/Views`: SwiftUI views grouped by screen (Main, Receive, Send, History,
-  Settings)
+  Settings, Vault)
 - `feltTests`, `feltUITests`: tests
 
 ## How the wallet works
@@ -68,8 +72,13 @@ comes back.
 - Chain data lives in one SQLite file per network under Application Support,
   left out of backups. A file that does not match the seed or the network is
   deleted and rebuilt with a full scan.
-- All chain data comes from one Esplora server (default
-  `https://mempool.space/api`), which can be changed in Settings.
+- All chain data comes from one Esplora server, which can be changed in
+  Settings. On mainnet the default is `https://blockstream.info/api`, with
+  `https://mempool.space/api` asked when it does not answer. A server you set
+  yourself is never swapped for another.
+- The quantum vault sits beside the wallet: `felt/Core/Vault` decides what
+  happens, and the [`VaultKit`](VaultKit) package makes the vault and finds its
+  spend. See [`docs/product/VAULT.md`](../docs/product/VAULT.md).
 
 ## Launching into a known state
 
