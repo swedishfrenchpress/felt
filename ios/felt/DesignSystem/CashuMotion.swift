@@ -105,7 +105,7 @@ enum CashuMotion {
     // MARK: Copy reading
 
     /// One reading through the Receive tab's code and address when the address
-    /// is copied (DESIGN.md §6, "Copy reading"). The code's squares open into
+    /// is copied (DESIGN.md §6, "Copy reading"). The code's cells shrink into
     /// the rounded cells of the vault's grid, row by row from the top, while
     /// the address lights group by group; a faint tick plays for each group.
     /// One clock drives the code, the address and the ticks, so they stay in
