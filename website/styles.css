@@ -10,6 +10,17 @@
      figure    40/1.1,  600, tabular    the vault's numbers
      hand      Caveat, the one handwritten note on the headline */
 
+/* Caveat (SIL Open Font License), only the letters of "unaudited", served
+   from the site and preloaded so the note never changes size as it loads. */
+@font-face {
+  font-family: "Caveat";
+  font-style: normal;
+  font-weight: 500;
+  font-display: block;
+  src: url("fonts/caveat-note.woff2") format("woff2");
+  unicode-range: U+61, U+64-65, U+69, U+6E, U+74-75;
+}
+
 :root {
   color-scheme: dark;
   --bg: #000;
@@ -47,10 +58,15 @@ body {
 ::selection { background: rgba(245, 245, 247, 0.26); color: var(--ink); }
 
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 0.2em; text-decoration-thickness: 1px; transition: text-decoration-color 160ms ease; }
-@media (hover: hover) { a:hover { text-decoration-color: currentColor; } }
+@media (hover: hover) and (pointer: fine) { a:hover { text-decoration-color: currentColor; } }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
 
 img, video { display: block; max-width: 100%; height: auto; }
+
+/* Controls answer the tap at once and their labels are not text to select;
+   everything else stays selectable. */
+a, button, .btn { touch-action: manipulation; }
+.btn, button { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 
 .wrap { width: 100%; max-width: 61.5rem; margin: 0 auto; padding-inline: var(--gutter); }
 
@@ -85,12 +101,13 @@ h2 {
 }
 .wordmark { font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }
 .top .get { font-size: 14px; letter-spacing: -0.016em; color: var(--ink-2); text-decoration: none; }
-@media (hover: hover) { .top .get:hover { color: var(--ink); } }
+@media (hover: hover) and (pointer: fine) { .top .get:hover { color: var(--ink); } }
 
 /* ── Hero */
 
 .hero { text-align: center; padding-block: clamp(36px, 7vh, 72px) 0; }
 .hero .stage { margin: 0 auto clamp(32px, 5vh, 48px); width: min(200px, 48vw); aspect-ratio: 1; }
+html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .vault { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); width: 100%; height: 100%; place-items: center; }
 /* Cells are 62% of the pitch with corners at 28% of the cell, as in the app. */
 .vault i { width: 62%; aspect-ratio: 1; border-radius: 28%; background: var(--ink); will-change: opacity; }
@@ -172,14 +189,44 @@ h2 {
   text-decoration: none;
   transition: transform 160ms var(--ease-out), opacity 160ms ease;
 }
-@media (hover: hover) { .btn:hover { opacity: 0.88; } }
+@media (hover: hover) and (pointer: fine) { .btn:hover { opacity: 0.88; } }
 .btn:active { transform: scale(0.97); }
-.btn[aria-disabled="true"] { background: rgba(118, 118, 128, 0.24); color: var(--ink-2); pointer-events: none; cursor: default; }
-.cta .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.75rem; }
+.btn .gh { width: 18px; height: 18px; margin-right: 9px; flex: none; }
+/* A store that is not open yet: the button is there but disabled, with a
+   small "Coming soon" badge sitting on its top edge. */
+.btn.soon { position: relative; background: rgba(118, 118, 128, 0.2); color: var(--ink-2); cursor: default; }
+@media (hover: hover) and (pointer: fine) { .btn.soon:hover { opacity: 1; } }
+.btn.soon:active { transform: none; }
+.btn .badge {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  transform: translate(-50%, -55%);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 11px;
+  line-height: 1.2;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+}
+.cta .buttons { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.1rem 0.75rem; padding-top: 8px; }
 .cta p { margin: 0; max-width: 24em; text-wrap: balance; }
 .cta .buttons + p { margin-top: 0.35rem; }
 .cta p.oneline { max-width: none; white-space: nowrap; }
 @media (max-width: 480px) { .cta p.oneline { white-space: normal; font-size: 13px; } }
+@media (max-width: 420px) {
+  .cta .buttons { gap: 1.1rem 0.5rem; }
+  .btn { padding: 0 1.05rem; font-size: 16px; }
+  .btn .gh { margin-right: 7px; }
+  .numbers { gap: 2rem 1rem; }
+  .numbers dd { font-size: 25px; }
+}
+@media (max-width: 360px) {
+  .hero h1 { font-size: 38px; }
+}
 
 /* ── Screens: the app itself, recorded */
 
@@ -195,20 +242,35 @@ h2 {
 .screen video, .screen img { width: 100%; height: auto; }
 .screen.receipt { border-radius: 28px; aspect-ratio: auto; -webkit-mask-image: linear-gradient(to bottom, #000 80%, transparent); mask-image: linear-gradient(to bottom, #000 80%, transparent); box-shadow: none; }
 
-/* ── Features: words on one side, the screen on the other */
+/* ── The three steps: one sentence and one phone, pinned while you scroll.
+   The words light up as you go, and the phone plays the step they reach. */
 
-.feature {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: clamp(48px, 9vw, 128px);
-  padding-block: clamp(112px, 16vh, 176px) 0;
+.steps { position: relative; margin-top: clamp(80px, 12vh, 140px); }
+.js .steps { height: 340vh; height: 340svh; }
+/* svh, not vh or dvh: the smallest the screen gets, so the pinned stage never sits under
+   the browser's bars and never resizes as they collapse mid-scroll. */
+.js .steps .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-items: center; }
+.narr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(40px, 7vw, 96px); }
+.narr .sent { margin: 0; max-width: 14em; font-family: var(--display); font-weight: 600; font-size: min(clamp(34px, 4.3vw, 62px), 7.4svh); line-height: 1.14; letter-spacing: -0.025em; text-wrap: balance; }
+.js .narr .w { color: rgba(245, 245, 247, 0.2); transition: color 260ms var(--ease-out); }
+.js .narr .w.lit { color: var(--ink); }
+/* The phone fits the screen's height as well as its width, so nothing is cut off while pinned. */
+.narr .screen { position: relative; width: min(clamp(240px, 23vw, 296px), calc(82svh * 604 / 1314)); aspect-ratio: 604 / 1314; }
+.narr .screen video { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; filter: blur(6px); transition: opacity 360ms var(--ease-out), filter 360ms var(--ease-out); }
+.narr .screen video.on { opacity: 1; filter: none; }
+.narr .meter { display: flex; gap: 6px; margin-top: 28px; }
+.narr .meter i { position: relative; width: 28px; height: 3px; border-radius: 2px; background: rgba(245, 245, 247, 0.16); overflow: hidden; }
+.narr .meter b { position: absolute; inset: 0; background: var(--ink); transform-origin: left; transform: scaleX(0); }
+
+@media (max-width: 760px) {
+  .narr { grid-template-columns: 1fr; gap: 24px; }
+  .narr .sent { font-size: clamp(30px, 8.4vw, 40px); }
+  .narr .screen { width: auto; height: 46svh; justify-self: center; }
+  .narr .meter { display: none; }
 }
-.feature .copy { max-width: 25rem; }
-.feature .copy .lede { margin: 0.75em 0 0; }
-.feature.flip .copy { order: 2; }
-.feature.flip .screen { order: 1; }
-.feature .proof { margin: 1.5rem 0 0; }
+@media (prefers-reduced-motion: reduce) {
+  .narr .w, .narr .screen video { transition: none; filter: none; }
+}
 
 /* ── Espresso: the people who designed the vault get a section of their own.
    Their sunburst in their own browns is the one place their colours appear,
@@ -284,10 +346,11 @@ h2 {
 .how .prose h2 + p { margin-top: 0.9em; }
 .how .prose p strong { color: var(--ink); font-weight: 600; }
 
-.numbers { margin: 0; padding-top: 0.6rem; display: grid; grid-template-columns: 1fr 1fr; gap: 2.25rem 1.5rem; }
+.numbers { margin: 0; padding-top: 0.6rem; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.5rem; }
 .numbers div { margin: 0; }
 .numbers dt { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
 .numbers dd {
+  white-space: nowrap;
   margin: 0.15rem 0 0;
   font-family: var(--display);
   font-size: clamp(32px, 3.4vw, 40px);
@@ -318,7 +381,7 @@ footer { margin-top: clamp(120px, 18vh, 180px); background: #0a0a0b; }
 .foot .group { font-size: 14px; font-weight: 600; letter-spacing: -0.016em; color: var(--ink); margin-bottom: 12px; }
 .foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
 .foot ul a { color: var(--ink-2); text-decoration: none; }
-@media (hover: hover) { .foot ul a:hover { color: var(--ink); } }
+@media (hover: hover) and (pointer: fine) { .foot ul a:hover { color: var(--ink); } }
 .foot .legal { grid-column: 1 / -1; display: grid; gap: 10px; }
 .foot .disclaimer { max-width: 46rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 .foot .disclaimer strong { color: var(--ink); font-weight: 600; }
@@ -332,11 +395,7 @@ footer { margin-top: clamp(120px, 18vh, 180px); background: #0a0a0b; }
 /* ── Narrow screens: one column, the screen under its words */
 
 @media (max-width: 760px) {
-  .feature { grid-template-columns: 1fr; row-gap: 48px; }
-  .feature.flip .copy { order: 0; }
-  .feature.flip .screen { order: 0; }
-  .feature .screen { justify-self: center; width: min(280px, 74vw); }
-  .how .cols { grid-template-columns: 1fr; }
+  .how .cols { grid-template-columns: minmax(0, 1fr); }
 }
 
 @media (prefers-reduced-motion: reduce) {

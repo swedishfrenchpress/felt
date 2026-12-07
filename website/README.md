@@ -19,6 +19,8 @@ with the app's own drawings recorded from the app. No build step.
   filled with Espresso's real listing for a mainnet vault.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
   preview: the icon alone on black, from `docs/brand/app-icon-dark.svg`.
+- `fonts/caveat-note.woff2`: Caveat (SIL Open Font License), only the letters of
+  the headline's handwritten "unaudited", preloaded so it never shifts.
 - `read-spend.py`: kept so links to it from the old guide still work.
 
 ## Deploy on Vercel
