@@ -8,5 +8,6 @@ captures/
 app/build/
 *.jks
 *.keystore
+keystore.properties
 *.hprof
 .cxx/

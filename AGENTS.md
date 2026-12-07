@@ -15,12 +15,11 @@
 - Before building or changing UI, read `docs/product/DESIGN.md`.
 - Never draw liquid chrome or any rendered 3D object (crystal ball, chrome padlock, reflective metal, roses reflected in a surface). That look is retired. felt's pictures are blocks and grid cells drawn in code, or SF Symbols. See The No-Chrome Rule in `docs/product/DESIGN.md` §7.
 
-## Platforms: iOS only for now
+## Platforms
 
-- felt is being built for iOS only. Android is paused.
-- Do not build, change, test or document Android work, and do not touch `android/` or `docs/android/`. Leave them exactly as they are.
-- Do not ask whether a change should also be made on Android, and do not add Android follow-ups to `docs/product/ios-android-parity-checklist.md`. Mentions of Android in older docs describe the paused app; they are not tasks.
-- Use only native iOS components. Do not introduce cross-platform UI frameworks or web-based UI substitutes.
+- felt is being built natively for both iOS (`ios/`) and Android (`android/`).
+- Use only native platform components (SwiftUI on iOS, Jetpack Compose on Android). Do not introduce cross-platform UI frameworks or web-based UI substitutes.
+- Local Android release signing (`*.jks`, `*.keystore`, `android/keystore.properties`) is gitignored. Never commit keystores or signing credentials.
 
 ## Security fixes
 
