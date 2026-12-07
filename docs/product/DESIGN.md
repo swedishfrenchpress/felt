@@ -1374,9 +1374,10 @@ contexts.
 
 ### QR cells
 
-*(2026-12-07, iOS; the user's pick from prototyped styles: Cells, Bars, Bars
+*(2026-12-07, iOS and Android; the user's pick from prototyped styles: Cells, Bars, Bars
 with the f, and the f drawn three ways.)* Every QR code is drawn in felt's
-cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`):
+cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`;
+`QrStyle` and `QrCode` in Android's `QRCodeView.kt`, the same values):
 
 - **Cells:** each dark module a rounded cell 85% of the pitch, corners at
   28% of its side, black on the white card.
@@ -1399,8 +1400,9 @@ cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`):
   as well as plain squares on blur, tilt and grain, and gives ground only at
   the extremes (about 100px across, nearly washed out). The vault grid's 62%
   cells, a 75% cell, and a logo pasted at level H all read clearly worse, so
-  keep cells at 85% and the f on the grid. `QRStyleTests` pins the values
-  and decodes the drawn code; change the style only with that check.
+  keep cells at 85% and the f on the grid. `QRStyleTests` (iOS) and
+  `QRCodeViewTest` (Android, decoded with ZXing) pin the values and decode
+  the drawn code; change the style only with that check.
 - Never invert a payment code (white on black) and never tint it: many
   wallet scanners cannot read either.
 

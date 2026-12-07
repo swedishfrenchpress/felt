@@ -1,16 +1,12 @@
 package com.swedishfrenchpress.felt.Views.Components
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -20,28 +16,26 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
-import androidx.compose.ui.graphics.asImageBitmap
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.common.BitMatrix
 import com.google.zxing.qrcode.QRCodeWriter
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 
 /**
- * A QR code for [content], on a hard black and white pixel grid.
+ * A QR code for [content], drawn in felt's cells ([QrStyle], DESIGN.md §5,
+ * "QR cells"): rounded cells, rounded finders, and the app icon's f in the
+ * middle where the code has room for it.
  *
- * While a copy reading runs ([readingElapsed] returns seconds into it), the
- * same modules are drawn one by one instead, each row opening into the vault
- * grid's rounded cells as the reading passes it and settling back to a square
- * (DESIGN.md §6, "Copy reading"). The encoding is the same either way: the
- * reading only draws the matrix the image is made from. At rest the code is
- * the plain image.
+ * While a copy reading runs ([readingElapsed] returns seconds into it), each
+ * row's cells shrink into the vault grid's cell as the reading passes it and
+ * settle back (DESIGN.md §6, "Copy reading"). The finders and the f stay still.
  *
  * @param readingGroups how many groups the copied address has: the code's rows
  *   are read over the same span as the address's groups.
@@ -53,24 +47,14 @@ fun QRCodeView(
     readingElapsed: () -> Double? = { null },
     readingGroups: Int = 0,
 ) {
-    val bitmap = remember(content) { runCatching { qrBitmap(content).asImageBitmap() }.getOrNull() }
-    val reading by remember { derivedStateOf { readingElapsed() != null } }
-    val modules = remember(content) { runCatching { qrBitMatrix(content) }.getOrNull() }
-    if (bitmap != null && reading && modules != null) {
+    val code = remember(content) { runCatching { QrCode(qrBitMatrix(content)) }.getOrNull() }
+    if (code != null) {
         Canvas(modifier.fillMaxWidth().aspectRatio(1f).clearAndSetSemantics { contentDescription = "QR code" }) {
-            drawReading(modules, readingElapsed() ?: 0.0, readingGroups)
+            val elapsed = readingElapsed()
+            drawCode(code) { row ->
+                if (elapsed == null) 0f else CopyReading.rowLift(elapsed, row, code.count, readingGroups).toFloat()
+            }
         }
-    } else if (bitmap != null) {
-        Image(
-            bitmap = bitmap,
-            contentDescription = "QR code",
-            modifier = modifier.fillMaxWidth().aspectRatio(1f),
-            // QR modules must stay on a hard black/white pixel grid.
-            // Platform-dependent bitmap filtering introduces gray edge
-            // pixels and can make both scanners and screenshot goldens
-            // less reliable when the bitmap is scaled.
-            filterQuality = FilterQuality.None,
-        )
     } else {
         Box(modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
             Text("QR unavailable", color = MaterialTheme.colorScheme.secondary)
@@ -78,42 +62,150 @@ fun QRCodeView(
     }
 }
 
+/** The code's shapes, scaled from modules to this canvas. */
+private fun DrawScope.drawCode(code: QrCode, lift: (Int) -> Float) {
+    val pitch = minOf(size.width, size.height) / code.count
+    fun Path.add(box: QrBox) = addRoundRect(
+        RoundRect(
+            Rect(Offset(box.left * pitch, box.top * pitch), Size(box.width * pitch, box.height * pitch)),
+            CornerRadius(box.corner * pitch),
+        ),
+    )
+    val cells = Path().apply { code.cells(lift).forEach { add(it) } }
+    val rings = Path().apply {
+        fillType = PathFillType.EvenOdd
+        code.finderRings().forEach { add(it) }
+    }
+    val solid = Path().apply { code.solids().forEach { add(it) } }
+    drawPath(cells, Color.Black)
+    drawPath(rings, Color.Black)
+    drawPath(solid, Color.Black)
+}
+
 /**
- * The code's modules drawn for one frame of the copy reading: squares at rest,
- * and in a row being read, cells shrunk toward the vault grid's (58% of the
- * pitch at the peak) with corners rounding to 28% of their side.
+ * How felt draws a QR code (DESIGN.md §5, "QR cells"), the same values as the
+ * iPhone's `QRStyle`. Each was checked against Apple Vision, ZXing and ZBar,
+ * shrunk, blurred, washed out and tilted, and reads as well as plain squares;
+ * change them only with that check.
  */
-private fun DrawScope.drawReading(modules: BitMatrix, elapsed: Double, groups: Int) {
-    val count = modules.width
-    val side = minOf(size.width, size.height)
-    val pitch = side / count
-    // Squares at rest overlap by a hair so no seam shows between neighbours.
-    val seam = 0.25.dp.toPx()
-    val squares = Path()
-    val cells = Path()
-    for (row in 0 until count) {
-        val lift = CopyReading.rowLift(elapsed, row, count, groups).toFloat()
-        for (column in 0 until count) {
-            if (!modules[column, row]) continue
-            val x = column * pitch
-            val y = row * pitch
-            if (lift < 0.001f) {
-                squares.addRect(Rect(x - seam, y - seam, x + pitch + seam, y + pitch + seam))
-            } else {
-                val cell = pitch * (1f - (1f - CopyReading.PEAK_CELL_SIZE.toFloat()) * lift)
-                val inset = (pitch - cell) / 2f
-                val corner = cell * CopyReading.PEAK_CORNER_RATIO.toFloat() * lift
-                cells.addRoundRect(
-                    RoundRect(
-                        Rect(Offset(x + inset, y + inset), Size(cell, cell)),
-                        CornerRadius(corner),
-                    ),
-                )
+object QrStyle {
+    /** Q recovers about 15% of the code, enough to cover the f. */
+    val correctionLevel = ErrorCorrectionLevel.Q
+    /** A cell at rest: 85% of the pitch. The vault grid's 62% reads worse. */
+    const val CELL_SIZE = 0.85f
+    /** Corners at 28% of the side, as the vault grid's cells and the icon's bars. */
+    const val CORNER_RATIO = 0.28f
+    /** The finder's hole, its corners a little tighter so the ring stays even. */
+    const val FINDER_HOLE_CORNER_RATIO = 0.22f
+    /** The f's square of cleared modules: the icon's nine-by-nine grid. */
+    const val MARK_SIDE = 9
+    /**
+     * Codes with room for the f: 33 to 41 modules a side (versions 4 to 6).
+     * Smaller codes cannot lose nine by nine modules; from version 7 an
+     * alignment pattern sits in the middle, where the f would go.
+     */
+    val markSymbolSizes = 33..41
+    /**
+     * The f's bars on a seven-by-seven grid, as (row, column) runs, inset one
+     * module in the cleared square: the stem, the hook, its tick, the crossbar.
+     */
+    val markBars = listOf(
+        (0 to 2) to (6 to 2),
+        (0 to 2) to (0 to 5),
+        (0 to 5) to (1 to 5),
+        (2 to 1) to (2 to 3),
+    )
+}
+
+/** A rounded box, in modules. */
+data class QrBox(val left: Float, val top: Float, val width: Float, val height: Float, val corner: Float)
+
+/**
+ * A code's modules (one-module border included, as [qrBitMatrix] makes it)
+ * and its shapes in [QrStyle], in module units.
+ */
+class QrCode(private val matrix: BitMatrix) {
+    /** Modules along a side, border included. */
+    val count: Int = matrix.width
+
+    /** Modules along a side of the symbol itself. */
+    val symbolSize: Int get() = count - 2 * BORDER
+
+    /** Whether the f is drawn: only on codes with room for it. */
+    val hasMark: Boolean get() = symbolSize in QrStyle.markSymbolSizes
+
+    /** The first row and column of the f's cleared square. */
+    val markOrigin: Int get() = BORDER + (symbolSize - QrStyle.MARK_SIDE) / 2
+
+    fun isDark(row: Int, column: Int): Boolean = matrix[column, row]
+
+    fun isFinder(row: Int, column: Int): Boolean {
+        val r = row - BORDER
+        val c = column - BORDER
+        val n = symbolSize
+        return (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7)
+    }
+
+    fun isUnderMark(row: Int, column: Int): Boolean {
+        if (!hasMark) return false
+        val range = markOrigin until markOrigin + QrStyle.MARK_SIDE
+        return row in range && column in range
+    }
+
+    /**
+     * The data cells. [lift] is how far each row is into the copy reading, 0
+     * at rest and 1 at its peak, where a cell is the vault grid's.
+     */
+    fun cells(lift: (Int) -> Float = { 0f }): List<QrBox> {
+        val boxes = ArrayList<QrBox>()
+        for (row in 0 until count) {
+            val size = QrStyle.CELL_SIZE + (CopyReading.PEAK_CELL_SIZE.toFloat() - QrStyle.CELL_SIZE) * lift(row)
+            val inset = (1f - size) / 2f
+            for (column in 0 until count) {
+                if (!isDark(row, column) || isFinder(row, column) || isUnderMark(row, column)) continue
+                boxes += QrBox(column + inset, row + inset, size, size, size * QrStyle.CORNER_RATIO)
             }
         }
+        return boxes
     }
-    drawPath(squares, Color.Black)
-    drawPath(cells, Color.Black)
+
+    private fun finderOrigins(): List<Pair<Int, Int>> {
+        val n = symbolSize
+        return listOf(BORDER to BORDER, BORDER to BORDER + n - 7, BORDER + n - 7 to BORDER)
+    }
+
+    /** Each finder's ring as its outer box then its hole, filled even-odd. */
+    fun finderRings(): List<QrBox> = finderOrigins().flatMap { (row, column) ->
+        val x = column.toFloat()
+        val y = row.toFloat()
+        listOf(
+            QrBox(x, y, 7f, 7f, 7f * QrStyle.CORNER_RATIO),
+            QrBox(x + 1, y + 1, 5f, 5f, 5f * QrStyle.FINDER_HOLE_CORNER_RATIO),
+        )
+    }
+
+    /** The finders' inner blocks, and the f's bars when the code has room. */
+    fun solids(): List<QrBox> {
+        val blocks = finderOrigins().map { (row, column) ->
+            QrBox(column + 2f, row + 2f, 3f, 3f, 3f * QrStyle.CORNER_RATIO)
+        }
+        if (!hasMark) return blocks
+        val origin = (markOrigin + (QrStyle.MARK_SIDE - 7) / 2).toFloat()
+        val weight = QrStyle.CELL_SIZE
+        val bars = QrStyle.markBars.map { (from, to) ->
+            val x0 = origin + from.second + 0.5f - weight / 2
+            val y0 = origin + from.first + 0.5f - weight / 2
+            val x1 = origin + to.second + 0.5f + weight / 2
+            val y1 = origin + to.first + 0.5f + weight / 2
+            QrBox(x0, y0, x1 - x0, y1 - y0, weight * QrStyle.CORNER_RATIO)
+        }
+        return blocks + bars
+    }
+
+    companion object {
+        /** The border each side, in modules. */
+        const val BORDER = 1
+    }
 }
 
 internal fun qrBitMatrix(content: String): BitMatrix = QRCodeWriter().encode(
@@ -121,21 +213,8 @@ internal fun qrBitMatrix(content: String): BitMatrix = QRCodeWriter().encode(
     BarcodeFormat.QR_CODE,
     0,
     0,
-    mapOf(EncodeHintType.MARGIN to 1),
+    mapOf(
+        EncodeHintType.MARGIN to 1,
+        EncodeHintType.ERROR_CORRECTION to QrStyle.correctionLevel,
+    ),
 )
-
-private fun qrBitmap(content: String): Bitmap {
-    val matrix = qrBitMatrix(content)
-    val width = matrix.width
-    val height = matrix.height
-    val pixels = IntArray(width * height)
-    for (y in 0 until height) {
-        val rowOffset = y * width
-        for (x in 0 until width) {
-            pixels[rowOffset + x] = if (matrix[x, y]) 0xff000000.toInt() else 0xffffffff.toInt()
-        }
-    }
-    return Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-        setPixels(pixels, 0, width, 0, 0, width, height)
-    }
-}
