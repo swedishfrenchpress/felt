@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>felt: a bitcoin wallet with a quantum vault</title>
-<meta name="description" content="felt is a simple bitcoin wallet for iPhone with a quantum vault built in. Move bitcoin into a vault locked by hashes, and back, in one app. Built on the Bitcoin Dev Kit and Espresso's PQSB design.">
+<meta name="description" content="felt is a simple bitcoin wallet with a quantum vault built in. Run PQSB on your phone, on Bitcoin as it is today, with no soft fork, no laptop, and no command line. Built on the Bitcoin Dev Kit and Espresso's published PQSB design.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#000000">
 <link rel="canonical" href="https://feltwallet.com/">
@@ -12,20 +12,20 @@
 <meta property="og:site_name" content="felt">
 <meta property="og:url" content="https://feltwallet.com/">
 <meta property="og:title" content="felt: a bitcoin wallet with a quantum vault">
-<meta property="og:description" content="Move bitcoin into a vault locked by hashes, and back, in one app on your iPhone.">
+<meta property="og:description" content="Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.">
 <meta property="og:image" content="https://feltwallet.com/img/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="felt: a bitcoin wallet with a quantum vault">
-<meta name="twitter:description" content="Move bitcoin into a vault locked by hashes, and back, in one app on your iPhone.">
+<meta name="twitter:description" content="Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.">
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png">
 <meta name="twitter:image:alt" content="felt's icon: a lowercase f over the vault's grid of cells, white on black.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=37">
+<link rel="stylesheet" href="styles.css?v=38">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -60,14 +60,14 @@
       <div class="vault" id="vault" role="img" aria-label="The vault's 79 cells, with a padlock lit among them"></div>
     </div>
     <h1>A bitcoin wallet with a <span class="noted">quantum vault.<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">unaudited</span></span></h1>
-    <p class="lede">One app for your bitcoin, and a vault that locks it with hashes too, so a signature a quantum computer could forge is no longer enough.</p>
+    <p class="lede">Run PQSB on your phone, on Bitcoin as it is today. No soft fork, no laptop, no command line. One wallet and one seed phrase.</p>
     <div class="cta" id="get">
       <div class="buttons">
         <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
         <span class="btn soon" data-link="testflight" aria-disabled="true"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight<span class="badge">Coming soon</span></span>
         <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
       </div>
-      <p class="meta oneline">Experimental and unaudited. Use only an amount you could lose.</p>
+      <p class="meta oneline">Experimental SegWit PQSB at 72 bits. Use only an amount you could lose.</p>
     </div>
   </section>
 
@@ -89,7 +89,7 @@
       <svg class="sharp" viewBox="0 0 323 323" focusable="false"><path d="M203.305 102.1C207.105 102.1 210.705 102.5 214.305 103.1L214.305 10.0996L192.305 10.0996L192.305 103.2C195.805 102.5 199.505 102.1 203.305 102.1ZM170.303 112.1L80.6031 20L62.2031 38.4L154.303 128.2C158.603 121.9 164.003 116.4 170.303 112.1ZM154.105 128.5L25.0047 72.0996L14.3047 97.9996L145.405 149.4C147.005 141.8 150.005 134.7 154.105 128.5ZM260.603 147.2L312.503 124.5L306.403 109.7L253.703 130.4C256.803 135.5 259.103 141.2 260.603 147.2ZM235.205 111.5L264.105 40.4998L245.605 32.7998L215.805 103.4C222.805 105 229.305 107.7 235.205 111.5ZM251.302 126.9L296.102 80.9002L283.402 68.2002L237.402 113C242.802 116.9 247.502 121.6 251.302 126.9ZM191.505 103.3L149.505 0L127.305 9.2L170.605 111.9C176.905 107.8 183.905 104.8 191.505 103.3ZM203.305 220.1C199.505 220.1 195.905 219.7 192.305 219.1L192.305 312.4L214.305 312.4L214.305 219.1C210.705 219.7 207.005 220.1 203.305 220.1ZM215.805 218.8L245.705 289.6L264.205 281.9L235.305 210.7C229.305 214.5 222.805 217.3 215.805 218.8ZM237.402 209.2L283.502 254.1L296.202 241.4L251.302 195.3C247.502 200.7 242.802 205.4 237.402 209.2ZM145.403 172.8L14.2031 224.3L24.9031 250.2L154.103 193.8C150.003 187.5 147.003 180.4 145.403 172.8ZM170.705 210.3L127.305 313.2L149.505 322.4L191.605 218.9C183.905 217.4 176.905 214.4 170.705 210.3ZM154.304 194L62.0039 284L80.4039 302.4L170.304 210.1C164.004 205.8 158.604 200.4 154.304 194ZM315.602 168.2L0.101562 176L0.101562 146L315.702 154.2L315.602 168.2Z"/></svg>
     </div>
     <h2 class="big">Designed by<br>Espresso Systems.</h2>
-    <p class="lede">The vault is the SegWit kind of Practical Quantum Safe Bitcoin, PQSB. Espresso Systems designed it, machine-checked much of its mathematics and published it for anyone to build on. felt brings their design to your iPhone.</p>
+    <p class="lede">The vault is the SegWit kind of Practical Quantum Safe Bitcoin, PQSB. Espresso Systems designed it, machine-checked much of its mathematics and published it for anyone to build on. felt brings their design to your phone.</p>
     <p class="meta people">By Espresso Systems. Ben Fisch, its CEO and a professor of computer science at Yale, announced it.</p>
     <p class="reads"><a href="https://x.com/EspressoSys/status/2128882010231918709">Their announcement</a><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The paper</a><a href="https://github.com/EspressoSystems/PQSB">The code</a></p>
     <p class="independent"><strong>felt is independent.</strong> It is not an Espresso Systems project, and it is not affiliated with, endorsed by or sponsored by Espresso Systems.</p>
@@ -112,9 +112,9 @@
       <div class="prose">
         <h2>How the vault works</h2>
         <p>Ordinary bitcoin is guarded by a signature. Spending it shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
-        <p>The vault adds a guard of hashes. Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Finding a transaction they fit takes your iPhone millions of tries. Until you spend, none of the secrets is public. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees the nine would need a different transaction they also fit, before yours is in a block.</p>
+        <p>The vault adds a guard of hashes. Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Finding a transaction they fit takes your phone millions of tries. Until you spend, none of the secrets is public. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees the nine would need a different transaction they also fit, before yours is in a block.</p>
         <p>felt sets its vault at Espresso's 72-bit level: each try a thief makes has about one chance in 2<sup>72</sup>, or 4.7 sextillion, of fitting.</p>
-        <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
+        <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift and Kotlin code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
         <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/pqsb/how-it-works">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
       </div>
       <dl class="numbers">

@@ -240,7 +240,7 @@ html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .cta p { margin: 0; max-width: 24em; text-wrap: balance; }
 .cta .buttons + p { margin-top: 0.35rem; }
 .cta p.oneline { max-width: none; white-space: nowrap; }
-@media (max-width: 480px) { .cta p.oneline { white-space: normal; font-size: 13px; } }
+@media (max-width: 560px) { .cta p.oneline { white-space: normal; font-size: 13px; } }
 @media (max-width: 420px) {
   .cta .buttons { gap: 1.1rem 0.5rem; }
   .btn { padding: 0 1.05rem; font-size: 16px; }
