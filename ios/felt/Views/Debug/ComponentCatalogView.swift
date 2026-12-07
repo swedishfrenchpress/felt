@@ -10,7 +10,7 @@ import SwiftUI
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
 /// `send-landing`, `send-landed`, `history`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
-/// `empty-history`, `empty-search`, `empty-filter`, `empty-send`, `wrap-field`,
+/// `empty-history`, `empty-search`, `empty-filter`, `empty-send`, `theme`, `wrap-field`,
 /// `wrap-field-full`, `wrap-field-half`, `wrap-field-faint`, `vault-row`,
 /// `vault-intro`, `vault-moving-in`, `vault-protected`, `vault-opening`,
 /// `vault-sending`, `vault-moving-out`, `vault-moved-out`, `vault-settled`,
@@ -35,6 +35,7 @@ struct ComponentCatalogView: View {
         case vault(VaultCatalogPage)
         case newestBlocks(NewestBlocksCatalogView.Mode)
         case sendEmpty
+        case theme
 
         init(rawValue: String?) {
             if let rawValue, let vault = VaultCatalogPage(rawValue: rawValue) {
@@ -76,6 +77,7 @@ struct ComponentCatalogView: View {
             case "empty-search": self = .empty(.search)
             case "empty-filter": self = .empty(.filter)
             case "empty-send": self = .sendEmpty
+            case "theme": self = .theme
             default: self = .matrix
             }
         }
@@ -112,6 +114,8 @@ struct ComponentCatalogView: View {
         case .newestBlocks(let mode):
             NewestBlocksCatalogView(mode: mode, data: data)
                 .id(data)
+        case .theme:
+            NavigationStack { ThemeSettingsView() }
         case .sendEmpty:
             SendEmptyState()
                 .frame(maxHeight: .infinity)

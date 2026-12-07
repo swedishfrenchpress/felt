@@ -136,7 +136,7 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("53-settings-app-lock")
         tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
         tapWhenReady(app.buttons["settings-theme"])
-        XCTAssertTrue(app.buttons["Dark"].waitForExistence(timeout: 5))
-        saveScreenshot("54-settings-theme-menu")
+        XCTAssertTrue(app.buttons["theme-blocks"].waitForExistence(timeout: 5))
+        saveScreenshot("54-settings-theme")
     }
 }

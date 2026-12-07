@@ -1463,12 +1463,35 @@ pending receipt's amount. The user picked it from four directions prototyped
 side by side (Chain, Chrome, Stack, Symbol), after a screenshot of a wallet that
 shows the next block beside the last three.
 
-*Amended 2026-12-06, the Tulip look (iOS):* the blocks are drawn as tulips.
-The user picked Bloom from three directions prototyped side by side in
-`dev/tulip` (Chrome, Bloom, Film), as part of a rebrand exploration. The
-geometry, timings, words and Reduce Motion behaviour below are unchanged; only
-the faces and the grid's cells are new, and where the bullets below describe
-glass, green and inverted-ink blocks, read the tulip stages here instead:
+*Amended 2026-12-06, the Tulip look (iOS):* in the **Tulip theme** the
+blocks are drawn as tulips. The user picked Bloom from three directions
+prototyped side by side in `dev/tulip` (Chrome, Bloom, Film), as part of a
+rebrand exploration. *(Amended 2026-12-07: it is a theme, chosen in Settings,
+Theme; Blocks, the glass described below, stays the default.)* The geometry,
+timings, words and Reduce Motion behaviour below are unchanged; only the faces
+and the grid's cells are new, and where the bullets below describe glass,
+green and inverted-ink blocks, read the tulip stages here instead:
+
+- **The Theme page** *(2026-12-07, the user's pick, Specimen, from three
+  layouts prototyped side by side: Specimen, Pair, Gallery)*. Settings, Theme
+  pushes it (`ThemeSettingsView`); the row's value is the theme's name. At the
+  top, one live preview: a receipt's block card, 87,400 sat waiting beside the
+  three newest blocks, which lands 700 ms after the page opens and again in
+  each theme picked. Under it the themes as a plain list, each with its app
+  icon drawn in code (`ThemeIconMark`), its name and one line, and a check on
+  the one in use. Then Appearance (System, Light, Dark) as a segmented
+  control, and "The app icon changes with the theme." Picking a theme gives a
+  selection haptic; the preview cross-fades to the new theme over
+  `CashuMotion.crossFade` with a 2 pt blur while the two cards pass, so their
+  different words never ghost (a plain fade under Reduce Motion).
+- **The app icon follows the theme.** Tulip sets the alternate icon
+  `AppIcon-Tulip` (`AppIconSwitcher`): the Squared f, its grid drawn as buds
+  and the f in tulip pink, with dark and tinted versions
+  (`docs/brand/app-icon-tulip*.svg`). iOS confirms the change with its own
+  alert, which no app can hide; it is never asked for under UI tests.
+- The theme reaches every drawing through the environment (`feltTheme`), set
+  at the root from `SettingsManager.theme`; `UITEST_THEME=tulip` draws a
+  catalog page or a UI test in it.
 
 - A waiting payment is a **bud** in `secondarySystemFill` that fills with the
   tulip's pink from the bottom as its time passes, its amount behind the

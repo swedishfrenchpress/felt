@@ -16,6 +16,7 @@ import Foundation
 ///                                  also worst, empty, one or huge, to try to break the screens
 ///     UITEST_INITIAL_TAB=send      receive, wallet or send
 ///     UITEST_DISABLE_ANIMATIONS=1  no animations, no continuous redraws
+///     UITEST_THEME=tulip           blocks or tulip, whatever Settings has saved
 ///     SHOW_COMPONENT_CATALOG=page  replace the app with a debug catalog page
 ///     CATALOG_DATA=worst           the catalog's data: demo, worst, empty, one or many;
 ///                                  a picker at the bottom flips it (see CatalogData)
@@ -132,6 +133,11 @@ struct IntegrationTestConfig {
     /// Replaces the app root with the debug component catalog. The catalog
     /// itself is `#if DEBUG`, so this never resolves in Release. The value
     /// names the page; anything unknown falls back to the first.
+    /// UITEST_THEME=tulip draws the app in that theme, whatever is saved.
+    static var theme: AppTheme? {
+        environment["UITEST_THEME"].flatMap { AppTheme(rawValue: $0.lowercased()) }
+    }
+
     static var componentCatalogPage: String? {
         environment["SHOW_COMPONENT_CATALOG"].flatMap { $0.isEmpty ? nil : $0 }
     }
