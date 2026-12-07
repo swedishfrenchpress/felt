@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
 data class SettingsState(
-    val useBitcoinSymbol: Boolean = true,
+    val useBitcoinSymbol: Boolean = false,
     val showFiatBalance: Boolean = false,
     val bitcoinPriceCurrency: String = "USD",
     val amountDisplayPrimary: String = "fiat",

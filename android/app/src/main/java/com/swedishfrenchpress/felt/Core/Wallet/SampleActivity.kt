@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.Core
 
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
 /**
@@ -61,12 +62,34 @@ object SampleActivityData {
     private const val SECOND = 1_000L
     private const val DAY = 86_400L * SECOND
 
+    /** The newest blocks of a made-up chain, newest first: the tip four minutes ago. */
+    fun blocks(nowMillis: Long, tip: Long = SAMPLE_TIP): List<ChainBlock> =
+        listOf(4, 15, 23, 31, 40, 52).mapIndexed { index, minutes ->
+            ChainBlock(tip - index, nowMillis - minutes * 60_000L)
+        }
+
+    /** The newest block in the samples. */
+    const val SAMPLE_TIP = 978_929L
+
     fun wallet(sample: SampleActivity, nowMillis: Long): SampleWallet = when (sample) {
         SampleActivity.Demo -> SampleWallet(125_000L, demoRows(nowMillis))
         SampleActivity.Worst -> SampleWallet(ALL_THE_BITCOIN, worstRows(nowMillis))
         SampleActivity.Empty -> SampleWallet(0L, emptyList())
         SampleActivity.One -> SampleWallet(1L, listOf(oneSatoshi(nowMillis)))
         SampleActivity.Huge -> SampleWallet(123_456_789L, hugeRows(nowMillis))
+    }.let { wallet -> wallet.copy(transactions = wallet.transactions.map { inBlock(it, nowMillis) }) }
+
+    /**
+     * A confirmed row's block on the made-up chain: one block for every ten
+     * minutes since it was seen, counted back from the tip.
+     */
+    private fun inBlock(row: WalletTransaction, nowMillis: Long): WalletTransaction {
+        if (row.isPending) return row
+        val blocksAgo = ((nowMillis - row.dateEpochMillis) / (10 * 60_000L)).coerceAtLeast(0L)
+        return row.copy(
+            confirmedHeight = (SAMPLE_TIP - blocksAgo).coerceAtLeast(0L),
+            confirmedAtMillis = row.dateEpochMillis,
+        )
     }
 
     /** One of each row the wallet can show. */

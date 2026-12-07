@@ -34,7 +34,7 @@ object TransactionMapping {
                 dateEpochMillis = date,
                 status = status,
                 address = (received.firstOrNull() ?: ours.firstOrNull())?.address,
-            )
+            ).inBlock(transaction)
         }
         val fee = transaction.feeSats
             ?: (transaction.sentSats - transaction.receivedSats - theirs.sumOf { it.valueSats }).coerceAtLeast(0L)
@@ -51,7 +51,7 @@ object TransactionMapping {
                 fee = fee,
                 address = paid.firstOrNull()?.address,
                 isSelfTransfer = true,
-            )
+            ).inBlock(transaction)
         }
         return WalletTransaction(
             id = transaction.txid,
@@ -61,8 +61,19 @@ object TransactionMapping {
             status = status,
             fee = fee,
             address = theirs.firstOrNull { it.address != null }?.address,
-        )
+        ).inBlock(transaction)
     }
+
+    /** The block it is in, for the block confirmation card. */
+    private fun WalletTransaction.inBlock(transaction: ChainTransaction): WalletTransaction =
+        if (!transaction.isConfirmed) {
+            this
+        } else {
+            copy(
+                confirmedHeight = transaction.confirmationHeight,
+                confirmedAtMillis = transaction.confirmationTimeSeconds?.times(1000),
+            )
+        }
 
     /** History's order: newest first, and stable for transactions of one moment. */
     fun sorted(transactions: List<WalletTransaction>): List<WalletTransaction> =

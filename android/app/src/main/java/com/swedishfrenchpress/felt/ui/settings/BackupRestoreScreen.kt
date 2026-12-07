@@ -7,8 +7,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Restore
-import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Replay
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -65,13 +65,13 @@ fun BackupRestoreScreen(
             NavRow(
                 title = "Backup seed phrase",
                 subtitle = "View and copy your 12 recovery words.",
-                leadingIcon = Icons.Outlined.VpnKey,
+                leadingIcon = Icons.Outlined.Key,
                 onClick = { showBackupSheet = true },
             )
             NavRow(
                 title = "Restore",
-                subtitle = "Restore a wallet from its seed phrase.",
-                leadingIcon = Icons.Outlined.Restore,
+                subtitle = "Restore a wallet from its 12 recovery words.",
+                leadingIcon = Icons.Outlined.Replay,
                 onClick = onOpenRestore,
             )
         }

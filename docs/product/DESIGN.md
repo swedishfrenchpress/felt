@@ -1696,7 +1696,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   upcoming block itself.
   Why: blocks have no schedule; ten minutes is an average, so "late" or a full
   block would claim a promise the network never made.
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Empty states
 
@@ -1743,7 +1743,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
   Why: at zero the keypad offers nothing to do; the user wanted an empty
   state that keeps the zero and the way to enter an amount.
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Espresso's check
 
@@ -1803,7 +1803,7 @@ refinements, after a review that argued against the endless turn.
   this record existed are registered once per run from the wallet's own
   payments. A listing whose checks felt cannot read says "Couldn't read
   Espresso's checks", with no glow: never passed on nothing.
-- **Android:** not yet. See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Notifications
 
@@ -2283,7 +2283,7 @@ code must be).
    secrets flicker five times slower. None of the eight fit: this is the one
    place a row of objects re-orders itself while the user watches, because a
    block arrived.
-10. **Copy reading** *(added 2026-12-06, iPhone only for now)* — copying the
+10. **Copy reading** *(added 2026-12-06; on Android since 2026-12-07)* — copying the
    Receive tab's address (Copy, a tap on the code, a tap on the address, or
    the code's menu) reads it once: the code's squares open into the rounded
    cells of the vault's padlock grid row by row from the top, while the
@@ -2306,8 +2306,9 @@ code must be).
    `CashuMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
    above fit: this is the one moment the code and the address are shown to be
    the same thing, and the user picked it from prototyped directions
-   (Read-through, over Dot check, Cells and Read-back). Android still swaps
-   its word with the stock haptic; see the parity checklist.
+   (Read-through, over Dot check, Cells and Read-back). Android reads the
+   same way on the same clock, its ticks a `VibrationEffect` composition of
+   low ticks (one light tick where the phone has none).
 
 **Allowed easings.** `.smooth(duration:)` for entrances and reflows.
 `.snappy(duration:)` for state flips and presses (.09 / .18 / .25 / .28 / .35

@@ -1,10 +1,16 @@
 package com.swedishfrenchpress.felt.Core
 
+import android.os.Build
+import android.os.VibrationAttributes
+import android.os.VibrationEffect
+import android.os.Vibrator
+import android.os.VibratorManager
 import android.view.HapticFeedbackConstants
 import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
 
 enum class WalletHaptic {
     Selection,
@@ -20,6 +26,57 @@ class WalletHapticPerformer internal constructor(
 ) {
     fun perform(type: WalletHaptic) {
         view.performHapticFeedback(type.androidFeedbackConstant())
+    }
+
+    /**
+     * The copy reading's ratchet (`CashuMotion.CopyReading`, iOS
+     * `HapticFeedback.copyReading`): a faint low tick for each group of the
+     * address as it lights, 30 ms apart, the last one a little firmer. Where
+     * the vibrator cannot compose low ticks it falls back to one light tap.
+     */
+    fun copyReading(groups: Int) {
+        val times = CopyReading.tickTimes(groups)
+        if (times.isEmpty()) return
+        val effect = copyReadingEffect(times.size)
+        val vibrator = vibrator()
+        if (effect == null || vibrator == null) {
+            perform(WalletHaptic.LightImpact)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Touch feedback, so the system's touch-vibration setting governs it
+            // as it does every other tap's.
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        } else {
+            vibrator.vibrate(effect)
+        }
+    }
+
+    private fun vibrator(): Vibrator? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+        view.context.getSystemService(VibratorManager::class.java)?.defaultVibrator
+    } else {
+        null
+    }
+
+    private fun copyReadingEffect(ticks: Int): VibrationEffect? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
+        val vibrator = vibrator() ?: return null
+        val tick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        if (!vibrator.areAllPrimitivesSupported(tick)) return null
+        // A primitive's delay counts from the end of the one before it, so the
+        // tick's own length comes off the stride to keep them 30 ms apart.
+        val strideMs = (CopyReading.STRIDE * 1000).toInt()
+        val gap = (strideMs - vibrator.getPrimitiveDurations(tick).first()).coerceAtLeast(0)
+        val composition = VibrationEffect.startComposition()
+        repeat(ticks) { index ->
+            val last = index == ticks - 1
+            composition.addPrimitive(
+                tick,
+                if (last) CopyReading.LAST_TICK_INTENSITY else CopyReading.TICK_INTENSITY,
+                if (index == 0) 0 else gap,
+            )
+        }
+        return composition.compose()
     }
 }
 

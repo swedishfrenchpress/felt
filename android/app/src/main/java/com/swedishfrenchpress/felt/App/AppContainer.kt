@@ -8,6 +8,8 @@ import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Navigation.NavigationManager
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
+import com.swedishfrenchpress.felt.Core.Vault.EspressoStore
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 
@@ -35,10 +37,17 @@ class AppContainer(
     )
     val priceService = dependencies.priceService(settingsStore)
 
+    /**
+     * What Espresso's public list says about the wallet's vaults, kept under
+     * the wallet's data prefix so deleting the wallet deletes it.
+     */
+    val espressoChecks = EspressoChecks(store = EspressoStore.of(walletStore))
+
     /** The wallet's quantum vault. It follows the wallet from here on. */
     val vaultManager = VaultManager(
         wallet = walletManager,
         store = dependencies.vaultStore(appContext),
+        espresso = espressoChecks,
     ).also { it.start() }
 
     /** A debug launch waiting for the wallet to initialize. See [DebugLaunch]. */

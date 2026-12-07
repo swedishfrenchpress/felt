@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.ui.onboarding
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
+import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -61,6 +62,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -796,7 +798,7 @@ internal fun ShowMnemonicStageContent(
     modifier: Modifier = Modifier,
     errorText: String? = null,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val confirmationToastController = LocalConfirmationToastController.current
     val haptics = LocalHapticFeedback.current
     val words = remember(mnemonic) { mnemonic.trim().split(' ').filter { it.isNotBlank() } }
@@ -863,7 +865,10 @@ internal fun ShowMnemonicStageContent(
                 text = "Copy",
                 leadingIcon = Icons.Outlined.ContentCopy,
                 onClick = {
-                    clipboard.setText(AnnotatedString(words.joinToString(" ")))
+                    // Marked sensitive and cleared after a minute, as in Backup.
+                    SeedPhraseClipboard.copy(context, words.joinToString(" "))
+                    // A finished copy, as every other Copy in the app confirms it.
+                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
                     confirmationToastController?.show("Copied recovery phrase")
                 },
                 // The card edge already separates the link from the words, so

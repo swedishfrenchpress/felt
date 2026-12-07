@@ -1,6 +1,10 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.UnknownServiceException
+import java.net.URL
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.Executors
 import kotlin.coroutines.cancellation.CancellationException
@@ -82,6 +86,8 @@ class BdkWalletEngine(
         val wallet: Wallet,
         val persister: Persister,
         var client: EsploraClient,
+        /** The server the client asks, for the one call BDK's client does not make. */
+        var serverUrl: String,
     )
 
     /** A payment this wallet sent, and when. See [keepRecentlySent]. */
@@ -217,7 +223,7 @@ class BdkWalletEngine(
             }
             create(file, descriptor, changeDescriptor, bdkNetwork)
         }
-        session = Session(network, bdkNetwork, wallet, persister, client(serverUrl))
+        session = Session(network, bdkNetwork, wallet, persister, client(serverUrl), normalized(serverUrl))
         WalletOpenResult(replacedStoredWallet = replaced)
     }
 
@@ -235,6 +241,7 @@ class BdkWalletEngine(
                 val current = requireSession()
                 current.client.destroy()
                 current.client = client(serverUrl)
+                current.serverUrl = normalized(serverUrl)
             }
         } catch (closed: WalletClosedException) {
             // The wallet went away while this waited: it has no server to change.
@@ -307,6 +314,24 @@ class BdkWalletEngine(
         val revealed = current.wallet.revealNextAddress(KeychainKind.EXTERNAL)
         current.wallet.persist(current.persister)
         ReceiveAddress(revealed.index.toInt(), revealed.address.toString())
+    }
+
+    override suspend fun recentBlocks(): List<ChainBlock> = inTurn { turn ->
+        val current = requireSession()
+        val serverUrl = current.serverUrl
+        val client = current.client
+        val blocks = askServer {
+            try {
+                ChainBlock.decodeEsploraBlocks(fetchText("$serverUrl/blocks"))
+            } catch (refused: UnknownServiceException) {
+                // Plain http to a server someone set themselves, which Android
+                // refuses outside the debug build's own hosts. BDK's client
+                // may: ask it, one block at a time.
+                blocksThroughClient(client)
+            }
+        }
+        requireStillOpen(turn)
+        blocks
     }
 
     override suspend fun feeRates(): FeeRates? = inTurn { turn ->
@@ -617,6 +642,8 @@ class BdkWalletEngine(
             isConfirmed = position is ChainPosition.Confirmed,
             confirmationTimeSeconds = (position as? ChainPosition.Confirmed)
                 ?.confirmationBlockTime?.confirmationTime?.toLong(),
+            confirmationHeight = (position as? ChainPosition.Confirmed)
+                ?.confirmationBlockTime?.blockId?.height?.toLong(),
             lastSeenSeconds = (position as? ChainPosition.Unconfirmed)?.timestamp?.toLong(),
             outputs = transaction.output().map { output ->
                 val derivation = wallet.derivationOfSpk(output.scriptPubkey)
@@ -686,6 +713,31 @@ class BdkWalletEngine(
         val wallet = Wallet(descriptor, changeDescriptor, network, persister)
         wallet.persist(persister)
         return wallet to persister
+    }
+
+    private fun normalized(serverUrl: String): String = serverUrl.trim().trimEnd('/')
+
+    /** A plain GET to the server, for what BDK's client does not ask. Throws unless it answers 200. */
+    private fun fetchText(url: String): String {
+        val connection = URL(url).openConnection() as HttpURLConnection
+        try {
+            connection.connectTimeout = BLOCKS_TIMEOUT_MS
+            connection.readTimeout = BLOCKS_TIMEOUT_MS
+            connection.useCaches = false
+            check(connection.responseCode == 200) { "The server answered ${connection.responseCode}." }
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** The three newest blocks, asked of BDK's client: the tip, then each block's header for its time. */
+    private fun blocksThroughClient(client: EsploraClient): List<ChainBlock> {
+        val tip = client.getHeight().toLong()
+        return (tip downTo maxOf(0L, tip - 2)).map { height ->
+            val hash = client.getBlockHash(height.toUInt())
+            ChainBlock(height, client.getHeaderByHash(hash).time.toLong() * 1000)
+        }
     }
 
     private fun client(serverUrl: String, timeoutSeconds: ULong = SERVER_TIMEOUT_SECONDS): EsploraClient =
@@ -798,6 +850,7 @@ class BdkWalletEngine(
          * carry one of them a request takes this long to fail.
          */
         private const val SERVER_TIMEOUT_SECONDS = 30uL
+        private const val BLOCKS_TIMEOUT_MS = 15_000
 
         /** Checking a server the user typed in: an answer or not, promptly. */
         private const val SERVER_CHECK_TIMEOUT_SECONDS = 10uL

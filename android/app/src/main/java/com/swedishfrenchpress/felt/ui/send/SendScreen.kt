@@ -1,6 +1,25 @@
 package com.swedishfrenchpress.felt.ui.send
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.windowInsetsBottomHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.DisposableEffect
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
+import com.swedishfrenchpress.felt.ui.components.PrimaryButton
+import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
+import com.swedishfrenchpress.felt.ui.theme.quietFade
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -100,7 +119,6 @@ private val ClearGlyphSize = 24.dp
  * An address that is already known, from a scan or a link, is pinned under
  * the amount.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SendScreen(
     walletManager: WalletManager,
@@ -119,6 +137,7 @@ internal fun SendScreen(
     val formatter = remember { AmountFormatter() }
     val scope = rememberCoroutineScope()
     val copy = rememberCopyAction()
+    val haptics = rememberWalletHaptics()
 
     val entryFiatPrice = priceState.btcPrice.takeIf { settings.showFiatBalance && it > 0 }
     val entryContext = SendAmountEntry.context(settings.amountDisplayPrimary, entryFiatPrice ?: 0.0)
@@ -172,6 +191,95 @@ internal fun SendScreen(
         }
     }
 
+    // Nothing to spend and nothing started: the keypad gives way to the empty
+    // state. Only once the wallet's history has been read, so a funded wallet
+    // never flashes it on launch.
+    val showsEmptyState = walletState.hasLoadedTransactions && balance == 0L &&
+        flow.recipient == null && flow.amountRaw.isEmpty() && !flow.usesMax && !flow.entersAmount
+    // Leaving the tab with nothing typed puts the empty state back for next time.
+    DisposableEffect(flow) {
+        onDispose { if (flow.amountRaw.isEmpty()) flow.entersAmount = false }
+    }
+
+    SendScreenContent(
+        amountRaw = flow.amountRaw,
+        enteredSats = enteredSats,
+        primary = entryContext.primary,
+        onFlip = {
+            cancelMax()
+            settingsManager.setAmountDisplayPrimary(it.rawValue)
+        },
+        btcPrice = entryFiatPrice,
+        currencyCode = priceState.currencyCode,
+        useBitcoinSymbol = settings.useBitcoinSymbol,
+        note = (SendAmountEntry.InsufficientBalanceNote.takeIf { insufficient } ?: vaultNote)
+            ?.let { AmountNote(it, NoticeSeverity.Caution) },
+        recipient = flow.recipient,
+        isVaultRecipient = { vaultState.isNamedVault(it) },
+        onCopyRecipient = { copy(it, COPIED_ADDRESS_MESSAGE) },
+        onClearRecipient = { flow.recipient = null },
+        balanceText = formatter.formatWalletSats(balance, settings.useBitcoinSymbol),
+        usesMax = flow.usesMax,
+        // An empty wallet offered a Max that filled in zero.
+        onUseMax = useMax.takeIf { balance > 0L && walletState.isRuntimeReady },
+        isFindingMax = findingMax,
+        onAmountChange = {
+            cancelMax()
+            flow.usesMax = false
+            flow.amountRaw = it
+        },
+        onContinue = {
+            flow.review = if (flow.usesMax) SendAmount.Max else SendAmount.Exact(enteredSats)
+            onContinue()
+        },
+        continueEnabled = walletState.isRuntimeReady && !findingMax &&
+            (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)) &&
+            VaultSendRule.allows(vaultState, flow.recipient, enteredSats, walletState.transactions),
+        showsEmptyState = showsEmptyState,
+        onEnterAmount = {
+            haptics.perform(WalletHaptic.Selection)
+            flow.entersAmount = true
+        },
+        onScan = onScan,
+        contentPadding = contentPadding,
+    )
+}
+
+/**
+ * The Send tab as drawn, from the values [SendScreen] works out: the amount,
+ * the recipient under it, and under those either the available line, the
+ * keypad and Continue, or, with nothing to spend, the empty state and "Enter
+ * an amount". The two faces under the amount trade places by cross-fade; the
+ * amount itself never moves.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun SendScreenContent(
+    amountRaw: String,
+    enteredSats: Long,
+    primary: AmountDisplayPrimary,
+    onFlip: (AmountDisplayPrimary) -> Unit,
+    btcPrice: Double?,
+    currencyCode: String,
+    useBitcoinSymbol: Boolean,
+    note: AmountNote?,
+    recipient: String?,
+    isVaultRecipient: (String) -> Boolean,
+    onCopyRecipient: (String) -> Unit,
+    onClearRecipient: () -> Unit,
+    balanceText: String,
+    usesMax: Boolean,
+    onUseMax: (() -> Unit)?,
+    isFindingMax: Boolean,
+    onAmountChange: (String) -> Unit,
+    onContinue: () -> Unit,
+    continueEnabled: Boolean,
+    showsEmptyState: Boolean,
+    onEnterAmount: () -> Unit,
+    onScan: () -> Unit,
+    contentPadding: PaddingValues,
+) {
+    val reduceMotion = rememberReducedMotion()
     Scaffold(
         modifier = Modifier
             .testTag(UiTestTags.SendScreen)
@@ -195,7 +303,7 @@ internal fun SendScreen(
                     ) {
                         ToolbarIcon(
                             imageVector = Icons.Outlined.QrCodeScanner,
-                            contentDescription = "Scan QR",
+                            contentDescription = "Scan QR Code",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
@@ -203,8 +311,6 @@ internal fun SendScreen(
             )
         },
     ) { padding ->
-        val note = (SendAmountEntry.InsufficientBalanceNote.takeIf { insufficient } ?: vaultNote)
-            ?.let { AmountNote(it, NoticeSeverity.Caution) }
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
@@ -217,7 +323,7 @@ internal fun SendScreen(
             // keypad glides to make way for it instead of stepping.
             val toRowGap = CashuTheme.spacing.micro
             val toRowRoom by animateDpAsState(
-                targetValue = if (flow.recipient != null) MinimumTouchTarget + toRowGap else 0.dp,
+                targetValue = if (recipient != null) MinimumTouchTarget + toRowGap else 0.dp,
                 label = "send-recipient-room",
             )
             val aroundAmount = HeroAmountMetrics.TopInset + toRowRoom
@@ -233,28 +339,28 @@ internal fun SendScreen(
                 // sits under the amount for the same reason: a note takes the
                 // conversion line's place, and the recipient goes under that.
                 // The room left over falls between this block and the
-                // available row. Where the cell is short the amount steps
-                // down a rung instead of squeezing that line out.
+                // available row, or holds the empty state. Where the cell is
+                // short the amount steps down a rung instead of squeezing
+                // that line out.
                 BoxWithConstraints(
                     modifier = Modifier.weight(1f).fillMaxWidth(),
                     contentAlignment = Alignment.TopCenter,
                 ) {
                     val cellHeight = maxHeight
                     Column(
-                        modifier = Modifier.padding(top = HeroAmountMetrics.TopInset),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(top = HeroAmountMetrics.TopInset),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         AmountFlipDisplay(
                             amountSats = enteredSats,
-                            primary = entryContext.primary,
-                            onFlip = {
-                                cancelMax()
-                                settingsManager.setAmountDisplayPrimary(it.rawValue)
-                            },
-                            btcPrice = entryFiatPrice,
-                            currencyCode = priceState.currencyCode,
-                            useBitcoinSymbol = settings.useBitcoinSymbol,
-                            entryRaw = flow.amountRaw,
+                            primary = primary,
+                            onFlip = onFlip,
+                            btcPrice = btcPrice,
+                            currencyCode = currencyCode,
+                            useBitcoinSymbol = useBitcoinSymbol,
+                            entryRaw = amountRaw,
                             entryScale = fittingEntryScale(cellHeight - aroundAmount, noteRoom),
                             primaryAccessibilityPrefix = "Send amount",
                             note = note,
@@ -268,52 +374,97 @@ internal fun SendScreen(
                         // Nothing sits under the row but spare room, so it
                         // only fades: there is no layout to carry along.
                         AnimatedVisibility(
-                            visible = flow.recipient != null,
+                            visible = recipient != null,
                             enter = fadeIn(),
                             exit = fadeOut(),
                         ) {
                             // Keeps the address on screen while the row fades away.
                             var lastRecipient by remember { mutableStateOf("") }
-                            flow.recipient?.let { lastRecipient = it }
+                            recipient?.let { lastRecipient = it }
                             PinnedToRow(
                                 address = lastRecipient,
-                                isVault = vaultState.isNamedVault(lastRecipient),
-                                onCopy = { copy(lastRecipient, COPIED_ADDRESS_MESSAGE) },
-                                onClear = { flow.recipient = null },
+                                isVault = isVaultRecipient(lastRecipient),
+                                onCopy = { onCopyRecipient(lastRecipient) },
+                                onClear = onClearRecipient,
                                 modifier = Modifier.padding(top = toRowGap),
+                            )
+                        }
+                        // The empty state, centred in the room between the
+                        // amount and "Enter an amount", with at least 24 dp
+                        // above and below it. Where that room is short (large
+                        // text, a small screen) it scrolls instead of being cut.
+                        AnimatedVisibility(
+                            visible = showsEmptyState,
+                            modifier = Modifier.weight(1f, fill = false),
+                            enter = fadeIn(quietSpec()),
+                            exit = fadeOut(quietSpec()),
+                        ) {
+                            BoxWithConstraints(Modifier.fillMaxSize()) {
+                                val room = maxHeight
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .verticalScroll(rememberScrollState())
+                                        .heightIn(min = room)
+                                        .padding(vertical = CashuTheme.spacing.section),
+                                    verticalArrangement = Arrangement.Center,
+                                ) {
+                                    SendEmptyState()
+                                }
+                            }
+                        }
+                    }
+                }
+                AnimatedContent(
+                    targetState = showsEmptyState,
+                    transitionSpec = {
+                        quietFade().using(
+                            // Under reduced motion the faces only fade: the
+                            // room they take changes at once.
+                            SizeTransform(clip = false) { _, _ ->
+                                if (reduceMotion) snap() else spring(stiffness = Spring.StiffnessMedium)
+                            },
+                        )
+                    },
+                    contentAlignment = Alignment.BottomCenter,
+                    label = "send-empty-or-keypad",
+                ) { empty ->
+                    if (empty) {
+                        Column {
+                            Spacer(Modifier.height(CashuTheme.spacing.default))
+                            PrimaryButton(
+                                text = SendEmptyCopy.EnterAmount,
+                                onClick = onEnterAmount,
+                                modifier = Modifier.testTag(UiTestTags.SendEnterAmount),
+                            )
+                            Spacer(Modifier.height(CashuTheme.spacing.comfortable))
+                            Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
+                        }
+                    } else {
+                        Column(
+                            modifier = Modifier.leavingRoomAbove(
+                                amountHeroHeight(AmountScale.Compact) + noteRoom + aroundAmount,
+                            ),
+                        ) {
+                            SpendableBalanceRow(
+                                balanceText = balanceText,
+                                usesMax = usesMax,
+                                onUseMax = onUseMax,
+                                isFindingMax = isFindingMax,
+                            )
+                            Spacer(Modifier.height(CashuTheme.spacing.snug))
+                            NumberPadFooter(
+                                amount = amountRaw,
+                                onAmountChange = onAmountChange,
+                                buttonText = "Continue",
+                                onButtonClick = onContinue,
+                                decimals = if (primary == AmountDisplayPrimary.Fiat) 2 else 0,
+                                buttonEnabled = continueEnabled,
+                                buttonModifier = Modifier.testTag(UiTestTags.SendContinue),
                             )
                         }
                     }
                 }
-                SpendableBalanceRow(
-                    balanceText = formatter.formatWalletSats(balance, settings.useBitcoinSymbol),
-                    usesMax = flow.usesMax,
-                    // An empty wallet offered a Max that filled in zero.
-                    onUseMax = useMax.takeIf { balance > 0L && walletState.isRuntimeReady },
-                    isFindingMax = findingMax,
-                )
-                Spacer(Modifier.height(CashuTheme.spacing.snug))
-                NumberPadFooter(
-                    amount = flow.amountRaw,
-                    onAmountChange = {
-                        cancelMax()
-                        flow.usesMax = false
-                        flow.amountRaw = it
-                    },
-                    buttonText = "Continue",
-                    onButtonClick = {
-                        flow.review = if (flow.usesMax) SendAmount.Max else SendAmount.Exact(enteredSats)
-                        onContinue()
-                    },
-                    modifier = Modifier.leavingRoomAbove(
-                        amountHeroHeight(AmountScale.Compact) + noteRoom + aroundAmount,
-                    ),
-                    decimals = if (entryContext.primary == AmountDisplayPrimary.Fiat) 2 else 0,
-                    buttonEnabled = walletState.isRuntimeReady && !findingMax &&
-                        (validation == SendAmountValidation.Valid || (flow.usesMax && enteredSats > 0L)) &&
-                        VaultSendRule.allows(vaultState, flow.recipient, enteredSats, walletState.transactions),
-                    buttonModifier = Modifier.testTag(UiTestTags.SendContinue),
-                )
             }
         }
     }

@@ -67,17 +67,19 @@ class NothingMovesJourneyTest {
     }
 
     @Test
-    fun aRefusedAddressDoesNotMoveScanQrCode() {
+    fun aRefusedAddressDoesNotMoveTheFieldOrScan() {
         launch()
         robot.tapTab(Routes.SEND)
             .tapKeys("2500")
             .tapTag(UiTestTags.SendContinue)
             .typeIntoTag(UiTestTags.SendDestination, "hello")
-        val before = robot.boundsOfText("Scan QR code")
+        val field = robot.boundsOfTag(UiTestTags.SendDestination)
+        val scan = robot.boundsOfTag(UiTestTags.SendToScan)
 
         compose.onNodeWithTag(UiTestTags.SendDestination, useUnmergedTree = true).performImeAction()
         robot.awaitText("Not a Bitcoin address")
-        assertEquals(before, robot.boundsOfText("Scan QR code"))
+        assertEquals(field, robot.boundsOfTag(UiTestTags.SendDestination))
+        assertEquals(scan, robot.boundsOfTag(UiTestTags.SendToScan))
     }
 
     @Test

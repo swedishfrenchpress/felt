@@ -68,18 +68,19 @@ class TransactionDisplayTest {
     }
 
     @Test
-    fun theReceiptListsStatusDateFeeAddressAndTransactionId() {
+    fun theReceiptListsFeeAddressAndTransactionId() {
+        // Status and Date are the block card's, above the rows: its stage,
+        // and when it is due or when it settled.
         val sent = transaction(TransactionType.Outgoing, TransactionStatus.Completed, fee = 300)
         val fields = TransactionDisplay.detailFields(sent) { "$it sat" }
 
-        assertEquals(listOf("Status", "Date", "Network fee", "Address", "Transaction ID"), fields.map { it.label })
-        assertEquals("Confirmed", fields[0].value)
-        assertEquals("300 sat", fields[2].value)
+        assertEquals(listOf("Network fee", "Address", "Transaction ID"), fields.map { it.label })
+        assertEquals("300 sat", fields[0].value)
         // The fixed first 8, ellipsis, last 6 cut; the copy carries it whole.
-        assertEquals("bc1qcr8t…306fyu", fields[3].value)
-        assertEquals(address, fields[3].copyValue)
-        assertEquals("4a5e1e4b…eda33b", fields[4].value)
-        assertEquals(txid, fields[4].copyValue)
+        assertEquals("bc1qcr8t…306fyu", fields[1].value)
+        assertEquals(address, fields[1].copyValue)
+        assertEquals("4a5e1e4b…eda33b", fields[2].value)
+        assertEquals(txid, fields[2].copyValue)
         assertNull("only the opaque strings copy", fields[0].copyValue)
     }
 
@@ -87,7 +88,7 @@ class TransactionDisplayTest {
     fun aPaymentReceivedShowsNoNetworkFee() {
         val received = transaction(TransactionType.Incoming, TransactionStatus.Completed)
         val labels = TransactionDisplay.detailFields(received) { "$it sat" }.map { it.label }
-        assertEquals(listOf("Status", "Date", "Address", "Transaction ID"), labels)
+        assertEquals(listOf("Address", "Transaction ID"), labels)
     }
 
     @Test

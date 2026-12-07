@@ -54,6 +54,13 @@ data class TransactionRowModel(
      * screen or the semantics tree.
      */
     val amountHidden: Boolean = false,
+    /**
+     * With fiat on, the line under the amount is there before the price is:
+     * when the price lands, the amount above stays where it is and the row
+     * keeps its height. A sub-cent amount keeps it too, so its row matches
+     * the others (iOS `TransactionAmountColumn`).
+     */
+    val holdsSecondaryLine: Boolean = false,
 )
 
 /**
@@ -155,11 +162,14 @@ fun TransactionRow(
             }
         },
         secondaryAmount = {
-            if (model.secondaryAmount != null) Box(amountSemantics) {
+            if (model.secondaryAmount != null || model.holdsSecondaryLine) Box(
+                // An empty line is only held, never read.
+                if (model.secondaryAmount == null) Modifier.clearAndSetSemantics {} else amountSemantics,
+            ) {
                 AmountText(
                     // A no-break space, not nothing: the line keeps its height
                     // and the fiat value fades out rather than snapping away.
-                    text = if (hidden) "\u00A0" else model.secondaryAmount,
+                    text = if (hidden || model.secondaryAmount == null) "\u00A0" else model.secondaryAmount,
                     style = MaterialTheme.typography.bodyMedium
                         .copy(fontWeight = FontWeight.Normal)
                         .withMonoDigits(),

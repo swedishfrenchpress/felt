@@ -5,10 +5,8 @@ import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.vault.VaultExplainer
-import com.swedishfrenchpress.felt.ui.vault.spokenProgress
 import com.swedishfrenchpress.felt.ui.vault.vaultLine
 import com.swedishfrenchpress.felt.ui.vault.vaultStatusLine
-import com.swedishfrenchpress.felt.ui.vault.vaultStops
 import java.util.Locale
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -153,10 +151,11 @@ class VaultRulesTest {
 
     @Test
     fun theLineUnderTheAmount() {
-        assertEquals("Waiting for its first block", vaultLine(status(VaultStatus.Stage.MovingIn), sats, formatter))
+        assertEquals("On its way into the vault", vaultLine(status(VaultStatus.Stage.MovingIn), sats, formatter))
         assertEquals("2,122 sat to move back", vaultLine(status(VaultStatus.Stage.Protected), sats, formatter))
         assertEquals("Protected", vaultLine(status(VaultStatus.Stage.Protected, fee = 0L), sats, formatter))
-        assertEquals("1,204,518 tries", vaultLine(status(VaultStatus.Stage.Opening(1_204_518L)), sats, formatter))
+        // The tries are counted in the block card.
+        assertEquals("2,122 sat to move back", vaultLine(status(VaultStatus.Stage.Opening(1_204_518L)), sats, formatter))
         assertEquals("Sending to the network", vaultLine(status(VaultStatus.Stage.Sending), sats, formatter))
         assertEquals(
             "17,878 sat on its way to your wallet",
@@ -166,21 +165,6 @@ class VaultRulesTest {
             "17,878 sat back in your wallet",
             vaultLine(status(VaultStatus.Stage.MovedOut), sats, formatter),
         )
-    }
-
-    @Test
-    fun theThreeStops() {
-        assertEquals(listOf("Moving in", "Protected", "Moved out"), vaultStops(status(VaultStatus.Stage.MovingIn)))
-        assertEquals(listOf("Moved in", "Protected", "Moved out"), vaultStops(status(VaultStatus.Stage.Protected)))
-        assertEquals(
-            listOf("Moved in", "Protected", "Moving out"),
-            vaultStops(status(VaultStatus.Stage.Opening(0L))),
-        )
-        assertEquals(listOf("Moved in", "Protected", "Moving out"), vaultStops(status(VaultStatus.Stage.Sending)))
-        assertEquals(listOf("Moved in", "Protected", "Moving out"), vaultStops(status(VaultStatus.Stage.MovingOut)))
-        assertEquals(listOf("Moved in", "Protected", "Moved out"), vaultStops(status(VaultStatus.Stage.MovedOut)))
-        assertEquals("Step 2 of 3, Protected", spokenProgress(vaultStops(status(VaultStatus.Stage.Protected)), 1))
-        assertEquals("All 3 steps done", spokenProgress(vaultStops(status(VaultStatus.Stage.MovedOut)), 3))
     }
 
     @Test
@@ -220,7 +204,9 @@ class VaultRulesTest {
         assertEquals("Your phone is searching", words.first().title)
         assertTrue(words.first().detail.contains("It takes about 14 million tries on average."))
         val protected = VaultExplainer.facts(status(VaultStatus.Stage.Protected), sats)
-        assertEquals("It will cost about 2,122 sat", protected[2].title)
+        // Second, what no one can see until it is opened (as on iPhone).
+        assertEquals("Hidden until you move it back", protected[1].title)
+        assertEquals("It will cost about 2,122 sat", protected[3].title)
         val out = VaultExplainer.facts(status(VaultStatus.Stage.MovingOut), sats)
         assertEquals(
             "It is waiting for a block. 17,878 sat will arrive in your wallet: what the vault held, less the 2,122 sat fee.",

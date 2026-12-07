@@ -8,7 +8,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,6 +37,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 /**
@@ -39,6 +51,10 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
  *
  * One tappable element that copies the address; TalkBack reads the address
  * whole, not group by group.
+ *
+ * While a copy reading runs ([readingElapsed] returns seconds into it), each
+ * group lights in turn, a soft fill behind it and its ink at full strength,
+ * then settles back (DESIGN.md §6, "Copy reading").
  */
 @Composable
 fun GroupedAddress(
@@ -46,6 +62,7 @@ fun GroupedAddress(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     startsAtEdge: Boolean = false,
+    readingElapsed: () -> Double? = { null },
 ) {
     val style = CashuTheme.type.monoBody
     val primary = MaterialTheme.colorScheme.onSurface
@@ -66,22 +83,33 @@ fun GroupedAddress(
                 measurer.measure(line, style, softWrap = false, maxLines = 1).size.width <= available
             }
         }
-        val text = remember(address, groupsPerLine, primary, secondary) {
-            buildAnnotatedString {
-                var group = 0
-                AddressGrouping.lines(address, groupsPerLine).forEachIndexed { lineIndex, line ->
-                    if (lineIndex > 0) append('\n')
-                    line.forEachIndexed { position, characters ->
-                        if (position > 0) append(' ')
-                        // Every other group steps back, so the eye keeps its place.
-                        withStyle(SpanStyle(color = if (group % 2 == 0) primary else secondary)) {
-                            append(characters)
-                        }
-                        group += 1
+        // The clock is read only while the address is being read; at rest
+        // every group's lift is 0.
+        val elapsed = readingElapsed()
+        val lines = remember(address, groupsPerLine) { AddressGrouping.lines(address, groupsPerLine) }
+        val lifts = lines.flatten().indices.map { group ->
+            elapsed?.let { CopyReading.groupLift(it, group).toFloat() } ?: 0f
+        }
+        val ranges = remember(lines) { groupRanges(lines) }
+        val text = buildAnnotatedString {
+            var group = 0
+            lines.forEachIndexed { lineIndex, line ->
+                if (lineIndex > 0) append('\n')
+                line.forEachIndexed { position, characters ->
+                    if (position > 0) append(' ')
+                    // Every other group steps back, so the eye keeps its place;
+                    // a quiet group comes up to full ink while it is read.
+                    val ink = if (group % 2 == 0) primary else lerp(secondary, primary, lifts[group])
+                    withStyle(SpanStyle(color = ink)) {
+                        append(characters)
                     }
+                    group += 1
                 }
             }
         }
+        var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+        val highlight = readingHighlight()
+        val density = LocalDensity.current
         Box(
             modifier = Modifier
                 // The text, not its press highlight, sits on the edge.
@@ -96,10 +124,60 @@ fun GroupedAddress(
                 style = style,
                 textAlign = TextAlign.Start,
                 softWrap = false,
-                modifier = Modifier.clearAndSetSemantics {},
+                onTextLayout = { layout = it },
+                modifier = Modifier
+                    .clearAndSetSemantics {}
+                    .drawBehind {
+                        val result = layout ?: return@drawBehind
+                        if (lifts.none { it > 0f }) return@drawBehind
+                        val outset = with(density) { HighlightOutset.toPx() }
+                        val rise = with(density) { 1.dp.toPx() }
+                        val corner = with(density) { HighlightCorner.toPx() }
+                        ranges.forEachIndexed { group, range ->
+                            val lift = lifts[group]
+                            if (lift <= 0f || range.last >= result.layoutInput.text.length) return@forEachIndexed
+                            val first = result.getBoundingBox(range.first)
+                            val last = result.getBoundingBox(range.last)
+                            drawRoundRect(
+                                color = highlight.copy(alpha = highlight.alpha * lift),
+                                topLeft = Offset(first.left - outset, first.top - rise),
+                                size = Size(last.right - first.left + outset * 2, first.height + rise * 2),
+                                cornerRadius = CornerRadius(corner),
+                            )
+                        }
+                    },
             )
         }
     }
+}
+
+/**
+ * Where each group sits in the address's text, as the lines are written: groups
+ * joined by a space, lines by a line break.
+ */
+private fun groupRanges(lines: List<List<String>>): List<IntRange> {
+    val ranges = mutableListOf<IntRange>()
+    var offset = 0
+    lines.forEachIndexed { lineIndex, line ->
+        if (lineIndex > 0) offset += 1
+        line.forEachIndexed { position, characters ->
+            if (position > 0) offset += 1
+            ranges += offset until offset + characters.length
+            offset += characters.length
+        }
+    }
+    return ranges
+}
+
+/**
+ * The soft fill behind a group being read: iOS `tertiarySystemFill` as it
+ * shows on the canvas, in the app's neutral ink.
+ */
+@Composable
+private fun readingHighlight(): Color {
+    val ink = MaterialTheme.colorScheme.onSurface
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    return ink.copy(alpha = if (dark) 0.11f else 0.065f)
 }
 
 /**
@@ -122,3 +200,5 @@ private fun Modifier.hangingOutBy(padding: Dp): Modifier = layout { measurable, 
 
 private val AddressPaddingHorizontal = 12.dp
 private val AddressPaddingVertical = 10.dp
+private val HighlightOutset = 3.dp
+private val HighlightCorner = 6.dp

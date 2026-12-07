@@ -27,6 +27,25 @@ data class FeeRates(private val satPerKwu: Map<FeeSpeed, Long>) {
     }
 
     fun satPerKwu(speed: FeeSpeed): Long = satPerKwu.getValue(speed)
+
+    /**
+     * How long a payment that paid [feeSats] for [virtualBytes] usually waits
+     * for its block: about ten minutes at the fast rate, an hour at the
+     * normal one, a day below that.
+     */
+    fun usualWaitMillis(feeSats: Long, virtualBytes: Long): Long {
+        // The fee for each 1000 weight units, the unit the rates are kept in.
+        val rate = feeSats.toDouble() * 250.0 / virtualBytes.toDouble()
+        return when {
+            rate >= satPerKwu(FeeSpeed.Fast) -> TEN_MINUTES_MS
+            rate >= satPerKwu(FeeSpeed.Normal) -> 6 * TEN_MINUTES_MS
+            else -> 144 * TEN_MINUTES_MS
+        }
+    }
+
+    private companion object {
+        const val TEN_MINUTES_MS = 10 * 60_000L
+    }
 }
 
 /**

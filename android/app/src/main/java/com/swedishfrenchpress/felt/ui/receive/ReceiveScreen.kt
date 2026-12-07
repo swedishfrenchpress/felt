@@ -41,7 +41,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -53,6 +55,9 @@ import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
 import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
 import com.swedishfrenchpress.felt.Core.SettingsManager
@@ -60,14 +65,14 @@ import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.components.PaymentDetailContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.QrCard
 import com.swedishfrenchpress.felt.ui.components.TabBarActionInset
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.onchainDepositSpoken
-import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
+import com.swedishfrenchpress.felt.ui.components.CopyButton
+import com.swedishfrenchpress.felt.ui.components.rememberCopyReadingState
 import com.swedishfrenchpress.felt.ui.components.shareText
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -80,7 +85,7 @@ private const val RECEIVE_POLL_INTERVAL_MS = 10_000L
 internal const val COPIED_ADDRESS_MESSAGE = "Copied Bitcoin address"
 
 /** How long Copy reads "Copied" after a tap. */
-private const val COPIED_LABEL_MS = 2_000L
+private const val COPIED_LABEL_MS = 1_500L
 
 /**
  * The payment that reached [address], as the tab shows it: pending until its
@@ -88,9 +93,7 @@ private const val COPIED_LABEL_MS = 2_000L
  * address just the same.
  */
 internal fun receivedPayment(transactions: List<WalletTransaction>, address: String): OnchainDepositStatus? {
-    val payment = transactions.firstOrNull {
-        it.address == address && (it.type == TransactionType.Incoming || it.isSelfTransfer)
-    } ?: return null
+    val payment = receivedTransaction(transactions, address) ?: return null
     return if (payment.status == TransactionStatus.Completed) {
         OnchainDepositStatus.Received(payment.amount)
     } else {
@@ -114,7 +117,9 @@ fun ReceiveScreen(
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val copy = rememberCopyAction()
+    val clipboard = LocalClipboardManager.current
+    val haptics = rememberWalletHaptics()
+    val reading = rememberCopyReadingState()
     val formatter = remember { AmountFormatter() }
     val reduceMotion = rememberReducedMotion()
 
@@ -129,11 +134,12 @@ fun ReceiveScreen(
     // Counts requests for a new address; each one turns the button's icon once.
     var newAddressCount by remember { mutableIntStateOf(0) }
     var copied by remember(shown) { mutableStateOf(false) }
-    LaunchedEffect(copied) {
-        if (copied) {
-            delay(COPIED_LABEL_MS)
-            copied = false
-        }
+    // Counts copies: each one holds "Copied" up for another moment.
+    var copyCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copyCount) {
+        if (copyCount == 0) return@LaunchedEffect
+        delay(COPIED_LABEL_MS)
+        copied = false
     }
 
     val address = shown
@@ -158,6 +164,35 @@ fun ReceiveScreen(
     val startOver: () -> Unit = {
         shown = walletManager.state.value.receiveAddress
     }
+
+    // A new address is not the one being read.
+    LaunchedEffect(address?.address) { reading.stop() }
+
+    /*
+     * Copies the full address. The copy reading confirms it: one pass through
+     * the code and the address, with a faint tick for each group
+     * (`CashuMotion.CopyReading`), and the Copy button says Copied. A copy
+     * while the reading runs copies again and keeps "Copied" up, but neither
+     * restarts the reading nor plays its ticks twice. Under reduced motion
+     * nothing is read, and one light tick stands for it.
+     */
+    val copyAddress: () -> Unit = copy@{
+        val copiedAddress = address?.address ?: return@copy
+        clipboard.setText(AnnotatedString(copiedAddress))
+        if (!reading.isReading) {
+            val groups = AddressGrouping.groups(copiedAddress).size
+            if (reduceMotion) {
+                haptics.perform(WalletHaptic.LightImpact)
+            } else {
+                haptics.copyReading(groups)
+                // The clock starts last, so its first frame is the reading's first moment.
+                reading.start(groups)
+            }
+        }
+        copied = true
+        copyCount += 1
+    }
+    val readingElapsed: () -> Double? = { reading.elapsed }
 
     Scaffold(
         modifier = Modifier
@@ -255,9 +290,14 @@ fun ReceiveScreen(
                                     },
                                 contentAlignment = Alignment.Center,
                             ) {
-                                OnchainDepositProgress(
+                                ReceivePaymentFace(
                                     status = payment,
                                     amountLabel = formatter.satsParts(payment.amount, settings.useBitcoinSymbol).joined,
+                                    amountParts = formatter.satsParts(payment.amount, settings.useBitcoinSymbol),
+                                    story = address.let { receivedTransaction(walletState.transactions, it.address) }
+                                        ?.receiveStory(),
+                                    blocks = walletState.recentBlocks,
+                                    modifier = Modifier.fillMaxSize(),
                                 )
                             }
                         } else {
@@ -267,6 +307,9 @@ fun ReceiveScreen(
                                 content = address.address,
                                 size = qrSize,
                                 confirmationMessage = COPIED_ADDRESS_MESSAGE,
+                                onCopy = copyAddress,
+                                readingElapsed = readingElapsed,
+                                readingGroups = reading.groups,
                             )
                         }
                     }
@@ -286,8 +329,10 @@ fun ReceiveScreen(
                 ) { shownAddress ->
                     GroupedAddress(
                         address = shownAddress,
-                        onClick = { copy(shownAddress, COPIED_ADDRESS_MESSAGE) },
+                        onClick = copyAddress,
                         startsAtEdge = true,
+                        // Only the address on show is read, never one fading out.
+                        readingElapsed = if (shownAddress == address.address) readingElapsed else { { null } },
                         modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
                     )
                 }
@@ -309,13 +354,9 @@ fun ReceiveScreen(
                         PrimaryButton(text = "Done", onClick = startOver)
                     } else {
                         Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
-                            PrimaryButton(
-                                // The button says the copy happened, in place.
-                                text = if (copied) "Copied" else "Copy",
-                                onClick = {
-                                    copy(address.address, COPIED_ADDRESS_MESSAGE)
-                                    copied = true
-                                },
+                            CopyButton(
+                                copied = copied,
+                                onClick = copyAddress,
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryButton(

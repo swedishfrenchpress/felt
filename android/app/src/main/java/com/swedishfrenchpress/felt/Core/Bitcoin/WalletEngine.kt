@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+
 /**
  * The wallet underneath the app: one BIP84 wallet on one network, one SQLite
  * store and one Esplora server. Everything the app knows about the chain
@@ -72,6 +74,14 @@ interface WalletEngine {
      * scans.
      */
     suspend fun revealNextReceiveAddress(): ReceiveAddress?
+
+    /**
+     * The newest blocks on the server's chain, newest first: their heights
+     * and times, for the block confirmation card and Home's empty state.
+     * Nothing in the question is about this wallet. Takes its turn with the
+     * server like every other call; throws when the server does not answer.
+     */
+    suspend fun recentBlocks(): List<ChainBlock>
 
     /** The server's fee estimates as rates per speed; null when it has none. */
     suspend fun feeRates(): FeeRates?
@@ -182,6 +192,8 @@ data class ChainTransaction(
     val isConfirmed: Boolean,
     /** The time of its block, once it is in one. */
     val confirmationTimeSeconds: Long?,
+    /** The height of its block, once it is in one. */
+    val confirmationHeight: Long? = null,
     /** When it was last seen waiting in the mempool. */
     val lastSeenSeconds: Long?,
     val outputs: List<ChainOutput>,

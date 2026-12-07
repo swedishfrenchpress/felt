@@ -64,6 +64,11 @@ class VaultManager(
      */
     private val workContext: CoroutineContext = Dispatchers.Default,
     private val nowMillis: () -> Long = System::currentTimeMillis,
+    /**
+     * Espresso's list of vault spends, handed every vault of this wallet
+     * from the moment its spend exists. Null in tests that leave it out.
+     */
+    private val espresso: EspressoChecks? = null,
 ) {
     private val mutableState = MutableStateFlow(VaultState())
 
@@ -95,10 +100,6 @@ class VaultManager(
      */
     @Volatile
     private var holdsResult = false
-    private var feeRates: FeeRates? = null
-
-    /** How long each payment the vault has waited on usually takes, by transaction ID. */
-    private val usualWaits = mutableMapOf<String, Long>()
     private var made: Pair<String, Vault>? = null
 
     /** The vault the state on screen belongs to: wallet, network and number. */
@@ -156,11 +157,16 @@ class VaultManager(
         val isOpen = walletState.isRuntimeReady && walletState.receiveAddress != null
         val mnemonic = if (isOpen && !walletState.needsOnboarding) words() else null
         if (mnemonic == null) {
+            espresso?.use(owner = null, network = BitcoinNetwork.Bitcoin)
             forget()
             return
         }
         val tag = walletTag(mnemonic)
+        val owner = "$tag.${network.id}"
+        espresso?.use(owner = owner, network = network)
         var record = load(tag, network)
+        registerEarlierVaults(mnemonic, network, below = record.index, owner = owner, session = session)
+        if (!isStill(session, network)) return
         // A vault that was used up makes way for the next one. After a
         // restore on a new phone that is every vault the wallet ever used, so
         // they are passed over here one after another, in this one look: a
@@ -190,6 +196,18 @@ class VaultManager(
             }
             // The wallet may have been deleted or switched while it was asked.
             if (!isStill(session, network)) return
+
+            // From its spend on, Espresso can check the vault: kept, with the
+            // payment in, for the vault screen and both receipts.
+            val spend = coin?.spentBy
+            if (coin != null && spend != null) {
+                espresso?.watch(
+                    funding = coin.txid,
+                    spend = spend,
+                    spendConfirmed = coin.isSpendConfirmed,
+                    spendHeight = height(spend),
+                )
+            }
 
             if (coin == null) {
                 if (!isSearching) mutableState.update { it.copy(status = null, emptyAt = walletState.transactions) }
@@ -234,7 +252,7 @@ class VaultManager(
             if (waitingOn != null) {
                 val row = walletState.transactions.firstOrNull { it.id == waitingOn }
                 val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
-                val wait = usualWait(waitingOn, fee)
+                val wait = wallet.usualWaitMillis(waitingOn, fee)
                 if (!isStill(session, network)) return
                 payment = VaultStatus.Payment(
                     id = waitingOn,
@@ -254,6 +272,8 @@ class VaultManager(
                         address = vault.address,
                         expectedTries = level.expectedTries,
                         forgeryBits = level.forgeryBits,
+                        inHeight = height(coin.txid),
+                        outHeight = height(coin.spentBy),
                     ),
                     emptyAt = null,
                     // A spend the wallet has seen is out, whatever an earlier
@@ -276,26 +296,55 @@ class VaultManager(
     private fun isStill(session: Int, network: BitcoinNetwork): Boolean =
         wallet.session == session && wallet.state.value.network == network
 
+    /** Wallets whose earlier vaults were handed to [espresso] this run. */
+    private val espressoRegistered = mutableSetOf<String>()
+
     /**
-     * How long a payment that paid this fee usually waits: about ten minutes
-     * at the fast rate, an hour at the normal one, a day below that. Null
-     * when the fee or the going rates are not known.
+     * The vaults this wallet used before the current one, handed to
+     * [espresso] once per wallet each run, so their receipts show Espresso's
+     * check too: a vault used up before Espresso's record was kept, or one
+     * found again after a restore. Bitcoin's main network only.
      */
-    private suspend fun usualWait(txid: String, fee: Long): Long? {
-        usualWaits[txid]?.let { return it }
-        if (fee <= 0L) return null
-        val rates = feeRates ?: wallet.feeRates()?.also { feeRates = it } ?: return null
-        val size = wallet.transactionVirtualSize(txid)?.takeIf { it > 0L } ?: return null
-        // The fee for each 1000 weight units, the unit the rates are kept in.
-        val rate = fee.toDouble() * KWU_PER_VB / size.toDouble()
-        val wait = when {
-            rate >= rates.satPerKwu(FeeSpeed.Fast) -> TEN_MINUTES_MS
-            rate >= rates.satPerKwu(FeeSpeed.Normal) -> 6 * TEN_MINUTES_MS
-            else -> 144 * TEN_MINUTES_MS
+    private suspend fun registerEarlierVaults(
+        mnemonic: String,
+        network: BitcoinNetwork,
+        below: Int,
+        owner: String,
+        session: Int,
+    ) {
+        val espresso = espresso ?: return
+        if (below <= 0 || !espresso.isFollowing || owner in espressoRegistered) return
+        val vaultNetwork = VaultNetwork.of(network.id) ?: return
+        for (earlier in 0 until below) {
+            // Not kept in [made]: that holds the vault in use.
+            val vault = withContext(workContext) {
+                runCatching { Vault(entropy(mnemonic, network, earlier), level, vaultNetwork) }.getOrNull()
+            } ?: continue
+            val coin = try {
+                wallet.coinPaying(vault.scriptPubKey)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                // Not known now: tried again on the next look.
+                return
+            }
+            if (!isStill(session, network)) return
+            val spend = coin?.spentBy
+            if (coin != null && spend != null) {
+                espresso.watch(
+                    funding = coin.txid,
+                    spend = spend,
+                    spendConfirmed = coin.isSpendConfirmed,
+                    spendHeight = height(spend),
+                )
+            }
         }
-        usualWaits[txid] = wait
-        return wait
+        espressoRegistered += owner
     }
+
+    /** The height of the block a transaction of this wallet is in, for the block card. */
+    private fun height(txid: String?): Long? =
+        txid?.let { id -> wallet.state.value.transactions.firstOrNull { it.id == id }?.confirmedHeight }
 
     // endregion
 
@@ -410,6 +459,8 @@ class VaultManager(
         val amount: Long,
         val destination: String,
         val fee: Long,
+        /** The block that took the bitcoin in, for the block card. */
+        val inHeight: Long?,
     ) {
         fun status(stage: VaultStatus.Stage, level: VaultLevel) = VaultStatus(
             stage = stage,
@@ -418,6 +469,7 @@ class VaultManager(
             address = vault.address,
             expectedTries = level.expectedTries,
             forgeryBits = level.forgeryBits,
+            inHeight = inHeight,
         )
     }
 
@@ -463,7 +515,7 @@ class VaultManager(
             record = record.copy(destination = destination, fee = fee)
             save(tag, network, record)
         }
-        return Begun(tag, vault, record, funding, coin.amountSats, destination, fee)
+        return Begun(tag, vault, record, funding, coin.amountSats, destination, fee, height(coin.txid))
     }
 
     /** Runs the search. Null when it was stopped by the user. */

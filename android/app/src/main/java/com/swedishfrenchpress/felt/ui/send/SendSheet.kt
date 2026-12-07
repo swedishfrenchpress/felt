@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,7 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.QrCodeScanner
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -75,14 +76,17 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNoticeHost
 import com.swedishfrenchpress.felt.ui.components.InspectorRow
-import com.swedishfrenchpress.felt.ui.components.MethodActionRow
+import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
 import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
+import com.swedishfrenchpress.felt.ui.components.SentPayment
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SheetHeader
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
@@ -105,7 +109,7 @@ private val ConfirmGlyphSlotSize = 72.dp
 private val ConfirmGlyphSize = 64.dp
 
 /** What the review knows about the transaction it is about to send. */
-private sealed interface ReviewState {
+internal sealed interface ReviewState {
     data object Loading : ReviewState
 
     /** The server's fee estimates could not be loaded. The app never guesses one. */
@@ -117,7 +121,12 @@ internal sealed interface SendStatus {
     val prepared: PreparedSend
 
     data class Sending(override val prepared: PreparedSend) : SendStatus
-    data class Sent(override val prepared: PreparedSend) : SendStatus
+    /** Went out at [sentAtMillis] as [txid]. */
+    data class Sent(
+        override val prepared: PreparedSend,
+        val txid: String = "",
+        val sentAtMillis: Long? = null,
+    ) : SendStatus
 
     /** Went out, but the server could not be asked whether it arrived. */
     data class Unconfirmed(override val prepared: PreparedSend) : SendStatus
@@ -183,6 +192,13 @@ internal fun SendSheet(
     var feePickerOpen by remember { mutableStateOf(false) }
     var reviewGeneration by remember { mutableIntStateOf(0) }
     var status by remember { mutableStateOf<SendStatus?>(null) }
+    /** How long a payment of the sent one's fee usually waits for its block. */
+    var expectedWait by remember { mutableStateOf<Long?>(null) }
+    val sentTxid = (status as? SendStatus.Sent)?.txid
+    LaunchedEffect(sentTxid) {
+        val sent = status as? SendStatus.Sent ?: return@LaunchedEffect
+        if (sent.txid.isNotEmpty()) expectedWait = walletManager.usualWaitMillis(sent.txid, sent.prepared.feeSats)
+    }
 
     val amount = flow.review ?: SendAmount.Exact(0L)
     val recipient = flow.recipient
@@ -249,7 +265,7 @@ internal fun SendSheet(
         status = SendStatus.Sending(prepared)
         scope.launch {
             status = when (val outcome = walletManager.send(prepared)) {
-                is SendOutcome.Sent -> SendStatus.Sent(prepared)
+                is SendOutcome.Sent -> SendStatus.Sent(prepared, outcome.txid, System.currentTimeMillis())
                 is SendOutcome.Unconfirmed -> SendStatus.Unconfirmed(prepared)
                 is SendOutcome.Failed -> SendStatus.Failed(prepared, SendCopy.failure(outcome.reason))
             }
@@ -270,7 +286,9 @@ internal fun SendSheet(
         // the faces change under it.
         SheetHeader(
             title = when {
-                status != null || step == SendSheetStep.Review -> "Send"
+                // The status screen carries its own words, as on iOS.
+                status != null -> ""
+                step == SendSheetStep.Review -> "Review"
                 else -> "Send to"
             },
             navigationIcon = Icons.AutoMirrored.Outlined.ArrowBack
@@ -291,8 +309,14 @@ internal fun SendSheet(
             contentKey = { it != null },
         ) { current ->
             if (current != null) {
+                // The block the sent payment is in, once the wallet has seen it.
+                val landedHeight = (current as? SendStatus.Sent)?.let { sent ->
+                    walletState.transactions.firstOrNull { it.id == sent.txid }?.confirmedHeight
+                }
                 SendStatusTerminal(
                     status = current,
+                    expectedWaitMillis = expectedWait,
+                    landedHeight = landedHeight,
                     toVault = vaultState.isNamedVault(current.prepared.address),
                     formatter = formatter,
                     useBitcoinSymbol = settings.useBitcoinSymbol,
@@ -386,8 +410,15 @@ internal fun SendSheet(
     }
 }
 
+/**
+ * "Send to": the address field with the Scan block beside it, and the line a
+ * refusal is said on under them. Nothing else: the sheet under the field
+ * stays empty.
+ *
+ * @param scanFrozenAt holds the Scan block's mark at this moment, for screenshots.
+ */
 @Composable
-private fun SendToFace(
+internal fun SendToFace(
     destination: String,
     onDestinationChange: (String) -> Unit,
     onSubmit: () -> Unit,
@@ -396,7 +427,10 @@ private fun SendToFace(
     clipboardHasText: Boolean,
     inputHint: String?,
     onScan: () -> Unit,
+    scanFrozenAt: Double? = null,
 ) {
+    val haptics = rememberWalletHaptics()
+    val focusManager = LocalFocusManager.current
     val focusRequester = remember { FocusRequester() }
     // The field is the face's one job, so it takes the keyboard on arrival.
     LaunchedEffect(Unit) {
@@ -412,66 +446,76 @@ private fun SendToFace(
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CashuTextField(
-            value = destination,
-            onValueChange = onDestinationChange,
+        // Scan sits beside the field, the field's height: no row of its own,
+        // so the sheet under the field stays empty.
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = CashuTheme.spacing.default)
-                .focusRequester(focusRequester)
-                .testTag(UiTestTags.SendDestination),
-            placeholder = "Bitcoin address",
-            singleLine = false,
-            maxLines = 4,
-            keyboardOptions = KeyboardOptions(
-                capitalization = KeyboardCapitalization.None,
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Ascii,
-                imeAction = ImeAction.Done,
-            ),
-            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
-            // Android surfaces the clipboard as a trailing Paste action; it
-            // cross-fades with Clear as the field fills.
-            trailingIcon = if (destination.isNotBlank() || clipboardHasText) {
-                {
-                    AnimatedContent(
-                        targetState = destination.isNotBlank(),
-                        transitionSpec = { quietFade() },
-                        label = "send-to-trailing",
-                    ) { hasInput ->
-                        if (hasInput) {
-                            IconButton(onClick = onClear) {
-                                Icon(Icons.Outlined.Cancel, contentDescription = "Clear")
+                .padding(vertical = CashuTheme.spacing.default),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        ) {
+            CashuTextField(
+                value = destination,
+                onValueChange = onDestinationChange,
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .testTag(UiTestTags.SendDestination),
+                placeholder = "Bitcoin address",
+                singleLine = false,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Ascii,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+                // Android surfaces the clipboard as a trailing Paste action; it
+                // cross-fades with Clear as the field fills.
+                trailingIcon = if (destination.isNotBlank() || clipboardHasText) {
+                    {
+                        AnimatedContent(
+                            targetState = destination.isNotBlank(),
+                            transitionSpec = { quietFade() },
+                            label = "send-to-trailing",
+                        ) { hasInput ->
+                            if (hasInput) {
+                                IconButton(onClick = onClear) {
+                                    Icon(Icons.Outlined.Cancel, contentDescription = "Clear")
+                                }
+                            } else {
+                                GhostButton(context = TextButtonContext.Compact, text = "Paste", onClick = onPaste)
                             }
-                        } else {
-                            GhostButton(context = TextButtonContext.Compact, text = "Paste", onClick = onPaste)
                         }
                     }
-                }
-            } else null,
-        )
+                } else null,
+            )
+            ScanBlockButton(
+                onClick = {
+                    haptics.perform(WalletHaptic.Selection)
+                    focusManager.clearFocus()
+                    onScan()
+                },
+                frozenAt = scanFrozenAt,
+                modifier = Modifier.testTag(UiTestTags.SendToScan),
+            )
+        }
         // The line a refusal is said on is always there, at the height of
-        // one line of it, so saying it never pushes Scan down from under a
-        // finger. A refusal that needs two lines grows it.
+        // one line of it, so saying it never moves the sheet's layout. A
+        // refusal that needs two lines grows it.
         InlineNoticeHost(
             text = inputHint,
             severity = NoticeSeverity.Caution,
             contentModifier = Modifier.padding(top = CashuTheme.spacing.default),
             reservesLine = true,
         )
-        Spacer(Modifier.height(CashuTheme.spacing.default))
-        MethodActionRow(
-            icon = Icons.Outlined.QrCodeScanner,
-            title = "Scan QR code",
-            subtitle = "Scan a Bitcoin address",
-            accessibilityLabel = "Scan QR code",
-            onClick = onScan,
-        )
     }
 }
 
 @Composable
-private fun ReviewFace(
+internal fun ReviewFace(
     recipient: String,
     /** The recipient is the wallet's own vault: it is named, and it is not for copying. */
     toVault: Boolean,
@@ -540,6 +584,12 @@ private fun ReviewFace(
                             currencyCode = currencyCode,
                             useBitcoinSymbol = useBitcoinSymbol,
                             formatter = formatter,
+                            // Kept off the sheet's edges, as on the Send tab,
+                            // so a long amount shrinks to fit instead of
+                            // running up to them.
+                            modifier = Modifier.padding(
+                                horizontal = HeroAmountMetrics.SideInset - CashuTheme.spacing.comfortable,
+                            ),
                         )
                     }
                 }
@@ -564,20 +614,24 @@ private fun ReviewFace(
                             label = "Amount",
                             value = formatter.formatWalletSats(prepared.amountSats, useBitcoinSymbol),
                             valueMonospaced = true,
+                            keepsValueWhole = true,
                         )
+                        // The fee as an amount, never as a rate; the row opens
+                        // the three speeds.
                         InspectorRow(
                             label = "Network fee",
                             value = formatter.formatWalletSats(prepared.feeSats, useBitcoinSymbol),
                             valueMonospaced = true,
-                            secondaryValue = speed.title,
-                            editable = true,
                             onClick = onPickSpeed,
+                            trailingIcon = Icons.Outlined.UnfoldMore,
+                            keepsValueWhole = true,
                             modifier = Modifier.testTag(UiTestTags.SendNetworkFee),
                         )
                         InspectorRow(
                             label = "Total",
                             value = formatter.formatWalletSats(prepared.totalSats, useBitcoinSymbol),
                             valueMonospaced = true,
+                            keepsValueWhole = true,
                         )
                     }
                 }
@@ -597,16 +651,20 @@ private fun ReviewFace(
                     text = "Try Again",
                     onClick = onRetryFees,
                 )
-                // The amount is what can be changed, and it lives on the tab
-                // under this sheet.
+                // As on iOS: the button stays, and cannot send. The amount is
+                // changed on the tab under this sheet.
                 problem != null -> PrimaryButton(
-                    text = "Change Amount",
-                    onClick = onChangeAmount,
+                    text = "Send",
+                    onClick = {},
+                    enabled = false,
                 )
                 prepared != null -> PrimaryButton(
-                    text = "Send ${formatter.formatWalletSats(prepared.amountSats, useBitcoinSymbol)}",
+                    text = sendCommitLabel(formatter.formatWalletSats(prepared.amountSats, useBitcoinSymbol)),
                     onClick = { onSend(prepared) },
                     modifier = Modifier.testTag(UiTestTags.SendPaymentSubmit),
+                    // Two lines at most: the amount may go under "Send", but
+                    // shrinks rather than breaking in the middle of its digits.
+                    fitsLabel = true,
                 )
             }
             Spacer(
@@ -617,6 +675,13 @@ private fun ReviewFace(
         }
     }
 }
+
+/**
+ * "Send" and the amount, the amount held together: a space inside it
+ * ("25,000 sat") becomes a no-break space, so the label can only wrap
+ * between the verb and the amount.
+ */
+internal fun sendCommitLabel(amount: String): String = "Send ${amount.replace(' ', '\u00A0')}"
 
 /**
  * A caution in the amount's place: the glyph and one centered line, never a
@@ -656,6 +721,8 @@ internal fun ConfirmCautionFace(message: String) {
 @Composable
 private fun SendStatusTerminal(
     status: SendStatus,
+    expectedWaitMillis: Long?,
+    landedHeight: Long?,
     toVault: Boolean,
     formatter: AmountFormatter,
     useBitcoinSymbol: Boolean,
@@ -697,8 +764,19 @@ private fun SendStatusTerminal(
             is SendStatus.Unconfirmed -> onViewHistory
             is SendStatus.Failed -> onRetry
         },
-        successActionLabel = "View in History",
-        onSuccessAction = onViewHistory.takeIf { status is SendStatus.Sent },
+        // Sent, the face offers only Done; History only when unconfirmed.
+        sent = (status as? SendStatus.Sent)?.let { sent ->
+            SentPayment(
+                sentAtMillis = sent.sentAtMillis,
+                expectedWaitMillis = expectedWaitMillis,
+                landedHeight = landedHeight,
+                recipient = if (toVault) VaultSendRule.RECIPIENT else TransactionDisplay.middleTruncated(prepared.address),
+                facts = listOf(
+                    "Network fee" to formatter.formatWalletSats(prepared.feeSats, useBitcoinSymbol),
+                    "Total" to formatter.formatWalletSats(prepared.totalSats, useBitcoinSymbol),
+                ),
+            )
+        },
         rows = {
             InspectorRow(
                 label = "To",

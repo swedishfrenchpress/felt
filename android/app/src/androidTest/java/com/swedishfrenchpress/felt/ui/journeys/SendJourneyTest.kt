@@ -24,6 +24,11 @@ import com.swedishfrenchpress.felt.testing.FakeAddresses
 import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
+import androidx.test.espresso.Espresso
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.hasClickAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,8 +57,8 @@ class SendJourneyTest {
         val app = review(amountKeys = "2500")
 
         robot.awaitText("Send ₿2,500")
+            // The fee row shows the fee itself, as on iOS; the speed is in its sheet.
             .awaitText("₿1,128")
-            .awaitText("Normal")
             .awaitText("₿3,628")
             .tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Bitcoin sent")
@@ -144,8 +149,12 @@ class SendJourneyTest {
 
         robot.awaitText("Not enough bitcoin to cover the network fee")
             .assertTagDoesNotExist(UiTestTags.SendPaymentSubmit)
-            .tapText("Change Amount")
-            .assertTagDoesNotExist(UiTestTags.SendSheet)
+        // As on iOS, Send stays and cannot send; back closes the review.
+        compose.onNode(
+            hasText("Send") and hasClickAction() and hasAnyAncestor(hasTestTag(UiTestTags.SendSheet)),
+        ).assertIsNotEnabled()
+        Espresso.pressBack()
+        robot.assertTagDoesNotExist(UiTestTags.SendSheet)
             // The Send tab still holds what was entered.
             .awaitTag(UiTestTags.SendScreen)
             .awaitTag(UiTestTags.SendRecipient)
@@ -238,17 +247,24 @@ class SendJourneyTest {
         key.performTouchInput { up() }
         compose.mainClock.autoAdvance = true
 
-        assertTrue("resting $resting, pressed $pressed", pressed < resting * 0.85)
+        // Measured as ink, a dim under way at 60 ms is a tenth or so off the
+        // resting digit; a held-back press is none.
+        assertTrue("resting $resting, pressed $pressed", pressed < resting * 0.95)
         // And the press typed its digit.
         robot.awaitDescription("Send amount: 5 sats")
     }
 
-    /** How much light a picture gives off: the sum of its pixels' brightness. */
+    /**
+     * How much ink a picture holds: how far each pixel stands from the
+     * background (its corner), summed. A dimmed digit holds less in light and
+     * dark alike, where plain brightness goes up in one and down in the other.
+     */
     private fun ImageBitmap.brightness(): Double {
         val pixels = toPixelMap()
+        val background = pixels[0, 0].luminance()
         var total = 0.0
         for (y in 0 until pixels.height) {
-            for (x in 0 until pixels.width) total += pixels[x, y].luminance()
+            for (x in 0 until pixels.width) total += kotlin.math.abs(pixels[x, y].luminance() - background)
         }
         return total
     }
