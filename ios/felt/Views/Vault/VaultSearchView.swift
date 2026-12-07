@@ -98,9 +98,9 @@ struct VaultSearchView: View {
 }
 
 /// One lane for each search thread, a square for each piece it has gone
-/// through. Each lane keeps room for two rows from the start, so what is
-/// under the lanes stands still through an ordinary search; a long one grows
-/// a lane to four rows and then keeps its newest four in view.
+/// through. Every lane is two rows tall from the start and keeps its newest
+/// two rows in view, so nothing under the lanes ever moves, however long the
+/// search runs.
 ///
 /// The square that held the spend lights once the grid's nine have: green,
 /// growing over a quarter of a second. Reduce Motion: it is lit at once.
@@ -119,7 +119,7 @@ struct VaultSearchLanes: View {
     private static let square: CGFloat = 7
     private static let laneGap: CGFloat = 8
     private static let rowsReserved = 2
-    private static let rowsShown = 4
+    private static let rowsShown = 2
     /// The winning square starts as the grid's last cell finishes.
     private static var delay: TimeInterval { SecretsGrid.bloomLength - 0.1 }
 

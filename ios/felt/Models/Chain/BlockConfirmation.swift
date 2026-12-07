@@ -230,12 +230,12 @@ struct BlockConfirmation: Equatable {
             case .protected:
                 title = "Protected"
                 if let height = vault.inHeight, let count = depth(height), count > 0 {
-                    detail = "Locked by hashes since block \(Self.height(height)), \(Self.blocksText(count)) ago. Only this wallet can open it."
+                    detail = "Locked by hashes since block \(Self.height(height)), \(Self.blocksText(count)) ago. Only your 12 words can open it."
                     if count >= Self.stripDepth { scene = .guarding(blocks: count) }
                 } else if let height = vault.inHeight {
-                    detail = "Locked by hashes in block \(Self.height(height)). Only this wallet can open it."
+                    detail = "Locked by hashes in block \(Self.height(height)). Only your 12 words can open it."
                 } else {
-                    detail = "Locked by hashes. Only this wallet can open it."
+                    detail = "Locked by hashes. Only your 12 words can open it."
                 }
             case .searching:
                 lead = ("out", .searching, "Opening", nil, nil, nil)
@@ -441,10 +441,14 @@ private extension String {
 }
 
 extension UInt64 {
-    /// "3.2 million", "640 thousand".
+    /// "3.1 billion", "3.2 million", "640 thousand".
     var millionsText: String {
-        self >= 1_000_000
-            ? "\(String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), Double(self) / 1_000_000)) million"
+        let posix = Locale(identifier: "en_US_POSIX")
+        if self >= 1_000_000_000 {
+            return "\(String(format: "%.1f", locale: posix, Double(self) / 1_000_000_000)) billion"
+        }
+        return self >= 1_000_000
+            ? "\(String(format: "%.1f", locale: posix, Double(self) / 1_000_000)) million"
             : "\(BlockConfirmation.number(Double(self / 1_000))) thousand"
     }
 }
