@@ -386,6 +386,66 @@ class VaultManagerTest {
     }
 
     @Test
+    fun espressoIsHandedTheVaultFromItsSpendOnAndEarlierVaultsOnceARun() = runBlocking<Unit> {
+        fundedWallet()
+        val memory = object : EspressoStore {
+            val values = mutableMapOf<String, String>()
+            override fun read(key: String): String? = values[key]
+            override fun write(key: String, value: String) {
+                values[key] = value
+            }
+        }
+        val noNetwork = EspressoLoader { throw java.io.IOException("no network in this test") }
+        val espresso = EspressoChecks(store = memory, load = noNetwork, decodeContext = Dispatchers.Unconfined)
+        val vault = VaultManager(
+            wallet = wallet,
+            store = store,
+            level = VaultLevel.LEVEL_64,
+            scope = scope,
+            workContext = Dispatchers.Unconfined,
+            nowMillis = { NOW },
+            espresso = espresso,
+        ).also { it.start() }
+        val funding = protectedVault(vault)
+        // Nothing of the vault is anyone's to check before its spend.
+        assertTrue(espresso.snapshot.value.vaults.isEmpty())
+        assertNull(espresso.state(funding))
+
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+        vault.await("Espresso to be handed the spend") { espresso.state(spendId) != null }
+        assertEquals(EspressoChecks.State.WaitingForBlock, espresso.state(spendId))
+        assertEquals(funding, espresso.snapshot.value.vaults.single().funding)
+
+        confirm(spendId)
+        val kept = espresso.snapshot.value.vaults.single()
+        assertTrue(kept.spendConfirmed)
+        // The spend's block, as the wallet has it (the test chain gives none).
+        assertEquals(wallet.state.value.transactions.first { it.id == spendId }.confirmedHeight, kept.spendHeight)
+
+        // Another start of the app, with nothing kept for Espresso: the used
+        // vault is found again from the wallet's own payments.
+        vault.finish()
+        vault.await("the next vault") { it.status == null && it.isKnownEmpty }
+        val fresh = EspressoChecks(store = object : EspressoStore {
+            override fun read(key: String): String? = null
+            override fun write(key: String, value: String) = Unit
+        }, load = noNetwork, decodeContext = Dispatchers.Unconfined)
+        VaultManager(
+            wallet = wallet,
+            store = store,
+            level = VaultLevel.LEVEL_64,
+            scope = scope,
+            workContext = Dispatchers.Unconfined,
+            nowMillis = { NOW },
+            espresso = fresh,
+        ).refresh()
+        val found = fresh.snapshot.value.vaults.single()
+        assertEquals(spendId, found.spend)
+        assertEquals(funding, found.funding)
+        assertTrue(found.spendConfirmed)
+    }
+
+    @Test
     fun aUsedVaultMakesWayForTheNextOne() = runBlocking<Unit> {
         fundedWallet()
         val vault = manager()

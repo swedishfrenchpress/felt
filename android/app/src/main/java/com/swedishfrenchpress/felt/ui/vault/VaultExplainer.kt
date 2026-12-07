@@ -99,6 +99,11 @@ object VaultExplainer {
                     detail = "It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them.",
                 ),
                 VaultFact(
+                    mark = VaultFact.Mark.Hidden,
+                    title = "Hidden until you move it back",
+                    detail = "The vault's lock is written out on the chain only when it is opened, so until then no one can inspect it, not even Espresso Systems, who designed it. That is part of what keeps it safe. Espresso can check it once you move the bitcoin back.",
+                ),
+                VaultFact(
                     mark = VaultFact.Mark.Search,
                     title = "Moving back starts with a search",
                     detail = "Which nine secrets are needed depends on the exact transaction, so your phone tries transactions until it finds one that nine of them fit: $tries tries on average. Then it sends that one.",

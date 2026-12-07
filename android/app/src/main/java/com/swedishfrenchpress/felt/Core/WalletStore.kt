@@ -23,6 +23,15 @@ interface WalletCache {
     /** Ids of the networks whose wallet still owes a full scan. */
     var pendingFullScanNetworks: Set<String>
     fun removeAllWalletData()
+
+    /**
+     * Text kept for the wallet under a key that starts with
+     * [StorageKeys.walletDataPrefix], so [removeAllWalletData] takes it with
+     * the wallet (Espresso's check of the wallet's vaults, say).
+     */
+    fun walletString(key: String): String? = null
+
+    fun putWalletString(key: String, value: String) {}
 }
 
 class WalletStore(
@@ -75,6 +84,13 @@ class WalletStore(
             StorageKeys.walletPendingFullScan,
             json.encodeToString(ListSerializer(String.serializer()), value.sorted()),
         )
+
+    override fun walletString(key: String): String? = store.string(key)
+
+    override fun putWalletString(key: String, value: String) {
+        require(key.startsWith(StorageKeys.walletDataPrefix)) { "Wallet data is kept under the wallet's prefix" }
+        store.putString(key, value)
+    }
 
     override fun removeAllWalletData() {
         store.removePrefix(listOf(StorageKeys.walletDataPrefix))

@@ -16,6 +16,7 @@ import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,6 +44,7 @@ data class VaultFact(
         data class Text(val text: String) : Mark
         data object Clock : Mark
         data object Lock : Mark
+        data object Hidden : Mark
         data object LockOpen : Mark
         data object Check : Mark
         data object Search : Mark
@@ -130,6 +132,7 @@ private val VaultFact.Mark.glyph: ImageVector
     get() = when (this) {
         VaultFact.Mark.Clock -> Icons.Outlined.Schedule
         VaultFact.Mark.Lock -> Icons.Outlined.Lock
+        VaultFact.Mark.Hidden -> Icons.Outlined.VisibilityOff
         VaultFact.Mark.LockOpen -> Icons.Outlined.LockOpen
         VaultFact.Mark.Check -> Icons.Outlined.Check
         VaultFact.Mark.Search -> Icons.Outlined.Search

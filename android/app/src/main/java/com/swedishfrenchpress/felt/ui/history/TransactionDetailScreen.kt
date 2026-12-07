@@ -19,7 +19,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,6 +37,11 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
+import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -70,6 +77,8 @@ fun TransactionReceiptSheet(
     priceService: PriceService,
     onDismissRequest: () -> Unit,
     onBackdropVisibilityChanged: (Boolean) -> Unit = {},
+    /** Espresso's list of vault spends, for the receipts of a vault's two payments. */
+    espressoChecks: EspressoChecks? = null,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -99,6 +108,22 @@ fun TransactionReceiptSheet(
         }
     }
     val explorerUrl = walletState.network.transactionUrl(current.id)
+
+    // A vault's payments: what Espresso's own list says about the vault,
+    // once its bitcoin is moving back out. Bitcoin's main network only.
+    val espresso = espressoChecks?.snapshot?.collectAsState()?.value
+    val espressoState = espresso?.state(current.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+    val espressoScope = rememberCoroutineScope()
+    // Only for a vault's spend that is in a block and not yet found, and only
+    // while its receipt is open: at most once a minute.
+    val espressoNeedsLookUp = espressoState is EspressoChecks.State.Looking ||
+        espressoState is EspressoChecks.State.NotListed
+    LaunchedEffect(current.id, espressoNeedsLookUp) {
+        while (espressoNeedsLookUp) {
+            espressoChecks?.lookUp()
+            delay(EspressoChecks.INTERVAL_MS)
+        }
+    }
 
     ActivityDetailSheet(
         title = title,
@@ -163,6 +188,14 @@ fun TransactionReceiptSheet(
                             style = InspectorRowStyle.History,
                         )
                     }
+                }
+                if (espressoState != null) {
+                    EspressoCheckSection(
+                        state = espressoState,
+                        useBitcoinSymbol = settings.useBitcoinSymbol,
+                        isLooking = espresso.isLooking,
+                        onLookAgain = { espressoScope.launch { espressoChecks.lookUp(force = true) } },
+                    )
                 }
             }
         }
