@@ -651,19 +651,53 @@ OP_CHECKSIGVERIFY</code></pre>
     }
 
     // Per-video damped scrub state.
-    var state = vids.map(function () { return { target: 0, cur: 0, ready: false }; });
-    vids.forEach(function (v, idx) {
-      v.pause();
-      function markReady() {
-        if (!isFinite(v.duration) || v.duration <= 0) return;
-        state[idx].ready = true;
-        if (!still.matches) {
-          try { v.currentTime = state[idx].target; state[idx].cur = state[idx].target; } catch (e) {}
-        }
+    // On iOS WebKit, preload="auto" stops at HAVE_METADATA (readyState 1) until
+    // play() is called, and setting currentTime at readyState 1 clears the poster
+    // into a black frame. Guard seeks on readyState >= 2 and prime each muted
+    // inline video with play() -> pause() once visible or touched.
+    var state = vids.map(function () { return { target: 0, cur: 0, ready: false, priming: false }; });
+
+    function markReady(idx) {
+      var v = vids[idx], s = state[idx];
+      if (s.ready || !isFinite(v.duration) || v.duration <= 0 || v.readyState < 2) return;
+      s.ready = true;
+      s.priming = false;
+      if (!still.matches) {
+        if (!v.paused) v.pause();
+        syncScroll();
+        var clamped = Math.max(0, Math.min(v.duration - 0.03, s.target));
+        try { v.currentTime = clamped; s.cur = clamped; } catch (e) {}
       }
-      if (v.readyState >= 1) markReady();
-      v.addEventListener("loadedmetadata", markReady);
-    });
+    }
+
+    function primeVideo(idx) {
+      if (still.matches || idx < 0 || idx >= vids.length) return;
+      var v = vids[idx], s = state[idx];
+      if (s.ready || s.priming) return;
+      if (v.readyState >= 2) { markReady(idx); return; }
+      s.priming = true;
+      v.muted = true;
+      v.playsInline = true;
+      var pr;
+      try { pr = v.play(); } catch (e) { s.priming = false; return; }
+      if (pr && pr.then) {
+        pr.then(function () {
+          v.pause();
+          s.priming = false;
+          markReady(idx);
+        }).catch(function () {
+          s.priming = false;
+        });
+      } else {
+        v.pause();
+        s.priming = false;
+        markReady(idx);
+      }
+    }
+
+    function primeAll() {
+      for (var i = 0; i < vids.length; i++) primeVideo(i);
+    }
 
     var activeBeat = -1;
     var rafId = 0;
@@ -720,7 +754,7 @@ OP_CHECKSIGVERIFY</code></pre>
       var needsMore = false;
       for (var j = 0; j < vids.length; j++) {
         var v = vids[j], s = state[j];
-        if (!s.ready || !isFinite(v.duration) || v.duration <= 0) continue;
+        if (!s.ready || v.readyState < 2 || !isFinite(v.duration) || v.duration <= 0) continue;
         var diff = s.target - s.cur;
         if (Math.abs(diff) < 0.008) {
           if (Math.abs(v.currentTime - s.target) > 0.02 && !v.seeking) {
@@ -768,6 +802,8 @@ OP_CHECKSIGVERIFY</code></pre>
           el.classList.toggle("past", j < b);
         });
         vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
+        primeVideo(b);
+        if (b + 1 < vids.length) primeVideo(b + 1);
         pills.forEach(function (btn, j) {
           btn.classList.toggle("active", j === b);
           btn.classList.toggle("past", j < b);
@@ -897,6 +933,32 @@ OP_CHECKSIGVERIFY</code></pre>
     document.addEventListener("visibilitychange", function () {
       if (document.hidden) lastTick = 0;
     });
+
+    vids.forEach(function (v, idx) {
+      v.muted = true;
+      v.playsInline = true;
+      if (v.readyState >= 2) markReady(idx);
+      v.addEventListener("loadeddata", function () { markReady(idx); });
+      v.addEventListener("canplay", function () { markReady(idx); });
+    });
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) primeAll();
+      }, { rootMargin: "300px 0px" }).observe(sec);
+    } else {
+      primeAll();
+    }
+
+    function unlockOnGesture() {
+      primeAll();
+      if (state.every(function (s) { return s.ready; })) {
+        document.removeEventListener("touchstart", unlockOnGesture);
+        document.removeEventListener("pointerdown", unlockOnGesture);
+      }
+    }
+    document.addEventListener("touchstart", unlockOnGesture, { passive: true });
+    document.addEventListener("pointerdown", unlockOnGesture, { passive: true });
 
     addEventListener("scroll", syncScroll, { passive: true });
     addEventListener("resize", syncScroll);
