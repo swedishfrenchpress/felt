@@ -4,6 +4,8 @@ import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -36,7 +38,10 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LicensesScreen(onClose: () -> Unit) {
+fun LicensesScreen(
+    onClose: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
+) {
     val context = LocalContext.current
     val oflGeist = remember {
         context.resources.openRawResource(R.raw.ofl_geist)
@@ -44,6 +49,9 @@ fun LicensesScreen(onClose: () -> Unit) {
             .use { it.readText() }
     }
     Scaffold(
+        modifier = Modifier
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,

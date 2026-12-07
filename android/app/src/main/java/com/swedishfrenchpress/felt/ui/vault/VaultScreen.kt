@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -41,6 +42,7 @@ fun VaultScreen(
     onReceive: () -> Unit,
     /** Espresso's list of vault spends, read for the vault once its bitcoin moves back out. */
     espressoChecks: EspressoChecks? = null,
+    contentPadding: PaddingValues = PaddingValues(),
 ) {
     val walletState by walletManager.state.collectAsState()
     val vault by vaultManager.state.collectAsState()
@@ -115,6 +117,7 @@ fun VaultScreen(
                     )
                 }
             },
+            contentPadding = contentPadding,
         )
     } else {
         VaultIntroView(
@@ -124,6 +127,7 @@ fun VaultScreen(
             onMoveIn = { vault.addressForMovingIn(walletState.transactions)?.let(onMoveIn) },
             onReceive = onReceive,
             onOpenLink = openLink,
+            contentPadding = contentPadding,
         )
     }
 }
