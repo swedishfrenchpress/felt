@@ -21,8 +21,9 @@ cd android/vaultkit
 
 ## Where the code comes from
 
-Everything here is felt's own, written from `ios/VaultKit`, which is felt's own too. Espresso's repository has no
-licence, so nothing is copied or translated from it; their tools are only run from the outside by some tests, to
+Everything here is felt's own, written from `ios/VaultKit`, which is felt's own too. Nothing is copied or
+translated from Espresso's repository, which had no licence when this was written (since 7 December 2026 their
+implementation and Lean proofs are MIT licensed); their tools are only run from the outside by some tests, to
 compare results.
 
 The curve arithmetic is [ACINQ's secp256k1-kmp](https://github.com/ACINQ/secp256k1-kmp) 0.24.0, Apache License
