@@ -4,6 +4,8 @@ import SwiftUI
 /// it, the block confirmation card for the stage it is at, and one button.
 struct VaultView: View {
     let status: VaultStatus
+    /// The search for the vault's spend, while it runs and once it has found it.
+    var search: VaultSearchBoard?
     /// The newest blocks on the chain, for the card.
     var blocks: [ChainBlock] = []
     /// Why moving back did not go through, if it did not.
@@ -23,8 +25,124 @@ struct VaultView: View {
 
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The search's own screen is pushed over the vault while the phone
+    /// searches, and stays a moment once the spend is found.
+    @State private var showsSearch = false
+    /// When it was pushed, so the found spend waits for it to land.
+    @State private var shownAt: Date?
+    /// The found spend is shown: only once the screen has landed.
+    @State private var revealsFound = true
+
+    /// How long the found spend stays on screen before the vault comes back.
+    static let foundHold: Duration = .seconds(1.8)
+    /// About how long the push takes to land: `FeltMotion.searchPush`, or the
+    /// Reduce Motion fade.
+    private var pushLength: TimeInterval { reduceMotion ? 0.2 : 0.38 }
 
     var body: some View {
+        let pushedAside = showsSearch && !reduceMotion
+        ZStack {
+            vault
+                // Under the push, the vault moves a third of the way out, as
+                // a screen does under one pushed over it.
+                .visualEffect { content, proxy in
+                    content.offset(x: pushedAside ? -proxy.size.width * 0.3 : 0)
+                }
+                .accessibilityHidden(showsSearch)
+            if showsSearch, let search {
+                VaultSearchView(board: search, revealsFound: revealsFound)
+                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .zIndex(1)
+            }
+        }
+        // The explanation runs on behind the button under the system's
+        // soft scroll edge, as the details do on the payment screens.
+        .softBottomBar {
+            VStack(spacing: 12) {
+                if let notice {
+                    InlineNotice(message: notice, severity: .error)
+                        .accessibilityIdentifier("vault-notice")
+                }
+                // One button gives way to the next with a fade, never a cut:
+                // Cancel leaving as the spend is found most of all.
+                action
+                    .opaqueInBar()
+                    .id(actionKey)
+                    .transition(.opacity)
+            }
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: actionKey)
+            .frame(maxWidth: .infinity)
+            // Where the Receive and Send tabs put theirs: the page's own
+            // inset at the sides, 16 points above the bottom.
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+        }
+        .navigationTitle(showsSearch ? "Opening the vault" : "Quantum vault")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // The title passes from one to the other with the push, not in a cut.
+            ToolbarItem(placement: .principal) {
+                ZStack {
+                    Text("Quantum vault").opacity(showsSearch ? 0 : 1)
+                    Text("Opening the vault").opacity(showsSearch ? 1 : 0)
+                }
+                .font(.headline)
+                .lineLimit(1)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(showsSearch ? "Opening the vault" : "Quantum vault")
+                .accessibilityAddTraits(.isHeader)
+            }
+        }
+        .onAppear {
+            // Back on the screen while a search runs: it is already in place.
+            if isOpening, search != nil {
+                showsSearch = true
+                shownAt = .distantPast
+            }
+        }
+        // A search starting brings its screen; one stopped or failed before it
+        // found anything takes it straight away. Keyed on the search itself,
+        // so a search over before the screen ever drew it still shows.
+        .onChange(of: search?.id) { _, id in
+            if id != nil {
+                shownAt = Date()
+                revealsFound = false
+            }
+            withAnimation(push) { showsSearch = id != nil }
+        }
+        .task(id: search?.isFound == true) {
+            guard search?.isFound == true, showsSearch else { return }
+            // The moment it is found waits for the screen to have landed.
+            let waited = shownAt.map { Date().timeIntervalSince($0) } ?? .infinity
+            if waited < pushLength { try? await Task.sleep(for: .seconds(pushLength - waited)) }
+            guard !Task.isCancelled else { return }
+            revealsFound = true
+            HapticFeedback.notification(.success)
+            try? await Task.sleep(for: Self.foundHold)
+            guard !Task.isCancelled else { return }
+            withAnimation(push) { showsSearch = false }
+        }
+    }
+
+    private var isOpening: Bool {
+        if case .opening = status.stage { true } else { false }
+    }
+
+    private var push: Animation { reduceMotion ? FeltMotion.reducedFade : FeltMotion.searchPush }
+
+    /// Which button the bar holds, for its fade.
+    private var actionKey: Int {
+        switch status.stage {
+        case .movingIn, .sending: 0
+        case .protected: 1
+        case .opening: 2
+        case .movingOut, .movedOut: 3
+        }
+    }
+
+    private var vault: some View {
         ScrollView {
             VStack(spacing: 0) {
                 AmountLockup(
@@ -90,29 +208,9 @@ struct VaultView: View {
             .padding(.bottom, 24)
         }
         .scrollBounceBehavior(.basedOnSize)
-        // Named before the button is added: on the whole screen it would
+        // Named on the scroll view alone: on the whole screen it would
         // replace the button's own identifier.
         .accessibilityIdentifier("vault-screen")
-        // The explanation runs on behind the button under the system's
-        // soft scroll edge, as the details do on the payment screens.
-        .softBottomBar {
-            VStack(spacing: 12) {
-                if let notice {
-                    InlineNotice(message: notice, severity: .error)
-                        .accessibilityIdentifier("vault-notice")
-                }
-                action
-                    .opaqueInBar()
-            }
-            .frame(maxWidth: .infinity)
-            // Where the Receive and Send tabs put theirs: the page's own
-            // inset at the sides, 16 points above the bottom.
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-        }
-        .navigationTitle("Quantum vault")
-        .navigationBarTitleDisplayMode(.inline)
     }
 
     /// The payment a block is waited for, as its receipt would show it: when

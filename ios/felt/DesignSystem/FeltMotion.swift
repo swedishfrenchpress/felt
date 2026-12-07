@@ -34,6 +34,8 @@ enum FeltMotion {
 
     /// Two faces of one thing trading places by opacity.
     static let crossFade: Animation = .easeInOut(duration: 0.2)
+    /// The vault's search screen coming in over the vault, and going again: a push.
+    static let searchPush: Animation = .smooth(duration: 0.38)
 
     /// An onboarding or restore step giving way to the next.
     static let stepSwap: Animation = .easeInOut(duration: 0.28)

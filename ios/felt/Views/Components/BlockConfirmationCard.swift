@@ -1173,16 +1173,30 @@ struct CheckGrid: View {
 /// guarding grid, the short last row centred. A few flicker; once the
 /// spend is found the nine it shows stay lit, green (pink blooms, in the
 /// Tulip theme).
-private struct SecretsGrid: View {
+///
+/// Found while on screen, the nine light one after another, 45 ms apart,
+/// each turning green and growing over a quarter of a second. Mounted
+/// already found, as on the card, they are simply lit. Reduce Motion: they
+/// light together, with no growth.
+struct SecretsGrid: View {
     let found: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.feltTheme) private var theme
+    /// When the nine were found while this grid was on screen.
+    @State private var foundAt: Date?
+    @State private var blooming = false
 
     static let count = 79
     static let shown: Set<Int> = [3, 14, 22, 31, 40, 47, 58, 66, 75]
+    /// One cell's turn, and the whole run of nine.
+    static let bloom: TimeInterval = 0.25
+    static var bloomLength: TimeInterval { bloom + FeltMotion.blockCascade * Double(shown.count - 1) }
 
     var body: some View {
-        TimelineView(.periodic(from: .now, by: found ? 3600 : (reduceMotion ? 0.45 : 0.09))) { context in
+        TimelineView(.animation(
+            minimumInterval: blooming ? nil : (found ? 3600 : (reduceMotion ? 0.45 : 0.09)),
+            paused: found && !blooming
+        )) { context in
             Canvas { canvas, area in
                 let step = min(area.width, area.height) / 9
                 let dot = step * 0.58
@@ -1191,6 +1205,7 @@ private struct SecretsGrid: View {
                     var rng = SeededRandom(seed: UInt64(context.date.timeIntervalSinceReferenceDate * 11))
                     while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
                 }
+                let order = Self.shown.sorted()
                 for index in 0..<Self.count {
                     let (row, column) = VaultGuardGrid.position(index)
                     let rect = CGRect(
@@ -1198,18 +1213,48 @@ private struct SecretsGrid: View {
                         y: (CGFloat(row) + 0.5) * step - dot / 2,
                         width: dot, height: dot
                     )
-                    // The nine it found light green, a little larger; in the
-                    // Tulip theme they open into pink blooms.
                     let opened = found && Self.shown.contains(index)
-                    let color: Color = found
-                        ? (opened ? theme.found : .secondary.opacity(0.5))
-                        : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
-                    let grown = opened ? rect.insetBy(dx: -dot * 0.15, dy: -dot * 0.15) : rect
-                    canvas.fill(opened ? theme.openCell(in: grown) : theme.cell(in: grown), with: .color(color))
+                    guard opened else {
+                        let color: Color = found ? .secondary.opacity(0.5)
+                            : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
+                        canvas.fill(theme.cell(in: rect), with: .color(color))
+                        continue
+                    }
+                    // The nine it found light green, a little larger; in the
+                    // Tulip theme they open into pink blooms. One after another.
+                    let turn = order.firstIndex(of: index) ?? 0
+                    let progress = Self.progress(turn: turn, since: foundAt, at: context.date)
+                    if progress < 1 {
+                        canvas.fill(theme.cell(in: rect), with: .color(.secondary.opacity(0.5)))
+                    }
+                    guard progress > 0 else { continue }
+                    let grow = dot * 0.15 * progress
+                    let grown = rect.insetBy(dx: -grow, dy: -grow)
+                    canvas.fill(theme.openCell(in: grown), with: .color(theme.found.opacity(progress)))
                 }
             }
         }
+        .onChange(of: found) { _, isFound in
+            foundAt = isFound && !reduceMotion ? Date() : nil
+            blooming = foundAt != nil
+        }
+        .task(id: foundAt) {
+            guard foundAt != nil else { return }
+            try? await Task.sleep(for: .seconds(Self.bloomLength))
+            if !Task.isCancelled { blooming = false }
+        }
     }
+
+    /// How far one of the nine has lit, 0 to 1, on a strong ease-out: the
+    /// curve of `FeltMotion.blockTopUp`. Lit at once when it was not seen found.
+    static func progress(turn: Int, since foundAt: Date?, at now: Date) -> Double {
+        guard let foundAt else { return 1 }
+        let t = (now.timeIntervalSince(foundAt) - FeltMotion.blockCascade * Double(turn)) / bloom
+        return easeOut(min(max(t, 0), 1))
+    }
+
+    /// cubic-bezier(0.23, 1, 0.32, 1), near enough: a quick start that settles long.
+    static func easeOut(_ t: Double) -> Double { 1 - pow(1 - t, 4) }
 }
 
 /// A small, fast, repeatable random source for the flicker.

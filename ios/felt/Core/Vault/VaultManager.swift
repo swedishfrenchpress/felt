@@ -39,6 +39,9 @@ final class VaultManager: ObservableObject {
     /// Addresses of this wallet's vaults seen used while the app ran. A vault
     /// is used once: a payment still being typed to one of them is refused.
     @Published private(set) var usedAddresses: Set<String> = []
+    /// The search for the vault's spend, core by core, while it runs and once
+    /// it has found the spend. `nil` when no search was run, or it was stopped.
+    @Published private(set) var search: VaultSearchBoard?
 
     private weak var wallet: WalletManager?
     private var watching: AnyCancellable?
@@ -303,19 +306,31 @@ final class VaultManager: ObservableObject {
                 raw = kept
             } else {
                 isSearching = true
+                search = .starting()
                 UIApplication.shared.isIdleTimerDisabled = true
                 defer {
                     isSearching = false
                     UIApplication.shared.isIdleTimerDisabled = false
+                    // A search that was stopped or failed leaves nothing to show.
+                    if search?.isFound != true { search = nil }
                 }
                 status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address,
             expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
             inHeight: height(coin.txid, in: wallet))
                 let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
+                let last = LastReport()
                 let spend = try await vault.spend(funding: funding, to: .address(destination), fee: fee) { [weak self] progress in
-                    let tries = progress.tries
-                    Task { @MainActor in self?.searched(tries) }
+                    last.keep(progress)
+                    Task { @MainActor in self?.searched(progress) }
                 }
+                // The last report is made before the spend is handed back, so it
+                // names the thread that found it and every piece gone through.
+                if let report = last.value {
+                    search?.lanes = report.piecesByThread
+                    search?.tries = report.tries
+                    search?.elapsed = report.elapsed
+                }
+                search?.foundBy = last.value?.foundBy ?? 0
                 raw = spend.rawTransaction
                 // Kept before it is sent. From here on this is the vault's one spend.
                 record.spendHex = spend.rawTransactionHex
@@ -362,10 +377,15 @@ final class VaultManager: ObservableObject {
 
     static let notKnownSent = "Couldn't reach the server, so the payment may not have gone out. Try again."
 
-    private func searched(_ tries: UInt64) {
+    private func searched(_ progress: VaultSearchProgress) {
         guard isSearching, var current = status, case .opening = current.stage else { return }
-        current.stage = .opening(tries: tries)
+        current.stage = .opening(tries: progress.tries)
         status = current
+        // Reports can arrive after the spend: the board it ended on stays.
+        guard search?.isFound == false else { return }
+        search?.lanes = progress.piecesByThread
+        search?.tries = progress.tries
+        search?.elapsed = progress.elapsed
     }
 
     private func estimateFee(for vault: Vault) async -> UInt64? {
@@ -452,4 +472,12 @@ final class VaultManager: ObservableObject {
         }
         return Data(bytes)
     }
+}
+
+/// The newest report from the search threads, read once the spend is back.
+private final class LastReport: @unchecked Sendable {
+    private let lock = NSLock()
+    private var report: VaultSearchProgress?
+    func keep(_ report: VaultSearchProgress) { lock.lock(); self.report = report; lock.unlock() }
+    var value: VaultSearchProgress? { lock.lock(); defer { lock.unlock() }; return report }
 }

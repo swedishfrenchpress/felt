@@ -1796,6 +1796,44 @@ extension only draws.
   Why: felt updates it only when it can ask its own server; a frozen "in 6
   min" would be a lie.
 
+### Vault search screen
+
+*Added 2026-12-07, the user's pick (Lanes) from prototypes of the search
+staged several ways, after a screenshot of another wallet that gives its
+quantum-safe signing a screen of its own.* When **Move back to wallet** is
+tapped, the search for the vault's spend gets its own screen, pushed over the
+vault from the trailing edge (`FeltMotion.searchPush`, a cross-fade under
+Reduce Motion), titled "Opening the vault" (`VaultSearchView`). The vault
+under it moves a third of the way out with the same spring, and the two
+titles cross-fade with it. It opens on the search itself (a new
+`VaultSearchBoard.id`), so even a search over in a few milliseconds shows.
+
+- At the top, the vault's 79 secrets flickering (`SecretsGrid`, 120 pt).
+- "Nine of 79." in the ink, then what the phone is doing in secondary ink,
+  one sentence in the `title` role. The found sentence is laid out under it
+  from the start, so the space is as tall as the longer of the two and
+  nothing below moves when they cross-fade (`FeltMotion.crossFade`, 2 pt
+  blur while they pass).
+- One lane for each search thread, one thread for each of the phone's cores,
+  and a square in a lane for each piece of 262,144 tries that thread has gone
+  through (`VaultSearchLanes`). The counts are VaultKit's own
+  (`VaultSearchProgress.piecesByThread`), never drawn for show. Lanes are not
+  named performance or efficiency: iOS decides which core runs each thread,
+  so the app cannot know. Each lane keeps room for two rows from the start;
+  a long search grows it to four, then keeps the newest four.
+- A line saying what a lane and a square are, then the tries so far and the
+  seconds, in tabular digits. Cancel sits in the vault's own bar.
+- Found: shown only once the push has landed. The nine light one after
+  another in `theme.found`, `FeltMotion.blockCascade` apart, each growing
+  over 0.25 s on the strong ease-out; then the square that held the spend
+  lights the same way at the end of its lane. The sentence becomes "Found
+  it. Nine of 79 fit, after … tries in … seconds.", Cancel fades from the
+  bar, one success haptic, and after 1.8 s the vault comes back, already at
+  Sending. Reduce Motion: the nine and the square light at once, no growth.
+  The search is never slowed or padded: at level 72 the screen may only be
+  up for the push and the 1.8 s.
+- Cancelled or failed before a spend is found, the screen leaves at once.
+
 ### Empty states
 
 - **An empty state whose picture shows live data takes no title and no
