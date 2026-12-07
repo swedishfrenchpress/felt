@@ -10,7 +10,8 @@ with the app's own drawings recorded from the app. No build step.
   take (the highlights repo, project `felt`, made on the local test
   network). Block heights, block numbers and the `bcrt1` address are painted
   out, and the search shimmer is cut. Dropped frames are filled by motion
-  interpolation to a steady 60 fps, and each cut is a 280 ms crossfade. The
+  interpolation to a steady 60 fps, the app plays 1.4 times faster than life,
+  and each cut is a short crossfade. The
   hero's vault grid is not a clip: it is drawn and animated in code in
   `index.html`.
   Each clip has a poster frame; clips play while on screen and stay on their

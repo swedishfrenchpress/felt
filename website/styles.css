@@ -60,6 +60,8 @@ body {
 a { color: inherit; text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 0.2em; text-decoration-thickness: 1px; transition: text-decoration-color 160ms ease; }
 @media (hover: hover) and (pointer: fine) { a:hover { text-decoration-color: currentColor; } }
 a:focus-visible, button:focus-visible, summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 6px; }
+.btn:focus-visible { border-radius: 999px; outline-offset: 4px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
 
 img, video { display: block; max-width: 100%; height: auto; }
 
@@ -252,7 +254,7 @@ html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .js .steps .pin { position: sticky; top: 0; height: 100vh; height: 100svh; display: grid; align-items: center; }
 .narr { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(40px, 7vw, 96px); }
 .narr .sent { margin: 0; max-width: 14em; font-family: var(--display); font-weight: 600; font-size: min(clamp(34px, 4.3vw, 62px), 7.4svh); line-height: 1.14; letter-spacing: -0.025em; text-wrap: balance; }
-.js .narr .w { color: rgba(245, 245, 247, 0.2); transition: color 260ms var(--ease-out); }
+.js .narr .w { color: rgba(245, 245, 247, 0.2); transition: color 260ms ease; }
 .js .narr .w.lit { color: var(--ink); }
 /* The phone fits the screen's height as well as its width, so nothing is cut off while pinned. */
 .narr .screen { position: relative; width: min(clamp(240px, 23vw, 296px), calc(82svh * 604 / 1314)); aspect-ratio: 604 / 1314; }
@@ -380,7 +382,13 @@ footer { margin-top: clamp(120px, 18vh, 180px); background: #0a0a0b; }
 .foot .groups { display: grid; grid-template-columns: repeat(3, auto); gap: 32px clamp(32px, 5vw, 72px); }
 .foot .group { font-size: 14px; font-weight: 600; letter-spacing: -0.016em; color: var(--ink); margin-bottom: 12px; }
 .foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
-.foot ul a { color: var(--ink-2); text-decoration: none; }
+.foot ul a { color: var(--ink-2); text-decoration: none; transition: color 160ms ease; }
+/* On touch screens the small links get room to be tapped. */
+@media (pointer: coarse) {
+  .foot ul { gap: 0; }
+  .foot ul a { display: inline-block; padding-block: 9px; }
+  .espresso .reads a { display: inline-block; padding-block: 10px; }
+}
 @media (hover: hover) and (pointer: fine) { .foot ul a:hover { color: var(--ink); } }
 .foot .legal { grid-column: 1 / -1; display: grid; gap: 10px; }
 .foot .disclaimer { max-width: 46rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
