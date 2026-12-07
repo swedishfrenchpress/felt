@@ -95,19 +95,39 @@ h2 {
 
 /* ── Top */
 
-.top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  padding-block: max(20px, env(safe-area-inset-top)) 0;
-}
-.wordmark { font-family: var(--display); font-size: 22px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; }
-.top .get { font-size: 14px; letter-spacing: -0.016em; color: var(--ink-2); text-decoration: none; }
-@media (hover: hover) and (pointer: fine) { .top .get:hover { color: var(--ink); } }
+/* The bar: links either side of the icon, black, staying at the top while
+   the page dissolves under it through a short fade. At the top of the page
+   the icon is large in the masthead below the bar, and shrinks into it. */
+
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+html { scroll-padding-top: 84px; }
+
+.top { position: sticky; top: 0; z-index: 50; background: var(--bg); padding-top: env(safe-area-inset-top); }
+.top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 28px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
+.top .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 64px; }
+.top .side { display: flex; align-items: center; gap: clamp(18px, 3vw, 36px); }
+.top .side.end { justify-content: flex-end; }
+.top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.016em; text-decoration: none; transition: opacity 160ms ease; }
+@media (hover: hover) and (pointer: fine) { .top .side a:hover { opacity: 0.7; } }
+.top .home { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.top .home:focus-visible { border-radius: 10px; }
+.icon { display: block; border-radius: 22.37%; box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.14); }
+.top .home .icon { width: 36px; height: 36px; transition: transform 160ms var(--ease-out); }
+.top .home:active .icon { transform: scale(0.94); }
+@media (max-width: 560px) { .top .side .wide { display: none; } }
+
+/* Only with the script running: without it, or with Reduce Motion, the bar
+   keeps its icon and there is no masthead. */
+.mast { display: none; }
+.masthead .mast { position: relative; z-index: 51; display: flex; justify-content: center; margin-top: 12px; pointer-events: none; }
+.masthead .mast .icon { width: clamp(104px, 15vw, 152px); height: auto; aspect-ratio: 1; transform-origin: 50% 50%; will-change: transform; }
+.masthead .top:not(.docked) .home .icon { opacity: 0; }
+.masthead .top.docked ~ .mast .icon { visibility: hidden; }
 
 /* ── Hero */
 
 .hero { text-align: center; padding-block: clamp(36px, 7vh, 72px) 0; }
+.masthead .hero { padding-top: clamp(28px, 5vh, 48px); }
 .hero .stage { margin: 0 auto clamp(32px, 5vh, 48px); width: min(200px, 48vw); aspect-ratio: 1; }
 html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .vault { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); width: 100%; height: 100%; place-items: center; }
