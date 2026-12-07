@@ -58,7 +58,7 @@ final class MotionGuardTests: XCTestCase {
     /// fade-through in `SharedAxis`, where the face is gone before the curve
     /// can be read.
     func testNothingEasesInOutsideSharedAxis() throws {
-        let allowed: Set<String> = ["Views/Components/LiquidGlassModifiers.swift"]
+        let allowed: Set<String> = ["Views/Components/SurfaceModifiers.swift"]
         let offenders = Set(
             try sources()
                 .filter { occurrences(of: #"\.easeIn\("#, in: $0.code) > 0 }
@@ -105,7 +105,7 @@ final class MotionGuardTests: XCTestCase {
     ///
     /// Lower this number. Never raise it.
     func testHandTypedCurvesDoNotSpread() throws {
-        let ceiling = 34
+        let ceiling = 29
         let pattern = #"\.(snappy|smooth|easeInOut|easeOut|easeIn|spring|linear|bouncy|interactiveSpring)\("#
         let counts = try sources()
             .map { (path: $0.path, n: occurrences(of: pattern, in: $0.code)) }

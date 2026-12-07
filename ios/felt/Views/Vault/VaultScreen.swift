@@ -6,6 +6,7 @@ struct VaultScreen: View {
     @EnvironmentObject private var walletManager: WalletManager
     @EnvironmentObject private var navigationManager: NavigationManager
     @ObservedObject private var vault = VaultManager.shared
+    @ObservedObject private var espresso = EspressoChecks.shared
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -19,6 +20,9 @@ struct VaultScreen: View {
                         walletManager.network.transactionExplorerURL(txid: $0.id)
                     },
                     publicListURL: publicListURL,
+                    espresso: espressoState,
+                    isLookingUpEspresso: espresso.isLooking,
+                    onLookAgain: { Task { await espresso.lookUp(force: true) } },
                     onMoveOut: vault.moveBack,
                     onCancel: vault.cancelSearch,
                     onDone: {
@@ -33,12 +37,16 @@ struct VaultScreen: View {
         .task {
             vault.attach(to: walletManager)
             await vault.refresh()
+            if espressoState != nil { await espresso.lookUp() }
             // While this screen is waiting on the network (bitcoin on its way
             // to the wallet, into the vault or back out of it), look often, as
             // the Receive tab does, so the screen does not sit still for minutes.
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))
                 if isWaitingOnTheNetwork { await walletManager.sync() }
+                // Espresso's list, only while the vault's spend is in a block
+                // and not yet found in it. At most once a minute.
+                if espressoState != nil { await espresso.lookUp() }
             }
         }
     }
@@ -58,6 +66,15 @@ struct VaultScreen: View {
             vault.minimumAmount, useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol
         )
         return .receive(note: "The vault is filled from your wallet. It takes \(least) or more.")
+    }
+
+    /// What Espresso's list says about the vault, once its bitcoin is moving
+    /// back out: before that there is nothing of it anyone can check.
+    /// Bitcoin's main network only.
+    private var espressoState: EspressoChecks.State? {
+        guard walletManager.network == .bitcoin, let status = vault.status, let spend = status.spendID,
+              status.stage == .movingOut || status.stage == .movedOut else { return nil }
+        return espresso.state(forTransaction: spend)
     }
 
     /// Espresso's explorer lists Bitcoin's main network only.

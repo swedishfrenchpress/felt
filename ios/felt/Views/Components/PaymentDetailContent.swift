@@ -218,6 +218,7 @@ struct ActivityDetailSheet<Content: View>: View {
                     ToolbarItem(placement: .principal) {
                         Text(title).font(.headline)
                     }
+                    .withoutSharedBackground()
                 }
         }
         .walletSheetSurface(fillsScreen: !fitsContent)

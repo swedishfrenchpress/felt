@@ -294,7 +294,7 @@ struct AppLockView: View {
                 Button(action: { Task { await appLock.authenticate() } }) {
                     Text("Unlock")
                 }
-                .glassButton()
+                .capsuleButton()
                 .disabled(appLock.isAuthenticating)
                 .opacity(appLock.isAuthenticating ? 0.5 : 1)
                 .padding(.horizontal)

@@ -170,12 +170,21 @@ struct CurrencyPickerSheet: View {
             }
 
             Button(action: { Task { await priceService.fetchPrice() } }) {
-                if priceService.isFetching {
-                    ProgressView()
-                } else {
+                // The glyph and the spinner share one box, so the button
+                // keeps its width and "Updated" beside it holds still.
+                ZStack {
                     Image(systemName: "arrow.clockwise")
                         .foregroundStyle(Color.accentColor)
+                        .opacity(priceService.isFetching ? 0 : 1)
+                    if priceService.isFetching {
+                        ProgressView()
+                    }
                 }
+                // A finger-sized target around the glyph; the negative
+                // padding keeps the footer its height.
+                .padding(11)
+                .contentShape(Rectangle())
+                .padding(-11)
             }
             .disabled(priceService.isFetching)
             .accessibilityLabel("Refresh price")

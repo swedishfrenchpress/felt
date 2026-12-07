@@ -604,8 +604,9 @@ private final class ConfirmationToastPresenter: ObservableObject {
         ensureOverlayWindow()
         dismissTask?.cancel()
 
-        let animation: Animation? = UIAccessibility.isReduceMotionEnabled
-            ? nil
+        // Reduce Motion: the toast fades in and out where it stands.
+        let animation: Animation = UIAccessibility.isReduceMotionEnabled
+            ? CashuMotion.reducedFade
             : CashuMotion.toastEnter
         withAnimation(animation) {
             toast = ConfirmationToastMessage(text: message)
@@ -615,7 +616,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled, let self else { return }
-            withAnimation(UIAccessibility.isReduceMotionEnabled ? nil : CashuMotion.toastExit) {
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? CashuMotion.reducedFade : CashuMotion.toastExit) {
                 self.toast = nil
             }
         }
@@ -757,7 +758,7 @@ private struct ErrorBannerModifier: ViewModifier {
                         message: message,
                         severity: severity,
                         retry: retry,
-                        onDismiss: { withAnimation(CashuMotion.settle) { self.message = nil } }
+                        onDismiss: { withAnimation(dismissal) { self.message = nil } }
                     )
                     .padding(.horizontal)
                     .padding(.bottom, 8)
@@ -773,6 +774,12 @@ private struct ErrorBannerModifier: ViewModifier {
                     )
                 }
             }
-            .animation(reduceMotion ? nil : CashuMotion.settle, value: message)
+            // Arrives at an unhurried half second; leaves quickly, as the
+            // answer to a tap or the moment passing. Reduce Motion fades both.
+            .animation(message == nil ? dismissal : (reduceMotion ? CashuMotion.reducedFade : CashuMotion.settle), value: message)
+    }
+
+    private var dismissal: Animation {
+        reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade
     }
 }

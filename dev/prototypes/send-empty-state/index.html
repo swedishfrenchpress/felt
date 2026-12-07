@@ -1,0 +1,568 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: Send at zero</title>
+<style>
+  /*
+    The Send tab when the wallet holds nothing. The amount stays where it is,
+    ₿0 over $0.00, and the room the keypad would take holds one glass block,
+    drawn as the Send to sheet's Scan block is (ScanBlockButton). Three
+    readings of it. No chrome, no rendered objects, no glass of our own
+    (DESIGN.md, The No-Chrome Rule and The No-Glass Rule).
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0;
+    --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
+    --fill2: rgba(120, 120, 128, 0.16); --tonal: rgba(120, 120, 128, 0.12);
+    --tabbar: #f2f2f7; --tab-on: #fff; --tab-on-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    --caution: #000; --backdrop: #e8e8ec; --press: rgba(0, 0, 0, 0.06);
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255;
+    --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
+    --fill2: rgba(120, 120, 128, 0.32); --tonal: #1c1c1e;
+    --tabbar: #262626; --tab-on: #0b0b0b; --tab-on-shadow: none;
+    --caution: #ff9f0a; --backdrop: #141416; --press: rgba(255, 255, 255, 0.1);
+  }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--backdrop); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+
+  .mode-toggle {
+    position: fixed; top: 22px; right: 24px; z-index: 30;
+    border: 0; background: transparent; padding: 6px 2px; cursor: pointer;
+    font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .about {
+    position: fixed; left: 28px; top: 84px; width: 250px; z-index: 5;
+    font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+  }
+  .about b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+  .about p { margin: 0 0 10px; }
+  @media (max-width: 1000px) { .about { display: none; } }
+
+  /* ---------- the phone ---------- */
+  .device-wrap { position: absolute; left: 50%; top: 72px; transform-origin: top center; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--bg); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+    user-select: none; -webkit-user-select: none;
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 40; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 39;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+
+  .nav-title { position: absolute; top: 58px; left: 0; right: 0; height: 24px; text-align: center; font: 600 17px/24px -apple-system, BlinkMacSystemFont, sans-serif; z-index: 5; }
+  .nav-circle {
+    position: absolute; top: 48px; right: 16px; width: 44px; height: 44px; border-radius: 50%; z-index: 5;
+    display: grid; place-items: center; color: var(--ink);
+  }
+
+  .tabbar {
+    position: absolute; bottom: 23px; left: 50%; transform: translateX(-50%); z-index: 10;
+    width: 275px; height: 61px; border-radius: 31px; padding: 4px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: var(--tabbar);
+  }
+  .tabbar button {
+    height: 53px; border: 0; border-radius: 27px; background: transparent; color: var(--ink);
+    display: grid; place-items: center; cursor: pointer; padding: 0;
+  }
+  .tabbar button[aria-selected="true"] { background: var(--tab-on); box-shadow: var(--tab-on-shadow); }
+  .tabbar .btc { font: 400 30px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+
+  /* ---------- the amount: where the Wallet tab's balance is ---------- */
+  .hero { position: absolute; top: 120px; left: 16px; right: 16px; text-align: center; z-index: 3; }
+  .hero .amount {
+    font: 600 68px/1.1 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .hero .amount[data-dim] { opacity: 0.4; }
+  .hero .sub {
+    margin-top: 6px; height: 24px; font: 600 19px/24px -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--secondary); font-variant-numeric: tabular-nums;
+  }
+  .hero .sub[data-caution] { color: var(--caution); font-weight: 500; font-size: 17px; }
+
+  /* Two faces of the same screen swap with the house cross-fade (0.25 s). */
+  .face { position: absolute; inset: 0; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .face[data-off] { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1), visibility 0s 250ms; }
+
+  .available {
+    position: absolute; top: 351px; left: 0; right: 0; text-align: center;
+    font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums;
+  }
+  .pad { position: absolute; top: 389px; left: 20px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .pad button {
+    height: 75px; border: 0; background: transparent; color: var(--ink); cursor: pointer; padding: 0;
+    font: 400 36px/1 -apple-system, BlinkMacSystemFont, sans-serif; border-radius: 16px;
+    transition: background-color 200ms ease-out;
+  }
+  .pad button:active { background: var(--press); transition-duration: 60ms; }
+  .pad button.blank { pointer-events: none; }
+
+  .cta {
+    position: absolute; top: 695px; left: 16px; right: 16px; height: 55px; border: 0; border-radius: 28px;
+    background: var(--tonal); color: var(--ink); cursor: pointer;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .cta:active { transform: scale(0.97); opacity: 0.85; }
+  .cta:disabled { color: var(--tertiary); cursor: default; transform: none; }
+  .cta:focus-visible, .art:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; }
+
+  /* The room between the amount and the button. */
+  .room { position: absolute; top: 236px; left: 24px; right: 24px; height: 446px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .pic { width: 140px; height: 140px; display: grid; place-items: center; }
+  .es-title { font: 600 22px/28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; text-align: center; letter-spacing: -0.01em; margin-top: 12px; }
+  .es-desc { font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); text-align: center; margin-top: 4px; max-width: 300px; }
+
+  /* The block card's glass block: frame corners 22%, a face inset 12.5%. */
+  .block { position: relative; border-radius: 22%; }
+  .block.glass { background: var(--fill2); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.08); }
+  .block .face-in { position: absolute; inset: 12.5%; border-radius: 17.6%; overflow: hidden; background: var(--fill2); }
+  .block .face-in canvas { position: absolute; inset: 0; }
+  .block canvas, .bare canvas { display: block; }
+
+  .art {
+    border: 0; padding: 0; background: none; color: inherit; cursor: pointer; display: grid; place-items: center;
+    border-radius: 24px; -webkit-tap-highlight-color: transparent;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .art[data-down] { transform: scale(0.96); transition-duration: 90ms; }
+
+
+
+  /* ---------- picker: harness chrome, from the prototype skill's spec ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker-replay { padding: 0 10px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .art, .cta, .face, .hero .amount { transition: none; }
+  }
+</style>
+</head>
+<body data-mode="dark">
+
+<button class="mode-toggle" id="mode">Light mode</button>
+<div class="about" id="about"></div>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Still</button>
+  <button class="proto-picker-item">Lit line</button>
+  <button class="proto-picker-item">Hollow</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<div class="device-wrap" id="wrap">
+  <div class="device" id="device">
+    <div class="island"></div>
+    <div class="statusbar">
+      <span>23:01</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+        <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity="0.4"/></svg>
+      </span>
+    </div>
+
+    <div class="nav-title" id="nav-title">Send</div>
+    <div class="nav-circle" id="nav-scan" aria-label="Scan QR Code">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 8.5V6.5a3 3 0 0 1 3-3h2M15.5 3.5h2a3 3 0 0 1 3 3v2M20.5 15.5v2a3 3 0 0 1-3 3h-2M8.5 20.5h-2a3 3 0 0 1-3-3v-2"/></svg>
+    </div>
+
+    <div id="stage"></div>
+
+    <div class="tabbar" role="tablist" aria-label="Tabs">
+      <button role="tab" aria-selected="false" aria-label="Receive" data-tab="receive"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15.5M5.5 13l6.5 6.5 6.5-6.5"/></svg></button>
+      <button role="tab" aria-selected="false" aria-label="Wallet" data-tab="wallet"><span class="btc">₿</span></button>
+      <button role="tab" aria-selected="true" aria-label="Send" data-tab="send"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4.5M5.5 11 12 4.5l6.5 6.5"/></svg></button>
+    </div>
+  </div>
+</div>
+
+<script>
+{
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const device = document.getElementById('device');
+const stageEl = document.getElementById('stage');
+const about = document.getElementById('about');
+const navTitle = document.getElementById('nav-title');
+const PRICE = 97000; // dollars per bitcoin, for the conversion line
+
+// ---------------- theme ----------------
+const modeBtn = document.getElementById('mode');
+const setMode = (m) => {
+  document.body.dataset.mode = m;
+  modeBtn.textContent = m === 'dark' ? 'Light mode' : 'Dark mode';
+};
+modeBtn.addEventListener('click', () => setMode(document.body.dataset.mode === 'dark' ? 'light' : 'dark'));
+try { const m = new URLSearchParams(location.search).get('mode'); if (m === 'light' || m === 'dark') setMode(m); } catch (e) {}
+const isDark = () => document.body.dataset.mode === 'dark';
+const ink = () => (isDark() ? '255,255,255' : '0,0,0');
+
+// ---------------- fit the phone to the window ----------------
+const wrap = document.getElementById('wrap');
+function fit() {
+  const s = Math.min(1, (innerHeight - 96) / 876, (innerWidth - 32) / 417);
+  wrap.style.transform = `translateX(-50%) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+// ---------------- money ----------------
+const fmtSats = (n) => '₿' + n.toLocaleString('en-US');
+const fmtUsd = (n) => '$' + (n * PRICE / 1e8).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// The amount sits exactly where the Wallet tab's balance does; a long one shrinks to fit.
+function heroHTML() {
+  return `<div class="hero" aria-live="polite"><div class="amount">₿0</div><div class="sub">$0.00</div></div>`;
+}
+function setHero(stage, sats) {
+  const amount = stage.querySelector('.hero .amount');
+  const sub = stage.querySelector('.hero .sub');
+  amount.textContent = fmtSats(sats);
+  amount.style.fontSize = '';
+  const max = amount.parentElement.clientWidth;
+  if (amount.scrollWidth > max) amount.style.fontSize = `${68 * Math.max(0.5, max / amount.scrollWidth)}px`;
+  // Nothing to spend: any amount is more than the wallet holds.
+  const over = sats > 0;
+  amount.toggleAttribute('data-dim', over);
+  sub.toggleAttribute('data-caution', over);
+  sub.textContent = over ? 'Not enough bitcoin' : fmtUsd(0);
+}
+
+// The number pad, its digits taking over the amount.
+function padHTML() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+  return `<div class="pad">${keys.map((k) => k === ''
+    ? '<button class="blank" aria-hidden="true" tabindex="-1"></button>'
+    : k === 'del'
+      ? '<button data-k="del" aria-label="Delete"><svg width="30" height="24" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 3h16a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1-2.5 2.5h-16L2 12Z"/><path d="m13 8 8 8M21 8l-8 8"/></svg></button>'
+      : `<button data-k="${k}">${k}</button>`).join('')}</div>`;
+}
+function wirePad(stage, onChange) {
+  let digits = '';
+  stage.querySelector('.pad').addEventListener('click', (e) => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    if (!k) return;
+    if (k === 'del') digits = digits.slice(0, -1);
+    else if (digits.length < 12 && !(digits === '' && k === '0')) digits += k;
+    const sats = digits ? parseInt(digits, 10) : 0;
+    setHero(stage, sats);
+    onChange?.(sats);
+  });
+}
+
+// ---------------- cells: the vault grid's rounded squares ----------------
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(devicePixelRatio || 1, 3) * 1.5; // the phone may be scaled; stay sharp
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  return { c, ctx };
+}
+function cell(ctx, x, y, s, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, s, s, r); else ctx.rect(x, y, s, s);
+  ctx.fill();
+}
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+
+// Liquid from the block card: ink at 34% fading out below a lit line.
+function liquid(ctx, w, h, surface, depth, I) {
+  if (surface >= h) return;
+  const top = Math.max(surface, 0), bottom = Math.min(h, surface + depth);
+  const g = ctx.createLinearGradient(0, surface, 0, surface + depth);
+  g.addColorStop(0, `rgba(${I},0.34)`);
+  g.addColorStop(1, `rgba(${I},0)`);
+  ctx.fillStyle = g; ctx.fillRect(0, top, w, bottom - top);
+  if (surface > 0) { ctx.fillStyle = `rgba(255,255,255,${isDark() ? 0.5 : 0.7})`; ctx.fillRect(0, surface, w, 1.5); }
+}
+
+// Runs a draw loop for `until` ms (forever if omitted; 0 draws once).
+// Under Reduce Motion it draws once. A theme flip redraws.
+function loop(draw, until) {
+  let raf, alive = true;
+  const t0 = performance.now();
+  const tick = (now) => {
+    if (!alive) return;
+    const t = now - t0;
+    draw(t, now);
+    if (until === undefined || t < until) raf = requestAnimationFrame(tick);
+  };
+  if (reduceMotion || until === 0) draw(reduceMotion ? 1e9 : 0, performance.now());
+  else raf = requestAnimationFrame(tick);
+  const mo = new MutationObserver(() => draw(reduceMotion ? 1e9 : performance.now() - t0, performance.now()));
+  mo.observe(document.body, { attributes: true, attributeFilter: ['data-mode'] });
+  return () => { alive = false; cancelAnimationFrame(raf); mo.disconnect(); };
+}
+
+// Press, then act on release; a drag does not count as a tap.
+function pressable(el, onTap) {
+  let start = null;
+  el.addEventListener('pointerdown', (e) => { start = [e.clientX, e.clientY]; el.setAttribute('data-down', ''); });
+  const end = (e) => {
+    el.removeAttribute('data-down');
+    if (!start) return;
+    const moved = Math.hypot(e.clientX - start[0], e.clientY - start[1]);
+    start = null;
+    if (e.type === 'pointerup' && moved < 8) onTap();
+  };
+  el.addEventListener('pointerup', end);
+  el.addEventListener('pointercancel', end);
+  el.addEventListener('pointerleave', () => { el.removeAttribute('data-down'); start = null; });
+  el.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onTap(); } });
+}
+
+// The empty face and the entry face, swapped by "Enter an amount". The empty
+// face drops "₿0 available": ₿0 is already the big number.
+function twoFaces(emptyHTML) {
+  return heroHTML() + `
+    <div class="face" data-face="empty">${emptyHTML}
+      <button class="cta" data-enter>Enter an amount</button>
+    </div>
+    <div class="face" data-face="entry" data-off>
+      <div class="available">${fmtSats(0)} available</div>
+      ${padHTML()}
+      <button class="cta" disabled>Continue</button>
+    </div>`;
+}
+function wireTwoFaces(stage, delay = 0) {
+  wirePad(stage);
+  stage.querySelector('[data-enter]').addEventListener('click', () => enterAmount(stage, delay));
+}
+
+// The Send arrow on a nine by nine face, as the Scan block's QR is drawn:
+// the mark at 55% ink, the rest at 10%.
+const ARROW = [
+  '....#....',
+  '...###...',
+  '..#.#.#..',
+  '.#..#..#.',
+  '....#....',
+  '....#....',
+  '....#....',
+  '....#....',
+  '....#....',
+];
+
+// One glass block on the page. Returns its draw function and a top-up.
+// mark: 'arrow' or 'none'. rise: the lit line passes up every 5.2 s.
+function glassBlock(stage, size, { mark = 'arrow', rise = false } = {}) {
+  const face = stage.querySelector('.face-in');
+  const F = size * 0.75;
+  const { c, ctx } = makeCanvas(F, F);
+  face.append(c);
+  const margin = F * 0.123, P = (F - 2 * margin) / 9, S = P * 0.66;
+  const FIRST = 900, PERIOD = 5200, RISE = 1100, TOP_UP = 280;
+  let topUpAt = -1;
+  const draw = (t, now) => {
+    const I = ink();
+    ctx.clearRect(0, 0, F, F);
+    let surface = Infinity, depth = F * 0.35;
+    if (rise && !reduceMotion && t > FIRST) {
+      const k = ((t - FIRST) % PERIOD) / RISE;
+      if (k <= 1) surface = F + 2 - easeInOut(k) * (F + 14);
+    }
+    if (topUpAt >= 0) {
+      // The block card's top-up: the liquid fills the face, strong ease-out.
+      const u = reduceMotion ? 1 : Math.min(1, (now - topUpAt) / TOP_UP);
+      surface = F - (1 - Math.pow(1 - u, 3)) * F; depth = F;
+    }
+    if (mark === 'arrow') {
+      for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+        const on = ARROW[y][x] === '#';
+        let a = on ? 0.55 : 0.1;
+        const d = margin + (y + 0.5) * P - surface;
+        if (d > -P && d < depth) {
+          const lit = Math.exp(-Math.pow(d / (P * 1.6), 2));
+          a = on ? a + (1 - a) * lit : a + lit * 0.2;
+        }
+        ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+        cell(ctx, margin + x * P + (P - S) / 2, margin + y * P + (P - S) / 2, S, S * 0.28);
+      }
+    }
+    liquid(ctx, F, F, surface, depth, I);
+  };
+  return { draw, topUp: () => { topUpAt = performance.now(); } };
+}
+
+function blockHTML(size, { pressable = false, label = 'An empty block' } = {}) {
+  const block = `<div class="block glass" style="width:${size}px;height:${size}px"><div class="face-in"></div></div>`;
+  return pressable
+    ? `<button class="art pic" aria-label="Enter an amount">${block}</button>`
+    : `<div class="pic" role="img" aria-label="${label}">${block}</div>`;
+}
+const COPY = `<div class="es-title">No Bitcoin to Send</div>
+  <div class="es-desc">Bitcoin you receive will be ready to send from here.</div>`;
+
+function enterAmount(stage, delay = 0) {
+  const go = () => {
+    stage.querySelector('[data-face="empty"]').setAttribute('data-off', '');
+    stage.querySelector('[data-face="entry"]').removeAttribute('data-off');
+  };
+  if (delay && !reduceMotion) setTimeout(go, delay); else go();
+}
+
+// ================================================================
+// 1. Still: the block from the Scan button, at empty-state size, the
+//    Send arrow on its face. Nothing moves; the Send tab is a tab.
+// ================================================================
+function stillVariant() {
+  const SIZE = 116;
+  return {
+    name: 'Still',
+    about: `<p>The Block you liked, brought in line with main. The block is the Scan block's glass at empty-state size, in the empty vault's 140 pt frame, with the Send arrow drawn as the Scan block draws its QR: the mark at 55% ink, the rest at 10%.</p>
+      <p>Nothing moves, not even on arrival. The Send tab is a tab, like Home, which has no entrance because it opens many times a day.</p>
+      <p>The picture shows no data, so it keeps its title and line. Enter an amount cross-fades to the keypad.</p>`,
+    html: twoFaces(`<div class="room">${blockHTML(SIZE)}${COPY}</div>`),
+    init(stage) {
+      wireTwoFaces(stage);
+      const b = glassBlock(stage, SIZE, { mark: 'arrow' });
+      return loop(b.draw, 0);
+    },
+  };
+}
+
+// ================================================================
+// 2. Lit line: the same block, alive the way the Scan block is. The
+//    waiting liquid's lit line rises through the arrow every 5.2 s.
+// ================================================================
+function litLineVariant() {
+  const SIZE = 116;
+  return {
+    name: 'Lit line',
+    about: `<p>The same block, with the Scan block's motion. Every 5.2 s the waiting liquid's lit line rises through the face over 1.1 s, lighting the arrow's cells as it passes. It never fills: there is nothing to send.</p>
+      <p>Enter an amount tops the block up, the block card's top-up, and the keypad cross-fades in as it fills, so the tap answers at once.</p>
+      <p>Reduce Motion: it stands still and the top-up is skipped.</p>`,
+    html: twoFaces(`<div class="room">${blockHTML(SIZE)}${COPY}</div>`),
+    init(stage) {
+      const b = glassBlock(stage, SIZE, { mark: 'arrow', rise: true });
+      wireTwoFaces(stage, 120);
+      stage.querySelector('[data-enter]').addEventListener('click', b.topUp);
+      return loop(b.draw);
+    },
+  };
+}
+
+// ================================================================
+// 3. Hollow: the emptiest reading. No arrow, just glass with nothing
+//    in it, a little larger. The block itself is the way in.
+// ================================================================
+function hollowVariant() {
+  const SIZE = 128;
+  return {
+    name: 'Hollow',
+    about: `<p>The plainest reading: the glass block with nothing on its face and nothing in it. The empty block is the whole idea, so the arrow goes; the title says what it is.</p>
+      <p>The block is also a control. Tap it, or the button, and it fills with the block card's top-up while the keypad cross-fades in. Press feedback is the app's 0.96 press scale.</p>`,
+    html: twoFaces(`<div class="room">${blockHTML(SIZE, { pressable: true })}${COPY}</div>`),
+    init(stage) {
+      const b = glassBlock(stage, SIZE, { mark: 'none' });
+      wireTwoFaces(stage, 120);
+      let stop = loop(b.draw, 0);
+      const fill = () => { stop(); b.topUp(); stop = loop(b.draw, 400); };
+      stage.querySelector('[data-enter]').addEventListener('click', fill);
+      pressable(stage.querySelector('.art'), () => { fill(); enterAmount(stage, 120); });
+      return () => stop();
+    },
+  };
+}
+
+// ---------------- tabs ----------------
+const tabs = [...document.querySelectorAll('.tabbar [data-tab]')];
+function selectTab(name) { tabs.forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === name))); }
+tabs.forEach((b) => b.addEventListener('click', () => {
+  // Coming back to Send starts it fresh, as the app clears it.
+  if (b.dataset.tab === 'send') mount(current);
+}));
+
+// ---------------- picker wiring (from the skill's reference) ----------------
+const variants = [stillVariant(), litLineVariant(), hollowVariant()];
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0, cleanup = () => {};
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function mount(i) {
+  cleanup(); cleanup = () => {};
+  selectTab('send');
+  navTitle.textContent = 'Send';
+  stageEl.innerHTML = '';
+  requestAnimationFrame(() => {
+    const v = variants[i];
+    stageEl.innerHTML = v.html;
+    about.innerHTML = `<b>${v.name}</b>${v.about}`;
+    try { cleanup = v.init(stageEl) || (() => {}); } catch (err) { console.error(err); }
+  });
+}
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j === i); if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+let requested = 1;
+try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>

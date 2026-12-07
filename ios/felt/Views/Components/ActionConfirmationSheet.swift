@@ -61,7 +61,7 @@ struct ActionConfirmationSheet: View {
             dismiss()
             action()
         }
-        .glassButton(destructive: destructive)
+        .capsuleButton(destructive: destructive)
         .disabled(submitted)
     }
 }

@@ -47,14 +47,19 @@ struct TransactionAmountColumn: View {
                 }
                 .foregroundStyle(amountColor)
 
-                if let secondaryAmount = display.secondary {
-                    Text(settings.hideBalances ? AmountFormatter.hiddenDigits : secondaryAmount)
+                // With fiat on, the line is there before the price is: when
+                // the price lands, the amount above stays where it is and the
+                // row keeps its height. A sub-cent amount keeps it too, so
+                // its row matches the others.
+                if settings.showFiatBalance || display.secondary != nil {
+                    Text(settings.hideBalances ? AmountFormatter.hiddenDigits : (display.secondary ?? " "))
                         .font(.subheadline)
                         .monospacedDigit()
                         .lineLimit(1)
                         .minimumScaleFactor(isStacked ? 0.5 : 1)
                         .foregroundStyle(.secondary)
-                        .opacity(settings.hideBalances ? 0 : 1)
+                        .opacity(settings.hideBalances || display.secondary == nil ? 0 : 1)
+                        .accessibilityHidden(display.secondary == nil)
                 }
             }
             .id(AmountColumnSwap(primary: settings.homeBalancePrimary, hidden: settings.hideBalances))
@@ -89,7 +94,7 @@ struct TransactionAmountColumn: View {
     }
 
     private var swapAnimation: Animation {
-        reduceMotion ? CashuMotion.reducedFade : CashuMotion.valueRoll
+        reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip
     }
 }
 

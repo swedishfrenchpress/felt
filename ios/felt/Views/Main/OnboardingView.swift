@@ -98,7 +98,7 @@ struct OnboardingView: View {
             }
             // The chassis ground: solid on scrolling steps (content must not
             // bleed under the CTAs), clear on the field pair so the field
-            // continues faintly behind the glass
+            // continues faintly behind the
             // buttons. Driven by opacity, not a style swap, so it dissolves
             // inside the same 0.28s transaction as the field itself when the
             // pair is entered or left.
@@ -407,7 +407,7 @@ struct OnboardingView: View {
     private var seedAcknowledgeRow: some View {
         Button(action: {
             HapticFeedback.selection()
-            withAnimation(CashuMotion.settle) { seedAcknowledged.toggle() }
+            withAnimation(CashuMotion.flip) { seedAcknowledged.toggle() }
         }) {
             HStack(spacing: 12) {
                 Image(systemName: seedAcknowledged ? "checkmark.circle.fill" : "circle")
@@ -416,7 +416,7 @@ struct OnboardingView: View {
                     .contentTransition(.symbolEffect(.replace))
                     // Value-scoped so the checkbox flip stays animated
                     // under the chassis' step-change shield.
-                    .animation(CashuMotion.settle, value: seedAcknowledged)
+                    .animation(CashuMotion.flip, value: seedAcknowledged)
                 Text("I've written down my seed phrase and stored it safely.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -840,7 +840,7 @@ struct OnboardingView: View {
             // gesture used to target an invisible rectangle.
             .padding(20)
             .frame(maxWidth: .infinity)
-            .liquidGlass(in: RoundedRectangle(cornerRadius: 14))
+            .quietSurface(in: RoundedRectangle(cornerRadius: 14))
             // Must match the card's shape, not a bare rect, so the hit area is
             // exactly the surface the user can see.
             .contentShape(RoundedRectangle(cornerRadius: 14))
@@ -894,8 +894,9 @@ struct OnboardingView: View {
     }
 
     private func copyMnemonic() {
-        UIPasteboard.general.string = mnemonicWords.joined(separator: " ")
-        HapticFeedback.selection()
+        SeedPhrase.copyToClipboard(mnemonicWords.joined(separator: " "))
+        // A finished copy, as every other Copy in the app confirms it.
+        HapticFeedback.notification(.success)
         ConfirmationToast.show("Copied recovery phrase")
     }
 

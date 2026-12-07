@@ -126,7 +126,6 @@ struct SeedWordEntryField: View {
             }
         }
         .padding(.horizontal, OnboardingMetrics.gutter)
-        .animation(reduceMotion ? nil : .snappy(duration: 0.2), value: entry.completions)
         .animation(reduceMotion ? nil : CashuMotion.crossFade, value: rejected)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: entry.isReviewing)
     }
@@ -149,7 +148,7 @@ struct SeedWordEntryField: View {
             if remaining > depth {
                 RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius)
                     .fill(.clear)
-                    .liquidGlassInput(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
+                    .inputSurface(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
                     .frame(height: cardHeight)
                     .scaleEffect(SeedEntryMetrics.ghostScales[depth], anchor: .bottom)
                     .offset(y: SeedEntryMetrics.ghostOffsets[depth])
@@ -182,7 +181,7 @@ struct SeedWordEntryField: View {
         }
         .padding(SeedEntryMetrics.cardPadding)
         .frame(height: cardHeight)
-        .liquidGlassInput(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
+        .inputSurface(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
         .overlay {
             if rejected {
                 RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius)
@@ -450,7 +449,7 @@ private struct SeedWordReviewGrid: View {
     var body: some View {
         RecoveryWordGrid(words: words, onSelect: onSelect)
             .padding(SeedEntryMetrics.cardPadding)
-            .liquidGlassInput(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
+            .inputSurface(in: RoundedRectangle(cornerRadius: SeedEntryMetrics.cardRadius))
     }
 }
 

@@ -30,6 +30,9 @@ struct SendView: View {
     @State private var showsScanner = false
     /// A scan taken on this tab, held until its scanner has closed.
     @State private var scannedRequest: BitcoinRequest?
+    /// "Enter an amount" was tapped on the empty state, so the keypad shows
+    /// although there is nothing to spend.
+    @State private var entersAmount = false
     @ObservedObject private var vault = VaultManager.shared
 
     // MARK: Amount
@@ -43,6 +46,14 @@ struct SendView: View {
     private var amountSats: UInt64 {
         if isUsingMax { return walletManager.balance }
         return requestedSats ?? AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
+    }
+
+    /// Nothing to spend and nothing started: the keypad gives way to the
+    /// empty state. Only once the wallet's history has been read, so a funded
+    /// wallet never flashes it on launch.
+    private var showsEmptyState: Bool {
+        walletManager.hasLoadedTransactions && walletManager.balance == 0
+            && destination == nil && amountString.isEmpty && !isUsingMax && !entersAmount
     }
 
     private var exceedsBalance: Bool {
@@ -86,6 +97,7 @@ struct SendView: View {
                 .scrollIndicators(.hidden)
             }
             .animation(CashuMotion.reflow, value: destination)
+            .animation(CashuMotion.crossFade, value: showsEmptyState)
             .navigationTitle("Send")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -102,6 +114,7 @@ struct SendView: View {
                     .accessibilityHint("Opens the QR scanner")
                     .accessibilityIdentifier("send-scan-button")
                 }
+                .withoutSharedBackground()
             }
             .sheet(isPresented: $showsScanner, onDismiss: scannerDidDismiss) {
                 ScannerWrapperView(onIntake: handleScan)
@@ -135,6 +148,10 @@ struct SendView: View {
                 return
             }
             amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
+        }
+        .onChange(of: isSelected) { _, selected in
+            // Leaving with nothing typed puts the empty state back for next time.
+            if !selected, amountString.isEmpty { entersAmount = false }
         }
         .onChange(of: walletManager.balance) { _, balance in
             // Max means the whole balance, whatever it becomes.
@@ -181,41 +198,66 @@ struct SendView: View {
                     .transition(.opacity)
             }
 
-            Spacer(minLength: 0)
-
-            SpendableBalanceRow(
-                balanceText: AmountFormatter.sats(
-                    walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
-                ),
-                onUseMax: walletManager.balance > 0 ? useMax : nil,
-                isUsingMax: isUsingMax
-            )
-            // Aligned to the number pad below, not the CTA.
-            .padding(.horizontal, NumberPadMetrics.gutter)
-            .padding(.bottom, 8)
-
-            NumberPadAmountInput(amountString: Binding(
-                get: { amountString },
-                set: { value in
-                    // Typing takes over from Max, and from an
-                    // amount a request asked for.
-                    isUsingMax = false
-                    requestedSats = nil
-                    amountString = value
+            // The two faces under the amount trade places by cross-fade; the
+            // amount itself never moves.
+            if showsEmptyState {
+                Group {
+                    Spacer(minLength: 24)
+                    SendEmptyState()
+                    Spacer(minLength: 24)
+                    Button {
+                        HapticFeedback.selection()
+                        entersAmount = true
+                    } label: {
+                        Text("Enter an amount")
+                    }
+                    .flatSheetSecondaryButton()
+                    .accessibilityIdentifier("send-enter-amount")
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
                 }
-            ), unit: entryUnit)
-            .padding(.horizontal, NumberPadMetrics.gutter)
+                .transition(.opacity)
+            } else {
+                Group {
+                    Spacer(minLength: 0)
 
-            Button(action: continueFromAmount) {
-                Text("Continue")
+                    SpendableBalanceRow(
+                        balanceText: AmountFormatter.sats(
+                            walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                        ),
+                        onUseMax: walletManager.balance > 0 ? useMax : nil,
+                        isUsingMax: isUsingMax
+                    )
+                    // Aligned to the number pad below, not the CTA.
+                    .padding(.horizontal, NumberPadMetrics.gutter)
+                    .padding(.bottom, 8)
+
+                    NumberPadAmountInput(amountString: Binding(
+                        get: { amountString },
+                        set: { value in
+                            // Typing takes over from Max, and from an
+                            // amount a request asked for.
+                            isUsingMax = false
+                            requestedSats = nil
+                            amountString = value
+                        }
+                    ), unit: entryUnit)
+                    .padding(.horizontal, NumberPadMetrics.gutter)
+
+                    Button(action: continueFromAmount) {
+                        Text("Continue")
+                    }
+                    // Quiet tonal fill: the amount is not the commit.
+                    .flatSheetSecondaryButton()
+                    .disabled(!canContinue)
+                    .accessibilityIdentifier("send-continue")
+                    .padding(.horizontal)
+                    .padding(.top, 12)
+                    .padding(.bottom, 16)
+                }
+                .transition(.opacity)
             }
-            // Quiet tonal fill: the amount is not the commit.
-            .flatSheetSecondaryButton()
-            .disabled(!canContinue)
-            .accessibilityIdentifier("send-continue")
-            .padding(.horizontal)
-            .padding(.top, 12)
-            .padding(.bottom, 16)
         }
     }
 
@@ -317,6 +359,7 @@ struct SendView: View {
         isUsingMax = false
         requestedSats = nil
         destination = nil
+        entersAmount = false
         if showingHistory {
             navigationManager.openHistory()
         } else {
@@ -380,6 +423,15 @@ struct SendSheet: View {
 
     // Result
     @State private var sent: PreparedSend?
+    /// When the payment went out, and how long one of its fee usually waits:
+    /// the sent face's grid climbs with that wait.
+    @State private var sentAt: Date?
+    @State private var expectedWait: TimeInterval?
+    #if DEBUG
+    /// The catalog's stand-in for the wallet seeing the payment's block.
+    @State private var previewLandedHeight: UInt32?
+    private var previewLandsAfter: TimeInterval?
+    #endif
     @State private var failureMessage: String?
 
     init(
@@ -405,25 +457,28 @@ struct SendSheet: View {
     #if DEBUG
     /// A face of the sheet with made-up values, for the debug catalog.
     enum Preview {
-        case review, insufficient, feesUnavailable, sending, sent, failed, unconfirmed
+        case sendTo, review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
     }
 
-    init(preview: Preview) {
-        let address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
+    init(preview: Preview, data: CatalogData = .demo) {
+        let sample = CatalogSamples.send(data)
+        let address = sample.address
         let destination = BitcoinRequest(address: address, amountSats: nil)
         self.init(
-            request: SendSheetRequest(amount: .exact(25_000), destination: destination, startsAtSendTo: false),
+            request: SendSheetRequest(amount: .exact(sample.amount), destination: destination, startsAtSendTo: false),
             onDestination: { _ in }, onSent: {}, onDone: {}, onViewHistory: {}
         )
         func send(_ fee: UInt64) -> PreparedSend {
-            PreparedSend(id: UUID(), address: address, amount: 25_000, fee: fee, txid: "preview")
+            PreparedSend(id: UUID(), address: address, amount: sample.amount, fee: fee, txid: "preview")
         }
-        var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [
-            .fast: .success(send(1_410)), .normal: .success(send(705)), .slow: .success(send(141)),
-        ]
+        var results: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
+        for speed in FeeSpeed.allCases {
+            results[speed] = sample.fees[speed].map { .success(send($0)) } ?? .failure(.insufficientFunds)
+        }
         var step = Step.review
         var feesUnavailable = false
         switch preview {
+        case .sendTo: step = .sendTo
         case .review: break
         case .insufficient:
             results[.fast] = .failure(.insufficientFunds)
@@ -432,7 +487,7 @@ struct SendSheet: View {
             results = [:]
             feesUnavailable = true
         case .sending: step = .sending
-        case .sent: step = .sent
+        case .sent, .landing, .landed: step = .sent
         case .failed: step = .failed
         case .unconfirmed: step = .unconfirmed
         }
@@ -442,9 +497,24 @@ struct SendSheet: View {
         _isLoadingReview = State(initialValue: false)
         // Nothing to load: the values above are the review.
         _didStartReview = State(initialValue: true)
-        _sent = State(initialValue: send(705))
+        _sent = State(initialValue: send(sample.fees[.normal] ?? sample.fees.values.min() ?? 705))
+        if step == .sent {
+            _sentAt = State(initialValue: Date().addingTimeInterval(-sample.sentAgo))
+            _expectedWait = State(initialValue: 10 * 60)
+        }
+        if preview == .landed { _previewLandedHeight = State(initialValue: 978_930) }
+        if preview == .landing { previewLandsAfter = 3 }
     }
     #endif
+
+    /// The block the sent payment is in, once the wallet has seen it.
+    private var landedHeight: UInt32? {
+        #if DEBUG
+        if let previewLandedHeight { return previewLandedHeight }
+        #endif
+        guard let sent else { return nil }
+        return walletManager.transactions.first { $0.id == sent.txid }?.confirmedHeight
+    }
 
     private var selected: Result<PreparedSend, WalletError>? { prepared[speed] }
 
@@ -469,6 +539,14 @@ struct SendSheet: View {
                     // sending, sent and failed, so it owns the morph.
                     statusView(statusPhase)
                         .transition(SharedAxis.fadeThrough)
+                        #if DEBUG
+                        .task {
+                            // The catalog's landing: the block comes a moment in.
+                            guard let previewLandsAfter else { return }
+                            try? await Task.sleep(for: .seconds(previewLandsAfter))
+                            previewLandedHeight = 978_930
+                        }
+                        #endif
                 } else {
                     switch step {
                     case .sendTo: sendToFace.transition(SharedAxis.fadeThrough)
@@ -523,13 +601,23 @@ struct SendSheet: View {
 
     private var sendToFace: some View {
         VStack(alignment: .leading, spacing: 0) {
-            addressField
-                .padding(.horizontal)
-                .padding(.top, 12)
+            // Scan sits beside the field, the field's height: no row of its
+            // own, so the sheet under the field stays empty.
+            HStack(alignment: .top, spacing: 8) {
+                addressField
+                ScanBlockButton {
+                    HapticFeedback.selection()
+                    addressFocused = false
+                    showsScanner = true
+                }
+                .accessibilityIdentifier("send-to-scan")
+            }
+            .padding(.horizontal)
+            .padding(.top, 12)
 
             // The line a refusal is said on is always there, at the height of
-            // one line of it, so saying it never pushes Scan down from under
-            // a finger. A refusal that needs two lines grows it.
+            // one line of it, so saying it never moves the sheet's layout. A
+            // refusal that needs two lines grows it.
             ZStack(alignment: .topLeading) {
                 InlineNotice(message: BitcoinRequestError.notBitcoinAddress.message, severity: .caution)
                     .hidden()
@@ -543,23 +631,9 @@ struct SendSheet: View {
             .padding(.horizontal, 20)
             .padding(.top, 10)
 
-            MethodActionRow(
-                icon: "qrcode.viewfinder",
-                title: "Scan QR code",
-                subtitle: "Scan a Bitcoin address",
-                accessibilityLabel: "Scan QR code",
-                accessibilityIdentifier: "send-to-scan"
-            ) {
-                HapticFeedback.selection()
-                addressFocused = false
-                showsScanner = true
-            }
-            .padding(.horizontal)
-            .padding(.top, 10)
-
             Spacer(minLength: 0)
         }
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: inputError)
+        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: inputError)
         .onChange(of: addressText) { handleAddressChange() }
     }
 
@@ -580,12 +654,20 @@ struct SendSheet: View {
                 // The clipboard is only read when asked: a tap here, never on
                 // arrival.
                 if UIPasteboard.general.hasStrings {
-                    Button("Paste", action: pasteFromClipboard)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(.primary)
-                        .buttonStyle(.plain)
-                        .accessibilityLabel("Paste from clipboard")
-                        .accessibilityIdentifier("send-to-paste")
+                    Button(action: pasteFromClipboard) {
+                        // As Clear in its place: the padding makes the word a
+                        // finger-sized target, and the negative padding keeps
+                        // the field row its height.
+                        Text("Paste")
+                            .padding(12)
+                            .contentShape(Rectangle())
+                            .padding(-12)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.primary)
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Paste from clipboard")
+                    .accessibilityIdentifier("send-to-paste")
                 }
             } else {
                 Button {
@@ -606,7 +688,7 @@ struct SendSheet: View {
             }
         }
         .padding()
-        .liquidGlassInput(in: RoundedRectangle(cornerRadius: 12))
+        .inputSurface(in: RoundedRectangle(cornerRadius: 12))
     }
 
     /// Typing settles for a moment before it is read. A paused keystroke is
@@ -718,6 +800,10 @@ struct SendSheet: View {
                             .transition(.opacity)
                     } else if let send = selectedSend {
                         CurrencyAmountDisplay(sats: send.amount, primary: $settings.amountDisplayPrimary)
+                            // Kept off the sheet's edges, as on the Send tab,
+                            // so a long amount shrinks to fit instead of
+                            // running under them.
+                            .padding(.horizontal, HeroAmountMetrics.sideInset)
                             .transition(.opacity)
                     }
                 }
@@ -745,7 +831,14 @@ struct SendSheet: View {
                         .accessibilityIdentifier("send-review-retry")
                 } else {
                     // Quiet tonal, as every payment commit is.
-                    Button(action: send) { Text(commitTitle) }
+                    Button(action: send) {
+                        // Two lines at most: the amount may go under "Send",
+                        // but shrinks rather than breaking in the middle of
+                        // its digits.
+                        Text(commitTitle)
+                            .lineLimit(2)
+                            .minimumScaleFactor(0.4)
+                    }
                         .flatSheetSecondaryButton()
                         .disabled(selectedSend == nil)
                         .accessibilityIdentifier("send-commit")
@@ -858,7 +951,8 @@ struct SendSheet: View {
             rows.append(.init(
                 label: "To",
                 value: VaultManager.shared.isNamedVault(send.address)
-                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address)
+                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address),
+                isRecipient: true
             ))
             rows.append(.init(label: "Amount", isAmount: true, value: format(send.amount)))
             rows.append(.init(label: "Network fee", value: format(send.fee)))
@@ -872,6 +966,9 @@ struct SendSheet: View {
             failureTitle: "Payment failed",
             awaitingNetwork: step == .unconfirmed,
             onViewHistory: onViewHistory,
+            sentAt: sentAt,
+            expectedWait: expectedWait,
+            landedHeight: landedHeight,
             onDone: onDone,
             onRetry: {
                 // The payment built for the failed try is gone; build again.
@@ -901,11 +998,15 @@ struct SendSheet: View {
                 // would cut the face swap.
                 try? await Task.sleep(for: .milliseconds(1))
                 onSent()
+                if case .sent = outcome { sentAt = Date() }
                 withAnimation(CashuMotion.reflow) {
                     switch outcome {
                     case .sent: step = .sent
                     case .unconfirmed: step = .unconfirmed
                     }
+                }
+                if case .sent = outcome {
+                    expectedWait = await walletManager.usualWait(forTransaction: send.txid, fee: send.fee)
                 }
             } catch {
                 try? await Task.sleep(for: .milliseconds(1))
@@ -940,28 +1041,28 @@ struct FeeSpeedPickerSheet: View {
                     ForEach(FeeSpeed.allCases) { speed in
                         let fee = fees[speed]
                         Button(action: { select(speed) }) {
-                            HStack(spacing: 12) {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(speed.title)
-                                        .font(.body.weight(.medium))
-                                    Text(speed.detail)
-                                        .font(.subheadline)
-                                        .foregroundStyle(.secondary)
+                            // The fee beside the speed while both fit whole;
+                            // under it when they do not, so a fee is never
+                            // broken across lines.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 12) {
+                                    speedWords(speed)
+                                        .fixedSize(horizontal: true, vertical: false)
+                                    Spacer()
+                                    feeText(fee)?
+                                        .fixedSize()
+                                    check(speed)
                                 }
-
-                                Spacer()
-
-                                if let fee {
-                                    Text(AmountFormatter.sats(fee, useBitcoinSymbol: settings.useBitcoinSymbol))
-                                        .font(.body)
-                                        .monospacedDigit()
-                                        .foregroundStyle(.secondary)
+                                HStack(alignment: .top, spacing: 12) {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        speedWords(speed)
+                                        feeText(fee)?
+                                            .lineLimit(1)
+                                            .minimumScaleFactor(0.5)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    check(speed)
                                 }
-
-                                Image(systemName: "checkmark")
-                                    .foregroundStyle(Color.accentColor)
-                                    .opacity(speed == selected ? 1 : 0)
-                                    .accessibilityHidden(true)
                             }
                             .padding(.horizontal, 20)
                             .padding(.vertical, 12)
@@ -989,6 +1090,32 @@ struct FeeSpeedPickerSheet: View {
         .contentFitDetent(rowsHeight, estimate: 300, navigationBar: true)
         .presentationDragIndicator(.visible)
         .compactBottomSheetSurface()
+    }
+
+    private func speedWords(_ speed: FeeSpeed) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(speed.title)
+                .font(.body.weight(.medium))
+            Text(speed.detail)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func feeText(_ fee: UInt64?) -> Text? {
+        fee.map {
+            Text(AmountFormatter.sats($0, useBitcoinSymbol: settings.useBitcoinSymbol))
+                .font(.body)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    private func check(_ speed: FeeSpeed) -> some View {
+        Image(systemName: "checkmark")
+            .foregroundStyle(Color.accentColor)
+            .opacity(speed == selected ? 1 : 0)
+            .accessibilityHidden(true)
     }
 
     private func accessibilityLabel(for speed: FeeSpeed, fee: UInt64?) -> String {

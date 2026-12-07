@@ -2,7 +2,7 @@ import XCTest
 
 /// Design review 2026-08-05: every onboarding step's actions hug the bottom of
 /// the screen (no reserved slots), every step's title — welcome included — sits
-/// at the top on the same line, and retreat-capable steps expose a glass back
+/// at the top on the same line, and retreat-capable steps expose a back
 /// button. This walks both branches, asserts the bottom-most action lands in
 /// the bottom band of the window on every step, and exercises back navigation.
 final class OnboardingChassisUITests: UITestBase {
@@ -47,7 +47,7 @@ final class OnboardingChassisUITests: UITestBase {
         let welcomeTitleTop = welcomeTitle.frame.minY
 
         // Restore branch: method chooser, then seed input, then back out via
-        // the new glass back buttons.
+        // the circular back buttons.
         app.buttons["Restore Wallet"].tap()
         assertBottomAnchored(app.buttons["Use Seed Phrase"], "restoreMethod")
 

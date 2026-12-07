@@ -630,6 +630,12 @@ final class WalletManager: ObservableObject {
     func showRecentBlocksForPreview(_ blocks: [ChainBlock]) {
         recentBlocks = blocks
     }
+
+    /// A made-up balance and history for the catalogue, so a page that reads
+    /// the wallet (History, a receipt) shows the data the catalogue picked.
+    func showActivityForPreview(_ snapshot: WalletSnapshot) {
+        publish(snapshot, announcingArrivals: false)
+    }
     #endif
 
     /// Asks the server for its newest blocks. A failure keeps the ones known.

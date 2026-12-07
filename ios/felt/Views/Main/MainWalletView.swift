@@ -102,6 +102,7 @@ struct MainWalletView: View {
                     .accessibilityHint("Opens wallet settings")
                     .accessibilityIdentifier("wallet-settings-button")
                 }
+                .withoutSharedBackground()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         showsScanner = true
@@ -114,6 +115,7 @@ struct MainWalletView: View {
                     .accessibilityHint("Opens the QR scanner")
                     .accessibilityIdentifier("wallet-scan-button")
                 }
+                .withoutSharedBackground()
             }
             .navigationDestination(isPresented: $navigationManager.showsHistory) {
                 HistoryView()
@@ -331,7 +333,7 @@ struct MainWalletView: View {
             }
         }
         .frame(height: statusLineHeight)
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
+        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
     }
 
     /// What the line under the balance says while the server cannot be
@@ -377,7 +379,7 @@ struct MainWalletView: View {
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // The system list insertion: rows below glide down, the new row fades
         // in where it sits. No bounce.
-        withAnimation(reduceMotion ? CashuMotion.crossFade : .smooth(duration: 0.4)) {
+        withAnimation(reduceMotion ? CashuMotion.crossFade : CashuMotion.arrival) {
             arrival.present(beat)
         }
         if beat.delta > 0 {
@@ -389,7 +391,8 @@ struct MainWalletView: View {
                 amount: beat.delta,
                 animation: reduceMotion
                     ? CashuMotion.crossFade
-                    : CashuMotion.celebration
+                    : CashuMotion.celebration,
+                exit: CashuMotion.crossFade
             )
         }
         confirmReceipts(beat.confirmations)
@@ -441,16 +444,15 @@ struct MainWalletView: View {
             if items.isEmpty {
                 Group {
                     if walletManager.hasLoadedTransactions {
-                        NativeEmptyState(
-                            title: "No Activity Yet",
-                            systemImage: "tray",
-                            artwork: .ball,
-                            description: "Your recent payments will show up here."
-                        )
+                        // The newest blocks and the next one, and nothing
+                        // else: the zero balance already says there is no
+                        // activity (DESIGN.md, "Empty states").
+                        NewestBlocksStrip(blocks: walletManager.recentBlocks, network: walletManager.network)
+                            .padding(.horizontal, 8)
                     } else {
                         // Keep the pre-load slot quiet until the wallet's
                         // history has been read, so a returning wallet never
-                        // flashes "No Activity Yet" under a real balance.
+                        // flashes an empty state under a real balance.
                         Color.clear
                     }
                 }
@@ -470,7 +472,7 @@ struct MainWalletView: View {
                     .transition(.opacity)
 
                 // Tail spacer so the last row can scroll under the
-                // Liquid Glass tab bar without sitting flush against it.
+                // tab bar without sitting flush against it.
                 Color.clear.frame(height: 32)
             }
         }

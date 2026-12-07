@@ -64,6 +64,10 @@ private struct BlockConfirmationContent: View {
                         BlockFace(kind: .yours, size: 72)
                     }
                     .transition(sceneChange)
+                case .checked:
+                    // The grid that guarded the vault, its padlock now a check.
+                    CheckGrid(level: 1, landed: true)
+                        .transition(sceneChange)
                 }
             }
             .frame(maxWidth: .infinity)
@@ -90,11 +94,13 @@ private struct BlockConfirmationContent: View {
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     // Room for two lines whatever the stage, so the card never
-                    // changes height when the words do.
-                    .lineLimit(typeSize.isAccessibilitySize ? 8 : 2, reservesSpace: true)
+                    // changes height when the words do; a longer sentence (a
+                    // payment gone late) takes the lines it needs rather than
+                    // being cut off.
+                    .lineLimit(typeSize.isAccessibilitySize ? 8... : 2...)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .animation(reduceMotion ? nil : CashuMotion.crossFade, value: model.title)
+            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: model.title)
         }
         // Straight on the page, with no surface of its own: the gaps group it.
         .padding(.horizontal, compact ? 0 : 4)
@@ -133,6 +139,7 @@ private struct BlockConfirmationContent: View {
         case .strip: 0
         case .guarding: 1
         case .settled: 2
+        case .checked: 3
         }
     }
 
@@ -231,10 +238,18 @@ private struct BlockColumn: View {
 
     private func label(_ text: String) -> some View {
         Text(text)
+            // Before the role, which sets its own factor of 1: the closer
+            // modifier wins, and a height must shrink before it is cut.
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
             .cashuText(.metadata)
             .monospacedDigit()
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
+            // A block's words are drawn on a column as wide as the block:
+            // past the largest standard size a height would be cut to
+            // "978…", so they stop growing there.
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            // Kept apart from the next column's words.
+            .padding(.horizontal, 3)
             .frame(height: labelHeight)
             .contentTransition(.opacity)
     }
@@ -256,8 +271,14 @@ struct BlockFace: View {
     @State private var topUp = false
     @State private var scale: CGFloat = 1
     @State private var found = false
+    /// While a full glass block turns into a mined one: a still copy of the
+    /// full glass underneath, so the cross-fade never shows the page through
+    /// both half-faded faces.
+    @State private var turning = false
     /// Closed for the moment a bloom takes a bud's place, then opened as it settles.
     @State private var petalsOpen = true
+    /// The later steps of a change still to play, if any.
+    @State private var pending: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var colorScheme
 
@@ -270,6 +291,8 @@ struct BlockFace: View {
 
     var body: some View {
         ZStack {
+            // Under a found bud while it turns: a still copy of it, full.
+            if turning { bud(level: 1) }
             switch shown {
             case .waiting(let fill):
                 if found {
@@ -295,6 +318,18 @@ struct BlockFace: View {
     }
 
     private func change(from old: BlockConfirmation.Item.Kind, to new: BlockConfirmation.Item.Kind) {
+        // A change that comes while the last one is still playing takes over
+        // from it, so the earlier one's later steps never land on top of it
+        // and leave the block showing what it no longer is.
+        if let pending {
+            pending.cancel()
+            self.pending = nil
+            topUp = false
+            turning = false
+            found = false
+            scale = 1
+            petalsOpen = true
+        }
         switch (old, new) {
         case (.waiting, .waiting):
             withAnimation(reduceMotion ? nil : CashuMotion.blockFill(seconds: 15)) { shown = new }
@@ -304,20 +339,46 @@ struct BlockFace: View {
                 return
             }
             withAnimation(CashuMotion.blockTopUp) { topUp = true }
-            Task { @MainActor in
+            pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
                 petalsOpen = false
                 withAnimation(CashuMotion.crossFade) { shown = new; topUp = false }
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
+                guard !Task.isCancelled else { return }
                 // The bloom opens as it settles: one motion, not two.
                 withAnimation(CashuMotion.blockSettle) { scale = 1; petalsOpen = true }
+            }
+        case (.waiting, .mined):
+            // Home's next block, found: it tops up, then turns into a mined
+            // block over a still copy of itself, with no settle (it is not a
+            // payment of yours).
+            guard !reduceMotion else {
+                withAnimation(CashuMotion.reducedFade) { shown = new }
+                return
+            }
+            withAnimation(CashuMotion.blockTopUp) { topUp = true }
+            pending = Task { @MainActor in
+                // Halfway through the top-up its strong curve is nearly full,
+                // so the still copy matches, and the block never rests on the
+                // liquid's tone.
+                try? await Task.sleep(for: .milliseconds(150))
+                guard !Task.isCancelled else { return }
+                turning = true
+                petalsOpen = false
+                // It opens as it turns grey: one motion.
+                withAnimation(CashuMotion.blockTurn) { shown = new; topUp = false; petalsOpen = true }
+                try? await Task.sleep(for: .milliseconds(300))
+                guard !Task.isCancelled else { return }
+                turning = false
             }
         case (.searching, .waiting):
             // Found: the nine stay lit a moment, then the spend waits like any payment.
             found = true
-            Task { @MainActor in
+            pending = Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(1200))
+                guard !Task.isCancelled else { return }
                 withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) { shown = new; found = false }
             }
         default:
@@ -354,6 +415,8 @@ struct BlockFace: View {
                     .foregroundStyle(.primary.opacity(0.8))
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    // Written inside the bud, which does not grow.
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .frame(width: size * 0.42)
                     .position(x: size / 2, y: size * 33 / Tulip.box)
                     .transition(.opacity)
@@ -531,6 +594,19 @@ enum Tulip {
         }
     }
 
+    /// The Send arrow, on an empty bud's face.
+    struct Arrow: Shape {
+        func path(in rect: CGRect) -> Path {
+            scaled(rect) { p in
+                p.move(to: CGPoint(x: 32, y: 37))
+                p.addLine(to: CGPoint(x: 32, y: 21))
+                p.move(to: CGPoint(x: 26.5, y: 26.5))
+                p.addLine(to: CGPoint(x: 32, y: 21))
+                p.addLine(to: CGPoint(x: 37.5, y: 26.5))
+            }
+        }
+    }
+
     struct LockBody: Shape {
         func path(in rect: CGRect) -> Path {
             scaled(rect) { p in
@@ -547,6 +623,19 @@ enum Tulip {
         let s = rect.width * 1.3 / 36
         return path.applying(CGAffineTransform(translationX: rect.midX - 32 * s, y: rect.midY - 26 * s).scaledBy(x: s, y: s))
     }
+
+    /// The same cell opened: a bloom's three petals, so it reads wider and
+    /// open where the bud was closed, by shape as well as colour.
+    static func bloomCell(in rect: CGRect) -> Path {
+        var path = Path()
+        for side in [Petal.Side.leading, .center, .trailing] {
+            path.addPath(Petal(side: side).path(in: CGRect(x: 0, y: 0, width: box, height: box)))
+        }
+        // A little smaller than the bud's scale: open, it is wider, and its
+        // neighbours in the check must stay apart.
+        let s = rect.width * 1.05 / 36
+        return path.applying(CGAffineTransform(translationX: rect.midX - 32 * s, y: rect.midY - 26.5 * s).scaledBy(x: s, y: s))
+    }
 }
 
 /// The vault's 79 secrets once its own block has left the strip: a nine by
@@ -559,6 +648,9 @@ private struct VaultGuardGrid: View {
     @State private var appeared: Date?
     @State private var pulsed: Date?
     @State private var animating = false
+    /// Which run of the clock is the latest, so an earlier one ending never
+    /// cuts a later pulse short.
+    @State private var run = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static let count = 79
@@ -656,9 +748,12 @@ private struct VaultGuardGrid: View {
 
     /// Runs the clock for one pulse, then stops it: nothing moves between blocks.
     private func run(for seconds: TimeInterval, then done: @escaping () -> Void) {
+        run += 1
+        let this = run
         animating = true
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(seconds))
+            guard run == this else { return }
             done()
             if pulsed == nil && appeared == nil { animating = false }
         }
@@ -707,9 +802,178 @@ struct PadlockGrid: View {
     }
 }
 
+/// Where a cell of the vault's 79 sits: nine rows of nine, the last row of
+/// seven centred.
+enum VaultGuardGridPosition {
+    static func of(_ index: Int) -> (row: Int, column: Int) { VaultGuardGrid.position(index) }
+}
+
+/// The vault's 79 secrets as a payment's mark: the sent screen's, and the
+/// vault's once its bitcoin is back in the wallet. Still while it waits: the
+/// level rises as rows a tone brighter, the way the guarding grid draws its
+/// padlock, and nothing flickers (flicker is the search, the phone at work).
+/// It comes in as the guarding grid does, cell by cell. When the block is
+/// found it tops up, and 150 ms in a check lights in its own cells in the
+/// order it is drawn, 40 ms apart, each turning green and growing as the
+/// search's found nine do. Mounted already landed, it lights the check once
+/// it is in. Reduce Motion: no entrance, no climb, and the check fades in.
+struct CheckGrid: View {
+    /// How far its time has run, 0 to 1: the rows under it are a tone brighter.
+    var level: Double
+    /// Its block is found.
+    var landed: Bool
+
+    @State private var appeared: Date?
+    @State private var landedAt: Date?
+    /// The level the moment it landed, for the top-up to start from.
+    @State private var landedFrom = 0.0
+    @State private var animating = false
+    /// Which run of the clock is the latest, so an earlier one ending never stops it.
+    @State private var run = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    static let size: CGFloat = 108
+    static let rest = VaultGuardGrid.rest
+    static let lit = VaultGuardGrid.lockRest
+    static let checkRows = [
+        ".........",
+        ".........",
+        ".......#.",
+        "......##.",
+        ".....##..",
+        ".##.##...",
+        "..###....",
+        "...#.....",
+        ".........",
+    ]
+    /// The check's cells in the order a check is drawn: down the short leg,
+    /// then up the long one.
+    static let strokeOrder: [Int: Int] = {
+        let cells = (0..<VaultGuardGrid.count).filter { index in
+            let (row, column) = VaultGuardGrid.position(index)
+            return Array(checkRows[row])[column] == "#"
+        }
+        let sorted = cells.sorted { a, b in
+            let (rowA, columnA) = VaultGuardGrid.position(a)
+            let (rowB, columnB) = VaultGuardGrid.position(b)
+            if columnA != columnB { return columnA < columnB }
+            return columnA <= 3 ? rowA < rowB : rowA > rowB
+        }
+        return Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
+    }()
+
+    static let enterLength: TimeInterval = VaultGuardGrid.enterLength
+    static let topUpLength: TimeInterval = 0.3
+    /// The check starts halfway through the top-up, as a found block turns (`blockTurn`).
+    static let turnDelay: TimeInterval = 0.15
+    static let strokeStagger: TimeInterval = VaultGuardGrid.rowStagger
+    static let cellTurn: TimeInterval = 0.24
+    static var landLength: TimeInterval {
+        turnDelay + Double(strokeOrder.count - 1) * strokeStagger + cellTurn
+    }
+
+    var body: some View {
+        TimelineView(.animation(paused: !animating)) { context in
+            Canvas { canvas, area in
+                let pitch = min(area.width, area.height) / 9
+                let cell = pitch * 0.58
+                let origin = CGPoint(x: (area.width - pitch * 9) / 2, y: (area.height - pitch * 9) / 2)
+                let now = context.date
+                let shownLevel = levelShown(at: now) * 9
+                let sinceLanding = landedAt.map { now.timeIntervalSince($0) }
+                func square(_ index: Int, side: CGFloat, open: Bool = false) -> Path {
+                    let (row, column) = VaultGuardGrid.position(index)
+                    let rect = CGRect(
+                        x: origin.x + (CGFloat(column) + 0.5) * pitch - side / 2,
+                        y: origin.y + (CGFloat(row) + 0.5) * pitch - side / 2,
+                        width: side, height: side
+                    )
+                    return open ? Tulip.bloomCell(in: rect) : Tulip.cell(in: rect)
+                }
+                for index in 0..<VaultGuardGrid.count {
+                    let row = VaultGuardGrid.position(index).row
+                    let under = min(1, max(0, shownLevel - Double(8 - row)))
+                    var alpha = Self.rest + (Self.lit - Self.rest) * under
+                    var seen = 1.0
+                    if let appeared {
+                        let since = now.timeIntervalSince(appeared) - Double((index * 37) % 23) / 23 * 0.5
+                        seen = min(1, max(0, since / 0.26))
+                    }
+                    guard landed else {
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * seen)))
+                        continue
+                    }
+                    let order = Self.strokeOrder[index]
+                    let turn = turnProgress(sinceLanding, order: order)
+                    if order != nil {
+                        // The bud goes as a pink bloom opens over it, a little larger.
+                        let grown = cell * (1 + 0.3 * (reduceMotion ? 1 : turn))
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * (1 - turn) * seen)))
+                        canvas.fill(square(index, side: grown, open: true), with: .color(Tulip.petal.opacity(turn * seen)))
+                    } else {
+                        alpha += (Self.rest - alpha) * turn
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * seen)))
+                    }
+                }
+            }
+        }
+        .frame(width: Self.size, height: Self.size)
+        .onAppear {
+            if landed {
+                landedFrom = 1
+                // Mounted landed: the check lights once the cells are in.
+                landedAt = reduceMotion ? .distantPast : Date().addingTimeInterval(Self.enterLength)
+            }
+            guard !reduceMotion else { return }
+            appeared = Date()
+            run(for: Self.enterLength + (landed ? Self.landLength : 0) + 0.1)
+        }
+        .onChange(of: landed) { _, isLanded in
+            guard isLanded else { landedAt = nil; return }
+            landedFrom = min(1, max(0, level))
+            landedAt = Date()
+            run(for: reduceMotion ? 0.25 : Self.landLength + 0.1)
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func levelShown(at now: Date) -> Double {
+        let waiting = min(1, max(0, level))
+        guard landed, let landedAt else { return waiting }
+        if reduceMotion { return 1 }
+        let u = min(1, max(0, now.timeIntervalSince(landedAt) / Self.topUpLength))
+        return landedFrom + (1 - landedFrom) * Self.strongEaseOut(u)
+    }
+
+    /// 0 to 1 for one cell's turn: by stroke order for the check, all at once
+    /// for the rest. Reduce Motion: one 200 ms fade for every cell.
+    private func turnProgress(_ since: TimeInterval?, order: Int?) -> Double {
+        guard let since else { return 0 }
+        if reduceMotion { return min(1, max(0, since / 0.2)) }
+        let start = Self.turnDelay + Double(order ?? 0) * Self.strokeStagger
+        return Self.strongEaseOut(min(1, max(0, (since - start) / Self.cellTurn)))
+    }
+
+    /// The app's strong ease-out, `timingCurve(0.23, 1, 0.32, 1)`, near enough
+    /// for a canvas: a quartic out.
+    static func strongEaseOut(_ u: Double) -> Double { 1 - pow(1 - u, 4) }
+
+    /// Runs the clock for the entrance or the landing, then stops it: nothing
+    /// moves while it waits.
+    private func run(for seconds: TimeInterval) {
+        run += 1
+        let this = run
+        animating = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds))
+            if run == this { animating = false }
+        }
+    }
+}
+
 /// The vault's 79 secrets while the phone searches: the same buds as the
 /// guarding grid, the short last row centred. A few flicker; once the
-/// spend is found the nine it shows stay lit, green.
+/// spend is found the nine it shows open into pink blooms.
 private struct SecretsGrid: View {
     let found: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -734,11 +998,13 @@ private struct SecretsGrid: View {
                         y: (CGFloat(row) + 0.5) * step - dot / 2,
                         width: dot, height: dot
                     )
+                    // The nine it found open into pink blooms, a little larger.
+                    let opened = found && Self.shown.contains(index)
                     let color: Color = found
-                        ? (Self.shown.contains(index) ? .green : .secondary.opacity(0.5))
+                        ? (opened ? Tulip.petal : .secondary.opacity(0.5))
                         : (lit.contains(index) ? .primary : .secondary.opacity(0.6))
-                    let grown = found && Self.shown.contains(index) ? rect.insetBy(dx: -dot * 0.15, dy: -dot * 0.15) : rect
-                    canvas.fill(Tulip.cell(in: grown), with: .color(color))
+                    let grown = opened ? rect.insetBy(dx: -dot * 0.15, dy: -dot * 0.15) : rect
+                    canvas.fill(opened ? Tulip.bloomCell(in: grown) : Tulip.cell(in: grown), with: .color(color))
                 }
             }
         }
