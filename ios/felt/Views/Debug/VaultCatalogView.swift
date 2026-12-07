@@ -17,6 +17,10 @@ enum VaultCatalogPage: String {
     case settled = "vault-settled"
     case espresso = "vault-espresso"
     case demo = "vault-demo"
+    case shrincs = "vault-shrincs"
+    case shrincsStateless = "vault-shrincs-stateless"
+    case shrincsSigning = "vault-shrincs-signing"
+    case shrincsBlockstream = "vault-shrincs-blockstream"
 }
 
 /// Made-up vault states on a made-up chain, shared by the catalogue and the demo.
@@ -206,8 +210,52 @@ struct VaultCatalogView: View {
                 .navigationBarTitleDisplayMode(.inline)
             case .demo:
                 VaultPreviewView()
+            case .shrincs:
+                ShrincsCatalogHost(initial: .testnetSample)
+            case .shrincsStateless:
+                ShrincsCatalogHost(initial: {
+                    var s = ShrincsVaultState.testnetSample
+                    s.stateLost = true
+                    return s
+                }())
+            case .shrincsSigning:
+                ShrincsChainAssemblyView(path: .stateful(leaf: 1), progress: 0.65, isDone: false)
+                    .navigationTitle("Signing spend")
+                    .navigationBarTitleDisplayMode(.inline)
+            case .shrincsBlockstream:
+                ScrollView {
+                    VStack(spacing: 20) {
+                        BlockstreamCheckSection(state: .checked(.liveTestnetSample), startsOpen: true)
+                        BlockstreamCheckSection(
+                            state: .waitingForSpend(
+                                cmr: ShrincsVaultState.testnetSample.cmr,
+                                prunedBytes: 3_202,
+                                costMWU: 26_388_706
+                            ),
+                            startsOpen: true
+                        )
+                        BlockstreamCheckSection(state: .unreachable("Offline"), startsOpen: true)
+                    }
+                    .padding(20)
+                }
+                .navigationTitle("Blockstream's check")
+                .navigationBarTitleDisplayMode(.inline)
             }
         }
+    }
+}
+
+private struct ShrincsCatalogHost: View {
+    @StateObject private var controller: ShrincsVaultController
+
+    init(initial: ShrincsVaultState) {
+        _controller = StateObject(wrappedValue: ShrincsVaultController(initial: initial, isLive: false))
+    }
+
+    var body: some View {
+        ShrincsVaultView(controller: controller)
+            .navigationTitle("Quantum vault")
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 

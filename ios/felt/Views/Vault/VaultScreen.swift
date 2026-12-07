@@ -3,41 +3,71 @@ import SwiftUI
 /// The vault, from the Wallet tab: what to know and the way in while it is
 /// empty, and its one screen while it holds bitcoin.
 struct VaultScreen: View {
+    enum Rail: String, CaseIterable, Identifiable {
+        case pqsb = "Bitcoin · PQSB"
+        case shrincs = "Liquid · SHRINCS"
+
+        var id: String { rawValue }
+    }
+
     @EnvironmentObject private var walletManager: WalletManager
     @EnvironmentObject private var navigationManager: NavigationManager
     @ObservedObject private var vault = VaultManager.shared
     @ObservedObject private var espresso = EspressoChecks.shared
+    @StateObject private var shrincs = ShrincsVaultController()
+    @State private var rail: Rail = .pqsb
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        Group {
-            if let status = vault.status {
-                VaultView(
-                    status: status,
-                    search: vault.search,
-                    blocks: walletManager.recentBlocks,
-                    notice: vault.errorMessage,
-                    explorerURL: status.payment.flatMap {
-                        walletManager.network.transactionExplorerURL(txid: $0.id)
-                    },
-                    publicListURL: publicListURL,
-                    espresso: espressoState,
-                    isLookingUpEspresso: espresso.isLooking,
-                    onLookAgain: { Task { await espresso.lookUp(force: true) } },
-                    onMoveOut: vault.moveBack,
-                    onCancel: vault.cancelSearch,
-                    onDone: {
-                        vault.finish()
-                        dismiss()
+        VStack(spacing: 0) {
+            if !(rail == .shrincs && shrincs.showsSigning) {
+                Picker("Vault protocol", selection: $rail) {
+                    ForEach(Rail.allCases) { item in
+                        Text(item.rawValue).tag(item)
                     }
-                )
-            } else {
-                VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
+                }
+                .pickerStyle(.segmented)
+                .padding(.horizontal, 20)
+                .padding(.top, 8)
+                .padding(.bottom, 4)
+                .accessibilityIdentifier("vault-rail-picker")
+            }
+
+            Group {
+                switch rail {
+                case .pqsb:
+                    if let status = vault.status {
+                        VaultView(
+                            status: status,
+                            search: vault.search,
+                            blocks: walletManager.recentBlocks,
+                            notice: vault.errorMessage,
+                            explorerURL: status.payment.flatMap {
+                                walletManager.network.transactionExplorerURL(txid: $0.id)
+                            },
+                            publicListURL: publicListURL,
+                            espresso: espressoState,
+                            isLookingUpEspresso: espresso.isLooking,
+                            onLookAgain: { Task { await espresso.lookUp(force: true) } },
+                            onMoveOut: vault.moveBack,
+                            onCancel: vault.cancelSearch,
+                            onDone: {
+                                vault.finish()
+                                dismiss()
+                            }
+                        )
+                    } else {
+                        VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
+                    }
+                case .shrincs:
+                    ShrincsVaultView(controller: shrincs)
+                }
             }
         }
         .task {
             vault.attach(to: walletManager)
             await vault.refresh()
+            await shrincs.attach(mnemonic: walletManager.mnemonic)
             if espressoState != nil { await espresso.lookUp() }
             // While this screen is waiting on the network (bitcoin on its way
             // to the wallet, into the vault or back out of it), look often, as
