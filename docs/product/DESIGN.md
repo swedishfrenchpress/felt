@@ -1521,7 +1521,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   the one in use. Then Appearance (System, Light, Dark) as a segmented
   control, and "The app icon changes with the theme." Picking a theme gives a
   selection haptic; the preview cross-fades to the new theme over
-  `CashuMotion.crossFade` with a 2 pt blur while the two cards pass, so their
+  `FeltMotion.crossFade` with a 2 pt blur while the two cards pass, so their
   different words never ghost (a plain fade under Reduce Motion).
 - **The app icon follows the theme.** Tulip sets the alternate icon
   `AppIcon-Tulip` (`AppIconSwitcher`): the Squared f, its grid drawn as buds
@@ -1536,7 +1536,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   tulip's pink from the bottom as its time passes, its amount behind the
   colour. Your bud fills to the top when its block comes, then **opens into a
   bloom** as it settles from 1.1: the side petals turn out from 16 degrees on
-  `CashuMotion.blockSettle`, one motion with the settle, never a second beat.
+  `FeltMotion.blockSettle`, one motion with the settle, never a second beat.
 - A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
   lighter in dark so it holds against black).
 - Your block is a **pink bloom with a white check**, its stem and leaf a
@@ -1601,7 +1601,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   the bitcoin is protected, the strip gives way to the **guarding grid**
   (below), and once it has left after the bitcoin came back, to the **check
   grid**, landed (below): the grid that held the padlock ends on a check. The scenes cross-fade with a slight settle on
-  `CashuMotion.blockScene`; the next scene comes in once the leaving one has
+  `FeltMotion.blockScene`; the next scene comes in once the leaving one has
   gone. The user chose each from side-by-side prototypes (2026-12-06).
 - **The strip:** four blocks. While the payment waits, the first is the payment
   itself, set 10pt further apart, labelled "Yours" ("Into vault", "Out of
@@ -1801,7 +1801,7 @@ extension only draws.
   first sync answers, the four shapes stand faint with no words and fill in
   where they stand. No entrance: Home opens many times a day. When the next
   block is found its words change at once ("just now"), it tops up
-  (`CashuMotion.blockTopUp`), and 150 ms in the mined block fades in over a
+  (`FeltMotion.blockTopUp`), and 150 ms in the mined block fades in over a
   still copy of the full glass (`blockTurn`), so the cross-fade never dips to
   the page. After `blockFoundHold` the chain moves right on `blockSlide`
   from the right end: the oldest leaves on `reflow`, then each newer block
@@ -1825,7 +1825,7 @@ extension only draws.
   "Enter an amount" in Continue's place (`flatSheetSecondaryButton`). The
   amount stays where it is, and the empty face drops "₿0 available" because
   the amount already says zero. Enter an amount cross-fades to the keypad
-  (`CashuMotion.crossFade`); leaving the tab with nothing typed brings the
+  (`FeltMotion.crossFade`); leaving the tab with nothing typed brings the
   empty state back. Nothing moves, on arrival or after: the Send tab opens as
   often as Home. The user picked Still from three readings of the block
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
@@ -1872,7 +1872,7 @@ refinements, after a review that argued against the endless turn.
   to full (opacity over 0.42 s ease-out; scale from 0.9 and a 10° turn over
   0.7 s on a strong ease-out) and tints the section Espresso's cream. It turns
   once every 140 s while on screen, drawn 20 times a second
-  (`CashuMotion.espressoGlowFrameInterval`): a frame moves its edge about a
+  (`FeltMotion.espressoGlowFrameInterval`): a frame moves its edge about a
   quarter of a point, so the blurred mark is not redrawn at the display's
   full rate for a change nobody can see. Reduce Motion: no turn, no scale or
   turn on opening, only the fade.
@@ -2368,7 +2368,7 @@ code must be).
    retired; the 2026-10-01 notes describe what ships.)*
 
 9. **Block arrival** *(added 2026-12-06, the block confirmation card)* — the
-   blocks of the strip slide to their new places on `CashuMotion.blockSlide`
+   blocks of the strip slide to their new places on `FeltMotion.blockSlide`
    (`.smooth(0.6)`), each `blockCascade` (45 ms) after the one before it. A new
    block comes in from the leading edge, 46pt out, from 0.9 scale and
    transparent; one that leaves a waiting payment out comes from behind it. The
@@ -2396,13 +2396,13 @@ code must be).
    haptic is a Core Haptics ratchet, one faint transient per group as it
    starts to light (intensity 0.28, the last 0.5, sharpness 0.85), in place
    of the stock success notification. Copy's word gives way to "Copied" with
-   no check, the old word blurring out on `CashuMotion.labelOut` (0.16 s) and
+   no check, the old word blurring out on `FeltMotion.labelOut` (0.16 s) and
    the new one coming into focus on `labelIn` (0.26 s, 0.06 s later). A copy
    while the reading runs copies again and keeps "Copied" up, but never
    restarts the reading or its ticks. At rest the code is its cells at 85% of the
    pitch (QR cells, §5); the finders and the f stay still while it is read. Reduce Motion: nothing is
    read, one light impact plays and the word fades. Values live in
-   `CashuMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
+   `FeltMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
    above fit: this is the one moment the code and the address are shown to be
    the same thing, and the user picked it from prototyped directions
    (Read-through, over Dot check, Cells and Read-back). Android reads the
@@ -2422,7 +2422,7 @@ are the canonical durations). `.easeInOut(duration: 0.2–0.3)` for
 cross-fades and value-driven container animations.
 `.spring(response: 0.5, dampingFraction: 0.7)` for the celebration only.
 `.linear(duration: 2).repeatForever()` for the ActivityOrb rotation only, and
-`CashuMotion.blockFill` (linear) for a waiting block's liquid, which is a clock.
+`FeltMotion.blockFill` (linear) for a waiting block's liquid, which is a clock.
 *(2026-12-06: `blockScene`, `.smooth(0.5)`, for the strip giving way to the
 settled block or the vault's guarding grid. The guarding grid's blink and
 lock-in are drawn frame by frame for one pulse per block and stop between
@@ -2430,7 +2430,7 @@ blocks.)*
 No bounce, no elastic, no custom cubic-bezier, no `.interactiveSpring`.
 
 *(2026-11-26: these values now live in
-`ios/CashuWallet/DesignSystem/CashuMotion.swift` as named roles: `press`,
+`ios/felt/DesignSystem/FeltMotion.swift` as named roles: `press`,
 `flip`, `settle`, `reflow`, `crossFade`, `stepSwap`, `reducedFade`,
 `valueRoll`, `celebration`, `toastEnter` and `toastExit`. A call site names a
 role, and `MotionGuardTests` keeps hand-typed curves from spreading. Two values

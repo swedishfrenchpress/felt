@@ -198,7 +198,7 @@ const stash = document.getElementById('stash');
 const SMOOTH = (() => { const p = []; for (let i = 0; i <= 48; i++) { const w = 2 * Math.PI * i / 48; p.push(i === 48 ? 1 : +(1 - (1 + w) * Math.exp(-w)).toFixed(4)); } const l = `linear(${p.join(',')})`; return window.CSS && CSS.supports('transition-timing-function', l) ? l : 'cubic-bezier(.2,.85,.25,1)'; })();
 if (!CanvasRenderingContext2D.prototype.roundRect) CanvasRenderingContext2D.prototype.roundRect = function (x, y, w, hh, r) { this.moveTo(x + r, y); this.arcTo(x + w, y, x + w, y + hh, r); this.arcTo(x + w, y + hh, x, y + hh, r); this.arcTo(x, y + hh, x, y, r); this.arcTo(x, y, x + w, y, r); this.closePath(); };
 const EASE_OUT = 'cubic-bezier(0,0,.58,1)', EASE_IO = 'cubic-bezier(.42,0,.58,1)';
-// CashuMotion, in milliseconds.
+// FeltMotion, in milliseconds.
 const M = { slide: 600, cascade: 45, topUp: 300, settle: 550, scene: 500, sceneDelay: 450, cross: 200, reduced: 200 };
 // BlockStrip and VaultGuardGrid, in points.
 const SIZE = 64, GAP = 12, APART = 10, CARD_W = 350;

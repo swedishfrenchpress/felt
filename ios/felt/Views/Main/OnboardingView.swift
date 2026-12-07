@@ -202,14 +202,14 @@ struct OnboardingView: View {
 
     private func advance(to step: OnboardingStep) {
         resetAppeared(for: step)
-        withAnimation(CashuMotion.stepSwap) {
+        withAnimation(FeltMotion.stepSwap) {
             currentStep = step
         }
     }
 
     private func retreat(to step: OnboardingStep) {
         resetAppeared(for: step)
-        withAnimation(CashuMotion.stepSwap) {
+        withAnimation(FeltMotion.stepSwap) {
             currentStep = step
         }
     }
@@ -407,7 +407,7 @@ struct OnboardingView: View {
     private var seedAcknowledgeRow: some View {
         Button(action: {
             HapticFeedback.selection()
-            withAnimation(CashuMotion.flip) { seedAcknowledged.toggle() }
+            withAnimation(FeltMotion.flip) { seedAcknowledged.toggle() }
         }) {
             HStack(spacing: 12) {
                 Image(systemName: seedAcknowledged ? "checkmark.circle.fill" : "circle")
@@ -416,7 +416,7 @@ struct OnboardingView: View {
                     .contentTransition(.symbolEffect(.replace))
                     // Value-scoped so the checkbox flip stays animated
                     // under the chassis' step-change shield.
-                    .animation(CashuMotion.flip, value: seedAcknowledged)
+                    .animation(FeltMotion.flip, value: seedAcknowledged)
                 Text("I've written down my seed phrase and stored it safely.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -462,8 +462,8 @@ struct OnboardingView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .animation(CashuMotion.settle, value: errorMessage)
-        .animation(CashuMotion.settle, value: walletManager.errorMessage)
+        .animation(FeltMotion.settle, value: errorMessage)
+        .animation(FeltMotion.settle, value: walletManager.errorMessage)
         .onAppear {
             triggerEntrance { welcomeAppeared = true }
         }
@@ -502,7 +502,7 @@ struct OnboardingView: View {
             // Detection blocks on a keychain query. Run it off the main actor
             // so it can't hitch the crossfade into this screen.
             let info = await WalletManager.detectICloudBackupOffMain()
-            withAnimation(reduceMotion ? nil : CashuMotion.settle) {
+            withAnimation(reduceMotion ? nil : FeltMotion.settle) {
                 detectedICloudBackup = info
                 isDetectingICloudBackup = false
             }
@@ -593,7 +593,7 @@ struct OnboardingView: View {
             }
         }
         .frame(maxWidth: .infinity)
-        .animation(CashuMotion.settle, value: errorMessage)
+        .animation(FeltMotion.settle, value: errorMessage)
         .onAppear {
             triggerEntrance { iCloudPreviewAppeared = true }
         }
@@ -675,7 +675,7 @@ struct OnboardingView: View {
             Spacer()
         }
         .frame(maxWidth: .infinity)
-        .animation(reduceMotion ? .easeOut(duration: 0.25) : CashuMotion.reflow, value: scanPhase)
+        .animation(reduceMotion ? .easeOut(duration: 0.25) : FeltMotion.reflow, value: scanPhase)
         .onAppear {
             triggerEntrance { restoreScanAppeared = true }
         }
@@ -712,16 +712,16 @@ struct OnboardingView: View {
 
     private func startScan() {
         scanTask?.cancel()
-        withAnimation(CashuMotion.stepSwap) { scanPhase = .scanning }
+        withAnimation(FeltMotion.stepSwap) { scanPhase = .scanning }
         scanTask = Task { @MainActor in
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
-                withAnimation(CashuMotion.stepSwap) { scanPhase = .success }
+                withAnimation(FeltMotion.stepSwap) { scanPhase = .success }
                 HapticFeedback.notification(.success)
             } catch {
                 guard !Task.isCancelled else { return }
-                withAnimation(CashuMotion.stepSwap) {
+                withAnimation(FeltMotion.stepSwap) {
                     scanPhase = .failed(error.userFacingWalletMessage)
                 }
             }
@@ -888,7 +888,7 @@ struct OnboardingView: View {
     /// window where the words sit unblurred.
     private func toggleSeedReveal() {
         HapticFeedback.selection()
-        withAnimation(reduceMotion ? nil : CashuMotion.flip) {
+        withAnimation(reduceMotion ? nil : FeltMotion.flip) {
             seedRevealed.toggle()
         }
     }
@@ -966,7 +966,7 @@ struct OnboardingView: View {
                     .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
             }
         }
-        .animation(CashuMotion.settle, value: errorMessage)
+        .animation(FeltMotion.settle, value: errorMessage)
         .onAppear {
             triggerEntrance { restoreInputAppeared = true }
             // Word-by-word entry is keyboard-driven, so the field autofocuses,

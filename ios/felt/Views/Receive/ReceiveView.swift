@@ -101,7 +101,7 @@ struct ReceiveView: View {
                                     .transition(.opacity)
                                 }
                                 .buttonStyle(PressableButtonStyle())
-                                .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: payload)
+                                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: payload)
                                 .opacity(showsPaymentFace ? 0 : 1)
                                 .allowsHitTesting(!showsPaymentFace)
                                 .accessibilityHidden(showsPaymentFace)
@@ -127,7 +127,7 @@ struct ReceiveView: View {
                                     .accessibilityHidden(!showsPaymentFace)
                                 }
                             }
-                            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: showsPaymentFace)
+                            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsPaymentFace)
 
                             addressBlock
                                 // As wide as the code's card, so the address
@@ -135,7 +135,7 @@ struct ReceiveView: View {
                                 .frame(width: qrSize + 32, alignment: .leading)
                                 // A new address fades into the old one's
                                 // place; the lines never move.
-                                .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: address?.address)
+                                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: address?.address)
                         }
                         .padding(.horizontal, 16)
                         .padding(.vertical, 8)
@@ -285,8 +285,8 @@ struct ReceiveView: View {
     }
 
     private func labelAnimation(leaving: Bool) -> Animation {
-        if reduceMotion { return CashuMotion.reducedFade }
-        return leaving ? CashuMotion.labelOut : CashuMotion.labelIn
+        if reduceMotion { return FeltMotion.reducedFade }
+        return leaving ? FeltMotion.labelOut : FeltMotion.labelIn
     }
 
     // MARK: - Behaviour
@@ -308,7 +308,7 @@ struct ReceiveView: View {
     private func acknowledgePayment() {
         HapticFeedback.selection()
         guard let payment = shownPayment else { return }
-        withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade) {
+        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) {
             dismissedPaymentID = payment.id
         }
         Task { await walletManager.loadReceiveAddress() }
@@ -327,7 +327,7 @@ struct ReceiveView: View {
 
     /// Copies the full address. Share is what carries a requested amount. The
     /// copy reading confirms it: one pass through the code and the address,
-    /// with a faint tick for each group (`CashuMotion.CopyReading`), and the
+    /// with a faint tick for each group (`FeltMotion.CopyReading`), and the
     /// Copy button says Copied.
     private func copyAddress() {
         guard let address else { return }
@@ -359,7 +359,7 @@ struct ReceiveView: View {
         readingStart = .now
         readingEndTask?.cancel()
         readingEndTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(CashuMotion.CopyReading.duration(groups: groups)))
+            try? await Task.sleep(for: .seconds(FeltMotion.CopyReading.duration(groups: groups)))
             guard !Task.isCancelled else { return }
             readingStart = nil
         }
@@ -470,7 +470,7 @@ struct OnchainDepositProgress: View {
             .font(.body)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: line)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: line)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(line)
             .onChange(of: line) { _, newValue in

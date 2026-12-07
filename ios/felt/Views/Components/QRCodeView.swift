@@ -16,7 +16,7 @@ struct PaymentCodeCard: View {
     var isLoading = false
     let onCopy: () -> Void
     let onShare: () -> Void
-    /// When the copy reading started, while it runs (`CashuMotion.CopyReading`).
+    /// When the copy reading started, while it runs (`FeltMotion.CopyReading`).
     var readingStart: Date? = nil
     /// How many groups the copied address has: the code is read over the same span.
     var readingGroups = 0
@@ -42,7 +42,7 @@ struct PaymentCodeCard: View {
                         .accessibilityLabel("Updating QR code")
                 }
             }
-            .animation(CashuMotion.crossFade, value: isLoading)
+            .animation(FeltMotion.crossFade, value: isLoading)
             .allowsHitTesting(!isLoading)
             .contextMenu {
                 if !isLoading {
@@ -109,7 +109,7 @@ struct QRCodeView: View {
                 Canvas { canvas, area in
                     let groups = readingGroups
                     code.draw(in: &canvas, side: min(area.width, area.height)) { row in
-                        CashuMotion.CopyReading.rowLift(at: elapsed, row: row, rows: code.count, groups: groups)
+                        FeltMotion.CopyReading.rowLift(at: elapsed, row: row, rows: code.count, groups: groups)
                     }
                 }
             }
@@ -246,12 +246,12 @@ final class QRCode {
 
     /// Draws the code into a square of `side`. `lift` is how far each row is
     /// into the copy reading, 0 at rest and 1 at its peak, where a cell is the
-    /// vault grid's (`CashuMotion.CopyReading.peakCellSize`). The finders
+    /// vault grid's (`FeltMotion.CopyReading.peakCellSize`). The finders
     /// and the f stay still.
     func draw(in canvas: inout GraphicsContext, side: CGFloat, lift: (Int) -> Double = { _ in 0 }) {
         let pitch = side / CGFloat(count)
         let rest = QRStyle.cellSize
-        let peak = CashuMotion.CopyReading.peakCellSize
+        let peak = FeltMotion.CopyReading.peakCellSize
         var cells = Path()
         for row in 0..<count {
             let size = pitch * (rest + (peak - rest) * lift(row))

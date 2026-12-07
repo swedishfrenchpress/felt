@@ -134,7 +134,7 @@ struct CurrencyAmountDisplay: View {
                 isDimmed: isDimmed,
                 isEntry: entryRaw != nil
             )
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: isDimmed)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: isDimmed)
 
             // The whole pair is the toggle, matching Home. Keeping the support
             // line visually plain avoids implying that only the smaller value
@@ -165,7 +165,7 @@ struct CurrencyAmountDisplay: View {
 
     private func flip() {
         guard fiatAvailable else { return }
-        withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip) {
+        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip) {
             primary.toggle()
         }
     }

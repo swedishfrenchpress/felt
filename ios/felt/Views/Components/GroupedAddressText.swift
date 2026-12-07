@@ -39,7 +39,7 @@ struct GroupedAddressText: View {
             ForEach(rows.indices, id: \.self) { row in
                 let lifts = rows[row].indices.map { position in
                     elapsed.map {
-                        CashuMotion.CopyReading.groupLift(at: $0, group: row * groupsPerLine + position)
+                        FeltMotion.CopyReading.groupLift(at: $0, group: row * groupsPerLine + position)
                     } ?? 0
                 }
                 line(rows[row], lifts: lifts)
