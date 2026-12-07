@@ -30,6 +30,7 @@
   --green: #30d158;                    /* the system green, for the vault's found nine as in the app */
   --pencil: rgba(245, 245, 247, 0.74); /* the hand-drawn marks */
   --gutter: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
+  --bar: calc(64px + env(safe-area-inset-top, 0px));   /* the sticky bar's height */
   --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
   --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
@@ -285,22 +286,29 @@ html:not(.js) .hero .stage, html:not(.js) .narr .meter { display: none; }
 .narr .meter { display: grid; grid-template-columns: repeat(9, 4px); grid-template-rows: repeat(9, 4px); gap: 2px; width: max-content; margin-top: 28px; }
 .narr .meter i { width: 4px; height: 4px; border-radius: 1.1px; background: var(--ink); opacity: 0.16; }
 
+/* Phones: one centred column. The stage pins under the bar, not behind it,
+   and shows one clause at a time above the phone, which takes the rest of the
+   height. The clauses share one cell, so the words never move as they swap. */
 @media (max-width: 760px) {
-  .narr { grid-template-columns: 1fr; gap: 24px; }
-  .narr .sent { font-size: clamp(30px, 8.4vw, 40px); }
+  .narr { grid-template-columns: minmax(0, 1fr); gap: 24px; text-align: center; }
+  .narr .sent { max-width: 15em; margin-inline: auto; font-size: clamp(25px, 7vw, 31px); line-height: 1.16; }
+  .narr .meter { margin: 18px auto 0; }
   .narr .screen { width: auto; height: 46svh; justify-self: center; }
-  .narr .meter { margin-top: 16px; }
+
+  .js .steps .pin { top: var(--bar); height: calc(100vh - var(--bar)); height: calc(100svh - var(--bar)); align-items: stretch; }
+  .js .narr { height: 100%; grid-template-rows: auto minmax(0, 1fr); align-content: center; padding-block: 30px 18px; }
+  .js .narr .screen { height: 100%; max-height: 640px; }
+  .js .narr .sent { display: grid; }
+  .js .narr .clause { grid-area: 1 / 1; align-self: center; opacity: 0; filter: blur(4px); transition: opacity 160ms ease, filter 160ms ease; }
+  .js .narr .clause.on { opacity: 1; filter: none; transition: opacity 340ms var(--ease-out) 90ms, filter 340ms var(--ease-out) 90ms; }
 }
-/* Short phones, or Safari with its bars showing: the phone gives the meter room. */
-@media (max-width: 760px) and (max-height: 700px) {
-  .narr .screen { height: 42svh; }
-}
-/* A small phone held sideways has no room for it. */
+/* A small phone held sideways has no room for the meter. */
 @media (max-width: 760px) and (max-height: 500px) {
   .narr .meter { display: none; }
+  .js .narr { padding-block: 16px 10px; gap: 14px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .narr .w, .narr .screen video { transition: none; filter: none; }
+  .narr .w, .narr .screen video, .narr .clause, .narr .clause.on { transition: none; filter: none; }
 }
 
 /* ── Espresso: the people who designed the vault get a section of their own.
