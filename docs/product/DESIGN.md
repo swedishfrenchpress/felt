@@ -1641,8 +1641,10 @@ green and inverted-ink blocks, read the tulip stages here instead:
   stand still.
 - **The payment's block:** glass (`secondarySystemFill`) with liquid that rises
   from the bottom as its time passes: empty when sent, full when it is due
-  (`usualWait` from the fee it paid against the going rates). Under it "in 6
-  min", or "16 min late" in the caution colour once a minute past due. A
+  (`usualWait`: the queue ahead of it in the mempool, ten minutes a block).
+  Under it "in 6 min", then "due now" while no block has come, and "16 min
+  late" in the caution colour only once the block it was due in has come
+  without it (with no blocks known, once a minute past due). A
   payment whose timing no one knows (a received one: its fee is the sender's)
   fills only to 85% and says "waiting", so nothing claims it is late.
 - **In a block:** a green block (`Color.green`) with a white check, the label

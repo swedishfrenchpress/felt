@@ -73,6 +73,45 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertTrue(model.detail.hasPrefix("Not in block 978,929."))
     }
 
+    private func blocks(minutesAgo: [Double], tip: UInt32 = 978_929) -> [ChainBlock] {
+        minutesAgo.enumerated().map { index, minutes in
+            ChainBlock(height: tip - UInt32(index), time: now.addingTimeInterval(-minutes * 60))
+        }
+    }
+
+    func testPastDueWithNoBlockSinceIsDueNowNotLate() {
+        // Sent 26 min ago, due in one block; the newest block is 30 min old.
+        let model = BlockConfirmation(story: payment(minutesAgo: 26), blocks: blocks(minutesAgo: [30, 40, 50, 60]), now: now)
+        XCTAssertEqual(model.key, "due now")
+        XCTAssertFalse(model.keyIsCaution)
+        XCTAssertTrue(model.detail.hasPrefix("Expected by "))
+        XCTAssertEqual(model.items[0].kind, .waiting(fill: 1))
+    }
+
+    func testLateOnlyOnceTheBlocksItWasDueInHaveCome() {
+        // Due in two blocks (20 min), sent 26 min ago.
+        let one = BlockConfirmation(story: payment(minutesAgo: 26, wait: 1200), blocks: blocks(minutesAgo: [4, 30, 40, 50]), now: now)
+        XCTAssertEqual(one.key, "due now")
+        XCTAssertFalse(one.keyIsCaution)
+        let two = BlockConfirmation(story: payment(minutesAgo: 26, wait: 1200), blocks: blocks(minutesAgo: [1, 4, 30, 40]), now: now)
+        XCTAssertEqual(two.key, "6 min late")
+        XCTAssertTrue(two.keyIsCaution)
+    }
+
+    func testTheClockDecidesWhenEveryKnownBlockCameAfterIt() {
+        // Due in six blocks, sent 80 min ago; all four known blocks are newer,
+        // so more may have come than the list holds.
+        let model = BlockConfirmation(story: payment(minutesAgo: 80, wait: 3600), blocks: blocks(minutesAgo: [2, 12, 25, 40]), now: now)
+        XCTAssertEqual(model.key, "20 min late")
+        XCTAssertTrue(model.keyIsCaution)
+    }
+
+    func testWithNoBlocksKnownTheClockDecides() {
+        let model = BlockConfirmation(story: payment(minutesAgo: 26), blocks: [], now: now)
+        XCTAssertEqual(model.key, "16 min late")
+        XCTAssertTrue(model.keyIsCaution)
+    }
+
     func testNotLateWithinAMinuteOfDue() {
         let model = BlockConfirmation(story: payment(minutesAgo: 10.5), blocks: chain(), now: now)
         XCTAssertFalse(model.keyIsCaution)

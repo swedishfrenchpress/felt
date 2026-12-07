@@ -55,9 +55,10 @@ struct FeeRates: Equatable, Sendable {
     let normal: Double
     let slow: Double
 
-    /// How long a payment at `feeRate` sat/vB usually waits for its block:
-    /// about ten minutes at the fast rate, an hour at the normal one, a day
-    /// below that.
+    /// How long a payment at `feeRate` sat/vB usually waits for its block,
+    /// by its speed alone: about ten minutes at the fast rate, an hour at the
+    /// normal one, a day below that. Each is the speed's outside bound, so
+    /// this is the fallback when the mempool cannot be read.
     static func usualWait(feeRate: Double, rates: FeeRates) -> TimeInterval {
         feeRate >= rates.fast ? 10 * 60 : (feeRate >= rates.normal ? 60 * 60 : 24 * 60 * 60)
     }
@@ -109,5 +110,66 @@ struct FeeRates: Equatable, Sendable {
         let normal = max(normalRate, slow)
         let fast = max(fastRate, normal)
         return FeeRates(fast: fast, normal: normal, slow: slow)
+    }
+}
+
+/// The payments waiting for a block, by fee rate: what decides which block a
+/// payment gets into. Miners fill each block with the best-paying payments
+/// first, so the space taken by those paying more than ours is the queue
+/// ahead of it.
+struct MempoolHistogram: Equatable, Sendable {
+    /// A block holds about this much, in vB.
+    static let blockVsize: Double = 1_000_000
+    /// A block comes about this often.
+    static let blockInterval: TimeInterval = 10 * 60
+
+    /// Fee rate floor in sat/vB, highest first, and the vB of payments paying
+    /// at least that floor and less than the floor above it (the first band
+    /// has no ceiling). Esplora's `fee_histogram`.
+    let bands: [(floor: Double, vsize: Double)]
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.bands.map(\.floor) == rhs.bands.map(\.floor) && lhs.bands.map(\.vsize) == rhs.bands.map(\.vsize)
+    }
+
+    /// Reads Esplora's `GET /mempool`: `{"fee_histogram": [[rate, vsize], ...]}`.
+    static func decodeEsplora(_ data: Data) throws -> MempoolHistogram {
+        struct Body: Decodable { let fee_histogram: [[Double]] }
+        let body = try JSONDecoder().decode(Body.self, from: data)
+        let bands = body.fee_histogram
+            .filter { $0.count == 2 && $0[0].isFinite && $0[1].isFinite && $0[1] >= 0 }
+            .map { (floor: $0[0], vsize: $0[1]) }
+            .sorted { $0.floor > $1.floor }
+        return MempoolHistogram(bands: bands)
+    }
+
+    /// The vB paying more than `feeRate`. In the band that holds `feeRate`,
+    /// the share above it is taken as spread evenly across the band.
+    func vsizeAhead(of feeRate: Double) -> Double {
+        var ahead = 0.0
+        var ceiling: Double?
+        for band in bands {
+            if band.floor > feeRate {
+                ahead += band.vsize
+            } else {
+                if let ceiling, ceiling > band.floor {
+                    ahead += band.vsize * min(1, max(0, (ceiling - feeRate) / (ceiling - band.floor)))
+                }
+                break
+            }
+            ceiling = band.floor
+        }
+        return ahead
+    }
+
+    /// Which coming block a payment at `feeRate` gets into, if no
+    /// better-paying payment arrives first: 1 for the next one.
+    func blocksUntilMined(feeRate: Double) -> Int {
+        Int(vsizeAhead(of: feeRate) / Self.blockVsize) + 1
+    }
+
+    /// How long until that block, from now: ten minutes a block.
+    func usualWait(feeRate: Double) -> TimeInterval {
+        Double(blocksUntilMined(feeRate: feeRate)) * Self.blockInterval
     }
 }

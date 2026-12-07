@@ -949,6 +949,7 @@ struct SendSheet: View {
             onViewHistory: onViewHistory,
             sentAt: sentAt,
             expectedWait: expectedWait,
+            blocks: walletManager.recentBlocks,
             landedHeight: landedHeight,
             onDone: onDone,
             onRetry: {
@@ -987,7 +988,7 @@ struct SendSheet: View {
                     }
                 }
                 if case .sent = outcome {
-                    expectedWait = await walletManager.usualWait(forTransaction: send.txid, fee: send.fee)
+                    expectedWait = await walletManager.usualWait(forTransaction: send.txid, fee: send.fee, sentAt: sentAt ?? Date())
                 }
             } catch {
                 try? await Task.sleep(for: .milliseconds(1))

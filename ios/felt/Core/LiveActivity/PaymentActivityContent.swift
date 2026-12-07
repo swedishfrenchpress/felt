@@ -24,6 +24,7 @@ enum PaymentActivityContent {
         for attributes: PaymentActivityAttributes,
         transaction: WalletTransaction?,
         tip: UInt32?,
+        blocks: [ChainBlock] = [],
         now: Date
     ) -> State {
         let count = transaction.map { confirmations(of: $0, tip: tip) } ?? 0
@@ -37,13 +38,13 @@ enum PaymentActivityContent {
                              detail: detail, waiting: "0 of \(goal)", staleKey: "waiting", checkedAt: now)
             }
             let due = attributes.expectedWait.map { "due " + clock(attributes.sentAt.addingTimeInterval($0)) }
-            if let late = BlockConfirmation.minutesLate(sentAt: attributes.sentAt, expected: attributes.expectedWait, now: now) {
+            if let late = BlockConfirmation.minutesLate(sentAt: attributes.sentAt, expected: attributes.expectedWait, now: now, blocks: blocks) {
                 return State(confirmations: 0, fill: fill, title: "Waiting for a block",
                              key: BlockConfirmation.lateText(minutes: late), keyIsCaution: true,
                              detail: detail, waiting: "late", staleKey: due ?? "late", checkedAt: now)
             }
             let key = BlockConfirmation.dueText(sentAt: attributes.sentAt, expected: attributes.expectedWait, now: now)
-            let waiting = key.hasPrefix("in ") ? String(key.dropFirst(3)) : "0 of \(goal)"
+            let waiting = key.hasPrefix("in ") ? String(key.dropFirst(3)) : (key == "due now" ? "now" : "0 of \(goal)")
             return State(confirmations: 0, fill: fill, title: "Waiting for a block", key: key, keyIsCaution: false,
                          detail: detail, waiting: waiting, staleKey: due ?? key, checkedAt: now)
         }

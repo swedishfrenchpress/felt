@@ -71,4 +71,42 @@ final class FeeRatesTests: XCTestCase {
         )
         XCTAssertEqual(FeeSpeed.allCases.map(\.targetBlocks), [1, 6, 144])
     }
+
+    // MARK: - The queue ahead, from the mempool
+
+    func testDecodesEsplorasHistogramHighestFirst() throws {
+        let json = #"{"count":3,"vsize":900,"total_fee":1,"fee_histogram":[[1.0,500],[12.5,100],[3.0,300]]}"#
+        let histogram = try MempoolHistogram.decodeEsplora(Data(json.utf8))
+        XCTAssertEqual(histogram.bands.map(\.floor), [12.5, 3, 1])
+        XCTAssertEqual(histogram.bands.map(\.vsize), [100, 300, 500])
+    }
+
+    func testAQuietMempoolMeansTheNextBlock() {
+        // 600k vB in all: everything fits in one block, ours included.
+        let histogram = MempoolHistogram(bands: [(20, 100_000), (5, 200_000), (1, 300_000)])
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 1), 1)
+        XCTAssertEqual(histogram.usualWait(feeRate: 1), 10 * 60)
+    }
+
+    func testABusyMempoolPutsALowFeeSeveralBlocksBack() {
+        // 2.5M vB paying 5 sat/vB or more is ahead of a payment at 2.
+        let histogram = MempoolHistogram(bands: [(20, 500_000), (5, 2_000_000), (1, 3_000_000)])
+        XCTAssertEqual(histogram.vsizeAhead(of: 2), 2_500_000 + 3_000_000 * (5 - 2) / (5 - 1), accuracy: 1)
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 2), 5)
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 25), 1)
+    }
+
+    func testPaymentsAtTheSameFloorAsOursAreNotCountedAhead() {
+        // Ours at exactly a band's floor: that band pays at least as much, so
+        // all of it counts; the band below does not.
+        let histogram = MempoolHistogram(bands: [(10, 400_000), (2, 1_500_000), (1, 9_000_000)])
+        XCTAssertEqual(histogram.vsizeAhead(of: 2), 400_000 + 1_500_000, accuracy: 1)
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 2), 2)
+    }
+
+    func testTheTopBandHasNoCeilingSoNothingInItCountsAhead() {
+        let histogram = MempoolHistogram(bands: [(50, 3_000_000)])
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 60), 1)
+        XCTAssertEqual(histogram.blocksUntilMined(feeRate: 50), 1)
+    }
 }

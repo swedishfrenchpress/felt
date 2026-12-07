@@ -350,6 +350,18 @@ The one exception is Regtest, which has no fee market and returns no
 estimates: there, missing estimates fall back to fixed rates of 5, 2 and
 1 sat/vB for Fast, Normal and Slow.
 
+**When a payment is due.** The time a sent payment's block is due ("in 6 min")
+comes from the server's mempool: the payments paying a higher rate fill the
+coming blocks first, about 1,000,000 vB a block, ten minutes a block. It is
+worked out once per payment, from when it is first looked at. If the mempool
+cannot be read, the wait falls back to the payment's speed: about ten minutes
+at the Fast rate, an hour at Normal, a day below that.
+
+A payment past that time is "due now" until a block comes without it, and
+only then "late". Blocks come at random, ten minutes apart only on average,
+so the clock alone never calls a payment late. With no blocks known, it is
+late a minute past due.
+
 **Sending.** Build, sign, and broadcast once. After a successful broadcast the
 transaction is added to the wallet at once, so the balance and the history
 update without waiting for the next sync.
