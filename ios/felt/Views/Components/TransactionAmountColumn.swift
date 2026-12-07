@@ -94,7 +94,7 @@ struct TransactionAmountColumn: View {
     }
 
     private var swapAnimation: Animation {
-        reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip
+        reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip
     }
 }
 

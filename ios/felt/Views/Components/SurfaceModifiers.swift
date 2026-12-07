@@ -1012,7 +1012,7 @@ struct FullWidthCapsuleButtonStyle: ButtonStyle {
         .animation(
             reduceMotion
                 ? nil
-                : CashuMotion.press(isPressed: configuration.isPressed),
+                : FeltMotion.press(isPressed: configuration.isPressed),
             value: configuration.isPressed
         )
     }
@@ -1043,7 +1043,7 @@ struct FlatSheetSecondaryButtonStyle: ButtonStyle {
             .animation(
                 reduceMotion
                     ? nil
-                    : CashuMotion.press(isPressed: configuration.isPressed),
+                    : FeltMotion.press(isPressed: configuration.isPressed),
                 value: configuration.isPressed
             )
     }
@@ -1076,8 +1076,8 @@ struct LoadingButtonLabel: View {
     }
 
     private func morph(leaving: Bool) -> Animation {
-        if reduceMotion { return CashuMotion.reducedFade }
-        return leaving ? CashuMotion.labelOut : CashuMotion.labelIn
+        if reduceMotion { return FeltMotion.reducedFade }
+        return leaving ? FeltMotion.labelOut : FeltMotion.labelIn
     }
 }
 
@@ -1104,7 +1104,7 @@ struct TextLinkButtonStyle: ButtonStyle {
             .padding(.vertical, -12)
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
             .animation(
-                CashuMotion.press(isPressed: configuration.isPressed),
+                FeltMotion.press(isPressed: configuration.isPressed),
                 value: configuration.isPressed
             )
     }
@@ -1126,7 +1126,7 @@ struct CtaStackTextLinkButtonStyle: ButtonStyle {
             .contentShape(Rectangle())
             .opacity(isEnabled ? (configuration.isPressed ? 0.6 : 1) : 0.4)
             .animation(
-                CashuMotion.press(isPressed: configuration.isPressed),
+                FeltMotion.press(isPressed: configuration.isPressed),
                 value: configuration.isPressed
             )
     }

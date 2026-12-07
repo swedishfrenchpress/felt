@@ -126,7 +126,7 @@ struct SeedWordEntryField: View {
             }
         }
         .padding(.horizontal, OnboardingMetrics.gutter)
-        .animation(reduceMotion ? nil : CashuMotion.crossFade, value: rejected)
+        .animation(reduceMotion ? nil : FeltMotion.crossFade, value: rejected)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: entry.isReviewing)
     }
 
@@ -303,8 +303,8 @@ private struct SeedWordProgressRail: View {
                     )
             }
         }
-        .animation(reduceMotion ? nil : CashuMotion.flip, value: entry.index)
-        .animation(reduceMotion ? nil : CashuMotion.reflow, value: entry.isComplete)
+        .animation(reduceMotion ? nil : FeltMotion.flip, value: entry.index)
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: entry.isComplete)
         // Tap jumps; press-and-hold then drag scrubs through the words, the
         // focused word tracking the finger live, releasing wherever it is
         // (jumps are live, so release needs no handler). UIKit recognizers

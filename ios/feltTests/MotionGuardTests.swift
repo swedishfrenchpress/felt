@@ -3,7 +3,7 @@ import XCTest
 
 /// The ratchet for motion, in the manner of `TypographyGuardTests`.
 ///
-/// Curves and durations live in `CashuMotion` so a feel can be retuned in one
+/// Curves and durations live in `FeltMotion` so a feel can be retuned in one
 /// place. These tests keep hand-typed values from drifting back to call sites.
 ///
 /// - **Bans** are absolute. Their allowlists name the one sanctioned exception.
@@ -13,7 +13,7 @@ final class MotionGuardTests: XCTestCase {
 
     // MARK: - Source scanning
 
-    /// The app sources minus `CashuMotion.swift` itself, with comment lines
+    /// The app sources minus `FeltMotion.swift` itself, with comment lines
     /// dropped: prose may name a curve, code may not.
     private func sources() throws -> [(path: String, code: String)] {
         let root = URL(fileURLWithPath: #filePath)
@@ -34,7 +34,7 @@ final class MotionGuardTests: XCTestCase {
         return walker.compactMap { entry in
             guard let url = entry as? URL, url.pathExtension == "swift" else { return nil }
             let path = url.resolvingSymlinksInPath().path.replacingOccurrences(of: root.path + "/", with: "")
-            guard path != "DesignSystem/CashuMotion.swift" else { return nil }
+            guard path != "DesignSystem/FeltMotion.swift" else { return nil }
             guard let text = try? String(contentsOf: url, encoding: .utf8) else { return nil }
             let code = text
                 .split(separator: "\n", omittingEmptySubsequences: false)
@@ -101,7 +101,7 @@ final class MotionGuardTests: XCTestCase {
     ///
     /// What remains is `SharedAxis` (which names its own timings), onboarding's
     /// exempt choreography, and a handful of values used exactly once. A value
-    /// that is needed a second time gets a role in `CashuMotion` instead.
+    /// that is needed a second time gets a role in `FeltMotion` instead.
     ///
     /// Lower this number. Never raise it.
     func testHandTypedCurvesDoNotSpread() throws {
@@ -116,7 +116,7 @@ final class MotionGuardTests: XCTestCase {
             total, ceiling,
             """
             Hand-typed animation curves grew from \(ceiling) to \(total). Use a \
-            CashuMotion role, or add one if the value now has a second use. \
+            FeltMotion role, or add one if the value now has a second use. \
             Current: \(counts.sorted { $0.path < $1.path }.map { "\($0.path):\($0.n)" })
             """
         )
@@ -126,7 +126,7 @@ final class MotionGuardTests: XCTestCase {
     ///
     /// It read as "quick" at call sites while being the slowest curve in the
     /// app, and it sat on the number pad. A half-second spring is named
-    /// (`CashuMotion.settle`, `CashuMotion.valueRoll`) so choosing it is
+    /// (`FeltMotion.settle`, `FeltMotion.valueRoll`) so choosing it is
     /// deliberate.
     ///
     /// The allowlist is empty and must stay that way.
@@ -138,8 +138,8 @@ final class MotionGuardTests: XCTestCase {
         XCTAssertTrue(
             offenders.isEmpty,
             """
-            Bare `.snappy` (0.5 s). Use CashuMotion.flip for anything tapped \
-            often, or CashuMotion.settle when half a second is intended. \
+            Bare `.snappy` (0.5 s). Use FeltMotion.flip for anything tapped \
+            often, or FeltMotion.settle when half a second is intended. \
             Offenders: \(offenders.sorted())
             """
         )
@@ -150,16 +150,16 @@ final class MotionGuardTests: XCTestCase {
     /// The press pair is the one role with two speeds: down must be the faster.
     func testPressIsFasterDownThanUp() {
         XCTAssertNotEqual(
-            CashuMotion.press(isPressed: true),
-            CashuMotion.press(isPressed: false)
+            FeltMotion.press(isPressed: true),
+            FeltMotion.press(isPressed: false)
         )
-        XCTAssertEqual(CashuMotion.press(isPressed: true), .snappy(duration: 0.09))
-        XCTAssertEqual(CashuMotion.press(isPressed: false), .snappy(duration: 0.18))
+        XCTAssertEqual(FeltMotion.press(isPressed: true), .snappy(duration: 0.09))
+        XCTAssertEqual(FeltMotion.press(isPressed: false), .snappy(duration: 0.18))
     }
 
     /// The flip is the documented quarter second, half of the default spring.
     func testFlipIsAQuarterSecond() {
-        XCTAssertEqual(CashuMotion.flip, .snappy(duration: 0.25))
-        XCTAssertNotEqual(CashuMotion.flip, CashuMotion.settle)
+        XCTAssertEqual(FeltMotion.flip, .snappy(duration: 0.25))
+        XCTAssertNotEqual(FeltMotion.flip, FeltMotion.settle)
     }
 }

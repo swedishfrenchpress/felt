@@ -96,8 +96,8 @@ struct SendView: View {
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollIndicators(.hidden)
             }
-            .animation(CashuMotion.reflow, value: destination)
-            .animation(CashuMotion.crossFade, value: showsEmptyState)
+            .animation(FeltMotion.reflow, value: destination)
+            .animation(FeltMotion.crossFade, value: showsEmptyState)
             .navigationTitle("Send")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -184,7 +184,7 @@ struct SendView: View {
                 note: amountNote,
                 holdsNoteLine: true
             )
-            .animation(reduceMotion ? CashuMotion.crossFade : CashuMotion.flip, value: amountNote)
+            .animation(reduceMotion ? FeltMotion.crossFade : FeltMotion.flip, value: amountNote)
             .accessibilityIdentifier("send-amount")
             // Kept off the screen's edges, so a long amount
             // shrinks to fit instead of running under them.
@@ -555,7 +555,7 @@ struct SendSheet: View {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(CashuMotion.reflow, value: step)
+            .animation(FeltMotion.reflow, value: step)
             .navigationTitle(navigationTitle)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -572,7 +572,7 @@ struct SendSheet: View {
                         return nil
                     },
                     onSelect: { picked in
-                        withAnimation(CashuMotion.reflow) { speed = picked }
+                        withAnimation(FeltMotion.reflow) { speed = picked }
                     }
                 )
             }
@@ -633,7 +633,7 @@ struct SendSheet: View {
 
             Spacer(minLength: 0)
         }
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: inputError)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: inputError)
         .onChange(of: addressText) { handleAddressChange() }
     }
 
@@ -742,7 +742,7 @@ struct SendSheet: View {
         onDestination(request)
         // Everything this changes rides in the one animation: a change made
         // outside it in the same update turns the cross-fade into a cut.
-        withAnimation(CashuMotion.reflow) {
+        withAnimation(FeltMotion.reflow) {
             inputError = nil
             refusedEntry = nil
             destination = request
@@ -847,8 +847,8 @@ struct SendSheet: View {
             .padding(.horizontal)
             .padding(.bottom, 16)
         }
-        .animation(CashuMotion.reflow, value: isLoadingReview)
-        .animation(CashuMotion.reflow, value: feesUnavailable)
+        .animation(FeltMotion.reflow, value: isLoadingReview)
+        .animation(FeltMotion.reflow, value: feesUnavailable)
     }
 
     private var commitTitle: String {
@@ -899,7 +899,7 @@ struct SendSheet: View {
     private func loadReview() {
         guard let destination else { return }
         reviewTask?.cancel()
-        withAnimation(CashuMotion.reflow) {
+        withAnimation(FeltMotion.reflow) {
             isLoadingReview = true
             feesUnavailable = false
         }
@@ -910,7 +910,7 @@ struct SendSheet: View {
                 loadedRates = try await walletManager.loadFeeRates()
             } catch {
                 guard !Task.isCancelled else { return }
-                withAnimation(CashuMotion.reflow) {
+                withAnimation(FeltMotion.reflow) {
                     isLoadingReview = false
                     feesUnavailable = true
                 }
@@ -922,7 +922,7 @@ struct SendSheet: View {
             guard !Task.isCancelled, step == .review else { return }
             // The landing swaps the waiting face for the review. The loading
             // flag clears in the same animation, or the swap would be a cut.
-            withAnimation(CashuMotion.reflow) {
+            withAnimation(FeltMotion.reflow) {
                 prepared = results
                 isLoadingReview = false
             }
@@ -972,7 +972,7 @@ struct SendSheet: View {
             onDone: onDone,
             onRetry: {
                 // The payment built for the failed try is gone; build again.
-                withAnimation(CashuMotion.reflow) {
+                withAnimation(FeltMotion.reflow) {
                     step = .review
                     isLoadingReview = true
                     feesUnavailable = false
@@ -986,7 +986,7 @@ struct SendSheet: View {
     private func send() {
         guard let send = selectedSend, step == .review else { return }
         HapticFeedback.selection()
-        withAnimation(CashuMotion.reflow) {
+        withAnimation(FeltMotion.reflow) {
             sent = send
             step = .sending
         }
@@ -999,7 +999,7 @@ struct SendSheet: View {
                 try? await Task.sleep(for: .milliseconds(1))
                 onSent()
                 if case .sent = outcome { sentAt = Date() }
-                withAnimation(CashuMotion.reflow) {
+                withAnimation(FeltMotion.reflow) {
                     switch outcome {
                     case .sent: step = .sent
                     case .unconfirmed: step = .unconfirmed
@@ -1010,7 +1010,7 @@ struct SendSheet: View {
                 }
             } catch {
                 try? await Task.sleep(for: .milliseconds(1))
-                withAnimation(CashuMotion.reflow) {
+                withAnimation(FeltMotion.reflow) {
                     failureMessage = error.userFacingWalletMessage
                     step = .failed
                 }

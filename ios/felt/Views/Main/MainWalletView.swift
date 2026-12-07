@@ -270,7 +270,7 @@ struct MainWalletView: View {
             // The swap happens inside the Button's label, where the button's
             // own press animation would otherwise time it. Name the animation
             // here so hiding and showing run at the speed of every other step.
-            .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip, value: hidden)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: hidden)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -291,7 +291,7 @@ struct MainWalletView: View {
     /// drops out doesn't.
     private func cycleHomeBalance(to next: HomeBalanceStep) {
         HapticFeedback.selection()
-        withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.flip) {
+        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip) {
             settings.applyHomeBalanceStep(next)
         }
     }
@@ -327,13 +327,13 @@ struct MainWalletView: View {
                     .font(.body)
                     .monospacedDigit()
                     .contentTransition(reduceMotion ? .opacity : .numericText(value: secondaryValue ?? 0))
-                    .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.valueRoll, value: secondaryValue)
+                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.valueRoll, value: secondaryValue)
                     .foregroundStyle(.secondary)
                     .transition(.opacity)
             }
         }
         .frame(height: statusLineHeight)
-        .animation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade, value: walletManager.isServerUnreachable)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: walletManager.isServerUnreachable)
     }
 
     /// What the line under the balance says while the server cannot be
@@ -379,7 +379,7 @@ struct MainWalletView: View {
         let reduceMotion = UIAccessibility.isReduceMotionEnabled
         // The system list insertion: rows below glide down, the new row fades
         // in where it sits. No bounce.
-        withAnimation(reduceMotion ? CashuMotion.crossFade : CashuMotion.arrival) {
+        withAnimation(reduceMotion ? FeltMotion.crossFade : FeltMotion.arrival) {
             arrival.present(beat)
         }
         if beat.delta > 0 {
@@ -390,9 +390,9 @@ struct MainWalletView: View {
             receivedFeedback.show(
                 amount: beat.delta,
                 animation: reduceMotion
-                    ? CashuMotion.crossFade
-                    : CashuMotion.celebration,
-                exit: CashuMotion.crossFade
+                    ? FeltMotion.crossFade
+                    : FeltMotion.celebration,
+                exit: FeltMotion.crossFade
             )
         }
         confirmReceipts(beat.confirmations)

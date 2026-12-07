@@ -197,7 +197,7 @@ struct HistoryView: View {
             // changes keep their own behaviour; the first load stays still.
             // Reduce motion: rows change in place, nothing moves.
             .animation(
-                didInitialLoad && !reduceMotion ? CashuMotion.arrival : nil,
+                didInitialLoad && !reduceMotion ? FeltMotion.arrival : nil,
                 value: timelineKey
             )
             .refreshable {
@@ -208,7 +208,7 @@ struct HistoryView: View {
                     if reduceMotion {
                         proxy.scrollTo(firstId, anchor: .top)
                     } else {
-                        withAnimation(CashuMotion.flip) {
+                        withAnimation(FeltMotion.flip) {
                             proxy.scrollTo(firstId, anchor: .top)
                         }
                     }

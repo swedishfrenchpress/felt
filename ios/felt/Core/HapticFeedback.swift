@@ -79,11 +79,11 @@ enum HapticFeedback {
         engine.start { _ in }
     }
 
-    /// The copy reading's ratchet (`CashuMotion.CopyReading`): a faint tick for
+    /// The copy reading's ratchet (`FeltMotion.CopyReading`): a faint tick for
     /// each group of the address as it lights, the last one a little firmer.
     /// Without Core Haptics it falls back to one light impact.
     static func copyReading(groups: Int) {
-        let times = CashuMotion.CopyReading.tickTimes(groups: groups)
+        let times = FeltMotion.CopyReading.tickTimes(groups: groups)
         guard !times.isEmpty else { return }
         guard supportsCoreHaptics else {
             impact(.light)
@@ -96,11 +96,11 @@ enum HapticFeedback {
                 parameters: [
                     CHHapticEventParameter(
                         parameterID: .hapticIntensity,
-                        value: isLast ? CashuMotion.CopyReading.lastTickIntensity : CashuMotion.CopyReading.tickIntensity
+                        value: isLast ? FeltMotion.CopyReading.lastTickIntensity : FeltMotion.CopyReading.tickIntensity
                     ),
                     CHHapticEventParameter(
                         parameterID: .hapticSharpness,
-                        value: CashuMotion.CopyReading.tickSharpness
+                        value: FeltMotion.CopyReading.tickSharpness
                     ),
                 ],
                 relativeTime: time

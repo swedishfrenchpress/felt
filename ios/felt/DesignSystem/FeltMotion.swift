@@ -6,7 +6,7 @@ import SwiftUI
 /// A name here is a role, not a number: reach for the role that matches what
 /// is happening on screen, and retune the role rather than a call site. Values
 /// used in a single place stay where they are used.
-enum CashuMotion {
+enum FeltMotion {
     // MARK: Press (DESIGN.md §6, animation 4)
 
     /// Fast on touch-down, slower on release.

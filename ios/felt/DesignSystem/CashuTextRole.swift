@@ -264,11 +264,11 @@ private struct NumericTransitionModifier: ViewModifier {
             if reduceMotion {
                 content
                     .contentTransition(.opacity)
-                    .animation(CashuMotion.reducedFade, value: value)
+                    .animation(FeltMotion.reducedFade, value: value)
             } else {
                 content
                     .contentTransition(.numericText(value: value))
-                    .animation(CashuMotion.valueRoll, value: value)
+                    .animation(FeltMotion.valueRoll, value: value)
             }
         } else {
             content

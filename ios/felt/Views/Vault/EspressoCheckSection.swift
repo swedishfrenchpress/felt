@@ -51,7 +51,7 @@ struct EspressoCheckSection: View {
         // rides on the section's own shape and is cut to it.
         return shape
             .fill(isOpen && isChecked ? EspressoPalette.cream : Color(.quaternarySystemFill))
-            .animation(CashuMotion.espressoTint, value: isOpen)
+            .animation(FeltMotion.espressoTint, value: isOpen)
             .overlay(alignment: .topTrailing) {
                 // Grey while waiting, Espresso's colours once passed. A failed
                 // or unreadable check gets none: nothing here may soften it.
@@ -310,7 +310,7 @@ private struct EspressoGlow: View {
         // The turn moves the glow a fraction of a point a frame, so it is
         // drawn at a low rate rather than redrawing the blurred mark at the
         // display's full rate for a change nobody can see.
-        TimelineView(.animation(minimumInterval: CashuMotion.espressoGlowFrameInterval, paused: reduceMotion)) { context in
+        TimelineView(.animation(minimumInterval: FeltMotion.espressoGlowFrameInterval, paused: reduceMotion)) { context in
             ZStack {
                 EspressoMark()
                     .fill(isChecked ? EspressoPalette.tan : Color.secondary)
@@ -324,11 +324,11 @@ private struct EspressoGlow: View {
             .compositingGroup()
             .rotationEffect(.degrees(reduceMotion ? 0 : turn(at: context.date)))
         }
-        .animation(CashuMotion.espressoGlowBloom) {
+        .animation(FeltMotion.espressoGlowBloom) {
             $0.scaleEffect(isOpen || reduceMotion ? 1 : 0.9)
                 .rotationEffect(.degrees(isOpen || reduceMotion ? 0 : -10))
         }
-        .animation(CashuMotion.espressoGlowFade) {
+        .animation(FeltMotion.espressoGlowFade) {
             $0.opacity(opacity)
         }
         .allowsHitTesting(false)
@@ -337,8 +337,8 @@ private struct EspressoGlow: View {
 
     private func turn(at date: Date) -> Double {
         let elapsed = date.timeIntervalSince(start)
-        return elapsed.truncatingRemainder(dividingBy: CashuMotion.espressoGlowTurnPeriod)
-            / CashuMotion.espressoGlowTurnPeriod * 360
+        return elapsed.truncatingRemainder(dividingBy: FeltMotion.espressoGlowTurnPeriod)
+            / FeltMotion.espressoGlowTurnPeriod * 360
     }
 }
 
@@ -541,7 +541,7 @@ private struct EspressoDisclosureStyle: DisclosureGroupStyle {
             VStack(alignment: .leading, spacing: 0) {
                 Button {
                     HapticFeedback.selection()
-                    withAnimation(reduceMotion ? CashuMotion.reducedFade : CashuMotion.disclosure) {
+                    withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.disclosure) {
                         configuration.isExpanded.toggle()
                     }
                 } label: {

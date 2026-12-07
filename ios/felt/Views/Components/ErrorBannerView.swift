@@ -606,8 +606,8 @@ private final class ConfirmationToastPresenter: ObservableObject {
 
         // Reduce Motion: the toast fades in and out where it stands.
         let animation: Animation = UIAccessibility.isReduceMotionEnabled
-            ? CashuMotion.reducedFade
-            : CashuMotion.toastEnter
+            ? FeltMotion.reducedFade
+            : FeltMotion.toastEnter
         withAnimation(animation) {
             toast = ConfirmationToastMessage(text: message)
         }
@@ -616,7 +616,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled, let self else { return }
-            withAnimation(UIAccessibility.isReduceMotionEnabled ? CashuMotion.reducedFade : CashuMotion.toastExit) {
+            withAnimation(UIAccessibility.isReduceMotionEnabled ? FeltMotion.reducedFade : FeltMotion.toastExit) {
                 self.toast = nil
             }
         }
@@ -776,10 +776,10 @@ private struct ErrorBannerModifier: ViewModifier {
             }
             // Arrives at an unhurried half second; leaves quickly, as the
             // answer to a tap or the moment passing. Reduce Motion fades both.
-            .animation(message == nil ? dismissal : (reduceMotion ? CashuMotion.reducedFade : CashuMotion.settle), value: message)
+            .animation(message == nil ? dismissal : (reduceMotion ? FeltMotion.reducedFade : FeltMotion.settle), value: message)
     }
 
     private var dismissal: Animation {
-        reduceMotion ? CashuMotion.reducedFade : CashuMotion.crossFade
+        reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade
     }
 }
