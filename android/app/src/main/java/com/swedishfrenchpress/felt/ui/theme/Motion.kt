@@ -279,9 +279,13 @@ private class DelayedSpec<T>(
 /** The word leaving a button as another takes its place (iOS `CashuMotion.labelOut`, ease-out 0.16 s). */
 fun <T> labelOut(): FiniteAnimationSpec<T> = tween(CashuMotion.LabelOutMs, easing = LinearOutSlowInEasing)
 
-/** The word arriving, a beat after the old one starts to leave (iOS `labelIn`, `.smooth(0.26)` after 0.06 s). */
+/**
+ * The word arriving, a beat after the old one starts to leave (iOS `labelIn`,
+ * `.smooth(0.26)` after 0.06 s). The same spring as iOS, so the word moves on
+ * its first frame instead of easing in, and a second copy mid-swap retargets.
+ */
 fun <T> labelIn(): FiniteAnimationSpec<T> =
-    tween(CashuMotion.LabelInMs, delayMillis = CashuMotion.LabelInDelayMs, easing = FastOutSlowInEasing)
+    CashuMotion.smooth<T>(CashuMotion.LabelInMs / 1000.0).delayed(CashuMotion.LabelInDelayMs.toLong())
 
 /**
  * The spring behind every quiet change in place: an amount, a sheet title or a
