@@ -203,13 +203,13 @@
         root.appendChild(cell);
         if (still || !cell.animate) return;
         var jitter = rand() * 40;
-        cell.animate([{ opacity: 0, transform: "scale(0.86)" }, { opacity: rest, transform: "scale(1)" }],
+        cell.animate([{ opacity: 0, transform: "scale(0.92)" }, { opacity: rest, transform: "scale(1)" }],
           { duration: 620, delay: 120 + r * 42 + jitter, easing: ease, fill: "backwards" });
         var t = function (ms) { return ms / PERIOD; };
         var frames = lock
           ? [{ opacity: rest, offset: 0, easing: ease }, { opacity: LIT, offset: t(520), easing: "linear" }, { opacity: LIT, offset: t(1500), easing: easeInOut }, { opacity: rest, offset: t(2900) }, { opacity: rest, offset: 1 }]
           : [{ opacity: rest, offset: 0, easing: ease }, { opacity: rest + GLOW - REST, offset: t(380), easing: easeInOut }, { opacity: rest, offset: t(1500) }, { opacity: rest, offset: 1 }];
-        loops.push(cell.animate(frames, { duration: PERIOD, delay: 1700 + (8 - r) * RISE + jitter * 0.5, iterations: Infinity }));
+        loops.push(cell.animate(frames, { duration: PERIOD, delay: 3100 + (8 - r) * RISE + jitter * 0.5, iterations: Infinity }));
       });
     }
     // Rest while the hero is out of view or the tab is hidden.
@@ -232,12 +232,14 @@
     ws.forEach(function (w) { counts[+w.dataset.s]++; });
     var starts = [0, counts[0], counts[0] + counts[1]];
     var step = -1;
+    // With Reduce Motion the phone shows each step's still frame and does not play.
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
     function show(n) {
       if (n === step) return;
       step = n;
       vids.forEach(function (v, j) {
         v.classList.toggle("on", j === n);
-        if (j === n) { try { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
+        if (j === n && !still.matches) { try { v.currentTime = 0; var p = v.play(); if (p && p.catch) p.catch(function () {}); } catch (e) {} }
         else v.pause();
       });
     }
@@ -247,6 +249,9 @@
       var lit = p * ws.length * 1.08;
       ws.forEach(function (w, i) { w.classList.toggle("lit", i < lit); });
       var n = lit > starts[2] ? 2 : lit > starts[1] ? 1 : 0;
+      // A little give at each boundary, so resting on one does not flip the
+      // phone back and forth and restart its clip.
+      if (step >= 0 && n !== step && Math.abs(lit - starts[Math.max(n, step)]) < 0.6) n = step;
       bars.forEach(function (b, j) { b.style.transform = "scaleX(" + Math.min(1, Math.max(0, (lit - starts[j]) / counts[j])) + ")"; });
       if (r.top < innerHeight && r.bottom > 0) show(n);
       else { vids.forEach(function (v) { v.pause(); }); step = -1; }
