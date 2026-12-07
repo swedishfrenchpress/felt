@@ -28,6 +28,7 @@ import com.swedishfrenchpress.felt.Core.SampleActivity
 import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
@@ -162,7 +163,12 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
     )
 
     @Composable
-    fun vault(status: VaultStatus, notice: String? = null, tip: Long = VaultSamples.TIP) = VaultView(
+    fun vault(
+        status: VaultStatus,
+        notice: String? = null,
+        tip: Long = VaultSamples.TIP,
+        search: VaultSearchBoard? = null,
+    ) = VaultView(
         status = status,
         blocks = SampleActivityData.blocks(now, tip),
         notice = notice,
@@ -175,6 +181,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         onDone = {},
         onCopyTransactionId = {},
         onOpenLink = {},
+        search = search,
         nowMillis = { now },
     )
 
@@ -229,7 +236,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         }
         VaultCatalogPage.Intro -> intro(VaultWay.MoveIn)
         VaultCatalogPage.IntroReceive ->
-            intro(VaultWay.Receive("The vault is filled from your wallet. It takes ${sats(10_000L)} or more."))
+            intro(VaultWay.Receive)
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
         VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->
@@ -238,7 +245,15 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.ProtectedNotice ->
             vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), notice = VaultManager.NOT_KNOWN_SENT)
         VaultCatalogPage.Opening ->
-            vault(VaultSamples.status(VaultStatus.Stage.Opening(tries = 1_204_518_400L), now, data = data))
+            vault(
+                status = VaultSamples.status(VaultStatus.Stage.Opening(tries = 11_796_480L), now, data = data),
+                search = VaultSearchBoard(
+                    lanes = listOf(8, 7, 8, 7, 8, 7),
+                    tries = 11_796_480L,
+                    elapsedSeconds = 2.4,
+                    foundBy = null,
+                ),
+            )
         VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now, data = data))
         VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now, data = data))
         VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data))
@@ -263,6 +278,7 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     var stage by remember { mutableStateOf<VaultStatus.Stage?>(null) }
     var inHeight by remember { mutableStateOf<Long?>(null) }
     var sentAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var search by remember { mutableStateOf<VaultSearchBoard?>(null) }
     var clock by remember { mutableStateOf<Job?>(null) }
     val blocksAt = remember { mutableStateMapOf<Long, Long>() }
 
@@ -320,13 +336,35 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
         onClose = onClose,
         onMoveOut = {
             run {
+                val laneCount = Runtime.getRuntime().availableProcessors().coerceIn(4, 8)
+                val lanes = IntArray(laneCount)
                 var tries = 0L
+                val startedAt = System.currentTimeMillis()
+                search = VaultSearchBoard(lanes = lanes.toList(), tries = 0L, elapsedSeconds = 0.0, foundBy = null)
                 stage = VaultStatus.Stage.Opening(tries)
-                repeat(32) {
-                    delay(250)
+                repeat(24) { step ->
+                    delay(180)
+                    val idx = step % laneCount
+                    lanes[idx] += 1
+                    lanes[(idx + 2) % laneCount] += if (step % 2 == 0) 1 else 0
                     tries += 450_000L + (0L until 40_000L).random()
+                    val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
+                    search = VaultSearchBoard(
+                        lanes = lanes.toList(),
+                        tries = tries,
+                        elapsedSeconds = elapsed,
+                        foundBy = null,
+                    )
                     stage = VaultStatus.Stage.Opening(tries)
                 }
+                val winner = laneCount / 2
+                lanes[winner] += 1
+                search = VaultSearchBoard(
+                    lanes = lanes.toList(),
+                    tries = tries,
+                    elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000.0,
+                    foundBy = winner,
+                )
                 sentAt = System.currentTimeMillis() - 60_000L
                 stage = VaultStatus.Stage.MovingOut
                 delay(4_000)
@@ -341,13 +379,16 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
         },
         onCancel = {
             clock?.cancel()
+            search = null
             stage = VaultStatus.Stage.Protected
         },
         onDone = {
             clock?.cancel()
+            search = null
             stage = null
         },
         onCopyTransactionId = {},
         onOpenLink = {},
+        search = search,
     )
 }

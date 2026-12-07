@@ -27,8 +27,10 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.ui.components.AmountText
 import com.swedishfrenchpress.felt.ui.components.DirectionIconCircle
+import com.swedishfrenchpress.felt.ui.components.LEDGER_ROW_STACK_FONT_SCALE
 import com.swedishfrenchpress.felt.ui.components.LedgerRowLayout
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import androidx.compose.ui.platform.LocalDensity
 
 /**
  * The vault on the Wallet tab: one row, in the shape of an activity row.
@@ -74,13 +76,13 @@ fun VaultRow(
             }
         },
         title = {
+            val stacked = LocalDensity.current.fontScale >= LEDGER_ROW_STACK_FONT_SCALE
             Text(
                 text = VaultSendRule.RECIPIENT,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                // Two lines once the row stacks: a name cut to "Qua…" says nothing.
-                maxLines = 2,
+                maxLines = if (stacked) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -102,7 +104,7 @@ fun VaultRow(
                         text = amountText,
                         style = CashuTheme.type.amountRow,
                         color = MaterialTheme.colorScheme.onSurface,
-                        animated = false,
+                        animated = true,
                         maxLines = 1,
                     )
                 }

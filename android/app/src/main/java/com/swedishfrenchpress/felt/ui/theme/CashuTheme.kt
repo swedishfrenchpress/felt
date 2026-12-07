@@ -8,11 +8,16 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
+import com.swedishfrenchpress.felt.Core.AppTheme
+
+/** The theme the app's pictures are drawn in (Settings, Theme). */
+val LocalFeltTheme = compositionLocalOf { AppTheme.Blocks }
 
 object CashuTheme {
     val colors: CashuColors
@@ -25,6 +30,8 @@ object CashuTheme {
         @Composable get() = LocalCashuTypeRoles.current
     val fonts: CashuFonts
         @Composable get() = LocalCashuFonts.current
+    val feltTheme: AppTheme
+        @Composable get() = LocalFeltTheme.current
 }
 
 /**
@@ -52,6 +59,7 @@ internal val AppLayoutDirection: LayoutDirection = LayoutDirection.Ltr
 @Composable
 fun CashuTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    theme: AppTheme = AppTheme.Blocks,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkInkColorScheme else LightInkColorScheme
@@ -80,6 +88,7 @@ fun CashuTheme(
         LocalCashuFonts provides fonts,
         LocalCashuTypeRoles provides cashuTypeRoles(fonts),
         LocalReducedMotion provides reducedMotion,
+        LocalFeltTheme provides theme,
         LocalLayoutDirection provides AppLayoutDirection,
     ) {
         MaterialExpressiveTheme(

@@ -30,6 +30,9 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AppTheme
+import com.swedishfrenchpress.felt.ui.blocks.Tulip
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 import kotlin.math.exp
@@ -121,8 +124,12 @@ private fun ScanBlockFace(side: Dp, frozenAt: Double?, modifier: Modifier = Modi
     val reduceMotion = rememberReducedMotion()
     // Previews and screenshots draw one frame: the settled mark.
     val still = reduceMotion || LocalInspectionMode.current
+    val theme = CashuTheme.feltTheme
+    val dark = isDarkCanvas()
     val ink = MaterialTheme.colorScheme.onSurface
-    val line = Color.White.copy(alpha = if (isDarkCanvas()) 0.5f else 0.7f)
+    val liquid = if (theme == AppTheme.Tulip) Tulip.petal(dark) else ink
+    val strength = if (theme == AppTheme.Tulip) 0.5f else 0.34f
+    val line = Color.White.copy(alpha = if (dark) 0.5f else 0.7f)
     var elapsed by remember { mutableDoubleStateOf(frozenAt ?: if (still) Double.POSITIVE_INFINITY else 0.0) }
     LaunchedEffect(still, frozenAt) {
         if (frozenAt != null) {
@@ -136,7 +143,7 @@ private fun ScanBlockFace(side: Dp, frozenAt: Double?, modifier: Modifier = Modi
         runScanClock { elapsed = it }
     }
     BlockGlass(side = side, modifier = modifier) {
-        drawScanMark(elapsed, ink, line)
+        drawScanMark(elapsed, ink, liquid, strength, line)
     }
 }
 
@@ -214,7 +221,7 @@ private object ScanMark {
  * liquid's surface climbs the face, lighting the cells near it, with ink at
  * 34% fading out below a lit line.
  */
-private fun DrawScope.drawScanMark(t: Double, ink: Color, line: Color) {
+private fun DrawScope.drawScanMark(t: Double, ink: Color, liquid: Color, strength: Float, line: Color) {
     val face = min(size.width, size.height)
     val grid = FaceGrid(face, ScanMark.Count)
 
@@ -253,7 +260,7 @@ private fun DrawScope.drawScanMark(t: Double, ink: Color, line: Color) {
     val bottom = min(face, surface + depth)
     drawRect(
         brush = Brush.verticalGradient(
-            colors = listOf(ink.copy(alpha = 0.34f), ink.copy(alpha = 0f)),
+            colors = listOf(liquid.copy(alpha = strength), liquid.copy(alpha = 0f)),
             startY = surface,
             endY = surface + depth,
         ),

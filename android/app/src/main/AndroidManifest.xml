@@ -34,17 +34,42 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.CashuWallet.Splash">
             <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-
-            <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="bitcoin" />
             </intent-filter>
         </activity>
+
+        <!-- One launcher entry per theme so picking Blocks or Tulip in Settings
+             changes the home screen icon (AppIconSwitcher). -->
+        <activity-alias
+            android:name=".App.LauncherBlocks"
+            android:enabled="true"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_round"
+            android:targetActivity=".App.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".App.LauncherTulip"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@mipmap/ic_launcher_tulip"
+            android:label="@string/app_name"
+            android:roundIcon="@mipmap/ic_launcher_tulip_round"
+            android:targetActivity=".App.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
     </application>
 
 </manifest>

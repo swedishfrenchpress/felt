@@ -213,11 +213,14 @@ object CashuMotion {
     /** The strip giving way to the settled block or the vault's guarding grid. */
     fun <T> blockScene(): FiniteAnimationSpec<T> = smooth(0.5)
 
+    /** The vault's search screen coming in over the vault, and going again: a push (iOS `searchPush`). */
+    fun <T> searchPush(): FiniteAnimationSpec<T> = smooth(0.38)
+
     /** A face, row or block arriving, or content reflowing around it (iOS `reflow`). */
     fun <T> reflow(): FiniteAnimationSpec<T> = smooth(0.3)
 
-    /** Two faces of one thing trading places by opacity (iOS `crossFade`). */
-    fun <T> crossFade(): FiniteAnimationSpec<T> = tween(200, easing = EaseInOut)
+    /** Two faces of one thing trading places by opacity, on the strong ease-out curve. */
+    fun <T> crossFade(): FiniteAnimationSpec<T> = tween(200, easing = StrongEaseOut)
 
     /** What a moving change collapses to under reduced motion (iOS `reducedFade`). */
     fun <T> reducedFade(): FiniteAnimationSpec<T> = tween(200, easing = EaseOut)

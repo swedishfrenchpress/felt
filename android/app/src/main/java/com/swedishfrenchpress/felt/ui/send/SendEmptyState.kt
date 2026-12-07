@@ -1,8 +1,10 @@
 package com.swedishfrenchpress.felt.ui.send
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,6 +13,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -18,7 +22,11 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AppTheme
+import com.swedishfrenchpress.felt.ui.blocks.Tulip
+import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 internal object SendEmptyCopy {
     const val Title = "No Bitcoin to Send"
@@ -48,7 +56,11 @@ internal fun SendEmptyState(modifier: Modifier = Modifier) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
-            SendArrowBlock()
+            when (CashuTheme.feltTheme) {
+                AppTheme.Blocks -> SendArrowBlock()
+                // The whole 140 dp frame: a tulip is narrower than a block.
+                AppTheme.Tulip -> SendArrowBud(Modifier.fillMaxSize())
+            }
         }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -86,6 +98,14 @@ private fun SendArrowBlock() {
                 drawGridCell(grid, column, row, ink.copy(alpha = if (mark == '#') 0.55f else 0.1f))
             }
         }
+    }
+}
+
+@Composable
+private fun SendArrowBud(modifier: Modifier = Modifier) {
+    val tones = rememberBlockTones()
+    Canvas(modifier.clearAndSetSemantics { }) {
+        Tulip.run { drawSendArrowBud(Rect(Offset.Zero, size), tones) }
     }
 }
 

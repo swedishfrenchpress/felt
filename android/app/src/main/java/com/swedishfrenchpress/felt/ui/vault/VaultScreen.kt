@@ -81,7 +81,7 @@ fun VaultScreen(
 
     val status = vault.status
     // The search stops when the phone sleeps: keep the screen on for it.
-    KeepScreenOn(enabled = status?.stage is VaultStatus.Stage.Opening)
+    KeepScreenOn(enabled = status?.stage is VaultStatus.Stage.Opening || vault.search != null)
 
     // Espresso's explorer lists Bitcoin's main network only.
     val publicListUrl = VaultExplainer.publicListUrl(status?.spendId)
@@ -104,6 +104,7 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
+            search = vault.search,
             blocks = walletState.recentBlocks,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.

@@ -43,6 +43,7 @@ import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
 import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
+import com.swedishfrenchpress.felt.ui.settings.ThemeSettingsScreen
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.vault.VaultScreen
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -136,6 +137,7 @@ internal fun CashuNavHost(
                 settingsManager = container.settingsManager,
                 priceService = container.priceService,
                 onClose = { navController.popBackStack() },
+                onOpenTheme = { navController.navigate(Routes.SETTINGS_THEME) },
                 onOpenBackupRestore = { navController.navigate(Routes.SETTINGS_BACKUP_RESTORE) },
                 onOpenAppLock = { navController.navigate(Routes.SETTINGS_APP_LOCK) },
                 onOpenServer = { navController.navigate(Routes.SETTINGS_SERVER) },
@@ -145,6 +147,13 @@ internal fun CashuNavHost(
         }
 
         // Settings sub-screens
+        composable(Routes.SETTINGS_THEME) {
+            ThemeSettingsScreen(
+                settingsManager = container.settingsManager,
+                onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
+            )
+        }
         composable(Routes.SETTINGS_BACKUP_RESTORE) {
             BackupRestoreScreen(
                 walletManager = container.walletManager,

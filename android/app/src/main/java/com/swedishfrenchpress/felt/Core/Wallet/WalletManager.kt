@@ -586,21 +586,39 @@ class WalletManager(
     private var waitRates: Pair<FeeRates, Long>? = null
 
     /**
-     * How long a payment this wallet made usually waits for its block, from
-     * the fee it paid against the going rates: about ten minutes at the fast
-     * rate, an hour at the normal one, a day below that. Null when the fee
-     * or the rates are not known, as for a payment someone else made.
+     * How long a payment this wallet made usually waits for its block, counted
+     * from [sentAtMillis]. Read from the mempool: the payments paying more
+     * than it fill the coming blocks first, ten minutes a block. If the
+     * mempool cannot be read, from its fee against the going rates instead:
+     * about ten minutes at the fast rate, an hour at the normal one, a day
+     * below that. Null when the fee or both readings are not known, as for a
+     * payment someone else made. Worked out once per payment, so its
+     * countdown never jumps.
      */
-    suspend fun usualWaitMillis(txid: String, fee: Long): Long? {
+    suspend fun usualWaitMillis(txid: String, fee: Long, sentAtMillis: Long = nowMillis()): Long? {
         usualWaits[txid]?.let { return it }
         if (fee <= 0L) return null
-        val known = waitRates
-        if (known == null || nowMillis() - known.second > USUAL_WAIT_RATES_MAX_AGE_MS) {
-            feeRates()?.let { waitRates = it to nowMillis() }
-        }
-        val rates = waitRates?.first ?: return null
         val size = transactionVirtualSize(txid)?.takeIf { it > 0L } ?: return null
-        val wait = rates.usualWaitMillis(fee, size)
+        val feeRate = fee.toDouble() / size.toDouble()
+        val histogram = try {
+            engine.mempoolHistogram()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            null
+        }
+        val wait = if (histogram != null && histogram.bands.isNotEmpty()) {
+            // The queue is as it stands now, so the wait runs from now: a
+            // payment looked at an hour after it was sent is not an hour late.
+            (nowMillis() - sentAtMillis).coerceAtLeast(0L) + histogram.usualWaitMillis(feeRate)
+        } else {
+            val known = waitRates
+            if (known == null || nowMillis() - known.second > USUAL_WAIT_RATES_MAX_AGE_MS) {
+                feeRates()?.let { waitRates = it to nowMillis() }
+            }
+            val rates = waitRates?.first ?: return null
+            rates.usualWaitMillis(fee, size)
+        }
         usualWaits[txid] = wait
         return wait
     }
