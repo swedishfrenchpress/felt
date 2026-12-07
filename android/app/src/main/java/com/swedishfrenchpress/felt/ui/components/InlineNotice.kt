@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.components
 
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.animation.AnimatedVisibility
@@ -206,9 +207,12 @@ fun InlineNoticeHost(
             val height = with(LocalDensity.current) { maxOf(NoticeIconSize, line.toDp()) }
             Spacer(contentModifier.fillMaxWidth().height(height))
         }
+        // Reduced motion: the notice fades in where it stands; only the
+        // movement is dropped.
+        val reduceMotion = rememberReducedMotion()
         AnimatedVisibility(
             visible = text != null,
-            enter = if (reservesLine) {
+            enter = if (reservesLine || reduceMotion) {
                 fadeIn(enterEffects)
             } else {
                 slideInVertically(enterSpatial) { it / 2 } + fadeIn(enterEffects)

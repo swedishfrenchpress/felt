@@ -334,6 +334,7 @@ fun HistoryScreen(
                                             timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                             primaryAmount = amountDisplay.primary,
                                             secondaryAmount = amountDisplay.secondary,
+                                            holdsSecondaryLine = settings.showFiatBalance,
                                             amountHidden = settings.hideBalances,
                                         ),
                                         onClick = {

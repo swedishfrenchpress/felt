@@ -20,7 +20,8 @@ import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Security
-import androidx.compose.material.icons.outlined.VpnKey
+import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
@@ -119,6 +120,9 @@ fun SettingsScreen(
                     title = "Theme",
                     leadingIcon = Icons.Outlined.Contrast,
                     trailingValue = settings.appearance.title,
+                    // A chooser that opens in place says so with the
+                    // up-and-down chevron; the plain chevron promises a page.
+                    trailingIcon = Icons.Outlined.UnfoldMore,
                     onClick = { themePickerOpen = true },
                     modifier = Modifier.testTag(UiTestTags.SettingsTheme),
                 )
@@ -145,7 +149,7 @@ fun SettingsScreen(
             item("backup-restore") {
                 NavRow(
                     title = "Backup & Restore",
-                    leadingIcon = Icons.Outlined.VpnKey,
+                    leadingIcon = Icons.Outlined.Key,
                     onClick = onOpenBackupRestore,
                 )
             }
@@ -157,7 +161,7 @@ fun SettingsScreen(
                 )
             }
 
-            item("connection-header") { SectionHeader("Connection") }
+            item("network-header") { SectionHeader("Network") }
             item("server") {
                 NavRow(
                     title = "Server",
@@ -172,6 +176,7 @@ fun SettingsScreen(
                     title = "Network",
                     leadingIcon = Icons.Outlined.Lan,
                     trailingValue = settings.network.displayName,
+                    trailingIcon = Icons.Outlined.UnfoldMore,
                     onClick = { networkPickerOpen = true },
                     modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
                 )

@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.components
 
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import android.graphics.Color as AndroidColor
 import android.graphics.drawable.ColorDrawable
 import android.view.WindowManager
@@ -136,13 +137,19 @@ fun ConfirmationToastHost(
                     .padding(horizontal = 24.dp, vertical = 8.dp),
                 contentAlignment = Alignment.TopCenter,
             ) {
+                // Reduced motion: the toast fades in and out where it stands.
+                val reduceMotion = rememberReducedMotion()
                 AnimatedVisibility(
                     visible = visible,
-                    enter = fadeIn(enterEffects) +
-                        slideInVertically(
-                            animationSpec = enterSpatial,
-                            initialOffsetY = { -it },
-                        ),
+                    enter = if (reduceMotion) {
+                        fadeIn(enterEffects)
+                    } else {
+                        fadeIn(enterEffects) +
+                            slideInVertically(
+                                animationSpec = enterSpatial,
+                                initialOffsetY = { -it },
+                            )
+                    },
                     exit = fadeOut(exitEffects),
                 ) {
                     Surface(

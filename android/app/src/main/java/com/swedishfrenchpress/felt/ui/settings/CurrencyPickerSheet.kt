@@ -27,6 +27,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
 import java.util.Currency
@@ -149,17 +150,23 @@ fun CurrencyPickerSheet(
                         )
                         Spacer(Modifier.size(CashuTheme.spacing.comfortable))
                     }
-                    if (price.isFetching) {
-                        LoadingIndicator(
-                            modifier = Modifier.size(ProgressSize),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    // The glyph and the spinner share one 48dp box, so the
+                    // button keeps its width and "Updated" beside it holds
+                    // still while the price is asked for.
+                    IconButton(
+                        onClick = priceService::refresh,
+                        enabled = !price.isFetching,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Refresh,
+                            contentDescription = "Refresh price",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.alpha(if (price.isFetching) 0f else 1f),
                         )
-                    } else {
-                        IconButton(onClick = priceService::refresh) {
-                            Icon(
-                                imageVector = Icons.Outlined.Refresh,
-                                contentDescription = "Refresh price",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (price.isFetching) {
+                            LoadingIndicator(
+                                modifier = Modifier.size(ProgressSize),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

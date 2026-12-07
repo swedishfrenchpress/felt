@@ -1,8 +1,9 @@
 package com.swedishfrenchpress.felt.ui.settings
 
-import android.content.ClipData
 import androidx.compose.foundation.background
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -28,18 +29,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.ClipEntry
-import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.SheetHeader
@@ -47,8 +48,8 @@ import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastControlle
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.security.rememberWalletAuthenticationLauncher
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
-import kotlinx.coroutines.launch
 
 /**
  * Settings → Backup & Restore → "Backup seed phrase" (iOS `BackupView`): a quiet
@@ -72,12 +73,14 @@ fun BackupSeedSheet(
     val revealedText = remember(words) { words.joinToString(" ") }
 
     val haptics = LocalHapticFeedback.current
-    val clipboard = LocalClipboard.current
-    val clipboardScope = rememberCoroutineScope()
+    val context = LocalContext.current
     val confirmationToastController = LocalConfirmationToastController.current
     val authenticate = rememberWalletAuthenticationLauncher(appLockManager)
     val reduceMotion = rememberReducedMotion()
     val revealEnterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    // No bounce: the words settle, as the sheet does.
+    val revealSlideSpec = quietSpec<IntOffset>()
+    val density = LocalDensity.current
     val revealExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val contentSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
 
@@ -123,7 +126,14 @@ fun BackupSeedSheet(
 
                 AnimatedVisibility(
                     visible = revealed,
-                    enter = fadeIn(revealEnterSpec),
+                    // The words settle in where they will stay, 8dp up, as
+                    // the sheet grows to hold them; they do not travel up
+                    // from its edge.
+                    enter = fadeIn(revealEnterSpec) + if (reduceMotion) {
+                        EnterTransition.None
+                    } else {
+                        slideInVertically(revealSlideSpec) { with(density) { 8.dp.roundToPx() } }
+                    },
                     exit = fadeOut(revealExitSpec),
                 ) {
                     LazyVerticalGrid(
@@ -158,13 +168,11 @@ fun BackupSeedSheet(
                     onClick = {
                         if (revealed) {
                             authenticate("Copy your seed phrase") {
-                                clipboardScope.launch {
-                                    clipboard.setClipEntry(
-                                        ClipEntry(ClipData.newPlainText("Recovery phrase", revealedText)),
-                                    )
-                                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    confirmationToastController?.show("Copied recovery phrase")
-                                }
+                                // On this device only, marked sensitive, and
+                                // for a minute only.
+                                SeedPhraseClipboard.copy(context, revealedText)
+                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                confirmationToastController?.show("Copied recovery phrase")
                             }
                         } else {
                             authenticate("Reveal your seed phrase") { revealed = true }
