@@ -55,7 +55,7 @@ sealed interface VaultWay {
     data object MoveIn : VaultWay
 
     /** The wallet holds too little: receive bitcoin first. */
-    data class Receive(val note: String) : VaultWay
+    data object Receive : VaultWay
 
     /** Bitcoin is on its way to the wallet: nothing to do but wait. */
     data class Waiting(val note: String) : VaultWay
@@ -76,12 +76,12 @@ sealed interface VaultWay {
             balanceSats: Long,
             transactions: List<WalletTransaction>,
             vault: VaultState,
-            formatSats: (Long) -> String,
+            formatSats: (Long) -> String = { it.toString() },
         ): VaultWay = when {
             balanceSats >= vault.minimumAmount ->
                 if (vault.addressForMovingIn(transactions) != null) MoveIn else Unknown
             transactions.any { it.isPendingIncoming } -> Waiting(WAITING_NOTE)
-            else -> Receive("The vault is filled from your wallet. It takes ${formatSats(vault.minimumAmount)} or more.")
+            else -> Receive
         }
 
         /**

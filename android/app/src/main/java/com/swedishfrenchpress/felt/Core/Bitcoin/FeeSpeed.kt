@@ -1,6 +1,11 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
 /** The three speeds the review offers, each tied to a confirmation target. */
 enum class FeeSpeed(
@@ -93,4 +98,80 @@ object FeeEstimates {
     }
 
     private fun satPerKwu(satPerVb: Double): Long = ceil(satPerVb * KWU_PER_VB).toLong()
+}
+
+/**
+ * The payments waiting for a block, by fee rate: what decides which block a
+ * payment gets into. Miners fill each block with the best-paying payments
+ * first, so the space taken by those paying more than ours is the queue
+ * ahead of it.
+ */
+data class MempoolHistogram(
+    /**
+     * Fee rate floor in sat/vB, highest first, and the vB of payments paying
+     * at least that floor and less than the floor above it (the first band
+     * has no ceiling). Esplora's `fee_histogram`.
+     */
+    val bands: List<Band>,
+) {
+    data class Band(val floor: Double, val vsize: Double)
+
+    /**
+     * The vB paying more than [feeRate] sat/vB. In the band that holds
+     * [feeRate], the share above it is taken as spread evenly across the band.
+     */
+    fun vsizeAhead(feeRate: Double): Double {
+        var ahead = 0.0
+        var ceiling: Double? = null
+        for (band in bands) {
+            if (band.floor > feeRate) {
+                ahead += band.vsize
+            } else {
+                val top = ceiling
+                if (top != null && top > band.floor) {
+                    ahead += band.vsize * min(1.0, max(0.0, (top - feeRate) / (top - band.floor)))
+                }
+                break
+            }
+            ceiling = band.floor
+        }
+        return ahead
+    }
+
+    /**
+     * Which coming block a payment at [feeRate] sat/vB gets into, if no
+     * better-paying payment arrives first: 1 for the next one.
+     */
+    fun blocksUntilMined(feeRate: Double): Int =
+        (vsizeAhead(feeRate) / BLOCK_VSIZE).toInt() + 1
+
+    /** How long until that block, from now: ten minutes a block. */
+    fun usualWaitMillis(feeRate: Double): Long =
+        blocksUntilMined(feeRate).toLong() * BLOCK_INTERVAL_MILLIS
+
+    companion object {
+        /** A block holds about this much, in vB. */
+        const val BLOCK_VSIZE: Double = 1_000_000.0
+
+        /** A block comes about this often. */
+        const val BLOCK_INTERVAL_MILLIS: Long = 10 * 60_000L
+
+        @Serializable
+        private data class Body(
+            @SerialName("fee_histogram")
+            val feeHistogram: List<List<Double>>,
+        )
+
+        private val json = Json { ignoreUnknownKeys = true }
+
+        /** Reads Esplora's `GET /mempool`: `{"fee_histogram": [[rate, vsize], ...]}`. */
+        fun decodeEsplora(text: String): MempoolHistogram {
+            val body = json.decodeFromString<Body>(text)
+            val bands = body.feeHistogram
+                .filter { it.size == 2 && it[0].isFinite() && it[1].isFinite() && it[1] >= 0.0 }
+                .map { Band(floor = it[0], vsize = it[1]) }
+                .sortedByDescending { it.floor }
+            return MempoolHistogram(bands)
+        }
+    }
 }

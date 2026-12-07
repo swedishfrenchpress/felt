@@ -66,6 +66,10 @@ internal class Search(
     private var tries: ULong = 0uL
     private var rejected = 0
     private var lastReport = 0.0
+    /** Pieces each thread has gone through in vain, by thread number. */
+    private val piecesDone = IntArray(threadCount)
+    /** The thread whose spend is kept, once there is one. */
+    private var winner: Int? = null
     private var hasRun = false
 
     private val reportLock = ReentrantLock()
@@ -95,7 +99,7 @@ internal class Search(
                 for (number in 0 until threadCount) {
                     val thread = Thread({
                         try {
-                            work(opened)
+                            work(opened, number)
                         } catch (error: Throwable) {
                             fail(error)
                         } finally {
@@ -162,8 +166,11 @@ internal class Search(
     }
 
     /** A thread has gone through a whole piece and found no spend in it. */
-    private fun complete(piece: ULong) {
-        lock.withLock { inFlight.remove(piece) }
+    private fun complete(piece: ULong, thread: Int) {
+        lock.withLock {
+            inFlight.remove(piece)
+            piecesDone[thread] += 1
+        }
     }
 
     /**
@@ -187,9 +194,18 @@ internal class Search(
     }
 
     private fun progressLocked(now: Double): VaultSearchProgress =
-        VaultSearchProgress(tries, plan.vault.level.expectedTries, now, firstPiece * pieceSize, checkpointLocked())
+        VaultSearchProgress(
+            tries = tries,
+            expectedTries = plan.vault.level.expectedTries,
+            elapsed = now,
+            resumedFrom = firstPiece * pieceSize,
+            checkpoint = checkpointLocked(),
+            piecesByThread = piecesDone.toList(),
+            foundBy = winner,
+            pieceSize = pieceSize,
+        )
 
-    private fun work(session: SearchKernel.Session) {
+    private fun work(session: SearchKernel.Session, thread: Int) {
         val perSequence = SpendTransaction.LOCKTIME_COUNT.toULong()
         var jobsFor: ULong? = null
         var jobs: Array<DigestJob> = emptyArray()
@@ -228,7 +244,7 @@ internal class Search(
                     val outcome = plan.evaluate(sequenceIndex.toUInt(), firstLocktime + hit.toUInt())
                     when (outcome) {
                         is SpendPlan.Outcome.Spend -> {
-                            offer(outcome.spend)
+                            offer(outcome.spend, thread)
                             inVain = false
                             break
                         }
@@ -244,7 +260,7 @@ internal class Search(
                 offset += tried
                 remaining -= tried
             }
-            if (inVain) complete(piece)
+            if (inVain) complete(piece, thread)
         }
     }
 
@@ -269,13 +285,14 @@ internal class Search(
         }
     }
 
-    private fun offer(spend: VaultSpend) {
+    private fun offer(spend: VaultSpend, thread: Int) {
         val nonce = spend.tries - 1uL
         lock.withLock {
             val best = bestNonce
             if (best == null || nonce < best) {
                 bestNonce = nonce
                 bestSpend = spend
+                winner = thread
             }
         }
     }

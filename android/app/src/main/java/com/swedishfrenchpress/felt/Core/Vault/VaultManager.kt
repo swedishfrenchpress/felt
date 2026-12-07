@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Vault
 
 import java.security.MessageDigest
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.ceil
 import kotlinx.coroutines.CancellationException
@@ -36,6 +37,7 @@ import com.swedishfrenchpress.felt.vaultkit.VaultError
 import com.swedishfrenchpress.felt.vaultkit.VaultFunding
 import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import com.swedishfrenchpress.felt.vaultkit.VaultNetwork
+import com.swedishfrenchpress.felt.vaultkit.VaultSearchProgress
 
 /**
  * Runs the wallet's quantum vault: makes it, watches the bitcoin moved into
@@ -251,12 +253,13 @@ class VaultManager(
             }
             if (waitingOn != null) {
                 val row = walletState.transactions.firstOrNull { it.id == waitingOn }
+                val sentAt = row?.dateEpochMillis ?: nowMillis()
                 val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
-                val wait = wallet.usualWaitMillis(waitingOn, fee)
+                val wait = wallet.usualWaitMillis(waitingOn, fee, sentAt)
                 if (!isStill(session, network)) return
                 payment = VaultStatus.Payment(
                     id = waitingOn,
-                    sentAtMillis = row?.dateEpochMillis ?: nowMillis(),
+                    sentAtMillis = sentAt,
                     fee = fee,
                     usualWaitMillis = wait,
                 )
@@ -521,10 +524,16 @@ class VaultManager(
     /** Runs the search. Null when it was stopped by the user. */
     private suspend fun find(begun: Begun): ByteArray? {
         isSearching = true
+        val board = VaultSearchBoard.starting()
+        val last = AtomicReference<VaultSearchProgress?>(null)
         try {
             mutex.withLock {
                 mutableState.update {
-                    it.copy(status = begun.status(VaultStatus.Stage.Opening(tries = 0L), level), emptyAt = null)
+                    it.copy(
+                        status = begun.status(VaultStatus.Stage.Opening(tries = 0L), level),
+                        emptyAt = null,
+                        search = board,
+                    )
                 }
             }
             return supervisorScope {
@@ -536,12 +545,31 @@ class VaultManager(
                             funding = begun.funding,
                             destination = VaultDestination.Address(begun.destination),
                             fee = begun.fee.toULong(),
-                        ) { progress -> searched(progress.tries.toLong()) }
+                        ) { progress ->
+                            last.set(progress)
+                            searched(progress)
+                        }
                     }
                 }
                 search = running
                 try {
-                    running.await().rawTransaction
+                    val spend = running.await()
+                    // The last report is made before the spend is handed back, so it
+                    // names the thread that found it and every piece gone through.
+                    val report = last.get()
+                    mutableState.update { current ->
+                        val active = current.search ?: return@update current
+                        current.copy(
+                            search = active.copy(
+                                lanes = report?.piecesByThread?.takeIf { it.isNotEmpty() } ?: active.lanes,
+                                tries = report?.tries?.toLong() ?: spend.tries.toLong(),
+                                elapsedSeconds = report?.elapsed ?: active.elapsedSeconds,
+                                foundBy = report?.foundBy ?: 0,
+                                pieceSize = report?.pieceSize?.toLong() ?: active.pieceSize,
+                            ),
+                        )
+                    }
+                    spend.rawTransaction
                 } catch (cancellation: CancellationException) {
                     // The search was stopped, or everything was. Only the first is ours to take.
                     coroutineContext.ensureActive()
@@ -551,15 +579,35 @@ class VaultManager(
         } finally {
             search = null
             isSearching = false
+            // A search that was stopped or failed leaves nothing to show.
+            mutableState.update { current ->
+                if (current.search?.isFound == true) current else current.copy(search = null)
+            }
         }
     }
 
     /** Called from a search thread, about ten times a second. */
-    private fun searched(tries: Long) {
+    private fun searched(progress: VaultSearchProgress) {
+        val tries = progress.tries.toLong()
         mutableState.update { current ->
             val status = current.status
             if (isSearching && status != null && status.stage is VaultStatus.Stage.Opening) {
-                current.copy(status = status.copy(stage = VaultStatus.Stage.Opening(tries)))
+                val active = current.search
+                // Reports can arrive after the spend: the board it ended on stays.
+                val updatedSearch = if (active != null && !active.isFound) {
+                    active.copy(
+                        lanes = progress.piecesByThread.takeIf { it.isNotEmpty() } ?: active.lanes,
+                        tries = tries,
+                        elapsedSeconds = progress.elapsed,
+                        pieceSize = progress.pieceSize.toLong(),
+                    )
+                } else {
+                    active
+                }
+                current.copy(
+                    status = status.copy(stage = VaultStatus.Stage.Opening(tries)),
+                    search = updatedSearch,
+                )
             } else {
                 current
             }

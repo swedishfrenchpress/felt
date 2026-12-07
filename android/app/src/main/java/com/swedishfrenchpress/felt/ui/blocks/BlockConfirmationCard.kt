@@ -10,12 +10,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
@@ -162,15 +160,24 @@ private fun BlockConfirmationContent(
             }
         }
 
+        val wordsSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
         AnimatedContent(
             targetState = model,
             contentKey = { it.title },
             transitionSpec = {
-                val spec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
-                fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ -> snap() }
+                fadeIn(wordsSpec) togetherWith fadeOut(wordsSpec) using SizeTransform(clip = false) { _, _ -> snap() }
             },
             label = "block-words",
-        ) { shown -> Words(shown) }
+        ) { shown ->
+            Words(
+                model = shown,
+                modifier = morphBlur(
+                    radius = 2.dp,
+                    enterSpec = wordsSpec,
+                    exitSpec = wordsSpec,
+                ),
+            )
+        }
     }
 }
 
@@ -249,46 +256,27 @@ private val BlockConfirmation.Scene.key: Int
         BlockConfirmation.Scene.Checked -> 3
     }
 
-/** The stage on the left, its one number on the right, and the line under both: the Split layout. */
+/** The stage and one line under it, centred under the blocks as the sheet's title and amount are above them. */
 @Composable
-private fun Words(model: BlockConfirmation) {
-    // iOS title3 semibold and body medium, at their point sizes.
-    val titleStyle = MaterialTheme.typography.titleLarge.atSize(20.sp, leading = LeadingLabel).copy(fontWeight = FontWeight.SemiBold)
-    val keyStyle = MaterialTheme.typography.bodyLarge.atSize(17.sp, leading = LeadingLabel).copy(fontWeight = FontWeight.Medium).withMonoDigits()
-    val keyColor = if (model.keyIsCaution) CashuTheme.colors.cautionText else MaterialTheme.colorScheme.onSurfaceVariant
-    val measurer = rememberTextMeasurer()
-    val fontScale = LocalDensity.current.fontScale
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val titleWidth = measurer.measure(model.title, titleStyle, maxLines = 1, softWrap = false).size.width
-            val keyWidth = measurer.measure(model.key, keyStyle, maxLines = 1, softWrap = false).size.width
-            val gap = with(LocalDensity.current) { 12.dp.roundToPx() }
-            val fits = titleWidth + gap + keyWidth <= constraints.maxWidth
-            if (fits) {
-                // The stage on the left, its one number on the right.
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Title(model.title, titleStyle, Modifier.weight(1f, fill = false).alignByBaseline())
-                    Spacer(Modifier.width(12.dp))
-                    Key(model.key, keyStyle, keyColor, Modifier.alignByBaseline())
-                }
-            } else {
-                // At the largest sizes the number drops under the stage.
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Title(model.title, titleStyle)
-                    if (model.key.isNotEmpty()) Key(model.key, keyStyle, keyColor)
-                }
-            }
+private fun Words(model: BlockConfirmation, modifier: Modifier = Modifier) {
+    // iOS title3 semibold, at its point size.
+    val titleStyle = MaterialTheme.typography.titleLarge
+        .atSize(20.sp, leading = LeadingLabel)
+        .copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Title(model.title, titleStyle, Modifier.fillMaxWidth())
+        if (model.detail.isNotEmpty()) {
+            Text(
+                text = model.detail,
+                style = MaterialTheme.typography.bodyMedium.copy(textAlign = TextAlign.Center).withMonoDigits(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
-        Text(
-            text = model.detail,
-            style = MaterialTheme.typography.bodyMedium.withMonoDigits(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            // Room for two lines whatever the stage, so the card never
-            // changes height when the words do; a longer sentence takes the
-            // lines it needs rather than being cut off.
-            minLines = if (fontScale >= 1.5f) 8 else 2,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 
@@ -303,11 +291,6 @@ private fun Title(text: String, style: TextStyle, modifier: Modifier = Modifier)
         autoSize = style.shrinkingToFit(0.8f),
         modifier = modifier,
     )
-}
-
-@Composable
-private fun Key(text: String, style: TextStyle, color: Color, modifier: Modifier = Modifier) {
-    Text(text = text, style = style, color = color, maxLines = 1, softWrap = false, modifier = modifier)
 }
 
 // region The strip
@@ -386,10 +369,16 @@ private fun BlockStrip(model: BlockConfirmation, labelHeight: Dp) {
 @Composable
 private fun BlockColumn(item: BlockConfirmation.Item, size: Dp, labelHeight: Dp) {
     val tones = rememberBlockTones()
+    val isLead = item.kind is BlockConfirmation.Kind.Waiting || item.kind == BlockConfirmation.Kind.Searching
     val topColor = when (item.kind) {
         BlockConfirmation.Kind.Mined -> tones.secondary
         BlockConfirmation.Kind.Yours -> tones.green
         else -> tones.ink
+    }
+    val bottomColor = when {
+        item.bottomIsCaution -> CashuTheme.colors.cautionText
+        isLead -> tones.ink
+        else -> tones.secondary
     }
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -408,8 +397,8 @@ private fun BlockColumn(item: BlockConfirmation.Item, size: Dp, labelHeight: Dp)
         }
         BlockLabel(
             text = item.bottom,
-            color = tones.secondary,
-            weight = FontWeight.Normal,
+            color = bottomColor,
+            weight = if (isLead) FontWeight.SemiBold else FontWeight.Normal,
             height = labelHeight,
             floor = 0.5f,
             fades = true,

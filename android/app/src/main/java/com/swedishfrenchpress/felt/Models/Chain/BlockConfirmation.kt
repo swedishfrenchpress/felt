@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Models.Chain
 
+import com.swedishfrenchpress.felt.Core.Bitcoin.MempoolHistogram
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.ui.vault.VaultExplainer
 import java.math.BigDecimal
@@ -11,12 +12,13 @@ import java.util.Locale
 import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 /**
  * What the block confirmation card shows: the payment being waited on, set
- * beside the newest blocks on the chain, and a stage, its one number and a
- * line saying where it stands. Worked out here from plain values so it can be
+ * beside the newest blocks on the chain, and a stage with one line under it
+ * saying where it stands. Worked out here from plain values so it can be
  * tested without a screen; `BlockConfirmationCard` draws it. The twin of iOS
  * `BlockConfirmation` (DESIGN.md, Block confirmation card).
  *
@@ -37,14 +39,12 @@ data class BlockConfirmation(
     val items: List<Item>,
     /** The payment's own block leads the strip and stands apart from the chain. */
     val leads: Boolean,
-    /** The stage, on the left. */
+    /** The stage, centred under the blocks. */
     val title: String,
     /**
-     * Its one number, on the right: when it is due, how late it is, the
-     * block, the blocks since, the tries, or the date it settled.
+     * One line under it saying where it stands. A waiting payment's time to go
+     * is under its own block, not here.
      */
-    val key: String,
-    val keyIsCaution: Boolean,
     val detail: String,
 ) {
     /** The payment, told the way the card tells it. */
@@ -112,8 +112,10 @@ data class BlockConfirmation(
         val kind: Kind,
         /** The height, or what the block is to you. */
         val top: String,
-        /** When it was mined. Empty on a waiting payment: its time is the card's number. */
+        /** When it was mined. On a waiting payment, when it is due or how late it is. */
         val bottom: String,
+        /** A waiting payment gone late: its time is drawn in the caution colour. */
+        val bottomIsCaution: Boolean = false,
         /** The amount written on a waiting block of your own. */
         val mark: String? = null,
         val spoken: String,
@@ -145,7 +147,7 @@ data class BlockConfirmation(
             val blocks = if (scene == Scene.Strip) items.map { it.spoken } else emptyList()
             // Each part without its own full stop, so a sentence that ends
             // in one is not read with two.
-            return (listOf(title, key, detail) + blocks).map { it.trimEnd('.') }.filter { it.isNotEmpty() }
+            return (listOf(title, detail) + blocks).map { it.trimEnd('.') }.filter { it.isNotEmpty() }
                 .joinToString(". ")
         }
 
@@ -240,11 +242,29 @@ data class BlockConfirmation(
             else -> "${minutes / (24 * 60)} d late"
         }
 
-        /** Whole minutes past due, once a payment is past due and its grace. */
-        fun minutesLate(sentAtMillis: Long, expectedMillis: Long?, nowMillis: Long): Int? {
+        /**
+         * Whole minutes past due, once a payment is late: past due and its
+         * grace, and, when the newest blocks are known, the block it was due in
+         * has come without it. Blocks come at random, ten minutes apart only on
+         * average, so the clock alone never calls a payment late while no block
+         * has come to leave it out: until one does, it is "due now".
+         *
+         * The blocks due are its wait in blocks of ten minutes. When every known
+         * block came after it was sent, more may have come than the list holds,
+         * so the clock decides; with no blocks known at all, likewise.
+         */
+        fun minutesLate(
+            sentAtMillis: Long,
+            expectedMillis: Long?,
+            nowMillis: Long,
+            blocks: List<ChainBlock> = emptyList(),
+        ): Int? {
             expectedMillis ?: return null
             val over = nowMillis - sentAtMillis - expectedMillis
             if (over < LATE_GRACE_MILLIS) return null
+            val since = blocks.count { it.timeMillis > sentAtMillis }
+            val due = max(1, (expectedMillis.toDouble() / MempoolHistogram.BLOCK_INTERVAL_MILLIS).roundToInt())
+            if (since < due && since < blocks.size) return null
             return (over / 60_000L).toInt()
         }
 
@@ -256,21 +276,24 @@ data class BlockConfirmation(
             return min(1.0, elapsed / expectedMillis)
         }
 
-        /** "in 6 min", "in 3 h", or nothing when no one knows. */
+        /**
+         * "in 6 min", "in 3 h", "due now" once its time has passed with no
+         * block to leave it out, or nothing when no one knows.
+         */
         fun dueText(sentAtMillis: Long, expectedMillis: Long?, nowMillis: Long): String {
             expectedMillis ?: return ""
             val left = (expectedMillis - (nowMillis - sentAtMillis)).toDouble()
+            if (left <= 0.0) return "due now"
             val minutes = max(1L, ceil(left / 60_000.0).toLong())
             return if (minutes < 90) "in $minutes min" else "in ${(minutes / 60.0).roundToLong()} h"
         }
 
-        /** "3.2 million", "640 thousand". */
-        fun millionsText(tries: Long): String =
-            if (tries >= 1_000_000) {
-                String.format(Locale.US, "%.1f million", tries / 1_000_000.0)
-            } else {
-                "${number((tries / 1_000).toDouble())} thousand"
-            }
+        /** "3.1 billion", "3.2 million", "640 thousand". */
+        fun millionsText(tries: Long): String = when {
+            tries >= 1_000_000_000L -> String.format(Locale.US, "%.1f billion", tries / 1_000_000_000.0)
+            tries >= 1_000_000L -> String.format(Locale.US, "%.1f million", tries / 1_000_000.0)
+            else -> "${number((tries / 1_000).toDouble())} thousand"
+        }
 
         // endregion
     }
@@ -278,7 +301,6 @@ data class BlockConfirmation(
     private class Builder(val blocks: List<ChainBlock>, val now: Long, val dates: DateDisplay) {
         val newest = blocks.firstOrNull()
         val next = newest?.let { it.height + 1 }
-        var keyIsCaution = false
 
         /** How many blocks have come after [height]; null when no blocks are known. */
         fun depth(height: Long): Int? {
@@ -291,25 +313,23 @@ data class BlockConfirmation(
             return at?.let { now - it >= SETTLED_AFTER_MILLIS } ?: false
         }
 
-        /** The number for a waiting payment: when it is due, or how late it is. */
+        /** The time under a waiting block: when it is due, or how late it is. */
         fun due(sentAt: Long?, expected: Long?): String {
             if (sentAt == null || expected == null) return ""
-            minutesLate(sentAt, expected, now)?.let { late ->
-                keyIsCaution = true
+            minutesLate(sentAt, expected, now, blocks)?.let { late ->
                 return lateText(late)
             }
             return dueText(sentAt, expected, now)
         }
 
         fun isLate(sentAt: Long?, expected: Long?): Boolean =
-            sentAt != null && minutesLate(sentAt, expected, now) != null
+            sentAt != null && minutesLate(sentAt, expected, now, blocks) != null
 
-        fun expectedSentence(sentAt: Long?, wait: Long?): String {
-            if (sentAt == null || wait == null) return ""
-            return " Expected by ${dates.time(sentAt + wait)}."
+        /** "14:01", the clock time a waiting payment is due, when anyone knows. */
+        fun dueBy(sentAt: Long?, expected: Long?): String? {
+            if (sentAt == null || expected == null) return null
+            return dates.time(sentAt + expected)
         }
-
-        fun nextBlock(): String = next?.let { " Block ${height(it)} is next." } ?: ""
 
         fun lateDetail(): String =
             (newest?.let { "Not in block ${height(it.height)}. " } ?: "") +
@@ -339,44 +359,39 @@ data class BlockConfirmation(
             val marks = mutableMapOf<Long, Mark>()
             var scene: Scene = Scene.Strip
             val title: String
-            var key = ""
             var detail: String
 
             when (story) {
                 is Story.Payment -> {
                     val confirmed = story.confirmedHeight != null || story.confirmedAtMillis != null
-                    title = if (confirmed) {
-                        if (story.isIncoming) "Received" else "Confirmed"
-                    } else {
-                        if (story.isIncoming) "Pending" else "Waiting for a block"
-                    }
                     val confirmedHeight = story.confirmedHeight
                     if (confirmed && confirmedHeight == null) {
                         // In a block the wallet knows only the time of: settled, by that time.
                         scene = Scene.Settled
-                        key = story.confirmedAtMillis?.let { settledDate(it, now, dates) } ?: ""
-                        detail = "Settled."
+                        title = "Settled"
+                        detail = story.confirmedAtMillis?.let { "On ${settledDate(it, now, dates)}." } ?: ""
                     } else if (confirmedHeight != null) {
+                        title = "In block ${height(confirmedHeight)}"
                         marks[confirmedHeight] = Mark("tx", Kind.Yours, "Yours")
                         if (hasLeft(confirmedHeight, story.confirmedAtMillis)) {
                             scene = Scene.Settled
-                            key = story.confirmedAtMillis?.let { settledDate(it, now, dates) } ?: ""
-                            detail = "Settled in block ${height(confirmedHeight)}."
+                            detail = story.confirmedAtMillis?.let { "Settled ${settledDate(it, now, dates)}." } ?: "Settled."
                         } else {
-                            key = "Block ${height(confirmedHeight)}"
                             detail = (if (story.isIncoming) "It counts toward your balance now." else "It is in the chain now.") +
                                 since(confirmedHeight)
                         }
                     } else {
+                        title = if (story.isIncoming) "Pending" else "Waiting for a block"
                         lead = Lead(
                             "tx", Kind.Waiting(0.0), "Yours", story.sentAtMillis, story.expectedWaitMillis,
                             if (story.isIncoming) story.amount else null,
                         )
-                        key = due(story.sentAtMillis, story.expectedWaitMillis)
+                        val time = dueBy(story.sentAtMillis, story.expectedWaitMillis)
                         detail = when {
                             isLate(story.sentAtMillis, story.expectedWaitMillis) -> lateDetail()
-                            story.isIncoming -> "Added to your balance once it is in a block." + nextBlock()
-                            else -> (expectedSentence(story.sentAtMillis, story.expectedWaitMillis) + nextBlock()).trimStart()
+                            story.isIncoming -> "Added to your balance once it is in a block."
+                            time != null -> "Expected by $time."
+                            else -> next?.let { "Block ${height(it)} is next." } ?: ""
                         }
                     }
                 }
@@ -394,15 +409,15 @@ data class BlockConfirmation(
                         marks[story.outHeight] = Mark("out", Kind.Yours, "Yours")
                     }
                     val late = isLate(story.sentAtMillis, story.expectedWaitMillis)
+                    val time = dueBy(story.sentAtMillis, story.expectedWaitMillis)
                     when (story.stage) {
                         VaultStage.MovingIn -> {
                             lead = Lead("in", Kind.Waiting(0.0), "Into vault", story.sentAtMillis, story.expectedWaitMillis, story.amount)
                             title = "Moving in"
-                            key = due(story.sentAtMillis, story.expectedWaitMillis)
-                            detail = if (late) {
-                                lateDetail()
-                            } else {
-                                "Protected once it is in a block." + expectedSentence(story.sentAtMillis, story.expectedWaitMillis)
+                            detail = when {
+                                late -> lateDetail()
+                                time != null -> "Protected by about $time."
+                                else -> "Protected once it is in a block."
                             }
                         }
 
@@ -411,26 +426,28 @@ data class BlockConfirmation(
                             val inHeight = story.inHeight
                             val count = inHeight?.let { depth(it) }
                             if (inHeight != null && count != null && count > 0) {
-                                key = blocksText(count)
-                                detail = "Locked by hashes since block ${height(inHeight)}. Only this wallet can open it."
+                                detail = "Locked by hashes since block ${height(inHeight)}, ${blocksText(count)} ago. Only your 12 words can open it."
                                 if (count >= STRIP_DEPTH) scene = Scene.Guarding(count)
+                            } else if (inHeight != null) {
+                                detail = "Locked by hashes in block ${height(inHeight)}. Only your 12 words can open it."
                             } else {
-                                key = inHeight?.let { "Block ${height(it)}" } ?: ""
-                                detail = "Locked by hashes. Only this wallet can open it."
+                                detail = "Locked by hashes. Only your 12 words can open it."
                             }
                         }
 
                         VaultStage.Searching -> {
                             lead = Lead("out", Kind.Searching, "Opening", null, null, null)
                             title = "Searching"
-                            key = millionsText(story.tries)
-                            detail = (
-                                if (story.expectedTries > 0) {
-                                    "About ${VaultExplainer.triesText(story.expectedTries).removePrefix("about ")} tries on average. "
-                                } else {
-                                    ""
-                                }
-                                ) + "Keep felt open."
+                            var tries = if (story.tries > 0) {
+                                "${millionsText(story.tries).replaceFirstChar { it.uppercaseChar() }} tries so far"
+                            } else {
+                                ""
+                            }
+                            if (story.expectedTries > 0) {
+                                val average = VaultExplainer.triesText(story.expectedTries).removePrefix("about ")
+                                tries += if (tries.isEmpty()) "About $average tries on average" else ", about $average on average"
+                            }
+                            detail = (if (tries.isEmpty()) "" else "$tries. ") + "Keep felt open."
                         }
 
                         VaultStage.Sending -> {
@@ -444,11 +461,10 @@ data class BlockConfirmation(
                         VaultStage.MovingOut -> {
                             lead = Lead("out", Kind.Waiting(0.0), "Out of vault", story.sentAtMillis, story.expectedWaitMillis, story.amount)
                             title = "Moving out"
-                            key = due(story.sentAtMillis, story.expectedWaitMillis)
-                            detail = if (late) {
-                                lateDetail()
-                            } else {
-                                "Back in your wallet once it is in a block." + expectedSentence(story.sentAtMillis, story.expectedWaitMillis)
+                            detail = when {
+                                late -> lateDetail()
+                                time != null -> "Back in your wallet by about $time."
+                                else -> "Back in your wallet once it is in a block."
                             }
                         }
 
@@ -458,8 +474,9 @@ data class BlockConfirmation(
                             if (outHeight != null && hasLeft(outHeight, null)) {
                                 scene = Scene.Checked
                                 detail = "Settled in block ${height(outHeight)}. This vault is used up."
+                            } else if (outHeight != null) {
+                                detail = "In block ${height(outHeight)}. This vault is used up."
                             } else {
-                                key = outHeight?.let { "Block ${height(it)}" } ?: ""
                                 detail = "This vault is used up. felt makes a new one next time."
                             }
                         }
@@ -484,13 +501,16 @@ data class BlockConfirmation(
                 } else {
                     lead.kind
                 }
+                val whenText = due(lead.sentAt, lead.expected)
+                val state = if (kind == Kind.Searching) "searching" else "not in a block yet"
                 items += Item(
                     id = lead.id,
                     kind = kind,
                     top = lead.top,
-                    bottom = "",
+                    bottom = whenText,
+                    bottomIsCaution = isLate(lead.sentAt, lead.expected),
                     mark = lead.amount?.let(::compactAmount),
-                    spoken = "${lead.top}, ${if (kind == Kind.Searching) "searching" else "not in a block yet"}",
+                    spoken = listOf(lead.top, state, whenText).filter { it.isNotEmpty() }.joinToString(", "),
                 )
             }
             for (block in chain.take(if (lead == null) 4 else 3)) {
@@ -511,8 +531,6 @@ data class BlockConfirmation(
                 items = items,
                 leads = lead != null,
                 title = title,
-                key = key,
-                keyIsCaution = keyIsCaution,
                 detail = detail,
             )
         }

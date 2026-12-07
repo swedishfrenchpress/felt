@@ -119,7 +119,7 @@ fun TransactionReceiptSheet(
     var expectedWait by remember(transaction.id) { mutableStateOf<Long?>(null) }
     LaunchedEffect(transaction.id) {
         if (current.isPending && current.type == TransactionType.Outgoing) {
-            expectedWait = walletManager.usualWaitMillis(current.id, current.fee)
+            expectedWait = walletManager.usualWaitMillis(current.id, current.fee, current.dateEpochMillis)
         }
     }
 

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Tulip theme's launcher icon: pink Squared f over the 9x9 field of buds,
+     light and dark via values / values-night, matching docs/brand/app-icon-tulip.svg. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/felt_icon_background" />
+    <foreground android:drawable="@drawable/ic_launcher_tulip_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_tulip_monochrome" />
+</adaptive-icon>

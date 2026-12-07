@@ -14,7 +14,8 @@ class SettingsManagerTest {
         assertEquals(AmountDisplayPrimary.Sats.rawValue, defaults.homeBalancePrimary)
         assertFalse("balances are shown by default", defaults.hideBalances)
         assertFalse(defaults.appLockEnabled)
-        assertEquals("the theme follows the phone by default", AppAppearance.System, defaults.appearance)
+        assertEquals("the appearance follows the phone by default", AppAppearance.System, defaults.appearance)
+        assertEquals("the theme is Blocks by default", AppTheme.Blocks, defaults.theme)
         assertEquals(BitcoinNetwork.Bitcoin, defaults.network)
         assertEquals("https://blockstream.info/api", defaults.serverUrl)
         assertTrue(defaults.usesDefaultServer)
@@ -33,6 +34,20 @@ class SettingsManagerTest {
 
         store.appearance = "sepia"
         assertEquals(AppAppearance.System, SettingsManager(store).state.value.appearance)
+    }
+
+    @Test
+    fun theAppThemeIsKeptAndAnUnknownStoredValueFallsBackToBlocks() {
+        val store = MemorySettings()
+        val manager = SettingsManager(store)
+
+        manager.setTheme(AppTheme.Tulip)
+        assertEquals(AppTheme.Tulip, manager.state.value.theme)
+        assertEquals("tulip", store.theme)
+        assertEquals(AppTheme.Tulip, SettingsManager(store).state.value.theme)
+
+        store.theme = "neon"
+        assertEquals(AppTheme.Blocks, SettingsManager(store).state.value.theme)
     }
 
     /**

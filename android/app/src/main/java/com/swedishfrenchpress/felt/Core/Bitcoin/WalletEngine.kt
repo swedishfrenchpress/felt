@@ -83,6 +83,12 @@ interface WalletEngine {
      */
     suspend fun recentBlocks(): List<ChainBlock>
 
+    /**
+     * The payments waiting for a block, by fee rate, from the server's
+     * mempool. Nothing in the question is about this wallet.
+     */
+    suspend fun mempoolHistogram(): MempoolHistogram
+
     /** The server's fee estimates as rates per speed; null when it has none. */
     suspend fun feeRates(): FeeRates?
 

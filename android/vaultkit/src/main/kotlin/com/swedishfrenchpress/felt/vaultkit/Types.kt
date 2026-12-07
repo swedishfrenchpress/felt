@@ -270,6 +270,18 @@ class VaultSearchProgress internal constructor(
     val resumedFrom: ULong,
     /** Where to take the search up again if this run is cut short. */
     val checkpoint: VaultSearchCheckpoint,
+    /**
+     * The pieces each search thread has gone through in vain in this run,
+     * by thread number: one thread for each core.
+     */
+    val piecesByThread: List<Int> = emptyList(),
+    /**
+     * The thread that found the spend, once one has. A piece other threads
+     * had started before it may still turn up an earlier spend, which then wins.
+     */
+    val foundBy: Int? = null,
+    /** Nonces in one piece for the active kernel (2^18 on native). */
+    val pieceSize: ULong = 262_144uL,
 ) {
     /** Tries per second in this run. */
     val triesPerSecond: Double

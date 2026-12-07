@@ -9,6 +9,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.ChainTransaction
 import com.swedishfrenchpress.felt.Core.Bitcoin.ConfirmedReceipt
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
+import com.swedishfrenchpress.felt.Core.Bitcoin.MempoolHistogram
 import com.swedishfrenchpress.felt.Core.Bitcoin.OutputOwner
 import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
@@ -258,6 +259,14 @@ class FakeWalletEngine(
     override suspend fun recentBlocks(): List<ChainBlock> {
         if (!serverReachable) throw IOException("The server did not answer.")
         return recentBlocks
+    }
+
+    /** What the server reports for `/mempool`; null means unavailable so fee-rate fallback runs. */
+    var mempoolHistogram: MempoolHistogram? = null
+
+    override suspend fun mempoolHistogram(): MempoolHistogram {
+        if (!serverReachable) throw IOException("The server did not answer.")
+        return mempoolHistogram ?: throw IOException("The mempool could not be read.")
     }
 
     override suspend fun feeRates(): FeeRates? {

@@ -46,6 +46,34 @@ fun formatRelativeTimestamp(
 }
 
 /**
+ * Shorter relative date used when a wide amount squeezes the title column
+ * (iOS `TransactionRowView.formatShortRelativeDate`):
+ * compacts recent minutes ("59m"), drops the clock time for yesterday
+ * ("Yesterday"), and uses a two-digit numeric date for prior years so dates
+ * never truncate mid-word.
+ */
+fun formatShortRelativeTimestamp(
+    epochMillis: Long,
+    nowMillis: Long = System.currentTimeMillis(),
+    dates: DateDisplay = DateDisplay(),
+): String {
+    val deltaMs = nowMillis - epochMillis
+    if (TimeUnit.MILLISECONDS.toSeconds(abs(deltaMs)) >= 60) {
+        val nowDate: LocalDate = Instant.ofEpochMilli(nowMillis).atZone(dates.zone).toLocalDate()
+        val thenZoned = Instant.ofEpochMilli(epochMillis).atZone(dates.zone)
+        val thenDate: LocalDate = thenZoned.toLocalDate()
+        if (thenDate == nowDate) {
+            val minutes = TimeUnit.MILLISECONDS.toMinutes(deltaMs)
+            if (minutes in 1 until 60) return "${minutes}m"
+        } else {
+            if (thenDate == nowDate.minusDays(1)) return "Yesterday"
+            if (thenDate.year != nowDate.year) return dates.shortDate(thenZoned)
+        }
+    }
+    return formatRelativeTimestamp(epochMillis, nowMillis, dates)
+}
+
+/**
  * Abbreviated relative recency matching iOS RelativeDateTimeFormatter(.abbreviated),
  * used for "Updated X ago" beside the BTC price. Always relative (never clock or
  * calendar dates) so stale values stay accurate:

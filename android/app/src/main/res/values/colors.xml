@@ -4,6 +4,7 @@
          the ink at 9% in light and 16% in dark, as drawn there. -->
     <color name="felt_icon_background">#FFFFFF</color>
     <color name="felt_icon_ink">#000000</color>
+    <color name="felt_icon_tulip_ink">#D9467D</color>
     <color name="felt_icon_grid">#17000000</color>
     <color name="cashu_accent">#000000</color>
     <color name="cashu_accent_inverse">#FFFFFF</color>

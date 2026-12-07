@@ -83,13 +83,12 @@ class BlockConfirmationTest {
         assertTrue(model.leads)
         assertEquals(listOf("tx", "h978929", "h978928", "h978927"), model.items.map { it.id })
         assertEquals(listOf("Yours", "978,929", "978,928", "978,927"), model.items.map { it.top })
-        assertEquals("the waiting block's time is the card's number", "", model.items[0].bottom)
+        assertEquals("the waiting block's time to go is under it", "in 6 min", model.items[0].bottom)
+        assertFalse(model.items[0].bottomIsCaution)
         assertEquals("4 min ago", model.items[1].bottom)
         assertEquals("Waiting for a block", model.title)
-        assertEquals("in 6 min", model.key)
-        assertFalse(model.keyIsCaution)
         assertTrue(model.detail, model.detail.startsWith("Expected by "))
-        assertTrue(model.detail, model.detail.endsWith("Block 978,930 is next."))
+        assertFalse("the strip already shows the blocks", model.detail.contains("is next"))
         val kind = model.items[0].kind as? BlockConfirmation.Kind.Waiting ?: return fail("not waiting")
         assertEquals(0.4, kind.fill, 0.001)
     }
@@ -106,23 +105,61 @@ class BlockConfirmationTest {
     fun latePaymentIsFullAndSaysSoInTheCautionColour() {
         val model = model(payment(minutesAgo = 26.0), chain())
         assertEquals("Waiting for a block", model.title)
-        assertEquals("16 min late", model.key)
-        assertTrue(model.keyIsCaution)
+        assertEquals("16 min late", model.items[0].bottom)
+        assertTrue(model.items[0].bottomIsCaution)
         assertEquals(BlockConfirmation.Kind.Waiting(1.0), model.items[0].kind)
         assertTrue(model.detail.startsWith("Not in block 978,929."))
     }
 
+    private fun blocks(minutesAgo: List<Double>, tip: Long = 978_929): List<ChainBlock> =
+        minutesAgo.mapIndexed { index, minutes -> ChainBlock(tip - index, now - (minutes * minute).toLong()) }
+
+    @Test
+    fun pastDueWithNoBlockSinceIsDueNowNotLate() {
+        // Sent 26 min ago, due in one block; the newest block is 30 min old.
+        val model = model(payment(minutesAgo = 26.0), blocks(listOf(30.0, 40.0, 50.0, 60.0)))
+        assertEquals("due now", model.items[0].bottom)
+        assertFalse(model.items[0].bottomIsCaution)
+        assertTrue(model.detail.startsWith("Expected by "))
+        assertEquals(BlockConfirmation.Kind.Waiting(1.0), model.items[0].kind)
+    }
+
+    @Test
+    fun lateOnlyOnceTheBlocksItWasDueInHaveCome() {
+        // Due in two blocks (20 min), sent 26 min ago.
+        val one = model(payment(minutesAgo = 26.0, wait = 1_200_000), blocks(listOf(4.0, 30.0, 40.0, 50.0)))
+        assertEquals("due now", one.items[0].bottom)
+        assertFalse(one.items[0].bottomIsCaution)
+        val two = model(payment(minutesAgo = 26.0, wait = 1_200_000), blocks(listOf(1.0, 4.0, 30.0, 40.0)))
+        assertEquals("6 min late", two.items[0].bottom)
+        assertTrue(two.items[0].bottomIsCaution)
+    }
+
+    @Test
+    fun theClockDecidesWhenEveryKnownBlockCameAfterIt() {
+        val model = model(payment(minutesAgo = 80.0, wait = 3_600_000), blocks(listOf(2.0, 12.0, 25.0, 40.0)))
+        assertEquals("20 min late", model.items[0].bottom)
+        assertTrue(model.items[0].bottomIsCaution)
+    }
+
+    @Test
+    fun withNoBlocksKnownTheClockDecides() {
+        val model = model(payment(minutesAgo = 26.0), emptyList())
+        assertEquals("16 min late", model.items[0].bottom)
+        assertTrue(model.items[0].bottomIsCaution)
+    }
+
     @Test
     fun notLateWithinAMinuteOfDue() {
-        assertFalse(model(payment(minutesAgo = 10.5), chain()).keyIsCaution)
+        assertFalse(model(payment(minutesAgo = 10.5), chain()).items[0].bottomIsCaution)
     }
 
     @Test
     fun paymentOfUnknownTimingNeverFillsOrCallsItselfLate() {
         val model = model(payment(minutesAgo = 300.0, wait = null, incoming = true), chain())
         assertEquals("Pending", model.title)
-        assertEquals("", model.key)
-        assertFalse(model.keyIsCaution)
+        assertEquals("", model.items[0].bottom)
+        assertFalse(model.items[0].bottomIsCaution)
         assertEquals(BlockConfirmation.Kind.Waiting(BlockConfirmation.UNKNOWN_FILL_CEILING), model.items[0].kind)
     }
 
@@ -138,8 +175,8 @@ class BlockConfirmationTest {
         assertFalse(landed.leads)
         assertEquals("the waiting block turns in place", waiting.items.first().id, landed.items.first().id)
         assertEquals(BlockConfirmation.Kind.Yours, landed.items.first().kind)
-        assertEquals("Confirmed", landed.title)
-        assertEquals("Block 978,930", landed.key)
+        assertEquals("In block 978,930", landed.title)
+        assertFalse(landed.items[0].bottomIsCaution)
     }
 
     @Test
@@ -156,7 +193,7 @@ class BlockConfirmationTest {
             chain(tip = 978_932),
         )
         assertEquals(listOf("h978932", "h978931", "tx", "h978929"), model.items.map { it.id })
-        assertEquals("Received", model.title)
+        assertEquals("In block 978,930", model.title)
         assertEquals("It counts toward your balance now. 2 blocks have come since.", model.detail)
     }
 
@@ -172,9 +209,8 @@ class BlockConfirmationTest {
             chain(tip = 978_934),
         )
         assertEquals(BlockConfirmation.Scene.Settled, fourOn.scene)
-        assertEquals("Received", fourOn.title)
-        assertEquals("Settled in block 978,930.", fourOn.detail)
-        assertFalse("a settled payment's number is the date it landed", fourOn.key.isEmpty())
+        assertEquals("In block 978,930", fourOn.title)
+        assertTrue("a settled payment says the date it landed", fourOn.detail.startsWith("Settled "))
     }
 
     @Test
@@ -223,13 +259,14 @@ class BlockConfirmationTest {
         assertEquals("Into vault", movingIn.items[0].top)
         assertEquals("17,866", movingIn.items[0].mark)
         assertEquals("Moving in", movingIn.title)
-        assertEquals("in 8 min", movingIn.key)
+        assertEquals("in 8 min", movingIn.items[0].bottom)
+        assertTrue(movingIn.detail.startsWith("Protected by about "))
 
         val protected = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_930))
         assertEquals("in", protected.items[0].id)
         assertEquals(BlockConfirmation.Kind.Vault, protected.items[0].kind)
         assertEquals("Vault", protected.items[0].top)
-        assertEquals("Block 978,930", protected.key)
+        assertEquals("Locked by hashes in block 978,930. Only your 12 words can open it.", protected.detail)
 
         val searching = model(
             vault(BlockConfirmation.VaultStage.Searching, inHeight = 978_930, tries = 3_200_000),
@@ -237,7 +274,7 @@ class BlockConfirmationTest {
         )
         assertEquals(listOf("out", "in", "h978929", "h978928"), searching.items.map { it.id })
         assertEquals(BlockConfirmation.Kind.Searching, searching.items[0].kind)
-        assertEquals("3.2 million", searching.key)
+        assertTrue(searching.detail, searching.detail.startsWith("3.2 million tries so far, about "))
         assertEquals("Searching", searching.title)
         assertTrue(searching.detail.endsWith("Keep felt open."))
 
@@ -273,26 +310,26 @@ class BlockConfirmationTest {
         assertEquals("the same block that waits once the server has it", "out", sending.items[0].id)
         assertEquals(BlockConfirmation.Kind.Waiting(0.0), sending.items[0].kind)
         assertEquals("Sending", sending.title)
-        assertEquals("", sending.key)
+        assertEquals("no time is promised yet", "", sending.items[0].bottom)
     }
 
     @Test
     fun theVaultGuardsOnceItsBlockHasLeftTheStrip() {
         val three = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_933))
         assertEquals(BlockConfirmation.Scene.Strip, three.scene)
-        assertEquals("3 blocks", three.key)
+        assertEquals("Locked by hashes since block 978,930, 3 blocks ago. Only your 12 words can open it.", three.detail)
         val four = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_934))
         assertEquals(BlockConfirmation.Scene.Guarding(4), four.scene)
-        assertEquals("4 blocks", four.key)
-        assertEquals("Locked by hashes since block 978,930. Only this wallet can open it.", four.detail)
+        assertEquals("Locked by hashes since block 978,930, 4 blocks ago. Only your 12 words can open it.", four.detail)
         val searching = model(vault(BlockConfirmation.VaultStage.Searching, inHeight = 978_930), chain(tip = 978_940))
         assertEquals("the search always shows the strip", BlockConfirmation.Scene.Strip, searching.scene)
     }
 
     @Test
-    fun spokenSummaryNamesTheStageItsNumberAndTheBlocks() {
+    fun spokenSummaryNamesTheStageWhereItStandsAndTheBlocks() {
         val model = model(payment(minutesAgo = 4.0), chain())
-        assertTrue(model.spoken, model.spoken.startsWith("Waiting for a block. in 6 min."))
+        assertTrue(model.spoken, model.spoken.startsWith("Waiting for a block. Expected by "))
+        assertTrue(model.spoken, model.spoken.contains("Yours, not in a block yet, in 6 min"))
         assertTrue(model.spoken.contains("Block 978,929, 4 min ago"))
     }
 
@@ -341,6 +378,13 @@ class BlockConfirmationTest {
         assertEquals("3 d ago", BlockConfirmation.ago(now - 3 * 86_400_000L, now, dates))
         val genesis = 1_296_688_602_000L
         assertEquals("Feb 2, 2011", BlockConfirmation.ago(genesis, now, dates))
+    }
+
+    @Test
+    fun triesAreSaidInBillionsPastABillion() {
+        assertEquals("640 thousand", BlockConfirmation.millionsText(640_000L))
+        assertEquals("14.0 million", BlockConfirmation.millionsText(14_030_000L))
+        assertEquals("3.1 billion", BlockConfirmation.millionsText(3_080_100_000L))
     }
 
     // endregion

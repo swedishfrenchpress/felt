@@ -35,6 +35,9 @@ class DateDisplay(
 
     fun date(epochMillis: Long): String = format(epochMillis, "yMMMd")
 
+    /** Two-digit year in every locale ("12/30/25", "30/12/25", "30.12.25") for tight row columns. */
+    fun shortDate(epochMillis: Long): String = format(epochMillis, "yyMd")
+
     fun dateAndTime(epochMillis: Long): String {
         val zoned = Instant.ofEpochMilli(epochMillis).atZone(zone)
         return "${date(zoned)} at ${time(zoned)}"
@@ -52,6 +55,8 @@ class DateDisplay(
     internal fun monthDay(zoned: ZonedDateTime): String = format(zoned, "MMMd")
 
     internal fun date(zoned: ZonedDateTime): String = format(zoned, "yMMMd")
+
+    internal fun shortDate(zoned: ZonedDateTime): String = format(zoned, "yyMd")
 
     /** The hour on the phone's clock: H is 0 to 23, h is 1 to 12 with AM and PM, j the locale's. */
     private fun clockSkeleton(withSeconds: Boolean): String = when (uses24HourClock) {

@@ -417,6 +417,7 @@ class VaultManagerTest {
         assertEquals(funding, espresso.snapshot.value.vaults.single().funding)
 
         confirm(spendId)
+        vault.await("the spend in a block") { it.status?.stage == VaultStatus.Stage.MovedOut }
         val kept = espresso.snapshot.value.vaults.single()
         assertTrue(kept.spendConfirmed)
         // The spend's block, as the wallet has it (the test chain gives none).
@@ -590,12 +591,16 @@ class VaultManagerTest {
 
         val counting = vault.await("tries") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { tries -> tries > 0 } == true }
         assertEquals(VaultLevel.LEVEL_80.expectedTries, counting.status?.expectedTries ?: 0.0, 0.0)
+        val board = checkNotNull(counting.search)
+        assertTrue("lanes reported", board.lanes.isNotEmpty())
+        assertNull("not found yet", board.foundBy)
         // The wallet syncing meanwhile does not take the search off the screen.
         wallet.sync()
         vault.refresh()
         assertTrue(vault.state.value.status?.stage is VaultStatus.Stage.Opening)
         vault.cancelSearch()
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertNull("cancelling clears the search board", vault.state.value.search)
     }
 
     @Test

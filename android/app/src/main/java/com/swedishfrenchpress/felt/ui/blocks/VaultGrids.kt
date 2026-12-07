@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.ui.blocks
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -21,6 +22,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
@@ -210,6 +212,8 @@ private fun secondsBetween(fromNanos: Long, toNanos: Long): Double = (toNanos - 
 fun VaultGuardGrid(newestHeight: Long?, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReducedMotion()
     val still = reduceMotion || LocalInspectionMode.current
+    val theme = CashuTheme.feltTheme
+    val tones = rememberBlockTones()
     val ink = blockInk()
     val scope = rememberCoroutineScope()
     val clock = remember { GridClock(scope) }
@@ -243,16 +247,26 @@ fun VaultGuardGrid(newestHeight: Long?, modifier: Modifier = Modifier) {
             val row = VaultGrid.position(index).row
             val isLock = VaultGrid.isLock(index)
             var alpha = if (isLock) VaultGrid.LOCK_REST else VaultGrid.REST
+            var rise = 0f
             appeared?.let { alpha *= VaultGrid.seen(index, secondsBetween(it, now)) }
-            if (index in lit) alpha = 1f
+            val blinking = index in lit
+            if (blinking) alpha = 1f
             if (isLock && lockInStart != null) {
                 val u = (lockInStart - row * VaultGrid.ROW_STAGGER) / VaultGrid.LOCK_IN_LENGTH
                 if (u > 0 && u < 1) {
-                    val rise = if (u < 0.22) u / 0.22 else 1 - (u - 0.22) / 0.78
-                    alpha += ((1 - alpha) * rise).toFloat()
+                    rise = (if (u < 0.22) u / 0.22 else 1 - (u - 0.22) / 0.78).toFloat()
+                    alpha += (1 - alpha) * rise
                 }
             }
-            square(grid.center(index), grid.cell, ink.copy(alpha = alpha))
+            val center = grid.center(index)
+            if (theme == AppTheme.Tulip) {
+                // A blinking bud flowers pink; the padlock blushes pink as it lights.
+                val petal = Tulip.petal(tones.dark)
+                drawThemeCell(theme, center, grid.cell, if (blinking) petal else ink.copy(alpha = alpha))
+                if (rise > 0f) drawThemeCell(theme, center, grid.cell, petal.copy(alpha = rise))
+            } else {
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha))
+            }
         }
     }
 }
@@ -270,13 +284,14 @@ fun PadlockGrid(
     rest: Float = 0.2f,
     lock: Float = 0.55f,
 ) {
+    val theme = CashuTheme.feltTheme
     val ink = blockInk()
     Canvas(modifier.clearAndSetSemantics { }) {
         val grid = GridLayout(size, 0.62f)
         val rows = if (open) VaultGrid.openRows else VaultGrid.lockRows
         for (index in 0 until VaultGrid.COUNT) {
             val alpha = if (VaultGrid.isLock(index, rows)) lock else rest
-            square(grid.center(index), grid.cell, ink.copy(alpha = alpha))
+            drawThemeCell(theme, grid.center(index), grid.cell, ink.copy(alpha = alpha))
         }
     }
 }
@@ -287,9 +302,10 @@ fun PadlockGrid(
  * level rises as rows a tone brighter, and nothing flickers (flicker is the
  * search, the phone at work). It comes in cell by cell. When the block is
  * found it tops up, and 150 ms in a check lights in its own cells in the
- * order it is drawn, 40 ms apart, each turning green and growing. Mounted
- * already landed, it lights the check once it is in. Reduced motion: no
- * entrance, no climb, and the check fades in. The twin of iOS `CheckGrid`.
+ * order it is drawn, 40 ms apart, each turning green (or pink blooms in Tulip)
+ * and growing. Mounted already landed, it lights the check once it is in.
+ * Reduced motion: no entrance, no climb, and the check fades in. The twin of
+ * iOS `CheckGrid`.
  *
  * @param level how far its time has run, 0 to 1: the rows under it are a tone brighter.
  * @param landed its block is found.
@@ -298,8 +314,10 @@ fun PadlockGrid(
 fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
+    val theme = CashuTheme.feltTheme
+    val tones = rememberBlockTones()
     val ink = blockInk()
-    val green = CashuTheme.colors.received
+    val foundColor = theme.foundColor(tones)
     val scope = rememberCoroutineScope()
     val clock = remember { GridClock(scope) }
     var appeared by remember { mutableStateOf<Long?>(null) }
@@ -356,19 +374,20 @@ fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
             val seen = appeared?.let { VaultGrid.seen(index, secondsBetween(it, now)) } ?: 1f
             val center = grid.center(index)
             if (!landed) {
-                square(center, grid.cell, ink.copy(alpha = alpha * seen))
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * seen))
                 continue
             }
             val order = CheckGridSpec.strokeOrder[index]
             val turn = turnProgress(since, order, reduceMotion).toFloat()
             if (order != null) {
-                // The ink goes as the green comes in over it, a little larger.
+                // The ink goes as the green comes in over it, a little larger;
+                // in the Tulip theme, a pink bloom over the bud.
                 val grown = grid.cell * (1 + 0.3f * (if (reduceMotion) 1f else turn))
-                square(center, grid.cell, ink.copy(alpha = alpha * (1 - turn) * seen))
-                square(center, grown, green.copy(alpha = turn * seen))
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * (1 - turn) * seen))
+                drawThemeOpenCell(theme, center, grown, foundColor.copy(alpha = turn * seen))
             } else {
                 alpha += (VaultGrid.REST - alpha) * turn
-                square(center, grid.cell, ink.copy(alpha = alpha * seen))
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * seen))
             }
         }
     }
@@ -394,6 +413,110 @@ internal fun flicker(nowNanos: Long): Set<Int> {
     val lit = HashSet<Int>()
     while (lit.size < 10) lit.add((rng.next() % VaultGrid.COUNT.toULong()).toInt())
     return lit
+}
+
+/**
+ * The vault's 79 secrets while the phone searches (iOS `SecretsGrid`): the
+ * same cells as the guarding grid, the short last row centred. A few flicker;
+ * once the spend is found the nine it shows stay lit, green (pink blooms in
+ * the Tulip theme), one after another 45 ms apart.
+ */
+object SecretsGridSpec {
+    const val COUNT = VaultGrid.COUNT
+    val shown: List<Int> = listOf(3, 14, 22, 31, 40, 47, 58, 66, 75)
+    val shownOrder: Map<Int, Int> = shown.withIndex().associate { (order, index) -> index to order }
+
+    /** One cell's turn, in seconds. */
+    const val BLOOM = 0.25
+
+    /** Whole run of nine, in seconds. */
+    val BLOOM_LENGTH: Double = BLOOM + (45.0 / 1000.0) * (shown.size - 1)
+
+    /** How far one of the nine has lit, 0 to 1, on a strong ease-out. Lit at once when not seen found. */
+    fun progress(turn: Int, foundAtNanos: Long?, nowNanos: Long): Double {
+        foundAtNanos ?: return 1.0
+        val elapsed = (nowNanos - foundAtNanos) / 1e9
+        val t = (elapsed - 0.045 * turn) / BLOOM
+        return CheckGridSpec.strongEaseOut(t.coerceIn(0.0, 1.0))
+    }
+}
+
+/**
+ * The vault's 79 secrets flickering during the search, then lighting the
+ * nine found secrets one after another. Mounted already found, they are
+ * simply lit. Under Reduce Motion, they light together with no growth.
+ */
+@Composable
+fun SecretsGrid(
+    found: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val reduceMotion = rememberReducedMotion()
+    val inspection = LocalInspectionMode.current
+    val theme = CashuTheme.feltTheme
+    val tones = rememberBlockTones()
+    val ink = blockInk()
+    val secondary = MaterialTheme.colorScheme.onSurfaceVariant
+    val foundColor = theme.foundColor(tones)
+    val scope = rememberCoroutineScope()
+    val clock = remember { GridClock(scope) }
+    var foundAt by remember { mutableStateOf<Long?>(null) }
+    var wasFound by remember { mutableStateOf(found) }
+
+    // Continuous flicker while searching; stops as soon as the spend is found.
+    // Under Reduce Motion, hold a calm resting pattern instead of random spatial jumping.
+    LaunchedEffect(found, reduceMotion, inspection) {
+        if (inspection || reduceMotion) return@LaunchedEffect
+        if (!found) {
+            while (true) {
+                clock.now = System.nanoTime()
+                kotlinx.coroutines.delay(90L)
+            }
+        }
+    }
+
+    LaunchedEffect(found) {
+        if (found && !wasFound) {
+            wasFound = true
+            if (!reduceMotion && !inspection) {
+                foundAt = System.nanoTime()
+                clock.run(SecretsGridSpec.BLOOM_LENGTH + 0.05) { foundAt = null }
+            } else {
+                foundAt = null
+            }
+        } else if (!found) {
+            wasFound = false
+            foundAt = null
+        }
+    }
+
+    Canvas(modifier.clearAndSetSemantics { }) {
+        val grid = GridLayout(size, 0.58f)
+        val now = clock.now
+        val lit = if (!found && !reduceMotion) flicker(now) else emptySet()
+        for (index in 0 until SecretsGridSpec.COUNT) {
+            val center = grid.center(index)
+            val turn = if (found) SecretsGridSpec.shownOrder[index] else null
+            if (turn == null) {
+                val color = when {
+                    found -> secondary.copy(alpha = 0.5f)
+                    reduceMotion && index in SecretsGridSpec.shownOrder -> ink.copy(alpha = 0.7f)
+                    index in lit -> ink
+                    else -> secondary.copy(alpha = 0.6f)
+                }
+                drawThemeCell(theme, center, grid.cell, color)
+                continue
+            }
+            val progress = SecretsGridSpec.progress(turn, foundAt, now).toFloat()
+            if (progress < 1f) {
+                drawThemeCell(theme, center, grid.cell, secondary.copy(alpha = 0.5f))
+            }
+            if (progress > 0f) {
+                val grown = grid.cell * (1f + 0.30f * (if (reduceMotion) 0f else progress))
+                drawThemeOpenCell(theme, center, grown, foundColor.copy(alpha = progress))
+            }
+        }
+    }
 }
 
 /** A small, fast, repeatable random source for the flicker (iOS `SeededRandom`, SplitMix64). */

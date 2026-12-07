@@ -2,12 +2,14 @@ package com.swedishfrenchpress.felt.ui.blocks
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FiniteAnimationSpec
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -18,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,6 +27,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -36,21 +38,22 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
 
 /**
  * One block, the twin of iOS `BlockFace`. Glass with liquid rising while a
@@ -59,6 +62,12 @@ import kotlinx.coroutines.launch
  * holds bitcoin; glass with the vault's 79 secrets flickering while the phone
  * searches. Home's next block is a waiting block, and its placeholders are
  * this face drawn faint.
+ *
+ * In the Tulip theme (DESIGN.md, the Tulip look) it is drawn as a tulip: a
+ * waiting payment is a bud that fills with colour as its time passes, and
+ * when its block comes it opens into a bloom as it settles. A mined block is
+ * a grey bloom, your block a pink one with a check, the vault a closed bud
+ * with a padlock. The four read apart by shape, not by colour alone.
  *
  * A block changes in place: when a payment's block comes it fills to the
  * top, turns, and settles from a little larger; Home's next block tops up and
@@ -78,6 +87,7 @@ fun BlockFace(
 ) {
     val reduceMotion = rememberReducedMotion()
     val tones = rememberBlockTones()
+    val theme = CashuTheme.feltTheme
     var shown by remember { mutableStateOf(kind) }
     /** The face being left, drawn under the one coming in until it is in. */
     var leaving by remember { mutableStateOf<BlockConfirmation.Kind?>(null) }
@@ -86,6 +96,8 @@ fun BlockFace(
     val fade = remember { Animatable(1f) }
     val level = remember { Animatable(((kind as? BlockConfirmation.Kind.Waiting)?.fill ?: 0.0).toFloat()) }
     val scale = remember { Animatable(1f) }
+    /** Closed (0) for the moment a bloom takes a bud's place, then opened (1) as it settles. */
+    val petalsOpen = remember { Animatable(1f) }
     /** A change's later steps are still to play. */
     val playing = remember { booleanArrayOf(false) }
 
@@ -93,14 +105,17 @@ fun BlockFace(
         val old = last
         last = kind
         if (old == kind) return@LaunchedEffect
-        // A change that comes while the last is still playing takes over
-        // from it, so the earlier one's later steps never land on top of it.
+        // A change that arrives mid-flight retargets from the current animated
+        // values rather than snapping back to rest.
         if (playing[0]) {
             leaving = null
             found = false
-            fade.snapTo(1f)
-            scale.snapTo(1f)
-            (shown as? BlockConfirmation.Kind.Waiting)?.let { level.snapTo(it.fill.toFloat()) }
+            launch {
+                if (scale.value != 1f) scale.animateTo(1f, CashuMotion.blockSettle())
+            }
+            launch {
+                if (petalsOpen.value != 1f) petalsOpen.animateTo(1f, CashuMotion.blockSettle())
+            }
         }
         playing[0] = true
 
@@ -130,9 +145,12 @@ fun BlockFace(
                     return@LaunchedEffect
                 }
                 level.animateTo(1f, CashuMotion.blockTopUp())
+                petalsOpen.snapTo(0f)
                 launch { turnTo(kind, CashuMotion.crossFade()) }
-                scale.snapTo(1.1f)
-                delay(16)
+                // Rise smoothly to 1.06 then settle to 1.0 as the bloom opens,
+                // avoiding a single-frame scale discontinuity.
+                scale.animateTo(1.06f, tween(90, easing = CashuMotion.StrongEaseOut))
+                launch { petalsOpen.animateTo(1f, CashuMotion.blockSettle()) }
                 scale.animateTo(1f, CashuMotion.blockSettle())
             }
 
@@ -147,6 +165,8 @@ fun BlockFace(
                 // Halfway through the top-up its strong curve is nearly
                 // full, so the block never rests on the liquid's tone.
                 delay(150)
+                petalsOpen.snapTo(0f)
+                launch { petalsOpen.animateTo(1f, CashuMotion.blockTurn()) }
                 turnTo(kind, CashuMotion.blockTurn())
             }
 
@@ -176,20 +196,24 @@ fun BlockFace(
             // Under a solid face coming in, the face it leaves stays whole,
             // so the cross-fade never shows the page through both.
             FaceLayer(
+                theme = theme,
                 kind = from,
                 size = size,
                 mark = mark,
                 level = { level.value },
+                petalsOpen = { 1f },
                 found = false,
-                alpha = { if (shown.isSolid) 1f else 1f - fade.value },
+                alpha = { if (shown.isSolid && theme == AppTheme.Blocks) 1f else 1f - fade.value },
                 tones = tones,
             )
         }
         FaceLayer(
+            theme = theme,
             kind = shown,
             size = size,
             mark = mark,
             level = { level.value },
+            petalsOpen = { petalsOpen.value },
             found = found,
             alpha = { if (leaving != null) fade.value else 1f },
             tones = tones,
@@ -202,6 +226,89 @@ private val BlockConfirmation.Kind.isSolid: Boolean
 
 @Composable
 private fun FaceLayer(
+    theme: AppTheme,
+    kind: BlockConfirmation.Kind,
+    size: Dp,
+    mark: String?,
+    level: () -> Float,
+    petalsOpen: () -> Float,
+    found: Boolean,
+    alpha: () -> Float,
+    tones: BlockTones,
+) {
+    when (theme) {
+        AppTheme.Blocks -> GlassFaceLayer(kind, size, mark, level, found, alpha, tones)
+        AppTheme.Tulip -> TulipFaceLayer(kind, size, mark, level, petalsOpen, found, alpha, tones)
+    }
+}
+
+@Composable
+private fun TulipFaceLayer(
+    kind: BlockConfirmation.Kind,
+    size: Dp,
+    mark: String?,
+    level: () -> Float,
+    petalsOpen: () -> Float,
+    found: Boolean,
+    alpha: () -> Float,
+    tones: BlockTones,
+) {
+    Box(
+        Modifier
+            .size(size)
+            .graphicsLayer { this.alpha = alpha() },
+    ) {
+        when {
+            kind == BlockConfirmation.Kind.Searching ->
+                SecretsGrid(found = false, modifier = Modifier.fillMaxSize().padding(size * 0.06f))
+
+            kind is BlockConfirmation.Kind.Waiting && found ->
+                SecretsGrid(found = true, modifier = Modifier.fillMaxSize().padding(size * 0.06f))
+
+            kind is BlockConfirmation.Kind.Waiting -> {
+                Canvas(Modifier.matchParentSize()) {
+                    Tulip.run { drawBudBase(Rect(Offset.Zero, this@Canvas.size), tones) }
+                }
+                if (mark != null) {
+                    CappedFontScale {
+                        Text(
+                            text = mark,
+                            style = MaterialTheme.typography.labelSmall
+                                .copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
+                                .withMonoDigits(),
+                            color = tones.ink.copy(alpha = 0.8f),
+                            maxLines = 1,
+                            softWrap = false,
+                            autoSize = MaterialTheme.typography.labelSmall.shrinkingToFit(0.6f),
+                            modifier = Modifier
+                                .align(Alignment.TopCenter)
+                                .width(size * 0.42f)
+                                .offset(y = size * (33f / Tulip.BOX) - 7.dp),
+                        )
+                    }
+                }
+                Canvas(Modifier.matchParentSize()) {
+                    Tulip.run { drawBudLiquidAndRim(Rect(Offset.Zero, this@Canvas.size), level(), tones) }
+                }
+            }
+
+            kind == BlockConfirmation.Kind.Mined -> Canvas(Modifier.matchParentSize()) {
+                Tulip.run { drawBloom(Rect(Offset.Zero, this@Canvas.size), yours = false, openProgress = petalsOpen(), tones = tones) }
+            }
+
+            kind == BlockConfirmation.Kind.Yours -> Canvas(Modifier.matchParentSize()) {
+                Tulip.run { drawBloom(Rect(Offset.Zero, this@Canvas.size), yours = true, openProgress = petalsOpen(), tones = tones) }
+            }
+
+            kind == BlockConfirmation.Kind.Vault -> Canvas(Modifier.matchParentSize()) {
+                Tulip.run { drawLockedBud(Rect(Offset.Zero, this@Canvas.size), tones) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GlassFaceLayer(
     kind: BlockConfirmation.Kind,
     size: Dp,
     mark: String?,
@@ -380,47 +487,3 @@ private fun DrawScope.drawCheck(color: Color) {
     }
     drawPath(path, color, style = Stroke(width = w * 0.17f, cap = StrokeCap.Round, join = StrokeJoin.Round))
 }
-
-/**
- * The vault's 79 secrets while the phone searches: the guarding grid's
- * rounded squares, the short last row centred. Ten flicker; once the spend is
- * found the nine it shows stay lit, green. The twin of iOS `SecretsGrid`.
- */
-@Composable
-internal fun SecretsGrid(found: Boolean, modifier: Modifier = Modifier) {
-    val reduceMotion = rememberReducedMotion()
-    val still = found || LocalInspectionMode.current
-    val tones = rememberBlockTones()
-    val now by produceState(System.nanoTime(), still, reduceMotion) {
-        if (still) return@produceState
-        while (true) {
-            delay(if (reduceMotion) 450 else 90)
-            value = System.nanoTime()
-        }
-    }
-    Canvas(modifier) {
-        val step = minOf(size.width, size.height) / 9f
-        val dot = step * 0.58f
-        val lit = if (found) emptySet() else flicker(now)
-        for (index in 0 until VaultGrid.COUNT) {
-            val cell = VaultGrid.position(index)
-            val center = Offset((cell.column + 0.5f) * step, (cell.row + 0.5f) * step)
-            val isShown = index in FoundSecrets
-            val color = if (found) {
-                if (isShown) tones.green else tones.secondary.copy(alpha = 0.5f)
-            } else {
-                if (index in lit) tones.ink else tones.secondary.copy(alpha = 0.6f)
-            }
-            val side = if (found && isShown) dot * 1.3f else dot
-            drawRoundRect(
-                color = color,
-                topLeft = Offset(center.x - side / 2, center.y - side / 2),
-                size = Size(side, side),
-                cornerRadius = CornerRadius(side * 0.28f),
-            )
-        }
-    }
-}
-
-/** The nine of the 79 the found spend shows, lit green. */
-internal val FoundSecrets = setOf(3, 14, 22, 31, 40, 47, 58, 66, 75)

@@ -334,6 +334,16 @@ class BdkWalletEngine(
         blocks
     }
 
+    override suspend fun mempoolHistogram(): MempoolHistogram = inTurn { turn ->
+        val current = requireSession()
+        val serverUrl = current.serverUrl
+        val histogram = askServer {
+            MempoolHistogram.decodeEsplora(fetchText("$serverUrl/mempool"))
+        }
+        requireStillOpen(turn)
+        histogram
+    }
+
     override suspend fun feeRates(): FeeRates? = inTurn { turn ->
         val current = requireSession()
         val client = current.client
