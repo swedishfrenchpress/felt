@@ -3,8 +3,7 @@
 One static, dark page for felt: a bitcoin wallet with a quantum vault, shown
 with the app's own drawings recorded from the app. No build step.
 
-- `index.html`: the page. The TestFlight link is set in the `LINKS` object at
-  the bottom. An empty link shows its button as "Link coming soon".
+- `index.html`: the page.
 - `styles.css`: dark only, the system font only, no web fonts.
 - `media/`: whole-screen recordings of the app cut from the highlights vault
   take (the highlights repo, project `felt`, made on the local test
