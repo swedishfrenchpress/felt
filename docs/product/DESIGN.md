@@ -1367,6 +1367,38 @@ contexts.
   Reusable requests retain their stored payment records and show Total received
   when returning to the request.
 
+### QR cells
+
+*(2026-12-07, iOS; the user's pick from prototyped styles: Cells, Bars, Bars
+with the f, and the f drawn three ways.)* Every QR code is drawn in felt's
+cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`):
+
+- **Cells:** each dark module a rounded cell 85% of the pitch, corners at
+  28% of its side, black on the white card.
+- **Finders:** the three corner squares keep their seven, five and three
+  module proportions as rounded blocks: the ring's corners at 28% of its
+  side, its hole's at 22%, the inner block's at 28%.
+- **The f:** the app icon's f, set on the code's own grid in a cleared
+  nine-by-nine square at the centre, its bars the cells' weight (85% of
+  the pitch, corners at 28%): the stem, the hook with its tick, and the
+  crossbar, as in the icon. It is drawn only on codes of 33 to 41 modules
+  a side (versions 4 to 6, which covers every address and an address with
+  an amount): smaller codes cannot spare the square, and from version 7 an
+  alignment pattern sits where the f would go. Larger codes are cells
+  without the f.
+- **Error correction is Q** (about 15% recoverable), not M, to cover the f.
+  H was tried and read worse: it packs the same address into more, smaller
+  modules.
+- **Checked against three decoders.** Apple Vision, ZXing and ZBar were run
+  on shrunk, blurred, washed-out, tilted and grainy renders; this style reads
+  as well as plain squares on blur, tilt and grain, and gives ground only at
+  the extremes (about 100px across, nearly washed out). The vault grid's 62%
+  cells, a 75% cell, and a logo pasted at level H all read clearly worse, so
+  keep cells at 85% and the f on the grid. `QRStyleTests` pins the values
+  and decodes the drawn code; change the style only with that check.
+- Never invert a payment code (white on black) and never tint it: many
+  wallet scanners cannot read either.
+
 ### On-chain receive status
 
 *Added 2026-10-02; rebuilt 2026-11-29.* An on-chain deposit takes minutes to
@@ -2285,7 +2317,7 @@ code must be).
    block arrived.
 10. **Copy reading** *(added 2026-12-06; on Android since 2026-12-07)* — copying the
    Receive tab's address (Copy, a tap on the code, a tap on the address, or
-   the code's menu) reads it once: the code's squares open into the rounded
+   the code's menu) reads it once: the code's cells shrink into the
    cells of the vault's padlock grid row by row from the top, while the
    address's groups light one after another, left to right, a soft
    `tertiarySystemFill` behind each and its ink at full strength, then settle
@@ -2300,8 +2332,8 @@ code must be).
    no check, the old word blurring out on `CashuMotion.labelOut` (0.16 s) and
    the new one coming into focus on `labelIn` (0.26 s, 0.06 s later). A copy
    while the reading runs copies again and keeps "Copied" up, but never
-   restarts the reading or its ticks. The code is drawn module by module only
-   while it is read; at rest it is the plain image. Reduce Motion: nothing is
+   restarts the reading or its ticks. At rest the code is its cells at 85% of the
+   pitch (QR cells, §5); the finders and the f stay still while it is read. Reduce Motion: nothing is
    read, one light impact plays and the word fades. Values live in
    `CashuMotion.CopyReading`, pinned by `CopyReadingTests`. None of the nine
    above fit: this is the one moment the code and the address are shown to be
