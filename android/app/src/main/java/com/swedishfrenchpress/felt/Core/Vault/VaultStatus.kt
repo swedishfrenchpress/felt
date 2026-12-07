@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core.Vault
 
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
 /**
@@ -28,6 +29,10 @@ data class VaultStatus(
      */
     val expectedTries: Double = 0.0,
     val forgeryBits: Double = 0.0,
+    /** The height of the block that took the bitcoin in, once there is one. */
+    val inHeight: Long? = null,
+    /** The height of the block that took the vault's spend, once there is one. */
+    val outHeight: Long? = null,
 ) {
     sealed interface Stage {
         /** The payment in is sent and waiting for a block. */
@@ -80,6 +85,33 @@ data class VaultStatus(
             Stage.Protected -> 1
             is Stage.Opening, Stage.Sending, Stage.MovingOut -> 2
             Stage.MovedOut -> 3
+        }
+
+    /** The vault as the block confirmation card tells it. */
+    val confirmationStory: BlockConfirmation.Story.Vault
+        get() {
+            var tries = 0L
+            val stage = when (val stage = stage) {
+                Stage.MovingIn -> BlockConfirmation.VaultStage.MovingIn
+                Stage.Protected -> BlockConfirmation.VaultStage.Protected
+                is Stage.Opening -> {
+                    tries = stage.tries
+                    BlockConfirmation.VaultStage.Searching
+                }
+                Stage.Sending -> BlockConfirmation.VaultStage.Sending
+                Stage.MovingOut -> BlockConfirmation.VaultStage.MovingOut
+                Stage.MovedOut -> BlockConfirmation.VaultStage.MovedOut
+            }
+            return BlockConfirmation.Story.Vault(
+                stage = stage,
+                sentAtMillis = payment?.sentAtMillis,
+                expectedWaitMillis = payment?.usualWaitMillis,
+                inHeight = inHeight,
+                outHeight = outHeight,
+                tries = tries,
+                expectedTries = expectedTries,
+                amount = if (this.stage == Stage.MovingOut || this.stage == Stage.Sending) received else amount,
+            )
         }
 }
 

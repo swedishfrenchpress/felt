@@ -25,6 +25,10 @@ data class WalletTransaction(
     val address: String? = null,
     /** Every output is ours: the wallet paid itself. */
     val isSelfTransfer: Boolean = false,
+    /** The height of the block it is in; null while unconfirmed. */
+    val confirmedHeight: Long? = null,
+    /** The time of the block it is in; null while unconfirmed. */
+    val confirmedAtMillis: Long? = null,
 ) {
     /** In the mempool and waiting for its first block. */
     val isPending: Boolean

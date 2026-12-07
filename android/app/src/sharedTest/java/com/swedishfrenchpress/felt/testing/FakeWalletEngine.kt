@@ -25,6 +25,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.WalletOpenResult
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSnapshot
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletSyncResult
 import com.swedishfrenchpress.felt.Core.Bip39WordList
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 
 /**
  * A wallet engine with no chain behind it, for unit tests and UI journeys.
@@ -245,6 +246,18 @@ class FakeWalletEngine(
         val index = revealedAddresses
         revealedAddresses += 1
         return ReceiveAddress(index, address(index))
+    }
+
+    /** What the server says its newest blocks are, newest first. */
+    var recentBlocks: List<ChainBlock> = emptyList()
+
+    /**
+     * Not counted as a question in [serversAsked]: the wallet asks for blocks
+     * after every sync, and the tests count the syncs.
+     */
+    override suspend fun recentBlocks(): List<ChainBlock> {
+        if (!serverReachable) throw IOException("The server did not answer.")
+        return recentBlocks
     }
 
     override suspend fun feeRates(): FeeRates? {

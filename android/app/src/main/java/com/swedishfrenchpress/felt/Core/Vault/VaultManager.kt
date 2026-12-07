@@ -95,10 +95,6 @@ class VaultManager(
      */
     @Volatile
     private var holdsResult = false
-    private var feeRates: FeeRates? = null
-
-    /** How long each payment the vault has waited on usually takes, by transaction ID. */
-    private val usualWaits = mutableMapOf<String, Long>()
     private var made: Pair<String, Vault>? = null
 
     /** The vault the state on screen belongs to: wallet, network and number. */
@@ -234,7 +230,7 @@ class VaultManager(
             if (waitingOn != null) {
                 val row = walletState.transactions.firstOrNull { it.id == waitingOn }
                 val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
-                val wait = usualWait(waitingOn, fee)
+                val wait = wallet.usualWaitMillis(waitingOn, fee)
                 if (!isStill(session, network)) return
                 payment = VaultStatus.Payment(
                     id = waitingOn,
@@ -254,6 +250,8 @@ class VaultManager(
                         address = vault.address,
                         expectedTries = level.expectedTries,
                         forgeryBits = level.forgeryBits,
+                        inHeight = height(coin.txid),
+                        outHeight = height(coin.spentBy),
                     ),
                     emptyAt = null,
                     // A spend the wallet has seen is out, whatever an earlier
@@ -276,26 +274,9 @@ class VaultManager(
     private fun isStill(session: Int, network: BitcoinNetwork): Boolean =
         wallet.session == session && wallet.state.value.network == network
 
-    /**
-     * How long a payment that paid this fee usually waits: about ten minutes
-     * at the fast rate, an hour at the normal one, a day below that. Null
-     * when the fee or the going rates are not known.
-     */
-    private suspend fun usualWait(txid: String, fee: Long): Long? {
-        usualWaits[txid]?.let { return it }
-        if (fee <= 0L) return null
-        val rates = feeRates ?: wallet.feeRates()?.also { feeRates = it } ?: return null
-        val size = wallet.transactionVirtualSize(txid)?.takeIf { it > 0L } ?: return null
-        // The fee for each 1000 weight units, the unit the rates are kept in.
-        val rate = fee.toDouble() * KWU_PER_VB / size.toDouble()
-        val wait = when {
-            rate >= rates.satPerKwu(FeeSpeed.Fast) -> TEN_MINUTES_MS
-            rate >= rates.satPerKwu(FeeSpeed.Normal) -> 6 * TEN_MINUTES_MS
-            else -> 144 * TEN_MINUTES_MS
-        }
-        usualWaits[txid] = wait
-        return wait
-    }
+    /** The height of the block a transaction of this wallet is in, for the block card. */
+    private fun height(txid: String?): Long? =
+        txid?.let { id -> wallet.state.value.transactions.firstOrNull { it.id == id }?.confirmedHeight }
 
     // endregion
 
@@ -410,6 +391,8 @@ class VaultManager(
         val amount: Long,
         val destination: String,
         val fee: Long,
+        /** The block that took the bitcoin in, for the block card. */
+        val inHeight: Long?,
     ) {
         fun status(stage: VaultStatus.Stage, level: VaultLevel) = VaultStatus(
             stage = stage,
@@ -418,6 +401,7 @@ class VaultManager(
             address = vault.address,
             expectedTries = level.expectedTries,
             forgeryBits = level.forgeryBits,
+            inHeight = inHeight,
         )
     }
 
@@ -463,7 +447,7 @@ class VaultManager(
             record = record.copy(destination = destination, fee = fee)
             save(tag, network, record)
         }
-        return Begun(tag, vault, record, funding, coin.amountSats, destination, fee)
+        return Begun(tag, vault, record, funding, coin.amountSats, destination, fee, height(coin.txid))
     }
 
     /** Runs the search. Null when it was stopped by the user. */

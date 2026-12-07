@@ -455,6 +455,7 @@ class WalletManager(
                 accept(result)
                 update { copy(isOutOfDate = false) }
             }
+            loadRecentBlocks(session)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -563,6 +564,47 @@ class WalletManager(
     /** See [WalletEngine.coinPaying]. Throws while no wallet is open. */
     suspend fun coinPaying(script: ByteArray): ScriptCoin? = engine.coinPaying(script)
 
+    /**
+     * Asks the server for its newest blocks. A failure keeps the ones known.
+     * Never throws: the blocks are a picture, not the wallet.
+     */
+    private suspend fun loadRecentBlocks(session: Int) {
+        val blocks = try {
+            engine.recentBlocks()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            return
+        }
+        if (blocks.isEmpty()) return
+        ifStillOpen(session) {
+            if (mutableState.value.recentBlocks != blocks) update { copy(recentBlocks = blocks) }
+        }
+    }
+
+    private val usualWaits = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private var waitRates: Pair<FeeRates, Long>? = null
+
+    /**
+     * How long a payment this wallet made usually waits for its block, from
+     * the fee it paid against the going rates: about ten minutes at the fast
+     * rate, an hour at the normal one, a day below that. Null when the fee
+     * or the rates are not known, as for a payment someone else made.
+     */
+    suspend fun usualWaitMillis(txid: String, fee: Long): Long? {
+        usualWaits[txid]?.let { return it }
+        if (fee <= 0L) return null
+        val known = waitRates
+        if (known == null || nowMillis() - known.second > USUAL_WAIT_RATES_MAX_AGE_MS) {
+            feeRates()?.let { waitRates = it to nowMillis() }
+        }
+        val rates = waitRates?.first ?: return null
+        val size = transactionVirtualSize(txid)?.takeIf { it > 0L } ?: return null
+        val wait = rates.usualWaitMillis(fee, size)
+        usualWaits[txid] = wait
+        return wait
+    }
+
     /** See [WalletEngine.virtualSize]. Null when it cannot be told. */
     suspend fun transactionVirtualSize(txid: String): Long? = try {
         engine.virtualSize(txid)
@@ -629,6 +671,7 @@ class WalletManager(
                         receiveAddress = null,
                         canUseNewAddress = false,
                         isOutOfDate = false,
+                        recentBlocks = emptyList(),
                     ).withLoadedTransactions(emptyList())
                 }
             }
@@ -677,8 +720,11 @@ class WalletManager(
         syncMutex.withLock {
             val made = SampleActivityData.wallet(sample, nowMillis())
             update {
-                copy(balance = made.balanceSats, isOutOfDate = false)
-                    .withLoadedTransactions(TransactionMapping.sorted(made.transactions))
+                copy(
+                    balance = made.balanceSats,
+                    isOutOfDate = false,
+                    recentBlocks = SampleActivityData.blocks(nowMillis()),
+                ).withLoadedTransactions(TransactionMapping.sorted(made.transactions))
             }
         }
     }
@@ -839,6 +885,9 @@ class WalletManager(
         /** While the wallet is waiting on something: a block, or its first payment. */
         const val WAITING_SYNC_INTERVAL_MS = 60_000L
         const val IDLE_SYNC_INTERVAL_MS = 180_000L
+
+        /** The going rates a payment's usual wait is judged against are asked again after this. */
+        const val USUAL_WAIT_RATES_MAX_AGE_MS = 600_000L
 
         /**
          * The servers to ask when the wallet's own does not answer: the

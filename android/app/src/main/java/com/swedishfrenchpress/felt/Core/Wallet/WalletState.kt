@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.Core
 
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
 /**
@@ -53,6 +54,12 @@ data class WalletState(
      * on screen may be out of date.
      */
     val isOutOfDate: Boolean = false,
+    /**
+     * The newest blocks on the server's chain, newest first, for the block
+     * confirmation card and Home's empty state. Asked for after each sync;
+     * the last ones known stay when the server does not answer.
+     */
+    val recentBlocks: List<ChainBlock> = emptyList(),
 ) {
     /** Something is waiting for its first block, so the wallet syncs more often. */
     val hasUnconfirmed: Boolean
