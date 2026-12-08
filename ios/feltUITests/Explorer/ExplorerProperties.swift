@@ -77,7 +77,9 @@ enum ExplorerProperties {
                                  details: "'\(words.prefix(90))'", signature: sig))
             }
             // P4: an amount or a time never ends in an ellipsis.
-            if (words.contains(" sat") || words.contains(" ms")) && (words.hasSuffix("…") || words.hasSuffix("...")) {
+            // A number with its unit, not a word that happens to start with one ("sats…").
+            if words.range(of: #"\d (sat|ms)\b"#, options: .regularExpression) != nil,
+               words.hasSuffix("…") || words.hasSuffix("...") {
                 out.append(.init(property: "P4", severity: "high", summary: "Amount cut short (\(node.summary))",
                                  details: "'\(words.prefix(90))'", signature: sig))
             }
@@ -116,6 +118,8 @@ enum ExplorerProperties {
                 if a.frame.equalTo(b.frame) && a.label == b.label { continue }
                 // The page scrolls under the bar at the bottom: a row passing
                 // behind the bar's button is not two controls on top of each other.
+                // The same for the app's floating tab bar.
+                if a.inTabBar != b.inTabBar { continue }
                 if let scroll = s.node("shrincs-vault-screen"),
                    (barButtons.contains(a.identifier) && s.isAncestor(scroll, of: b))
                     || (barButtons.contains(b.identifier) && s.isAncestor(scroll, of: a)) { continue }

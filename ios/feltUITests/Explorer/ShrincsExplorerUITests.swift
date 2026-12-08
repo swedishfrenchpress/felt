@@ -200,7 +200,25 @@ final class ShrincsExplorerUITests: XCTestCase {
             }
             if let picture = s.picture { out["picture"] = picture.frame }
             if let footprint = s.nodes.first(where: { $0.label == "Signature footprint" }) { out["footprint"] = footprint.frame }
+            if let row = s.node("shrincs-toggle-path") { out["row-top"] = CGRect(x: row.frame.minX, y: row.frame.minY, width: 0, height: 0) }
             return out
+        }
+        func tap(_ node: ExplorerNode) {
+            app.coordinate(withNormalizedOffset: .zero)
+                .withOffset(CGVector(dx: node.frame.midX, dy: node.frame.midY)).tap()
+        }
+        /// Scrolls until the control stands wholly above the bar at the bottom.
+        func bringIntoView(_ id: String) -> ExplorerSnapshot {
+            var s = ExplorerSnapshot.capture(app)
+            for _ in 0..<8 {
+                guard let node = s.node(id) else { return s }
+                if node.frame.minY > s.viewport.minY + 100, node.frame.maxY < s.viewport.maxY - 140 { return s }
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                Thread.sleep(forTimeInterval: 0.6)
+                s = ExplorerSnapshot.capture(app)
+            }
+            return s
         }
         func compare(_ moment: String, _ a: ExplorerSnapshot, _ b: ExplorerSnapshot, keys: [String]) {
             let fa = frames(a), fb = frames(b)
@@ -223,13 +241,15 @@ final class ShrincsExplorerUITests: XCTestCase {
             // the row the finger is on stays where it is.
             runner.launchCatalogue(page: "vault-shrincs", data: data)
             Thread.sleep(forTimeInterval: 0.8)
-            var a = ExplorerSnapshot.capture(app)
-            if a.has("shrincs-toggle-path") {
-                app.buttons["shrincs-toggle-path"].tap()
+            var a = bringIntoView("shrincs-toggle-path")
+            if let row = a.node("shrincs-toggle-path") {
+                // Tapped where it stands: XCUITest's own tap would scroll it into view first.
+                tap(row)
                 Thread.sleep(forTimeInterval: 0.8)
                 let b = ExplorerSnapshot.capture(app)
-                compare("path toggle \(data)", a, b, keys: ["picture", "shrincs-stage", "shrincs-toggle-path", "footprint"])
-                app.buttons["shrincs-toggle-path"].tap()
+                // The row itself may grow with its new words; what is above it may not move.
+                compare("path toggle \(data)", a, b, keys: ["picture", "shrincs-stage", "row-top"])
+                tap(row)
                 Thread.sleep(forTimeInterval: 0.8)
                 a = ExplorerSnapshot.capture(app)
             }

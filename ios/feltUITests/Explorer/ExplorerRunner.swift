@@ -125,6 +125,7 @@ final class ExplorerRunner {
         }
         var record: [String: Any] = [
             "run": runId, "seed": seed, "step": step, "signature": snapshot.signature,
+            "t": snapshot.takenAt.timeIntervalSince1970,
             "action": action, "stage": snapshot.stage ?? "",
             "violations": violations.map { ["property": $0.property, "severity": $0.severity, "summary": $0.summary, "details": $0.details] },
             "fresh": fresh.count,
@@ -175,7 +176,8 @@ final class ExplorerRunner {
     private func denied(_ node: ExplorerNode, allowsSpending: Bool) -> Bool {
         let words = node.words.lowercased()
         if node.type == .link || words.contains("explorer") || words.contains("blockstream.info") || words.contains("json") { return true }
-        if node.inNavigationBar { return true }
+        // The navigation bar's Back, the tab bar and the other vault leave this one.
+        if node.inNavigationBar || node.inTabBar || node.label == "Bitcoin PQSB" { return true }
         if !allowsSpending, ["shrincs-sign", "shrincs-move-in", "shrincs-direct-deposit", "shrincs-next"].contains(node.identifier) {
             return true
         }

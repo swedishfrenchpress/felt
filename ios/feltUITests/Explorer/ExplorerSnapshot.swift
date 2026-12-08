@@ -15,6 +15,8 @@ struct ExplorerNode {
     let inKeyboard: Bool
     /// Inside a navigation bar, which the system lays out.
     let inNavigationBar: Bool
+    /// Inside the app's tab bar: leaves the vault, so the walk never taps it.
+    let inTabBar: Bool
     /// The catalogue's own data picker along the bottom. Not part of any
     /// design under test: left out of every check, and tapped only as a
     /// deliberate fresh start.
@@ -53,8 +55,9 @@ struct ExplorerSnapshot {
             return ExplorerSnapshot(nodes: [], viewport: .zero, isForeground: true, takenAt: Date())
         }
         var nodes: [ExplorerNode] = []
-        func walk(_ element: XCUIElementSnapshot, parent: Int?, keyboard: Bool, navigation: Bool, picker: Bool) {
+        func walk(_ element: XCUIElementSnapshot, parent: Int?, keyboard: Bool, navigation: Bool, tabs: Bool, picker: Bool) {
             let keyboard = keyboard || element.elementType == .keyboard
+            let tabs = tabs || element.elementType == .tabBar
             let navigation = navigation || element.elementType == .navigationBar
             let picker = picker || element.identifier == "catalog-data-picker"
             let index = nodes.count
@@ -70,13 +73,14 @@ struct ExplorerSnapshot {
                 isSelected: element.isSelected,
                 inKeyboard: keyboard,
                 inNavigationBar: navigation,
+                inTabBar: tabs,
                 inDataPicker: picker
             ))
             for child in element.children {
-                walk(child, parent: index, keyboard: keyboard, navigation: navigation, picker: picker)
+                walk(child, parent: index, keyboard: keyboard, navigation: navigation, tabs: tabs, picker: picker)
             }
         }
-        walk(root, parent: nil, keyboard: false, navigation: false, picker: false)
+        walk(root, parent: nil, keyboard: false, navigation: false, tabs: false, picker: false)
         let window = nodes.first { $0.type == .window }?.frame ?? root.frame
         return ExplorerSnapshot(nodes: nodes, viewport: window, isForeground: true, takenAt: Date())
     }
