@@ -4,6 +4,7 @@ import LocalAuthentication
 struct SettingsView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var showBackup = false
     @State private var showDeleteConfirm = false
@@ -233,15 +234,27 @@ struct SettingsView: View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
 
-            Text(title)
-                .font(.body)
-                .foregroundStyle(.primary)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(value)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            Text(value)
-                .font(.body)
-                .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
 
             Image(systemName: opensMenu ? "chevron.up.chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))

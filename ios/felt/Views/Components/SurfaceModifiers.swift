@@ -981,7 +981,9 @@ struct FullWidthCapsuleButtonStyle: ButtonStyle {
 
         let label = configuration.label
             .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
             .padding(.vertical, 18)
             .foregroundStyle(
                 isEnabled
@@ -1028,7 +1030,9 @@ struct FlatSheetSecondaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
+            .padding(.horizontal, 24)
             .padding(.vertical, 18)
             .foregroundStyle(
                 isEnabled ? Color.primary : Color.primary.opacity(DisabledControlOpacity.content)

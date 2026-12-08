@@ -27,8 +27,7 @@ struct TransactionRowView: View {
 
     var body: some View {
         let title = transaction.displayTitle
-        let relativeDate = Self.formatRelativeDate(transaction.date)
-        let shortRelativeDate = Self.formatShortRelativeDate(transaction.date)
+        let (relativeDate, shortRelativeDate) = Self.formatRelativeDates(transaction.date)
         // A payment not yet in a block says so where the time sits: the
         // grey amount alone read as money already settled.
         let subtitleFull = transaction.status == .pending
@@ -169,27 +168,44 @@ struct TransactionRowView: View {
         return f
     }()
 
+    /// Computes full and short relative dates in a single Calendar pass so
+    /// scrolling large histories avoids repeated Date/Calendar lookups per row.
+    static func formatRelativeDates(_ date: Date, now: Date = Date()) -> (full: String, short: String) {
+        let delta = now.timeIntervalSince(date)
+        if abs(delta) < 60 { return ("Now", "Now") }
+
+        let calendar = Calendar.current
+        // Fast path for dates clearly older than 2 days: skip same-day/yesterday Calendar work.
+        if abs(delta) < 172_800 {
+            if calendar.isDate(date, inSameDayAs: now) {
+                if delta > 0, delta < 3600 {
+                    let minutes = max(1, Int(delta / 60))
+                    return ("\(minutes) min ago", "\(minutes)m")
+                }
+                let time = Self.shortTimeFormatter.string(from: date)
+                return (time, time)
+            }
+            if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+               calendar.isDate(date, inSameDayAs: yesterday) {
+                return ("Yesterday \(Self.shortTimeFormatter.string(from: date))", "Yesterday")
+            }
+        }
+        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
+        if sameYear {
+            let formatted = Self.sameYearDateFormatter.string(from: date)
+            return (formatted, formatted)
+        }
+        return (
+            Self.otherYearDateFormatter.string(from: date),
+            Self.shortOtherYearDateFormatter.string(from: date)
+        )
+    }
+
     /// A date ahead of the phone's clock (a payment made on a phone whose
     /// clock was wrong) reads as the time or date it carries, never "Now"
     /// until it comes.
     static func formatRelativeDate(_ date: Date, now: Date = Date()) -> String {
-        let delta = now.timeIntervalSince(date)
-        if abs(delta) < 60 { return "Now" }
-
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) {
-            if delta > 0, delta < 3600 {
-                let minutes = max(1, Int(delta / 60))
-                return "\(minutes) min ago"
-            }
-            return Self.shortTimeFormatter.string(from: date)
-        }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) {
-            return "Yesterday \(Self.shortTimeFormatter.string(from: date))"
-        }
-        let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-        return (sameYear ? Self.sameYearDateFormatter : Self.otherYearDateFormatter).string(from: date)
+        formatRelativeDates(date, now: now).full
     }
 
     /// Shorter relative date used when a wide amount squeezes the title column.
@@ -197,26 +213,7 @@ struct TransactionRowView: View {
     /// ("Yesterday"), and uses a compact numeric date for prior years so dates
     /// never truncate mid-word.
     static func formatShortRelativeDate(_ date: Date, now: Date = Date()) -> String {
-        let delta = now.timeIntervalSince(date)
-        if abs(delta) >= 60 {
-            let calendar = Calendar.current
-            if calendar.isDate(date, inSameDayAs: now) {
-                if delta > 0, delta < 3600 {
-                    let minutes = max(1, Int(delta / 60))
-                    return "\(minutes)m"
-                }
-            } else {
-                if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-                   calendar.isDate(date, inSameDayAs: yesterday) {
-                    return "Yesterday"
-                }
-                let sameYear = calendar.component(.year, from: date) == calendar.component(.year, from: now)
-                if !sameYear {
-                    return Self.shortOtherYearDateFormatter.string(from: date)
-                }
-            }
-        }
-        return formatRelativeDate(date, now: now)
+        formatRelativeDates(date, now: now).short
     }
 
 }

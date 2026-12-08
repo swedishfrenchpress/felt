@@ -767,36 +767,31 @@ struct SendSheet: View {
     /// hero is a lone spinner; when they cannot be loaded, or the balance
     /// cannot cover the fee, the hero says so in the status screens' anatomy.
     private var reviewFace: some View {
-        VStack(spacing: 0) {
-            PayFlowScaffold {
-                VStack(spacing: 8) {
-                    if isLoadingReview {
-                        SpinnerRing()
-                            .transition(.opacity)
-                    } else if feesUnavailable {
-                        ConfirmCautionFace(message: WalletError.feesUnavailable.userFacingWalletMessage)
-                            .transition(.opacity)
-                    } else if case .failure(let error) = selected {
-                        ConfirmCautionFace(message: error.userFacingWalletMessage)
-                            .transition(.opacity)
-                    } else if let send = selectedSend {
-                        CurrencyAmountDisplay(sats: send.amount, primary: $settings.amountDisplayPrimary)
-                            // Kept off the sheet's edges, as on the Send tab,
-                            // so a long amount shrinks to fit instead of
-                            // running under them.
-                            .padding(.horizontal, HeroAmountMetrics.sideInset)
-                            .transition(.opacity)
-                    }
+        PayFlowScaffold {
+            VStack(spacing: 8) {
+                if isLoadingReview {
+                    SpinnerRing()
+                        .transition(.opacity)
+                } else if feesUnavailable {
+                    ConfirmCautionFace(message: WalletError.feesUnavailable.userFacingWalletMessage)
+                        .transition(.opacity)
+                } else if case .failure(let error) = selected {
+                    ConfirmCautionFace(message: error.userFacingWalletMessage)
+                        .transition(.opacity)
+                } else if let send = selectedSend {
+                    CurrencyAmountDisplay(sats: send.amount, primary: $settings.amountDisplayPrimary)
+                        // Kept off the sheet's edges, as on the Send tab,
+                        // so a long amount shrinks to fit instead of
+                        // running under them.
+                        .padding(.horizontal, HeroAmountMetrics.sideInset)
+                        .transition(.opacity)
                 }
-            } details: {
-                if !isLoadingReview, !feesUnavailable, let destination {
-                    reviewRows(destination)
-                }
-            } footer: {
-                EmptyView()
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-
+        } details: {
+            if !isLoadingReview, !feesUnavailable, let destination {
+                reviewRows(destination)
+            }
+        } footer: {
             Group {
                 if isLoadingReview {
                     // Reserve the button's footprint while the hero spinner
@@ -809,6 +804,7 @@ struct SendSheet: View {
                 } else if feesUnavailable {
                     Button(action: loadReview) { Text("Try Again") }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .accessibilityIdentifier("send-review-retry")
                 } else {
                     // Quiet tonal, as every payment commit is.
@@ -821,13 +817,16 @@ struct SendSheet: View {
                             .minimumScaleFactor(0.4)
                     }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                         .disabled(selectedSend == nil)
                         .accessibilityIdentifier("send-commit")
                 }
             }
             .padding(.horizontal)
+            .padding(.top, 8)
             .padding(.bottom, 16)
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(FeltMotion.reflow, value: isLoadingReview)
         .animation(FeltMotion.reflow, value: feesUnavailable)
     }
