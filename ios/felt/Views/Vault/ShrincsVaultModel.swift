@@ -1253,6 +1253,10 @@ final class ShrincsVaultController: ObservableObject {
                         }
                     }
                 } catch {
+                    // Stopped by Cancel, or replaced by a new spend: the person
+                    // did that, nothing failed, and the vault may already be
+                    // signing again. Leave it to whoever stopped this one.
+                    guard !Task.isCancelled else { return }
                     self.state.stage = .protected
                     self.errorMessage = error.localizedDescription
                 }
