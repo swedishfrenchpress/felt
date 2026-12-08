@@ -3,12 +3,13 @@ package com.swedishfrenchpress.felt.Core
 import android.content.Context
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
+import com.swedishfrenchpress.felt.Core.Update.AppUpdateSettingsStore
 
 /**
  * Where settings are kept. An interface so the wallet's rules can be tested
  * without Android's storage behind them.
  */
-interface SettingsPersistence : PriceSettingsStore {
+interface SettingsPersistence : PriceSettingsStore, AppUpdateSettingsStore {
     var useBitcoinSymbol: Boolean
     var amountDisplayPrimary: String
     var homeBalancePrimary: String
@@ -119,4 +120,24 @@ class SettingsStore(
     override fun setCachedPriceDate(epochMillis: Long, currency: String) {
         store.putLong(StorageKeys.priceCachedBTCDate(currency), epochMillis)
     }
+
+    override var autoUpdateCheckEnabled: Boolean
+        get() = store.boolean(StorageKeys.updateAutoCheckEnabled, true)
+        set(value) = store.putBoolean(StorageKeys.updateAutoCheckEnabled, value)
+
+    override var lastUpdateCheckEpochMillis: Long?
+        get() = store.long(StorageKeys.updateLastCheckedAt, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+        set(value) {
+            if (value == null) store.remove(StorageKeys.updateLastCheckedAt)
+            else store.putLong(StorageKeys.updateLastCheckedAt, value)
+        }
+
+    override var dismissedUpdateVersionCode: Int?
+        get() = store.long(StorageKeys.updateDismissedVersionCode, Long.MIN_VALUE)
+            .takeIf { it != Long.MIN_VALUE }
+            ?.toInt()
+        set(value) {
+            if (value == null) store.remove(StorageKeys.updateDismissedVersionCode)
+            else store.putLong(StorageKeys.updateDismissedVersionCode, value.toLong())
+        }
 }

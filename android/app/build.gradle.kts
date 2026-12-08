@@ -29,6 +29,11 @@ android {
         targetSdk = 36
         versionCode = 2
         versionName = "0.2.0"
+        val updateManifestUrl = (project.findProperty("felt.updateManifestUrl") as String?)
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "https://github.com/swedishfrenchpress/felt/releases/latest/download/android-update.json"
+        buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
         testInstrumentationRunner = "com.swedishfrenchpress.felt.test.CashuUiTestRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"

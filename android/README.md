@@ -33,6 +33,23 @@ For a signed release build, copy `keystore.properties.example` to
 `keystore.properties` and fill it in. Neither that file nor a keystore is ever
 committed.
 
+## Publishing in-app updates
+
+Installed builds check `releases/latest/download/android-update.json` on GitHub
+when opened (and on demand in **Settings → About → Check for updates**). Every
+downloaded APK is checked against the manifest's SHA-256 digest and verified to
+match the currently installed app's signing key before Android's installer
+opens.
+
+To publish a new update:
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Run `./scripts/publish-release.sh --notes "Short summary"` (or push a `vX.Y.Z`
+   tag with `FELT_KEYSTORE_BASE64`, `FELT_KEYSTORE_PASSWORD`, `FELT_KEY_ALIAS`,
+   and `FELT_KEY_PASSWORD` configured as GitHub Actions secrets).
+
+All updates must be signed with the same release keystore.
+
 ## Layout
 
 - `app/src/main/java/com/swedishfrenchpress/felt/App`: application, activity,
