@@ -94,7 +94,11 @@ internal fun WalletScaffold(
                 CashuNavigationBar(
                     selected = selectedTab ?: TopTab.Home,
                     onSelect = { tab ->
-                        if (tab != selectedTab) navController.navigateToTab(tab)
+                        if (selectedTab == null && tab == TopTab.Home) {
+                            navController.popBackStack(Routes.HOME, inclusive = false)
+                        } else if (tab != selectedTab) {
+                            navController.navigateToTab(tab)
+                        }
                     },
                 )
             }

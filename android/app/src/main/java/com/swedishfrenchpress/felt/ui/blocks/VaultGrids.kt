@@ -26,6 +26,7 @@ import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.max
 import kotlin.math.min
@@ -79,15 +80,37 @@ object VaultGrid {
     /** The cells fade in over this long when the grid first takes the strip's place. */
     const val ENTER_LENGTH = 0.7
 
-    /** Where a cell sits: nine rows of nine, the 79th ending a short last row of seven, centred under columns 1 to 7. */
-    fun position(index: Int): GridCell {
+    /** Precomputed cell positions (0..78) so 90 Hz Canvas frames allocate nothing. */
+    private val cachedPositions: Array<GridCell> = Array(COUNT) { index ->
         val row = index / 9
-        return GridCell(row, if (row < 8) index % 9 else index - 72 + 1)
+        GridCell(row, if (row < 8) index % 9 else index - 72 + 1)
     }
 
-    fun isLock(index: Int, rows: List<String> = lockRows): Boolean {
-        val cell = position(index)
-        return rows[cell.row][cell.column] == '#'
+    private val cachedLockMask: BooleanArray = BooleanArray(COUNT) { index ->
+        val cell = cachedPositions[index]
+        lockRows[cell.row][cell.column] == '#'
+    }
+
+    private val cachedOpenMask: BooleanArray = BooleanArray(COUNT) { index ->
+        val cell = cachedPositions[index]
+        openRows[cell.row][cell.column] == '#'
+    }
+
+    /** Where a cell sits: nine rows of nine, the 79th ending a short last row of seven, centred under columns 1 to 7. */
+    fun position(index: Int): GridCell =
+        if (index in cachedPositions.indices) cachedPositions[index]
+        else {
+            val row = index / 9
+            GridCell(row, if (row < 8) index % 9 else index - 72 + 1)
+        }
+
+    fun isLock(index: Int, rows: List<String> = lockRows): Boolean = when {
+        rows === lockRows && index in cachedLockMask.indices -> cachedLockMask[index]
+        rows === openRows && index in cachedOpenMask.indices -> cachedOpenMask[index]
+        else -> {
+            val cell = position(index)
+            rows[cell.row][cell.column] == '#'
+        }
     }
 
     /** How far a cell's own fade-in has come, [seconds] after the grid came in: hashed, so they come in scattered. */
@@ -181,12 +204,14 @@ private fun DrawScope.square(center: Offset, side: Float, color: Color) {
 private class GridClock(private val scope: CoroutineScope) {
     var now by mutableLongStateOf(System.nanoTime())
     private var run by mutableIntStateOf(0)
+    private var job: Job? = null
 
-    /** Runs the clock for [seconds], then calls [done] if no later run took over. */
+    /** Runs the clock for [seconds], cancelling any prior loop, then calls [done] if no later run took over. */
     fun run(seconds: Double, done: () -> Unit = {}) {
         run += 1
         val mine = run
-        scope.launch {
+        job?.cancel()
+        job = scope.launch {
             val end = System.nanoTime() + (seconds * 1e9).toLong()
             while (System.nanoTime() < end) {
                 withFrameNanos { now = System.nanoTime() }

@@ -4,6 +4,7 @@ import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -35,6 +36,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -245,20 +247,22 @@ fun HomeScreen(
         val pinnedTopPx = pinned.height
         val pinnedTopDp = pinnedTopPx.toDp()
         val viewportHeight = constraints.maxHeight.toDp()
-        // The vault's section is measured too, never assumed: the empty
-        // state takes the room left under it, so its picture sits in the
-        // middle of that room from the first frame.
-        // The copy measured here is never placed, and TalkBack never reads it.
-        val vaultSectionDp = vaultSection?.let { section ->
-            subcompose(HomeSlot.VaultMeasure) { Box(Modifier.clearAndSetSemantics {}) { section(true) } }.first()
+        // Only measure the vault section when the empty state needs the room
+        // left under it; skipping this subcomposition when rows exist avoids
+        // double-composing VaultRow on every layout pass.
+        val vaultSectionDp = if (recentTransactions.isEmpty() && vaultSection != null) {
+            subcompose(HomeSlot.VaultMeasure) { Box(Modifier.clearAndSetSemantics {}) { vaultSection(true) } }.first()
                 .measure(constraints.copy(minHeight = 0)).height.toDp()
-        } ?: 0.dp
+        } else {
+            0.dp
+        }
 
         // Scrolling body sits behind the pinned top with a soft fade-mask at the
         // top edge so rows dissolve into the pinned region as they scroll up,
         // matching the iOS LinearGradient scroll mask.
         val body = subcompose(HomeSlot.Body) {
-            val dates = DateDisplay()
+            val clock24 = DateDisplay.systemUses24HourClock
+            val dates = remember(clock24) { DateDisplay() }
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -397,8 +401,11 @@ private fun PinnedTop(
         modifier = modifier
             .fillMaxWidth()
             // Solid background; the fade effect lives on the LazyColumn mask below
-            // (rows fade as they scroll up past the pinned region).
+            // (rows fade as they scroll up past the pinned region). Consume stray
+            // taps on the header background so they cannot fall through onto
+            // faded-out transaction or vault rows scrolled behind the header.
             .background(MaterialTheme.colorScheme.background)
+            .pointerInput(Unit) { detectTapGestures {} }
             .statusBarsPadding()
             .padding(horizontal = CashuTheme.spacing.comfortable)
             .padding(bottom = CashuTheme.spacing.comfortable),
