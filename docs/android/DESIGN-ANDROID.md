@@ -20,7 +20,6 @@ like a port, make the Android-native choice instead.
   that predate this rule (Home under the pinned balance, three in the Restore
   flow) are allowed until they are settled on their own.
   Why: use whatever native option Android has.
-  <!-- 2026-12-04: "no let's just use whatever android native option they have"; then "yes" to Android being native everywhere -->
 
 ---
 

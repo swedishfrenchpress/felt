@@ -34,7 +34,7 @@ Explicit corrections are the minority. Look for all five signals:
 | Revert or rejection | "Undo that", picking variant B over A, deleting something you added | What not to do. The why is usually missing, so it goes to Phase 3's questions |
 | Confirmed non-obvious choice | "Yes, keep the icon outside the button" | A choice a fresh agent might not repeat. Record it only if a fresh agent would plausibly do otherwise |
 
-For each one, capture the user's exact words (or the diff), what you had done, what they wanted instead, and any reason they gave.
+For each one, note what the user said (for your own analysis only, never written into a file) or the diff, what you had done, what they wanted instead, and any reason they gave.
 
 Skip what isn't taste: functional bugs, content specific to one screen ("the headline should say Pricing"), and corrections to your understanding of the task.
 
@@ -75,7 +75,7 @@ If the same correction came up on two or more different components, that's evide
 
 Write the rule strictly: values and token names from this codebase, "always" or "never", no "prefer" or "try to". Use softer wording only when the user framed it as a preference.
 
-Then the why. Use the user's reason, in their words, when they gave one. Otherwise write your best candidate, mark it *inferred*, and put it in the questions for the user.
+Then the why. Use the user's reason, rewritten in clean plain words, when they gave one. Otherwise write your best candidate, mark it *inferred*, and put it in the questions for the user.
 
 **Self-test before proposing:** read only the rule and its why, then picture the original task. Would an agent that knows nothing else produce what the user wanted? If it could still produce the wrong version, the rule is too vague. Add the value, the token, or the exception.
 
@@ -105,10 +105,10 @@ Entry format:
 
 - **Raised surfaces (cards, popovers, menus) use `shadow-raised`, never a solid border.**
   Why: a solid border makes a raised surface look flat and heavy; a semi-transparent shadow separates it from the background and adapts to both themes.
-  <!-- 2026-11-12: "no, semi-transparent shadow, not a border" -->
+  <!-- 2026-11-12: chosen over a solid border -->
 ```
 
-The comment holds the date and the user's words. When a later correction conflicts, it shows which rule is newer and what the user actually said.
+The comment holds the date and a short plain-words note on what was decided. When a later correction conflicts, it shows which rule is newer. Never copy the user's words into the comment, the rule or the why.
 
 ### Phase 5: Report and stop
 
