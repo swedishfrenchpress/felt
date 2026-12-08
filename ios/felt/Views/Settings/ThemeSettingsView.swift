@@ -167,8 +167,9 @@ private struct ThemePreview: View {
 }
 
 /// Gone: transparent and softened by a 2 pt blur, for a cross-fade between
-/// two cards whose words differ.
-private struct BlurFade: ViewModifier {
+/// two cards whose words differ. Also the cross-fade between the two halves
+/// of a vault trip's receipt.
+struct BlurFade: ViewModifier {
     let hidden: Bool
 
     func body(content: Content) -> some View {

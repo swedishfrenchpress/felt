@@ -145,7 +145,8 @@ struct PaymentMetadataRow: View {
     let label: String
     let value: String
     var layout: PaymentDetailLayout = .flow
-    var symbol = "pencil"
+    /// The trailing glyph of a row that does something; nil for none.
+    var symbol: String? = "pencil"
     var hint: String? = nil
     var action: (() -> Void)? = nil
 
@@ -168,7 +169,7 @@ struct PaymentMetadataRow: View {
         PaymentDetailPair(label: label) {
             Text(value).fontWeight(.regular).truncationMode(.middle)
                 .textSelection(.enabled)
-            if action != nil {
+            if action != nil, let symbol {
                 Image(systemName: symbol)
                     .font(.footnote).foregroundStyle(.tertiary).padding(.leading, 4)
             }
@@ -216,7 +217,10 @@ struct ActivityDetailSheet<Content: View>: View {
                 .toolbarBackground(.hidden, for: .navigationBar)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
+                        // A receipt that turns into its vault trip's other
+                        // half cross-fades its title with the rest.
                         Text(title).font(.headline)
+                            .contentTransition(.opacity)
                     }
                     .withoutSharedBackground()
                 }

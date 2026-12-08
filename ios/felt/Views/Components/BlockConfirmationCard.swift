@@ -974,6 +974,9 @@ struct PadlockGrid: View, Animatable {
 
     @Environment(\.feltTheme) private var theme
 
+    /// The padlock shut, as the guarding grid draws it.
+    static let closedRows = VaultGuardGrid.lockRows
+
     static let openRows = [
         "...###...",
         "..#...#..",

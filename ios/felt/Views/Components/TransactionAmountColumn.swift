@@ -19,6 +19,8 @@ struct TransactionAmountColumn: View {
     /// The row is stacked (the accessibility sizes): the amount sits under
     /// the time, at the start, and scales down rather than being cut short.
     var isStacked = false
+    /// A move to or from the wallet's own vault: neither received nor sent.
+    var isOwnMove = false
 
     private var alignment: HorizontalAlignment { isStacked ? .leading : .trailing }
 
@@ -70,16 +72,18 @@ struct TransactionAmountColumn: View {
     }
 
     // Received value is the only green element in the row. Sent value stays
-    // primary; a pending amount is muted.
+    // primary; a pending amount is muted. A move to or from the vault is
+    // neither received nor sent: primary, never green.
     private var amountColor: Color {
         if transaction.isUnsettled { return .secondary }
+        if isOwnMove { return .primary }
         return transaction.type == .incoming ? .green : .primary
     }
 
-    // Only a confirmed receipt gets a sign. Sent and pending rows stay
+    // Only a confirmed receipt gets a sign. Sent, pending and vault rows stay
     // unsigned; direction remains explicit in the title.
     private var amountSign: String {
-        transaction.status == .completed && transaction.type == .incoming ? "+" : ""
+        transaction.status == .completed && transaction.type == .incoming && !isOwnMove ? "+" : ""
     }
 
     private var amountDisplay: AmountDisplayText {

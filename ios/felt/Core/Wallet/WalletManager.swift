@@ -557,18 +557,24 @@ final class WalletManager: ObservableObject {
 
         // The Live Activities follow what the wallet now knows: a payment
         // found coming in starts one, and every running one is brought up to date.
+        // A move back from the vault is the wallet's own bitcoin returning:
+        // it is never an arrival, so it starts no Live Activity and plays no
+        // received beat, haptic or announcement.
+        let vaultMoves = VaultManager.shared
         PaymentActivities.shared.walletDidSync(
             previous: previous,
             transactions: snapshot.transactions,
             tip: recentBlocks.first?.height,
-            startingArrivals: announcingArrivals && wasLoaded
+            startingArrivals: announcingArrivals && wasLoaded,
+            isOwnMove: { vaultMoves.isMove($0) }
         )
 
         guard announcingArrivals, wasLoaded else { return }
         // An incoming payment counts from its first confirmation.
         for transaction in snapshot.transactions
         where transaction.type == .incoming && transaction.status == .completed
-            && previous[transaction.id]?.status != .completed {
+            && previous[transaction.id]?.status != .completed
+            && !vaultMoves.isMove(transaction.id) {
             NotificationCenter.default.post(
                 name: .walletPaymentReceived,
                 object: nil,
