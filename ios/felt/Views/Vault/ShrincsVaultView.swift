@@ -307,7 +307,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.statefulExhausted
                              ? "All 190 leaves spent (stateless fallback)"
-                             : (state.stateLost ? "Seed restored (stateless fallback)" : "Signing path (leaf \(state.nextLeaf))"))
+                             : (state.stateLost ? "Seed restored (stateless fallback)" : "Signing path (leaf \(pictureLeaf))"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
@@ -316,7 +316,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                         Text(state.statefulExhausted
                              ? "Stateful spine is complete; future spends use the stateless subtree"
                              : (state.stateLost
-                                ? "Tap to switch back to live stateful leaf \(state.nextLeaf)"
+                                ? "Tap to switch back to live stateful leaf \(pictureLeaf)"
                                 : "Tap to simulate restoring 12 words on a new phone"))
                             .cashuText(.caption)
                             .foregroundStyle(.secondary)
@@ -540,7 +540,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     }
 
     /// The leaf the picture draws as the live one: the one a spend is signing
-    /// with until that spend is done with, then the next unused one.
+    /// with until that spend is done with, then the next unused one. The row
+    /// under the picture names the same leaf, though a signed leaf is marked
+    /// spent at once.
     private var pictureLeaf: Int {
         if case .stateful(let leaf) = displayedPath { leaf } else { max(state.nextLeaf, 1) }
     }

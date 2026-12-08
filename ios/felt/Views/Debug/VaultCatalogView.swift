@@ -313,13 +313,16 @@ private extension VaultCatalogView {
             s.feeSats = 530_000
             s.nextLeaf = 191
             s.stage = .signing(path: .statelessFallback)
+        // Signed: as in a live spend, the leaf is already marked spent, so the
+        // vault's next leaf is one past the leaf this spend is signing with.
         case .many:
-            s.nextLeaf = 189
+            s.nextLeaf = 190
             s.lastSigningMs = 12_450
             s.stage = .signing(path: .stateful(leaf: 189))
         case .one:
+            s.nextLeaf = 2
             s.lastSigningMs = 38
-            s.stage = .signing(path: .stateful(leaf: s.nextLeaf))
+            s.stage = .signing(path: .stateful(leaf: 1))
         case .demo, .empty:
             s.stage = .signing(path: .stateful(leaf: s.nextLeaf))
         }

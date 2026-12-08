@@ -66,6 +66,18 @@ final class ShrincsVaultUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Quantum vault"].exists)
     }
 
+    func testASignedSpendNamesOneLeafEverywhere() {
+        // Held just after it is signed, when its leaf is already marked spent:
+        // the row under the picture still names the leaf this spend signs with.
+        let app = launch(page: "vault-shrincs-signing", data: "one")
+        XCTAssertTrue(waitForStage(app, toBeginWith: "Matched key", timeout: 15), stage(app).label)
+        let row = app.buttons["shrincs-toggle-path"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("leaf 1"), row.label)
+        let leafTwo = NSPredicate(format: "label CONTAINS %@", "leaf 2")
+        XCTAssertEqual(app.descendants(matching: .any).matching(leafTwo).count, 0)
+    }
+
     func testASignedSpendOffersNoCancel() {
         // Held just after it is signed: by then the spend has been sent.
         let app = launch(page: "vault-shrincs-signing", data: "one")

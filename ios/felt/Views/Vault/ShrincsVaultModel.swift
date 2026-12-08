@@ -1173,13 +1173,18 @@ final class ShrincsVaultController: ObservableObject {
                     self.state.lastSigningMs = result.signingMs
                     self.state.lastVsize = result.vsize
 
+                    // The leaf is spent once its signature can leave this iPhone, so it is
+                    // marked spent before the broadcast, not after. A broadcast that fails
+                    // may still have reached the network, and the next try can pay a
+                    // different address: a one-time leaf must never sign a second spend.
+                    let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
+                    Self.saveNextLeaf(next, forCMR: cmr, network: network)
+                    self.state.nextLeaf = next
+
                     // 2) Broadcast real signed Elements transaction to Liquid immediately (no artificial sleep).
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
 
-                    let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
-                    Self.saveNextLeaf(next, forCMR: cmr, network: network)
-                    self.state.nextLeaf = next
                     self.state.spendTxid = broadcastTxid
                     self.state.confirmedHeight = nil
                     self.spendStartedAt = Date()
