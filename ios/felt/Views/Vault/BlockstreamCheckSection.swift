@@ -412,7 +412,7 @@ struct BlockstreamCheckSection: View {
                 return "Passed all \(checks.count) Simplicity checks"
             }
             if !check.confirmed {
-                return "In \(check.networkDisplayName) mempool · waiting for block"
+                return "In \(check.networkDisplayName) mempool, waiting for block"
             }
             if check.failedCount == 1 {
                 return "1 of \(checks.count) checks did not pass"
@@ -459,7 +459,7 @@ struct BlockstreamCheckSection: View {
                             label: "Execution cost",
                             value: "\((Double(costMWU) / 1_000_000).formatted(.number.precision(.fractionLength(2))))M mWU"
                         )
-                        BlockstreamFactRow(label: "Taproot leaf", value: "0xbe · \(networkDisplayName)")
+                        BlockstreamFactRow(label: "Taproot leaf", value: "0xbe (\(networkDisplayName))")
                     }
                 }
                 if case .unreachable = state {
@@ -560,7 +560,7 @@ struct BlockstreamCheckSection: View {
 
     private func summaryFacts(_ check: BlockstreamEsploraCheck) -> some View {
         var rows: [(String, String)] = [
-            ("Scheme", "SHRINCS_L · 128-bit"),
+            ("Scheme", "SHRINCS_L (128-bit)"),
             (
                 "\(check.networkDisplayName) block",
                 check.blockHeight.map { "Block \($0.formatted())" } ?? "Pending"
@@ -569,7 +569,7 @@ struct BlockstreamCheckSection: View {
             ("Fee", "\(AmountFormatter.sats(check.fee, useBitcoinSymbol: settings.useBitcoinSymbol)) at \(check.feeRate.formatted(.number.precision(.fractionLength(2)))) sat/vB"),
         ]
         if let prog = check.prunedProgramBytes, let wit = check.witnessPayloadBytes {
-            rows.append(("Witness", "\(prog.formatted()) B program · \(wit.formatted()) B data"))
+            rows.append(("Witness", "\(prog.formatted()) B program, \(wit.formatted()) B data"))
         }
         return VStack(spacing: 0) {
             ForEach(rows, id: \.0) { label, value in

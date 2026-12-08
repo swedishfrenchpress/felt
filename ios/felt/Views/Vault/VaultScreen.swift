@@ -4,8 +4,8 @@ import SwiftUI
 /// empty, and its one screen while it holds bitcoin.
 struct VaultScreen: View {
     enum Rail: String, CaseIterable, Identifiable {
-        case pqsb = "Bitcoin · PQSB"
-        case shrincs = "Liquid · SHRINCS"
+        case pqsb = "Bitcoin PQSB"
+        case shrincs = "Liquid SHRINCS"
 
         var id: String { rawValue }
     }

@@ -344,8 +344,8 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.statefulExhausted
-                             ? "All 190 leaves spent · stateless fallback"
-                             : (state.stateLost ? "Seed restored · stateless fallback" : "Signing path · leaf \(state.nextLeaf)"))
+                             ? "All 190 leaves spent (stateless fallback)"
+                             : (state.stateLost ? "Seed restored (stateless fallback)" : "Signing path (leaf \(state.nextLeaf))"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
@@ -586,14 +586,14 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         case .funding:
             controller.fundingStatusText
         case .protected:
-            "\(sats(state.feeSats)) to move back · \(displayedPath.shortLabel)"
+            "\(sats(state.feeSats)) to move back (\(displayedPath.shortLabel))"
         case .signing:
             "Signing with SHA-256 hash chains"
         case .confirming:
             if let swapStatus = controller.pegOutStatusText {
                 swapStatus
             } else {
-                "\(sats(state.receivedSats)) on its way · \(state.networkLabel)"
+                "\(sats(state.receivedSats)) on its way on \(state.networkLabel)"
             }
         case .confirmed:
             if controller.isMainnet {
@@ -603,7 +603,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                     "\(sats(state.receivedSats)) sent from Liquid vault"
                 }
             } else {
-                "\(sats(state.receivedSats)) back · \(state.networkLabel)"
+                "\(sats(state.receivedSats)) back on \(state.networkLabel)"
             }
         }
     }
@@ -618,12 +618,12 @@ private enum ShrincsVaultFacts {
         let railFact: VaultFact = network == .mainnet
             ? VaultFact(
                 mark: .symbol("arrow.left.arrow.right"),
-                title: "Automatic swap · Liquid Mainnet",
+                title: "Automatic swap on Liquid Mainnet",
                 detail: "Moving in and out swaps BTC ↔ L-BTC via SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated."
             )
             : VaultFact(
                 mark: .symbol("exclamationmark"),
-                title: "Experimental · Liquid Testnet",
+                title: "Experimental on Liquid Testnet",
                 detail: "SHRINCS signatures are verified live by Simplicity on Liquid Testnet, using free testnet coins from Blockstream's faucet."
             )
 

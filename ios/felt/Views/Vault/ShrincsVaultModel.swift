@@ -54,7 +54,7 @@ enum ShrincsPath: Equatable, Hashable {
 
     var shortLabel: String {
         switch self {
-        case .stateful(let leaf): "Stateful · leaf \(leaf)"
+        case .stateful(let leaf): "Stateful, leaf \(leaf)"
         case .statelessFallback: "Stateless fallback"
         }
     }

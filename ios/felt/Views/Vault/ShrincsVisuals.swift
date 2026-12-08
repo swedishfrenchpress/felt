@@ -115,7 +115,7 @@ struct ShrincsTreeCanvas: View {
     private var legendRow: some View {
         let statefulLabel = isExhausted
             ? "All 190 stateful leaves spent"
-            : "Stateful spine · leaf \(safeNextLeaf) of \(ShrincsVaultState.maxStatefulLeaves)"
+            : "Stateful spine (leaf \(safeNextLeaf) of \(ShrincsVaultState.maxStatefulLeaves))"
         let statefulItem = HStack(spacing: 6) {
             RoundedRectangle(cornerRadius: 2.5)
                 .fill(isStatelessActive ? Color.primary.opacity(0.22) : (confirmed ? theme.found : BlockstreamPalette.blue))
@@ -523,7 +523,7 @@ struct ShrincsChainAssemblyView: View {
 
     @ViewBuilder
     private var metricsRow: some View {
-        let leading = Text(isDone ? "\(path.signatureBytes.formatted()) bytes" : "64 chains · W = 4")
+        let leading = Text(isDone ? "\(path.signatureBytes.formatted()) bytes" : "64 chains, W = 4")
             .cashuText(.bodyEmphasis)
             .fixedSize(horizontal: false, vertical: true)
         let trailing = Text(formattedDuration)
@@ -713,7 +713,7 @@ struct ShrincsFootprintStrip: View {
             ),
             Entry(
                 id: "pqsb",
-                label: "Bitcoin L1 · PQSB",
+                label: "Bitcoin L1 PQSB",
                 detail: "\(1_060.formatted()) vB",
                 cells: 4,
                 isActive: false,
