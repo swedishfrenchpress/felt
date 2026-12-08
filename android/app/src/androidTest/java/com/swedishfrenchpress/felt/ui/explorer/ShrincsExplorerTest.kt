@@ -290,6 +290,59 @@ class ShrincsExplorerTest {
     }
 
     /**
+     * The live vault on Liquid Testnet, reached as a person reaches it: the
+     * wallet, its vault row, then Liquid SHRINCS in the picker. Real faucet
+     * coins and real signing, on the test network only; the explorer never
+     * runs this on a wallet on Bitcoin's main network, where the Liquid vault
+     * is not offered.
+     */
+    @Test
+    fun liveWalk() {
+        val seed = args.getString("explorerSeed")?.toLong() ?: 7L
+        val steps = args.getString("explorerSteps")?.toInt() ?: 40
+        runId = "live-$seed-${System.currentTimeMillis() / 1000}"
+        trace = TraceWriter(outputDirectory(runId))
+        val random = Random(seed)
+        fun openVault(): Boolean {
+            var s = UiSnapshot.capture()
+            if (s.has("shrincs-vault-screen")) return true
+            if (!s.has("vault-rail-shrincs") && !s.has("felt.wallet.vault")) {
+                scenario?.close()
+                scenario = ActivityScenario.launch(Intent(ApplicationProvider.getApplicationContext(), MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                attachFrames()
+                waitFor(30_000) { UiSnapshot.capture().has("felt.wallet.vault") }
+                s = UiSnapshot.capture()
+            }
+            s.byTag("felt.wallet.vault")?.let { device.click(it.bounds.centerX(), it.bounds.centerY()) }
+            waitFor { UiSnapshot.capture().has("vault-rail-shrincs") }
+            UiSnapshot.capture().byTag("vault-rail-shrincs")?.let { device.click(it.bounds.centerX(), it.bounds.centerY()) }
+            return waitFor(20_000) { UiSnapshot.capture().has("shrincs-vault-screen") }
+        }
+        assumeTrue("The wallet offers the Liquid vault (a test network)", openVault())
+        var before = UiSnapshot.capture()
+        val tried = HashMap<String, Int>()
+        var stuckFor = 0
+        record(0, seed, "open", before, ExplorerInvariants.always(before), drainFrames(before.signature).first)
+        for (step in 1..steps) {
+            var (action, act) = plan(before, random, tried, stuckFor)
+            act()
+            Thread.sleep(350)
+            var after = UiSnapshot.capture()
+            if (!after.has("shrincs-vault-screen")) {
+                openVault()
+                after = UiSnapshot.capture()
+                action = "relaunch after $action"
+            }
+            val (frameSummary, frameFinding) = drainFrames(after.signature)
+            val violations = ExplorerInvariants.always(after) + ExplorerInvariants.across(before, after, action) + listOfNotNull(frameFinding)
+            record(step, seed, action, after, violations, frameSummary)
+            stuckFor = if (after.signature == before.signature) stuckFor + 1 else 0
+            before = after
+        }
+        Log.i(TAG, "GOLDBERRY done $runId findings=${seen.count { !it.startsWith("screen|") }} screens=${seen.count { it.startsWith("screen|") }}")
+    }
+
+    /**
      * The sweep: every page and data set, held at rest and then played
      * through a whole spend, checked at each beat.
      */
