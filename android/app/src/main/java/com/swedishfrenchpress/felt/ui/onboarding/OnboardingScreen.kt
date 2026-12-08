@@ -1,26 +1,13 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.Color
-import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
-import com.swedishfrenchpress.felt.ui.restore.RestoreScanSpinnerSize
-import com.swedishfrenchpress.felt.ui.restore.RestoreScanFound
-import com.swedishfrenchpress.felt.ui.components.SpinnerRing
-import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
-import com.swedishfrenchpress.felt.Core.SettingsManager
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.getValue
-import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
 import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,42 +22,49 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Circle
-import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Visibility
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -81,81 +75,97 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag as semanticsTestTag
 import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.MnemonicInput
+import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
+import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
+import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.IconSwap
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
-import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
+import com.swedishfrenchpress.felt.ui.components.ScrollFadeBand
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
-import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanCopy
-import com.swedishfrenchpress.felt.ui.restore.RestoreSeedStageContent
-import com.swedishfrenchpress.felt.ui.restore.rememberRestoreScanState
-import com.swedishfrenchpress.felt.ui.restore.SeedEntryCopy
+import com.swedishfrenchpress.felt.ui.restore.SealSeedEntryBar
 import com.swedishfrenchpress.felt.ui.restore.pasteSeedPhrase
+import com.swedishfrenchpress.felt.ui.restore.rememberRestoreScanState
 import com.swedishfrenchpress.felt.ui.restore.rememberSeedPhraseEntryState
 import com.swedishfrenchpress.felt.ui.restore.restoreSeedInstallErrorMessage
 import com.swedishfrenchpress.felt.ui.restore.runSeedChecksum
+import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.quietSpec
-import com.swedishfrenchpress.felt.ui.theme.scaledBy
+import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberAppeared
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
-import com.swedishfrenchpress.felt.ui.theme.riseIn
+import com.swedishfrenchpress.felt.ui.theme.scaledBy
 import com.swedishfrenchpress.felt.ui.theme.withSlashedZero
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 // ---------------------------------------------------------------------------
-// Onboarding: welcome, then Create (the seed phrase, redacted, tap to reveal,
-// with an acknowledge checkbox) or Restore (the seed phrase, then the scan
-// that looks for its bitcoin). Step changes are quiet 250ms crossfades.
+// Seal Onboarding (Android twin of iOS OnboardingView + SealCellGrid)
 //
-// One OnboardingChassis instance is pinned below the step switch; the steps
-// render stage-only content above it. The chassis swaps its text in place on
-// a step change, each slot with its own cross-fade.
+// Centred 220dp tactile vault-cell grid on every step; 12 tap-to-reveal tiles
+// for seed backup; press-and-hold padlock to seal; padlock or green check
+// flies into the centre Wallet tab on completion. No ribbon shader, no checkbox.
 // ---------------------------------------------------------------------------
 
 private sealed interface OnboardingStep {
     data object Welcome : OnboardingStep
     data class ShowMnemonic(val mnemonic: String) : OnboardingStep
+    data class SealWallet(val mnemonic: String) : OnboardingStep
     data object RestoreMethod : OnboardingStep
     data object RestoreInput : OnboardingStep
-
-    /** "Looking for your bitcoin": the full scan a restored wallet owes. */
     data object RestoreScan : OnboardingStep
+}
+
+private const val StageEnterMs = 180
+private const val StageEnterDelayMs = 20
+private const val StageExitMs = 140
+
+/** Seal's clean Y-rise without stacked double-blur (matching iOS `rise(index:)`). */
+@Composable
+private fun Modifier.sealRise(appeared: Boolean, index: Int): Modifier {
+    if (rememberReducedMotion() || LocalInspectionMode.current) return this
+    val delayMs = when (index) {
+        0 -> 0
+        1 -> 40
+        else -> 70
+    }
+    val progress by animateFloatAsState(
+        targetValue = if (appeared) 1f else 0f,
+        animationSpec = tween(
+            durationMillis = 220,
+            delayMillis = delayMs,
+            easing = SealEaseOut,
+        ),
+        label = "seal-rise-$index",
+    )
+    val density = LocalDensity.current
+    val risePx = with(density) { 8.dp.toPx() }
+    return this.graphicsLayer {
+        translationY = risePx * (1f - progress)
+    }
 }
 
 private val SeedGridColumnGap = 12.dp
 private val SeedGridRowGap = 14.dp
 private val SeedIndexWidth = 22.dp
 private val SeedBlurRadius = 9.dp
-
-// Step-swap choreography — iOS `stepTransition` (`OnboardingView.swift`):
-// entrance 280ms starting 100ms in so it overlaps the exit's tail, exit
-// 180ms; both halves blur to 6dp (the stage's materializeBlur radius).
-private const val StageEnterMs = 280
-private const val StageEnterDelayMs = 100
-private const val StageExitMs = 180
-private val StageBlurRadius = 6.dp
-
-// Stand-in for the blur wherever it cannot run — see SeedGrid. Blurred, the
-// placeholder rows lose enough contrast for the centred reveal overlay to read
-// over them; crisp, they collide with it. Fading them buys the same separation
-// with no renderer involved. Multiplied into each row's text colour rather
-// than applied as `Modifier.alpha`, which is not the same thing — see SeedGrid.
 private const val SeedUnblurredAlpha = 0.28f
 private val SeedCardRadius = 14.dp
 private val SeedCardPadding = 20.dp
@@ -169,14 +179,14 @@ internal fun OnboardingScreen(
     handoff: OnboardingHandoffController,
 ) {
     val scope = rememberCoroutineScope()
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberWalletHaptics()
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
 
-    // A restore that installed its seed and was interrupted before its scan
-    // finished picks up at the scan, not at the welcome screen.
     var step: OnboardingStep by remember {
-        mutableStateOf(if (walletManager.hasUnfinishedRestore) OnboardingStep.RestoreScan else OnboardingStep.Welcome)
+        mutableStateOf(
+            if (walletManager.hasUnfinishedRestore) OnboardingStep.RestoreScan else OnboardingStep.Welcome,
+        )
     }
     var creating by remember { mutableStateOf(false) }
     var retryingStartup by remember { mutableStateOf(false) }
@@ -184,23 +194,69 @@ internal fun OnboardingScreen(
     var restoring by remember { mutableStateOf(false) }
     var restoreGeneration by remember { mutableStateOf(0L) }
     var restoreError by remember { mutableStateOf<String?>(null) }
+
+    // Seal 12-tile backup state
+    var openSeedTile by remember { mutableStateOf<Int?>(null) }
+    var allSeedShown by remember { mutableStateOf(false) }
+    var seenSeedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+
+    // Hold-to-seal state + wallet initialization on lock
+    val sealHold = rememberSealHoldState()
+    var initializedForSeal by remember { mutableStateOf(false) }
+    var initializingWallet by remember { mutableStateOf(false) }
+    var finishing by remember { mutableStateOf(false) }
+
+    // Measured root rect of the 220dp SealCellGrid for the Wallet-tab flight
+    var stageGridRect by remember { mutableStateOf<Rect?>(null) }
+
+    // Restore 12-tile state
     val seedState = rememberSeedPhraseEntryState()
     val seedClipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
-    var seedAcknowledged by remember { mutableStateOf(false) }
-    var finishing by remember { mutableStateOf(false) }
+    var restoreBatchFill by remember { mutableStateOf(false) }
+    var prevRestoreCount by remember { mutableIntStateOf(0) }
 
-    /** The seed is written down: install the wallet and hand over to it. */
-    fun finishCreate(mnemonic: String) {
+    LaunchedEffect(seedState.enteredCount) {
+        restoreBatchFill = (seedState.enteredCount - prevRestoreCount) > 1
+        prevRestoreCount = seedState.enteredCount
+    }
+
+    // Wire hold-to-seal completion to initialize the new wallet so Open Wallet is instant.
+    val currentStepRef by rememberUpdatedState(step)
+    LaunchedEffect(Unit) {
+        sealHold.setOnSealed {
+            val sealStep = currentStepRef as? OnboardingStep.SealWallet ?: return@setOnSealed
+            if (initializedForSeal || initializingWallet) return@setOnSealed
+            scope.launch {
+                initializingWallet = true
+                createError = null
+                try {
+                    walletManager.initializeNewWalletForOnboarding(sealStep.mnemonic)
+                    initializedForSeal = true
+                } catch (t: Throwable) {
+                    if (t is CancellationException) throw t
+                    createError = t.userFacingWalletMessage
+                } finally {
+                    initializingWallet = false
+                }
+            }
+        }
+    }
+
+    fun openCreatedWallet(mnemonic: String) {
+        if (finishing) return
         scope.launch {
             finishing = true
             createError = null
             try {
-                walletManager.initializeNewWalletForOnboarding(mnemonic)
-                // The handoff curtain flips the gate at full cover. Leave
-                // `finishing` set: this subtree is torn down at the flip, and
-                // re-enabling the button mid-sweep would invite a second run.
-                handoff.begin {
+                if (!initializedForSeal) {
+                    walletManager.initializeNewWalletForOnboarding(mnemonic)
+                    initializedForSeal = true
+                }
+                handoff.begin(
+                    grid = OnboardingHandoffGrid.ClosedPadlock,
+                    sourceRect = stageGridRect,
+                ) {
                     try {
                         walletManager.completeOnboarding()
                     } catch (t: Throwable) {
@@ -215,17 +271,17 @@ internal fun OnboardingScreen(
         }
     }
 
-    // The scan starts when its step appears. What it found stays on screen
-    // until Open Wallet hands over to the wallet.
     val scanState = if (step == OnboardingStep.RestoreScan) rememberRestoreScanState(walletManager) else null
     var openingWallet by remember { mutableStateOf(false) }
 
     fun openRestoredWallet() {
         if (openingWallet) return
-        // Left set: this subtree is torn down when the curtain flips the gate.
         openingWallet = true
         walletManager.clearError()
-        handoff.begin {
+        handoff.begin(
+            grid = OnboardingHandoffGrid.FoundCheck,
+            sourceRect = stageGridRect,
+        ) {
             try {
                 walletManager.completeRestore()
             } catch (t: Throwable) {
@@ -236,29 +292,28 @@ internal fun OnboardingScreen(
         }
     }
 
-    // Stage-swap motion: the entrance waits 100ms so it overlaps the tail of
-    // the 180ms exit, and both halves ride tween curves matching iOS
-    // `.smooth(0.28)` / `.easeOut(0.18)`.
     val reducedMotion = rememberReducedMotion()
     val stageEnterSpec = tween<Float>(
         durationMillis = StageEnterMs,
         delayMillis = StageEnterDelayMs,
-        easing = FastOutSlowInEasing,
+        easing = SealEaseOut,
     )
-    val stageExitSpec = tween<Float>(durationMillis = StageExitMs, easing = LinearOutSlowInEasing)
+    val stageExitSpec = tween<Float>(durationMillis = StageExitMs, easing = SealEaseOut)
 
     val chassis: OnboardingChassisModel = when (val current = step) {
         OnboardingStep.Welcome -> welcomeChassis(
             creating = creating,
             retryingStartup = retryingStartup,
             onCreate = {
-                seedAcknowledged = false
+                openSeedTile = null
+                allSeedShown = false
+                seenSeedIndices = emptySet()
+                sealHold.reset()
+                initializedForSeal = false
                 scope.launch {
                     creating = true
                     createError = null
                     try {
-                        // Resume an interrupted onboarding with its original
-                        // seed — the user may have written those words down.
                         val mnemonic = walletManager.persistedOnboardingMnemonic()
                             ?: walletManager.generateMnemonicForOnboarding()
                         step = OnboardingStep.ShowMnemonic(mnemonic)
@@ -278,73 +333,84 @@ internal fun OnboardingScreen(
 
         is OnboardingStep.ShowMnemonic -> OnboardingChassisModel(
             primary = ChassisAction(
-                label = "I've Saved My Seed Phrase",
-                onClick = { finishCreate(current.mnemonic) },
-                enabled = seedAcknowledged && !finishing,
-                loading = finishing,
+                label = "Continue",
+                onClick = {
+                    haptics.perform(WalletHaptic.Selection)
+                    sealHold.reset()
+                    initializedForSeal = false
+                    step = OnboardingStep.SealWallet(current.mnemonic)
+                },
+                enabled = seenSeedIndices.size >= 12 && !finishing,
                 testTag = UiTestTags.SeedSaved,
             ),
         )
 
+        is OnboardingStep.SealWallet -> if (sealHold.isSealed) {
+            OnboardingChassisModel(
+                primary = ChassisAction(
+                    label = "Open Wallet",
+                    onClick = { openCreatedWallet(current.mnemonic) },
+                    enabled = !finishing && !initializingWallet,
+                    loading = initializingWallet,
+                    testTag = UiTestTags.OpenRestoredWallet,
+                    holdState = sealHold,
+                ),
+            )
+        } else {
+            OnboardingChassisModel(
+                primary = ChassisAction(
+                    label = "Hold to Seal",
+                    onClick = {},
+                    testTag = "onboarding-hold-to-seal",
+                    holdState = sealHold,
+                ),
+            )
+        }
+
         OnboardingStep.RestoreMethod -> OnboardingChassisModel(
-            // Android has no cloud backup of the seed to offer, so the
-            // chooser's single real option keeps its Secondary styling in
-            // the primary slot.
             primary = ChassisAction(
                 label = "Use Seed Phrase",
                 onClick = {
                     restoreError = null
-                    // No reset: back is a one-hop peek at the method chooser,
-                    // and returning must not cost the words already entered.
                     step = OnboardingStep.RestoreInput
                 },
-                style = ChassisButtonStyle.Secondary,
+                style = ChassisButtonStyle.Primary,
             ),
         )
 
-        OnboardingStep.RestoreInput -> {
-            OnboardingChassisModel(
-                primary = ChassisAction(
-                    label = "Continue",
-                    onClick = {
-                        if (!restoring) {
-                            val generation = ++restoreGeneration
-                            // Install the restored wallet first: the scan
-                            // that follows runs on it.
-                            scope.launch {
-                                restoring = true
-                                restoreError = null
-                                val normalized = MnemonicInput.normalize(seedState.phrase)
-                                try {
-                                    walletManager.initializeRestoredWallet(normalized)
-                                    if (restoreGeneration == generation) {
-                                        step = OnboardingStep.RestoreScan
-                                    }
-                                } catch (t: Throwable) {
-                                    if (t is CancellationException) throw t
-                                    if (restoreGeneration == generation) {
-                                        restoreError = restoreSeedInstallErrorMessage(t)
-                                    }
-                                } finally {
-                                    if (restoreGeneration == generation) {
-                                        restoring = false
-                                    }
+        OnboardingStep.RestoreInput -> OnboardingChassisModel(
+            primary = ChassisAction(
+                label = "Continue",
+                onClick = {
+                    if (!restoring) {
+                        val generation = ++restoreGeneration
+                        scope.launch {
+                            restoring = true
+                            restoreError = null
+                            val normalized = MnemonicInput.normalize(seedState.phrase)
+                            try {
+                                walletManager.initializeRestoredWallet(normalized)
+                                if (restoreGeneration == generation) {
+                                    step = OnboardingStep.RestoreScan
+                                }
+                            } catch (t: Throwable) {
+                                if (t is CancellationException) throw t
+                                if (restoreGeneration == generation) {
+                                    restoreError = restoreSeedInstallErrorMessage(t)
+                                }
+                            } finally {
+                                if (restoreGeneration == generation) {
+                                    restoring = false
                                 }
                             }
                         }
-                    },
-                    enabled = seedState.isComplete && !seedState.isReviewing && !restoring,
-                    loading = restoring,
-                ),
-                // Paste lives in the stage's chip row, not here: as a chassis
-                // tertiary it vanished on the first keystroke and shifted
-                // Continue, and it buried the most common restore path under
-                // a disabled button.
-            )
-        }
+                    }
+                },
+                enabled = seedState.isComplete && !seedState.isReviewing && !restoring,
+                loading = restoring,
+            ),
+        )
 
-        // Forward-only, and nothing to tap while it looks: the stage's
-        // spinner carries the wait.
         OnboardingStep.RestoreScan -> when {
             scanState?.found == true -> OnboardingChassisModel(
                 primary = ChassisAction(
@@ -358,34 +424,28 @@ internal fun OnboardingScreen(
                 primary = ChassisAction(
                     label = RestoreScanCopy.RetryLabel,
                     onClick = { scanState.retry() },
-                    colors = ButtonDefaults.filledTonalButtonColors(),
                 ),
             )
             else -> OnboardingChassisModel()
         }
     }
 
-    // System back mirrors the on-screen back buttons, and only those: seed
-    // reveal, the method chooser, and seed entry retreat. Steps with no back
-    // affordance (welcome and the forward-only scan) keep the platform
-    // default (exit).
-    BackHandler(
-        enabled = step is OnboardingStep.ShowMnemonic ||
-            step is OnboardingStep.RestoreMethod ||
-            step is OnboardingStep.RestoreInput,
-    ) {
-        when (step) {
+    val canNavigateBack = step is OnboardingStep.ShowMnemonic ||
+        (step is OnboardingStep.SealWallet && !sealHold.isSealed) ||
+        step is OnboardingStep.RestoreMethod ||
+        step is OnboardingStep.RestoreInput
+
+    BackHandler(enabled = canNavigateBack) {
+        when (val current = step) {
             is OnboardingStep.ShowMnemonic -> if (!finishing) step = OnboardingStep.Welcome
+            is OnboardingStep.SealWallet -> if (!sealHold.isSealed) {
+                sealHold.stop()
+                step = OnboardingStep.ShowMnemonic(current.mnemonic)
+            }
             OnboardingStep.RestoreMethod -> step = OnboardingStep.Welcome
             OnboardingStep.RestoreInput -> if (!restoring) {
-                // Same sequenced exit as the on-screen back button.
                 focusManager.clearFocus()
-                scope.launch {
-                    delay(250)
-                    if (step == OnboardingStep.RestoreInput) {
-                        step = OnboardingStep.RestoreMethod
-                    }
-                }
+                step = OnboardingStep.RestoreMethod
             }
             else -> Unit
         }
@@ -393,26 +453,17 @@ internal fun OnboardingScreen(
 
     val accessory: (@Composable () -> Unit)? = if (step is OnboardingStep.ShowMnemonic) {
         {
-            Column(
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.loose),
-            ) {
-                SeedWarningNotice()
-                SeedAcknowledgeRow(
-                    acknowledged = seedAcknowledged,
-                    onToggle = {
-                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        seedAcknowledged = !seedAcknowledged
-                    },
-                )
-            }
+            Text(
+                text = "Anyone with these words can take your bitcoin.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     } else {
         null
     }
-
-    // The two adjacent steps that share the field. Nothing else gets it:
-    // not the seed, not the restore substeps.
-    val fieldShowing = step is OnboardingStep.Welcome || step is OnboardingStep.RestoreMethod
 
     Box(
         modifier = Modifier
@@ -420,17 +471,6 @@ internal fun OnboardingScreen(
             .testTag(UiTestTags.OnboardingRoot)
             .background(MaterialTheme.colorScheme.background),
     ) {
-        // The field layer, hoisted here, behind the stage switch and in
-        // front of the window ground, so the Welcome and Restore Wallet swap
-        // changes the text above it and never the field (see WrapField.kt).
-        // Exactly these two steps show it; every other step fades it out on
-        // the stage swap's own specs and stops its clock. Mounted outside
-        // the inset padding below, so the ribbons rise from the physical
-        // bottom of the screen, behind the navigation bar.
-        OnboardingFieldBackdrop(
-            visible = fieldShowing,
-            modifier = Modifier.matchParentSize(),
-        )
         OnboardingScaffold(
             chassis = chassis,
             modifier = Modifier
@@ -443,43 +483,16 @@ internal fun OnboardingScreen(
             AnimatedContent(
                 targetState = step,
                 modifier = Modifier.fillMaxSize(),
-                // Quiet materialize — no lateral push between steps (2026-06-26
-                // iOS decision, binding product behavior). The incoming stage
-                // scales 0.96 → 1 while fading in and resolving from blur; the
-                // outgoing stage blurs and fades faster — exits subtler than
-                // entrances, and the entrance starts 100ms in so it overlaps
-                // the exit's tail rather than queueing behind it.
-                // Reduce Motion keeps a plain crossfade.
                 transitionSpec = {
                     if (reducedMotion) {
-                        fadeIn(tween(250)).togetherWith(fadeOut(tween(180)))
+                        fadeIn(tween(180)).togetherWith(fadeOut(tween(140)))
                     } else {
-                        (
-                            fadeIn(stageEnterSpec) +
-                                scaleIn(animationSpec = stageEnterSpec, initialScale = 0.96f)
-                            )
-                            .togetherWith(fadeOut(stageExitSpec))
+                        fadeIn(stageEnterSpec).togetherWith(fadeOut(stageExitSpec))
                     }
                 },
                 label = "onboarding-step",
             ) { current ->
-                // The blur rides BOTH halves off the transition clock (iOS
-                // `materializeBlur(6)` on insertion and removal): without the
-                // outgoing half softening too, the swap reads as two objects
-                // overlapping instead of one resolving. On the initial
-                // composition the transition is already at Visible, so a cold
-                // launch's first frame renders sharp.
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .then(
-                            morphBlur(
-                                StageBlurRadius,
-                                enterSpec = stageEnterSpec,
-                                exitSpec = stageExitSpec,
-                            ),
-                        ),
-                ) {
+                Box(Modifier.fillMaxSize()) {
                     when (current) {
                         OnboardingStep.Welcome -> WelcomeStageContent(
                             startupFailure = walletState.startupFailure,
@@ -495,136 +508,106 @@ internal fun OnboardingScreen(
                                     }
                                 }
                             },
+                            creating = creating,
                         )
 
-                        is OnboardingStep.ShowMnemonic -> ShowMnemonicStageContent(
-                            mnemonic = current.mnemonic,
-                            onBack = { if (!finishing) step = OnboardingStep.Welcome },
-                            errorText = createError,
-                        )
-
-                        OnboardingStep.RestoreMethod -> Column(Modifier.fillMaxSize()) {
-                            OnboardingBackButton(
-                                onBack = { step = OnboardingStep.Welcome },
-                                modifier = Modifier.padding(
-                                    start = OnboardingMetrics.BarStartInset,
-                                    top = OnboardingMetrics.BarTopInset,
-                                ),
+                        is OnboardingStep.ShowMnemonic -> {
+                            val words = remember(current.mnemonic) {
+                                current.mnemonic.trim().split(' ').filter { it.isNotBlank() }
+                            }
+                            SecureWindowEffect(enabled = openSeedTile != null || allSeedShown)
+                            SealSeedBackupStage(
+                                words = words,
+                                openIndex = openSeedTile,
+                                allShown = allSeedShown,
+                                seenIndices = seenSeedIndices,
+                                errorText = createError,
+                                onBack = { if (!finishing) step = OnboardingStep.Welcome },
+                                onTapTile = { index ->
+                                    haptics.perform(WalletHaptic.Selection)
+                                    allSeedShown = false
+                                    if (openSeedTile == index) {
+                                        openSeedTile = null
+                                    } else {
+                                        openSeedTile = index
+                                        seenSeedIndices = seenSeedIndices + index
+                                    }
+                                },
+                                onToggleAll = {
+                                    haptics.perform(WalletHaptic.Selection)
+                                    allSeedShown = !allSeedShown
+                                    openSeedTile = null
+                                    if (allSeedShown) {
+                                        seenSeedIndices = (0 until 12).toSet()
+                                    }
+                                },
                             )
-                            OnboardingStepHeader(
-                                title = "Restore wallet.",
-                                subhead = "Choose how to restore your wallet.",
-                                modifier = Modifier
-                                    .riseIn(rememberAppeared(), index = 0)
-                                    .padding(top = OnboardingMetrics.TitleGap),
-                            )
-                            Spacer(Modifier.weight(1f))
                         }
 
-                        OnboardingStep.RestoreInput -> Column(Modifier.fillMaxSize()) {
-                            val restoreInputAppeared = rememberAppeared()
-                            OnboardingBackButton(
-                                // The tap answers at once with the materialize
-                                // cross-fade, and the keyboard drops concurrently
-                                // as its own system motion — the iOS exit. The
-                                // earlier sequenced version (keyboard, 250ms,
-                                // then swap) read as a dead wait followed by a
-                                // lurch; it only existed because the chassis
-                                // used to travel with the keyboard mid-morph
-                                // ("buttons mash to the bottom", device review
-                                // 2026-08-08). The backdrop is IME-blind and
-                                // holds its chassis height through the exit now,
-                                // so the dismissing keyboard merely uncovers a
-                                // stage that is already settling. Back is one
-                                // hop to the method chooser.
-                                onBack = {
-                                    focusManager.clearFocus()
-                                    step = OnboardingStep.RestoreMethod
-                                },
-                                modifier = Modifier.padding(
-                                    start = OnboardingMetrics.BarStartInset,
-                                    top = OnboardingMetrics.BarTopInset,
-                                ),
-                            )
-                            OnboardingStepHeader(
-                                title = "Restore wallet.",
-                                subhead = SeedEntryCopy.SUBHEAD,
-                                modifier = Modifier
-                                    .riseIn(restoreInputAppeared, index = 0)
-                                    .padding(top = OnboardingMetrics.TitleGap),
-                            )
-                            RestoreSeedStageContent(
-                                state = seedState,
-                                onOutcome = { outcome ->
-                                    if (outcome != CommitOutcome.Ignored) {
-                                        seedState.notice = null
-                                        restoreError = null
-                                    }
-                                    if (outcome == CommitOutcome.Completed) {
-                                        scope.launch {
-                                            runSeedChecksum(seedState) {
-                                                walletManager.validateMnemonic(it)
-                                            }
-                                        }
-                                    }
-                                },
-                                onPaste = {
+                        is OnboardingStep.SealWallet -> SealPadlockStage(
+                            holdState = sealHold,
+                            completing = finishing,
+                            errorText = createError,
+                            onBack = {
+                                sealHold.stop()
+                                step = OnboardingStep.ShowMnemonic(current.mnemonic)
+                            },
+                            onGridPositioned = { stageGridRect = it },
+                        )
+
+                        OnboardingStep.RestoreMethod -> SealRestoreMethodStage(
+                            onBack = { step = OnboardingStep.Welcome },
+                        )
+
+                        OnboardingStep.RestoreInput -> SealRestoreInputStage(
+                            state = seedState,
+                            isBatchFill = restoreBatchFill,
+                            errorText = restoreError,
+                            onBack = {
+                                focusManager.clearFocus()
+                                step = OnboardingStep.RestoreMethod
+                            },
+                            onSelectSlot = { slot ->
+                                restoreBatchFill = false
+                                haptics.perform(WalletHaptic.Selection)
+                                seedState.entry = seedState.entry.jump(slot)
+                                seedState.notice = null
+                            },
+                            onOutcome = { outcome ->
+                                if (outcome == CommitOutcome.Advanced || outcome == CommitOutcome.Completed) {
+                                    restoreBatchFill = false
+                                }
+                                if (outcome != CommitOutcome.Ignored) {
+                                    seedState.notice = null
+                                    restoreError = null
+                                }
+                                if (outcome == CommitOutcome.Completed) {
                                     scope.launch {
-                                        pasteSeedPhrase(seedState, seedClipboard.getText()?.text) {
+                                        runSeedChecksum(seedState) {
                                             walletManager.validateMnemonic(it)
                                         }
                                     }
-                                },
-                                errorText = restoreError,
-                                modifier = Modifier
-                                    .riseIn(restoreInputAppeared, index = 1)
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                            )
-                        }
-
-                        OnboardingStep.RestoreScan -> Column(Modifier.fillMaxSize()) {
-                            val found = scanState?.found == true
-                            // No back button on this step (forward-only), so it
-                            // reserves the bar band rather than skipping it;
-                            // otherwise the title jumps up 56 dp on arrival.
-                            OnboardingStepHeader(
-                                title = if (found) RestoreScanCopy.FoundTitle else RestoreScanCopy.Title,
-                                subhead = when {
-                                    found -> RestoreScanCopy.foundSubhead(walletState.balance)
-                                    scanState?.failure != null -> null
-                                    else -> RestoreScanCopy.Subhead
-                                },
-                                modifier = Modifier
-                                    .riseIn(rememberAppeared(), index = 0)
-                                    .padding(top = OnboardingMetrics.TitleTopInset),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .fillMaxWidth(),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                when {
-                                    // The recovered balance, and that the scan is done.
-                                    found -> RestoreScanFound(
-                                        balance = walletState.balance,
-                                        useBitcoinSymbol = settings.useBitcoinSymbol,
-                                        modifier = Modifier.padding(horizontal = CtaPadding),
-                                    )
-                                    scanState?.scanning == true -> SpinnerRing(size = RestoreScanSpinnerSize)
                                 }
-                            }
-                            // Pinned just above the button that answers it.
-                            (scanState?.failure ?: walletState.errorMessage)?.let { message ->
-                                InlineNotice(
-                                    text = message,
-                                    severity = NoticeSeverity.Error,
-                                    modifier = Modifier.padding(horizontal = CtaPadding),
-                                )
-                                Spacer(Modifier.height(CashuTheme.spacing.snug))
-                            }
-                        }
+                            },
+                            onPaste = {
+                                restoreBatchFill = true
+                                scope.launch {
+                                    pasteSeedPhrase(seedState, seedClipboard.getText()?.text) {
+                                        walletManager.validateMnemonic(it)
+                                    }
+                                }
+                            },
+                        )
+
+                        OnboardingStep.RestoreScan -> SealRestoreScanStage(
+                            scanning = scanState?.scanning == true,
+                            found = scanState?.found == true,
+                            failureMessage = scanState?.failure ?: walletState.errorMessage,
+                            balance = walletState.balance,
+                            useBitcoinSymbol = settings.useBitcoinSymbol,
+                            completing = openingWallet,
+                            onGridPositioned = { stageGridRect = it },
+                        )
                     }
                 }
             }
@@ -633,11 +616,9 @@ internal fun OnboardingScreen(
 }
 
 // ---------------------------------------------------------------------------
-// Welcome
+// 1. Welcome
 // ---------------------------------------------------------------------------
 
-/** The welcome chassis — shared with WalletStartupFailureComposeTest so the
- * test composes exactly the production frame. */
 @Composable
 internal fun welcomeChassis(
     creating: Boolean,
@@ -651,7 +632,6 @@ internal fun welcomeChassis(
         enabled = !retryingStartup,
         loading = creating,
         testTag = UiTestTags.CreateWallet,
-        colors = ButtonDefaults.filledTonalButtonColors(),
     ),
     secondary = ChassisAction(
         label = "Restore Wallet",
@@ -661,8 +641,6 @@ internal fun welcomeChassis(
     ),
 )
 
-/** The welcome stage: the app's title where every other step puts its own, then
- * startup-failure recovery + create errors pinned just above the chassis. */
 @Composable
 internal fun WelcomeStageContent(
     startupFailure: WalletStartupFailure?,
@@ -670,22 +648,31 @@ internal fun WelcomeStageContent(
     errorText: String?,
     onRetryStartup: () -> Unit,
     modifier: Modifier = Modifier,
+    creating: Boolean = false,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        // The only title that keeps a hardcoded break: the second sentence
-        // must not be split by a natural wrap.
-        //
-        // Welcome draws no bar button, so it reserves the bar band the way
-        // the forward-only scan step does: the title lands on the same line
-        // as every other step's.
-        OnboardingStepHeader(
-            title = "Your bitcoin.\nIn your pocket.",
-            subhead = "A simple, self-custodial Bitcoin wallet.",
-            modifier = Modifier
-                .riseIn(rememberAppeared(), index = 0)
-                .padding(top = OnboardingMetrics.TitleTopInset),
-        )
+    val appeared = rememberAppeared()
+    Column(
+        modifier = modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight))
         Spacer(Modifier.weight(1f))
+
+        SealCellGrid(
+            mode = if (creating) SealGridMode.Flicker(SealCellPattern.FULL_COUNT) else SealGridMode.WelcomeF,
+            modifier = Modifier.sealRise(appeared, index = 0),
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        OnboardingStepHeader(
+            title = "Your bitcoin,\nin your pocket",
+            subhead = "A simple, self-custodial Bitcoin wallet.",
+            modifier = Modifier.sealRise(appeared, index = 1),
+        )
+
+        Spacer(Modifier.weight(1f))
+
         if (startupFailure != null) {
             Column(
                 modifier = Modifier.padding(horizontal = CtaPadding),
@@ -713,19 +700,415 @@ internal fun WelcomeStageContent(
 }
 
 // ---------------------------------------------------------------------------
-// Seed phrase (showMnemonic)
+// 2. Seal Seed Backup (12 Tap-to-Reveal Tiles)
 // ---------------------------------------------------------------------------
 
-/**
- * Mirrors [SeedAcknowledgeRow]'s geometry — icon column, gap, and text style
- * all match — so the two read as one aligned block. Deliberately a warning
- * triangle, not a check-shield: a shield reads as "you're protected", which is
- * the opposite of what this sentence says.
- *
- * Not [com.swedishfrenchpress.felt.ui.components.InlineNotice] — that is a tinted rounded
- * container, and this screen already has one card. A bare row keeps the
- * bottom band quiet.
- */
+@Composable
+private fun SealSeedBackupStage(
+    words: List<String>,
+    openIndex: Int?,
+    allShown: Boolean,
+    seenIndices: Set<Int>,
+    errorText: String?,
+    onBack: () -> Unit,
+    onTapTile: (Int) -> Unit,
+    onToggleAll: () -> Unit,
+) {
+    val appeared = rememberAppeared()
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState()),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        OnboardingBackButton(
+            onBack = onBack,
+            modifier = Modifier
+                .align(Alignment.Start)
+                .padding(
+                    start = OnboardingMetrics.BarStartInset,
+                    top = OnboardingMetrics.BarTopInset,
+                ),
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        SealSeedTilesGrid(
+            words = words,
+            openIndex = openIndex,
+            allShown = allShown,
+            seenIndices = seenIndices,
+            onTap = onTapTile,
+            modifier = Modifier
+                .sealRise(appeared, index = 0)
+                .padding(horizontal = HeaderPadding),
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        SealSeenCounter(
+            seenCount = seenIndices.size,
+            modifier = Modifier.sealRise(appeared, index = 1),
+        )
+
+        Spacer(Modifier.height(4.dp))
+
+        GhostButton(
+            context = TextButtonContext.Compact,
+            text = if (allShown) "Hide all" else "Show all",
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            onClick = onToggleAll,
+            animatedLabel = true,
+            modifier = Modifier
+                .sealRise(appeared, index = 1)
+                .testTag("onboarding-seed-toggle-all"),
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        OnboardingStepHeader(
+            title = "Your seed phrase",
+            subhead = if (seenIndices.size == 12) {
+                "All 12 seen. Keep them somewhere safe and offline."
+            } else {
+                "Tap each word and write it down, in order."
+            },
+            modifier = Modifier.sealRise(appeared, index = 2),
+        )
+
+        if (errorText != null) {
+            Spacer(Modifier.height(12.dp))
+            InlineNotice(
+                text = errorText,
+                severity = NoticeSeverity.Error,
+                modifier = Modifier.padding(horizontal = CtaPadding),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 3. Seal Padlock (Hold to Seal)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SealPadlockStage(
+    holdState: SealHoldState,
+    completing: Boolean,
+    errorText: String?,
+    onBack: () -> Unit,
+    onGridPositioned: (Rect) -> Unit,
+) {
+    val appeared = rememberAppeared()
+    val showBack = !holdState.isSealed && !completing
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight),
+        ) {
+            if (showBack) {
+                OnboardingBackButton(
+                    onBack = onBack,
+                    modifier = Modifier
+                        .align(Alignment.TopStart)
+                        .padding(
+                            start = OnboardingMetrics.BarStartInset,
+                            top = OnboardingMetrics.BarTopInset,
+                        ),
+                )
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        SealCellGrid(
+            mode = SealGridMode.SealPadlock,
+            interactive = !completing,
+            holdState = holdState,
+            modifier = Modifier
+                .sealRise(appeared, index = 0)
+                .alpha(if (completing) 0f else 1f)
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInRoot()
+                    if (rect.width > 0f) onGridPositioned(rect)
+                },
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        AnimatedContent(
+            targetState = holdState.isSealed,
+            transitionSpec = {
+                fadeIn(tween(180, easing = SealEaseOut)) togetherWith
+                    fadeOut(tween(120, easing = SealEaseOut))
+            },
+            label = "seal-text-swap",
+            modifier = Modifier
+                .sealRise(appeared, index = 1)
+                .heightIn(min = 104.dp)
+                .alpha(if (completing) 0f else 1f),
+        ) { sealed ->
+            OnboardingStepHeader(
+                title = if (sealed) "Your wallet is ready" else "Seal your wallet",
+                subhead = if (sealed) {
+                    "Your 12 words restore it on any phone."
+                } else {
+                    "When your 12 words are written down, hold the padlock."
+                },
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        if (errorText != null) {
+            InlineNotice(
+                text = errorText,
+                severity = NoticeSeverity.Error,
+                modifier = Modifier.padding(horizontal = CtaPadding),
+            )
+            Spacer(Modifier.height(CashuTheme.spacing.snug))
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Restore Method
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SealRestoreMethodStage(onBack: () -> Unit) {
+    val appeared = rememberAppeared()
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        OnboardingBackButton(
+            onBack = onBack,
+            modifier = Modifier
+                .align(Alignment.Start)
+                .padding(
+                    start = OnboardingMetrics.BarStartInset,
+                    top = OnboardingMetrics.BarTopInset,
+                ),
+        )
+
+        Spacer(Modifier.weight(1f))
+
+        SealCellGrid(
+            mode = SealGridMode.OpenPadlock(animatedEntrance = true),
+            modifier = Modifier.sealRise(appeared, index = 0),
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        OnboardingStepHeader(
+            title = "Restore wallet",
+            subhead = "Use your 12 words to bring your wallet back.",
+            modifier = Modifier.sealRise(appeared, index = 1),
+        )
+
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 5. Restore Input (12 Live Tiles + Compact Entry Bar)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SealRestoreInputStage(
+    state: com.swedishfrenchpress.felt.ui.restore.SeedPhraseEntryState,
+    isBatchFill: Boolean,
+    errorText: String?,
+    onBack: () -> Unit,
+    onSelectSlot: (Int) -> Unit,
+    onOutcome: (CommitOutcome) -> Unit,
+    onPaste: () -> Unit,
+) {
+    val appeared = rememberAppeared()
+    val scrollState = rememberScrollState()
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(scrollState),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        OnboardingBackButton(
+            onBack = onBack,
+            modifier = Modifier
+                .align(Alignment.Start)
+                .padding(
+                    start = OnboardingMetrics.BarStartInset,
+                    top = OnboardingMetrics.BarTopInset,
+                ),
+        )
+
+        Spacer(Modifier.height(12.dp))
+
+        SealRestoreTilesGrid(
+            words = state.entry.words,
+            activeIndex = state.entry.index,
+            isComplete = state.isComplete && !state.isReviewing,
+            isBatchFill = isBatchFill,
+            onSelectSlot = onSelectSlot,
+            modifier = Modifier
+                .sealRise(appeared, index = 0)
+                .padding(horizontal = HeaderPadding),
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        OnboardingStepHeader(
+            title = "Enter your 12 words",
+            subhead = "One at a time, or paste them.",
+            modifier = Modifier.sealRise(appeared, index = 1),
+        )
+
+        Spacer(Modifier.height(16.dp))
+
+        SealSeedEntryBar(
+            state = state,
+            onOutcome = onOutcome,
+            onPaste = onPaste,
+            modifier = Modifier
+                .sealRise(appeared, index = 2)
+                .padding(horizontal = HeaderPadding),
+        )
+
+        if (errorText != null) {
+            Spacer(Modifier.height(12.dp))
+            InlineNotice(
+                text = errorText,
+                severity = NoticeSeverity.Error,
+                modifier = Modifier.padding(horizontal = CtaPadding),
+            )
+        }
+
+        Spacer(Modifier.height(ScrollFadeBand))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// 6. Restore Scan (Flicker -> Green Check Bloom + Amount)
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun SealRestoreScanStage(
+    scanning: Boolean,
+    found: Boolean,
+    failureMessage: String?,
+    balance: Long,
+    useBitcoinSymbol: Boolean,
+    completing: Boolean,
+    onGridPositioned: (Rect) -> Unit,
+) {
+    val appeared = rememberAppeared()
+    val reducedMotion = rememberReducedMotion()
+    val gridMode = when {
+        found -> SealGridMode.FoundCheck(animated = true)
+        failureMessage != null && !scanning -> SealGridMode.OpenPadlock(animatedEntrance = false)
+        else -> SealGridMode.Flicker(SealCellPattern.VAULT_COUNT)
+    }
+    val scanPhase = when {
+        found -> "found"
+        failureMessage != null && !scanning -> "error"
+        else -> "scanning"
+    }
+
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight))
+        Spacer(Modifier.weight(1f))
+
+        SealCellGrid(
+            mode = gridMode,
+            interactive = !completing,
+            modifier = Modifier
+                .sealRise(appeared, index = 0)
+                .alpha(if (completing) 0f else 1f)
+                .onGloballyPositioned { coords ->
+                    val rect = coords.boundsInRoot()
+                    if (rect.width > 0f) onGridPositioned(rect)
+                },
+        )
+
+        Spacer(Modifier.height(18.dp))
+
+        AnimatedContent(
+            targetState = scanPhase,
+            transitionSpec = {
+                val enterDelay = if (targetState == "found" && !reducedMotion) 120 else 0
+                fadeIn(tween(180, delayMillis = enterDelay, easing = SealEaseOut)) togetherWith
+                    fadeOut(tween(120, easing = SealEaseOut))
+            },
+            label = "restore-scan-status",
+            modifier = Modifier
+                .fillMaxWidth()
+                .sealRise(appeared, index = 1)
+                .alpha(if (completing) 0f else 1f),
+        ) { phase ->
+            val formatter = remember { AmountFormatter() }
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                OnboardingStepHeader(
+                    title = when (phase) {
+                        "found" -> "Wallet restored"
+                        "error" -> "Couldn't reach the server"
+                        else -> RestoreScanCopy.Title
+                    },
+                    subhead = when (phase) {
+                        "found" -> if (balance > 0L) "Your bitcoin is back." else "No bitcoin found for this seed phrase."
+                        "error" -> null
+                        else -> RestoreScanCopy.Subhead
+                    },
+                    modifier = Modifier.heightIn(min = 96.dp),
+                )
+
+                Spacer(Modifier.height(14.dp))
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when (phase) {
+                        "found" -> AmountHero(
+                            parts = formatter.satsParts(balance, useBitcoinSymbol),
+                            scale = AmountScale.Confirm,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(horizontal = CtaPadding),
+                        )
+                        "error" -> InlineNotice(
+                            text = failureMessage.orEmpty(),
+                            severity = NoticeSeverity.Error,
+                            modifier = Modifier.padding(horizontal = CtaPadding),
+                        )
+                        else -> Spacer(Modifier.height(56.dp))
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.weight(1f))
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Legacy compatibility helpers kept for existing Compose/screenshot tests
+// ---------------------------------------------------------------------------
+
 @Composable
 internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
     Row(
@@ -736,7 +1119,6 @@ internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
-        // iOS's system orange.
         val orange = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF9F0A) else Color(0xFFFF9500)
         Icon(
             imageVector = Icons.Filled.Warning,
@@ -752,10 +1134,6 @@ internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
     }
 }
 
-/** The acknowledge row rides the chassis accessory slot — above the primary it
- * gates, so it can never move the button. The warning rides it for the same
- * reason: pinned there it argues for the checkbox directly below it and can
- * never push the CTA around. */
 @Composable
 internal fun SeedAcknowledgeRow(
     acknowledged: Boolean,
@@ -775,7 +1153,6 @@ internal fun SeedAcknowledgeRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
-        // Circle ↔ check morphs (iOS .contentTransition(.symbolEffect(.replace))).
         IconSwap(
             icon = if (acknowledged) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
             contentDescription = if (acknowledged) "Acknowledged" else "Not acknowledged",
@@ -794,8 +1171,6 @@ internal fun SeedAcknowledgeRow(
     }
 }
 
-/** The seed stage: back, header + warning at the top, redacted grid with
- * tap-to-reveal, and Copy. */
 @Composable
 internal fun ShowMnemonicStageContent(
     mnemonic: String,
@@ -803,112 +1178,35 @@ internal fun ShowMnemonicStageContent(
     modifier: Modifier = Modifier,
     errorText: String? = null,
 ) {
-    val context = LocalContext.current
-    val confirmationToastController = LocalConfirmationToastController.current
-    val haptics = LocalHapticFeedback.current
     val words = remember(mnemonic) { mnemonic.trim().split(' ').filter { it.isNotBlank() } }
-
-    var revealed by remember { mutableStateOf(false) }
-    // The words never reach a screenshot or the recent apps' picture.
-    SecureWindowEffect(enabled = revealed)
-
-    // Tapping the card toggles the phrase, like iOS — the seed should be easy
-    // to put away once it's been written down, not stuck on screen for the
-    // rest of the step. Hiding re-composes the "••••••" placeholders, so the
-    // real words stop being drawn on the same frame the blur returns.
-    fun toggleReveal() {
-        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-        revealed = !revealed
-    }
-
-    Column(
-        modifier = modifier.fillMaxSize(),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        OnboardingBackButton(
+    var openTile by remember { mutableStateOf<Int?>(null) }
+    var allShown by remember { mutableStateOf(false) }
+    var seen by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    SecureWindowEffect(enabled = openTile != null || allShown)
+    Box(modifier) {
+        SealSeedBackupStage(
+            words = words,
+            openIndex = openTile,
+            allShown = allShown,
+            seenIndices = seen,
+            errorText = errorText,
             onBack = onBack,
-            modifier = Modifier
-                .align(Alignment.Start)
-                .padding(
-                    start = OnboardingMetrics.BarStartInset,
-                    top = OnboardingMetrics.BarTopInset,
-                ),
+            onTapTile = { index ->
+                allShown = false
+                if (openTile == index) openTile = null else {
+                    openTile = index
+                    seen = seen + index
+                }
+            },
+            onToggleAll = {
+                allShown = !allShown
+                openTile = null
+                if (allShown) seen = (0 until 12).toSet()
+            },
         )
-        // Title + subhead only, like every sibling step. The "never share"
-        // warning used to sit here; it now rides the chassis accessory
-        // directly above the acknowledge row it argues for.
-        OnboardingStepHeader(
-            title = "Your seed phrase.",
-            subhead = "Write these 12 words down in order. This is the only way to recover your wallet.",
-            modifier = Modifier
-                .riseIn(rememberAppeared(), index = 0)
-                .padding(top = OnboardingMetrics.TitleGap),
-        )
-        // The seed grid deliberately gets NO entrance motion: any motion on
-        // this block reads as a flicker on first paint, and recomposition
-        // mid-entrance restarts it. The step crossfade owns its appearance;
-        // the tap-to-reveal swap is untouched.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = CashuTheme.spacing.section),
-            // default + snug = 20dp between grid and Copy — flush against the
-            // words the link read as part of the grid (design review).
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            // SeedPhraseReveal draws its own card — the caller passes layout
-            // only, so the screenshot previews can't drift from production.
-            SeedPhraseReveal(
-                words = words,
-                revealed = revealed,
-                onToggle = ::toggleReveal,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = HeaderPadding),
-            )
-            GhostButton(
-                context = TextButtonContext.Compact,
-                text = "Copy",
-                leadingIcon = Icons.Outlined.ContentCopy,
-                // Secondary ink, as the iPhone's Copy under the words.
-                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                onClick = {
-                    // Marked sensitive and cleared after a minute, as in Backup.
-                    SeedPhraseClipboard.copy(context, words.joinToString(" "))
-                    // A finished copy, as every other Copy in the app confirms it.
-                    haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                    confirmationToastController?.show("Copied recovery phrase")
-                },
-                // The card edge already separates the link from the words, so
-                // the total gap is 16 (snug + snug), not the bare grid's 20.
-                modifier = Modifier.padding(top = CashuTheme.spacing.snug),
-            )
-        }
-        Spacer(Modifier.weight(1f))
-        if (errorText != null) {
-            InlineNotice(
-                text = errorText,
-                severity = NoticeSeverity.Error,
-                modifier = Modifier.padding(horizontal = CtaPadding),
-            )
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
-        }
     }
 }
 
-/**
- * The seed card: keeps the masked phrase out of TalkBack's tree and replaces the
- * whole visual with one reveal control. Once revealed, the masking semantics
- * disappear so TalkBack can traverse the ordered words in [SeedGrid], and the
- * card's click action becomes "Hide seed phrase" — tapping toggles both ways.
- *
- * Draws its own card surface (The Seed Card Exception — the phrase is a single
- * object you act on, not screen content, so it earns a container; the card is
- * also what gives tap-to-reveal a visible edge, where the gesture previously
- * targeted an invisible box). Owning the surface here rather than at the call
- * site is what keeps the screenshot previews from drifting from production.
- */
 @Composable
 internal fun SeedPhraseReveal(
     words: List<String>,
@@ -919,14 +1217,6 @@ internal fun SeedPhraseReveal(
     val interactionSource = remember { MutableInteractionSource() }
     val currentToggle by rememberUpdatedState(onToggle)
     val accessibilityModifier = if (revealed) {
-        // Revealed: the card stays tappable so the phrase can be put away
-        // again. Deliberately NOT `Modifier.clickable` — that merges its
-        // descendants' semantics, collapsing the 12 individually-traversable
-        // words into a single node and destroying the ordered per-word
-        // reading TalkBack relies on (and that
-        // `revealReplacesActionWithOrderedNumberedWords` asserts). A raw
-        // pointer handler plus a non-merging `onClick` semantic gives the same
-        // affordance while leaving the subtree intact.
         Modifier
             .pointerInput(Unit) { detectTapGestures { currentToggle() } }
             .semantics {
@@ -955,11 +1245,6 @@ internal fun SeedPhraseReveal(
     }
 
     Box(
-        // Modifier order is load-bearing. clip + background come BEFORE the
-        // clickable so the whole card is the tap target, and the card's inner
-        // padding comes AFTER it — padded first, the tap target would shrink
-        // to the grid and the 20dp margin would look tappable without being
-        // tappable. Callers pass layout only.
         modifier = modifier
             .clip(RoundedCornerShape(SeedCardRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
@@ -989,52 +1274,12 @@ internal fun SeedPhraseReveal(
     }
 }
 
-/**
- * 3-column × 4-row seed grid — iOS mnemonicWordsGrid. Zero-padded indices in a
- * fixed trailing-aligned column, monospaced medium words. The card around the
- * whole grid (applied by the caller, see The Seed Card Exception) carries the
- * containment, so the words themselves stay quiet — no per-word chrome.
- *
- * While hidden the real words are never composed (iOS `.redacted` rationale:
- * an animatable blur alone can flicker the phrase legible on entrance, and
- * `Modifier.blur` is a no-op below API 31). Placeholder dots stand in, with
- * the blur layered on top where supported.
- *
- * Two places cannot blur: API 26–30, where `Modifier.blur` silently does
- * nothing, and `LocalInspectionMode` (Studio previews and the screenshot
- * baselines), where layoutlib routes it through Skia and the convolution is
- * only deterministic per host — the same hidden-seed preview differs by one
- * 8-bit level across ~4% of the card between macOS/arm64 and Linux/x86_64,
- * which is an unfixable mismatch when references are regenerated on a Mac and
- * validated on Linux CI.
- *
- * Both fall back to fading the rows instead. That is not only a test
- * accommodation: unfaded, the crisp placeholder rows run straight through the
- * centred "Tap to reveal" overlay, which is what every API 26–30 device has
- * been rendering. API 31+ still blurs and is unchanged.
- *
- * The fade is multiplied into each row's text colour, NOT applied as
- * `Modifier.alpha`. The modifier promotes the grid to an offscreen layer, so
- * every glyph is blended twice — once at its own alpha, once when the layer
- * composites — and the second rounding is host-dependent in the same way the
- * blur was, just 20× smaller (~0.2% of pixels, still fatal to a pixel-exact
- * validator). Folding the factor into the colour keeps it to a single blend in
- * the normal raster pass, which the revealed baseline already proves is stable
- * across hosts: its index column draws at `alpha = 0.65f` and has never
- * mismatched.
- */
 @Composable
 private fun SeedGrid(words: List<String>, revealed: Boolean) {
     val reducedMotion = rememberReducedMotion()
     val canBlur = !LocalInspectionMode.current &&
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
         !reducedMotion
-    // The reveal is a ramp, not a cut: the radius animates 9 → 0 on reveal
-    // (and back on hide), so the placeholder → real-word swap lands under a
-    // still-heavy blur and resolves — iOS `.blur(radius:)` on `.snappy`.
-    // First composition initializes at the target, so a hidden grid never
-    // passes through radius 0. Under reduced motion the target stays 0.dp and
-    // the unblurred fade keeps the reveal overlay legible.
     val blurRadiusState = animateDpAsState(
         targetValue = if (!revealed && canBlur) SeedBlurRadius else 0.dp,
         animationSpec = quietSpec(),

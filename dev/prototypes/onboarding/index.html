@@ -1,0 +1,1918 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: onboarding</title>
+<meta name="claude:search" content="An interactive prototype of three onboarding flows for felt, a Bitcoin wallet for iPhone, shown inside a phone frame. A second round riffing on Cells: flip between Field, Seal and Inline with the picker at the top and tap through creating a wallet, backing up the seed phrase, and restoring from iCloud or 12 words. Every picture is the vault grid's rounded cells, drawn in code, in light and dark.">
+
+<style>
+  /*
+    Onboarding, round two: a riff on Cells, the direction picked in round one.
+    Cells worked because the vault grid narrated every step in felt's own
+    code-drawn language (the f writing itself, the search flicker, words held
+    as cells, the padlock closing, the green check). This round keeps that
+    grammar and moves the grid: where does it live?
+      Field   the grid is the whole stage, one field re-formed by every step
+      Seal    the grid is the control, a stage you press and hold
+      Inline  the grid is type, a 3 by 3 glyph inside one growing page
+    No chrome, no glass (DESIGN.md section 7); colour only for state.
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0; --on-ink: #fff;
+    --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
+    --quat: rgba(116, 116, 128, 0.08); --fill2: rgba(120, 120, 128, 0.16);
+    --disabled-fill: rgba(0, 0, 0, 0.05); --input-edge: rgba(60, 60, 67, 0.29);
+    --sheet: #fff; --scrim: rgba(0, 0, 0, 0.22);
+    --green: #34c759; --green-rgb: 52, 199, 89; --caution: #000;
+    --gray4: #d1d1d6; --gray5: #e5e5ea; --gray6: #f2f2f7;
+    --block-shadow: rgba(0, 0, 0, 0.07); --rim-solid: rgba(255, 255, 255, 0.55); --rim-glass: rgba(0, 0, 0, 0.08);
+    --liquid-top: rgba(0, 0, 0, 0.34); --liquid-bottom: rgba(0, 0, 0, 0.22); --liquid-line: rgba(255, 255, 255, 0.7);
+    --tabbar: #f2f2f7; --tab-on: #fff; --tab-on-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    --backdrop: #e8e8ec; --toast: #f2f2f7;
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255; --on-ink: #000;
+    --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
+    --quat: rgba(118, 118, 128, 0.18); --fill2: rgba(120, 120, 128, 0.32);
+    --disabled-fill: rgba(255, 255, 255, 0.07); --input-edge: rgba(84, 84, 88, 0.65);
+    --sheet: #1c1c1e; --scrim: rgba(0, 0, 0, 0.5);
+    --green: #30d158; --green-rgb: 48, 209, 88; --caution: #ff9f0a;
+    --gray4: #3a3a3c; --gray5: #2c2c2e; --gray6: #1c1c1e;
+    --block-shadow: rgba(0, 0, 0, 0.3); --rim-solid: rgba(255, 255, 255, 0.22); --rim-glass: rgba(255, 255, 255, 0.08);
+    --liquid-top: rgba(255, 255, 255, 0.34); --liquid-bottom: rgba(255, 255, 255, 0.22); --liquid-line: rgba(255, 255, 255, 0.5);
+    --tabbar: #262626; --tab-on: #0b0b0b; --tab-on-shadow: none;
+    --backdrop: #141416; --toast: #2c2c2e;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--backdrop); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  button { font: inherit; color: inherit; }
+
+  .mode-toggle {
+    position: fixed; top: 22px; right: 24px; z-index: 30;
+    border: 0; background: transparent; padding: 6px 2px; cursor: pointer;
+    font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .about {
+    position: fixed; left: 28px; top: 84px; width: 260px; z-index: 5;
+    font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+  }
+  .about b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+  .about p { margin: 0 0 10px; }
+  @media (max-width: 1000px) { .about { display: none; } }
+
+  /* ---------- the phone ---------- */
+  .device-wrap { position: absolute; left: 50%; top: 72px; transform-origin: top center; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--bg); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+    user-select: none; -webkit-user-select: none;
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 60; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 59; pointer-events: none;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+  #stage { position: absolute; inset: 0; }
+
+  /* ---------- shared type (CashuTextRole) ---------- */
+  .t-title { font: 600 28px/34px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; margin: 0; }
+  .t-callout { font: 400 16px/21px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin: 8px 0 0; }
+  .es-title { font: 600 22px/28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; letter-spacing: -0.01em; }
+  .es-desc { font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-top: 4px; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+  .tnum { font-variant-numeric: tabular-nums; }
+
+  /* ---------- buttons ---------- */
+  .btn {
+    display: grid; place-items: center; width: 100%; height: 56px; border: 0; border-radius: 999px; padding: 0 20px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+    background: var(--quat); color: var(--ink);
+    transition: background-color 180ms cubic-bezier(0.23, 1, 0.32, 1), color 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 160ms cubic-bezier(0.23, 1, 0.32, 1), opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .btn > * { grid-area: 1 / 1; white-space: nowrap; }
+  .btn.prim { background: var(--ink); color: var(--on-ink); }
+  .btn:active:not([aria-disabled="true"]), .btn[data-held]:not([aria-disabled="true"]) { transform: scale(0.97); opacity: 0.85; transition-duration: 90ms; }
+  .btn[aria-disabled="true"] { background: var(--disabled-fill); color: var(--tertiary); cursor: default; }
+  .btn:focus-visible, .link:focus-visible, .bar-btn:focus-visible, .choice:focus-visible, .opt:focus-visible, .seedcard:focus-visible, .chip:focus-visible {
+    outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px;
+  }
+  .lbl-in { animation: lblIn 200ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .lbl-out { animation: lblOut 160ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  @keyframes lblIn { from { opacity: 0; filter: blur(2px); } }
+  @keyframes lblOut { to { opacity: 0; filter: blur(2px); } }
+
+  .link {
+    border: 0; background: transparent; cursor: pointer; padding: 10px 8px; display: inline-grid;
+    font: 500 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    transition: opacity 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .link > * { grid-area: 1 / 1; }
+  .link:active { opacity: 0.5; transition-duration: 90ms; }
+  .chip {
+    border: 0; cursor: pointer; height: 34px; padding: 0 14px; border-radius: 999px; background: var(--quat);
+    font: 500 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink);
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .chip:active { transform: scale(0.97); transition-duration: 90ms; }
+
+  .bar-btn {
+    width: 44px; height: 44px; border-radius: 50%; border: 0; background: var(--quat); color: var(--ink);
+    display: grid; place-items: center; cursor: pointer; padding: 0;
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .bar-btn:active { transform: scale(0.97); transition-duration: 90ms; }
+  .bar-btn.bare { background: transparent; }
+
+  .spin { display: block; width: 20px; height: 20px; animation: spin 800ms steps(8) infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- the onboarding chassis: actions pinned to the bottom ---------- */
+  .chassis { position: absolute; left: 16px; right: 16px; bottom: 30px; z-index: 8; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .chassis[data-gone] { opacity: 0; pointer-events: none; }
+  .chassis .acc { padding: 0 12px 4px; }
+  .acc-line { margin: 0; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); animation: fadeIn 180ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .slot { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 240ms cubic-bezier(0.77, 0, 0.175, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .slot > div { overflow: hidden; min-height: 0; padding: 0 4px; margin: 0 -4px; }
+  .slot .btn { margin-top: 12px; }
+  .slot[data-empty] { grid-template-rows: 0fr; opacity: 0; pointer-events: none; }
+  @keyframes fadeIn { from { opacity: 0; } }
+
+  /* ---------- steps: the onboarding stage swap ---------- */
+  .steps { position: absolute; inset: 0; }
+  .step { position: absolute; inset: 0; }
+  .step.in { animation: stepIn 220ms cubic-bezier(0.23, 1, 0.32, 1) 40ms both; }
+  .step.out { animation: stepOut 160ms cubic-bezier(0.23, 1, 0.32, 1) both; pointer-events: none; }
+  @keyframes stepIn { from { opacity: 0; transform: scale(0.96); filter: blur(6px); } }
+  @keyframes stepOut { to { opacity: 0; filter: blur(6px); } }
+  .rise { animation: rise 240ms cubic-bezier(0.23, 1, 0.32, 1) calc(40ms + var(--i, 0) * 40ms) both; }
+  @keyframes rise { from { transform: translateY(8px); } }
+
+  /* ---------- blocks (BlockFace), sized by their own box ---------- */
+  .block { position: relative; width: 64px; height: 64px; border-radius: 22%; background: var(--fill2); box-shadow: inset 0 0 0 1px var(--rim-glass); flex-shrink: 0; }
+  .block .glassface { position: absolute; inset: 12.5%; border-radius: 18%; background: var(--fill2); overflow: hidden; }
+  .liquid {
+    position: absolute; inset: 0; background: linear-gradient(180deg, var(--liquid-top), var(--liquid-bottom));
+    box-shadow: inset 0 1.5px 0 var(--liquid-line); transform: translateY(100%);
+    transition: transform 1000ms linear;
+  }
+  .liquid[data-topping] { transition: transform 300ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .block .solid { position: absolute; inset: 0; border-radius: inherit; opacity: 0; display: grid; place-items: center; transition: opacity 240ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .solid.mined { background: linear-gradient(135deg, var(--gray6), var(--gray5), var(--gray4)); box-shadow: 0 3px 6px var(--block-shadow), inset 0 1px 0 var(--rim-solid); }
+  .solid.mined .face { position: absolute; inset: 12.5%; border-radius: 18%; background: linear-gradient(180deg, var(--gray6), var(--gray5)); }
+  body[data-mode="dark"] .solid.mined { background: linear-gradient(135deg, #48484a, var(--gray4), var(--gray5)); }
+  body[data-mode="dark"] .solid.mined .face { background: linear-gradient(180deg, var(--gray5), var(--gray6)); }
+  .solid.green { background: var(--green); box-shadow: 0 3px 6px var(--block-shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35); }
+  .solid.ink { background: var(--ink); color: var(--bg); box-shadow: 0 3px 6px var(--block-shadow); }
+  .solid svg { width: 42%; height: 42%; }
+  [data-kind="mined"] > .solid.mined, [data-kind="mined"] > .block > .solid.mined,
+  [data-kind="green"] > .block > .solid.green, [data-kind="ink"] > .block > .solid.ink,
+  .block[data-kind="ink"] > .solid.ink, .block[data-kind="green"] > .solid.green { opacity: 1; }
+
+  /* ---------- the newest blocks strip ---------- */
+  .strip { position: relative; width: 302px; height: 116px; }
+  .col {
+    position: absolute; top: 0; left: 0; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 8px;
+    transition: transform var(--dur, 600ms) cubic-bezier(0.25, 1, 0.5, 1), opacity var(--dur, 600ms) cubic-bezier(0.25, 1, 0.5, 1);
+  }
+  .col .clbl, .col .ccap { height: 18px; width: 84px; text-align: center; font: 400 13px/18px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .col .clbl[data-green] { color: var(--green); font-weight: 600; }
+  .col[data-settle] .block { animation: settle 550ms cubic-bezier(0.25, 1, 0.5, 1) both; }
+  @keyframes settle { from { transform: scale(1.1); } }
+
+  /* ---------- the wallet (where onboarding ends) ---------- */
+  .wallet { position: absolute; inset: 0; background: var(--bg); }
+  .w-tool { position: absolute; top: 54px; left: 22px; right: 22px; display: flex; justify-content: space-between; color: var(--ink); }
+  .hero { position: absolute; top: 120px; left: 16px; right: 16px; text-align: center; }
+  .hero .amount { font: 600 64px/1.1 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero .sub { margin-top: 4px; font: 600 19px/24px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .hero .swap { animation: amtIn 250ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  @keyframes amtIn { from { opacity: 0; transform: translateY(6px); } }
+  .w-strip { position: absolute; top: 300px; left: 50%; transform: translateX(-50%); }
+  .w-rows { position: absolute; top: 262px; left: 0; right: 0; animation: fadeIn 220ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .overline { font: 600 12px/16px -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); padding: 0 20px 6px; }
+  .row { display: grid; grid-template-columns: 1fr auto; padding: 12px 20px; row-gap: 3px; }
+  .row .ti { font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .row .am { font: 500 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; text-align: right; }
+  .row .am.in { color: var(--green); }
+  .row .meta { font: 400 13px/17px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); grid-column: 1 / -1; }
+  .tabbar {
+    position: absolute; bottom: 23px; left: 50%; transform: translateX(-50%);
+    width: 275px; height: 61px; border-radius: 31px; padding: 4px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: var(--tabbar);
+  }
+  .tabbar span { height: 53px; border-radius: 27px; display: grid; place-items: center; color: var(--ink); }
+  .tabbar span.on { background: var(--tab-on); box-shadow: var(--tab-on-shadow); }
+  .tabbar .btc { font: 400 30px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+
+
+
+  /* ---------- shared by the three: header, entry, a word hidden as cells ---------- */
+  .hdr-bar { height: 44px; margin-top: 8px; flex-shrink: 0; }
+  .amt40 { font: 600 40px/1.1 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; text-align: center; animation: amtIn 300ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+  .fade-swap { transition: opacity 120ms cubic-bezier(0.23, 1, 0.32, 1), filter 120ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .fade-swap[data-swapping] { opacity: 0; filter: blur(2px); }
+  .field {
+    margin-top: 20px; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 16px;
+    border-radius: 12px; background: var(--quat); box-shadow: inset 0 0 0 0.5px var(--input-edge);
+  }
+  .field .fl { font: 400 15px/1 ui-monospace, "SF Mono", Menlo, monospace; color: var(--secondary); width: 62px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .field input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 500 17px/1 ui-monospace, "SF Mono", Menlo, monospace; }
+  .field input::placeholder { color: var(--tertiary); }
+  .entry-meta { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; }
+  .typed { font: 400 13px/18px ui-monospace, "SF Mono", Menlo, monospace; color: var(--secondary); margin-top: 10px; min-height: 36px; }
+  .notice { font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--caution); min-height: 20px; margin-top: 10px; }
+
+  /* A seed word at rest is a row of the vault's cells; shown, the cells give way to the word. */
+  .cw { display: grid; align-items: center; height: 22px; min-width: 0; }
+  .cw > * { grid-area: 1 / 1; }
+  .cw .word { font: 500 17px/22px ui-monospace, "SF Mono", Menlo, monospace; white-space: nowrap; opacity: 0; filter: blur(2px); transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1), filter 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .cw .cells { display: flex; gap: 3px; transform-origin: left center; transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1), transform 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .cw .cells i { width: 9px; height: 9px; border-radius: 2.5px; background: rgba(var(--ink-rgb), 0.2); }
+  .cw[data-shown] .word { opacity: 1; filter: none; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms), filter 180ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms); }
+  .cw[data-shown] .cells { opacity: 0; transform: scale(0.9); transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms), transform 140ms cubic-bezier(0.23, 1, 0.32, 1) var(--d, 0ms); }
+  .cw .cells i[data-on] { background: var(--ink); }
+  .n-mono { font: 400 13px/22px ui-monospace, "SF Mono", Menlo, monospace; color: var(--secondary); font-variant-numeric: tabular-nums; flex-shrink: 0; transition: color 200ms ease-out; }
+
+  /* ================= 1. Field: the grid is the whole stage ================= */
+  .fd-layer { position: absolute; inset: 0; z-index: 2; }
+  .fd-bg { position: absolute; inset: 0; background: var(--bg); }
+  .fd-field { position: absolute; inset: 0; pointer-events: none; }
+  .fd-col { position: absolute; inset: 0; padding: 50px 28px 0; display: flex; flex-direction: column; }
+  .fd-hdr { margin-top: 8px; }
+  .fd-room { flex: 1; display: flex; flex-direction: column; justify-content: center; margin-bottom: 176px; }
+  .fd-card {
+    width: 100%; border: 0; cursor: pointer; text-align: left; touch-action: none;
+    background: var(--quat); border-radius: 14px; padding: 20px 22px;
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .fd-card[data-held] { transform: scale(0.985); transition-duration: 90ms; }
+  .fd-card .sw { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .fd-card .n-mono { width: 20px; }
+  .fd-under { display: flex; justify-content: center; align-items: center; gap: 4px; height: 44px; margin-top: 8px; }
+  .fd-hint { font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .fd-amt { position: absolute; left: 0; right: 0; top: 604px; }
+
+  /* ================= 2. Seal: the grid is the control ================= */
+  /* A centred stage: the grid and its words sit in the middle of the room the buttons leave. */
+  .sl-col { position: absolute; inset: 0; padding: 50px 28px 196px; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .sl-col > .sl-stage { margin-top: auto; }
+  .sl-col > :last-child { margin-bottom: auto; }
+  .sl-col .hdr-bar { align-self: stretch; text-align: left; }
+  .sl-stage { width: 100%; height: 252px; margin-top: 4px; display: grid; place-items: center; flex-shrink: 0; }
+  .sl-stage canvas { touch-action: none; cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .sl-stage canvas[data-held] { transform: scale(0.97); transition-duration: 90ms; }
+  .sl-text { margin-top: 18px; min-height: 84px; }
+  .sl-text .t-callout { max-width: 320px; margin-left: auto; margin-right: auto; text-wrap: balance; }
+  .sl-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; width: 100%; }
+  .sl-tile {
+    height: 54px; border: 0; border-radius: 12px; background: var(--quat); padding: 0 12px; cursor: pointer; text-align: left;
+    display: flex; flex-direction: column; justify-content: center; gap: 1px; min-width: 0;
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1), background-color 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .sl-tile:active { transform: scale(0.97); transition-duration: 90ms; }
+  .sl-tile .n-mono { font-size: 11px; line-height: 13px; }
+  .sl-tile[data-seen] .n-mono { color: var(--ink); }
+  .sl-tile[data-next] { background: rgba(var(--ink-rgb), 0.13); }
+  .sl-tile[data-next] .n-mono { color: var(--ink); }
+  .sl-tile .cw .word { font-size: 16px; }
+  .sl-tiles[data-entry] .sl-tile { cursor: default; }
+  .sl-tiles[data-entry] .sl-tile:active { transform: none; }
+  .sl-tiles[data-entry] .cw[data-instant] .word,
+  .sl-tiles[data-entry] .cw[data-instant] .cells { transition: none !important; }
+  .sl-count { display: flex; gap: 5px; margin-top: 16px; justify-content: center; }
+  .sl-count i { width: 8px; height: 8px; border-radius: 2.2px; background: rgba(var(--ink-rgb), 0.16); transition: background-color 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .sl-count i[data-on] { background: var(--ink); }
+  .sl-under { display: flex; justify-content: center; margin-top: 2px; }
+  .sl-entry { width: 100%; text-align: left; }
+  .sl-entry .entry-meta { justify-content: center; }
+  .sl-amt { margin-top: 10px; min-height: 44px; }
+
+  /* ================= 3. Inline: the grid is type ================= */
+  .il-page { position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none; padding: 50px 28px 210px; }
+  .il-page::-webkit-scrollbar { display: none; }
+  .il-trail { display: flex; flex-direction: column; margin-top: 4px; }
+  .il-trail:empty { display: none; }
+  .il-line { display: flex; align-items: center; gap: 12px; height: 34px; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .il-line b { font-weight: 500; color: var(--ink); }
+  .il-line.fresh { animation: ilRise 280ms cubic-bezier(0.25, 1, 0.5, 1) both; }
+  .il-sec { padding-top: 14px; }
+  .il-sec.enter { animation: ilRise 300ms cubic-bezier(0.25, 1, 0.5, 1) 60ms both; }
+  .il-sec.leave { animation: ilLeave 160ms cubic-bezier(0.23, 1, 0.32, 1) both; pointer-events: none; }
+  @keyframes ilRise { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } }
+  @keyframes ilLeave { to { opacity: 0; filter: blur(4px); } }
+  .il-mark { margin-bottom: 18px; }
+  .il-feats { margin-top: 26px; display: flex; flex-direction: column; }
+  .il-feats .il-line { height: 32px; color: var(--ink); }
+
+  /* The 3 by 3 cell glyph: at rest, at work (flickering), done (a check), found (the check, green) */
+  .g3 { display: inline-grid; grid-template-columns: repeat(3, 5px); grid-auto-rows: 5px; gap: 1.5px; flex-shrink: 0; }
+  .g3 i { border-radius: 1.4px; background: rgba(var(--ink-rgb), 0.16); transition: background-color 140ms ease-out; }
+  .g3 i[data-on] { background: var(--ink); transition-duration: 0ms; }
+  .g3[data-state="done"] i[data-k] { background: var(--ink); }
+  .g3[data-state="ok"] i[data-k] { background: var(--green); }
+
+  .il-list { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(6, 36px); column-gap: 14px; margin-top: 18px; }
+  .il-w { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 10px; margin: 0 -10px; border-radius: 10px; transition: background-color 200ms ease-out; }
+  .il-w .n-mono { width: 20px; }
+  .il-w[data-ask] { background: rgba(var(--ink-rgb), 0.06); }
+  .il-w[data-ask="now"], .il-w[data-next] { background: rgba(var(--ink-rgb), 0.12); }
+  .il-w[data-ask="now"] .n-mono, .il-w[data-next] .n-mono { color: var(--ink); }
+  .il-under { display: flex; gap: 4px; margin: 8px 0 0 -8px; }
+  .il-ask { margin-top: 18px; }
+  .il-q { font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .il-q b { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .il-chips { display: flex; gap: 8px; margin-top: 12px; transition: opacity 200ms ease-in-out; }
+  .il-chips[data-swapping] { opacity: 0; }
+  .il-chips .chip { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 16px; height: 40px; padding: 0 16px; transition: background-color 150ms ease-out, color 150ms ease-out, transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .il-chips .chip[data-right] { background: var(--ink); color: var(--on-ink); }
+  .il-chips .chip[data-wrong] { color: var(--caution); }
+  .il-opts { display: flex; flex-direction: column; gap: 10px; margin-top: 24px; }
+  .il-opt {
+    display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 14px 16px; border: 0; border-radius: 14px;
+    background: var(--quat); text-align: left; cursor: pointer;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .il-opt:active { transform: scale(0.97); transition-duration: 90ms; }
+  .il-opt b { font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .il-opt span { font: 400 13px/17px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .il-live { margin-top: 22px; }
+  .il-live .il-line { color: var(--ink); font-variant-numeric: tabular-nums; }
+  .il-opt:focus-visible, .il-w:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .step.in, .step.out, .rise, .lbl-in, .lbl-out, .hero .swap, .amt40, .il-line.fresh, .il-sec.enter { animation-name: fadeIn !important; animation-delay: 0ms !important; }
+    .step.out, .lbl-out, .il-sec.leave { animation-name: fadeOut !important; }
+    @keyframes fadeOut { to { opacity: 0; } }
+    .col { transition: opacity 200ms ease-out !important; }
+    .col[data-settle] .block { animation: none; }
+    .slot { transition: opacity 200ms ease-out; }
+    .cw .word, .cw[data-shown] .word, .cw .cells, .cw[data-shown] .cells { transition: opacity 200ms ease-out !important; filter: none !important; transform: none !important; }
+    .fd-card, .il-opt, .il-chips .chip { transition: none; }
+    .sl-tile { transition: background-color 180ms ease-out; }
+    .btn:active:not([aria-disabled="true"]), .btn[data-held]:not([aria-disabled="true"]),
+    .bar-btn:active, .chip:active, .sl-tile:active, .il-opt:active,
+    .sl-stage canvas[data-held], .fd-card[data-held] { transform: none !important; }
+    .spin { animation-duration: 1600ms; }
+    .liquid { transition: none !important; }
+  }
+
+  /* ---------- picker (PICKER.md, verbatim) ---------- */
+  /* ---------- picker (PICKER.md, verbatim) ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 2147483647; display: flex; align-items: center; gap: 2px; padding: 4px;
+    border-radius: 999px; background: rgba(10, 10, 10, 0.82);
+    -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-size: 13px; line-height: 1; -webkit-font-smoothing: antialiased;
+    user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight {
+    transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px;
+    border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, 0.55);
+    font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker-replay { padding: 0 10px; font-size: 14px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+</style>
+
+</style>
+</head>
+<body data-mode="dark">
+
+<button class="mode-toggle" id="mode">Light mode</button>
+<div class="about" id="about"></div>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Field</button>
+  <button class="proto-picker-item">Seal</button>
+  <button class="proto-picker-item">Inline</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<div class="device-wrap" id="wrap">
+  <div class="device" id="device">
+    <div class="island"></div>
+    <div class="statusbar">
+      <span>9:41</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+        <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity="0.4"/></svg>
+      </span>
+    </div>
+    <div id="stage"></div>
+  </div>
+</div>
+
+<script>
+{
+// ======================================================================
+// Shared
+// ======================================================================
+const rmQuery = matchMedia('(prefers-reduced-motion: reduce)');
+let RM = rmQuery.matches;
+rmQuery.addEventListener?.('change', (e) => { RM = e.matches; });
+const stageEl = document.getElementById('stage');
+const about = document.getElementById('about');
+const isDark = () => document.body.dataset.mode === 'dark';
+const ink = () => (isDark() ? '255,255,255' : '0,0,0');
+const greenRGB = () => (isDark() ? '48,209,88' : '52,199,89');
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const easeOut = (x) => 1 - Math.pow(1 - x, 3);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
+
+// Everything a mounted variant starts is stopped when it is unmounted.
+let disposers = [];
+const redraws = new Set();
+const onDispose = (fn) => disposers.push(fn);
+function later(ms, fn) { const id = setTimeout(fn, ms); onDispose(() => clearTimeout(id)); return id; }
+function every(ms, fn) { const id = setInterval(fn, ms); onDispose(() => clearInterval(id)); return id; }
+// A drawn clock runs only while something moves: `dur` ms, then it stops.
+function run(draw, dur) {
+  let raf, alive = true;
+  const t0 = performance.now();
+  if (RM) { draw(dur === Infinity ? 0 : dur); return () => {}; }
+  const tick = (now) => {
+    if (!alive) return;
+    const t = now - t0;
+    draw(Math.min(t, dur));
+    if (t < dur) raf = requestAnimationFrame(tick);
+  };
+  raf = requestAnimationFrame(tick);
+  const stop = () => { alive = false; cancelAnimationFrame(raf); };
+  onDispose(stop);
+  return stop;
+}
+
+// ---------------- theme ----------------
+const modeBtn = document.getElementById('mode');
+const setMode = (m) => {
+  document.body.dataset.mode = m;
+  modeBtn.textContent = m === 'dark' ? 'Light mode' : 'Dark mode';
+  redraws.forEach((fn) => fn());
+};
+modeBtn.addEventListener('click', () => setMode(isDark() ? 'light' : 'dark'));
+try { const m = new URLSearchParams(location.search).get('mode'); if (m === 'light' || m === 'dark') setMode(m); } catch (e) {}
+
+// ---------------- fit the phone to the window ----------------
+const wrap = document.getElementById('wrap');
+function fit() {
+  const s = Math.min(1, (innerHeight - 96) / 876, (innerWidth - 32) / 417);
+  wrap.style.transform = `translateX(-50%) scale(${s})`;
+}
+addEventListener('resize', fit); fit();
+
+// ---------------- product data ----------------
+const WORDS = ['orbit', 'thrive', 'canvas', 'lumber', 'vapor', 'eager', 'stool', 'ripple', 'sketch', 'denial', 'fossil', 'arctic'];
+const NEXT_HEIGHT = 927432;
+const RESTORED = { sats: 1250000, usd: '$1,212.50' };
+const fmtSats = (n) => '₿' + n.toLocaleString('en-US');
+const fmtHeight = (n) => n.toLocaleString('en-US');
+
+// ---------------- glyphs (SF Symbol stand-ins; no arrows) ----------------
+const BACK = '<svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12.5 4 6.5 10l6 6"/></svg>';
+const CHEV = '<svg class="chev" width="10" height="16" viewBox="0 0 10 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m2.5 2 6 6-6 6"/></svg>';
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5 10 17.5 19 7"/></svg>';
+const LOCK = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 10V7.5a5 5 0 0 1 10 0V10h.5A1.5 1.5 0 0 1 19 11.5v8a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 19.5v-8A1.5 1.5 0 0 1 6.5 10Zm2.5 0h5V7.5a2.5 2.5 0 0 0-5 0Z"/></svg>';
+const EYE = '<svg width="24" height="18" viewBox="0 0 24 18" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1.5 9S5.5 2 12 2s10.5 7 10.5 7-4 7-10.5 7S1.5 9 1.5 9Z"/><circle cx="12" cy="9" r="3.2"/></svg>';
+const GEAR = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M10.3 2.6h3.4l.5 2.6 1.7 1 2.5-.9 1.7 2.9-2 1.8v2l2 1.8-1.7 2.9-2.5-.9-1.7 1-.5 2.6h-3.4l-.5-2.6-1.7-1-2.5.9-1.7-2.9 2-1.8v-2l-2-1.8 1.7-2.9 2.5.9 1.7-1Z"/><circle cx="12" cy="12" r="3.2"/></svg>';
+const SCAN = '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M3.5 8.5V6.5a3 3 0 0 1 3-3h2M15.5 3.5h2a3 3 0 0 1 3 3v2M20.5 15.5v2a3 3 0 0 1-3 3h-2M8.5 20.5h-2a3 3 0 0 1-3-3v-2"/></svg>';
+const SPIN = (() => {
+  let s = '<svg class="spin" viewBox="0 0 20 20" aria-label="Loading" role="img">';
+  for (let k = 0; k < 8; k++) s += `<line x1="10" y1="2.2" x2="10" y2="5.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" opacity="${(0.25 + 0.75 * (k + 1) / 8).toFixed(2)}" transform="rotate(${k * 45} 10 10)"/>`;
+  return s + '</svg>';
+})();
+
+// ---------------- cells: the vault grid's rounded squares ----------------
+function makeCanvas(w, h) {
+  const c = document.createElement('canvas');
+  const dpr = Math.min(devicePixelRatio || 1, 3) * 1.5;
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  c.style.width = w + 'px'; c.style.height = h + 'px'; c.style.display = 'block';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  return { c, ctx };
+}
+function rrect(ctx, x, y, s, r) { ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, s, s, r); else ctx.rect(x, y, s, s); ctx.fill(); }
+// 79 secrets: nine rows of nine, the last row of seven centred. The icon's grid is the full 81.
+const pos = (n, i) => { const r = Math.floor(i / 9); return n === 79 && r === 8 ? [8, i - 72 + 1] : [r, i % 9]; };
+const inRows = (rows, n) => (i) => { const [r, c] = pos(n, i); return rows[r][c] === '#'; };
+const F_ROWS = ['.........', '...####..', '...#..#..', '..###....', '...#.....', '...#.....', '...#.....', '...#.....', '.........'];
+const LOCK_ROWS = ['.........', '...###...', '..#...#..', '..#...#..', '.#######.', '.###.###.', '.###.###.', '.#######.', '.........'];
+const OPEN_ROWS = ['...###...', '..#...#..', '..#...#..', '..#......', '.#######.', '.###.###.', '.###.###.', '.#######.', '.........'];
+const CHECK_ROWS = ['.........', '.........', '.......#.', '......##.', '.....##..', '.##.##...', '..###....', '...#.....', '.........'];
+// The f in the order it is written: the tick, the hook, down the stem, the bar.
+const F_ORDER = [[2, 6], [1, 6], [1, 5], [1, 4], [1, 3], [2, 3], [3, 3], [4, 3], [5, 3], [6, 3], [7, 3], [3, 2], [3, 4]].map(([r, c]) => r * 9 + c);
+// The check's cells as a check is drawn: down the short leg, up the long one.
+const CHECK_ORDER = (() => {
+  const cells = []; for (let i = 0; i < 79; i++) if (inRows(CHECK_ROWS, 79)(i)) cells.push(i);
+  return cells.sort((a, b) => {
+    const [ra, ca] = pos(79, a), [rb, cb] = pos(79, b);
+    if (ca !== cb) return ca - cb;
+    return ca <= 3 ? ra - rb : rb - ra;
+  });
+})();
+
+// A grid of cells on a canvas. Each cell: vis (0..1 entrance), lvl (rest..ink), s (side / pitch), green (0..1).
+function cellGrid(size, n, { rest = () => 0.2, s = 0.62 } = {}) {
+  const { c, ctx } = makeCanvas(size, size);
+  const cells = Array.from({ length: n }, () => ({ vis: 1, lvl: 0, s, green: 0 }));
+  const P = size / 9;
+  function paint() {
+    ctx.clearRect(0, 0, size, size);
+    const I = ink(), G = greenRGB(), R = rest();
+    cells.forEach((cl, i) => {
+      const [r, col] = pos(n, i);
+      const fx = cl.fx || 0; // a press ripple: a little ink, a little smaller
+      const side = P * cl.s * (1 - 0.14 * fx), x = (col + 0.5) * P - side / 2, y = (r + 0.5) * P - side / 2;
+      const a = cl.vis * (R + (1 - R) * Math.min(1, cl.lvl + 0.45 * fx));
+      if (cl.green < 1) { ctx.fillStyle = `rgba(${I},${(a * (1 - cl.green)).toFixed(3)})`; rrect(ctx, x, y, side, side * 0.28); }
+      if (cl.green > 0) { ctx.fillStyle = `rgba(${G},${(cl.vis * cl.green).toFixed(3)})`; rrect(ctx, x, y, side, side * 0.28); }
+    });
+  }
+  redraws.add(paint);
+  return { c, cells, paint, n };
+}
+// Cells come in over 0.5 s of hashed offsets, 0.26 s each (the guarding grid's entrance).
+const enterOffset = (i) => ((i * 37) % 23) / 23 * 500;
+function enterCells(g, extra) {
+  return run((t) => {
+    g.cells.forEach((cl, i) => { cl.vis = clamp((t - enterOffset(i)) / 260); });
+    extra?.(t);
+    g.paint();
+  }, 900);
+}
+// The search's flicker: ten cells at random, re-drawn about eleven times a second.
+function flicker(g, dur = Infinity) {
+  let last = -1, lit = new Set();
+  return run((t) => {
+    const k = Math.floor(t / 90);
+    if (k !== last) { last = k; lit = new Set(); while (lit.size < 10) lit.add(Math.floor(Math.random() * g.n)); }
+    g.cells.forEach((cl, i) => { cl.lvl = lit.has(i) ? 1 : 0; });
+    g.paint();
+  }, dur);
+}
+// The check lights in its own cells, 40 ms apart, each turning green and growing 1.3 times over 240 ms.
+function landCheck(g, delay = 0) {
+  const base = g.cells[0].s;
+  const initLvl = g.cells.map((cl) => cl.lvl);
+  return run((t) => {
+    const fade = clamp(1 - t / 180);
+    g.cells.forEach((cl, i) => { cl.lvl = initLvl[i] * fade; });
+    CHECK_ORDER.forEach((idx, k) => {
+      const u = clamp((t - delay - k * 40) / 240);
+      const e = easeOut(u);
+      g.cells[idx].green = e; g.cells[idx].s = base * (1 + 0.3 * e);
+    });
+    g.paint();
+  }, delay + CHECK_ORDER.length * 40 + 300);
+}
+// The padlock lights once, top to bottom: each row rises quickly and eases back.
+function lockIn(g, rows, restLvl, delay = 0) {
+  const isLock = inRows(rows, g.n);
+  return run((t) => {
+    g.cells.forEach((cl, i) => {
+      if (!isLock(i)) return;
+      const [r] = pos(g.n, i);
+      const u = (t - delay - r * 35) / 850;
+      const rise = u > 0 && u < 1 ? (u < 0.22 ? easeOut(u / 0.22) : 1 - easeOut((u - 0.22) / 0.78)) : 0;
+      cl.lvl = restLvl + (1 - restLvl) * rise;
+    });
+    g.paint();
+  }, delay + 9 * 35 + 880);
+}
+
+// ---------------- blocks ----------------
+function blockHTML(kind = 'glass', size = 64, fill = 0) {
+  return `<div class="block" data-kind="${kind}" style="width:${size}px;height:${size}px">
+    <div class="glassface"><div class="liquid" style="transform:translateY(${(1 - fill) * 100}%)"></div></div>
+    <div class="solid mined"><div class="face"></div></div>
+    <div class="solid ink">${LOCK}</div>
+    <div class="solid green">${CHECK}</div>
+  </div>`;
+}
+function setFill(blockEl, f, topping = false) {
+  const lq = blockEl.querySelector('.liquid');
+  lq.toggleAttribute('data-topping', topping);
+  lq.style.transform = `translateY(${(1 - f) * 100}%)`;
+}
+
+// The newest blocks: the upcoming one (glass, its liquid rising), then the three newest.
+// mode 'live': a block arrives now and then. mode 'search': history streams past until found().
+function blockStrip(host, { mode = 'live', firstArrival = 7000, every: gap = 14000 } = {}) {
+  const el = h('<div class="strip" role="img" aria-label="The newest Bitcoin blocks"></div>');
+  host.append(el);
+  const X = (i) => (i === 0 ? 0 : i >= 4 ? 238 + 28 : 86 + (i - 1) * 76);
+  let cols = [];
+  function col({ kind, label, cap, fill = 0, green = false }) {
+    const c = h(`<div class="col" data-kind="${kind}"><div class="clbl"></div>${blockHTML(kind, 64, fill)}<div class="ccap"></div></div>`);
+    c.querySelector('.block').removeAttribute('data-kind');
+    c.querySelector('.clbl').textContent = label;
+    c.querySelector('.clbl').toggleAttribute('data-green', green);
+    c.querySelector('.ccap').textContent = cap || '';
+    return c;
+  }
+  function place(c, i, delay = 0, instant = false) {
+    c.style.transitionDelay = instant ? '0ms' : `${delay}ms`;
+    c.style.transform = `translateX(${X(i)}px)${i >= 4 ? ' scale(0.9)' : ''}`;
+    c.style.opacity = i >= 4 ? '0' : '1';
+  }
+  function shiftIn(c, dur, stagger = 45) {
+    el.style.setProperty('--dur', `${dur}ms`);
+    c.style.transitionDuration = '0ms';
+    c.style.transform = 'translateX(-46px) scale(0.9)'; c.style.opacity = '0';
+    el.prepend(c);
+    cols.unshift(c);
+    void c.offsetWidth;
+    c.style.transitionDuration = '';
+    cols.forEach((k, i) => place(k, i, i * stagger));
+    const gone = cols.slice(4); cols = cols.slice(0, 4);
+    gone.forEach((g) => setTimeout(() => g.remove(), dur + 200));
+  }
+  let height = NEXT_HEIGHT - 1, upcomingFill = 0.38;
+  if (mode === 'live') {
+    cols = [
+      col({ kind: 'glass', label: fmtHeight(NEXT_HEIGHT), cap: 'in ~6 min', fill: upcomingFill }),
+      col({ kind: 'mined', label: fmtHeight(NEXT_HEIGHT - 1), cap: '4 min ago' }),
+      col({ kind: 'mined', label: fmtHeight(NEXT_HEIGHT - 2), cap: '13 min ago' }),
+      col({ kind: 'mined', label: fmtHeight(NEXT_HEIGHT - 3), cap: '21 min ago' }),
+    ];
+    height = NEXT_HEIGHT;
+    cols.forEach((c, i) => { el.append(c); place(c, i, 0, true); });
+    // The upcoming block's liquid creeps up as minutes pass; it stops at 85%.
+    every(1000, () => { upcomingFill = Math.min(0.85, upcomingFill + 0.006); setFill(cols[0].querySelector('.block'), upcomingFill); });
+    const arrive = () => {
+      const up = cols[0];
+      setFill(up.querySelector('.block'), 1, true);
+      setTimeout(() => {
+        up.dataset.kind = 'mined';
+        up.querySelector('.ccap').textContent = 'Just now';
+        cols.slice(1).forEach((c) => {
+          const cap = c.querySelector('.ccap');
+          const m = parseInt(cap.textContent, 10);
+          cap.textContent = Number.isFinite(m) ? `${m + 1} min ago` : '1 min ago';
+        });
+        height += 1; upcomingFill = 0.04;
+        setTimeout(() => shiftIn(col({ kind: 'glass', label: fmtHeight(height), cap: 'in ~10 min', fill: upcomingFill }), 600), 260);
+      }, 320);
+    };
+    later(firstArrival, () => { arrive(); every(gap, arrive); });
+  } else {
+    let hgt = NEXT_HEIGHT - 1;
+    for (let i = 0; i < 4; i++) { const c = col({ kind: 'mined', label: fmtHeight(hgt - i), cap: '' }); cols.push(c); el.append(c); place(c, i, 0, true); }
+  }
+  return {
+    el,
+    // search: stream history past, newest to oldest, a block every 520 ms.
+    search(onHeight) {
+      let hgt = NEXT_HEIGHT - 4;
+      const id = every(520, () => {
+        hgt -= 1800 + Math.floor(Math.random() * 6400);
+        shiftIn(col({ kind: 'mined', label: fmtHeight(hgt), cap: '' }), 320, 25);
+        onHeight?.(hgt);
+      });
+      return () => clearInterval(id);
+    },
+    found() {
+      const c = col({ kind: 'green', label: 'Yours', cap: '', green: true });
+      shiftIn(c, 600);
+      c.setAttribute('data-settle', '');
+    },
+  };
+}
+
+// ---------------- the wallet, where onboarding ends ----------------
+function walletHTML({ cls = '' } = {}) {
+  return `<div class="wallet ${cls}">
+    <div class="w-tool"><span role="img" aria-label="Settings">${GEAR}</span><span role="img" aria-label="Scan QR Code">${SCAN}</span></div>
+    <div class="hero" aria-live="polite"><div class="amount" data-amt>₿0</div><div class="sub" data-usd>$0.00</div></div>
+    <div class="w-strip" data-wstrip></div>
+    <div class="w-rows" data-rows hidden>
+      <div class="overline">Recent</div>
+      <div class="row"><div class="ti">Received</div><div class="am in">+₿1,000,000</div><div class="meta">Oct 14</div></div>
+      <div class="row"><div class="ti">Received</div><div class="am in">+₿400,000</div><div class="meta">Sep 2</div></div>
+      <div class="row"><div class="ti">Sent</div><div class="am">₿150,000</div><div class="meta">Aug 21</div></div>
+    </div>
+    <div class="tabbar" aria-label="Tabs">
+      <span aria-label="Receive"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15.5M5.5 13l6.5 6.5 6.5-6.5"/></svg></span>
+      <span class="on" aria-label="Wallet"><span class="btc">₿</span></span>
+      <span aria-label="Send"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4.5M5.5 11 12 4.5l6.5 6.5"/></svg></span>
+    </div>
+  </div>`;
+}
+function setRestored(w, animate = true) {
+  const amt = w.querySelector('[data-amt]'), usd = w.querySelector('[data-usd]');
+  amt.textContent = fmtSats(RESTORED.sats); usd.textContent = RESTORED.usd;
+  if (animate) { amt.classList.remove('swap'); void amt.offsetWidth; amt.classList.add('swap'); }
+  const s = w.querySelector('[data-wstrip]'); if (s) s.hidden = true;
+  w.querySelector('[data-rows]').hidden = false;
+}
+
+// ---------------- onboarding chassis: two slots, labels morph in place ----------------
+function chassis(host) {
+  const el = h(`<div class="chassis"><div class="acc"></div>
+    <div class="slot" data-empty><div><button class="btn"></button></div></div>
+    <div class="slot" data-empty><div><button class="btn"></button></div></div></div>`);
+  host.append(el);
+  const acc = el.querySelector('.acc');
+  const slots = [...el.querySelectorAll('.slot')];
+  const btns = slots.map((s) => s.querySelector('.btn'));
+  let state = [null, null], accHTML = '';
+  btns.forEach((b, i) => b.addEventListener('click', () => {
+    const a = state[i];
+    if (a && !a.disabled && !a.loading) a.onClick?.();
+  }));
+  function label(b, key, html, animate) {
+    if (b.dataset.key === key) return;
+    b.dataset.key = key;
+    const old = [...b.children].filter((c) => !c.classList.contains('lbl-out'));
+    const n = h(`<span>${html}</span>`);
+    old.forEach((o) => { if (animate) { o.classList.add('lbl-out'); setTimeout(() => o.remove(), 170); } else o.remove(); });
+    if (animate) n.classList.add('lbl-in');
+    b.append(n);
+  }
+  return {
+    el,
+    set(actions = [], accessory = '') {
+      if (accessory !== accHTML) { accHTML = accessory; acc.innerHTML = accessory; }
+      slots.forEach((s, i) => {
+        const a = actions[i] || null;
+        const wasEmpty = s.hasAttribute('data-empty');
+        state[i] = a;
+        if (!a) { s.setAttribute('data-empty', ''); btns[i].tabIndex = -1; return; }
+        s.removeAttribute('data-empty'); btns[i].tabIndex = 0;
+        const b = btns[i];
+        b.classList.toggle('prim', a.kind === 'prim');
+        b.setAttribute('aria-disabled', String(!!a.disabled));
+        b.setAttribute('aria-label', a.label);
+        label(b, a.loading ? '__loading' : a.label, a.loading ? SPIN : esc(a.label), !wasEmpty);
+      });
+    },
+    hide() { el.setAttribute('data-gone', ''); },
+  };
+}
+
+// ---------------- the stage swap (onboarding exemption) ----------------
+function stepper(host) {
+  let cur = null;
+  return {
+    show(html) {
+      const el = document.createElement('div');
+      el.className = 'step in'; el.innerHTML = html;
+      if (cur) { const old = cur; old.classList.remove('in'); old.classList.add('out'); old.inert = true; setTimeout(() => old.remove(), 200); }
+      host.append(el); cur = el;
+      return el;
+    },
+    leave() { if (cur) { cur.classList.remove('in'); cur.classList.add('out'); cur.inert = true; } },
+  };
+}
+// A word swap inside a line: blur out, then in (interruptible per element).
+const swapTimers = new WeakMap();
+function swapText(el, text) {
+  if (!el) return;
+  const pending = swapTimers.get(el);
+  if (pending) { clearTimeout(pending.id); swapTimers.delete(el); if (pending.text === text) { el.textContent = text; el.removeAttribute('data-swapping'); return; } }
+  if (el.textContent === text) { el.removeAttribute('data-swapping'); return; }
+  if (RM) { el.textContent = text; return; }
+  el.classList.add('fade-swap'); el.setAttribute('data-swapping', '');
+  const id = setTimeout(() => { swapTimers.delete(el); el.textContent = text; el.removeAttribute('data-swapping'); }, 120);
+  swapTimers.set(el, { id, text });
+}
+
+// Word-by-word seed entry, shared by Cells and Chain. Enter or space commits a word.
+function seedEntry(root, onChange) {
+  let words = [];
+  const input = root.querySelector('input');
+  const fl = root.querySelector('.fl');
+  const notice = root.querySelector('.notice');
+  const update = () => { fl.textContent = words.length < 12 ? `Word ${words.length + 1}` : 'Done'; input.disabled = words.length >= 12; onChange(words.slice()); };
+  const commit = () => {
+    const w = input.value.trim().toLowerCase();
+    if (!w) return;
+    if (!/^[a-z]{3,8}$/.test(w)) { notice.textContent = `"${w}" isn't a seed word.`; return; }
+    notice.textContent = '';
+    words.push(w); input.value = ''; update();
+  };
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); commit(); }
+    else if (e.key === 'Backspace' && !input.value && words.length) { words.pop(); update(); }
+  });
+  root.querySelector('[data-paste]').addEventListener('click', () => { words = WORDS.slice(); input.value = ''; notice.textContent = ''; update(); input.blur(); });
+  update();
+  return { focus: () => input.focus() };
+}
+const ENTRY_HTML = `<div class="field"><span class="fl">Word 1</span><input type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Type a word" aria-label="Seed word"></div>
+  <div class="entry-meta"><button class="chip" data-paste>Paste</button></div>
+  <div class="notice" aria-live="polite"></div>`;
+
+function copyWords(btn) {
+  try { navigator.clipboard?.writeText(WORDS.join(' ')).catch(() => {}); } catch (e) {}
+  const span = btn.querySelector('span');
+  swapText(span, 'Copied');
+  later(1600, () => swapText(span, 'Copy'));
+}
+
+// ======================================================================
+// Shared by this round: the f written in cells, a hidden word, holding
+// ======================================================================
+const lerp = (a, b, u) => a + (b - a) * u;
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+const pad2 = (n) => String(n).padStart(2, '0');
+const BACK_BTN = `<button class="bar-btn" data-back aria-label="Back">${BACK}</button>`;
+const PADLOCK_LVL = (0.55 - 0.2) / 0.8; // a padlock's resting ink in a 79-cell grid
+const rc = (i) => [Math.floor(i / 9), i % 9]; // rows 0 to 7 of any 9 by 9 picture
+
+// A seed word hidden as a row of cells. `d` delays its reveal, for a cascade.
+const cw = (w, d = 0) => `<span class="cw" style="--d:${d}ms"><span class="cells" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><span class="word">${esc(w)}</span></span>`;
+
+// Where an element sits inside the phone, from layout, so running transforms don't skew it.
+function layoutRect(el, stop) {
+  let x = 0, y = 0, n = el;
+  while (n && n !== stop) { x += n.offsetLeft; y += n.offsetTop; n = n.offsetParent; }
+  return { x, y, w: el.offsetWidth, h: el.offsetHeight };
+}
+
+// Press and hold, by pointer or by Space and Enter. `up` gets whether a pointer was the source.
+// Once `active` turns false the element behaves as a plain button again, but the press in
+// progress keeps its keys, so a held Enter or Space never clicks what replaced it.
+function holdable(el, { down, up, active = () => true }, signal) {
+  let on = null, activePointerId = null;
+  const start = (src) => { if (on || !active()) return; on = src; down(src); };
+  const end = () => { if (!on) return; const src = on; on = null; activePointerId = null; up(src); };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || !active() || activePointerId !== null) return;
+    activePointerId = e.pointerId;
+    try { el.setPointerCapture(e.pointerId); } catch (err) {}
+    start('pointer');
+  }, { signal });
+  ['pointerup', 'pointercancel', 'lostpointercapture'].forEach((t) => el.addEventListener(t, (e) => {
+    if (activePointerId === null || e.pointerId === activePointerId) end();
+  }, { signal }));
+  el.addEventListener('keydown', (e) => {
+    if (e.key !== ' ' && e.key !== 'Enter') return;
+    if (!on && !active()) return;
+    e.preventDefault();
+    if (!e.repeat) start('key');
+  }, { signal });
+  el.addEventListener('keyup', (e) => { if ((e.key === ' ' || e.key === 'Enter') && on) { e.preventDefault(); end(); } }, { signal });
+  el.addEventListener('blur', end, { signal });
+  el.addEventListener('contextmenu', (e) => e.preventDefault(), { signal });
+}
+
+// The f writes itself in a 9 by 9 grid, then its cells fuse into bars (Cells' welcome).
+function writeF(g) {
+  const strokeAt = 380, fuseAt = strokeAt + F_ORDER.length * 28 + 200;
+  g.cells.forEach((cl) => { cl.vis = 0; });
+  if (RM) { g.cells.forEach((cl) => { cl.vis = 1; }); F_ORDER.forEach((i) => { g.cells[i].lvl = 1; g.cells[i].s = 0.92; }); g.paint(); return () => {}; }
+  return run((t) => {
+    g.cells.forEach((cl, i) => { cl.vis = clamp((t - enterOffset(i) * 0.72) / 220); });
+    F_ORDER.forEach((idx, k) => { g.cells[idx].lvl = easeOut(clamp((t - strokeAt - k * 28) / 200)); });
+    const u = easeOut(clamp((t - fuseAt) / 240));
+    F_ORDER.forEach((idx) => { g.cells[idx].s = 0.62 + 0.3 * u; });
+    g.paint();
+  }, fuseAt + 260);
+}
+
+// ======================================================================
+// 1. Field: the grid is the whole stage
+// ======================================================================
+// One full-width field of the vault's cells, 13 across, behind every step.
+// Steps re-form it cell by cell; it is never re-mounted.
+function cellField(host) {
+  const W = 393, H = 852, COLS = 13, P = W / COLS, ROWS = Math.ceil(H / P), OY = (H - ROWS * P) / 2;
+  const { c, ctx } = makeCanvas(W, H);
+  host.append(c);
+  const cells = [];
+  for (let r = 0; r < ROWS; r++) for (let k = 0; k < COLS; k++) {
+    const i = r * COLS + k;
+    cells.push({ r, c: k, x: (k + 0.5) * P, y: OY + (r + 0.5) * P, vis: 0, lvl: 0, s: 0.62, green: 0, e: 0, h: ((i * 37) % 101) / 101 });
+  }
+  // The field is clear behind the header and fades out above the buttons.
+  const m = { top: 200, floor: 690 };
+  const mask = (y) => clamp((y - m.top) / 90) * clamp((m.floor - y) / 70);
+  const rest = () => (isDark() ? 0.12 : 0.065);
+  function paint() {
+    ctx.clearRect(0, 0, W, H);
+    const I = ink(), G = greenRGB(), R = rest();
+    for (const cl of cells) {
+      const mk = mask(cl.y) * cl.vis * (1 - cl.e);
+      if (mk <= 0.002) continue;
+      const side = P * cl.s * (1 - 0.6 * cl.e), x = cl.x - side / 2, y = cl.y - side / 2;
+      const a = mk * (R + (1 - R) * cl.lvl);
+      if (cl.green < 1) { ctx.fillStyle = `rgba(${I},${(a * (1 - cl.green)).toFixed(3)})`; rrect(ctx, x, y, side, side * 0.28); }
+      if (cl.green > 0) { ctx.fillStyle = `rgba(${G},${(mk * cl.green).toFixed(3)})`; rrect(ctx, x, y, side, side * 0.28); }
+    }
+  }
+  redraws.add(paint);
+
+  // One thing moves the field at a time; a new one takes over from wherever the cells are.
+  let anim = null;
+  const take = (stop) => { anim?.(); anim = stop; return stop; };
+  const at = (r0, c0 = 2) => (rows) => (cl) => {
+    const rr = cl.r - r0, cc = cl.c - c0;
+    return rr >= 0 && rr < 9 && cc >= 0 && cc < 9 && rows[rr][cc] === '#';
+  };
+  const idx = (r, k) => r * COLS + k;
+
+  return {
+    P, cells, paint, at, idx,
+    setMask(o) { Object.assign(m, o); paint(); },
+    // Every cell lerps its own brightness, size and presence to the new picture, a hashed
+    // moment after its neighbours: the material re-forms, it never cross-fades.
+    form(fn, { dur = 280, spread = 160, delay = null, top, floor } = {}) {
+      const from = cells.map((cl) => ({ vis: cl.vis, lvl: cl.lvl, s: cl.s, green: cl.green }));
+      const to = cells.map((cl, i) => ({ vis: 1, lvl: 0, s: 0.62, green: 0, ...fn(cl, i) }));
+      const m0 = { ...m }, m1 = { top: top ?? m.top, floor: floor ?? m.floor };
+      const wait = (cl, i) => (delay ? delay(cl, i) : cl.h * spread);
+      const total = dur + Math.max(...cells.map(wait));
+      cells.forEach((cl) => { cl.e = 0; });
+      return take(run((t) => {
+        cells.forEach((cl, i) => {
+          const u = easeInOut(clamp((t - wait(cl, i)) / dur));
+          const a = from[i], b = to[i];
+          cl.vis = lerp(a.vis, b.vis, u); cl.lvl = lerp(a.lvl, b.lvl, u); cl.s = lerp(a.s, b.s, u); cl.green = lerp(a.green, b.green, u);
+        });
+        const u = easeInOut(clamp(t / Math.min(total, 360)));
+        m.top = lerp(m0.top, m1.top, u); m.floor = lerp(m0.floor, m1.floor, u);
+        paint();
+      }, total));
+    },
+    // The welcome: the field comes in over half a second, then the f writes itself and fuses.
+    write(r0) {
+      const isF = at(r0)(F_ROWS);
+      const order = F_ORDER.map((i) => { const [r, k] = rc(i); return idx(r0 + r, 2 + k); });
+      const fuseAt = 650 + order.length * 40 + 300;
+      cells.forEach((cl) => { cl.vis = 0; cl.lvl = 0; cl.s = 0.62; cl.green = 0; cl.e = 0; });
+      if (RM) { cells.forEach((cl) => { cl.vis = 1; if (isF(cl)) { cl.lvl = 1; cl.s = 0.92; } }); paint(); return; }
+      take(run((t) => {
+        cells.forEach((cl) => { cl.vis = clamp((t - cl.h * 500) / 260); });
+        order.forEach((i, k) => { cells[i].lvl = easeOut(clamp((t - 650 - k * 40) / 240)); });
+        const u = easeOut(clamp((t - fuseAt) / 300));
+        order.forEach((i) => { cells[i].s = 0.62 + 0.3 * u; });
+        paint();
+      }, fuseAt + 320));
+    },
+    // The search: one cell in fourteen lit at random, re-drawn about eleven times a second.
+    flicker(dur = Infinity) {
+      let last = -1;
+      return take(run((t) => {
+        const k = Math.floor(t / 90);
+        if (k === last) return;
+        last = k;
+        cells.forEach((cl) => { cl.vis = 1; cl.e = 0; cl.s = 0.62; cl.green = 0; cl.lvl = Math.random() < 0.07 ? 1 : 0; });
+        paint();
+      }, dur));
+    },
+    // A padlock lights once, top to bottom: each row rises in 22% of 1.1 s and fades back.
+    pulse(isIn, r0, base, delay = 0) {
+      return take(run((t) => {
+        cells.forEach((cl) => {
+          if (!isIn(cl)) return;
+          const u = (t - delay - (cl.r - r0) * 40) / 1100;
+          const rise = u > 0 && u < 1 ? (u < 0.22 ? u / 0.22 : 1 - (u - 0.22) / 0.78) : 0;
+          cl.lvl = base + (1 - base) * rise;
+        });
+        paint();
+      }, delay + 9 * 40 + 1150));
+    },
+    // The check lands in its own cells, 40 ms apart, each turning green and growing 1.3 times.
+    check(r0) {
+      const order = CHECK_ORDER.map((i) => { const [r, k] = rc(i); return idx(r0 + r, 2 + k); });
+      cells.forEach((cl) => { cl.lvl = 0; cl.vis = 1; cl.s = 0.62; });
+      if (RM) { order.forEach((i) => { cells[i].green = 1; }); paint(); return; }
+      take(run((t) => {
+        order.forEach((i, k) => { const u = clamp((t - 150 - k * 40) / 240); cells[i].green = u; cells[i].s = 0.62 * (1 + 0.3 * easeOut(u)); });
+        paint();
+      }, 150 + order.length * 40 + 300));
+    },
+    // The handoff: the plain dissolves first, the picture's cells last, each shrinking as it goes.
+    erode() {
+      return take(run((t) => {
+        cells.forEach((cl) => {
+          const start = (cl.lvl > 0.3 || cl.green > 0.3 ? 360 : 0) + cl.h * 320;
+          cl.e = clamp((t - start) / 220);
+        });
+        paint();
+      }, 920));
+    },
+  };
+}
+
+function fieldVariant() {
+  return {
+    name: 'Field',
+    about: `<p>The grid is the whole stage. One field of the vault's cells, 13 across, sits behind every step and is never re-mounted: each step re-forms it, cell by cell, the way the ASCII terrain became the vault door. Titles stay at the top, over the clear band; buttons stay at the bottom.</p>
+      <p>The welcome writes the f across the field. Creating breaks it into the search flicker. For the seed, the field parts to make room for the card, and the words show only while you hold the card: let go and they are cells again. Holding long enough to read them unlocks the next step. There is no Copy here, on purpose.</p>
+      <p>Typing your 12 words fills twelve blocks in the field, two cells by two, each fusing as its word lands. Opening the wallet erodes the field: the plain dissolves first, the padlock or the check last, over a wallet that is already there.</p>`,
+    mount(root) {
+      root.innerHTML = '<div class="fd-layer"><div class="fd-bg"></div><div class="fd-field"></div><div class="steps"></div></div>';
+      const layer = root.querySelector('.fd-layer');
+      const bg = layer.querySelector('.fd-bg');
+      const F = cellField(layer.querySelector('.fd-field'));
+      const steps = stepper(layer.querySelector('.steps'));
+      const ch = chassis(layer);
+      let ctl = null;
+      const fresh = () => { ctl?.abort(); ctl = new AbortController(); return ctl.signal; };
+      onDispose(() => ctl?.abort());
+
+      const R0 = 11; // the row a 9 by 9 picture starts on: centred in the stage
+      const TWO = 690, ONE = 750; // where the field ends above two buttons, or one
+      const pic = F.at(R0);
+      const isOpen = pic(OPEN_ROWS), isShut = pic(LOCK_ROWS), isF = pic(F_ROWS);
+      const col = (title, sub, back, body = '') => `<div class="fd-col"><div class="hdr-bar">${back ? BACK_BTN : ''}</div>
+        <div class="fd-hdr rise" style="--i:0"><h1 class="t-title" data-title>${title}</h1>${sub ? `<p class="t-callout" data-sub>${sub}</p>` : ''}</div>${body}</div>`;
+      const show = (html, back) => {
+        const el = steps.show(html);
+        if (back) el.querySelector('[data-back]').addEventListener('click', back);
+        return el;
+      };
+
+      function welcome(first) {
+        fresh();
+        show(col('Your bitcoin,<br>in your pocket', 'A simple, self-custodial Bitcoin wallet.', false));
+        F.setMask({ top: 200, floor: TWO });
+        if (first) F.write(R0);
+        else F.form((cl) => (isF(cl) ? { lvl: 1, s: 0.92 } : {}));
+        ch.set([
+          { label: 'Create Wallet', kind: 'prim', onClick: create },
+          { label: 'Restore Wallet', onClick: restoreMethod },
+        ], '');
+      }
+
+      function create() {
+        ch.set([{ label: 'Create Wallet', kind: 'prim', loading: true }, { label: 'Restore Wallet', disabled: true }], '');
+        if (!RM) F.flicker(900);
+        later(RM ? 500 : 950, seed);
+      }
+
+      function seed() {
+        const signal = fresh();
+        const el = show(col('Your seed phrase', 'Write these 12 words down, in order. They are the only way back into this wallet.', true,
+          `<div class="fd-room"><div data-hole>
+            <button class="fd-card rise" style="--i:1" aria-label="Seed phrase. Hold to show the words">${WORDS.map((w, i) => `<span class="sw"><span class="n-mono">${pad2(i + 1)}</span>${cw(w, i * 12)}</span>`).join('')}</button>
+            <div class="fd-under"><span class="fd-hint" data-hint aria-live="polite">Hold the card to see the words</span></div>
+          </div></div>`), () => welcome(false));
+        // The field parts around the card: no cell sits behind a word.
+        const hole = layoutRect(el.querySelector('[data-hole]'), root);
+        const inHole = (cl) => cl.x > hole.x - 10 && cl.x < hole.x + hole.w + 10 && cl.y > hole.y - 12 && cl.y < hole.y + hole.h + 12;
+        F.form((cl) => (inHole(cl) ? { vis: 0 } : {}), { top: 170, floor: ONE });
+
+        const card = el.querySelector('.fd-card');
+        const words = [...card.querySelectorAll('.cw')];
+        const hint = el.querySelector('[data-hint]');
+        let seenMs = 0, heldAt = 0, seen = false;
+        const arm = () => ch.set([{ label: "I've Written Them Down", kind: 'prim', disabled: !seen, onClick: done }], '<p class="acc-line">Anyone with these words can take your bitcoin.</p>');
+        holdable(card, {
+          down() {
+            heldAt = performance.now();
+            card.setAttribute('data-held', '');
+            words.forEach((w) => w.setAttribute('data-shown', ''));
+            card.setAttribute('aria-label', `Seed phrase: ${WORDS.join(' ')}`);
+            swapText(hint, 'Let go to hide them');
+          },
+          up() {
+            seenMs += performance.now() - heldAt;
+            card.removeAttribute('data-held');
+            words.forEach((w) => w.removeAttribute('data-shown'));
+            card.setAttribute('aria-label', 'Seed phrase. Hold to show the words');
+            // Long enough to read is long enough to write down from: 0.8 s in all.
+            if (!seen && seenMs > 800) { seen = true; arm(); }
+            swapText(hint, seen ? 'Hold again to check a word' : 'Hold the card to see the words');
+          },
+        }, signal);
+        arm();
+      }
+
+      function done() {
+        fresh();
+        show(col('Your wallet is ready', 'Your 12 words restore it on any phone.', false));
+        // The open padlock forms, its shackle drops, then it lights once.
+        F.form((cl) => (isOpen(cl) ? { lvl: PADLOCK_LVL } : {}), { top: 200, floor: ONE });
+        later(RM ? 0 : 520, () => F.form((cl) => (isShut(cl) ? { lvl: PADLOCK_LVL } : {}), { dur: 240, spread: 0 }));
+        if (!RM) later(800, () => F.pulse(isShut, R0, PADLOCK_LVL));
+        ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(false) }], '');
+      }
+
+      function restoreMethod() {
+        fresh();
+        show(col('Restore wallet', 'From your iCloud backup, or your 12 words.', true), () => welcome(false));
+        F.form((cl) => (isOpen(cl) ? { lvl: PADLOCK_LVL } : {}), { top: 200, floor: TWO });
+        ch.set([
+          { label: 'Restore from iCloud', kind: 'prim', onClick: icloud },
+          { label: 'Use Seed Phrase', onClick: entry },
+        ], '');
+      }
+
+      function icloud() {
+        fresh();
+        show(col('Wallet found in iCloud', 'Backed up Nov 28, 2026 at 9:14 PM. Your seed phrase is in iCloud Keychain.', true), restoreMethod);
+        F.form((cl) => (isShut(cl) ? { lvl: PADLOCK_LVL } : {}), { top: 200, floor: ONE });
+        if (!RM) later(380, () => F.pulse(isShut, R0, PADLOCK_LVL));
+        const go = () => { ch.set([{ label: 'Restore Wallet', kind: 'prim', loading: true }], ''); later(700, scan); };
+        ch.set([{ label: 'Restore Wallet', kind: 'prim', onClick: go }], '');
+      }
+
+      function entry() {
+        fresh();
+        const el = show(col('Restore wallet', 'Enter your 12 words, one at a time.', true, `<div class="rise" style="--i:1">${ENTRY_HTML}<div class="typed" data-typed></div></div>`), restoreMethod);
+        // Twelve blocks, two cells by two, four across: the field keeps count.
+        const C0 = 14;
+        const block = (cl) => {
+          const rr = cl.r - C0, cc = cl.c - 1;
+          if (rr < 0 || rr > 7 || cc < 0 || cc > 10 || rr % 3 === 2 || cc % 3 === 2) return -1;
+          return Math.floor(rr / 3) * 4 + Math.floor(cc / 3);
+        };
+        const typed = el.querySelector('[data-typed]');
+        let shown = 0, ready = false;
+        const paint = (n, first) => {
+          const jump = n - shown;
+          F.form((cl) => {
+            const b = block(cl);
+            if (b < 0) return {};
+            return b < n ? { lvl: 1, s: 0.9 } : b === n ? { lvl: 0.5 } : { lvl: 0.2 };
+          }, first ? { top: 330, floor: ONE } : {
+            dur: 220,
+            // A paste fills the blocks in reading order, 30 ms apart.
+            delay: jump > 1 ? (cl) => Math.max(0, block(cl) - shown) * 30 : () => 0,
+          });
+          shown = n;
+        };
+        const arm = (loading = false) => ch.set([{ label: 'Continue', kind: 'prim', disabled: !ready, loading, onClick: go }], '');
+        const go = () => { arm(true); later(700, scan); };
+        let first = true;
+        const se = seedEntry(el, (words) => {
+          typed.textContent = words.join(' ');
+          paint(words.length, first); first = false;
+          ready = words.length === 12; arm();
+        });
+        later(RM ? 0 : 300, () => se.focus());
+      }
+
+      function scan() {
+        fresh();
+        const el = show(col('Looking for your bitcoin', 'This can take a minute.', false, '<div class="fd-amt" data-amt></div>'));
+        ch.set([], '');
+        F.setMask({ top: 200, floor: ONE });
+        F.flicker();
+        later(2800, () => {
+          F.check(R0);
+          swapText(el.querySelector('[data-title]'), 'Wallet restored');
+          swapText(el.querySelector('[data-sub]'), 'Your bitcoin is back.');
+          el.querySelector('[data-amt]').innerHTML = `<div class="amt40">${fmtSats(RESTORED.sats)}</div>`;
+          ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(true) }], '');
+        });
+      }
+
+      // The handoff: the wallet is composed underneath, and the field erodes off it.
+      function openWallet(restored) {
+        fresh();
+        const w = h(walletHTML());
+        root.insertBefore(w, layer);
+        if (restored) setRestored(w, false);
+        else blockStrip(w.querySelector('[data-wstrip]'), { firstArrival: 5000 });
+        steps.leave(); ch.hide(); layer.inert = true;
+        if (RM) {
+          layer.style.transition = 'opacity 200ms ease-out'; layer.style.opacity = '0';
+          later(220, () => layer.remove());
+          return;
+        }
+        bg.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, delay: 140, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' });
+        F.erode();
+        later(960, () => layer.remove());
+      }
+
+      welcome(true);
+    },
+  };
+}
+
+// ======================================================================
+// 2. Seal: the grid is the control
+// ======================================================================
+// A press sends an additive ring through the grid's cells: the grid answers the finger.
+// Yields painting to an external tick loop (e.g. hold-to-seal) so the canvas is never double-painted.
+function tactile(g, signal) {
+  const P = parseFloat(g.c.style.width) / 9;
+  const ripples = [];
+  let raf = 0;
+  let externalDrive = false;
+  const DUR = 280;
+  function stepRipples(now) {
+    for (let k = ripples.length - 1; k >= 0; k--) if (now - ripples[k].t0 >= DUR) ripples.splice(k, 1);
+    g.cells.forEach((cl, i) => {
+      if (!ripples.length) { cl.fx = 0; return; }
+      const [r, c] = pos(g.n, i);
+      let sum = 0;
+      for (const rp of ripples) {
+        const dt = now - rp.t0;
+        const u = clamp(dt / DUR);
+        const ring = dt / 42;
+        const fade = 1 - easeOut(u);
+        sum += clamp(1 - Math.abs(Math.hypot(c - rp.px, r - rp.py) - ring) / 1.2) * fade;
+      }
+      cl.fx = Math.min(1, sum);
+    });
+    return ripples.length > 0;
+  }
+  const tick = (now) => {
+    if (externalDrive) { raf = 0; return; }
+    const active = stepRipples(now);
+    g.paint();
+    raf = active ? requestAnimationFrame(tick) : 0;
+  };
+  g.stepRipples = stepRipples;
+  g.setExternalDrive = (on) => {
+    externalDrive = on;
+    if (on && raf) { cancelAnimationFrame(raf); raf = 0; }
+    else if (!on && ripples.length && !raf) raf = requestAnimationFrame(tick);
+  };
+  signal.addEventListener('abort', () => { cancelAnimationFrame(raf); raf = 0; ripples.length = 0; });
+  g.c.addEventListener('pointerdown', (e) => {
+    if (RM) return;
+    ripples.push({ px: e.offsetX / P - 0.5, py: e.offsetY / P - 0.5, t0: performance.now() });
+    if (!externalDrive && !raf) raf = requestAnimationFrame(tick);
+  }, { signal });
+}
+
+function sealVariant() {
+  return {
+    name: 'Seal',
+    about: `<p>The grid is the control. One big grid sits centred on the stage, with the words under it, as felt's empty states and result screens are set. Every grid answers a press with a ring through its cells, so from the first screen it reads as something you touch.</p>
+      <p>The seed is twelve tiles, each word a row of cells. Tap a tile to see that word; the one before it hides, so you write them down one at a time. The cells under the tiles count the words you have seen.</p>
+      <p>The checkbox becomes a hold. Hold the open padlock, or the button, and its rows fill from the bottom; let go early and they drain. Full, the shackle drops. Opening the wallet sends the padlock into the Wallet tab. Restore types into the same twelve tiles.</p>`,
+    mount(root) {
+      root.innerHTML = '<div class="steps"></div>';
+      const steps = stepper(root.querySelector('.steps'));
+      const ch = chassis(root);
+      let ctl = null, grid = null;
+      const fresh = () => { ctl?.abort(); ctl = new AbortController(); return ctl.signal; };
+      onDispose(() => ctl?.abort());
+      const seen = new Set();
+
+      const col = ({ title, sub, back, after = '', extra = '', textIdx = 1 }) => `<div class="sl-col"><div class="hdr-bar">${back ? BACK_BTN : ''}</div>
+        <div class="sl-stage rise" style="--i:0" data-stage></div>${after}
+        <div class="sl-text rise" style="--i:${textIdx}"><h1 class="t-title" data-title>${title}</h1>${sub ? `<p class="t-callout" data-sub>${sub}</p>` : ''}</div>${extra}</div>`;
+      const show = (o, back) => {
+        const el = steps.show(col({ ...o, back: !!back }));
+        if (back) el.querySelector('[data-back]').addEventListener('click', back);
+        return el;
+      };
+      const stageGrid = (el, n, signal, opts) => {
+        const g = cellGrid(220, n, opts);
+        el.querySelector('[data-stage]').append(g.c);
+        g.c.setAttribute('role', 'img');
+        tactile(g, signal);
+        grid = g;
+        return g;
+      };
+      const openL = inRows(OPEN_ROWS, 79), shutL = inRows(LOCK_ROWS, 79);
+
+      function welcome() {
+        const signal = fresh();
+        const el = show({ title: 'Your bitcoin,<br>in your pocket', sub: 'A simple, self-custodial Bitcoin wallet.' });
+        const g = stageGrid(el, 81, signal, { rest: () => (isDark() ? 0.16 : 0.09) });
+        g.c.setAttribute('aria-label', 'felt');
+        writeF(g);
+        ch.set([
+          { label: 'Create Wallet', kind: 'prim', onClick: create },
+          { label: 'Restore Wallet', onClick: restoreMethod },
+        ], '');
+      }
+
+      function create() {
+        ch.set([{ label: 'Create Wallet', kind: 'prim', loading: true }, { label: 'Restore Wallet', disabled: true }], '');
+        if (grid && !RM) { grid.cells.forEach((cl) => { cl.s = 0.62; cl.vis = 1; }); flicker(grid, 900); }
+        later(RM ? 500 : 950, seed);
+      }
+
+      function seed() {
+        fresh();
+        const el = show({
+          title: 'Your seed phrase', sub: 'Tap each word and write it down, in order.', textIdx: 2,
+          after: `<div class="sl-count rise" style="--i:0.9" aria-hidden="true">${'<i></i>'.repeat(12)}</div>
+            <div class="sl-under rise" style="--i:1.4"><button class="link" data-all><span>Show all</span></button></div>`,
+        }, welcome);
+        const stage = el.querySelector('[data-stage]');
+        stage.innerHTML = `<div class="sl-tiles">${WORDS.map((w, i) => `<button class="sl-tile" data-k="${i}" aria-label="Word ${i + 1}, hidden"><span class="n-mono">${i + 1}</span>${cw(w)}</button>`).join('')}</div>`;
+        const tiles = [...stage.querySelectorAll('.sl-tile')];
+        const count = [...el.querySelectorAll('.sl-count i')];
+        const all = el.querySelector('[data-all]');
+        const sub = el.querySelector('[data-sub]');
+        let allShown = false;
+        const render = (open) => {
+          tiles.forEach((t, i) => {
+            const on = allShown || i === open;
+            t.querySelector('.cw').toggleAttribute('data-shown', on);
+            t.querySelector('.cw').style.setProperty('--d', allShown ? `${i * 15}ms` : '0ms');
+            t.toggleAttribute('data-seen', seen.has(i));
+            t.setAttribute('aria-label', on ? `Word ${i + 1}, ${WORDS[i]}` : `Word ${i + 1}, hidden`);
+          });
+          count.forEach((c, i) => c.toggleAttribute('data-on', i < seen.size));
+          swapText(all.querySelector('span'), allShown ? 'Hide all' : 'Show all');
+          swapText(sub, seen.size === 12 ? 'All 12 seen. Keep them somewhere safe and offline.' : 'Tap each word and write it down, in order.');
+          ch.set([{ label: 'Continue', kind: 'prim', disabled: seen.size < 12, onClick: sealStep }], '<p class="acc-line">Anyone with these words can take your bitcoin.</p>');
+        };
+        let open = -1;
+        tiles.forEach((t, i) => t.addEventListener('click', () => {
+          allShown = false;
+          open = open === i ? -1 : i;
+          if (open >= 0) seen.add(i);
+          render(open);
+        }));
+        all.addEventListener('click', () => {
+          allShown = !allShown; open = -1;
+          if (allShown) WORDS.forEach((_, i) => seen.add(i));
+          render(open);
+        });
+        render(open);
+      }
+
+      // Hold to seal: the open padlock's rows fill from the bottom while held, and drain when let go.
+      function sealStep() {
+        const signal = fresh();
+        const el = show({ title: 'Seal your wallet', sub: 'When your 12 words are written down, hold the padlock.' }, seed);
+        const g = stageGrid(el, 79, signal, { rest: () => 0.2 });
+        g.c.setAttribute('aria-label', 'An open padlock. Hold to seal');
+        g.c.tabIndex = 0;
+        g.cells.forEach((cl, i) => { cl.lvl = openL(i) ? PADLOCK_LVL : 0; });
+        g.paint();
+        ch.set([{ label: 'Hold to Seal', kind: 'prim' }], '');
+        const btn = ch.el.querySelector('.slot .btn');
+
+        let p = 0, holding = false, sealed = false, raf = 0, last = 0, src = null, pressEl = null, suppress = false;
+        let drainFrom = 0, drainT = 0;
+        const draw = (now) => {
+          g.stepRipples?.(now);
+          g.cells.forEach((cl, i) => {
+            if (!openL(i)) return;
+            const u = clamp(p * 8 - (7 - pos(79, i)[0]));
+            cl.lvl = PADLOCK_LVL + (1 - PADLOCK_LVL) * u;
+            cl.s = RM ? 0.62 : 0.62 + 0.08 * u;
+          });
+          g.paint();
+        };
+        const tick = (now) => {
+          const dt = Math.min(48, now - last); last = now;
+          // 1.3 s deliberate fill; let go and it snaps back with ease-out over 220 ms.
+          if (holding) {
+            p = clamp(p + dt / 1300);
+          } else {
+            drainT += dt;
+            p = drainFrom * (1 - easeOut(clamp(drainT / 220)));
+            if (p < 0.001) p = 0;
+          }
+          draw(now);
+          if (holding && p >= 1) { raf = 0; g.setExternalDrive?.(false); seal(); return; }
+          if (holding || p > 0) { raf = requestAnimationFrame(tick); }
+          else { raf = 0; g.setExternalDrive?.(false); }
+        };
+        signal.addEventListener('abort', () => { cancelAnimationFrame(raf); g.setExternalDrive?.(false); g.c.removeAttribute('data-held'); btn.removeAttribute('data-held'); });
+        const hold = (el) => ({
+          active: () => !sealed,
+          down(s) {
+            holding = true; src = s; pressEl = el;
+            g.c.setAttribute('data-held', '');
+            if (el === btn) btn.setAttribute('data-held', '');
+            g.setExternalDrive?.(true);
+            if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); }
+          },
+          up(s) {
+            holding = false;
+            drainFrom = p; drainT = 0;
+            g.c.removeAttribute('data-held');
+            btn.removeAttribute('data-held');
+            // The press that sealed must not also open the wallet when it lifts.
+            if (s === 'pointer' && suppress) setTimeout(() => { suppress = false; }, 0);
+          },
+        });
+        holdable(g.c, hold(g.c), signal);
+        holdable(btn, hold(btn), signal);
+        ch.el.addEventListener('click', (e) => { if (suppress) { suppress = false; e.stopPropagation(); } }, { capture: true, signal });
+
+        function seal() {
+          sealed = true; holding = false;
+          g.c.removeAttribute('data-held');
+          btn.removeAttribute('data-held');
+          if (src === 'pointer' && pressEl === btn) suppress = true;
+          // The shackle drops into the body, at full ink, then settles with a crisp recoil.
+          run((t) => {
+            const u = easeOut(clamp(t / 220));
+            g.cells.forEach((cl, i) => {
+              const a = openL(i) ? 1 : 0, b = shutL(i) ? 1 : 0;
+              cl.lvl = a + (b - a) * u; cl.s = 0.7 - 0.08 * u;
+            });
+            g.paint();
+          }, 240);
+          if (!RM) g.c.animate(
+            [{ transform: 'scale(0.97)' }, { transform: 'scale(1.035)', offset: 0.36 }, { transform: 'scale(1)' }],
+            { duration: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+          );
+          g.c.setAttribute('aria-label', 'A closed padlock');
+          g.c.removeAttribute('tabindex');
+          swapText(el.querySelector('[data-title]'), 'Your wallet is ready');
+          swapText(el.querySelector('[data-sub]'), 'Your 12 words restore it on any phone.');
+          ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(false) }], '');
+        }
+      }
+
+      function restoreMethod() {
+        const signal = fresh();
+        const el = show({ title: 'Restore wallet', sub: 'From your iCloud backup, or your 12 words.' }, welcome);
+        const g = stageGrid(el, 79, signal, { rest: () => 0.2 });
+        g.c.setAttribute('aria-label', 'An open padlock');
+        g.cells.forEach((cl, i) => { cl.lvl = openL(i) ? PADLOCK_LVL : 0; cl.vis = RM ? 1 : 0; });
+        if (RM) g.paint(); else enterCells(g);
+        ch.set([
+          { label: 'Restore from iCloud', kind: 'prim', onClick: icloud },
+          { label: 'Use Seed Phrase', onClick: entry },
+        ], '');
+      }
+
+      function icloud() {
+        const signal = fresh();
+        const el = show({ title: 'Wallet found in iCloud', sub: 'Backed up Nov 28, 2026 at 9:14 PM. Your seed phrase is in iCloud Keychain.' }, restoreMethod);
+        const g = stageGrid(el, 79, signal, { rest: () => 0.2 });
+        g.c.setAttribute('aria-label', 'A padlock');
+        g.cells.forEach((cl, i) => { cl.lvl = shutL(i) ? PADLOCK_LVL : 0; });
+        g.paint();
+        if (!RM) lockIn(g, LOCK_ROWS, PADLOCK_LVL, 160);
+        const go = () => { ch.set([{ label: 'Restore Wallet', kind: 'prim', loading: true }], ''); later(700, scan); };
+        ch.set([{ label: 'Restore Wallet', kind: 'prim', onClick: go }], '');
+      }
+
+      // The same twelve tiles, filled by typing.
+      function entry() {
+        fresh();
+        const el = show({ title: 'Enter your 12 words', sub: 'One at a time, or paste them.', extra: `<div class="sl-entry rise" style="--i:2">${ENTRY_HTML}</div>` }, restoreMethod);
+        const stage = el.querySelector('[data-stage]');
+        stage.innerHTML = `<div class="sl-tiles" data-entry aria-hidden="true">${WORDS.map((_, i) => `<div class="sl-tile"><span class="n-mono">${i + 1}</span>${cw('')}</div>`).join('')}</div>`;
+        const tiles = [...stage.querySelectorAll('.sl-tile')];
+        let prev = 0, ready = false;
+        const arm = (loading = false) => ch.set([{ label: 'Continue', kind: 'prim', disabled: !ready, loading, onClick: go }], '');
+        const go = () => { arm(true); later(700, scan); };
+        const se = seedEntry(el, (words) => {
+          const batch = words.length - prev > 1;
+          tiles.forEach((t, i) => {
+            const c = t.querySelector('.cw');
+            if (i < words.length) {
+              if (!c.hasAttribute('data-shown')) {
+                c.querySelector('.word').textContent = words[i];
+                c.toggleAttribute('data-instant', !batch);
+                c.style.setProperty('--d', batch ? `${Math.max(0, i - prev) * 12}ms` : '0ms');
+                c.setAttribute('data-shown', '');
+              }
+            } else {
+              c.setAttribute('data-instant', '');
+              c.removeAttribute('data-shown');
+            }
+            t.toggleAttribute('data-next', i === words.length);
+            t.toggleAttribute('data-seen', i < words.length);
+          });
+          prev = words.length;
+          ready = words.length === 12; arm();
+        });
+        later(RM ? 0 : 300, () => se.focus());
+      }
+
+      function scan() {
+        const signal = fresh();
+        const el = show({ title: 'Looking for your bitcoin', sub: 'This can take a minute.', extra: '<div class="sl-amt" data-amt></div>' });
+        const g = stageGrid(el, 79, signal, { rest: () => 0.26, s: 0.58 });
+        g.c.setAttribute('aria-label', 'Searching');
+        g.paint();
+        const stop = flicker(g);
+        ch.set([], '');
+        later(2800, () => {
+          stop();
+          if (RM) { g.cells.forEach((cl) => { cl.lvl = 0; }); CHECK_ORDER.forEach((i) => { g.cells[i].green = 1; }); g.paint(); }
+          else landCheck(g, 150);
+          g.c.setAttribute('aria-label', 'Found');
+          swapText(el.querySelector('[data-title]'), 'Wallet restored');
+          swapText(el.querySelector('[data-sub]'), 'Your bitcoin is back.');
+          el.querySelector('[data-amt]').innerHTML = `<div class="amt40">${fmtSats(RESTORED.sats)}</div>`;
+          ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(true) }], '');
+        });
+      }
+
+      // The handoff: the words leave, and the grid travels into the Wallet tab as the wallet arrives.
+      function openWallet(restored) {
+        fresh();
+        const w = h(walletHTML());
+        root.insertBefore(w, root.firstChild);
+        if (restored) setRestored(w, false);
+        else blockStrip(w.querySelector('[data-wstrip]'), { firstArrival: 5000 });
+        const stepEl = root.querySelector('.steps .step:last-child');
+        stepEl.inert = true; ch.hide();
+        const canvas = grid?.c;
+        const rest = [...stepEl.querySelectorAll('.sl-col > *')].filter((n) => !n.contains(canvas));
+        const done = () => { root.querySelector('.steps')?.remove(); ch.el.remove(); };
+        if (RM || !canvas) {
+          stepEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+          w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'backwards' });
+          later(220, done);
+          return;
+        }
+        rest.forEach((n) => n.animate([{ opacity: 1 }, { opacity: 0, filter: 'blur(4px)' }], { duration: 160, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' }));
+        const r = layoutRect(canvas, root);
+        const dx = 196.5 - (r.x + r.w / 2), dy = 798.5 - (r.y + r.h / 2);
+        canvas.animate([
+          { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+          { opacity: 1, offset: 0.72 },
+          { transform: `translate(${dx}px, ${dy}px) scale(0.22)`, opacity: 0 },
+        ], { duration: 360, easing: 'cubic-bezier(0.77, 0, 0.175, 1)', fill: 'forwards' });
+        w.animate(
+          [{ opacity: 0, transform: 'scale(0.985)' }, { opacity: 1, transform: 'scale(1)' }],
+          { duration: 260, delay: 80, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'backwards' }
+        );
+        // The Wallet tab takes the padlock: compresses on impact, then springs back.
+        w.querySelector('.tabbar .on').animate(
+          [{ transform: 'scale(1)' }, { transform: 'scale(0.93)', offset: 0.32 }, { transform: 'scale(1)' }],
+          { duration: 280, delay: 300, easing: 'cubic-bezier(0.23, 1, 0.32, 1)' }
+        );
+        later(400, done);
+      }
+
+      welcome();
+    },
+  };
+}
+
+// ======================================================================
+// 3. Inline: the grid is type
+// ======================================================================
+// The 3 by 3 glyph: the vault's cells at the size of a letter. Lit cells draw a check.
+const CHECK3 = '..##.#.#.';
+const g3 = (state = 'rest') => `<span class="g3" data-state="${state}" aria-hidden="true">${[...CHECK3].map((c) => `<i${c === '#' ? ' data-k' : ''}></i>`).join('')}</span>`;
+// At work, three of its cells flicker; five times slower with Reduce Motion.
+function workCells(cells) {
+  const id = every(RM ? 450 : 90, () => {
+    cells.forEach((i) => i.removeAttribute('data-on'));
+    for (let k = 0; k < Math.max(3, Math.round(cells.length / 7)); k++) cells[Math.floor(Math.random() * cells.length)].setAttribute('data-on', '');
+  });
+  return () => { clearInterval(id); cells.forEach((i) => i.removeAttribute('data-on')); };
+}
+
+function inlineVariant() {
+  return {
+    name: 'Inline',
+    about: `<p>The grid is type. No picture holds the stage: the vault's cells shrink to a 3 by 3 glyph that sits in the line like a letter, at rest, at work (flickering), done (a check in its cells), or found (the same check, green).</p>
+      <p>The flow is one page that grows. Each finished step folds into a line at the top, so the page becomes a record of what you did: New wallet, Seed phrase written down, Two words checked. The seed list is written the way you write it on paper, 1 to 6, then 7 to 12, each word a row of cells until you show them.</p>
+      <p>The check is woven into the list: the words go back to cells and two rows ask for their word, answered right there. Restore types into the same list. Opening the wallet folds the page away, bottom line first, and the wallet takes its place.</p>`,
+    mount(root) {
+      root.innerHTML = '<div class="il-page"><div class="hdr-bar" data-bar></div><div class="il-trail" data-trail></div></div>';
+      const page = root.querySelector('.il-page');
+      const bar = page.querySelector('[data-bar]');
+      const trailEl = page.querySelector('[data-trail]');
+      const ch = chassis(root);
+      let sec = null, ctl = null;
+      const fresh = () => { ctl?.abort(); ctl = new AbortController(); return ctl.signal; };
+      onDispose(() => ctl?.abort());
+
+      // The record at the top: lines that match stay put, new ones rise in.
+      function setTrail(list) {
+        const els = [...trailEl.children];
+        let k = 0;
+        while (k < list.length && els[k] && els[k].dataset.key === list[k].key) k += 1;
+        els.slice(k).forEach((e) => e.remove());
+        list.forEach((ln, i) => {
+          let e = trailEl.children[i];
+          if (!e) {
+            e = h(`<div class="il-line fresh" data-key="${ln.key}">${g3()}<span></span></div>`);
+            trailEl.append(e);
+          }
+          e.querySelector('.g3').dataset.state = ln.state || 'done';
+          e.querySelector('span:last-child').innerHTML = ln.text;
+        });
+        return [...trailEl.children];
+      }
+      // A step swap inside the page: the old section lifts out where it stood; the new one rises.
+      function show(html, back) {
+        bar.innerHTML = back ? BACK_BTN : '';
+        if (back) bar.querySelector('[data-back]').addEventListener('click', back);
+        const s = h(`<div class="il-sec enter">${html}</div>`);
+        if (sec) {
+          const o = sec;
+          Object.assign(o.style, { position: 'absolute', left: o.offsetLeft + 'px', top: o.offsetTop + 'px', width: o.offsetWidth + 'px' });
+          o.classList.remove('enter'); o.classList.add('leave'); o.inert = true;
+          setTimeout(() => o.remove(), 180);
+        }
+        page.append(s); sec = s; page.scrollTop = 0;
+        return s;
+      }
+      const head = (title, sub) => `<h1 class="t-title" data-title>${title}</h1>${sub ? `<p class="t-callout" data-sub>${sub}</p>` : ''}`;
+      const list = (words, entry) => `<div class="il-list" data-list>${words.map((w, i) => `<div class="il-w" data-k="${i}"><span class="n-mono">${i + 1}</span>${cw(w, entry ? 0 : i * 30)}</div>`).join('')}</div>`;
+
+      function welcome() {
+        fresh();
+        const feat = (t) => `<div class="il-line">${g3('rest')}<span>${t}</span></div>`;
+        const s = show(`<div class="il-mark" data-mark role="img" aria-label="felt"></div>${head('Your bitcoin,<br>in your pocket', 'A simple, self-custodial Bitcoin wallet.')}
+          <div class="il-feats">${feat('Your keys stay on this phone')}${feat('No account, no sign-up')}${feat('Twelve words bring it back')}</div>`);
+        setTrail([]);
+        const g = cellGrid(54, 81, { rest: () => (isDark() ? 0.16 : 0.09) });
+        s.querySelector('[data-mark]').append(g.c);
+        writeF(g);
+        // The three promises tick, one after another, as the f finishes.
+        [...s.querySelectorAll('.il-feats .g3')].forEach((e, k) => later(RM ? 0 : 900 + k * 140, () => { e.dataset.state = 'done'; }));
+        ch.set([
+          { label: 'Create Wallet', kind: 'prim', onClick: () => seed(true) },
+          { label: 'Restore Wallet', onClick: restoreMethod },
+        ], '');
+      }
+
+      function seed(making) {
+        const signal = fresh();
+        const s = show(`${head('Your seed phrase', 'Write these 12 words down, in order.')}${list(WORDS)}
+          <div class="il-under" data-under><button class="link" data-show><span>Show words</span></button><button class="link" data-copy hidden><span>Copy</span></button></div>
+          <div class="il-ask" data-ask hidden><div class="il-q" data-q aria-live="polite"></div><div class="il-chips" data-chips></div><div class="notice" data-note aria-live="polite"></div></div>`,
+        () => (mode === 'check' ? toSeen() : welcome()));
+        const rows = [...s.querySelectorAll('.il-w')];
+        const words = rows.map((r) => r.querySelector('.cw'));
+        const showBtn = s.querySelector('[data-show]'), copy = s.querySelector('[data-copy]');
+        const under = s.querySelector('[data-under]'), ask = s.querySelector('[data-ask]');
+        const q = s.querySelector('[data-q]'), chips = s.querySelector('[data-chips]'), note = s.querySelector('[data-note]');
+        let mode = making ? 'making' : 'hidden', seen = !making;
+        const NEW = { key: 'new', text: '<b>New wallet</b>' };
+
+        const arm = () => {
+          if (mode === 'check') return ch.set([{ label: 'Continue', kind: 'prim', disabled: k < 2, onClick: ready }], '');
+          ch.set([{ label: "I've Written Them Down", kind: 'prim', disabled: !seen || mode === 'making', onClick: check }], '<p class="acc-line">Anyone with these words can take your bitcoin.</p>');
+        };
+        const setShown = (on) => {
+          words.forEach((w, i) => { w.style.setProperty('--d', on ? `${i * 30}ms` : '0ms'); w.toggleAttribute('data-shown', on); });
+          swapText(showBtn.querySelector('span'), on ? 'Hide words' : 'Show words');
+          copy.hidden = !on;
+        };
+        showBtn.addEventListener('click', () => {
+          if (mode === 'making') return;
+          mode = mode === 'shown' ? 'hidden' : 'shown';
+          seen = true; setShown(mode === 'shown'); arm();
+        }, { signal });
+        copy.addEventListener('click', () => copyWords(copy), { signal });
+
+        if (making) {
+          // The words are made in place: the list's cells flicker, the line at the top works.
+          ch.set([{ label: "I've Written Them Down", kind: 'prim', loading: true }], '');
+          showBtn.setAttribute('aria-disabled', 'true');
+          const [line] = setTrail([{ ...NEW, text: 'Making your seed phrase', state: 'work' }]);
+          const stopA = workCells([...line.querySelectorAll('.g3 i')]);
+          const stopB = workCells([...s.querySelectorAll('.il-list .cells i')]);
+          later(RM ? 500 : 950, () => {
+            stopA(); stopB();
+            setTrail([NEW]);
+            showBtn.removeAttribute('aria-disabled');
+            mode = 'hidden'; arm();
+          });
+        } else { setTrail([NEW]); arm(); }
+
+        // The check, woven into the list: the words go back to cells and two rows ask for theirs.
+        const ASK = [
+          { n: 4, opts: ['ladder', 'lumber', 'velvet'] },
+          { n: 9, opts: ['sketch', 'shadow', 'stable'] },
+        ];
+        let k = 0, busy = false;
+        const render = () => {
+          rows.forEach((r, i) => {
+            const a = ASK.findIndex((x) => x.n - 1 === i);
+            if (a < 0 || a < k) r.removeAttribute('data-ask');
+            else r.setAttribute('data-ask', a === k ? 'now' : 'later');
+          });
+          if (k >= 2) {
+            q.innerHTML = 'Both words match.';
+            chips.innerHTML = '';
+            return;
+          }
+          q.innerHTML = `Which is word <b>${ASK[k].n}</b>?`;
+          chips.innerHTML = ASK[k].opts.map((w) => `<button class="chip" data-w="${w}">${w}</button>`).join('');
+          note.textContent = '';
+        };
+        function check() {
+          mode = 'check'; k = 0; busy = false;
+          setShown(false);
+          under.hidden = true; ask.hidden = false;
+          swapText(s.querySelector('[data-title]'), 'Check two words');
+          swapText(s.querySelector('[data-sub]'), 'From your paper, not from the screen.');
+          setTrail([NEW, { key: 'seed', text: 'Seed phrase written down' }]);
+          render(); arm();
+        }
+        function toSeen() {
+          mode = 'shown';
+          rows.forEach((r) => r.removeAttribute('data-ask'));
+          under.hidden = false; ask.hidden = true;
+          swapText(s.querySelector('[data-title]'), 'Your seed phrase');
+          swapText(s.querySelector('[data-sub]'), 'Write these 12 words down, in order.');
+          setTrail([NEW]);
+          setShown(true); arm();
+        }
+        chips.addEventListener('click', (e) => {
+          const b = e.target.closest('.chip');
+          if (!b || busy || k >= 2) return;
+          const a = ASK[k];
+          if (b.dataset.w === WORDS[a.n - 1]) {
+            busy = true; b.setAttribute('data-right', ''); note.textContent = '';
+            const w = words[a.n - 1];
+            w.style.setProperty('--d', '0ms'); w.setAttribute('data-shown', '');
+            k += 1;
+            if (k === 2) { render(); arm(); busy = false; return; }
+            later(RM ? 120 : 320, () => {
+              chips.setAttribute('data-swapping', '');
+              later(200, () => { render(); chips.removeAttribute('data-swapping'); busy = false; });
+            });
+          } else {
+            chips.querySelectorAll('[data-wrong]').forEach((x) => x.removeAttribute('data-wrong'));
+            b.setAttribute('data-wrong', '');
+            note.textContent = `That isn't word ${a.n}. Check your paper, or go back to see the words.`;
+          }
+        }, { signal });
+
+        function ready() {
+          fresh();
+          show(head('Your wallet is ready', 'Your 12 words restore it on any phone.'));
+          setTrail([NEW, { key: 'seed', text: 'Seed phrase written down' }, { key: 'check', text: 'Two words checked' }]);
+          ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(false) }], '');
+        }
+      }
+
+      const RESTORE = { key: 'restore', text: '<b>Restore a wallet</b>' };
+      function restoreMethod() {
+        const signal = fresh();
+        const s = show(`${head('Restore a wallet', 'From your iCloud backup, or your 12 words.')}
+          <div class="il-opts">
+            <button class="il-opt" data-icloud><b>From iCloud</b><span>Backed up Nov 28, 2026 at 9:14 PM</span></button>
+            <button class="il-opt" data-words><b>With your 12 words</b><span>Type them, or paste them</span></button>
+          </div>`, welcome);
+        setTrail([]);
+        s.querySelector('[data-icloud]').addEventListener('click', icloud, { signal });
+        s.querySelector('[data-words]').addEventListener('click', entry, { signal });
+        ch.set([], '');
+      }
+
+      function icloud() {
+        fresh();
+        show(head('Wallet found in iCloud', 'Backed up Nov 28, 2026 at 9:14 PM. Your seed phrase is in iCloud Keychain.'), restoreMethod);
+        setTrail([RESTORE]);
+        const go = () => { ch.set([{ label: 'Restore Wallet', kind: 'prim', loading: true }], ''); later(700, () => scan({ key: 'from', text: 'iCloud backup from Nov 28' })); };
+        ch.set([{ label: 'Restore Wallet', kind: 'prim', onClick: go }], '');
+      }
+
+      // The same list as the backup, filled by typing.
+      function entry() {
+        fresh();
+        const s = show(`${head('Enter your 12 words', 'One at a time, or paste them.')}${list(Array(12).fill(''), true)}${ENTRY_HTML}`, restoreMethod);
+        setTrail([RESTORE]);
+        const rows = [...s.querySelectorAll('.il-w')];
+        let prev = 0, ready = false;
+        const arm = (loading = false) => ch.set([{ label: 'Continue', kind: 'prim', disabled: !ready, loading, onClick: go }], '');
+        const go = () => { arm(true); later(700, () => scan({ key: 'from', text: '12 words entered' })); };
+        const se = seedEntry(s, (words) => {
+          rows.forEach((r, i) => {
+            const c = r.querySelector('.cw');
+            if (i < words.length) {
+              if (!c.hasAttribute('data-shown')) {
+                c.querySelector('.word').textContent = words[i];
+                c.style.setProperty('--d', `${Math.max(0, i - prev) * 30}ms`);
+                c.setAttribute('data-shown', '');
+              }
+            } else c.removeAttribute('data-shown');
+            r.toggleAttribute('data-next', i === words.length);
+          });
+          prev = words.length;
+          ready = words.length === 12; arm();
+        });
+        later(RM ? 0 : 300, () => se.focus());
+      }
+
+      function scan(from) {
+        fresh();
+        const s = show(`${head('Looking for your bitcoin', 'This can take a minute.')}
+          <div class="il-live"><div class="il-line" data-live>${g3('work')}<span data-txt aria-live="off">Block ${fmtHeight(NEXT_HEIGHT - 1)}</span></div></div>`);
+        setTrail([RESTORE, from]);
+        ch.set([], '');
+        const line = s.querySelector('[data-live]'), txt = s.querySelector('[data-txt]');
+        const stop = workCells([...line.querySelectorAll('.g3 i')]);
+        let hgt = NEXT_HEIGHT - 1;
+        const tick = every(RM ? 600 : 140, () => { hgt -= 1800 + Math.floor(Math.random() * 6400); txt.textContent = `Block ${fmtHeight(hgt)}`; });
+        later(2800, () => {
+          stop(); clearInterval(tick);
+          line.querySelector('.g3').dataset.state = 'ok';
+          swapText(txt, `Found ${fmtSats(RESTORED.sats)}`);
+          swapText(s.querySelector('[data-title]'), 'Wallet restored');
+          swapText(s.querySelector('[data-sub]'), 'Your bitcoin is back.');
+          ch.set([{ label: 'Open Wallet', kind: 'prim', onClick: () => openWallet(true) }], '');
+        });
+      }
+
+      // The handoff: the page folds away, bottom line first, and the wallet takes its place.
+      function openWallet(restored) {
+        fresh();
+        const w = h(walletHTML());
+        root.insertBefore(w, page);
+        if (restored) setRestored(w, false);
+        else blockStrip(w.querySelector('[data-wstrip]'), { firstArrival: 5000 });
+        ch.hide(); page.inert = true;
+        if (RM) {
+          page.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, easing: 'ease-out', fill: 'forwards' });
+          w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out', fill: 'backwards' });
+          later(220, () => { page.remove(); ch.el.remove(); });
+          return;
+        }
+        const pieces = [...trailEl.children, ...(sec ? [...sec.children] : [])].filter((n) => !n.hidden).reverse();
+        pieces.forEach((n, k) => n.animate(
+          [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateY(-10px)', filter: 'blur(3px)' }],
+          { duration: 200, delay: k * 32, easing: 'cubic-bezier(0.23, 1, 0.32, 1)', fill: 'forwards' },
+        ));
+        const at = Math.max(0, pieces.length * 32 + 200 - 120);
+        w.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 280, delay: at, easing: 'ease-out', fill: 'backwards' });
+        w.querySelector('.hero').animate([{ transform: 'translateY(8px)' }, { transform: 'none' }], { duration: 320, delay: at, easing: 'cubic-bezier(0.25, 1, 0.5, 1)', fill: 'backwards' });
+        later(at + 320, () => { page.remove(); ch.el.remove(); });
+      }
+
+      welcome();
+    },
+  };
+}
+
+// ---------------- picker wiring (from the skill's reference) ----------------
+const variants = [fieldVariant(), sealVariant(), inlineVariant()];
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function mount(i) {
+  disposers.forEach((fn) => { try { fn(); } catch (e) {} });
+  disposers = []; redraws.clear();
+  stageEl.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => {
+    const v = variants[i];
+    about.innerHTML = `<b>${v.name}</b>${v.about}`;
+    try { v.mount(stageEl); } catch (err) { console.error(err); }
+  });
+}
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true');
+    else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay?.addEventListener('click', () => mount(current));
+window.addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+let requested = 1;
+try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>

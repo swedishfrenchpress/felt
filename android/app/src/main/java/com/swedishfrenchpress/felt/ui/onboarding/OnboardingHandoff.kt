@@ -1,12 +1,13 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.EaseOut
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -17,13 +18,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -33,45 +32,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-// MARK: Onboarding handoff
+// MARK: Onboarding handoff (Seal)
 //
-// The closing beat of onboarding: a full-screen curtain, the page colour with
-// the onboarding field's ribbons on it, that sweeps down over the last
-// onboarding screen, holds while the app gate flips beneath it, then
-// dissolves to reveal the wallet already in place. Defined under the
-// onboarding motion exemption and owned by onboarding: CashuApp only mounts
-// the host; nothing here is referenced by wallet-proper code. The gate's own
-// transition spec is untouched; it simply plays unseen under the cover.
-//
-// Choreography (T = a completion call site firing `begin`):
-//   T+0        curtain reveals top to bottom (450ms, soft 30%-height edge)
-//   T+450ms    gate flip under full cover: the root swap is invisible
-//   T+750ms    the curtain dissolves (1000ms, linear driver; the easing
-//              lives in the stages). Nothing translates and no edge travels:
-//              a moving plane reads as a slide and a moving edge reads as a
-//              wipe, and both are the wrong register for the last beat of
-//              onboarding. Three things run off one progress value: the
-//              opaque scrim clears early (by 42%), so the wallet arrives
-//              behind ribbons that are still there rather than by a cut;
-//              the ribbons fade after it; and a screen-anchored top bias
-//              deepens so the field clears from the top down. The ribbons
-//              keep drifting throughout.
-//   T+1750ms   session ends, overlay unmounts
-//
-// Under Reduce Motion the overlay never shows and completion runs
-// immediately: the app gate's plain crossfade is the entire transition
-// (opacity-or-nothing).
+// Seal's closing beat: the 220dp cell grid (closed padlock or green check)
+// flies from its measured stage frame down into the centre Wallet tab over
+// 360ms (`SealEaseInOut`), scaling to 0.22 (~48dp) while the background scrim
+// dissolves to reveal the live wallet beneath. No ribbons, no curtain.
 
-/** One completion handoff. Owns the closure that flips the app gate; dies
- * with the overlay. */
+internal enum class OnboardingHandoffGrid {
+    ClosedPadlock,
+    FoundCheck,
+}
+
 internal class OnboardingHandoffSession(
+    val grid: OnboardingHandoffGrid,
+    val sourceRect: Rect?,
     private val complete: suspend () -> Unit,
 ) {
     private var didComplete = false
 
-    /** The gate flip, run under full cover. Idempotent, and non-cancellable
-     * once started, so a torn-down host can never abandon a half-finished
-     * completion. */
     suspend fun runComplete() {
         if (didComplete) return
         didComplete = true
@@ -79,18 +58,17 @@ internal class OnboardingHandoffSession(
     }
 }
 
-/** Hoisted in CashuAppContent — above the gate's AnimatedContent, so the
- * choreography's lifetime survives the onboarding teardown it conceals —
- * and handed to OnboardingScreen as a parameter. `begin` is the single
- * entry point for every completion path. */
 internal class OnboardingHandoffController {
     var session by mutableStateOf<OnboardingHandoffSession?>(null)
         private set
 
-    /** No-ops while a handoff is already running (double-tap guard). */
-    fun begin(complete: suspend () -> Unit) {
+    fun begin(
+        grid: OnboardingHandoffGrid = OnboardingHandoffGrid.ClosedPadlock,
+        sourceRect: Rect? = null,
+        complete: suspend () -> Unit,
+    ) {
         if (session != null) return
-        session = OnboardingHandoffSession(complete)
+        session = OnboardingHandoffSession(grid = grid, sourceRect = sourceRect, complete = complete)
     }
 
     fun end() {
@@ -98,49 +76,13 @@ internal class OnboardingHandoffController {
     }
 }
 
-/** Soft leading edge of the sweep, as a fraction of screen height. */
-private const val SweepEdge = 0.30f
-
-/** The erosion progress by which the opaque scrim is fully gone. Early, so the
- * wallet stands behind ribbons that are still substantially there: the
- * reveal is a change of material, not a change of screen. */
-private const val ScrimClear = 0.42f
-
-/** Depth of the screen-anchored top bias, as a fraction of screen height.
- * Fixed geometry: only its strength animates, so nothing ever travels. */
-private const val TopBiasDepth = 0.55f
-
-private const val SweepInMs = 450
-private const val HoldMs = 300
-private const val ErosionMs = 1000
-
-/** Smoothstepped so the scrim neither snaps at the start nor lingers. */
-private fun scrimOpacity(erosion: Float): Float {
-    val u = (erosion / ScrimClear).coerceIn(0f, 1f)
-    return 1f - u * u * (3f - 2f * u)
-}
-
-/** The ribbons hold while the scrim clears, then fade out behind it. */
-private fun fieldOpacity(erosion: Float): Float {
-    val u = ((erosion - 0.2f) / 0.8f).coerceIn(0f, 1f)
-    return 1f - u * u * (3f - 2f * u)
-}
-
-/** The curtain itself: an opaque scrim plus the full-bleed drifting field,
- * revealed by a sweeping mask. Blocks all input while it runs — the
- * half-born wallet beneath must not be tappable. */
 @Composable
 internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
     val session = controller.session ?: return
     val reducedMotion = rememberReducedMotion()
-    // Latched at session start: a mid-run system toggle must not restructure
-    // the choreography under itself.
     val skipOverlay = remember(session) { reducedMotion }
 
     if (skipOverlay) {
-        // Reduce Motion: no curtain — completion runs immediately (in this
-        // hoisted scope, which outlives OnboardingScreen's) and the app
-        // gate's plain crossfade is the whole transition.
         LaunchedEffect(session) {
             session.runComplete()
             controller.end()
@@ -150,23 +92,15 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
 
     val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
+    val density = LocalDensity.current
 
-    val sweep = remember(session) { Animatable(0f) }
+    val flight = remember(session) { Animatable(0f) }
+    val backdropAlpha = remember(session) { Animatable(1f) }
+    val gridAlpha = remember(session) { Animatable(1f) }
 
-    /** 0 (intact) → 1 (gone). The single driver of the exit: the scrim, the
-     * ribbons' fade and the top bias are all pure functions of it, so the
-     * curtain clears as one material rather than as three overlapping
-     * animations. */
-    val erosion = remember(session) { Animatable(0f) }
-
-    // Backgrounding escape hatch: run the flip if it hasn't happened and drop
-    // the overlay with no animation, so a mid-sweep exit can never strand the
-    // user in a half-finished handoff. Nobody sees the cut.
     DisposableEffect(session, lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_STOP) {
-                // NonCancellable job: ending the session below unmounts this
-                // host and disposes `scope`, and the flip must survive that.
                 scope.launch(NonCancellable) { session.runComplete() }
                 controller.end()
             }
@@ -175,47 +109,16 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    Box(
-        Modifier
+    val gridMode = when (session.grid) {
+        OnboardingHandoffGrid.ClosedPadlock -> SealGridMode.ClosedPadlock(pulse = false)
+        OnboardingHandoffGrid.FoundCheck -> SealGridMode.FoundCheck(animated = false)
+    }
+
+    val navBottomPx = WindowInsets.navigationBars.getBottom(density).toFloat()
+
+    BoxWithConstraints(
+        modifier = Modifier
             .fillMaxSize()
-            .graphicsLayer {
-                // The masks need scrim + field flattened into one layer
-                // first, or DstIn would knock through to the wallet beneath.
-                compositingStrategy = CompositingStrategy.Offscreen
-            }
-            .drawWithContent {
-                drawContent()
-                // The sweep: an opaque column one screen tall with a soft
-                // 30%-height trailing edge, slid from fully above the window
-                // (nothing visible) to covering it exactly (fully opaque).
-                val columnHeight = size.height * (1f + SweepEdge)
-                val top = (sweep.value - 1f) * columnHeight
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0f to Color.Black,
-                        1f / (1f + SweepEdge) to Color.Black,
-                        1f to Color.Transparent,
-                        startY = top,
-                        endY = top + columnHeight,
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-                // The exit's only geometry, and it never moves: a fixed
-                // gradient whose strength grows with the erosion, so the field
-                // clears from the top down.
-                if (erosion.value > 0f) {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 1f - erosion.value),
-                            1f to Color.Black,
-                            startY = 0f,
-                            endY = size.height * TopBiasDepth,
-                        ),
-                        blendMode = BlendMode.DstIn,
-                    )
-                }
-            }
-            // Full-screen input block while the wallet is half-born.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -224,36 +127,56 @@ internal fun OnboardingHandoffHost(controller: OnboardingHandoffController) {
                 }
             },
     ) {
-        // The scrim clears early and on its own curve, so the wallet is
-        // already standing behind the ribbons when they begin to go.
-        // graphicsLayer, not a recomposing alpha: the read happens in the draw
-        // phase.
+        val screenW = constraints.maxWidth.toFloat()
+        val screenH = constraints.maxHeight.toFloat()
+        val gridPx = with(density) { 220.dp.toPx() }
+        val gridDp = with(density) { (session.sourceRect?.width ?: gridPx).toDp() }
+        val startCx = session.sourceRect?.center?.x ?: (screenW / 2f)
+        val startCy = session.sourceRect?.center?.y ?: (screenH * 0.36f)
+        val targetCx = screenW / 2f
+        val targetCy = screenH - navBottomPx - with(density) { 36.dp.toPx() }
+        val half = (session.sourceRect?.width ?: gridPx) / 2f
+
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = scrimOpacity(erosion.value) }
+                .graphicsLayer { alpha = backdropAlpha.value }
                 .background(MaterialTheme.colorScheme.background),
         )
-        // Full-bleed: the sweep is the only mask. The same field as behind
-        // the welcome screen, standing out a little more.
-        WrapField(
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer { alpha = fieldOpacity(erosion.value) },
-            strength = WrapFieldLook.CURTAIN_STRENGTH,
+
+        SealCellGrid(
+            mode = gridMode,
+            size = gridDp,
+            interactive = false,
+            modifier = Modifier.graphicsLayer {
+                val u = flight.value
+                val cx = startCx + (targetCx - startCx) * u
+                val cy = startCy + (targetCy - startCy) * u
+                val s = 1f + (0.22f - 1f) * u
+                translationX = cx - half
+                translationY = cy - half
+                scaleX = s
+                scaleY = s
+                alpha = gridAlpha.value
+            },
         )
 
         LaunchedEffect(session) {
-            launch { sweep.animateTo(1f, tween(SweepInMs, easing = EaseOut)) }
-            delay(SweepInMs.toLong())
-            // The gate flip, under full cover: the root swap is invisible.
+            // Flip the root gate immediately behind the opaque backdrop so the
+            // wallet is live as the backdrop clears and the padlock lands.
             session.runComplete()
 
-            delay(HoldMs.toLong())
-            // Linear driver on purpose: every stage of the exit carries its
-            // own smoothstep, so easing the driver too would double-ease the
-            // dissolve and stall it in the middle.
-            erosion.animateTo(1f, tween(ErosionMs, easing = LinearEasing))
+            launch {
+                flight.animateTo(1f, tween(durationMillis = 360, easing = SealEaseInOut))
+            }
+            launch {
+                backdropAlpha.animateTo(0f, tween(durationMillis = 260, delayMillis = 80, easing = SealEaseOut))
+            }
+            launch {
+                gridAlpha.animateTo(0f, tween(durationMillis = 110, delayMillis = 260, easing = SealEaseOut))
+            }
+
+            delay(400)
             controller.end()
         }
     }
