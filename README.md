@@ -115,6 +115,12 @@ you can check it somewhere that is not felt.
   2026: 17,866 sat moved in in block 978,957 and back out in block 978,959.
   Espresso's explorer lists the spend and passes it on every check it runs:
   <https://quantum.espressosys.com/#28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd>
+- Two full level 72 cycles on Bitcoin mainnet from a real Android phone
+  (OnePlus 15, Android 17), on 8 December 2026, including uninstalling while
+  the second move-in was still unconfirmed, restoring from the 12 words alone,
+  finding the spend in 0.26 seconds (10.1 million tries on 8 cores), and moving
+  back. Both spends passed Espresso's consensus verifier and the first was
+  indexed on Espresso's explorer as `p2wsh-pins`, level 72 (72.09 bits).
 - Spends made by felt's engine are accepted by Bitcoin Core's consensus
   library, and refused when changed by one satoshi.
 - Espresso's own tool can spend a vault made by felt's engine.
@@ -124,10 +130,6 @@ you can check it somewhere that is not felt.
 - **Not audited.** Neither the design nor felt's engine.
 - **Not Espresso's code, and not endorsed by them.** felt's engine was written
   for felt from their published design. Nothing of theirs is copied into it.
-- **Not yet tried on a real Android phone.** The Android app has the vault, with
-  an engine that gives the same vaults and the same spends as the iPhone one.
-  It has moved bitcoin in and back on an emulator on a private test network,
-  not yet on a phone or on mainnet.
 
 The full description, with the numbers, is in
 [`docs/product/VAULT.md`](docs/product/VAULT.md).

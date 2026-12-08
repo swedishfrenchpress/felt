@@ -76,6 +76,21 @@ interface WalletEngine {
     suspend fun revealNextReceiveAddress(): ReceiveAddress?
 
     /**
+     * Reserves a receive address for a vault move-back and marks it used so
+     * Receive never hands it out. Reveals a fresh address while fewer than 20
+     * revealed addresses are unused; otherwise claims the lowest unused one so
+     * the wallet stays inside the gap a restore scans.
+     */
+    suspend fun reserveReceiveAddress(): ReceiveAddress
+
+    /**
+     * Marks an external address as used in memory so Receive does not hand it
+     * out (for a vault move-back destination kept across an app restart before
+     * its spend is broadcast).
+     */
+    suspend fun markReceiveAddressUsed(address: String)
+
+    /**
      * The newest blocks on the server's chain, newest first: their heights
      * and times, for the block confirmation card and Home's empty state.
      * Nothing in the question is about this wallet. Takes its turn with the

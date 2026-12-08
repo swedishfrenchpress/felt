@@ -162,18 +162,23 @@ Shown:
   seconds, 17,878 sat back in the wallet. A spend found with no network was
   kept, not shown as sent, and sent again unchanged once the network was back.
   Bitcoin Core's consensus library accepted the spends.
+- Two full level 72 cycles on Bitcoin mainnet from a real Android phone
+  (OnePlus 15, Android 17), on 8 December 2026: moving in (121 vB), waiting for
+  Protected, moving back (1,060 vB), then moving into the next vault,
+  uninstalling while that move-in was still unconfirmed, restoring from the 12
+  words alone, finding the spend in 0.26 seconds (10.1 million tries on 8
+  cores), and moving back. Both move-backs passed Espresso's consensus verifier
+  (`qsb2.check.consensus`), and Espresso's explorer listed the first as
+  `p2wsh-pins`, level 72 (72.09 bits).
 
 Not shown yet:
 
 - How long the search takes on an iPhone. Nobody timed the first one.
-- Trying again after a send that did not go through, and finding a vault again
-  after restoring a wallet on another phone. Both are built; neither has a test.
+- Trying again on mainnet after a send that did not go through (tested on
+  regtest on Android, not yet on mainnet).
 
 ## What it is not
 
-- **Not yet tried on a real Android phone.** The Android app has the vault and
-  has moved bitcoin in and back on an emulator on regtest; it has not been used
-  on a phone or on mainnet.
 - **Not Espresso's tool.** Their tool makes a vault on a computer, is paid from
   any wallet, and spends to any address. In felt the vault lives inside the
   wallet: it is paid from the felt balance and pays back to the felt wallet.

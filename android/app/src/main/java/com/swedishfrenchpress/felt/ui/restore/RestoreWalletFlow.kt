@@ -41,6 +41,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.PasteOutcome
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Wallet.WalletErrorMessages
 import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
 import com.swedishfrenchpress.felt.Core.WalletManager
@@ -303,7 +304,7 @@ fun RestoreSeedStep(
 @Stable
 internal class RestoreScanState(
     private val scope: CoroutineScope,
-    private val scan: suspend () -> Unit,
+    private val scan: suspend () -> Long,
 ) {
     /** The server could not be reached; null while scanning. */
     var failure by mutableStateOf<String?>(null)
@@ -315,13 +316,18 @@ internal class RestoreScanState(
     var found by mutableStateOf(false)
         private set
 
+    /** Sats held in (or returning from) the vault, not counted in `walletState.balance`. */
+    var vaultBalance by mutableStateOf(0L)
+        private set
+
     fun start() {
         if (scanning || found) return
         scanning = true
         failure = null
+        vaultBalance = 0L
         scope.launch {
             try {
-                scan()
+                vaultBalance = scan()
                 found = true
             } catch (cancellation: CancellationException) {
                 throw cancellation
@@ -337,10 +343,16 @@ internal class RestoreScanState(
 }
 
 @Composable
-internal fun rememberRestoreScanState(walletManager: WalletManager): RestoreScanState {
+internal fun rememberRestoreScanState(
+    walletManager: WalletManager,
+    vaultManager: VaultManager? = null,
+): RestoreScanState {
     val scope = rememberCoroutineScope()
-    val state = remember(walletManager) {
-        RestoreScanState(scope, scan = walletManager::scanRestoredWallet)
+    val state = remember(walletManager, vaultManager) {
+        RestoreScanState(scope, scan = {
+            walletManager.scanRestoredWallet()
+            vaultManager?.refreshForRestore() ?: 0L
+        })
     }
     LaunchedEffect(state) { state.start() }
     return state
@@ -389,9 +401,11 @@ fun RestoreScanStep(
     walletManager: WalletManager,
     useBitcoinSymbol: Boolean,
     onDone: () -> Unit,
+    vaultManager: VaultManager? = null,
 ) {
-    val state = rememberRestoreScanState(walletManager)
+    val state = rememberRestoreScanState(walletManager, vaultManager)
     val walletState by walletManager.state.collectAsState()
+    val restoredBalance = walletState.balance + state.vaultBalance
     // The scan was the last thing this restore owed.
     LaunchedEffect(state.found) {
         if (!state.found) return@LaunchedEffect
@@ -420,7 +434,7 @@ fun RestoreScanStep(
             )
             Text(
                 text = when {
-                    state.found -> RestoreScanCopy.foundSubhead(walletState.balance)
+                    state.found -> RestoreScanCopy.foundSubhead(restoredBalance)
                     // The reason sits above the button; the line keeps its room.
                     state.failure != null -> " "
                     else -> RestoreScanCopy.Subhead
@@ -438,7 +452,7 @@ fun RestoreScanStep(
         ) {
             when {
                 state.found -> RestoreScanFound(
-                    balance = walletState.balance,
+                    balance = restoredBalance,
                     useBitcoinSymbol = useBitcoinSymbol,
                     modifier = Modifier.padding(horizontal = HeaderPadding),
                 )

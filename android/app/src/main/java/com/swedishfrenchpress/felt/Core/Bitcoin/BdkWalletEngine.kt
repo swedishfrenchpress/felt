@@ -317,6 +317,28 @@ class BdkWalletEngine(
         ReceiveAddress(revealed.index.toInt(), revealed.address.toString())
     }
 
+    override suspend fun reserveReceiveAddress(): ReceiveAddress = onLane {
+        val current = requireSession()
+        val reserved = if (current.canRevealReceiveAddress()) {
+            current.wallet.revealNextAddress(KeychainKind.EXTERNAL)
+        } else {
+            current.wallet.nextUnusedAddress(KeychainKind.EXTERNAL)
+        }
+        current.wallet.markUsed(KeychainKind.EXTERNAL, reserved.index)
+        current.wallet.persist(current.persister)
+        ReceiveAddress(reserved.index.toInt(), reserved.address.toString())
+    }
+
+    override suspend fun markReceiveAddressUsed(address: String) = onLane {
+        val current = requireSession()
+        val script = runCatching { Address(address, current.bdkNetwork).scriptPubkey() }.getOrNull()
+            ?: return@onLane
+        val derivation = current.wallet.derivationOfSpk(script) ?: return@onLane
+        if (derivation.keychain == KeychainKind.EXTERNAL) {
+            current.wallet.markUsed(KeychainKind.EXTERNAL, derivation.index)
+        }
+    }
+
     override suspend fun recentBlocks(): List<ChainBlock> = inTurn { turn ->
         val current = requireSession()
         val serverUrl = current.serverUrl
