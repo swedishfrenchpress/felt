@@ -1943,6 +1943,49 @@ refinements, after a review that argued against the endless turn.
   Espresso's checks", with no glow: never passed on nothing.
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
+### Vault moves
+
+*Added 2026-12-08, picked from prototypes (Named, then Padlock, then Linked
+padlock).* Bitcoin moved into the vault and moved back out is the wallet's own,
+so neither payment is "received" or "sent". The rule is the Transfer rule
+under History Rows: money moving between your own places.
+
+- **Rows.** Titled **Moved into vault** and **Moved out of vault** (**Moving
+  into vault** and **Moving out of vault** while a block is awaited), one source
+  for the row, the receipt and History's search:
+  `WalletTransaction.displayTitle(vaultMove:)`. The mark is the vault's, not an
+  arrow: the locked vault block for a move in, the empty vault block for a move
+  out, the same marks the vault row above wears (`VaultMoveIcon`,
+  `EmptyVaultMark`). The amount carries no sign and is never green; pending is
+  the muted amount, as on any row.
+- **No arrival.** A move back plays no "+N" beat, no received haptic, no
+  "Received" announcement and starts no Live Activity.
+- **Receipt picture.** In place of the block card, the vault's padlock grid
+  (`VaultReceiptGrid`): the 79 cells with the padlock shut for a move in, open
+  with nine cells green for a move out. It starts 300 ms after the receipt
+  opens, as the sheet settles: the padlock lights row by row, 40 ms apart (the
+  guarding grid's row stagger), each cell fading in and growing from 90% over
+  220 ms on the strong ease-out; then the nine turn green `blockCascade` apart,
+  growing to 115% as the search's found nine do. While the payment waits for
+  its block the padlock is a tone dimmer, and it brightens over 300 ms
+  (`blockTopUp`) when the block comes. Reduce Motion fades the grid in whole
+  over 200 ms. Under it, the card's title and line (In the vault, or Back in
+  your wallet, with the blocks it moved in), which cross-fade and are spoken
+  when the move lands.
+- **Linked halves.** The move in has a **Moved back out** row and the move out
+  a **Moved in** row, each giving the other half's amount and time. A tap shows
+  that receipt in the same sheet, title and all, cross-faded in place
+  (`FeltMotion.crossFade`, the two overlapping so the sheet keeps its height
+  through the fade) with a 2 pt blur while they pass (`BlurFade`, as on the
+  Theme page), its padlock lighting again. Reduce Motion keeps the plain fade. The rows carry no glyph: the whole row presses.
+- **The sum.** The move out adds it up: Moved in, Network fee (what the vault
+  held less what came back), **Back in your wallet** in semibold, then one line
+  on why moving back costs more. The vault is named in a To or From row, plain
+  text, where an address would be.
+- **Found from the words.** Every vault is worked out from the 12 words, so a
+  move made before this rule, or before a restore, reads the same once the
+  vault manager has looked at the wallet's history (`VaultManager.moves`).
+
 ### Notifications
 
 - **Received delta beat** (home screen): when `cashuTokenReceived` fires, the

@@ -17,6 +17,8 @@ struct TransactionRowView: View {
     var accessibilityHint: String = "Opens transaction details"
     @ObservedObject var settings: SettingsManager = .shared
     @ObservedObject var priceService: PriceService = .shared
+    /// Names a payment into or out of the wallet's vault as a vault move.
+    @ObservedObject var vault: VaultManager = .shared
     let onSelect: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -26,7 +28,8 @@ struct TransactionRowView: View {
     @ScaledMetric(relativeTo: .body) private var titleFloor: CGFloat = LedgerRowMetrics.titleFloor
 
     var body: some View {
-        let title = transaction.displayTitle
+        let move = vault.move(for: transaction)
+        let title = transaction.displayTitle(vaultMove: move)
         let (relativeDate, shortRelativeDate) = Self.formatRelativeDates(transaction.date)
         // A payment not yet in a block says so where the time sits: the
         // grey amount alone read as money already settled.
@@ -46,10 +49,10 @@ struct TransactionRowView: View {
                 // timestamps use their short form, and finally the amount
                 // scales down to `CashuTextRole.rowScaleFloor`.
                 if typeSize.isAccessibilitySize {
-                    stackedRow(title, subtitleFull, subtitleShort)
+                    stackedRow(title, subtitleFull, subtitleShort, move: move)
                 } else {
                     HStack(spacing: LedgerRowMetrics.gap) {
-                        icon
+                        icon(move)
 
                         VStack(alignment: .leading, spacing: 4) {
                             titleText(title, lineLimit: 1)
@@ -63,6 +66,7 @@ struct TransactionRowView: View {
 
                         TransactionAmountColumn(
                             transaction: transaction,
+                            isOwnMove: move != nil,
                             settings: settings,
                             priceService: priceService
                         )
@@ -76,13 +80,13 @@ struct TransactionRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(rowAccessibilityLabel(for: transaction, title: title, relativeDate: relativeDate))
+        .accessibilityLabel(rowAccessibilityLabel(for: transaction, title: title, relativeDate: relativeDate, isOwnMove: move != nil))
         .accessibilityHint(accessibilityHint)
     }
 
-    private func stackedRow(_ title: String, _ subtitleFull: String, _ subtitleShort: String) -> some View {
+    private func stackedRow(_ title: String, _ subtitleFull: String, _ subtitleShort: String, move: VaultMove?) -> some View {
         HStack(alignment: .top, spacing: LedgerRowMetrics.gap) {
-            icon
+            icon(move)
                 .padding(.top, max(0, (bodyLineHeight - LedgerRowMetrics.iconSize) / 2))
             VStack(alignment: .leading, spacing: 4) {
                 titleText(title, lineLimit: 2)
@@ -90,6 +94,7 @@ struct TransactionRowView: View {
                 TransactionAmountColumn(
                     transaction: transaction,
                     isStacked: true,
+                    isOwnMove: move != nil,
                     settings: settings,
                     priceService: priceService
                 )
@@ -98,9 +103,14 @@ struct TransactionRowView: View {
         }
     }
 
-    private var icon: some View {
-        TransactionIcon(direction: transaction.type)
-            .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
+    @ViewBuilder
+    private func icon(_ move: VaultMove?) -> some View {
+        if let move {
+            VaultMoveIcon(move: move)
+        } else {
+            TransactionIcon(direction: transaction.type)
+                .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
+        }
     }
 
     private func titleText(_ title: String, lineLimit: Int) -> some View {
@@ -112,11 +122,12 @@ struct TransactionRowView: View {
     private func rowAccessibilityLabel(
         for transaction: WalletTransaction,
         title: String,
-        relativeDate: String
+        relativeDate: String,
+        isOwnMove: Bool
     ) -> String {
         [
             title,
-            formatAmount(transaction),
+            formatAmount(transaction, isOwnMove: isOwnMove),
             transaction.status == .completed ? "confirmed" : transaction.displayStatusText.lowercased(),
             relativeDate,
         ]
@@ -124,7 +135,7 @@ struct TransactionRowView: View {
         .joined(separator: ", ")
     }
 
-    private func formatAmount(_ transaction: WalletTransaction) -> String {
+    private func formatAmount(_ transaction: WalletTransaction, isOwnMove: Bool) -> String {
         if settings.hideBalances { return AmountFormatter.hiddenRowAmountAccessibility }
         let value = AmountFormatter.displayLedgerAmount(
             amountSats: transaction.amount,
@@ -134,7 +145,7 @@ struct TransactionRowView: View {
             currencyCode: settings.bitcoinPriceCurrency,
             useBitcoinSymbol: settings.useBitcoinSymbol
         ).primary
-        guard !transaction.isUnsettled else { return value }
+        guard !transaction.isUnsettled, !isOwnMove else { return value }
         return transaction.type == .incoming ? "+\(value)" : value
     }
 

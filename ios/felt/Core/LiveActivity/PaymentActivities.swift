@@ -88,10 +88,12 @@ final class PaymentActivities {
         previous: [String: WalletTransaction],
         transactions: [WalletTransaction],
         tip: UInt32?,
-        startingArrivals: Bool
+        startingArrivals: Bool,
+        isOwnMove: (String) -> Bool = { _ in false }
     ) {
         if startingArrivals {
-            for arrival in PaymentActivityContent.arrivals(previous: previous, current: transactions, tip: tip) {
+            for arrival in PaymentActivityContent.arrivals(previous: previous, current: transactions, tip: tip)
+            where !isOwnMove(arrival.id) {
                 startReceived(arrival, tip: tip)
             }
         }
