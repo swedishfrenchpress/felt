@@ -29,7 +29,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2?v=2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=51">
+<link rel="stylesheet" href="styles.css?v=52">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -263,6 +263,8 @@
     </div>
   </section>
 
+  <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
+
 </main>
 
 <footer>
@@ -307,7 +309,6 @@
       <p class="fine">Unaudited. Use only an amount you could lose.</p>
     </div>
   </div>
-  <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
 </footer>
 
 <script>
@@ -784,19 +785,17 @@
     syncScroll();
   })();
 
-  // The footer ends on felt's name, drawn in the vault's cells.
+  // Under the closing call to action, felt's name drawn in the vault's cells.
   (function () {
     var box = document.getElementById("mark");
     if (!box || !window.IntersectionObserver) return;
     var cv = box.querySelector("canvas"), ctx = cv.getContext && cv.getContext("2d");
     if (!ctx) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var fine = window.matchMedia("(hover: hover) and (pointer: fine)");
     var INK = "#f5f5f7";
 
     var W = 0, H = 0, pitch = 0, cols = 0, rows = 0, lit = [], born = [];
     var t0 = 0, shown = false, frame = 0;
-    var lens = { x: -999, y: -999, tx: -999, ty: -999, k: 0, tk: 0 };
     var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
 
     function layout() {
@@ -845,34 +844,21 @@
     function paint(now) {
       if (!W) return;
       ctx.clearRect(0, 0, W, H);
-      var age = shown ? (still.matches ? 1e9 : now - t0) : -1, R = pitch * 9, base = pitch * 0.62;
+      var age = shown ? (still.matches ? 1e9 : now - t0) : -1, base = pitch * 0.62;
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
         var i = r * cols + c, cx = c * pitch + pitch / 2, cy = r * pitch + pitch / 2;
-        var d = Math.sqrt((cx - lens.x) * (cx - lens.x) + (cy - lens.y) * (cy - lens.y));
-        var f = lens.k * Math.pow(Math.max(0, 1 - d / R), 2);
         var appear = age < 0 ? 0 : ease((age - born[i]) / 260);
-        if (!lit[i]) { cell(cx, cy, pitch * (0.62 + 0.24 * f), 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)) + 0.42 * f, INK); continue; }
+        if (!lit[i]) { cell(cx, cy, pitch * 0.62, 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)), INK); continue; }
         cell(cx, cy, base * (0.9 + 0.1 * appear), appear, INK);
       }
       ctx.globalAlpha = 1;
     }
     function tick(now) {
-      lens.x += (lens.tx - lens.x) * 0.2; lens.y += (lens.ty - lens.y) * 0.2; lens.k += (lens.tk - lens.k) * 0.14;
       paint(now);
       var entering = shown && !still.matches && now - t0 < 1000;
-      var moving = Math.abs(lens.tk - lens.k) > 0.002 || (lens.k > 0.01 && Math.abs(lens.tx - lens.x) + Math.abs(lens.ty - lens.y) > 0.5);
-      frame = entering || moving ? requestAnimationFrame(tick) : 0;
+      frame = entering ? requestAnimationFrame(tick) : 0;
     }
     function kick() { if (!frame) frame = requestAnimationFrame(tick); }
-    if (fine.matches && !still.matches) {
-      cv.addEventListener("pointermove", function (e) {
-        var b = cv.getBoundingClientRect();
-        lens.tx = e.clientX - b.left; lens.ty = e.clientY - b.top;
-        if (lens.k < 0.01) { lens.x = lens.tx; lens.y = lens.ty; }
-        lens.tk = 1; kick();
-      });
-      cv.addEventListener("pointerleave", function () { lens.tk = 0; kick(); });
-    }
     var io = new IntersectionObserver(function (es) {
       if (es[0].isIntersecting && !shown) { shown = true; t0 = performance.now(); kick(); io.disconnect(); }
     }, { threshold: 0.35 });
