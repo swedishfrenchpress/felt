@@ -78,6 +78,21 @@ final class ShrincsVaultUITests: XCTestCase {
         XCTAssertEqual(app.descendants(matching: .any).matching(leafTwo).count, 0)
     }
 
+    func testDoneLeavesTheVaultOnTheLeafAfterTheConfirmedOne() {
+        // Leaf 189 signed and confirmed: it was marked spent as it signed.
+        let app = launch(page: "vault-shrincs", data: "many")
+        let done = app.buttons["shrincs-next"]
+        XCTAssertTrue(done.waitForExistence(timeout: 15))
+        XCTAssertTrue(waitForStage(app, toBeginWith: "Confirmed", timeout: 3), stage(app).label)
+        done.tap()
+
+        let row = app.buttons["shrincs-toggle-path"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.label.contains("leaf 190"), row.label)
+        XCTAssertTrue(waitForStage(app, toBeginWith: "Protected", timeout: 3), stage(app).label)
+        XCTAssertTrue(stage(app).label.contains("Leaf 190 of 190"), stage(app).label)
+    }
+
     func testASignedSpendOffersNoCancel() {
         // Held just after it is signed: by then the spend has been sent.
         let app = launch(page: "vault-shrincs-signing", data: "one")

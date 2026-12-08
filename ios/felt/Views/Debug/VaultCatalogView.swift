@@ -295,7 +295,9 @@ private extension VaultCatalogView {
             s.amountSats = 10_000
             s.nextLeaf = 1
         case .many:
-            s.nextLeaf = 189
+            // Leaf 189 signed and confirmed: as in a live spend, it was marked
+            // spent as it signed, so the vault's next leaf is 190.
+            s.nextLeaf = 190
             s.stage = .confirmed(path: .stateful(leaf: 189))
         }
         if forceStateless { s.stateLost = true }
