@@ -50,6 +50,10 @@ object UiTestTags {
     const val VaultMoveOut = "felt.vault.move-out"
     const val VaultCancel = "felt.vault.cancel"
     const val VaultDone = "felt.vault.done"
+    const val VaultSearch = "felt.vault.search"
+    const val VaultLevelPicker = "felt.vault.level-picker"
+    const val VaultLevel72 = "felt.vault.level-72"
+    const val VaultLevel80 = "felt.vault.level-80"
 
     const val ReceiveScreen = "felt.screen.receive"
     const val ReceiveNewAddress = "felt.receive.new-address"
@@ -76,9 +80,15 @@ object UiTestTags {
     const val SettingsScreen = "felt.screen.settings"
     const val SettingsList = "felt.settings.list"
     const val SettingsTheme = "felt.settings.theme"
+    const val SettingsThemeScreen = "felt.screen.settings.theme"
+    const val SettingsThemePreview = "felt.settings.theme.preview"
+    const val SettingsThemeAppearance = "felt.settings.theme.appearance"
     const val BitcoinSymbolToggle = "felt.settings.bitcoin-symbol"
     const val SettingsServer = "felt.settings.server"
     const val SettingsNetwork = "felt.settings.network"
+    const val SettingsCheckForUpdates = "felt.settings.check-for-updates"
+    const val SettingsAutoUpdateToggle = "felt.settings.auto-update"
+    const val AppUpdateSheet = "felt.sheet.app-update"
     const val ServerScreen = "felt.screen.server"
     const val ServerUrl = "felt.server.url"
     const val ServerSave = "felt.server.save"
@@ -89,6 +99,8 @@ object UiTestTags {
     fun tab(route: String): String = "felt.tab.$route"
 
     fun seedSuggestion(index: Int): String = "felt.restore.seed.suggestion.$index"
+
+    fun themeOption(id: String): String = "felt.settings.theme.$id"
 
     fun transactionRow(id: String): String = "felt.history.${id.hashCode().toUInt().toString(16)}"
 }

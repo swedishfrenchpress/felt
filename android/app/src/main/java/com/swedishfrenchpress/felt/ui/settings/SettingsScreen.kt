@@ -14,20 +14,20 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.outlined.Contrast
+import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -46,12 +46,15 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsState
+import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
+import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
+import com.swedishfrenchpress.felt.Core.Update.UpdateCheckFeedback
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
+import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
-import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
@@ -65,7 +68,9 @@ fun SettingsScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
+    appUpdateManager: AppUpdateManager,
     onClose: () -> Unit,
+    onOpenTheme: () -> Unit,
     onOpenBackupRestore: () -> Unit,
     onOpenAppLock: () -> Unit,
     onOpenServer: () -> Unit,
@@ -73,20 +78,29 @@ fun SettingsScreen(
     contentPadding: PaddingValues,
 ) {
     val settings by settingsManager.state.collectAsState()
+    val updateState by appUpdateManager.state.collectAsState()
     val deletion = walletManager.deletionAction
     val deleting by deletion.running.collectAsState()
     val deletionError by deletion.error.collectAsState()
     val snackbar = remember { SnackbarHostState() }
+    val toastController = LocalConfirmationToastController.current
     LaunchedEffect(deletionError) {
         deletionError?.let { message ->
             snackbar.showSnackbar(message)
             deletion.acknowledgeError(message)
         }
     }
+    LaunchedEffect(appUpdateManager) {
+        appUpdateManager.feedback.collect { event ->
+            when (event) {
+                UpdateCheckFeedback.UpToDate -> toastController?.show("felt is up to date")
+                is UpdateCheckFeedback.Failed -> snackbar.showSnackbar(event.message)
+            }
+        }
+    }
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
-    var themePickerOpen by remember { mutableStateOf(false) }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -112,13 +126,23 @@ fun SettingsScreen(
         SettingsList(
             settings = settings,
             deleting = deleting,
-            onTheme = { themePickerOpen = true },
+            checkingForUpdates = updateState.phase is AppUpdatePhase.Checking,
+            availableUpdateVersion = updateState.availableUpdate?.versionName,
+            onTheme = onOpenTheme,
             onCurrency = { currencyPickerOpen = true },
             onUseBitcoinSymbol = settingsManager::setUseBitcoinSymbol,
             onOpenBackupRestore = onOpenBackupRestore,
             onOpenAppLock = onOpenAppLock,
             onOpenServer = onOpenServer,
             onNetwork = { networkPickerOpen = true },
+            onCheckForUpdates = {
+                if (updateState.availableUpdate != null) {
+                    appUpdateManager.presentAvailableUpdate()
+                } else {
+                    appUpdateManager.checkNow()
+                }
+            },
+            onAutoUpdateCheckChange = settingsManager::setAutoUpdateCheckEnabled,
             onOpenLicenses = onOpenLicenses,
             onDelete = { if (!deleting) confirmDelete = true },
             modifier = Modifier.padding(padding),
@@ -130,17 +154,6 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             priceService = priceService,
             onDismiss = { currencyPickerOpen = false },
-        )
-    }
-
-    if (themePickerOpen) {
-        ThemePickerSheet(
-            selected = settings.appearance,
-            onSelect = {
-                themePickerOpen = false
-                settingsManager.setAppearance(it)
-            },
-            onDismiss = { themePickerOpen = false },
         )
     }
 
@@ -178,6 +191,8 @@ fun SettingsScreen(
 internal fun SettingsList(
     settings: SettingsState,
     deleting: Boolean,
+    checkingForUpdates: Boolean = false,
+    availableUpdateVersion: String? = null,
     onTheme: () -> Unit,
     onCurrency: () -> Unit,
     onUseBitcoinSymbol: (Boolean) -> Unit,
@@ -185,6 +200,8 @@ internal fun SettingsList(
     onOpenAppLock: () -> Unit,
     onOpenServer: () -> Unit,
     onNetwork: () -> Unit,
+    onCheckForUpdates: () -> Unit = {},
+    onAutoUpdateCheckChange: (Boolean) -> Unit = {},
     onOpenLicenses: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier,
@@ -201,11 +218,8 @@ internal fun SettingsList(
         item("theme") {
             NavRow(
                 title = "Theme",
-                leadingIcon = Icons.Outlined.Contrast,
-                trailingValue = settings.appearance.title,
-                // A chooser that opens in place says so with the
-                // up-and-down chevron; the plain chevron promises a page.
-                trailingIcon = Icons.Outlined.UnfoldMore,
+                leadingIcon = Icons.Outlined.Palette,
+                trailingValue = settings.theme.title,
                 onClick = onTheme,
                 modifier = Modifier.testTag(UiTestTags.SettingsTheme),
             )
@@ -266,6 +280,26 @@ internal fun SettingsList(
         }
 
         item("about-header") { SectionHeader("About", contentPadding = SettingsHeaderPadding()) }
+        item("check-updates") {
+            NavRow(
+                title = if (availableUpdateVersion != null) "Update available" else "Check for updates",
+                leadingIcon = Icons.Outlined.SystemUpdate,
+                loading = checkingForUpdates,
+                trailingValue = availableUpdateVersion,
+                showChevron = availableUpdateVersion != null,
+                onClick = onCheckForUpdates,
+                modifier = Modifier.testTag(UiTestTags.SettingsCheckForUpdates),
+            )
+        }
+        item("auto-updates") {
+            ToggleRow(
+                title = "Automatic updates",
+                leadingIcon = Icons.Outlined.Autorenew,
+                checked = settings.autoUpdateCheckEnabled,
+                onCheckedChange = onAutoUpdateCheckChange,
+                modifier = Modifier.testTag(UiTestTags.SettingsAutoUpdateToggle),
+            )
+        }
         item("licenses") {
             NavRow(
                 title = "Licenses",

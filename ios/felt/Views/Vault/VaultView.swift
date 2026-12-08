@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultKit
 
 /// The vault while it is in use, on one screen: the amount, one line about
 /// it, the block confirmation card for the stage it is at, and one button.
@@ -62,6 +63,7 @@ struct VaultView: View {
             VStack(spacing: 12) {
                 if let notice {
                     InlineNotice(message: notice, severity: .error)
+                        .opaqueTextInBar()
                         .accessibilityIdentifier("vault-notice")
                 }
                 // One button gives way to the next with a fade, never a cut:
@@ -95,6 +97,21 @@ struct VaultView: View {
                 .accessibilityAddTraits(.isHeader)
             }
             .withoutSharedBackground()
+            if status.level == .level80 {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Text("Level 80")
+                        .cashuText(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                        .background(Color(.secondarySystemFill), in: Capsule())
+                        .accessibilityLabel("Security level 80")
+                }
+                .withoutSharedBackground()
+            }
         }
         .onAppear {
             // Back on the screen while a search runs: it is already in place.
@@ -243,7 +260,13 @@ struct VaultView: View {
         switch status.stage {
         case .movingIn:
             "On its way into the vault"
-        case .protected, .opening:
+        case .protected:
+            if let paused = status.pausedTries, paused > 0 {
+                "Paused at \(paused.millionsText) tries"
+            } else {
+                status.fee > 0 ? "\(sats(status.fee)) to move back" : "Protected"
+            }
+        case .opening:
             // The tries are counted in the card.
             status.fee > 0 ? "\(sats(status.fee)) to move back" : "Protected"
         case .sending:
@@ -266,11 +289,11 @@ struct VaultView: View {
         case .protected:
             // Every button here is the app's quiet filled one, as Send's
             // "Continue" and "Done" are: none of them shouts.
-            Button("Move back to wallet", action: onMoveOut)
+            Button(status.pausedTries ?? 0 > 0 ? "Resume opening" : "Move back to wallet", action: onMoveOut)
                 .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-move-out")
         case .opening:
-            Button("Cancel", role: .cancel, action: onCancel)
+            Button(status.level == .level80 ? "Pause" : "Cancel", role: .cancel, action: onCancel)
                 .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-cancel")
         case .movingOut, .movedOut:

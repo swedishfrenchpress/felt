@@ -6,6 +6,7 @@ import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToLong
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
+import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 
 /**
  * What is happening to the vault right now and what to expect next, in plain
@@ -50,24 +51,46 @@ object VaultExplainer {
      */
     const val SENDING_LINE = "Sending to the network"
 
-    /** What a person has to know before the first time, in the order it matters to them. */
-    val beforeFirstUse: List<VaultFact> = listOf(
-        VaultFact(
-            mark = VaultFact.Mark.Text("7×"),
-            title = "Moving back costs more",
-            detail = "About seven ordinary payments' worth of network fee.",
-        ),
-        VaultFact(
-            mark = VaultFact.Mark.Clock,
-            title = "Moving back takes a moment",
-            detail = "Your phone searches for the one transaction that opens the vault.",
-        ),
-        VaultFact(
-            mark = VaultFact.Mark.Exclamation,
-            title = "Experimental",
-            detail = "New and unaudited. Only use an amount you could lose.",
-        ),
-    )
+    /** What a person has to know before the first time, tailored to the chosen security level. */
+    fun beforeFirstUse(level: VaultLevel): List<VaultFact> = when (level) {
+        VaultLevel.LEVEL_80 -> listOf(
+            VaultFact(
+                mark = VaultFact.Mark.Text("7×"),
+                title = "Moving back costs more",
+                detail = "About seven ordinary payments' worth of network fee. Same at every level.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Clock,
+                title = "Moving back takes minutes",
+                detail = "Your phone tries about 3.7 billion transactions on average until nine of the vault's 79 secrets fit. You can pause and resume.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Exclamation,
+                title = "Experimental (Level 80)",
+                detail = "Espresso's default: 256× harder to forge per try (1 in 2⁸⁰) while your spend waits for a block. Still new and unaudited — only use an amount you could lose.",
+            ),
+        )
+        VaultLevel.LEVEL_64, VaultLevel.LEVEL_72 -> listOf(
+            VaultFact(
+                mark = VaultFact.Mark.Text("7×"),
+                title = "Moving back costs more",
+                detail = "About seven ordinary payments' worth of network fee. Same at every level.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Clock,
+                title = "Moving back takes seconds",
+                detail = "Your phone tries about 14.5 million transactions on average until nine of the vault's 79 secrets fit.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Exclamation,
+                title = "Experimental (Level 72)",
+                detail = "New and unaudited, and lighter than Espresso's default (1 in 2⁷² per try while your spend waits for a block), so opening takes seconds. Only use an amount you could lose.",
+            ),
+        )
+    }
+
+    /** Default facts for level 72. */
+    val beforeFirstUse: List<VaultFact> = beforeFirstUse(VaultLevel.LEVEL_72)
 
     fun facts(status: VaultStatus, formatSats: (Long) -> String): List<VaultFact> {
         val fee = formatSats(status.fee)
@@ -84,7 +107,7 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "The vault is locked by hashes",
-                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only this wallet can work those secrets out, from your 12 words. No signature guards it, so there is no signature for a quantum computer to forge.",
+                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only your 12 words can work those secrets out. The lock is mostly hashes: its one ordinary signature stays hidden until you move the bitcoin back, and is not enough on its own to take it.",
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Check,
@@ -96,7 +119,7 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "Your bitcoin is in the vault",
-                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only this wallet knows them.",
+                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only your 12 words can work them out.",
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Hidden,
@@ -128,7 +151,11 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Hand,
                     title = "Nothing has been sent yet",
-                    detail = "Cancel is safe. The bitcoin stays in the vault and you can start again.",
+                    detail = if (status.level == VaultLevel.LEVEL_80) {
+                        "Pause is safe. Your progress is saved so you can pick up right here later."
+                    } else {
+                        "Cancel is safe. The bitcoin stays in the vault and you can start again."
+                    },
                 ),
             )
             VaultStatus.Stage.Sending -> listOf(

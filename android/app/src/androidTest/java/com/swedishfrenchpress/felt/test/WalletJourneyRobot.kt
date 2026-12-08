@@ -19,7 +19,8 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
-import androidx.test.espresso.Espresso.pressBack
+import android.accessibilityservice.AccessibilityService
+import androidx.test.platform.app.InstrumentationRegistry
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 class WalletJourneyRobot(
@@ -134,7 +135,10 @@ class WalletJourneyRobot(
     }
 
     fun pressSystemBack(): WalletJourneyRobot {
-        pressBack()
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation()
+            .uiAutomation
+            .performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         compose.waitForIdle()
         return this
     }

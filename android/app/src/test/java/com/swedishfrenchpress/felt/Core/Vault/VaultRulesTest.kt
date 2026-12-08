@@ -7,6 +7,7 @@ import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.vault.VaultExplainer
 import com.swedishfrenchpress.felt.ui.vault.vaultLine
 import com.swedishfrenchpress.felt.ui.vault.vaultStatusLine
+import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import java.util.Locale
 import org.junit.AfterClass
 import org.junit.Assert.assertEquals
@@ -116,7 +117,7 @@ class VaultRulesTest {
     @Test
     fun aWalletWithTooLittleReceivesFirst() {
         assertEquals(
-            VaultWay.Receive("The vault is filled from your wallet. It takes 10,000 sat or more."),
+            VaultWay.Receive,
             VaultWay.of(9_999L, listOf(incoming(TransactionStatus.Completed)), empty, sats),
         )
     }
@@ -207,13 +208,23 @@ class VaultRulesTest {
         // Second, what no one can see until it is opened (as on iPhone).
         assertEquals("Hidden until you move it back", protected[1].title)
         assertEquals("It will cost about 2,122 sat", protected[3].title)
+        val experimental72 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_72).last()
+        assertEquals("Experimental (Level 72)", experimental72.title)
+        assertTrue(experimental72.detail.contains("lighter than Espresso's default"))
+        assertTrue(experimental72.detail.contains("per try"))
+        val experimental80 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_80).last()
+        assertEquals("Experimental (Level 80)", experimental80.title)
+        assertTrue(experimental80.detail.contains("Espresso's default"))
+        assertTrue(experimental80.detail.contains("unaudited"))
         val out = VaultExplainer.facts(status(VaultStatus.Stage.MovingOut), sats)
         assertEquals(
             "It is waiting for a block. 17,878 sat will arrive in your wallet: what the vault held, less the 2,122 sat fee.",
             out.first().detail,
         )
         assertTrue(out[1].detail.contains("about one in 5 sextillion for each try"))
-        val everything = VaultStage.all.flatMap { VaultExplainer.facts(status(it), sats) } + VaultExplainer.beforeFirstUse
+        val everything = VaultStage.all.flatMap { VaultExplainer.facts(status(it), sats) } +
+            VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_72) +
+            VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_80)
         assertFalse(everything.any { "iPhone" in it.title || "iPhone" in it.detail })
     }
 

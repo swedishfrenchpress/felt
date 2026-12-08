@@ -4,6 +4,7 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.AppAppearance
+import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Core.SettingsStore
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
@@ -60,15 +61,22 @@ class WalletPreferencesJourneyTest {
     @Test fun themeSelectionShowsOnItsRowAndPersists() {
         val app = settings()
         assertEquals(AppAppearance.System, app.container.settingsManager.state.value.appearance)
-        robot.awaitTextWithinTag(UiTestTags.SettingsTheme, "System")
+        assertEquals(AppTheme.Blocks, app.container.settingsManager.state.value.theme)
+        robot.awaitTextWithinTag(UiTestTags.SettingsTheme, "Blocks")
             .tapTag(UiTestTags.SettingsTheme)
+            .awaitTag(UiTestTags.SettingsThemeScreen)
+            .tapTag(UiTestTags.themeOption(AppTheme.Tulip.rawValue))
             .tapText("Dark")
         compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
-            app.container.settingsManager.state.value.appearance == AppAppearance.Dark
+            app.container.settingsManager.state.value.appearance == AppAppearance.Dark &&
+                app.container.settingsManager.state.value.theme == AppTheme.Tulip
         }
-        // The system applies the theme by rebuilding the screen; the choice is still there after it.
-        robot.awaitTag(UiTestTags.SettingsScreen).awaitTextWithinTag(UiTestTags.SettingsTheme, "Dark")
-        assertEquals("dark", SettingsStore(ApplicationProvider.getApplicationContext()).appearance)
+        val stored = SettingsStore(ApplicationProvider.getApplicationContext())
+        assertEquals("dark", stored.appearance)
+        assertEquals("tulip", stored.theme)
+        robot.tapDescription("Back")
+            .awaitTag(UiTestTags.SettingsScreen)
+            .awaitTextWithinTag(UiTestTags.SettingsTheme, "Tulip")
     }
 
     /**

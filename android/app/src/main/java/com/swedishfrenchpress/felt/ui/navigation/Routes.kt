@@ -22,6 +22,7 @@ object Routes {
 
     // Wallet settings and sub-screens
     const val SETTINGS = "settings"
+    const val SETTINGS_THEME = "settings/theme"
     const val SETTINGS_BACKUP_RESTORE = "settings/backup-restore"
     const val SETTINGS_RESTORE = "settings/backup-restore/restore"
     const val SETTINGS_APP_LOCK = "settings/app-lock"

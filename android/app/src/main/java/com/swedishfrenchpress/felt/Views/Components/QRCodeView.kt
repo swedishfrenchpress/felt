@@ -18,7 +18,6 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathFillType
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
@@ -49,11 +48,22 @@ fun QRCodeView(
 ) {
     val code = remember(content) { runCatching { QrCode(qrBitMatrix(content)) }.getOrNull() }
     if (code != null) {
+        val paths = remember(code) { QrPathCache(code) }
         Canvas(modifier.fillMaxWidth().aspectRatio(1f).clearAndSetSemantics { contentDescription = "QR code" }) {
+            val pitch = minOf(size.width, size.height) / code.count
+            if (pitch <= 0f) return@Canvas
             val elapsed = readingElapsed()
-            drawCode(code) { row ->
-                if (elapsed == null) 0f else CopyReading.rowLift(elapsed, row, code.count, readingGroups).toFloat()
+            paths.prepare(pitch)
+            val cellsPath = if (elapsed == null) {
+                paths.restingCells
+            } else {
+                paths.animatedCells(pitch) { row ->
+                    CopyReading.rowLift(elapsed, row, code.count, readingGroups).toFloat()
+                }
             }
+            drawPath(cellsPath, Color.Black)
+            drawPath(paths.rings, Color.Black)
+            drawPath(paths.solids, Color.Black)
         }
     } else {
         Box(modifier.fillMaxWidth().aspectRatio(1f), contentAlignment = Alignment.Center) {
@@ -62,24 +72,80 @@ fun QRCodeView(
     }
 }
 
-/** The code's shapes, scaled from modules to this canvas. */
-private fun DrawScope.drawCode(code: QrCode, lift: (Int) -> Float) {
-    val pitch = minOf(size.width, size.height) / code.count
-    fun Path.add(box: QrBox) = addRoundRect(
+/**
+ * Reused GPU paths for a [QrCode], rebuilt only when the canvas pitch changes.
+ * At rest (`readingElapsed == null`), drawing does zero allocations; during a
+ * copy reading, finder rings and solid bars stay cached while only the data
+ * cells' path is refilled in place from the pre-filtered cell coordinates.
+ */
+internal class QrPathCache(private val code: QrCode) {
+    val restingCells = Path()
+    val rings = Path()
+    val solids = Path()
+    private val animated = Path()
+    private var cachedPitch = Float.NaN
+
+    // Dark data cells grouped by row so animated frames skip matrix/finder/mark checks.
+    private val rowOffsets = IntArray(code.count + 1)
+    private val darkColumns: IntArray
+
+    init {
+        val columns = ArrayList<Int>(code.count * code.count / 2)
+        for (row in 0 until code.count) {
+            rowOffsets[row] = columns.size
+            for (column in 0 until code.count) {
+                if (code.isDark(row, column) && !code.isFinder(row, column) && !code.isUnderMark(row, column)) {
+                    columns += column
+                }
+            }
+        }
+        rowOffsets[code.count] = columns.size
+        darkColumns = IntArray(columns.size) { columns[it] }
+    }
+
+    fun prepare(pitch: Float) {
+        if (pitch == cachedPitch) return
+        cachedPitch = pitch
+        fillCells(restingCells, pitch) { 0f }
+        rings.rewind()
+        rings.fillType = PathFillType.EvenOdd
+        for (box in code.finderRings()) rings.add(box, pitch)
+        solids.rewind()
+        for (box in code.solids()) solids.add(box, pitch)
+    }
+
+    fun animatedCells(pitch: Float, lift: (Int) -> Float): Path {
+        fillCells(animated, pitch, lift)
+        return animated
+    }
+
+    internal fun cellCount(): Int = darkColumns.size
+
+    private fun fillCells(target: Path, pitch: Float, lift: (Int) -> Float) {
+        target.rewind()
+        for (row in 0 until code.count) {
+            val start = rowOffsets[row]
+            val end = rowOffsets[row + 1]
+            if (start == end) continue
+            val cellSize = QrStyle.CELL_SIZE + (CopyReading.PEAK_CELL_SIZE.toFloat() - QrStyle.CELL_SIZE) * lift(row)
+            val inset = (1f - cellSize) / 2f
+            val side = cellSize * pitch
+            val corner = (cellSize * QrStyle.CORNER_RATIO) * pitch
+            val top = (row + inset) * pitch
+            val bottom = top + side
+            for (i in start until end) {
+                val left = (darkColumns[i] + inset) * pitch
+                target.addRoundRect(RoundRect(left, top, left + side, bottom, corner, corner))
+            }
+        }
+    }
+
+    private fun Path.add(box: QrBox, pitch: Float) = addRoundRect(
         RoundRect(
             Rect(Offset(box.left * pitch, box.top * pitch), Size(box.width * pitch, box.height * pitch)),
             CornerRadius(box.corner * pitch),
         ),
     )
-    val cells = Path().apply { code.cells(lift).forEach { add(it) } }
-    val rings = Path().apply {
-        fillType = PathFillType.EvenOdd
-        code.finderRings().forEach { add(it) }
-    }
-    val solid = Path().apply { code.solids().forEach { add(it) } }
-    drawPath(cells, Color.Black)
-    drawPath(rings, Color.Black)
-    drawPath(solid, Color.Black)
 }
 
 /**

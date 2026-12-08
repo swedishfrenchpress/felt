@@ -1,4 +1,5 @@
 import SwiftUI
+import VaultKit
 
 #if DEBUG
 /// The vault's screens with made-up states, for looking at them without a
@@ -47,6 +48,7 @@ enum VaultSamples {
         default: 2_122
         }
         let waited: TimeInterval = data == .many ? CatalogSamples.stuck : (late ? 26 * 60 : 4 * 60)
+        let level: VaultLevel = data == .worst ? .level80 : .level72
         var status = VaultStatus(
             stage: stage,
             payment: waiting
@@ -60,7 +62,8 @@ enum VaultSamples {
             amount: amount,
             fee: fee,
             address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
-            expectedTries: 14_484_520, forgeryBits: 72.09
+            level: level,
+            expectedTries: level.expectedTries, forgeryBits: level.forgeryBits
         )
         let held: UInt32 = data == .many ? 1_000 : 1
         switch stage {
@@ -160,7 +163,7 @@ struct VaultCatalogView: View {
                     .padding(.horizontal, 16)
                 }
             case .intro:
-                VaultIntroView {}
+                VaultIntroView(selectedLevel: data == .worst ? .level80 : .level72) {}
             case .movingIn:
                 vault(.movingIn)
             case .movingInLate:
@@ -376,6 +379,9 @@ private extension VaultCatalogView {
 struct VaultPreviewView: View {
     @State private var status: VaultStatus?
     @State private var search: VaultSearchBoard?
+    @State private var selectedLevel: VaultLevel = .level72
+    @State private var pausedTries: UInt64 = 0
+    @State private var priorElapsed: TimeInterval = 0
     @State private var tip = VaultSamples.tip
     @State private var clock: Task<Void, Never>?
     @Environment(\.dismiss) private var dismiss
@@ -388,7 +394,11 @@ struct VaultPreviewView: View {
                     onMoveOut: open, onCancel: cancel, onDone: finish
                 )
             } else {
-                VaultIntroView(onMoveIn: moveIn)
+                VaultIntroView(
+                    selectedLevel: selectedLevel,
+                    onSelectLevel: { selectedLevel = $0 },
+                    onMoveIn: moveIn
+                )
             }
         }
         .onDisappear { clock?.cancel() }
@@ -396,6 +406,10 @@ struct VaultPreviewView: View {
 
     private func sample(_ stage: VaultStatus.Stage) -> VaultStatus {
         var sample = VaultSamples.status(stage, tip: tip)
+        sample.level = selectedLevel
+        sample.expectedTries = selectedLevel.expectedTries
+        sample.forgeryBits = selectedLevel.forgeryBits
+        sample.pausedTries = stage == .protected && pausedTries > 0 ? pausedTries : nil
         // In the demo the payment has only just gone out.
         if var payment = sample.payment {
             payment.sentAt = Date().addingTimeInterval(-60)
@@ -412,6 +426,8 @@ struct VaultPreviewView: View {
     /// A block arrives after three seconds.
     private func moveIn() {
         inHeight = nil
+        pausedTries = 0
+        priorElapsed = 0
         status = sample(.movingIn)
         run {
             try await Task.sleep(for: .seconds(3))
@@ -425,22 +441,29 @@ struct VaultPreviewView: View {
     /// twice as fast, then the payment takes three more.
     private func open() {
         run {
-            var board = VaultSearchBoard.starting(threads: 6)
+            let level = selectedLevel
+            let resumed = pausedTries
+            let prior = priorElapsed
+            var board = VaultSearchBoard.starting(level: level, resumedFrom: resumed, priorElapsed: prior, threads: 6)
             let start = Date()
             search = board
-            status = sample(.opening(tries: 0))
+            status = sample(.opening(tries: resumed))
+            let scale: UInt64 = level == .level80 ? 40 : 1
             for _ in 0..<32 {
                 try await Task.sleep(for: .milliseconds(250))
                 for lane in board.lanes.indices {
                     board.lanes[lane] += (lane < 2 ? 2 : 1) + (Bool.random() ? 1 : 0)
                 }
-                board.tries = UInt64(board.lanes.reduce(0, +)) * VaultSearchBoard.pieceSize
+                board.tries = UInt64(board.lanes.reduce(0, +)) * VaultSearchBoard.pieceSize * scale
                 board.elapsed = Date().timeIntervalSince(start)
+                board.triesPerSecond = board.elapsed > 0 ? Double(board.tries) / board.elapsed : 0
                 search = board
-                status = sample(.opening(tries: board.tries))
+                status = sample(.opening(tries: board.totalTries))
             }
             board.foundBy = Int.random(in: 0..<6)
             board.tries += VaultSearchBoard.pieceSize / 2
+            pausedTries = 0
+            priorElapsed = 0
             search = board
             status = sample(.sending)
             try await Task.sleep(for: .seconds(2))
@@ -452,6 +475,10 @@ struct VaultPreviewView: View {
     }
 
     private func cancel() {
+        if selectedLevel == .level80, let current = search {
+            pausedTries = current.totalTries
+            priorElapsed = current.totalElapsed
+        }
         clock?.cancel()
         search = nil
         status = sample(.protected)

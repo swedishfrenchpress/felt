@@ -80,12 +80,16 @@ class MemorySettings : SettingsPersistence {
     override var homeBalancePrimary = "sats"
     override var hideBalances = false
     override var appearance = "system"
+    override var theme = "blocks"
     override var appLockEnabled = false
     override var onboardingCompleted = false
     override var walletRestoreIncomplete = false
     override var networkId: String? = null
     override var priceEnabled = false
     override var priceCurrencyCode = "USD"
+    override var autoUpdateCheckEnabled = true
+    override var lastUpdateCheckEpochMillis: Long? = null
+    override var dismissedUpdateVersionCode: Int? = null
     private val serverUrls = mutableMapOf<BitcoinNetwork, String>()
     private val prices = mutableMapOf<String, Double>()
     private val priceDates = mutableMapOf<String, Long>()

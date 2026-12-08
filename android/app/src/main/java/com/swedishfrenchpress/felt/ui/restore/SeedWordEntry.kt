@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.ui.restore
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -77,6 +78,7 @@ import kotlinx.coroutines.delay
 import com.swedishfrenchpress.felt.Core.SeedPhraseEntry
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
+import com.swedishfrenchpress.felt.ui.onboarding.SealEaseOut
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.scaledBy
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -716,5 +718,170 @@ private fun SeedWordReviewGrid(words: List<String>, onSelect: (Int) -> Unit) {
                 }
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Seal compact entry bar (paired under Seal's 12 live tiles)
+// ---------------------------------------------------------------------------
+
+/**
+ * Compact word-by-word input + completion/paste chips paired under Seal's
+ * 12-tile restore grid. Reuses the persistent [BasicTextField] so the keyboard
+ * never drops between words and Backspace on empty steps back cleanly.
+ */
+@Composable
+fun SealSeedEntryBar(
+    state: SeedPhraseEntryState,
+    onOutcome: (CommitOutcome) -> Unit,
+    modifier: Modifier = Modifier,
+    autoFocus: Boolean = true,
+    onPaste: (() -> Unit)? = null,
+) {
+    val haptics = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusRequester = remember { FocusRequester() }
+    var rejected by remember { mutableStateOf(false) }
+
+    fun apply(outcome: CommitOutcome) {
+        when (outcome) {
+            CommitOutcome.Advanced -> {
+                rejected = false
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            CommitOutcome.Completed -> {
+                rejected = false
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            CommitOutcome.Rejected -> {
+                rejected = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            CommitOutcome.None -> rejected = false
+            CommitOutcome.Ignored -> Unit
+        }
+        onOutcome(outcome)
+    }
+
+    var hasAutoFocused by remember { mutableStateOf(false) }
+    LaunchedEffect(autoFocus) {
+        if (autoFocus && !hasAutoFocused) {
+            hasAutoFocused = true
+            delay(260)
+            focusRequester.requestFocus()
+            keyboard?.show()
+        }
+    }
+
+    val entry = state.entry
+    val isLast = entry.index == SeedPhraseEntry.WORD_COUNT - 1
+    val fieldColor by animateColorAsState(
+        targetValue = if (rejected) {
+            MaterialTheme.colorScheme.errorContainer
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+        animationSpec = tween(durationMillis = 150, easing = SealEaseOut),
+        label = "seal-seed-field",
+    )
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(52.dp)
+                .clip(RoundedCornerShape(12.dp))
+                .background(fieldColor)
+                .padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(
+                text = if (entry.isComplete) "Done" else "Word ${entry.index + 1}",
+                style = CashuTheme.type.monoBody.atSize(15.sp).withSlashedZero(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(64.dp),
+            )
+            BasicTextField(
+                value = entry.draft,
+                onValueChange = { text ->
+                    state.entry.typed(text).let {
+                        state.entry = it.entry
+                        apply(it.outcome)
+                    }
+                },
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag(UiTestTags.SeedWordField)
+                    .focusRequester(focusRequester)
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown &&
+                            event.key == Key.Backspace &&
+                            entry.draft.isEmpty()
+                        ) {
+                            state.entry.stepBack()?.let {
+                                state.entry = it
+                                rejected = false
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            true
+                        } else {
+                            false
+                        }
+                    },
+                textStyle = CashuTheme.type.monoBody.atSize(17.sp).withSlashedZero()
+                    .copy(color = MaterialTheme.colorScheme.onSurface),
+                singleLine = true,
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.None,
+                    autoCorrectEnabled = false,
+                    keyboardType = KeyboardType.Password,
+                    imeAction = if (isLast) ImeAction.Done else ImeAction.Next,
+                ),
+                keyboardActions = KeyboardActions(
+                    onNext = {
+                        state.entry.commit().let {
+                            state.entry = it.entry
+                            apply(it.outcome)
+                        }
+                    },
+                    onDone = {
+                        state.entry.commit().let {
+                            state.entry = it.entry
+                            apply(it.outcome)
+                        }
+                    },
+                ),
+                decorationBox = { inner ->
+                    Box(contentAlignment = Alignment.CenterStart) {
+                        if (entry.draft.isEmpty()) {
+                            Text(
+                                text = if (entry.isComplete) "All 12 entered" else "Type a word",
+                                style = CashuTheme.type.monoBody.atSize(17.sp),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
+                            )
+                        }
+                        inner()
+                    }
+                },
+            )
+        }
+
+        SeedWordChipRow(
+            words = entry.completions,
+            onPaste = if (state.enteredCount == 0) onPaste else null,
+            onSelect = { word ->
+                val typed = state.entry.typed(word)
+                val committed = typed.entry.commit()
+                state.entry = committed.entry
+                apply(committed.outcome)
+            },
+        )
+
+        HelperLine(state = state, rejected = rejected)
     }
 }

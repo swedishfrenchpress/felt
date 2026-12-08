@@ -78,6 +78,7 @@ struct PaymentStatusView: View {
     let onRetry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     /// True when this instance was MOUNTED already at `.success`, with no
     /// processing face before it. Transitions and phase-keyed effects never fire on a
@@ -318,8 +319,14 @@ struct PaymentStatusView: View {
     private var facts: some View {
         ForEach(sentFacts) { row in
             HStack(spacing: 6) {
-                Text(row.label).foregroundStyle(.secondary)
-                Text(row.value).foregroundStyle(.primary)
+                Text(row.label)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                Text(row.value)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.5)
             }
         }
     }
@@ -385,10 +392,21 @@ struct PaymentStatusView: View {
     private var detailsBand: some View {
         // Payment facts are terminal-only unless the caller opts in:
         // processing shows just the spinner and title, matching the
-        // claiming screen. The sent face says them by Done instead.
-        if !receiptDetails.isEmpty, phase != .success, phase != .processing || showsDetailsWhileProcessing {
+        // claiming screen. At accessibility sizes, sent facts move into the
+        // scrolling details band so they never sit over scrolled content inside
+        // the translucent bottom safeAreaBar.
+        let rows: [DetailRow] = {
+            if phase == .success {
+                return typeSize.isAccessibilitySize ? sentFacts : []
+            }
+            if phase == .processing && !showsDetailsWhileProcessing {
+                return []
+            }
+            return receiptDetails
+        }()
+        if !rows.isEmpty {
             VStack(spacing: 0) {
-                ForEach(receiptDetails) { row in
+                ForEach(rows) { row in
                     detailRow(row)
                 }
             }
@@ -404,13 +422,14 @@ struct PaymentStatusView: View {
 
     private var footerBand: some View {
         VStack(spacing: 20) {
-            if phase == .success, !sentFacts.isEmpty {
+            if phase == .success, !typeSize.isAccessibilitySize, !sentFacts.isEmpty {
                 factsLine
                     .padding(.horizontal, 8)
             }
             actionButton
         }
         .padding(.horizontal)
+        .padding(.top, 8)
         .padding(.bottom, 16)
         // Rides beat 3 as opacity only — the hit target never moves,
         // and opacity keeps hit-testing, so Done works from frame 1.
@@ -469,6 +488,7 @@ struct PaymentStatusView: View {
             // happened, Done just closes the screen.
             Button(action: onDone) { Text("Done") }
                 .flatSheetSecondaryButton()
+                .opaqueInBar()
                 .accessibilityIdentifier("payment-status-done")
         case .failure(_, _, let isTerminal):
             if awaitingNetwork {
@@ -477,14 +497,17 @@ struct PaymentStatusView: View {
                 if let onViewHistory {
                     Button(action: onViewHistory) { Text("View in History") }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                 } else {
                     Button(action: onDone) { Text("Done") }
                         .flatSheetSecondaryButton()
+                        .opaqueInBar()
                 }
             } else if isTerminal {
                 // Same demotion as success — there is nothing left to do here.
                 Button(action: onDone) { Text("Done") }
                     .flatSheetSecondaryButton()
+                    .opaqueInBar()
             } else {
                 Button(action: onRetry) { Text("Try Again") }
                     .capsuleButton()

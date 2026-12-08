@@ -4,6 +4,7 @@ import LocalAuthentication
 struct SettingsView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var showBackup = false
     @State private var showDeleteConfirm = false
@@ -233,15 +234,27 @@ struct SettingsView: View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
 
-            Text(title)
-                .font(.body)
-                .foregroundStyle(.primary)
+            if typeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.body)
+                        .foregroundStyle(.primary)
+                    Text(value)
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                Text(title)
+                    .font(.body)
+                    .foregroundStyle(.primary)
 
-            Spacer(minLength: 8)
+                Spacer(minLength: 8)
 
-            Text(value)
-                .font(.body)
-                .foregroundStyle(.secondary)
+                Text(value)
+                    .font(.body)
+                    .foregroundStyle(.secondary)
+            }
 
             Image(systemName: opensMenu ? "chevron.up.chevron.down" : "chevron.right")
                 .font(.caption.weight(.semibold))
@@ -597,6 +610,11 @@ struct RestoreWalletView: View {
     @State private var seedError: String?
     @State private var showReplaceConfirm = false
     @State private var scanTask: Task<Void, Never>?
+    @State private var restoredVaultBalance: UInt64 = 0
+
+    private var restoredBalance: UInt64 {
+        walletManager.balance + restoredVaultBalance
+    }
 
     private enum RestoreStep: Equatable {
         case seed
@@ -732,9 +750,9 @@ struct RestoreWalletView: View {
                 VStack(spacing: 16) {
                     AmountLockup(
                         parts: AmountFormatter.satsParts(
-                            walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                            restoredBalance, useBitcoinSymbol: settings.useBitcoinSymbol
                         ),
-                        value: Double(walletManager.balance),
+                        value: Double(restoredBalance),
                         accessibilityPrefix: "Balance"
                     )
                     Image(systemName: "checkmark.circle.fill")
@@ -778,7 +796,7 @@ struct RestoreWalletView: View {
     private var scanSubhead: String {
         switch step {
         case .done:
-            walletManager.balance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase."
+            restoredBalance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase."
         case .failed:
             " "
         case .scanning, .seed:
@@ -842,11 +860,15 @@ struct RestoreWalletView: View {
 
     private func startScan() {
         scanTask?.cancel()
+        restoredVaultBalance = 0
         step = .scanning
         scanTask = Task { @MainActor in
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
+                let vaultSats = await VaultManager.shared.refreshForRestore()
+                guard !Task.isCancelled else { return }
+                restoredVaultBalance = vaultSats
                 // The wallet is whole again; resume its regular sync.
                 walletManager.startSyncing()
                 HapticFeedback.notification(.success)

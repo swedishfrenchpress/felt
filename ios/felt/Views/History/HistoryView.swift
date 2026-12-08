@@ -39,6 +39,12 @@ struct HistoryView: View {
 
     @State private var visibleCount: Int = 30
     @State private var scrollResetToken: UInt = 0
+    @State private var hasBuiltCache = false
+    @State private var cachedFiltered: [HistoryItem] = []
+    @State private var cachedSections: [SectionWithOffset] = []
+    @State private var cachedFirstId: String?
+    @State private var timelineRevision: Int = 0
+    @State private var lastTimelineIds: [String] = []
     private let pageStep: Int = 30
     private let prefetchLead: Int = 5
 
@@ -47,11 +53,23 @@ struct HistoryView: View {
     // same from Home → History (16pt vertical padding, 4pt title/time gap).
     private let rowVerticalPadding: CGFloat = 16
 
-    var body: some View {
-        let items = filteredItems
+    private var trimmedSearchText: String {
+        searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
 
+    private var activeSnapshot: (sections: [SectionWithOffset], totalCount: Int, firstId: String?) {
+        if hasBuiltCache {
+            return (cachedSections, cachedFiltered.count, cachedFirstId)
+        }
+        let initialFiltered = computeFiltered(allTransactions)
+        let initialVisible = Array(initialFiltered.prefix(visibleCount))
+        return (sectionsWithOffsets(for: initialVisible), initialFiltered.count, initialVisible.first?.id)
+    }
+
+    var body: some View {
+        let snapshot = activeSnapshot
         Group {
-                if items.isEmpty {
+                if snapshot.totalCount == 0 {
                     // Don't show the empty state until the wallet's history has
                     // been read, so it never swoops in for a beat before a
                     // populated list arrives. The pre-load branch must be a
@@ -63,7 +81,7 @@ struct HistoryView: View {
                         Color.clear
                     }
                 } else {
-                    historyList(items: items)
+                    historyList(sections: snapshot.sections, totalCount: snapshot.totalCount, firstId: snapshot.firstId)
                 }
         }
             .navigationTitle("History")
@@ -105,11 +123,16 @@ struct HistoryView: View {
             ))
             .onChange(of: filter) { _, _ in
                 visibleCount = pageStep
+                rebuildFiltered()
                 scrollResetToken &+= 1
                 HapticFeedback.selection()
             }
             .onChange(of: searchText) { _, _ in
                 visibleCount = pageStep
+                rebuildFiltered()
+            }
+            .onChange(of: visibleCount) { _, _ in
+                rebuildVisibleSections()
             }
             .onChange(of: isSearchPresented) { _, presented in
                 if presented {
@@ -129,14 +152,22 @@ struct HistoryView: View {
                 TransactionDetailView(transaction: transaction)
                     .environmentObject(walletManager)
             }
+            .onAppear {
+                rebuildFiltered(seedTimeline: !hasBuiltCache)
+            }
             .task {
                 // Opening History asks the server once, so a payment that just
                 // confirmed shows without a pull.
                 await walletManager.sync()
                 await shrincs.attach(to: walletManager)
             }
-            .onChange(of: allTransactions.count) { _, count in
-                visibleCount = min(visibleCount, max(pageStep, count))
+            .onChange(of: walletManager.transactions) { _, _ in
+                visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
+                rebuildFiltered()
+            }
+            .onChange(of: shrincs.transactions) { _, _ in
+                visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
+                rebuildFiltered()
             }
         .bottomSheetBackdropHost()
         .accessibilityIdentifier("history-screen")
@@ -156,10 +187,12 @@ struct HistoryView: View {
         }
     }
 
-    private func historyList(items: [HistoryItem]) -> some View {
-        let visible = Array(items.prefix(visibleCount))
-        let sections = sectionsWithOffsets(for: visible)
-        return ScrollViewReader { proxy in
+    private func historyList(
+        sections: [SectionWithOffset],
+        totalCount: Int,
+        firstId: String?
+    ) -> some View {
+        ScrollViewReader { proxy in
             // A `List` (not a hand-built ScrollView) is what `.searchable` and
             // `.refreshable` are designed to coordinate with — it owns the
             // UISearchController/refresh-control plumbing so pull-to-refresh
@@ -167,21 +200,20 @@ struct HistoryView: View {
             // plain rows (not `Section` headers) to keep them non-pinned, and
             // native separators are hidden so activity rows flow on the canvas.
             List {
-                ForEach(sections, id: \.group.title) { entry in
-                    sectionHeader(entry.group.title)
+                ForEach(sections, id: \.title) { entry in
+                    sectionHeader(entry.title)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
                         .listRowSeparator(.hidden)
                         .listRowBackground(Color.clear)
 
-                    ForEach(Array(entry.group.items.enumerated()), id: \.element.id) { index, item in
-                        let globalIndex = entry.startIndex + index
+                    ForEach(entry.items) { indexed in
                         VStack(spacing: 0) {
-                            transactionRow(transaction: item)
+                            transactionRow(transaction: indexed.transaction)
                         }
-                        .id(item.id)
+                        .id(indexed.id)
                         .onAppear {
-                            if globalIndex >= visibleCount - prefetchLead {
-                                extendWindow()
+                            if indexed.globalIndex >= visibleCount - prefetchLead {
+                                extendWindow(totalCount: totalCount)
                             }
                         }
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
@@ -200,14 +232,14 @@ struct HistoryView: View {
             // Reduce motion: rows change in place, nothing moves.
             .animation(
                 didInitialLoad && !reduceMotion ? FeltMotion.arrival : nil,
-                value: timelineKey
+                value: timelineRevision
             )
             .refreshable {
                 await walletManager.refresh()
                 await shrincs.refresh()
             }
             .onChange(of: scrollResetToken) { _, _ in
-                if let firstId = visible.first?.id {
+                if let firstId {
                     if reduceMotion {
                         proxy.scrollTo(firstId, anchor: .top)
                     } else {
@@ -220,10 +252,46 @@ struct HistoryView: View {
         }
     }
 
-    private func extendWindow() {
-        let items = filteredItems
-        guard visibleCount < items.count else { return }
-        visibleCount = min(visibleCount + pageStep, items.count)
+    private func extendWindow(totalCount: Int) {
+        guard visibleCount < totalCount else { return }
+        visibleCount = min(visibleCount + pageStep, totalCount)
+    }
+
+    private func computeFiltered(_ txs: [HistoryItem]) -> [HistoryItem] {
+        let filtered: [HistoryItem]
+        switch filter {
+        case .all:
+            filtered = txs
+        case .pending:
+            filtered = txs.filter { $0.status == .pending }
+        case .completed:
+            filtered = txs.filter { $0.status == .completed }
+        }
+        let query = trimmedSearchText
+        if query.isEmpty {
+            return filtered
+        }
+        return filtered.filter { HistorySearch.matches(query: query, transaction: $0) }
+    }
+
+    private func rebuildFiltered(seedTimeline: Bool = false) {
+        let txs = allTransactions
+        let ids = txs.map(\.id)
+        if seedTimeline {
+            lastTimelineIds = ids
+        } else if ids != lastTimelineIds {
+            lastTimelineIds = ids
+            timelineRevision &+= 1
+        }
+        cachedFiltered = computeFiltered(txs)
+        rebuildVisibleSections()
+        hasBuiltCache = true
+    }
+
+    private func rebuildVisibleSections() {
+        let visible = Array(cachedFiltered.prefix(visibleCount))
+        cachedFirstId = visible.first?.id
+        cachedSections = sectionsWithOffsets(for: visible)
     }
 
     private func sectionHeader(_ title: String) -> some View {
@@ -236,19 +304,30 @@ struct HistoryView: View {
             .padding(.bottom, 8)
     }
 
-    private struct SectionWithOffset {
-        let group: HistoryGroup
-        let startIndex: Int
+    private struct IndexedItem: Identifiable {
+        let globalIndex: Int
+        let transaction: HistoryItem
+        var id: String { transaction.id }
     }
 
-    /// groupedSections paired with a running row offset, so each row can be
-    /// assigned a continuous "global index" for the entrance stagger.
+    private struct SectionWithOffset {
+        let title: String
+        let items: [IndexedItem]
+    }
+
+    /// groupedSections paired with a running row offset, so each row carries
+    /// its global index without per-body `Array(enumerated())` allocations.
     private func sectionsWithOffsets(for items: [HistoryItem]) -> [SectionWithOffset] {
         var result: [SectionWithOffset] = []
         var offset = 0
         for g in groupedSections(for: items) {
-            result.append(.init(group: g, startIndex: offset))
-            offset += g.items.count
+            var indexed: [IndexedItem] = []
+            indexed.reserveCapacity(g.items.count)
+            for item in g.items {
+                indexed.append(IndexedItem(globalIndex: offset, transaction: item))
+                offset += 1
+            }
+            result.append(SectionWithOffset(title: g.title, items: indexed))
         }
         return result
     }
@@ -312,38 +391,15 @@ struct HistoryView: View {
         return merged.sorted { $0.date > $1.date }
     }
 
-    /// Identity and order of everything the wallet put on the timeline,
-    /// before filter and search.
-    private var timelineKey: [String] {
-        allTransactions.map(\.id)
-    }
-
-    /// Every transaction, filtered by toolbar mode and search text.
-    private var filteredItems: [HistoryItem] {
-        let filtered = allTransactions.filter { matchesFilter(transaction: $0) }
-        guard !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            return filtered
-        }
-        return filtered.filter { HistorySearch.matches(query: searchText, transaction: $0) }
-    }
-
-    private func matchesFilter(transaction: WalletTransaction) -> Bool {
-        switch filter {
-        case .all:       return true
-        case .pending:   return transaction.status == .pending
-        case .completed: return transaction.status == .completed
-        }
-    }
-
     // MARK: - Empty State
 
     @ViewBuilder
     private var emptyStateView: some View {
-        if !searchText.isEmpty {
+        if !trimmedSearchText.isEmpty {
             NativeEmptyState(
                 title: "No Results",
                 systemImage: "magnifyingglass",
-                description: "No activity matches \"\(HistorySearch.echo(searchText))\"."
+                description: "No activity matches \"\(HistorySearch.echo(trimmedSearchText))\"."
             )
         } else if filter != .all {
             NativeEmptyState(

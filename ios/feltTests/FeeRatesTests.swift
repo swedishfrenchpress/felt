@@ -15,6 +15,17 @@ final class FeeRatesTests: XCTestCase {
         XCTAssertEqual(rates?.satPerKwu(.slow), 250)
     }
 
+    func testSignetRatesAreHeldToTheCeiling() {
+        // blockstream.info's Signet estimates on 2026-12-08.
+        let rates = FeeRates.select(from: [1: 1999.408, 6: 1999.408, 25: 1999.408, 144: 0.1], network: .signet)
+        XCTAssertEqual(rates, FeeRates(fast: 5, normal: 5, slow: 1))
+    }
+
+    func testTheSignetCeilingLeavesOtherNetworksAlone() {
+        let rates = FeeRates.select(from: [1: 1999.408, 6: 1999.408, 144: 0.1], network: .bitcoin)
+        XCTAssertEqual(rates, FeeRates(fast: 1999.408, normal: 1999.408, slow: 1))
+    }
+
     func testMissingTargetTakesTheClosestFasterEstimate() {
         // No estimate for 6 blocks: 5 blocks confirms at least as soon.
         let rates = FeeRates.select(from: [1: 30, 3: 18, 5: 12, 10: 7, 144: 3], network: .bitcoin)
@@ -70,6 +81,22 @@ final class FeeRatesTests: XCTestCase {
             ["About 10 minutes", "About 1 hour", "About 1 day"]
         )
         XCTAssertEqual(FeeSpeed.allCases.map(\.targetBlocks), [1, 6, 144])
+    }
+
+    func testDecodesEsploraFeeEstimates() throws {
+        let json = #"{"1":1.707,"6":0.413,"144":0.2,"0":5,"bad":2,"10":-1}"#
+        let estimates = try FeeRates.decodeEsploraEstimates(Data(json.utf8))
+        XCTAssertEqual(estimates, [1: 1.707, 6: 0.413, 144: 0.2])
+    }
+
+    func testDecodesMempoolPreciseFees() throws {
+        let json = #"{"fastestFee":12.5,"halfHourFee":8.1,"hourFee":4.25,"economyFee":1.5,"minimumFee":0.5}"#
+        let estimates = try FeeRates.decodeMempoolPrecise(Data(json.utf8))
+        XCTAssertEqual(estimates, [1: 12.5, 3: 8.1, 6: 4.25, 144: 1.5, 1008: 0.5])
+        XCTAssertEqual(
+            FeeRates.select(from: estimates, network: .bitcoin),
+            FeeRates(fast: 12.5, normal: 4.25, slow: 1.5)
+        )
     }
 
     // MARK: - The queue ahead, from the mempool

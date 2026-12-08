@@ -84,5 +84,81 @@ class FeeEstimatesTest {
         assertEquals(9.0.kwu, estimated.satPerKwu(FeeSpeed.Slow))
     }
 
+    @Test
+    fun decodesEsploraFeeEstimates() {
+        val json = """{"1":1.707,"6":0.413,"144":0.2,"0":5,"bad":2,"10":-1}"""
+        assertEquals(mapOf(1 to 1.707, 6 to 0.413, 144 to 0.2), FeeEstimates.decodeEsplora(json))
+    }
+
+    @Test
+    fun decodesMempoolPreciseFees() {
+        val json = """{"fastestFee":12.5,"halfHourFee":8.1,"hourFee":4.25,"economyFee":1.5,"minimumFee":0.5}"""
+        val estimates = FeeEstimates.decodeMempoolPrecise(json)
+        assertEquals(mapOf(1 to 12.5, 3 to 8.1, 6 to 4.25, 144 to 1.5, 1008 to 0.5), estimates)
+        val selected = checkNotNull(rates(estimates))
+        assertEquals(3_125L, selected.satPerKwu(FeeSpeed.Fast))
+        assertEquals(1_063L, selected.satPerKwu(FeeSpeed.Normal))
+        assertEquals(375L, selected.satPerKwu(FeeSpeed.Slow))
+    }
+
+    // region The queue ahead, from the mempool
+
+    @Test
+    fun decodesEsplorasHistogramHighestFirst() {
+        val json = """{"count":3,"vsize":900,"total_fee":1,"fee_histogram":[[1.0,500],[12.5,100],[3.0,300]]}"""
+        val histogram = MempoolHistogram.decodeEsplora(json)
+        assertEquals(listOf(12.5, 3.0, 1.0), histogram.bands.map { it.floor })
+        assertEquals(listOf(100.0, 300.0, 500.0), histogram.bands.map { it.vsize })
+    }
+
+    @Test
+    fun aQuietMempoolMeansTheNextBlock() {
+        val histogram = MempoolHistogram(
+            listOf(
+                MempoolHistogram.Band(20.0, 100_000.0),
+                MempoolHistogram.Band(5.0, 200_000.0),
+                MempoolHistogram.Band(1.0, 300_000.0),
+            ),
+        )
+        assertEquals(1, histogram.blocksUntilMined(1.0))
+        assertEquals(10 * 60_000L, histogram.usualWaitMillis(1.0))
+    }
+
+    @Test
+    fun aBusyMempoolPutsALowFeeSeveralBlocksBack() {
+        val histogram = MempoolHistogram(
+            listOf(
+                MempoolHistogram.Band(20.0, 500_000.0),
+                MempoolHistogram.Band(5.0, 2_000_000.0),
+                MempoolHistogram.Band(1.0, 3_000_000.0),
+            ),
+        )
+        assertEquals(2_500_000.0 + 3_000_000.0 * (5.0 - 2.0) / (5.0 - 1.0), histogram.vsizeAhead(2.0), 1.0)
+        assertEquals(5, histogram.blocksUntilMined(2.0))
+        assertEquals(1, histogram.blocksUntilMined(25.0))
+    }
+
+    @Test
+    fun paymentsAtTheSameFloorAsOursAreNotCountedAhead() {
+        val histogram = MempoolHistogram(
+            listOf(
+                MempoolHistogram.Band(10.0, 400_000.0),
+                MempoolHistogram.Band(2.0, 1_500_000.0),
+                MempoolHistogram.Band(1.0, 9_000_000.0),
+            ),
+        )
+        assertEquals(400_000.0 + 1_500_000.0, histogram.vsizeAhead(2.0), 1.0)
+        assertEquals(2, histogram.blocksUntilMined(2.0))
+    }
+
+    @Test
+    fun theTopBandHasNoCeilingSoNothingInItCountsAhead() {
+        val histogram = MempoolHistogram(listOf(MempoolHistogram.Band(50.0, 3_000_000.0)))
+        assertEquals(1, histogram.blocksUntilMined(60.0))
+        assertEquals(1, histogram.blocksUntilMined(50.0))
+    }
+
+    // endregion
+
     private val Double.kwu: Long get() = (this * 250).toLong()
 }

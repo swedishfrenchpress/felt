@@ -83,6 +83,34 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertEqual(blocks.first?.time, Date(timeIntervalSince1970: 1_296_688_602))
     }
 
+    func testFeeEstimatesAcceptsHTTP203() async throws {
+        server = try FakeEsploraServer()
+        server.answerFeeEstimates(
+            status: "203 Non-Authoritative Information",
+            body: #"{"1":14.5,"6":6.25,"144":1.5}"#
+        )
+        let engine = WalletEngine()
+        try await openWallet(engine)
+
+        let estimates = try await engine.feeEstimates()
+        XCTAssertEqual(estimates, [1: 14.5, 6: 6.25, 144: 1.5])
+    }
+
+    func testFeeEstimatesFallsBackToMempoolPreciseWhenRemoved() async throws {
+        server = try FakeEsploraServer()
+        server.answerFeeEstimates(status: "404 Not Found", body: "Not found")
+        server.answerMempoolPrecise(
+            body: #"{"fastestFee":10.5,"halfHourFee":6.0,"hourFee":3.25,"economyFee":1.2,"minimumFee":0.5}"#
+        )
+        let engine = WalletEngine()
+        try await openWallet(engine)
+
+        let estimates = try await engine.feeEstimates()
+        XCTAssertEqual(estimates, [1: 10.5, 3: 6.0, 6: 3.25, 144: 1.2, 1008: 0.5])
+        XCTAssertTrue(server.requests.contains("GET /fee-estimates"))
+        XCTAssertTrue(server.requests.contains("GET /v1/fees/precise"))
+    }
+
     func testNoBlocksWithoutAWallet() async throws {
         let engine = WalletEngine()
         do {

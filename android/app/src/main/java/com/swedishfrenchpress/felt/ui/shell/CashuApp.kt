@@ -113,6 +113,7 @@ import com.swedishfrenchpress.felt.ui.send.SendSheetStep
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import com.swedishfrenchpress.felt.ui.update.AppUpdateSheet
 import com.swedishfrenchpress.felt.ui.vault.VaultCatalog
 import com.swedishfrenchpress.felt.ui.vault.VaultCatalogPage
 
@@ -142,9 +143,14 @@ fun CashuApp(
     }
     // Until the settings are read the app follows the phone, as the launch
     // screen already does.
-    val appearance = container?.settingsManager?.state?.collectAsState()?.value?.appearance
+    val settingsState = container?.settingsManager?.state?.collectAsState()?.value
+    val appearance = settingsState?.appearance
+    val feltTheme = settingsState?.theme ?: com.swedishfrenchpress.felt.Core.AppTheme.Blocks
     SystemNightMode(appearance)
-    CashuTheme(darkTheme = appearance?.isDark ?: isSystemInDarkTheme()) {
+    CashuTheme(
+        darkTheme = appearance?.isDark ?: isSystemInDarkTheme(),
+        theme = feltTheme,
+    ) {
         val confirmationToastController = remember { ConfirmationToastController() }
         CompositionLocalProvider(
             LocalConfirmationToastController provides confirmationToastController,
@@ -252,6 +258,7 @@ private fun CashuAppContent(container: AppContainer) {
                     container.readPhoneClockFormat()
                     container.priceService.startAutoRefresh()
                     container.walletManager.onAppEnteredForeground()
+                    container.appUpdateManager.checkOnAppOpen()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     container.walletManager.onAppEnteredBackground()
@@ -309,6 +316,7 @@ private fun CashuAppContent(container: AppContainer) {
                     walletManager = container.walletManager,
                     settingsManager = container.settingsManager,
                     handoff = onboardingHandoff,
+                    vaultManager = container.vaultManager,
                 )
                 AppGate.Shell -> AuthenticatedShell(container = container)
             }
@@ -342,14 +350,16 @@ private fun AuthenticatedShell(container: AppContainer) {
     var sendSheetStep by remember { mutableStateOf<SendSheetStep?>(null) }
     var flowDismissLocked by remember { mutableStateOf(false) }
     var isFlowBackdropVisible by remember { mutableStateOf(false) }
+    var isUpdateBackdropVisible by remember { mutableStateOf(false) }
     val flowHandoff = remember { WalletFlowHandoffCoordinator() }
     val reducedMotion = rememberReducedMotion()
+    val backdropActive = isFlowBackdropVisible || isUpdateBackdropVisible
     val sheetBackdropBlur = animateDpAsState(
-        targetValue = if (isFlowBackdropVisible && !reducedMotion) 2.dp else 0.dp,
+        targetValue = if (backdropActive && !reducedMotion) 2.dp else 0.dp,
         // Keep presentation soft, but clear depth quickly as soon as dismissal
         // begins so the backdrop does not linger after the sheet is gone.
         animationSpec = tween(
-            durationMillis = if (isFlowBackdropVisible) 180 else 30,
+            durationMillis = if (backdropActive) 180 else 30,
             easing = LinearOutSlowInEasing,
         ),
         label = "wallet-sheet-backdrop-blur",
@@ -389,6 +399,7 @@ private fun AuthenticatedShell(container: AppContainer) {
 
     val pendingDeepLink by container.navigationManager.pendingDeepLink.collectAsState()
     val appLockState by container.appLockManager.state.collectAsState()
+    val updateState by container.appUpdateManager.state.collectAsState()
 
     // Home's arrival beat lives here, not in HomeScreen: Home leaves
     // composition for the other tabs and pushed pages, and its arrivals must
@@ -425,6 +436,17 @@ private fun AuthenticatedShell(container: AppContainer) {
         }
     }
     var receiptSheetOpen by remember { mutableStateOf(false) }
+    val showUpdateSheet = updateState.promptVisible &&
+        shellIsIdleForInterrupt(
+            isRuntimeReady = walletState.isRuntimeReady,
+            flowActive = sendSheetStep != null,
+            scannerVisible = scannerTarget != null,
+            locked = appLockState.isLocked || appLockState.isObscured,
+        ) &&
+        !receiptSheetOpen
+    LaunchedEffect(showUpdateSheet) {
+        if (!showUpdateSheet) isUpdateBackdropVisible = false
+    }
     val homeBackStack by navController.currentBackStackEntryAsState()
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val homePresence = when {
@@ -433,6 +455,7 @@ private fun AuthenticatedShell(container: AppContainer) {
             sendSheetStep != null ||
             scannerTarget != null ||
             receiptSheetOpen ||
+            showUpdateSheet ||
             appLockState.isLocked ||
             appLockState.isObscured ||
             !lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> HomePresence.Covered
@@ -605,6 +628,21 @@ private fun AuthenticatedShell(container: AppContainer) {
             onDismissLockChanged = { flowDismissLocked = it },
             onFinished = { flowHandoff.request(FlowHandoffDestination.Wallet, close) },
             onViewHistory = { flowHandoff.request(FlowHandoffDestination.History, close) },
+        )
+    }
+
+    if (showUpdateSheet) {
+        AppUpdateSheet(
+            state = updateState,
+            currentVersionName = BuildConfig.VERSION_NAME,
+            onStartUpdate = container.appUpdateManager::startDownload,
+            onAbortDownloadJob = container.appUpdateManager::abortDownloadJob,
+            onCancelDownload = container.appUpdateManager::cancelDownload,
+            onOpenPermissionSettings = container.appUpdateManager::openInstallPermissionSettings,
+            onResumeCheckPermission = container.appUpdateManager::resumeInstallIfPermitted,
+            onLaunchInstall = container.appUpdateManager::launchPendingInstall,
+            onDismiss = container.appUpdateManager::dismissPrompt,
+            onBackdropVisibilityChanged = { isUpdateBackdropVisible = it },
         )
     }
 }

@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Wallet
 
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
@@ -633,6 +634,41 @@ class WalletManagerTest {
         assertEquals(listOf<String?>(own), engine.serversAsked)
         assertNull(wallet.standInServer)
         assertEquals(own, engine.serverUrl)
+    }
+
+    @Test
+    fun feeRatesFallBackBetweenDefaultAndBackupButNeverOnACustomServer() = runBlocking {
+        val wallet = createdWallet()
+        val backupRates = FeeRates(mapOf(FeeSpeed.Fast to 3_000L, FeeSpeed.Normal to 1_500L, FeeSpeed.Slow to 500L))
+        val primaryRates = FeeRates(mapOf(FeeSpeed.Fast to 4_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 750L))
+
+        // Active server (default) has no fee estimates -> backup supplies them without moving standInServer.
+        engine.feeRatesByServer[BLOCKSTREAM] = null
+        engine.feeRatesByServer[MEMPOOL] = backupRates
+        engine.serversAsked.clear()
+        assertEquals(backupRates, wallet.feeRates())
+        assertEquals(listOf<String?>(BLOCKSTREAM, MEMPOOL), engine.serversAsked)
+        assertNull(wallet.standInServer)
+
+        // Fail sync over onto the stand-in server, then have stand-in lack fee estimates -> own server supplies them.
+        engine.deadServers += BLOCKSTREAM
+        wallet.sync()
+        assertEquals(MEMPOOL, wallet.standInServer)
+        engine.deadServers.clear()
+        engine.feeRatesByServer[MEMPOOL] = null
+        engine.feeRatesByServer[BLOCKSTREAM] = primaryRates
+        engine.serversAsked.clear()
+        assertEquals(primaryRates, wallet.feeRates())
+        assertEquals(listOf<String?>(MEMPOOL, BLOCKSTREAM), engine.serversAsked)
+        assertEquals(MEMPOOL, wallet.standInServer)
+
+        // A custom server never falls back to another server for fee estimates.
+        val custom = "https://my-own-server.example/api"
+        assertTrue(wallet.setServer(custom))
+        engine.feeRatesByServer[custom] = null
+        engine.serversAsked.clear()
+        assertNull(wallet.feeRates())
+        assertEquals(listOf<String?>(custom), engine.serversAsked)
     }
 
     /**

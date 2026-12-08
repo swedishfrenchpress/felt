@@ -333,7 +333,7 @@ class VaultManagerTest {
         fundedWallet(fastSatPerVb = 3.0)
         val vault = manager()
         val funding = protectedVault(vault, sats = 20_000L)
-        val destination = checkNotNull(wallet.state.value.receiveAddress).address
+        val receiveBefore = checkNotNull(wallet.state.value.receiveAddress).address
         val fee = expectedFee(vaultOfTheWords(0), fastSatPerVb = 3.0)
         val balanceBefore = wallet.state.value.balance
 
@@ -344,6 +344,9 @@ class VaultManagerTest {
         val sent = vault.moveBackAndWait()
 
         val raw = engine.rawBroadcasts.single()
+        val destination = checkNotNull(store.record?.destination)
+        assertNotEquals("move-back uses its own address, not Receive's", receiveBefore, destination)
+        assertEquals("Receive's address stays unused", receiveBefore, wallet.state.value.receiveAddress?.address)
         assertEquals("the spend is saved before it is sent", raw.toHex(), keptWhenSent?.spendHex)
         assertEquals(VaultRecord(index = 0, destination = destination, fee = fee, spendHex = raw.toHex()), store.record)
         // The request was kept before the search, and the spend added to it.
@@ -417,6 +420,7 @@ class VaultManagerTest {
         assertEquals(funding, espresso.snapshot.value.vaults.single().funding)
 
         confirm(spendId)
+        vault.await("the spend in a block") { it.status?.stage == VaultStatus.Stage.MovedOut }
         val kept = espresso.snapshot.value.vaults.single()
         assertTrue(kept.spendConfirmed)
         // The spend's block, as the wallet has it (the test chain gives none).
@@ -545,12 +549,15 @@ class VaultManagerTest {
         fundedWallet(fastSatPerVb = 3.0)
         val vault = manager(level = VaultLevel.LEVEL_80)
         protectedVault(vault)
-        val destination = checkNotNull(wallet.state.value.receiveAddress).address
+        val receiveBefore = checkNotNull(wallet.state.value.receiveAddress).address
         val fee = expectedFee(vaultOfTheWords(0, VaultLevel.LEVEL_80), fastSatPerVb = 3.0)
 
         vault.moveBack()
 
         val opening = vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
+        val destination = checkNotNull(store.record?.destination)
+        assertNotEquals("move-back reserves its own address before searching", receiveBefore, destination)
+        assertEquals("Receive still shows its own address", receiveBefore, wallet.state.value.receiveAddress?.address)
         assertEquals(2, opening.status?.lifeStop)
         assertEquals(fee, opening.status?.fee)
         assertEquals("kept before the search", VaultRecord(0, destination, fee), store.record)
@@ -561,20 +568,24 @@ class VaultManagerTest {
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
         assertNull("stopping is not a failure", vault.state.value.errorMessage)
         assertTrue("nothing was sent", engine.rawBroadcasts.isEmpty())
-        assertEquals(VaultRecord(0, destination, fee), store.record)
+        assertEquals(destination, store.record?.destination)
+        assertEquals(fee, store.record?.fee)
+        assertNull(store.record?.spendHex)
 
-        // Fees double and the wallet moves on to another address: the vault's
-        // one spend is still the one that was decided.
+        // Fees double and the wallet's Receive address is paid: Receive skips
+        // past the reserved vault destination, and the vault's one spend is
+        // still the one that was decided.
         fees(fastSatPerVb = 6.0)
         engine.receive(5_000L, index = checkNotNull(wallet.state.value.receiveAddress).index, confirmed = true)
         wallet.sync()
         assertNotEquals(destination, wallet.state.value.receiveAddress?.address)
+        assertNotEquals(receiveBefore, wallet.state.value.receiveAddress?.address)
         assertEquals(fee, vault.state.value.status?.fee)
 
         vault.moveBack()
         vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
-        assertEquals(VaultRecord(0, destination, fee), store.record)
-        assertEquals(1, store.writes.size)
+        assertEquals(destination, store.record?.destination)
+        assertEquals(fee, store.record?.fee)
         vault.cancelSearch()
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
         assertTrue(engine.rawBroadcasts.isEmpty())
@@ -590,12 +601,16 @@ class VaultManagerTest {
 
         val counting = vault.await("tries") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { tries -> tries > 0 } == true }
         assertEquals(VaultLevel.LEVEL_80.expectedTries, counting.status?.expectedTries ?: 0.0, 0.0)
+        val board = checkNotNull(counting.search)
+        assertTrue("lanes reported", board.lanes.isNotEmpty())
+        assertNull("not found yet", board.foundBy)
         // The wallet syncing meanwhile does not take the search off the screen.
         wallet.sync()
         vault.refresh()
         assertTrue(vault.state.value.status?.stage is VaultStatus.Stage.Opening)
         vault.cancelSearch()
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertNull("cancelling clears the search board", vault.state.value.search)
     }
 
     @Test
@@ -789,6 +804,141 @@ class VaultManagerTest {
 
         assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
         assertEquals(expectedFee(vaultOfTheWords(0), 2.0), store.record?.fee)
+    }
+
+    @Test
+    fun selectingLevel80ChangesDepositAddressAndPersistsChoice() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultManager.LEVEL)
+        val addr72 = vaultOfTheWords(0, VaultLevel.LEVEL_72).address
+        val addr80 = vaultOfTheWords(0, VaultLevel.LEVEL_80).address
+
+        assertEquals(VaultLevel.LEVEL_72, vault.state.value.selectedLevel)
+        assertEquals(addr72, vault.state.value.addressForMovingIn)
+
+        vault.selectLevel(VaultLevel.LEVEL_80)
+        vault.await("level 80 address") { it.selectedLevel == VaultLevel.LEVEL_80 && it.addressForMovingIn == addr80 }
+        assertEquals(80, store.record?.levelBits)
+
+        // Funding the level 80 vault locks status.level to LEVEL_80.
+        protectedVault(vault, sats = 25_000L)
+        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
+        assertEquals(VaultLevel.LEVEL_80.expectedTries, vault.state.value.status?.expectedTries ?: 0.0, 0.0)
+        // Switching level is ignored once bitcoin is inside the vault.
+        vault.selectLevel(VaultLevel.LEVEL_72)
+        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
+    }
+
+    @Test
+    fun restoringMixedLevel72AndLevel80VaultsFromWords() = runBlocking<Unit> {
+        fundedWallet()
+        val here = manager(level = VaultManager.LEVEL)
+        // Fund index 0 directly at Level 80 and confirm.
+        here.selectLevel(VaultLevel.LEVEL_80)
+        here.await("level 80 ready") { it.addressForMovingIn == vaultOfTheWords(0, VaultLevel.LEVEL_80).address }
+        protectedVault(here, sats = 30_000L)
+
+        // Restore on a brand-new phone with an empty store: discovers the Level 80 vault at index 0.
+        val elsewhere = MemoryVaultStore()
+        val there = manager(level = VaultManager.LEVEL, store = elsewhere)
+        assertEquals(VaultStatus.Stage.Protected, there.state.value.status?.stage)
+        assertEquals(VaultLevel.LEVEL_80, there.state.value.status?.level)
+        assertEquals(30_000L, there.state.value.status?.amount)
+        assertEquals(vaultOfTheWords(0, VaultLevel.LEVEL_80).address, there.state.value.address)
+    }
+
+    @Test
+    fun pausingLevel80SavesCheckpointAndResumesFromIt() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+
+        vault.moveBack()
+        // Wait until at least one piece has completed so a non-zero checkpoint exists.
+        vault.await("tries > 0") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { t -> t >= 262_144L } == true }
+        vault.pauseSearch()
+
+        val paused = vault.await("paused protected state") { it.status?.stage == VaultStatus.Stage.Protected }
+        val savedTries = checkNotNull(paused.status?.pausedTries)
+        assertTrue("checkpoint saved > 0 tries: $savedTries", savedTries > 0L)
+        assertNotNull(store.record?.checkpoint)
+
+        // Resuming starts from the saved checkpoint rather than zero.
+        vault.moveBack()
+        val resumed = vault.await("resumed board") { it.search != null && it.search!!.resumedFrom >= savedTries }
+        assertTrue(resumed.search!!.totalTries >= savedTries)
+        vault.pauseSearch()
+        vault.await("paused again") { it.status?.stage == VaultStatus.Stage.Protected }
+    }
+
+    @Test
+    fun refreshForRestoreFindsFundsInVaultWhileOnboardingIsUp() = runBlocking<Unit> {
+        val vaultAddress = vaultOfTheWords(0).address
+        val restoredEngine = FakeWalletEngine().apply {
+            feeRates = FeeRates(
+                mapOf(FeeSpeed.Fast to 750L, FeeSpeed.Normal to 500L, FeeSpeed.Slow to 250L),
+            )
+        }
+        val restoredStorage = MemorySecureStorage()
+        val restoredWallet = WalletManager(
+            engine = restoredEngine,
+            secureStorage = restoredStorage,
+            settingsManager = SettingsManager(MemorySettings()),
+            walletStore = MemoryWalletCache(),
+            scope = scope,
+            syncsAutomatically = false,
+        )
+        val restoredVaultStore = MemoryVaultStore()
+        val restoredVault = VaultManager(
+            wallet = restoredWallet,
+            store = restoredVaultStore,
+            scope = scope,
+            level = VaultLevel.LEVEL_64,
+        )
+
+        // Fresh install on onboarding: initializeRestoredWallet keeps needsOnboarding = true,
+        // and the full scan finds the wallet's balance at 0 while the entire balance sits in the vault (MovingIn).
+        restoredWallet.initialize()
+        assertTrue(restoredWallet.state.value.needsOnboarding)
+        restoredWallet.initializeRestoredWallet(WORDS)
+        restoredEngine.receive(20_000L, confirmed = true)
+        val rates = checkNotNull(restoredEngine.feeRates())
+        val prepared = (restoredEngine.prepareSend(SendDraft(vaultAddress, SendAmount.Max), rates)[FeeSpeed.Normal]
+            as SendPreparation.Ready).prepared
+        val fundingId = (restoredEngine.send(prepared) as SendOutcome.Sent).txid
+        val vaultedAmount = prepared.amountSats
+        restoredWallet.scanRestoredWallet()
+        assertTrue("still on onboarding scan", restoredWallet.state.value.needsOnboarding)
+        assertEquals(0L, restoredWallet.state.value.balance)
+
+        // Normal refresh stays quiet during onboarding, while refreshForRestore discovers the vault.
+        restoredVault.refresh()
+        assertNull(restoredVault.state.value.status)
+
+        val movingInSats = restoredVault.refreshForRestore()
+        assertEquals(vaultedAmount, movingInSats)
+        assertEquals(VaultStatus.Stage.MovingIn, restoredVault.state.value.status?.stage)
+
+        // Once confirmed (Protected), refreshForRestore still reports the vaulted balance.
+        restoredEngine.confirm(fundingId)
+        restoredWallet.scanRestoredWallet()
+        assertEquals(0L, restoredWallet.state.value.balance)
+        assertEquals(vaultedAmount, restoredVault.refreshForRestore())
+        assertEquals(VaultStatus.Stage.Protected, restoredVault.state.value.status?.stage)
+
+        // While moving back out (unconfirmed MovingOut), reports the returning amount.
+        restoredWallet.completeRestore()
+        val movingOut = restoredVault.moveBackAndWait()
+        assertEquals(VaultStatus.Stage.MovingOut, movingOut.status?.stage)
+        val spendId = checkNotNull(movingOut.status?.spendId)
+        val expectedReturning = movingOut.status!!.received
+        assertEquals(expectedReturning, restoredVault.refreshForRestore())
+
+        // Once confirmed back in the wallet (MovedOut), vault returns 0 so balance is not double-counted.
+        restoredEngine.confirm(spendId)
+        restoredWallet.sync()
+        assertEquals(0L, restoredVault.refreshForRestore())
+        assertTrue(restoredWallet.state.value.balance > 0L)
     }
 
     // endregion

@@ -85,7 +85,7 @@ class AndroidReleaseConfigurationTest {
     }
 
     @Test
-    fun theAppAsksOnlyForTheNetworkTheCameraAndHaptics() {
+    fun theAppAsksOnlyForTheNetworkCameraHapticsAndInAppUpdates() {
         val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
         val permissions = manifest.documentElement.getElementsByTagName("uses-permission")
             .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
@@ -95,11 +95,22 @@ class AndroidReleaseConfigurationTest {
                 "android.permission.INTERNET",
                 "android.permission.CAMERA",
                 "android.permission.VIBRATE",
+                "android.permission.REQUEST_INSTALL_PACKAGES",
             ),
             permissions.toSet(),
         )
         // No background service of any kind: the card emulation one is gone.
         assertEquals(0, manifest.documentElement.getElementsByTagName("service").length)
+
+        // FileProvider for in-app APK installs must stay private and grant URI permissions only.
+        val providers = manifest.documentElement.getElementsByTagName("provider")
+            .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
+        val fileProvider = providers.single {
+            it.getAttributeNS(androidNamespace, "name") == "androidx.core.content.FileProvider"
+        }
+        assertEquals("false", fileProvider.getAttributeNS(androidNamespace, "exported"))
+        assertEquals("true", fileProvider.getAttributeNS(androidNamespace, "grantUriPermissions"))
+        assertEquals("\${applicationId}.fileprovider", fileProvider.getAttributeNS(androidNamespace, "authorities"))
     }
 
     @Test

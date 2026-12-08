@@ -11,6 +11,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -111,8 +114,20 @@ fun VaultScreen(
     }
 
     val status = vault.status
-    // The search stops when the phone sleeps: keep the screen on for it.
-    KeepScreenOn(enabled = status?.stage is VaultStatus.Stage.Opening)
+    // The search stops when the phone sleeps: keep the screen on for it, and
+    // pause cleanly on background so the checkpoint is saved.
+    val isActivelySearching = status?.stage is VaultStatus.Stage.Opening || vault.search != null
+    KeepScreenOn(enabled = isActivelySearching)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, vaultManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP) {
+                vaultManager.pauseSearch()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     // Espresso's explorer lists Bitcoin's main network only.
     val publicListUrl = VaultExplainer.publicListUrl(status?.spendId)
@@ -135,6 +150,7 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
+            search = vault.search,
             blocks = walletState.recentBlocks,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.
@@ -159,6 +175,8 @@ fun VaultScreen(
             onMoveIn = { vault.addressForMovingIn(walletState.transactions)?.let(onMoveIn) },
             onReceive = onReceive,
             onOpenLink = openLink,
+            selectedLevel = vault.selectedLevel,
+            onSelectLevel = vaultManager::selectLevel,
             contentPadding = contentPadding,
             topAccessory = picker,
         )

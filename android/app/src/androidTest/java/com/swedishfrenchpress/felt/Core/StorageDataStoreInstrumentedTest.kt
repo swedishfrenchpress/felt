@@ -109,23 +109,26 @@ class StorageDataStoreInstrumentedTest {
     fun displayPreferencesPersistAcrossReload() {
         val storeName = uniqueStoreName("settings_store")
         val store = SettingsStore(context, storeName)
-        assertTrue(store.useBitcoinSymbol)
+        assertFalse(store.useBitcoinSymbol)
         assertFalse(store.hideBalances)
         assertFalse(store.showFiatBalance)
         assertEquals("system", store.appearance)
+        assertEquals("blocks", store.theme)
 
-        store.useBitcoinSymbol = false
+        store.useBitcoinSymbol = true
         store.appearance = "light"
+        store.theme = "tulip"
         store.hideBalances = true
         store.showFiatBalance = true
         store.bitcoinPriceCurrency = "EUR"
 
         val reloaded = SettingsStore(context, storeName)
-        assertFalse(reloaded.useBitcoinSymbol)
+        assertTrue(reloaded.useBitcoinSymbol)
         assertTrue(reloaded.hideBalances)
         assertTrue(reloaded.showFiatBalance)
         assertEquals("EUR", reloaded.bitcoinPriceCurrency)
         assertEquals("light", reloaded.appearance)
+        assertEquals("tulip", reloaded.theme)
     }
 
     @Test

@@ -77,6 +77,7 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
@@ -198,7 +199,13 @@ internal fun SendSheet(
     val sentTxid = (status as? SendStatus.Sent)?.txid
     LaunchedEffect(sentTxid) {
         val sent = status as? SendStatus.Sent ?: return@LaunchedEffect
-        if (sent.txid.isNotEmpty()) expectedWait = walletManager.usualWaitMillis(sent.txid, sent.prepared.feeSats)
+        if (sent.txid.isNotEmpty()) {
+            expectedWait = walletManager.usualWaitMillis(
+                txid = sent.txid,
+                fee = sent.prepared.feeSats,
+                sentAtMillis = sent.sentAtMillis ?: System.currentTimeMillis(),
+            )
+        }
     }
 
     val amount = flow.review ?: SendAmount.Exact(0L)
@@ -317,6 +324,7 @@ internal fun SendSheet(
                     status = current,
                     expectedWaitMillis = expectedWait,
                     landedHeight = landedHeight,
+                    blocks = walletState.recentBlocks,
                     toVault = vaultState.isNamedVault(current.prepared.address),
                     formatter = formatter,
                     useBitcoinSymbol = settings.useBitcoinSymbol,
@@ -724,6 +732,7 @@ private fun SendStatusTerminal(
     status: SendStatus,
     expectedWaitMillis: Long?,
     landedHeight: Long?,
+    blocks: List<ChainBlock>,
     toVault: Boolean,
     formatter: AmountFormatter,
     useBitcoinSymbol: Boolean,
@@ -776,6 +785,7 @@ private fun SendStatusTerminal(
                     "Network fee" to formatter.formatWalletSats(prepared.feeSats, useBitcoinSymbol),
                     "Total" to formatter.formatWalletSats(prepared.totalSats, useBitcoinSymbol),
                 ),
+                blocks = blocks,
             )
         },
         rows = {

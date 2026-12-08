@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.Placeable
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -47,6 +48,11 @@ data class TransactionRowModel(
     val timestamp: String,
     val primaryAmount: String,
     val secondaryAmount: String?,
+    /**
+     * Shorter timestamp shown when a wide amount squeezes the title column
+     * ("Yesterday 10:42 PM" → "Yesterday", "59 min ago" → "59m", prior year → "12/30/25").
+     */
+    val shortTimestamp: String = timestamp,
     /**
      * Private mode: the amount becomes fixed asterisks with no sign (the colour
      * stays) and reads "Amount hidden", so the real strings never reach the
@@ -123,14 +129,13 @@ fun TransactionRow(
             DirectionIcon(incoming = incoming, isTransfer = isTransfer)
         },
         title = {
+            val stacked = LocalDensity.current.fontScale >= LEDGER_ROW_STACK_FONT_SCALE
             Text(
                 text = model.title,
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface,
-                // One line beside the amount, where the row only goes when
-                // the title fits whole; two once the amount is under it.
-                maxLines = 2,
+                maxLines = if (stacked) 2 else 1,
                 overflow = TextOverflow.Ellipsis,
             )
         },
@@ -142,6 +147,15 @@ fun TransactionRow(
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 // One line: a date is never broken in the middle.
+                maxLines = 1,
+                softWrap = false,
+            )
+        },
+        shortSubtitle = {
+            Text(
+                text = TransactionDisplay.rowSubtitle(tx, model.shortTimestamp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -180,13 +194,23 @@ fun TransactionRow(
     )
 }
 
+/** Accessibility text-size cutover where ledger and vault rows stack uniformly (DESIGN.md). */
+internal const val LEDGER_ROW_STACK_FONT_SCALE = 1.3f
+
+/** Base title-column floor at 1x text scale (iOS `LedgerRowMetrics.titleFloor`). */
+private val LedgerTitleFloor = 72.dp
+
 /**
  * A ledger row's parts: the icon, the title over the time, and the amount over
- * its fiat value at the end (iOS `TransactionRowView`). Nothing in it is cut
- * short. When the title, the time and the amount cannot all be shown whole on
- * one line (a big amount, a small phone, or large text), the amount moves
- * under the time, at the start, and the title takes the whole width. An
- * amount or a time too long even for that is drawn smaller until it fits.
+ * its fiat value at the end (iOS `TransactionRowView` / PR #25).
+ *
+ * A row's shape depends only on text size, never on the amount. At accessibility
+ * sizes ([LEDGER_ROW_STACK_FONT_SCALE] and up), every row stacks uniformly so
+ * the amount sits under the time at the leading edge. At standard sizes, every
+ * row stays horizontal with the amount anchored to the trailing edge: slack
+ * gives way first, then the title truncates down to the scaled title floor while
+ * long timestamps switch to [shortSubtitle], and extreme amounts scale down so
+ * an amount is never cut short.
  */
 @Composable
 internal fun LedgerRowLayout(
@@ -196,14 +220,22 @@ internal fun LedgerRowLayout(
     amount: @Composable () -> Unit,
     secondaryAmount: @Composable () -> Unit,
     modifier: Modifier = Modifier,
+    shortSubtitle: @Composable () -> Unit = subtitle,
 ) {
     val gap = 14.dp
     val stackedGap = CashuTheme.spacing.micro
+    val fontScale = LocalDensity.current.fontScale
+    val stacked = fontScale >= LEDGER_ROW_STACK_FONT_SCALE
     Layout(
-        contents = listOf(icon, title, subtitle, amount, secondaryAmount),
+        contents = listOf(icon, title, subtitle, shortSubtitle, amount, secondaryAmount),
         modifier = modifier,
     ) { slots, constraints ->
-        val (iconSlot, titleSlot, subtitleSlot, amountSlot, secondarySlot) = slots
+        val iconSlot = slots[0]
+        val titleSlot = slots[1]
+        val subtitleSlot = slots[2]
+        val shortSubtitleSlot = slots[3]
+        val amountSlot = slots[4]
+        val secondarySlot = slots[5]
         val width = constraints.maxWidth
         val gapPx = gap.roundToPx()
         val loose = Constraints(maxWidth = width)
@@ -211,26 +243,20 @@ internal fun LedgerRowLayout(
         val iconWidth = iconPlaceable?.width ?: 0
         val textStart = iconWidth + gapPx
         val textRoom = (width - textStart).coerceAtLeast(0)
-
-        // The amount and the time are measured at their own width, never
-        // squeezed: what does not fit is drawn smaller, not cut.
         val unbounded = Constraints()
-        val amounts = (amountSlot + secondarySlot).map { ShrunkToFit(it.measure(unbounded), textRoom) }
-        val amountWidth = amounts.maxOfOrNull { it.width } ?: 0
-        val besideRoom = textRoom - if (amountWidth > 0) amountWidth + gapPx else 0
-        val titleNeeds = titleSlot.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
-        val subtitleNeeds = subtitleSlot.maxOfOrNull { it.maxIntrinsicWidth(Constraints.Infinity) } ?: 0
-        val stacked = besideRoom < maxOf(titleNeeds, subtitleNeeds)
 
-        val textWidth = if (stacked) textRoom else besideRoom.coerceAtLeast(0)
-        val titlePlaceables = titleSlot.map { it.measure(Constraints(maxWidth = textWidth)) }
-        val subtitles = subtitleSlot.map { ShrunkToFit(it.measure(unbounded), textWidth) }
-        val titleHeight = titlePlaceables.sumOf { it.height }
-        val textHeight = titleHeight + subtitles.sumOf { it.height }
-        val amountHeight = amounts.sumOf { it.height }
         val iconHeight = iconPlaceable?.height ?: 0
 
         if (stacked) {
+            val amounts = (amountSlot + secondarySlot).map { ShrunkToFit(it.measure(unbounded), textRoom) }
+            val titlePlaceables = titleSlot.map { it.measure(Constraints(maxWidth = textRoom)) }
+            val fullSubtitles = subtitleSlot.map { it.measure(unbounded) }
+            val useShort = fullSubtitles.any { it.width > textRoom }
+            val subtitles = (if (useShort) shortSubtitleSlot.map { it.measure(unbounded) } else fullSubtitles)
+                .map { ShrunkToFit(it, textRoom) }
+            val titleHeight = titlePlaceables.sumOf { it.height }
+            val textHeight = titleHeight + subtitles.sumOf { it.height }
+            val amountHeight = amounts.sumOf { it.height }
             val amountTop = textHeight + if (amountHeight > 0) stackedGap.roundToPx() else 0
             val height = maxOf(iconHeight, amountTop + amountHeight)
             layout(width, height) {
@@ -244,6 +270,27 @@ internal fun LedgerRowLayout(
                 amounts.forEach { it.place(this, textStart, y); y += it.height }
             }
         } else {
+            // Reserve at least the scaled title floor so titles and short dates stay readable.
+            val titleFloorPx = (LedgerTitleFloor.toPx() * fontScale).roundToInt().coerceAtMost(textRoom / 2)
+            val hasAmount = amountSlot.isNotEmpty() || secondarySlot.isNotEmpty()
+            val maxAmountRoom = if (hasAmount) {
+                (textRoom - titleFloorPx - gapPx).coerceAtLeast(0)
+            } else {
+                0
+            }
+            val amounts = (amountSlot + secondarySlot).map { ShrunkToFit(it.measure(unbounded), maxAmountRoom) }
+            val amountWidth = amounts.maxOfOrNull { it.width } ?: 0
+            val besideRoom = (textRoom - if (amountWidth > 0) amountWidth + gapPx else 0).coerceAtLeast(0)
+
+            val titlePlaceables = titleSlot.map { it.measure(Constraints(maxWidth = besideRoom)) }
+            val fullSubtitles = subtitleSlot.map { it.measure(unbounded) }
+            val useShort = fullSubtitles.any { it.width > besideRoom }
+            val subtitles = (if (useShort) shortSubtitleSlot.map { it.measure(unbounded) } else fullSubtitles)
+                .map { ShrunkToFit(it, besideRoom) }
+
+            val titleHeight = titlePlaceables.sumOf { it.height }
+            val textHeight = titleHeight + subtitles.sumOf { it.height }
+            val amountHeight = amounts.sumOf { it.height }
             val height = maxOf(iconHeight, textHeight, amountHeight)
             layout(width, height) {
                 iconPlaceable?.placeRelative(0, (height - iconHeight) / 2)

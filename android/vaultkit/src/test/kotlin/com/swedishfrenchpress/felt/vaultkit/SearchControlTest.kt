@@ -64,6 +64,16 @@ class SearchControlTest {
         assertEquals(VaultLevel.LEVEL_72.expectedTries, last.expectedTries, 0.0)
         assertTrue(last.triesPerSecond > 0)
         assertEquals(0uL, last.resumedFrom)
+        assertTrue("pieceSize is positive", last.pieceSize > 0uL)
+        assertTrue("piecesByThread has one entry per worker", last.piecesByThread.isNotEmpty())
+        val winner = checkNotNull(last.foundBy) { "final progress report names the winning thread" }
+        assertTrue("winner $winner in 0 until ${last.piecesByThread.size}", winner in last.piecesByThread.indices)
+        all.zipWithNext().forEach { (prev, next) ->
+            assertEquals(prev.piecesByThread.size, next.piecesByThread.size)
+            prev.piecesByThread.indices.forEach { idx ->
+                assertTrue("thread $idx pieces never go back", next.piecesByThread[idx] >= prev.piecesByThread[idx])
+            }
+        }
         // About ten reports a second: never more, and not many fewer while the search runs.
         assertTrue("${all.size} reports in ${last.elapsed} s", all.size <= (last.elapsed * 10).toInt() + 2)
         if (last.elapsed > 1) assertTrue("${all.size} reports in ${last.elapsed} s", all.size >= (last.elapsed * 4).toInt())

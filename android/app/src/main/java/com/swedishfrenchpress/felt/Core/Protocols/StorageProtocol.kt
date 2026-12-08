@@ -47,6 +47,7 @@ object StorageKeys {
     const val settingsAppLockEnabled = "settings.appLockEnabled"
 
     const val settingsAppearance = "settings.appearance"
+    const val settingsTheme = "settings.theme"
 
     /** The network the wallet runs on. */
     const val settingsNetwork = "settings.network"
@@ -65,6 +66,10 @@ object StorageKeys {
 
     fun priceCachedBTC(currency: String) = "$priceCachedBTC.${currency.uppercase()}"
     fun priceCachedBTCDate(currency: String) = "$priceCachedBTCDate.${currency.uppercase()}"
+
+    const val updateAutoCheckEnabled = "update.autoCheckEnabled"
+    const val updateLastCheckedAt = "update.lastCheckedAt"
+    const val updateDismissedVersionCode = "update.dismissedVersionCode"
 
     const val secureWalletMnemonic = "wallet_mnemonic"
 }

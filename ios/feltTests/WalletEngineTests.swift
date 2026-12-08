@@ -129,6 +129,53 @@ final class WalletEngineTests: XCTestCase {
         XCTAssertEqual(next.index, first.index + 1, "A used address is never handed out again")
     }
 
+    func testReserveReceiveAddressUsesDedicatedUsedAddressAndRespectsGapLimit() async throws {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("felt-reserve-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let store = dir.appendingPathComponent("wallet.sqlite")
+
+        let engine = WalletEngine()
+        _ = try await engine.open(
+            mnemonic: Self.testMnemonic, network: .regtest, storage: .sqlite(store), serverURL: "http://localhost:1"
+        )
+        let receive0 = try await engine.receiveAddress()
+        XCTAssertEqual(receive0.index, 0)
+
+        // Reserving reveals index 1 and marks it used, leaving index 0 for Receive.
+        let reserved = try await engine.reserveReceiveAddress()
+        XCTAssertEqual(reserved.index, 1)
+        XCTAssertNotEqual(receive0.address, reserved.address)
+        let stillZero = try await engine.receiveAddress()
+        XCTAssertEqual(stillZero.index, 0)
+
+        // Survives closing and reopening once VaultManager re-marks its saved
+        // destination (BDK only persists used state from transactions in store).
+        await engine.close()
+        _ = try await engine.open(
+            mnemonic: Self.testMnemonic, network: .regtest, storage: .sqlite(store), serverURL: "http://localhost:1"
+        )
+        try await engine.markReceiveAddressUsed(reserved.address)
+        let reopened = try await engine.receiveAddress()
+        XCTAssertEqual(reopened.index, 0)
+
+        // Once index 0 is paid, Receive skips past reserved index 1 to index 2.
+        let script0 = try await engine.scriptForTesting(change: false, index: 0)
+        try await engine.admitForTesting(transactionBytes: transaction(paying: 10_000, to: script0, seed: 11))
+        let afterPay0 = try await engine.receiveAddress()
+        XCTAssertEqual(afterPay0.index, 2)
+
+        // When 20 revealed addresses are already unused, reserve claims the lowest
+        // unused one (index 2) rather than widening the gap past 20.
+        for _ in 1..<WalletEngine.stopGap {
+            _ = try await engine.revealNewAddress()
+        }
+        let claimed = try await engine.reserveReceiveAddress()
+        XCTAssertEqual(claimed.index, 2)
+        let afterClaim = try await engine.receiveAddress()
+        XCTAssertEqual(afterClaim.index, 3)
+    }
+
     // MARK: Balance and rows
 
     func testIncomingPaymentIsPendingAndNotInTheBalanceUntilItConfirms() async throws {

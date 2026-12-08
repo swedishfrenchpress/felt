@@ -109,6 +109,7 @@ private struct BlockConfirmationContent: View {
         Text(model.title)
             .cashuText(.title3)
             .fontWeight(.semibold)
+            .multilineTextAlignment(.center)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .contentTransition(.opacity)
@@ -243,7 +244,10 @@ private struct BlockColumn: View {
             // Kept apart from the next column's words.
             .padding(.horizontal, 3)
             .frame(height: labelHeight)
-            .contentTransition(.opacity)
+            // Swap immediately as the block changes/slides (matching
+            // NewestBlocksStrip): cross-fading text inside a sliding column
+            // leaves the old and new words ghosted on top of each other.
+            .contentTransition(.identity)
     }
 }
 
@@ -957,11 +961,16 @@ private struct VaultGuardGrid: View {
 /// The vault's 79 secrets with its padlock drawn in them, still: the empty
 /// vault's mark. Open, the shackle's right leg is lifted clear of the body;
 /// once bitcoin is in and protected, the guarding grid shows it closed.
-struct PadlockGrid: View {
+struct PadlockGrid: View, Animatable {
     var open = true
     /// The grid's tone, and the padlock's, one step brighter.
     var rest = 0.2
     var lock = 0.55
+
+    var animatableData: Double {
+        get { lock }
+        set { lock = newValue }
+    }
 
     @Environment(\.feltTheme) private var theme
 

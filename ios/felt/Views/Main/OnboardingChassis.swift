@@ -12,6 +12,7 @@ struct OnboardingChassisAction {
     var isLoading = false
     var isDisabled = false
     var accessibilityIdentifier: String?
+    var holdController: SealHoldController? = nil
     var action: () -> Void
 }
 
@@ -43,51 +44,47 @@ struct OnboardingChassisView<Accessory: View>: View {
     @ViewBuilder var accessory: Accessory
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // Indicator slot — resolved as "no indicator" (brief §3): the flow
-            // branches into paths of different lengths, so page dots would
-            // imply a linear path that doesn't exist. The slot stays here for
-            // the record.
-
             accessory
-                .padding(.top, 16)
+                .padding(.top, 12)
                 .padding(.horizontal, 28)
                 .transition(.opacity)
 
             VStack(spacing: 12) {
-                capsuleSlot(model.primary)
-                capsuleSlot(model.secondary)
+                capsuleSlot(model.primary, prominent: true)
+                capsuleSlot(model.secondary, prominent: false)
                 textLinkSlot(model.tertiary)
             }
             .padding(.top, 16)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .opacity(model.contentOpacity)
-        // The staged exit is deliberate motion, not container motion.
-        .animation(.easeOut(duration: 0.22), value: model.contentOpacity)
+        .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18), value: model.contentOpacity)
         .padding(.top, 8)
         .padding(.bottom, 12)
-        // The opaque ground lives at the call site (OnboardingView), not
-        // here: on the two field steps it clears so the field can continue
-        // behind the buttons, and on every
-        // other step it stays solid so scrolled content can't bleed under
-        // the CTAs.
     }
 
     // MARK: Slots
 
     @ViewBuilder
-    private func capsuleSlot(_ action: OnboardingChassisAction?) -> some View {
+    private func capsuleSlot(_ action: OnboardingChassisAction?, prominent: Bool) -> some View {
         if let action {
             let content = CapsuleContent(action)
-            Button(action: action.action) {
+            let isHoldActive = action.holdController.map { !$0.isSealed } ?? false
+            let isHeldFromButton = action.holdController?.activeSource == .button
+
+            Button(action: {
+                if let hc = action.holdController, !hc.isSealed {
+                    // VoiceOver / Switch Control double-tap seals directly.
+                    hc.completeImmediately()
+                } else {
+                    action.action()
+                }
+            }) {
                 ZStack {
-                    // Footprint reservation — the capsule must not resize as
-                    // the spinner takes over from the label. Same device as
-                    // PaymentStatusView's invisible disabled CTA
-                    // (AuthorizingOverlay.swift).
                     Text(verbatim: " ")
                         .font(.body.weight(.semibold))
                         .opacity(0)
@@ -96,7 +93,8 @@ struct OnboardingChassisView<Accessory: View>: View {
                     Group {
                         switch content {
                         case .loading:
-                            ProgressView().tint(.primary)
+                            ProgressView()
+                                .tint(prominent ? (colorScheme == .dark ? .black : .white) : .primary)
                         case .label(let text):
                             Text(text)
                         }
@@ -105,19 +103,26 @@ struct OnboardingChassisView<Accessory: View>: View {
                     .transition(contentMorph(radius: 2))
                 }
             }
-            .capsuleButton()
+            .capsuleButton(prominent: prominent)
+            .scaleEffect(!reduceMotion && isHeldFromButton ? 0.97 : 1)
+            .opacity(isHeldFromButton ? 0.85 : 1)
+            .animation(
+                reduceMotion ? nil : FeltMotion.press(isPressed: isHeldFromButton),
+                value: isHeldFromButton
+            )
+            .overlay {
+                if isHoldActive, let holdController = action.holdController {
+                    InstantTouchSurface(
+                        onDown: { _ in holdController.beginHold(source: .button) },
+                        onUp: { holdController.endHold() }
+                    )
+                }
+            }
             .disabled(action.isDisabled)
-            // Pin the label. Mid-morph the Button briefly holds two Texts, and
-            // the derived accessibility label would concatenate them — which
-            // both garbles VoiceOver and breaks OnboardingChassisUITests, which
-            // resolves buttons by label (`app.buttons["Restore Wallet"]`).
             .accessibilityLabel(action.label)
-            // State feedback, not container motion — the content swap and the
-            // enable/disable fade happen in place. Label and spinner are one
-            // value, so a step that relabels *and* clears `isLoading` runs a
-            // single transition instead of two racing ones.
-            .animation(.easeOut(duration: 0.2), value: action.isDisabled)
-            .animation(.easeInOut(duration: 0.26), value: content)
+            .accessibilityHint(isHoldActive ? "Press and hold to seal your wallet, or double-tap with VoiceOver." : "")
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18), value: action.isDisabled)
+            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.20), value: content)
             .accessibilityIdentifier(action.accessibilityIdentifier ?? "")
             .padding(.horizontal, 24)
             .transition(slotMorph)
@@ -167,10 +172,10 @@ struct OnboardingChassisView<Accessory: View>: View {
         return .asymmetric(
             insertion: AnyTransition.materializeBlur(radius: radius)
                 .combined(with: .opacity)
-                .animation(.smooth(duration: 0.26)),
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.20)),
             removal: AnyTransition.materializeBlur(radius: radius)
                 .combined(with: .opacity)
-                .animation(.easeOut(duration: 0.16))
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16))
         )
     }
 
@@ -230,27 +235,31 @@ enum OnboardingMetrics {
     static let titleTopInset: CGFloat = barTopInset + barHeight + titleGap
 }
 
-/// Top-of-step title + supporting copy — every step, welcome included, so the
-/// title sits in the same place from the first screen onward.
+/// Centred step title + supporting copy in felt's standard 28pt semibold
+/// `.title` role (no Cashu Me heavy largeTitle, no trailing full stops).
 struct OnboardingStepHeader: View {
     var title: String
     var subhead: String?
+    var alignment: HorizontalAlignment = .center
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: alignment, spacing: 8) {
             Text(title)
-                .cashuText(.onboardingTitle)
+                .cashuText(.title)
                 .foregroundStyle(.primary)
+                .multilineTextAlignment(alignment == .center ? .center : .leading)
                 .fixedSize(horizontal: false, vertical: true)
 
             if let subhead {
                 Text(subhead)
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(alignment == .center ? .center : .leading)
+                    .frame(maxWidth: alignment == .center ? 320 : .infinity, alignment: alignment == .center ? .center : .leading)
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: alignment == .center ? .center : .leading)
         .padding(.horizontal, OnboardingMetrics.gutter)
     }
 }

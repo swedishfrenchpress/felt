@@ -9,6 +9,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.ChainTransaction
 import com.swedishfrenchpress.felt.Core.Bitcoin.ConfirmedReceipt
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
+import com.swedishfrenchpress.felt.Core.Bitcoin.MempoolHistogram
 import com.swedishfrenchpress.felt.Core.Bitcoin.OutputOwner
 import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
@@ -52,6 +53,9 @@ class FakeWalletEngine(
     var feeRates: FeeRates? = FeeRates(
         mapOf(FeeSpeed.Fast to 5_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 250L),
     )
+
+    /** Per-server overrides for [feeRates]; servers not listed fall back to [feeRates]. */
+    val feeRatesByServer = mutableMapOf<String, FeeRates?>()
 
     /** What the next broadcast comes back with; a sent payment when null. */
     var nextSendOutcome: ((PreparedSend) -> SendOutcome)? = null
@@ -248,6 +252,23 @@ class FakeWalletEngine(
         return ReceiveAddress(index, address(index))
     }
 
+    override suspend fun reserveReceiveAddress(): ReceiveAddress {
+        check(isOpen) { "The wallet is not open." }
+        val index = if (unusedCount() < UNUSED_ADDRESS_LIMIT) {
+            revealedAddresses.also { revealedAddresses += 1 }
+        } else {
+            (0 until revealedAddresses).first { it !in usedAddresses }
+        }
+        usedAddresses += index
+        return ReceiveAddress(index, address(index))
+    }
+
+    override suspend fun markReceiveAddressUsed(address: String) {
+        if (!isOpen) return
+        val index = (0 until revealedAddresses).firstOrNull { address(it) == address } ?: return
+        usedAddresses += index
+    }
+
     /** What the server says its newest blocks are, newest first. */
     var recentBlocks: List<ChainBlock> = emptyList()
 
@@ -260,9 +281,18 @@ class FakeWalletEngine(
         return recentBlocks
     }
 
-    override suspend fun feeRates(): FeeRates? {
-        askServer()
-        return feeRates
+    /** What the server reports for `/mempool`; null means unavailable so fee-rate fallback runs. */
+    var mempoolHistogram: MempoolHistogram? = null
+
+    override suspend fun mempoolHistogram(): MempoolHistogram {
+        if (!serverReachable) throw IOException("The server did not answer.")
+        return mempoolHistogram ?: throw IOException("The mempool could not be read.")
+    }
+
+    override suspend fun feeRates(serverUrl: String?): FeeRates? {
+        val target = serverUrl ?: this.serverUrl
+        askServer(target)
+        return if (target != null && target in feeRatesByServer) feeRatesByServer[target] else feeRates
     }
 
     override suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation> {

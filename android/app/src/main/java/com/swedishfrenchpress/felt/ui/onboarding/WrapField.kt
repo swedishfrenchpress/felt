@@ -334,14 +334,19 @@ internal fun OnboardingFieldBackdrop(
         clearAbove = WrapFieldLook.MASK_CLEAR_END,
         modifier = modifier
             .graphicsLayer {
-                alpha = opacity.value
-                // The mask needs the field flattened into one layer first,
-                // or it would cut through to whatever is behind.
-                compositingStrategy = CompositingStrategy.Offscreen
+                val a = opacity.value
+                alpha = a
+                // Skip offscreen buffer allocation while completely hidden.
+                compositingStrategy = if (a > 0.001f) {
+                    CompositingStrategy.Offscreen
+                } else {
+                    CompositingStrategy.Auto
+                }
             }
             // Clear behind the title, then rising to the whole field: a
             // continuous gradient, never stepped, so the fade cannot band.
             .drawWithContent {
+                if (opacity.value <= 0.001f) return@drawWithContent
                 drawContent()
                 drawRect(brush = FieldMask, blendMode = BlendMode.DstIn)
             },

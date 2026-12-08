@@ -3,12 +3,13 @@ package com.swedishfrenchpress.felt.Core
 import android.content.Context
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Protocols.StorageKeys
+import com.swedishfrenchpress.felt.Core.Update.AppUpdateSettingsStore
 
 /**
  * Where settings are kept. An interface so the wallet's rules can be tested
  * without Android's storage behind them.
  */
-interface SettingsPersistence : PriceSettingsStore {
+interface SettingsPersistence : PriceSettingsStore, AppUpdateSettingsStore {
     var useBitcoinSymbol: Boolean
     var amountDisplayPrimary: String
     var homeBalancePrimary: String
@@ -16,8 +17,11 @@ interface SettingsPersistence : PriceSettingsStore {
     /** Private mode for the home balance and the History list. */
     var hideBalances: Boolean
 
-    /** The Theme setting, as [AppAppearance.rawValue]. */
+    /** Appearance: light, dark, or system, as [AppAppearance.rawValue]. */
     var appearance: String
+
+    /** Theme: how the app draws its pictures, as [AppTheme.rawValue]. */
+    var theme: String
     var appLockEnabled: Boolean
     var onboardingCompleted: Boolean
     var walletRestoreIncomplete: Boolean
@@ -69,6 +73,10 @@ class SettingsStore(
         get() = store.string(StorageKeys.settingsAppearance) ?: AppAppearance.System.rawValue
         set(value) = store.putString(StorageKeys.settingsAppearance, value)
 
+    override var theme: String
+        get() = store.string(StorageKeys.settingsTheme) ?: AppTheme.Blocks.rawValue
+        set(value) = store.putString(StorageKeys.settingsTheme, value)
+
     override var appLockEnabled: Boolean
         get() = store.boolean(StorageKeys.settingsAppLockEnabled, false)
         set(value) = store.putBoolean(StorageKeys.settingsAppLockEnabled, value)
@@ -112,4 +120,24 @@ class SettingsStore(
     override fun setCachedPriceDate(epochMillis: Long, currency: String) {
         store.putLong(StorageKeys.priceCachedBTCDate(currency), epochMillis)
     }
+
+    override var autoUpdateCheckEnabled: Boolean
+        get() = store.boolean(StorageKeys.updateAutoCheckEnabled, true)
+        set(value) = store.putBoolean(StorageKeys.updateAutoCheckEnabled, value)
+
+    override var lastUpdateCheckEpochMillis: Long?
+        get() = store.long(StorageKeys.updateLastCheckedAt, Long.MIN_VALUE).takeIf { it != Long.MIN_VALUE }
+        set(value) {
+            if (value == null) store.remove(StorageKeys.updateLastCheckedAt)
+            else store.putLong(StorageKeys.updateLastCheckedAt, value)
+        }
+
+    override var dismissedUpdateVersionCode: Int?
+        get() = store.long(StorageKeys.updateDismissedVersionCode, Long.MIN_VALUE)
+            .takeIf { it != Long.MIN_VALUE }
+            ?.toInt()
+        set(value) {
+            if (value == null) store.remove(StorageKeys.updateDismissedVersionCode)
+            else store.putLong(StorageKeys.updateDismissedVersionCode, value.toLong())
+        }
 }

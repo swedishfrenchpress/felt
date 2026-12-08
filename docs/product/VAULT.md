@@ -2,7 +2,7 @@
 
 This is the source of truth for what the vault does in the app, for anyone
 writing about it (the website, a guide, release notes). It describes the iPhone
-and Android apps as of 6 December 2026.
+and Android apps as of 7 December 2026.
 
 ## In one paragraph
 
@@ -26,19 +26,25 @@ against Bitcoin Core's consensus library.
 
 1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
    always there.
-2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
-   more) and send. This is felt's ordinary Send screen with "Quantum vault" as
-   the recipient.
+2. **Choose a strength and move bitcoin in.** On the empty vault screen, choose
+   **Level 72** (default, opens in seconds) or **Level 80** (Espresso's default,
+   opens in minutes — 256× the work, shown as 1 square vs. 256). Both pay the
+   exact same network fee, and the level is fixed once the vault is funded. Tap
+   **Move bitcoin in**, type an amount (10,000 sat or more) and send. This is
+   felt's ordinary Send screen with "Quantum vault" as the recipient.
 3. **Wait for one block,** about ten minutes. The vault screen goes from
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
-   one transaction that opens the vault, then sends it. The search has a
-   screen of its own, "Opening the vault": one lane for each of the phone's
-   cores, a square in it for each piece of 262,144 tries, and the nine
-   secrets lighting up once the spend is found. Keep felt open while
-   it searches. The screen says "Sending to the network" until the network
-   has taken it; if the network cannot be reached, the vault stays as it was
-   and the same transaction is sent the next time.
+   one transaction that opens the vault, then sends it. The search has a screen
+   of its own, "Opening the vault": at Level 72, one lane for each of the
+   phone's cores (each square is 262,144 tries); at Level 80, a Two-Tier board
+   with a 256-square ledger above (each square is one Level 72 search, 14.5
+   million tries) and live core strips below. The nine secrets light green once
+   the spend is found. Keep felt open while it searches; at Level 80 you can
+   tap **Pause** (or leave the app) and resume from your saved checkpoint later.
+   The screen says "Sending to the network" until the network has taken it; if
+   the network cannot be reached, the vault stays as it was and the same
+   transaction is sent the next time.
 5. **Wait for one more block.** The bitcoin is back in the wallet, less the
    network fee.
 
@@ -78,9 +84,11 @@ presenting the vault as theirs (below).
 - **It moves in and back out all at once.** A vault is used once. felt makes a
   new one for the next time, by itself.
 - **Moving back costs more.** The vault's spend is about 1,060 vB, seven times
-  an ordinary payment: about 2,100 sat at 2 sat/vB. felt never pays less than
+  an ordinary payment: about 2,120 sat at 2 sat/vB. felt never pays less than
   2 sat/vB for it, because the fee cannot be raised afterwards.
-- **The least it takes is 10,000 sat,** so that what comes back is worth the fee.
+- **The least it takes is 10,000 sat,** so that what comes back is worth the
+  fee. When fees are high the least rises with them: three times the estimated
+  fee of moving back.
 - **A used vault is never paid again.** Moving in is offered only once the
   wallet's own payments show the vault empty, and Send refuses the address of
   a vault already used ("This vault was used already").
@@ -100,10 +108,33 @@ presenting the vault as theirs (below).
 |---|---|
 | Vault | PQSB SegWit lock with pins: 79 commitments, 9 positions, 4 pins, script of 1,985 bytes |
 | Spend | about 1,060 vB, 51 witness items, one input, one output |
-| Strength in felt | level 72: someone who has seen the spend succeeds with a chance of at most 2^-72 for each transaction they try, and only until the spend is in a block |
-| Espresso's default | level 80, and their advice for SegWit vaults holding real value is 80 or more. felt uses 72 so the search takes seconds on a phone, and says so before the first use ("lighter than Espresso advises for real value"). This is one constant in the app |
+| Strength in felt | **Level 72** (default) or **Level 80** (Espresso's default), chosen before moving bitcoin in. Someone who has seen the spend succeeds with a chance of at most 2^-72 or 2^-80 for each transaction they try, and only until the spend is in a block (unless miners delay it or the chain is reorganised). A classical figure |
+| Espresso's default | level 80. Level 72 opens in seconds on a phone; Level 80 opens in minutes and supports pause/resume checkpoints. Both are experimental and unaudited, and both pay the exact same network fee |
+| Level 72 in their documents | not in the paper's parameter tables; it is in appendix E of the paper, in their `pins.md`, and in their Lean files, which check its target of 72.093 bits. `pins.md` lists it under "What is open": counted and tested, not spent on regtest at its real lengths |
 | Search at level 72 | about 14.5 million tries on average; under a second on a Mac's processor. Not yet timed on an iPhone |
 | Search at level 80 | about 3.7 billion tries on average; two to four minutes on a Mac's processor in two runs here |
+
+## Where felt differs from the paper
+
+Say these when writing about how strong the vault is.
+
+- **The nonce.** The paper's formal signing algorithm puts a uniform 256-bit
+  nonce in an `OP_RETURN` output. felt, like Espresso's own implementation,
+  varies the locktime and then the sequence number instead. The paper says such
+  runs are outside the nonce model of its proof, and that its stated bound
+  applies to the formal algorithm. For the distance predicate its authors see no
+  gain to an attacker from the difference, an estimate they mark unverified.
+- **The secrets.** The paper's figure for coins at rest, about 150 bits, is for
+  the lock. felt works each vault's secrets out from the wallet's 12 words,
+  which carry 128 bits.
+- **The level.** The paper writes that about 90 bits "may be enough for some
+  Bitcoin uses", and that it has not formally established when a level is
+  sufficient. felt offers level 72 (default) and level 80 (Espresso's default).
+- **Review.** The paper says the construction has not been reviewed
+  independently, and Espresso's repository says nothing there has been audited.
+
+The website's "How the vault works" has a Nerd mode that sets all of this out in
+Espresso's terms, linked to their paper and documents at commit `4fac166`.
 
 ## What has been shown, and what has not
 
@@ -131,21 +162,27 @@ Shown:
   seconds, 17,878 sat back in the wallet. A spend found with no network was
   kept, not shown as sent, and sent again unchanged once the network was back.
   Bitcoin Core's consensus library accepted the spends.
+- Two full level 72 cycles on Bitcoin mainnet from a real Android phone
+  (OnePlus 15, Android 17), on 8 December 2026: moving in (121 vB), waiting for
+  Protected, moving back (1,060 vB), then moving into the next vault,
+  uninstalling while that move-in was still unconfirmed, restoring from the 12
+  words alone, finding the spend in 0.26 seconds (10.1 million tries on 8
+  cores), and moving back. Both move-backs passed Espresso's consensus verifier
+  (`qsb2.check.consensus`), and Espresso's explorer listed the first as
+  `p2wsh-pins`, level 72 (72.09 bits).
 
 Not shown yet:
 
 - How long the search takes on an iPhone. Nobody timed the first one.
-- Trying again after a send that did not go through, and finding a vault again
-  after restoring a wallet on another phone. Both are built; neither has a test.
+- Trying again on mainnet after a send that did not go through (tested on
+  regtest on Android, not yet on mainnet).
 
 ## What it is not
 
-- **Not yet tried on a real Android phone.** The Android app has the vault and
-  has moved bitcoin in and back on an emulator on regtest; it has not been used
-  on a phone or on mainnet.
 - **Not Espresso's tool.** Their tool makes a vault on a computer, is paid from
   any wallet, and spends to any address. In felt the vault lives inside the
   wallet: it is paid from the felt balance and pays back to the felt wallet.
-- **Not audited, and not licensed by Espresso.** Their repository has no
-  licence yet. Ask them before presenting felt's vault to other people as
-  theirs or as endorsed by them.
+- **Not audited, and not endorsed by Espresso.** Since 7 December 2026 their
+  implementation and Lean proofs are MIT licensed; their paper and explorer are
+  not. felt copies none of it. Ask them before presenting felt's vault to other
+  people as theirs or as endorsed by them.

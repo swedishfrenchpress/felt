@@ -79,6 +79,18 @@ extension Vault {
         return plan.largestVirtualSize
     }
 
+    /// Checks whether a spend of `funding` to `destination` with `fee` is valid
+    /// (enough value above dust, valid destination, meets minimum fee rate)
+    /// without starting a search.
+    public func requireSpendable(
+        funding: VaultFunding,
+        to destination: VaultDestination,
+        fee: UInt64,
+        options: VaultSpendOptions = VaultSpendOptions()
+    ) throws {
+        _ = try SpendPlan(vault: self, funding: funding, destination: destination, fee: fee, options: options)
+    }
+
     /// True when this build searches with the ARM SHA-256 instructions, as
     /// every iPhone and Apple silicon Mac does. False means portable C, which
     /// is several times slower (an Intel simulator, for example).

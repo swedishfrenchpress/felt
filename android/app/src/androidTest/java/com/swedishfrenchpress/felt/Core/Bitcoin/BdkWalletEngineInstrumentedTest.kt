@@ -103,6 +103,40 @@ class BdkWalletEngineInstrumentedTest {
     }
 
     @Test
+    fun reserveReceiveAddressUsesDedicatedAddressAndRespectsGapLimit() = runBlocking {
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        val receive0 = engine.snapshot().receiveAddress
+        assertEquals(0, receive0.index)
+
+        // Reserving reveals index 1 and marks it used, leaving index 0 for Receive.
+        val reserved = engine.reserveReceiveAddress()
+        assertEquals(1, reserved.index)
+        assertNotEquals(receive0.address, reserved.address)
+        assertEquals(0, engine.snapshot().receiveAddress.index)
+
+        // Survives closing and reopening once VaultManager re-marks its saved
+        // destination (BDK only persists used state from transactions in store).
+        engine.close()
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        engine.markReceiveAddressUsed(reserved.address)
+        assertEquals(0, engine.snapshot().receiveAddress.index)
+
+        // Once index 0 is paid, Receive skips past reserved index 1 to index 2.
+        engine.admitForTesting(
+            transaction(paying = 10_000, to = engine.scriptForTesting(change = false, index = 0), seed = 11),
+        )
+        assertEquals(2, engine.snapshot().receiveAddress.index)
+
+        // When 20 revealed addresses are already unused, reserve claims the lowest
+        // unused one (index 2) rather than widening the gap past 20.
+        repeat(19) { engine.revealNextReceiveAddress() }
+        assertFalse(engine.snapshot().canRevealReceiveAddress)
+        val claimed = engine.reserveReceiveAddress()
+        assertEquals(2, claimed.index)
+        assertEquals(3, engine.snapshot().receiveAddress.index)
+    }
+
+    @Test
     fun revealedAddressesOutliveClosingTheWallet() = runBlocking {
         engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
         engine.snapshot()

@@ -1,34 +1,24 @@
-# Cashu Wallet Android
+# felt for Android
 
-This folder is the Kotlin/Android rewrite of the Swift Cashu Wallet app.
+A simple, self-custodial Bitcoin wallet. It holds on-chain bitcoin only: one
+seed phrase, one balance, an address to receive on, and a way to send. It also
+has the quantum vault.
 
-## Implementation State
+Built with Kotlin and Jetpack Compose for Android 8 and later, on the
+[Bitcoin Dev Kit](https://github.com/bitcoindevkit/bdk) (BDK). The product is
+described in [docs/product/PRODUCT.md](../docs/product/PRODUCT.md), the design
+system in [docs/android/DESIGN-ANDROID.md](../docs/android/DESIGN-ANDROID.md),
+and the vault in [docs/product/VAULT.md](../docs/product/VAULT.md).
 
-The Android app is a native Jetpack Compose implementation with the same broad source sections as the Swift app:
-`App`, `Core`, `Core/Protocols`, `Core/Services`, `Core/Navigation`, `Models`, `Resources`, and `Views`.
+The vault has moved bitcoin in and back on an emulator on a private test
+network. It has not been tried on a real Android phone or on mainnet.
 
-Implemented runtime coverage includes:
+## Building
 
-- CDK-backed wallet creation, restore, delete, mint management, mint quotes, melts, token send/receive, transaction loading, and payment request handling.
-- Android Keystore-backed secure storage, DataStore-backed app settings, wallet-scoped reset boundaries, and CDK database migration/recovery helpers.
-- Compose flows for onboarding, wallet home, history, mints, receive, send/pay, scanner, contactless NFC, and settings.
-- Android manifest permissions for internet, camera, NFC, vibration, optional hardware features, backup exclusions, and `cashu:` deep links.
-- Product/design parity tokens from `../docs/product/PRODUCT.md`, `../docs/product/DESIGN.md`, `../docs/product/DESIGN.json`, and the button prompt files through `CashuTheme`, shared action buttons, quiet cards, semantic state colors, and amount display controls.
-
-## Build
-
-For a paid deposit whose quote key was lost, use **Settings → Backup & Restore →
-Recover a deposit**. See the [deposit recovery guide](../docs/product/deposit-recovery.md)
-for requirements and supported payment methods.
-
-Use JDK 17 and a local Android SDK:
+You need a JDK, 17 or later, and an Android SDK (point `local.properties` or
+`ANDROID_HOME` at it). Gradle runs on JDK 21 and fetches it if it is missing.
 
 ```sh
-cd android
-export JAVA_HOME=/opt/homebrew/opt/openjdk@17
-export PATH="$JAVA_HOME/bin:$PATH"
-export ANDROID_HOME="$HOME/Library/Android/sdk"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
@@ -43,15 +33,41 @@ cargo install cargo-ndk
 ./app/build-shrincs-core.sh
 ```
 
-Useful verification targets:
+Useful checks:
 
 ```sh
 ./gradlew --no-daemon :app:testDebugUnitTest
 ./gradlew --no-daemon :app:lintDebug
-./gradlew --no-daemon :app:assembleRelease
 ```
 
-For emulator UI journeys, deterministic fixtures, local-mint tests, screenshot
-goldens, and CI tiers, see [`../docs/android/TESTING.md`](../docs/android/TESTING.md).
+For a signed release build, copy `keystore.properties.example` to
+`keystore.properties` and fill it in. Neither that file nor a keystore is ever
+committed.
 
-The CDK dependency is managed by Gradle as `org.cashudevkit:cdk-kotlin` in `gradle/libs.versions.toml`.
+## Publishing in-app updates
+
+Installed builds check `releases/latest/download/android-update.json` on GitHub
+when opened (and on demand in **Settings → About → Check for updates**). Every
+downloaded APK is checked against the manifest's SHA-256 digest and verified to
+match the currently installed app's signing key before Android's installer
+opens.
+
+To publish a new update:
+
+1. Bump `versionCode` and `versionName` in `app/build.gradle.kts`.
+2. Run `./scripts/publish-release.sh --notes "Short summary"` (or push a `vX.Y.Z`
+   tag with `FELT_KEYSTORE_BASE64`, `FELT_KEYSTORE_PASSWORD`, `FELT_KEY_ALIAS`,
+   and `FELT_KEY_PASSWORD` configured as GitHub Actions secrets).
+
+All updates must be signed with the same release keystore.
+
+## Layout
+
+- `app/src/main/java/com/swedishfrenchpress/felt/App`: application, activity,
+  dependencies
+- `.../Core`: the wallet engine (BDK), the vault's manager, settings, app lock
+- `.../Models`: plain values the screens draw
+- `.../ui`: Compose screens and components
+- [`vaultkit/`](vaultkit): the vault's engine, a Kotlin library with its own
+  Gradle project
+- `macrobenchmark/`: performance measurements

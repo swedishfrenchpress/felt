@@ -119,7 +119,7 @@ fun TransactionReceiptSheet(
     var expectedWait by remember(transaction.id) { mutableStateOf<Long?>(null) }
     LaunchedEffect(transaction.id) {
         if (current.isPending && current.type == TransactionType.Outgoing) {
-            expectedWait = walletManager.usualWaitMillis(current.id, current.fee)
+            expectedWait = walletManager.usualWaitMillis(current.id, current.fee, current.dateEpochMillis)
         }
     }
 
@@ -229,6 +229,7 @@ internal fun TransactionReceiptContent(
                     label = field.label,
                     value = field.value,
                     valueMonospaced = field.label in MonospacedLabels,
+                    keepsValueWhole = field.label == "Network fee",
                     onClick = field.copyValue?.let { full -> { onCopy(full, field.label) } },
                     trailingIcon = field.copyValue?.let { Icons.Outlined.ContentCopy },
                 )

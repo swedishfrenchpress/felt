@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.swedishfrenchpress.felt.Core.MnemonicInput
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
@@ -55,6 +56,7 @@ fun RestoreWalletScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     onClose: () -> Unit,
+    vaultManager: VaultManager? = null,
 ) {
     val scope = rememberCoroutineScope()
     val settings by settingsManager.state.collectAsState()
@@ -140,6 +142,7 @@ fun RestoreWalletScreen(
                     walletManager = walletManager,
                     useBitcoinSymbol = settings.useBitcoinSymbol,
                     onDone = onClose,
+                    vaultManager = vaultManager,
                 )
             }
         }

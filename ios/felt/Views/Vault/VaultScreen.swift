@@ -17,6 +17,7 @@ struct VaultScreen: View {
     @ObservedObject private var shrincs = ShrincsVaultController.shared
     @AppStorage("vault.selectedRail") private var rail: Rail = .pqsb
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     private var railPicker: some View {
         Picker("Vault protocol", selection: $rail) {
@@ -58,7 +59,14 @@ struct VaultScreen: View {
                             }
                         )
                     } else {
-                        VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
+                        VaultIntroView(
+                            way: way,
+                            selectedLevel: vault.selectedLevel,
+                            publicListURL: publicListURL,
+                            onSelectLevel: vault.selectLevel,
+                            onMoveIn: moveIn,
+                            onReceive: receive
+                        )
                     }
                 }
             case .shrincs:
@@ -73,6 +81,13 @@ struct VaultScreen: View {
                 ) {
                     railPicker
                 }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // iOS suspends CPU threads shortly after backgrounding; save the
+            // checkpoint cleanly so a Level 80 search resumes without loss.
+            if phase == .background {
+                vault.pauseSearch()
             }
         }
         .task {

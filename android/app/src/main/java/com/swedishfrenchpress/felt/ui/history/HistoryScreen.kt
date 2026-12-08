@@ -52,8 +52,10 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -88,6 +90,8 @@ import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
+import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
+import com.swedishfrenchpress.felt.ui.onboarding.LocalAmbientMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
@@ -106,20 +110,32 @@ fun HistoryScreen(
     val priceState by priceService.state.collectAsState()
     val scope = rememberCoroutineScope()
 
-    var filter by remember { mutableStateOf(HistoryFilter.All) }
+    var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
     var filterMenuOpen by remember { mutableStateOf(false) }
-    var searching by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
+    val clock24 = DateDisplay.systemUses24HourClock
+    val dates = remember(clock24) { DateDisplay() }
+    val ambientMotion = LocalAmbientMotion.current
+    // Keep a stable minute-level clock so scrolling or top-bar collapse does
+    // not pass a fresh millisecond timestamp to HistoryTimeline every frame.
+    val nowMillis by produceState(initialValue = System.currentTimeMillis(), key1 = ambientMotion) {
+        if (!ambientMotion) return@produceState
+        while (true) {
+            delay(60_000L)
+            value = System.currentTimeMillis()
+        }
+    }
 
     // Every transaction, newest first, filtered and searched.
     val items by remember(walletState.transactions, filter, query) {
         derivedStateOf { filteredHistory(walletState.transactions, filter, query) }
     }
-    val sections by remember(items) {
-        derivedStateOf { groupHistoryItems(items, System.currentTimeMillis()) }
+    val sections by remember(items, nowMillis) {
+        derivedStateOf { groupHistoryItems(items, nowMillis) }
     }
 
     val topBarState = rememberTopAppBarState()
@@ -302,6 +318,8 @@ fun HistoryScreen(
                         settings = settings,
                         btcPrice = priceState.btcPrice,
                         listState = listState,
+                        dates = dates,
+                        nowMillis = nowMillis,
                         onOpen = { tx ->
                             keyboardController?.hide()
                             onOpenTransaction(tx)
@@ -374,6 +392,7 @@ internal fun HistoryTimeline(
                             transaction = tx,
                             title = TransactionDisplay.title(tx),
                             timestamp = formatRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
+                            shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
                             primaryAmount = amountDisplay.primary,
                             secondaryAmount = amountDisplay.secondary,
                             holdsSecondaryLine = settings.showFiatBalance,
@@ -395,7 +414,7 @@ internal fun HistoryEmptyState(
     modifier: Modifier = Modifier,
 ) {
     val (icon, title, supporting) = when {
-        query.isNotEmpty() -> Triple(
+        query.isNotBlank() -> Triple(
             Icons.Outlined.Search,
             "No Results",
             "No activity matches \"${historySearchEcho(query)}\".",

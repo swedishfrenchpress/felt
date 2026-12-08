@@ -16,42 +16,84 @@ struct SpendableBalanceRow: View {
     /// The amount on screen is the whole balance, set by Max.
     var isUsingMax = false
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) { availableBalance; maxAction }
-            VStack(spacing: 0) { availableBalance; maxAction }
+        Group {
+            if typeSize.isAccessibilitySize {
+                stacked
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        availableBalance(stacked: false)
+                        maxAction(centered: false)
+                    }
+                    stacked
+                }
+            }
         }
         .frame(maxWidth: .infinity)
         .frame(minHeight: FlowRowMetrics.minHeight)
     }
 
-    private var availableBalance: some View {
-        Text("\(balanceText) available")
-            .font(.subheadline)
-            .monospacedDigit()
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .multilineTextAlignment(.center)
-            .accessibilityIdentifier("send-available-balance")
+    private var stacked: some View {
+        VStack(spacing: 2) {
+            availableBalance(stacked: true)
+            maxAction(centered: true)
+        }
     }
 
     @ViewBuilder
-    private var maxAction: some View {
+    private func availableBalance(stacked: Bool) -> some View {
+        if stacked {
+            // Keep the number whole on its own scaling line so an extreme
+            // amount never splits mid-digit ("2,099,999,997" / ",690,000 sat").
+            VStack(spacing: 0) {
+                Text(balanceText)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.45)
+                Text("available")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .font(.subheadline)
+            .monospacedDigit()
+            .foregroundStyle(.secondary)
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(balanceText) available")
+            .accessibilityIdentifier("send-available-balance")
+        } else {
+            Text("\(balanceText) available")
+                .font(.subheadline)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .multilineTextAlignment(.center)
+                .accessibilityIdentifier("send-available-balance")
+        }
+    }
+
+    @ViewBuilder
+    private func maxAction(centered: Bool) -> some View {
         if let onUseMax {
             Button(action: onUseMax) {
-                // The row is centred around "Max", the label it nearly
-                // always shows. "Using Max" is laid over it and runs on to the
-                // right, so becoming it does not push the balance sideways.
-                Text("Max")
-                    .opacity(isUsingMax ? 0 : 1)
-                    .overlay(alignment: .leading) {
-                        Text("Using Max")
-                            .fixedSize()
-                            .opacity(isUsingMax ? 1 : 0)
-                    }
-                    .font(.subheadline.weight(.medium))
-                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
-                    .contentShape(Rectangle())
+                // "Max" reserves the width of "Using Max" (PRODUCT.md: "Nothing
+                // moves unless you moved it"), so toggling never shifts the
+                // balance sideways, ViewThatFits sees the true width, and the
+                // stacked label stays centred at accessibility text sizes.
+                ZStack(alignment: centered ? .center : .leading) {
+                    Text("Using Max")
+                        .fixedSize()
+                        .opacity(isUsingMax ? 1 : 0)
+                    Text("Max")
+                        .fixedSize()
+                        .opacity(isUsingMax ? 0 : 1)
+                }
+                .font(.subheadline.weight(.medium))
+                .frame(minWidth: 44, minHeight: 44, alignment: centered ? .center : .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             // The visible word is part of the name, so Voice Control can say it.
