@@ -1,7 +1,8 @@
 # felt website
 
-One static, dark page for felt: a bitcoin wallet with a quantum vault, shown
-with the app's own drawings recorded from the app. No build step.
+One static, dark page for felt: an experimental bitcoin wallet for Bitcoin
+designers and developers, not safe for secure storage. Its first experiment, a
+quantum vault, is shown with recordings from the app. No build step.
 
 - `index.html`: the page.
 - `styles.css`: dark only. The system font, and one small handwriting subset
@@ -11,9 +12,7 @@ with the app's own drawings recorded from the app. No build step.
   network). Block heights, block numbers and the `bcrt1` address are painted
   out, and the search shimmer is cut. Dropped frames are filled by motion
   interpolation to a steady 60 fps, the app plays 1.4 times faster than life,
-  and each cut is a short crossfade. The
-  hero's vault grid is not a clip: it is drawn and animated in code in
-  `index.html`.
+  and each cut is a short crossfade.
   Each clip has a poster frame; clips play while on screen and stay on their
   poster with Reduce Motion. `screen-espresso.mp4` is cut from the highlights
   Espresso take: the vault's "Checked by Espresso" and "Statistics for nerds",
@@ -22,15 +21,17 @@ with the app's own drawings recorded from the app. No build step.
   at levels 72 and 80, cut from the highlights `search-levels` footage and made
   in the iPhone Simulator on a Mac: the first half second of level 72 is played
   four times slower, and level 80 is cut short. The page says so under them.
-- "How the vault works" has a Nerd mode (also at `#nerd`). Every statement in it
-  comes from Espresso's paper and repository at commit `4fac166`, linked beside
-  each part. Check it against them before changing a word or a figure.
+- Experiments: each experiment is a closed box under "Experiments" that opens
+  to reveal its story. The quantum vault is the first; its box holds the scroll
+  story and "How the vault works", and a link to anything inside it opens it.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
   preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
   same experimental notice as the banner at the top of the page. Bump the
   `?v=` on its two meta tags when it changes, so link previews refresh.
-- `fonts/caveat-note.woff2`: Caveat (SIL Open Font License), only the letters of
-  the headline's handwritten "unaudited", preloaded so it never shifts.
+- `fonts/caveat-note.woff2`: Caveat (SIL Open Font License) at weight 500,
+  only the letters of the headline's handwritten "fun & hacky", preloaded so it
+  never shifts. Rebuild it with fontTools (`varLib.instancer` at `wght=500`,
+  then `pyftsubset --text`) if the note changes, and bump its `?v=`.
 - `read-spend.py`: kept so links to it from the old guide still work.
 
 ## Deploy
