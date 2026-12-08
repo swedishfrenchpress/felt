@@ -31,6 +31,7 @@ struct EspressoCheckSection: View {
     private var isChecked: Bool { check?.passed == true }
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         DisclosureGroup(isExpanded: $isOpen) {
             content
                 .padding(.horizontal, 16)
@@ -39,7 +40,12 @@ struct EspressoCheckSection: View {
             header
         }
         .disclosureGroupStyle(EspressoDisclosureStyle(headerPadding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)))
-        .background { surface }
+        .background {
+            surface
+                .accessibilityHidden(true)
+        }
+        .clipShape(shape)
+        .contentShape(shape)
         .accessibilityIdentifier("espresso-check")
     }
 
@@ -48,16 +54,20 @@ struct EspressoCheckSection: View {
     private var surface: some View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         // The glow is larger than the section and hangs off its corner, so it
-        // rides on the section's own shape and is cut to it.
+        // rides inside a GeometryReader-constrained canvas and is clipped to
+        // the section's shape so its 250×250 frame never inflates layout or
+        // accessibility hit bounds.
         return shape
             .fill(isOpen && isChecked ? EspressoPalette.cream : Color(.quaternarySystemFill))
             .animation(FeltMotion.espressoTint, value: isOpen)
-            .overlay(alignment: .topTrailing) {
-                // Grey while waiting, Espresso's colours once passed. A failed
-                // or unreadable check gets none: nothing here may soften it.
+            .overlay {
                 if check == nil || check?.verdict == .passed {
-                    EspressoGlow(isOpen: isOpen, isChecked: isChecked)
-                        .offset(x: 78, y: -54)
+                    GeometryReader { proxy in
+                        EspressoGlow(isOpen: isOpen, isChecked: isChecked)
+                            .position(x: proxy.size.width - 125 + 78, y: 125 - 54)
+                    }
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
                 }
             }
             .clipShape(shape)

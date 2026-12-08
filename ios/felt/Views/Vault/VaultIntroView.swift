@@ -251,7 +251,7 @@ private struct VaultLevelTile: View {
         .buttonStyle(PressableButtonStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Level \(level.rawValue), \(time) to open, \(subtitle)")
-        .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("vault-level-\(level.rawValue)")
     }
 }

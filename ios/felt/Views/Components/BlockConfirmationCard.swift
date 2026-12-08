@@ -109,6 +109,7 @@ private struct BlockConfirmationContent: View {
         Text(model.title)
             .cashuText(.title3)
             .fontWeight(.semibold)
+            .multilineTextAlignment(.center)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
             .contentTransition(.opacity)
@@ -243,7 +244,10 @@ private struct BlockColumn: View {
             // Kept apart from the next column's words.
             .padding(.horizontal, 3)
             .frame(height: labelHeight)
-            .contentTransition(.opacity)
+            // Swap immediately as the block changes/slides (matching
+            // NewestBlocksStrip): cross-fading text inside a sliding column
+            // leaves the old and new words ghosted on top of each other.
+            .contentTransition(.identity)
     }
 }
 

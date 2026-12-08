@@ -138,16 +138,20 @@ struct ReceiveView: View {
                                 .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: address?.address)
                         }
                         .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.top, 8)
+                        .padding(.bottom, 20)
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: geometry.size.height)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                     .scrollIndicators(.hidden)
+                    .clipped()
                 }
+                .clipped()
 
                 actions
                     .padding(.horizontal)
+                    .padding(.top, 12)
                     .padding(.bottom, 16)
             }
             .navigationTitle(title)
@@ -447,23 +451,25 @@ struct ReceivePaymentFace: View {
 /// then "Received". Shared by the Receive tab and the receipt.
 struct OnchainDepositProgress: View {
     let status: OnchainDepositStatus
-    private static let spinnerSize: CGFloat = 18
-    private static let spinnerGap: CGFloat = 7
+    @ScaledMetric(relativeTo: .body) private var spinnerSize: CGFloat = 18
+    @ScaledMetric(relativeTo: .body) private var spinnerGap: CGFloat = 7
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         let line = status.progressLine
+        let indicatorSize = min(spinnerSize, 28)
+        let gap = min(spinnerGap, 14)
         Text(line)
             .contentTransition(.opacity)
             // The spinner hangs left of the word, so the word stays centred
-            // under the amount. An offset, not an alignment guide: the guide
-            // was ignored and the spinner sat on the first letter.
+            // under the amount. Scaling the gap with Dynamic Type prevents the
+            // spinner from touching the first letter at AX3/AX5.
             .overlay(alignment: .leading) {
                 if status.showsProgress {
                     ProgressView()
                         .controlSize(.small)
-                        .frame(width: Self.spinnerSize, height: Self.spinnerSize)
-                        .offset(x: -(Self.spinnerSize + Self.spinnerGap))
+                        .frame(width: indicatorSize, height: indicatorSize)
+                        .offset(x: -(indicatorSize + gap))
                         .transition(.opacity)
                 }
             }
