@@ -390,6 +390,7 @@ html:not(.js) .pqsb-dots, html:not(.js) .pqsb-pop { display: none; }
   .btn .gh { margin-right: 7px; }
   .numbers { gap: 2rem 1rem; }
   .numbers dd { font-size: 25px; }
+  .numbers.big dd { font-size: 64px; }
 }
 @media (max-width: 360px) {
   .hero h1 { font-size: 38px; }
@@ -900,22 +901,27 @@ html:not(.js) .beat { grid-area: auto; }
 .g256 i { aspect-ratio: 1; border-radius: 28%; background: var(--ink); opacity: 0.13; transition: opacity 180ms var(--ease-out); }
 .g256 i.on { opacity: 0.9; }
 .simple .recorded { max-width: 44rem; margin-top: 14px; text-align: center; text-wrap: balance; }
-.simple .under { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 96px); align-items: start; padding-top: clamp(64px, 10vh, 104px); }
+.simple .under { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 96px); align-items: center; padding-top: clamp(64px, 10vh, 104px); }
+.simple .under h3 { color: var(--ink); }
+.facts { display: grid; gap: clamp(36px, 5vh, 52px); }
 .how .prose { max-width: 36rem; display: grid; gap: 1.1em; color: var(--ink-2); }
 
 .numbers { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.5rem; }
-.numbers div { margin: 0; }
+.numbers div { margin: 0; display: grid; gap: 4px; align-content: start; }
 .numbers dt { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
 .numbers dd {
+  order: -1;
   white-space: nowrap;
-  margin: 0.15rem 0 0;
+  margin: 0;
   font-family: var(--display);
-  font-size: clamp(32px, 3.4vw, 40px);
+  font-size: clamp(28px, 3vw, 34px);
   line-height: 1.1;
   font-weight: 600;
   letter-spacing: 0;
   font-variant-numeric: tabular-nums;
 }
+.numbers.big dd { font-size: clamp(64px, 8vw, 104px); line-height: 1; }
+.numbers.big dt { font-size: 15px; }
 .numbers dd small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.022em; color: var(--ink-2); }
 
 /* Nerd mode */
