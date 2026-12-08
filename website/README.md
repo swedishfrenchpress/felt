@@ -5,8 +5,7 @@ designers and developers, not safe for secure storage. Its first experiment, a
 quantum vault, is shown with recordings from the app. No build step.
 
 - `index.html`: the page.
-- `styles.css`: dark only. The system font, and one small handwriting subset
-  served from `fonts/`.
+- `styles.css`: dark only, in the system font.
 - `media/`: whole-screen recordings of the app cut from the highlights vault
   take (the highlights repo, project `felt`, made on the local test
   network). Block heights, block numbers and the `bcrt1` address are painted
@@ -24,14 +23,12 @@ quantum vault, is shown with recordings from the app. No build step.
 - Experiments: each experiment is a closed box under "Experiments" that opens
   to reveal its story. The quantum vault is the first; its box holds the scroll
   story and "How the vault works", and a link to anything inside it opens it.
+  Footer parts marked `data-exp="<experiment id>"` join the footer only while
+  that experiment's box is open, and fade in where they stand when first seen.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
   preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
   same experimental notice as the banner at the top of the page. Bump the
   `?v=` on its two meta tags when it changes, so link previews refresh.
-- `fonts/caveat-note.woff2`: Caveat (SIL Open Font License) at weight 500,
-  only the letters of the headline's handwritten "fun & hacky", preloaded so it
-  never shifts. Rebuild it with fontTools (`varLib.instancer` at `wght=500`,
-  then `pyftsubset --text`) if the note changes, and bump its `?v=`.
 - `read-spend.py`: kept so links to it from the old guide still work.
 
 ## Deploy
