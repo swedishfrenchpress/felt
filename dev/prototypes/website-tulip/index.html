@@ -1,0 +1,1255 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>felt tulip morph</title>
+<meta name="claude:search" content="A prototype of the felt wallet website with a small tulip fixed at the bottom left of the screen. Tapping the tulip changes the dark page into a tulip themed page that shows only the hero over looping archive film of a tulip field, and tapping it again changes it back. A picker at the bottom flips between four versions of the change: Grow tuned, Grow, Dissolve and Print.">
+<meta name="description" content="felt is an experimental, open-source Bitcoin wallet for iPhone, made for Bitcoin designers and developers to try new ideas on a real phone. Not safe for secure storage.">
+<meta name="color-scheme" content="dark">
+<!-- The top of the page is the white experimental banner, so the browser bar matches it. -->
+<meta name="theme-color" content="#f5f5f7">
+<link rel="canonical" href="https://feltwallet.com/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="felt">
+<meta property="og:url" content="https://feltwallet.com/">
+<meta property="og:title" content="felt: an experimental bitcoin wallet">
+<meta property="og:description" content="An experimental, open-source Bitcoin wallet for Bitcoin designers and developers. Not safe for secure storage.">
+<meta property="og:image" content="https://feltwallet.com/img/og.png?v=2">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for Bitcoin designers and developers, not recommended for secure storage.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="felt: an experimental bitcoin wallet">
+<meta name="twitter:description" content="An experimental, open-source Bitcoin wallet for Bitcoin designers and developers. Not safe for secure storage.">
+<meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=2">
+<meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for Bitcoin designers and developers, not recommended for secure storage.">
+<link rel="icon" href="img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="img/icon.png">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="tulip.css">
+<link rel="stylesheet" href="picker.css">
+<script>
+  // Set before first paint, so the masthead's room is there from the start
+  // and nothing drops when the page's own script runs at the end.
+  document.documentElement.classList.add("js");
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("masthead");
+</script>
+</head>
+<body>
+
+<!-- Tulip theme: the archive film, fixed behind the page. Fetched on first use. -->
+<div class="tulip-film" id="tulip-film" aria-hidden="true">
+  <video muted loop playsinline preload="none" poster="footage/tulip-field.jpg" width="640" height="476"><source src="footage/tulip-field.mp4" type="video/mp4"></video>
+  <canvas></canvas>
+</div>
+
+<!-- felt's icon, the Squared f, drawn once and used in the bar and masthead. -->
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="felt-icon" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></symbol></svg>
+
+<header class="top" id="top">
+  <p class="notice"><strong>Experimental.</strong> A wallet for Bitcoin designers and developers, not recommended for secure storage.</p>
+  <div class="wrap bar">
+    <nav class="side" aria-label="Sections">
+      <a href="#experiments">Experiments</a>
+    </nav>
+    <a class="home" href="#" aria-label="felt, back to the top"><svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg></a>
+    <nav class="side end" aria-label="More">
+      <a class="wide" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a>
+      <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<!-- The masthead: the icon large at the top of the page. As you scroll it
+     shrinks up into the middle of the bar, and the bar's own icon takes over. -->
+<div class="mast" aria-hidden="true">
+  <svg class="icon" viewBox="0 0 1024 1024" focusable="false"><use href="#felt-icon"/></svg>
+</div>
+
+<main>
+
+  <section class="wrap hero">
+    <h1>An <span class="noted">experimental<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg></span><br>bitcoin wallet.</h1>
+    <p class="lede">felt is an open-source Bitcoin wallet for iPhone, made for Bitcoin designers and developers to try new ideas on a real phone. It is not safe for secure storage.</p>
+    <div class="cta" id="get">
+      <div class="buttons">
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
+        <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
+      </div>
+      <p class="meta oneline">Unaudited. Use only an amount you could lose.</p>
+    </div>
+  </section>
+
+  <section class="experiments" id="experiments">
+    <div class="wrap exp-intro">
+      <h2>Experiments</h2>
+      <p class="lede">New Bitcoin ideas, built into the wallet to try on a real phone. One so far, with more to come.</p>
+    </div>
+
+    <!-- One experiment: a box that opens to reveal its body. Copy this block
+         for the next one; the script finds every .exp on its own. -->
+    <div class="exp" id="vault">
+    <div class="wrap exp-head">
+      <button type="button" class="exp-card" aria-expanded="false" aria-controls="vault-body">
+        <span class="exp-lock" data-glyph="padlock" aria-hidden="true"></span>
+        <span class="exp-text">
+          <span class="exp-title">Quantum vault</span>
+          <span class="exp-sub">Bitcoin guarded by 79 hash-locked secrets as well as a key, on Bitcoin as it is today. After a design published by Espresso Systems.</span>
+        </span>
+        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open" aria-hidden="true">Close</span></span>
+      </button>
+    </div>
+
+    <div class="exp-body" id="vault-body">
+  <!-- 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock (centerpiece) → Settled.
+       Each highlight clip is all-intra encoded so scrolling forward or backward scrubs
+       every frame 1:1 with the narrative and its live cell telemetry. -->
+  <section class="story" id="story" aria-label="How the quantum vault works, step by step">
+    <div class="pin">
+      <div class="wrap stage-grid">
+        <div class="story-copy">
+          <nav class="beat-rail" aria-label="Vault steps">
+            <button type="button" class="beat-pill active" data-beat="0" aria-current="step"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Deposit</span></button>
+            <button type="button" class="beat-pill" data-beat="1"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Sealed</span></button>
+            <button type="button" class="beat-pill" data-beat="2"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Unlock</span></button>
+            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Settled</span></button>
+          </nav>
+
+          <div class="beats">
+            <article class="beat on" data-beat="0">
+              <h2>Move bitcoin into the vault.</h2>
+              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault. It settles on Bitcoin in one block, under the same seed phrase.</p>
+            </article>
+
+            <article class="beat" data-beat="1">
+              <h2>Locked by 79 hashes, not just a key.</h2>
+              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today, with no soft fork required.</p>
+            </article>
+
+            <article class="beat" data-beat="2">
+              <h2>Your phone finds the 9 secrets that fit.</h2>
+              <p class="lede">To open the vault, your phone hashes millions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
+              <div class="unlock-meter" id="unlock-meter" aria-hidden="true">
+                <div class="unlock-strip" id="unlock-strip"></div>
+                <div class="unlock-readout">
+                  <span class="unlock-tries" id="unlock-tries">0 tries</span>
+                  <span class="unlock-status" id="unlock-status">Searching 79 secrets</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="beat" data-beat="3">
+              <h2>Back in your wallet, one block later.</h2>
+              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance, and the used vault retires.</p>
+            </article>
+          </div>
+
+          <div class="scrub-blocks" id="scrub-blocks" role="group" aria-label="Vault steps progress">
+            <button type="button" class="scrub-block active" data-beat="0" aria-label="Deposit" aria-current="step">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><span class="scrub-block-dot"></span></span>
+              <span class="scrub-block-label">Deposit</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="1" aria-label="Sealed">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="11" viewBox="0 0 10 11" fill="none" aria-hidden="true"><path d="M2.6 4.8V3.4a2.4 2.4 0 1 1 4.8 0v1.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><rect x="1.6" y="4.8" width="6.8" height="5.2" rx="1.6" fill="currentColor"/></svg></span>
+              <span class="scrub-block-label">Sealed</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="2" aria-label="Unlock">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x=".5" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y=".5" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="7.2" width="2.3" height="2.3" rx=".7"/></svg></span>
+              <span class="scrub-block-label">Unlock</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="3" aria-label="Settled">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="11" height="10" viewBox="0 0 11 10" fill="none" aria-hidden="true"><path d="M2 5.4 4.4 7.8 9.2 2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="scrub-block-label">Settled</span>
+            </button>
+          </div>
+        </div>
+
+        <figure class="highlight-stage" aria-live="polite">
+          <div class="highlight-frame">
+            <video class="on" muted playsinline preload="auto" poster="media/vault-deposit.jpg" width="720" height="720" aria-label="felt depositing 21,000 sat into the quantum vault and waiting for a block">
+              <source src="media/vault-deposit.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-seal.jpg" width="720" height="720" aria-label="The vault block confirming through four blocks and morphing into the 79-cell padlock grid">
+              <source src="media/vault-seal.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching millions of tries until nine cells light green">
+              <source src="media/vault-unlock.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="media/vault-out.jpg" width="720" height="720" aria-label="The unlocked bitcoin confirming in a green block and settling back into the wallet">
+              <source src="media/vault-out.mp4" type="video/mp4">
+            </video>
+          </div>
+        </figure>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap how" id="how">
+    <div class="how-head">
+      <h2>How the vault works</h2>
+      <p class="say-simple">Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Your phone searches until it finds one. How long that takes depends on the level.</p>
+      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt offers it at level 72, its default, and at level 80.</p>
+      <button type="button" class="nerd" id="nerd-toggle" aria-pressed="false" aria-controls="deep">
+        <span class="nerd-nine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span>Nerd mode</span>
+        <span class="nerd-track" aria-hidden="true"><span></span></span>
+      </button>
+    </div>
+
+    <div class="simple" id="simple">
+      <div class="seg" role="group" aria-label="Security level">
+        <button type="button" data-level="72" aria-pressed="true">Level 72, felt's default</button>
+        <button type="button" data-level="80" aria-pressed="false">Level 80</button>
+      </div>
+      <div class="vcard deck">
+        <div class="stack">
+          <figure class="clip on" data-l="72"><video muted loop playsinline preload="none" poster="media/search-72.jpg" width="690" height="1080" aria-label="felt's search at level 72: the vault's grid flickers, six lanes fill, then nine cells turn green"><source src="media/search-72.mp4" type="video/mp4"></video></figure>
+          <figure class="clip" data-l="80"><video muted loop playsinline preload="none" poster="media/search-80.jpg" width="690" height="1080" aria-label="felt's search at level 80: six lanes fill many times over before nine cells turn green"><source src="media/search-80.mp4" type="video/mp4"></video></figure>
+        </div>
+        <div class="readout">
+          <div class="stack">
+            <div data-l="72" class="on"><h3>felt's default: a short search.</h3><p>Lighter than the design's authors advise for real value. You choose the level before you move bitcoin in, and it stays with that vault.</p></div>
+            <div data-l="80"><h3>Level 80: far harder to forge while a spend waits, slower to open.</h3><p>The least the design's authors advise for a vault holding real value. felt offers it too, and you can pause the search and pick it up later.</p></div>
+          </div>
+          <div class="pairfig">
+            <div>
+              <p>A thief's chance each try, once your spend is public, at most</p>
+              <div class="stack">
+                <div data-l="72" class="on"><p class="fig">1 in 2<sup>72</sup></p><p class="tiny">4.7 sextillion</p></div>
+                <div data-l="80"><p class="fig">1 in 2<sup>80</sup></p><p class="tiny">1.2 septillion</p></div>
+              </div>
+            </div>
+            <div>
+              <p>Your phone's tries, on average</p>
+              <div class="stack">
+                <div data-l="72" class="on"><p class="fig">14.5 <small>million</small></p><p class="tiny">Estimated under a second on an iPhone</p></div>
+                <div data-l="80"><p class="fig">3.7 <small>billion</small></p><p class="tiny">Estimated a minute and a half on average on an iPhone</p></div>
+              </div>
+            </div>
+          </div>
+          <div class="times">
+            <div class="g256" id="g256" role="img" aria-label="256 squares: one lit at level 72, all lit at level 80"></div>
+            <p class="tiny">One square is the work at level 72. Level 80 is all 256 of them, for your phone and for a thief.</p>
+          </div>
+        </div>
+      </div>
+      <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 72 search is slowed at the start and the level 80 search is cut short. An iPhone's own times have not been measured.</p>
+      <div class="under">
+        <div class="prose">
+          <h3>Forging the signature is not enough.</h3>
+          <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
+          <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
+        </div>
+        <div class="facts">
+          <dl class="numbers big">
+            <div><dt>Secrets in a vault</dt><dd>79</dd></div>
+            <div><dt>Shown to open it</dt><dd>9</dd></div>
+          </dl>
+          <dl class="numbers">
+            <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
+            <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="deep" id="deep">
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>Script cannot see the transaction.</h3>
+          <p>A Lamport- or HORS-style one-time signature reveals the committed secrets that a message's digest selects. A script never sees the transaction that it authorizes, so it cannot verify one directly. <code>CHECKSIG</code> computes a digest of the transaction, but returns only whether a signature is valid.</p>
+          <p>So, following Binohash and QSB, the paper keeps the commitments but reverses the direction of the rule. The signer chooses which entries to open, and Script checks, through ECDSA verification, a relation that ties that choice to the digest. The relation holds rarely, so the signer must search.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1, 2.1 and 2.2</a></p>
+        </div>
+        <dl class="sees">
+          <div><dt>Witness data</dt><dd>On the stack. Script can hash and compare it.</dd></div>
+          <div><dt>Spending transaction <var>(M, ρ)</var></dt><dd>Never on the stack.</dd></div>
+          <div><dt>Its digest</dt><dd>Inside <code>CHECKSIG</code> only, which answers valid or invalid.</dd></div>
+        </dl>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>A pool of 79 commitments.</h3>
+          <p>Each secret is a scalar <var>s<sub>j</sub></var>, encoded as an ECDSA signature <var>Σ<sub>j</sub></var> = (<var>r</var>, <var>s<sub>j</sub></var>) with a fixed public <var>r</var>. The script pushes <var>N</var> = 79 commitments, <code>HASH160(Σ)</code>, of 20 bytes each. They form the pool.</p>
+          <p>The witness holds <var>h</var> = 9 groups (<var>T, A, Σ, B, j</var>), one per position, and one ordinary ECDSA signature. Each pinned position also supplies a tag. At each position the script takes the commitment at place <var>j</var> out of the pool and compares it with the hash of the supplied opening. A commitment leaves the pool once, so the nine are distinct.</p>
+          <h4>Pins</h4>
+          <p>The first <var>c</var> = 4 positions are pinned. <code>SHA256(Σ)</code> is an entry's tag. At the <var>i</var>th pinned position the script also takes out the <var>i</var>th commitment below the one just removed, and that one has to be opened by its tag, checked with <code>OP_RIPEMD160</code>. Its opening stays secret.</p>
+          <p>Without pins a forger could place the nine disclosed openings in any order: 9! = 362,880. With four pins the fewest arrangements are (9 − 4)! = 120. The signer releases a signature only if it has at most 120. About 95% of candidates do, a figure estimated by sampling.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 6.1 and 6.2</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/pins.md">pins.md</a></p>
+        </div>
+        <div class="show">
+          <div class="pool" id="pool" role="img" aria-label="The pool of 79 commitments: nine opened at positions and four opened by their tags"></div>
+          <p class="legend"><span><i class="open"></i>Opened at a position</span><span><i class="tag"></i>Opened by its tag</span></p>
+          <button type="button" class="vbtn" id="draw">Draw another selection</button>
+          <p class="tiny">A random draw that follows the pool rule, not any real vault's data. The signer would drop about one in twenty for leaving more than 120 arrangements.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>The puzzle is a distance.</h3>
+          <p>Each position's block has one <code>OP_CODESEPARATOR</code>, giving <var>h</var> + 1 = 10 digests <var>z</var><sub>0</sub> to <var>z</var><sub>9</sub>. Position <var>ℓ</var> gets the challenge</p>
+          <p class="eq"><var>d<sub>ℓ</sub></var> = (<var>z<sub>ℓ</sub></var> − <var>z</var><sub><var>ℓ</var>−1</sub>) / <var>κ</var>, &ensp;<var>κ</var> = 2<sup>−1</sup> mod <var>q</var></p>
+          <p>and the opened scalar <var>s</var> passes when it lies close to it or to its negative:</p>
+          <p class="eq">0 &lt; dist<sub><var>q</var></sub>(<var>s</var>, ±<var>d<sub>ℓ</sub></var>) ≤ <var>L</var></p>
+          <p>Script cannot read a digest, so four ECDSA checks stand in for the test. The signer computes the keys <var>A</var> and <var>B</var> from <var>s</var> and the digests. They are nobody's keys, and nothing is assumed about discrete logarithms.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 5.2 and 6.1</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/p2wsh.md">p2wsh.md</a></p>
+        </div>
+        <div class="show">
+          <table class="plain">
+            <thead><tr><th>Signature</th><th>Key</th><th>Digest</th></tr></thead>
+            <tbody>
+              <tr><td><var>Σ</var></td><td><var>A</var></td><td><var>z</var><sub><var>ℓ</var>−1</sub></td></tr>
+              <tr><td><var>Σ</var></td><td><var>B</var></td><td><var>z<sub>ℓ</sub></var></td></tr>
+              <tr><td><var>T</var></td><td><var>B</var></td><td><var>z</var><sub><var>ℓ</var>−1</sub></td></tr>
+              <tr><td><var>T</var></td><td><var>A</var></td><td><var>z<sub>ℓ</sub></var></td></tr>
+            </tbody>
+          </table>
+          <p class="tiny">The short signature <var>T</var> must have an exact length of <var>D</var> bytes. With <var>b</var> = <var>D</var> − 28 and <var>L</var> = 2<sup>8<var>b</var>−1</sup> − 1, the distance test at a limit of <var>D</var> bytes passes with probability <var>p<sub>D</sub></var> = 4<var>L</var>/<var>q</var>: about 2<sup>−7</sup> at 59 bytes, and 2<sup>−23</sup> at 57, felt's first position.</p>
+          <p class="tiny">Script cannot see the first number inside <var>T</var>, so a forger may supply another. Lemma 1 bounds what that buys: acceptance at most <var>p<sub>D</sub></var> + <var>Δ<sub>D</sub></var>, with <var>Δ</var><sub>59</sub> ≈ 2<sup>−82.30</sup>.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>One challenge per nonce.</h3>
+          <p>SegWit v0 has no <code>FindAndDelete</code>, so a selection cannot change a digest. The only source of fresh challenges is the nonce. The paper writes it as a 32-byte <code>OP_RETURN</code> output. Espresso's lock, as p2wsh.md describes it, uses the locktime, then the sequence number, with no extra output, and so does felt.</p>
+          <p><strong>This matters for the figures below.</strong> The paper says runs that use those two fields are outside the nonce model of its proof: its stated bound applies to the formal signing algorithm, with a uniform 256-bit nonce in an <code>OP_RETURN</code> output. For the distance predicate its authors see no gain to an attacker from the difference, an estimate they mark unverified.</p>
+          <p>The signer tests one challenge against all of its scalars with a sorted lookup and no curve operations. A forger can test only the scalars that have been disclosed.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 4.3, 6, 6.3, 8.1 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/p2wsh.md">p2wsh.md</a></p>
+        </div>
+        <div class="show">
+          <p class="tiny">Ways to fill the nine positions</p>
+          <p class="eq"><var>W</var> = 78×75×72×69×71×70×69×68×67 ≈ 2<sup>55.33</sup></p>
+          <p class="tiny">Success of one nonce, with <var>a<sub>ℓ</sub></var> = <var>p<sub>D</sub></var> − <var>p</var><sub><var>D</var>−1</sub>, and <var>f</var> ≈ 0.95 the fraction with at most 120 arrangements</p>
+          <p class="eq"><var>θ</var> ≈ <var>f</var> <var>W</var> ∏ <var>a<sub>ℓ</sub></var></p>
+          <p class="tiny">Expected nonces at level 72</p>
+          <p class="fig"><var>Q</var><sub>nonce</sub> = 1/<var>θ</var> ≈ 2<sup>23.79</sup></p>
+        </div>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>What a forger has to beat.</h3>
+          <p>Per nonce the signer has about <var>fW</var> ways to fill the positions, and the forger <var>μ</var> = 120. The ratio <var>θ</var>/<var>α</var> is about 2<sup>48.3</sup>, and the layout fixes it, whatever the lengths of <var>T</var>.</p>
+          <p>For a released signature,</p>
+          <p class="eq"><var>α</var> ≤ <var>μ</var> ∏ <var>p<sub>ℓ</sub></var> + ∑ (<var>h</var>)<sub><var>ℓ</var></sub> (∏<sub><var>j</var>&lt;<var>ℓ</var></sub> <var>p<sub>j</sub></var>) <var>Δ<sub>ℓ</sub></var></p>
+          <p>A forger that has seen one spend and makes <var>Q</var> random-oracle queries succeeds with probability at most</p>
+          <p class="eq">Adv<sup>muf</sup> + <var>ε<sub>ρ</sub></var>(<var>Q</var>) + (<var>Q</var> + 1) <var>α</var></p>
+          <p>Adv<sup>muf</sup> is the chance of forging the base signature, <var>ε<sub>ρ</sub></var> the nonce term and (<var>h</var>)<sub><var>ℓ</var></sub> a falling factorial. The paper calls −log<sub>2</sub> <var>α</var> the forgery target of the lock.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 6.3, 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
+        </div>
+        <div class="show">
+          <div class="bits" id="bits" role="img" aria-label="79 squares of bits: 23 from the first position and 7 from each of the other eight, with about 7 taken off for the 120 arrangements"></div>
+          <p class="fig">72.09 <small>bits at level 72</small></p>
+          <p class="tiny">One square is a bit. 23 come from the first position (the top rows) and 7 from each of the other eight. The forger's 120 arrangements take off about 6.9 bits, shown as seven faded squares. The bound's second term is far smaller.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words">
+          <h3>What a level changes.</h3>
+          <p>One byte less at a position divides <var>θ</var> and <var>α</var> by 256: 8 bits more for the forger's work and the signer's alike.</p>
+        </div>
+        <div class="scroll" tabindex="0" role="region" aria-label="SegWit PQSB levels">
+          <table class="plain levels">
+            <thead><tr><th>Level</th><th>Forger's bound a try</th><th>Signer's tries</th><th>Lengths of <var>T</var></th><th>Positions</th><th>Commitments</th><th>Pins</th></tr></thead>
+            <tbody>
+              <tr><td>64</td><td>2<sup>−64.09</sup></td><td>2<sup>15.79</sup></td><td>58, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr class="ours"><td>72, felt's default</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr class="ours"><td>80, felt</td><td>2<sup>−80.09</sup></td><td>2<sup>31.79</sup></td><td>56, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr><td>87</td><td>2<sup>−87.00</sup></td><td>2<sup>37.79</sup></td><td>55, then 7 of 59</td><td>8</td><td>88</td><td>6</td></tr>
+              <tr><td>88</td><td>2<sup>−88.09</sup></td><td>2<sup>39.79</sup></td><td>55, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr><td>95</td><td>2<sup>−95.00</sup></td><td>2<sup>45.79</sup></td><td>55, 58, then 6 of 59</td><td>8</td><td>88</td><td>6</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="words">
+          <p>Espresso's repository says "New vaults start at 80 bits for SegWit" and "for SegWit with real value choose 80 bits or more". The paper's tables of SegWit parameters list 80.09, 88.09 and 91.42 bits. Level 72 is in its appendix E, and in the repository: level 80's layout with a first length of 57 bytes. Their Lean files check its target of 72.093 bits. pins.md lists levels 64 and 72 under "What is open": the figures are counted and tested, but, unlike 64, 72 had not been spent on regtest at its real lengths. felt has since spent one on mainnet, in block 978,959.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/pins.md">pins.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
+        </div>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h3>Why 79.</h3>
+          <p>Script allows 201 counted operations. With <var>h</var> positions and <var>c</var> pins the lock uses</p>
+          <p class="eq">16<var>h</var> + 6<var>c</var> + ⌈(<var>N</var> − <var>h</var> − <var>c</var>) / 2⌉</p>
+          <p>of them, so <var>N</var> ≤ 402 − 31<var>h</var> − 11<var>c</var>. For nine positions and four pins that is 79.</p>
+          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it. A whole vault spend from felt is about 1,060 vB.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.3 and appendix C</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
+        </div>
+        <div class="show">
+          <table class="plain">
+            <thead><tr><th>Script component</th><th class="n">Bytes</th><th class="n">Operations</th></tr></thead>
+            <tbody>
+              <tr><td>79 commitment pushes</td><td class="n">1,659</td><td class="n">0</td></tr>
+              <tr><td>Nine selections and four pins</td><td class="n">123</td><td class="n">68</td></tr>
+              <tr><td>33 <code>OP_2DROP</code></td><td class="n">33</td><td class="n">33</td></tr>
+              <tr><td>Nine ECDSA blocks</td><td class="n">135</td><td class="n">99</td></tr>
+              <tr><td>Ordinary key and final check</td><td class="n">35</td><td class="n">1</td></tr>
+              <tr class="ours"><td>Total</td><td class="n">1,985</td><td class="n">201</td></tr>
+            </tbody>
+          </table>
+          <p class="tiny">One of the nine ECDSA blocks:</p>
+          <pre><code>OP_OVER 3 OP_PICK OP_CHECKSIGVERIFY
+3 OP_PICK OP_SIZE &lt;D&gt; OP_EQUALVERIFY
+OP_OVER OP_CHECKSIGVERIFY
+OP_CODESEPARATOR
+OP_CHECKSIGVERIFY
+OP_CHECKSIGVERIFY</code></pre>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words"><h3>At rest, in flight, and quantum.</h3></div>
+        <div class="three">
+          <div><h4>At rest</h4><p class="fig">about 150 <small>bits</small></p><p>Until the owner spends, no opening is public. A forger would have to find preimages of 160-bit hashes. That is the paper's figure for the lock; felt works each vault's secrets out from your 12 words, which carry 128 bits.</p></div>
+          <div><h4>In flight</h4><p class="fig">72 <small>or 80 bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
+          <div><h4>Quantum</h4><p class="fig">about 2<sup><var>β</var>/2</sup></p><p>Shor's algorithm breaks the ordinary signature. Against the search, the best known quantum attack is Grover's: about that many evaluations at a target of <var>β</var> bits, run one after another. The level figures are classical.</p></div>
+        </div>
+        <div class="words">
+          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 72 and 80 are both below 90.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1 and 8.3</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words"><h3>What is established, and what is not.</h3></div>
+        <div class="three">
+          <div><h4>Machine-checked in Lean</h4><ul><li>The pool rule, the count <var>W</var> and the arrangements</li><li>The operation limit and script size arithmetic</li><li>The ECDSA relation and Lemma 1</li><li>The forgery targets of levels 64, 72, 80 and 88</li><li>The unforgeability theorem, for a signer that stops after a set number of rounds, not yet composed into one statement for this lock</li></ul></div>
+          <div><h4>Not machine-checked</h4><ul><li>That the script follows the pool rule, which is argued in appendix C</li><li>The fraction <var>f</var> ≈ 0.95, estimated by sampling</li><li>A nonce in the locktime and sequence number, as felt uses: outside the proof's model</li><li>The hash-chain case that covers the pins' tags</li><li>Security at rest and in flight</li><li>Quantum attacks</li></ul></div>
+          <div><h4>Assumed</h4><ul><li>Digests behave as random oracles</li><li>HASH160 cannot be inverted, and no second preimage is found</li><li>No other RIPEMD160 preimage of a commitment is found</li><li>Each opening has more than 2<sup>200</sup> values of its own</li><li>Script runs as Bitcoin Core runs it</li><li>A lock is spent once</li><li>No two locks share secrets</li></ul></div>
+        </div>
+        <div class="words">
+          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either. Its engine is its own Swift and Kotlin code, written from Espresso's published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
+          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix G</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqsb-lean/README.md">Lean formalization</a></p>
+        </div>
+      </article>
+
+      <p class="tiny asof">Taken from Espresso Systems' <a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Practical Quantum Safe Bitcoin</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/4fac166">repository</a> as they stood on 7 December 2026. felt is independent of Espresso Systems.</p>
+      <button type="button" class="vbtn" id="nerd-off">Back to the simple version</button>
+    </div>
+  </section>
+
+      <div class="wrap exp-end">
+        <button type="button" class="exp-close" aria-controls="vault-body">Close the quantum vault</button>
+      </div>
+    </div>
+    </div>
+  </section>
+
+  <section class="wrap closing">
+    <h2>Made for trying things.<br>Try it with a little.</h2>
+    <div class="cta">
+      <div class="buttons">
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
+        <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
+        <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
+      </div>
+    </div>
+  </section>
+
+  <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <!-- Groups marked data-exp belong to an experiment and join the footer
+         only while its box is open. The first two never move. -->
+    <nav class="groups" aria-label="Links">
+      <div>
+        <p class="group">felt</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">Source on GitHub</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/blob/main/LICENSE">MIT licence</a></li>
+          <li><a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">Get it</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
+          <li><a href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
+        </ul>
+      </div>
+      <div data-exp="vault">
+        <p class="group">The vault</p>
+        <ul>
+          <li><a href="#story">How it opens</a></li>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
+        </ul>
+      </div>
+      <div data-exp="vault">
+        <p class="group">Vault credits</p>
+        <ul>
+          <li><a href="https://espressosys.com">Espresso Systems</a></li>
+          <li>QSB by Avihu Levy</li>
+          <li>PQB from Fireblocks</li>
+          <li>Binohash by Robin Linus</li>
+        </ul>
+      </div>
+    </nav>
+    <div class="legal">
+      <p class="disclaimer"><strong>Experimental.</strong> felt is an open-source wallet for Bitcoin designers and developers, and it is not safe for secure storage.<span data-exp="vault"> Its quantum vault follows a design published by Espresso Systems; felt is independent and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</span></p>
+      <p class="fine">Unaudited. Use only an amount you could lose.</p>
+    </div>
+  </div>
+</footer>
+
+<!-- Tulip theme: the tulip that turns it on and off, fixed in the bottom left corner of the screen. -->
+<button type="button" class="tulip-toggle" id="tulip-toggle" aria-pressed="false" aria-label="Tulip theme">
+  <svg viewBox="6 2 52 62" width="21" height="25" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tulip-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59ac0"/><stop offset="1" stop-color="#e0568b"/></linearGradient></defs>
+    <path class="t-stem" d="M32 45V62"/>
+    <path class="t-leaf" d="M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z"/>
+    <path class="t-fill" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <path class="t-bud" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <g class="t-bloom">
+      <path class="t-side t-l" d="M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z"/>
+      <path class="t-side t-r" d="M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z"/>
+      <path class="t-mid" d="M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z"/>
+    </g>
+  </svg>
+</button>
+
+<script>
+  // The sticky header's height, banner included, for the pinned story below it.
+  (function () {
+    var top = document.getElementById("top");
+    if (!top) return;
+    function set() { document.documentElement.style.setProperty("--bar", top.offsetHeight + "px"); }
+    set();
+    addEventListener("resize", set);
+  })();
+
+  // The masthead's icon shrinks into the bar as you scroll: it moves up with
+  // the page and scales toward the bar's icon, which shows once they meet.
+  // Transform only. With Reduce Motion the bar's icon simply shows.
+  (function () {
+    var top = document.getElementById("top");
+    var mast = document.querySelector(".mast .icon");
+    var slot = top && top.querySelector(".home .icon");
+    if (!mast || !slot || !document.documentElement.classList.contains("masthead")) return;
+    var start = 0, end = 0, scale = 1;
+    function measure() {
+      mast.style.transform = "none";
+      var m = mast.getBoundingClientRect(), s = slot.getBoundingClientRect();
+      start = m.top + scrollY + m.height / 2;
+      end = s.top + s.height / 2;
+      scale = s.height / m.height;
+      frame();
+    }
+    function frame() {
+      var span = start - end;
+      var p = span > 0 ? Math.min(1, Math.max(0, scrollY / span)) : 1;
+      mast.style.transform = "scale(" + (1 + (scale - 1) * p) + ")";
+      top.classList.toggle("docked", p >= 1);
+    }
+    measure();
+    addEventListener("scroll", frame, { passive: true });
+    addEventListener("resize", measure);
+  })();
+
+  // The experiments: each .exp is a closed box that opens to reveal its body.
+  // A padlock glyph is drawn in cells, and its shackle lifts when the box opens.
+  (function () {
+    var exps = [].slice.call(document.querySelectorAll(".exp"));
+    if (!exps.length) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var SHUT = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6] };
+    var OPEN = { 0: [3, 4, 5], 1: [2, 6], 2: [2], 3: [2] };
+    var BODY = { 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
+
+    function padlock(lock) {
+      var cells = {};
+      for (var r = 0; r < 9; r++) {
+        var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
+        cols.forEach(function (c) {
+          var i = document.createElement("i");
+          i.style.gridRow = r + 1; i.style.gridColumn = c + 1;
+          if ((BODY[r] || []).indexOf(c) >= 0) i.className = "body";
+          lock.appendChild(i); cells[r + "," + c] = i;
+        });
+      }
+      return function (open) {
+        var map = open ? OPEN : SHUT;
+        Object.keys(cells).forEach(function (k) {
+          var rc = k.split(",");
+          cells[k].classList.toggle("shackle", (map[rc[0]] || []).indexOf(+rc[1]) >= 0);
+        });
+      };
+    }
+
+    var all = exps.map(function (exp) {
+      var toggle = exp.querySelector(".exp-card"), body = exp.querySelector(".exp-body");
+      if (!toggle || !body) return null;
+      var lock = exp.querySelector('.exp-lock[data-glyph="padlock"]');
+      var shackle = lock ? padlock(lock) : function () {};
+      shackle(false);
+      function set(open) {
+        if (exp.classList.contains("open") === open) return;
+        exp.classList.toggle("open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        if (exp.id) show(exp.id, open);
+        shackle(open);
+        // The body rises a little as it fades in; with Reduce Motion it only fades.
+        if (open && body.animate) {
+          body.animate(still.matches
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+            { duration: still.matches ? 180 : 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        }
+        dispatchEvent(new Event("scroll"));
+      }
+      toggle.addEventListener("click", function () { set(!exp.classList.contains("open")); });
+      var close = exp.querySelector(".exp-close");
+      if (close) close.addEventListener("click", function () {
+        set(false);
+        toggle.scrollIntoView({ block: "center" });
+        toggle.focus({ preventScroll: true });
+      });
+      return { body: body, set: set };
+    }).filter(Boolean);
+
+    // The footer follows the open experiments: their groups take their place
+    // at once, out of view, and fade in the first time the footer is seen.
+    var foot = document.querySelector("footer"), seen = false, waiting = [];
+    function show(id, open) {
+      [].slice.call(document.querySelectorAll('[data-exp="' + id + '"]')).forEach(function (el, k) {
+        el.classList.toggle("on", open);
+        el.classList.remove("fresh");
+        if (!open) return;
+        el.style.animationDelay = still.matches ? "0ms" : [0, 60, 100, 130][Math.min(k, 3)] + "ms";
+        if (seen) el.classList.add("fresh"); else waiting.push(el);
+      });
+    }
+    if (foot && "IntersectionObserver" in window) {
+      new IntersectionObserver(function (e) {
+        seen = e[0].isIntersecting;
+        if (seen) { waiting.forEach(function (el) { if (el.classList.contains("on")) el.classList.add("fresh"); }); waiting = []; }
+      }).observe(foot);
+    }
+
+    // A link into an experiment opens its box first, so the page can scroll to it.
+    function owner(hash) {
+      var id = hash && hash.length > 1 ? decodeURIComponent(hash.slice(1)) : "";
+      var target = id && document.getElementById(id);
+      if (!target) return null;
+      for (var i = 0; i < all.length; i++) if (all[i].body.contains(target)) return { exp: all[i], target: target };
+      return null;
+    }
+    document.addEventListener("click", function (e) {
+      var a = e.target.closest && e.target.closest('a[href^="#"]');
+      var hit = a && owner(a.getAttribute("href"));
+      if (hit) hit.exp.set(true);
+    });
+    var landed = owner(location.hash);
+    if (landed) {
+      landed.exp.set(true);
+      requestAnimationFrame(function () { landed.target.scrollIntoView(); });
+    }
+  })();
+
+  // 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock → Settled.
+  // Videos are all-intra encoded (-g 1 -bf 0), so seeking forward and backward
+  // tracks scroll smoothly 1:1 via a damped rAF loop.
+  (function () {
+    var sec = document.getElementById("story");
+    if (!sec) return;
+    var beats = [].slice.call(sec.querySelectorAll(".beat"));
+    var pills = [].slice.call(sec.querySelectorAll(".beat-pill"));
+    var vids = [].slice.call(sec.querySelectorAll("video"));
+    var scrubBlocks = [].slice.call(sec.querySelectorAll(".scrub-block"));
+    var scrubLinks = [].slice.call(sec.querySelectorAll(".scrub-block-link"));
+    var scrubFills = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-fill"); });
+    var scrubEdges = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-edge"); });
+    var unlockStrip = document.getElementById("unlock-strip");
+    var unlockTries = document.getElementById("unlock-tries");
+    var unlockStatus = document.getElementById("unlock-status");
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+    // Weighted scroll spans: Beat 2 (Unlock) gets extra travel as the centerpiece.
+    var SPANS = [
+      [0.00, 0.24],
+      [0.24, 0.48],
+      [0.48, 0.78],
+      [0.78, 1.00]
+    ];
+
+    // Build 3×3 mini cell meters inside each beat pill (fills 1:1 with scroll).
+    var pillCells = [], pillOrder = [];
+    var seed = 31; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    pills.forEach(function (btn) {
+      var box = btn.querySelector(".beat-cells");
+      var cells = [], ord = [];
+      for (var i = 0; i < 9; i++) {
+        var el = document.createElement("i");
+        box.appendChild(el);
+        cells.push(el);
+        ord.push(i);
+      }
+      for (i = 8; i > 0; i--) {
+        var j = Math.floor(rand() * (i + 1)), tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
+      }
+      pillCells.push(cells);
+      pillOrder.push(ord);
+    });
+
+    // Build the 79-cell scroll-scrubbed telemetry strip for Beat 2 (Unlock).
+    var uCells = [];
+    var U_WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
+    var U_WIN_SET = {};
+    U_WINNERS.forEach(function (idx) { U_WIN_SET[idx] = true; });
+    if (unlockStrip) {
+      for (var u = 0; u < 79; u++) {
+        var uc = document.createElement("i");
+        unlockStrip.appendChild(uc);
+        uCells.push(uc);
+      }
+    }
+
+    // Per-video damped scrub state.
+    // On iOS WebKit, preload="auto" stops at HAVE_METADATA (readyState 1) until
+    // play() is called, and setting currentTime at readyState 1 clears the poster
+    // into a black frame. Guard seeks on readyState >= 2 and prime each muted
+    // inline video with play() -> pause() once visible or touched.
+    var state = vids.map(function () { return { target: 0, cur: 0, ready: false, priming: false }; });
+
+    function markReady(idx) {
+      var v = vids[idx], s = state[idx];
+      if (s.ready || !isFinite(v.duration) || v.duration <= 0 || v.readyState < 2) return;
+      s.ready = true;
+      s.priming = false;
+      if (!still.matches) {
+        if (!v.paused) v.pause();
+        syncScroll();
+        var clamped = Math.max(0, Math.min(v.duration - 0.03, s.target));
+        try { v.currentTime = clamped; s.cur = clamped; } catch (e) {}
+      }
+    }
+
+    function primeVideo(idx) {
+      if (still.matches || idx < 0 || idx >= vids.length) return;
+      var v = vids[idx], s = state[idx];
+      if (s.ready || s.priming) return;
+      if (v.readyState >= 2) { markReady(idx); return; }
+      s.priming = true;
+      v.muted = true;
+      v.playsInline = true;
+      var pr;
+      try { pr = v.play(); } catch (e) { s.priming = false; return; }
+      if (pr && pr.then) {
+        pr.then(function () {
+          v.pause();
+          s.priming = false;
+          markReady(idx);
+        }).catch(function () {
+          s.priming = false;
+        });
+      } else {
+        v.pause();
+        s.priming = false;
+        markReady(idx);
+      }
+    }
+
+    function primeAll() {
+      for (var i = 0; i < vids.length; i++) primeVideo(i);
+    }
+
+    var activeBeat = -1;
+    var rafId = 0;
+    var lastTick = 0;
+    var lastUnlockKey = "";
+    var lastPillState = ["", "", "", ""];
+
+    function updateUnlockTelemetry(localP) {
+      if (!uCells.length || !unlockTries || !unlockStatus) return;
+      var foundAt = 0.80;
+      if (localP >= foundAt) {
+        var foundP = Math.min(1, (localP - foundAt) / 0.14);
+        var litWinners = Math.ceil(foundP * U_WINNERS.length);
+        var key = "F:" + litWinners;
+        if (key === lastUnlockKey) return;
+        lastUnlockKey = key;
+        uCells.forEach(function (c, i) {
+          var isWin = Boolean(U_WIN_SET[i] && U_WINNERS.indexOf(i) < litWinners);
+          c.classList.toggle("hit", isWin);
+          c.style.opacity = isWin ? "1" : "0.14";
+        });
+        unlockTries.textContent = "14.5M tries";
+        unlockStatus.textContent = "9 of 79 found";
+        unlockStatus.classList.add("found");
+      } else {
+        var searchP = Math.max(0, Math.min(1, localP / foundAt));
+        var stepKey = Math.floor(searchP * 60);
+        var key = "S:" + stepKey;
+        if (key === lastUnlockKey) return;
+        lastUnlockKey = key;
+        var tries = Math.round(searchP * 14500000);
+        // Deterministic pseudo-random flicker keyed directly to scroll position so
+        // scrolling forward AND backward produces smooth, reversible hash activity.
+        uCells.forEach(function (c, i) {
+          c.classList.remove("hit");
+          var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
+          var active = (h % 13) === 0;
+          c.style.opacity = searchP <= 0.01 ? "0.16" : (active ? "0.88" : "0.16");
+        });
+        unlockTries.textContent = tries >= 1000000
+          ? (tries / 1000000).toFixed(1) + "M tries"
+          : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries"));
+        unlockStatus.textContent = "Searching 79 secrets";
+        unlockStatus.classList.remove("found");
+      }
+    }
+
+    function tick(now) {
+      rafId = 0;
+      if (still.matches) return;
+      var dt = lastTick ? Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000)) : 0.016;
+      lastTick = now;
+      var alpha = 1 - Math.exp(-dt * 15);
+      var needsMore = false;
+      for (var j = 0; j < vids.length; j++) {
+        var v = vids[j], s = state[j];
+        if (!s.ready || v.readyState < 2 || !isFinite(v.duration) || v.duration <= 0) continue;
+        var diff = s.target - s.cur;
+        if (Math.abs(diff) < 0.008) {
+          if (Math.abs(v.currentTime - s.target) > 0.02 && !v.seeking) {
+            try { v.currentTime = s.target; } catch (e) {}
+          }
+          s.cur = s.target;
+          continue;
+        }
+        needsMore = true;
+        // Snap inactive videos immediately; frame-rate-independent damping on active video.
+        if (j === activeBeat) {
+          s.cur += diff * alpha;
+        } else {
+          s.cur = s.target;
+        }
+        if (!v.seeking) {
+          try { v.currentTime = Math.max(0, Math.min(v.duration - 0.03, s.cur)); } catch (e) {}
+        }
+      }
+      if (needsMore) rafId = requestAnimationFrame(tick);
+      else lastTick = 0;
+    }
+
+    function kick() {
+      if (!rafId && !still.matches) rafId = requestAnimationFrame(tick);
+    }
+
+    function syncScroll() {
+      var r = sec.getBoundingClientRect();
+      var span = r.height - innerHeight;
+      var P = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
+
+      // Determine active beat and local progress [0, 1].
+      var b = 0;
+      for (var i = 0; i < SPANS.length; i++) {
+        if (P >= SPANS[i][0]) b = i;
+      }
+      var s0 = SPANS[b][0], s1 = SPANS[b][1];
+      var localP = Math.min(1, Math.max(0, (P - s0) / (s1 - s0)));
+
+      if (b !== activeBeat) {
+        activeBeat = b;
+        beats.forEach(function (el, j) {
+          el.classList.toggle("on", j === b);
+          el.classList.toggle("past", j < b);
+        });
+        vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
+        primeVideo(b);
+        if (b + 1 < vids.length) primeVideo(b + 1);
+        pills.forEach(function (btn, j) {
+          btn.classList.toggle("active", j === b);
+          btn.classList.toggle("past", j < b);
+          if (j === b) btn.setAttribute("aria-current", "step");
+          else btn.removeAttribute("aria-current");
+        });
+        scrubBlocks.forEach(function (btn, j) {
+          btn.classList.toggle("active", j === b);
+          btn.classList.toggle("past", j < b);
+          if (j === b) btn.setAttribute("aria-current", "step");
+          else btn.removeAttribute("aria-current");
+        });
+        scrubLinks.forEach(function (lk, j) {
+          lk.classList.toggle("done", j < b);
+        });
+        // Move only the row of steps. scrollIntoView would move the page too,
+        // which cuts short a link that jumps past the story.
+        var rail = sec.querySelector(".beat-rail");
+        if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b]) {
+          var row = rail.getBoundingClientRect(), pill = pills[b].getBoundingClientRect();
+          var dx = pill.left < row.left ? pill.left - row.left : pill.right > row.right ? pill.right - row.right : 0;
+          if (dx) rail.scrollBy({ left: dx, behavior: still.matches ? "auto" : "smooth" });
+        }
+      }
+
+      // Update 4-block chained progress fills and leading edge.
+      scrubBlocks.forEach(function (btn, j) {
+        var bp = j < b ? 1 : j > b ? 0 : localP;
+        if (scrubFills[j]) scrubFills[j].style.transform = "scaleX(" + bp.toFixed(4) + ")";
+        if (scrubEdges[j]) scrubEdges[j].style.transform = "translateX(" + Math.max(0, Math.min(123, bp * 123)).toFixed(2) + "px)";
+      });
+
+      // Update 3×3 mini cell meters in every pill (only when quantized state changes).
+      pills.forEach(function (_, j) {
+        var bp = j < b ? 1 : j > b ? 0 : localP;
+        var litCount = Math.round(bp * 9);
+        var greenDone = j === 3 && bp >= 0.60;
+        var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
+        if (pKey === lastPillState[j]) return;
+        lastPillState[j] = pKey;
+        pillOrder[j].forEach(function (cellIdx, k) {
+          var c = pillCells[j][cellIdx];
+          var isOn = k < litCount;
+          c.classList.toggle("hit", isOn && greenDone);
+          c.style.opacity = isOn ? (j < b ? "0.75" : "1") : "0.18";
+        });
+      });
+
+      // Update Beat 2 (Unlock) live telemetry strip.
+      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : localP);
+
+      // Update target timestamps for all 4 scrubbable videos.
+      for (var j = 0; j < vids.length; j++) {
+        var dur = (vids[j].duration && isFinite(vids[j].duration)) ? vids[j].duration : 8;
+        var maxT = Math.max(0, dur - 0.04);
+        var jp = j < b ? 1 : j > b ? 0 : localP;
+        state[j].target = jp * maxT;
+      }
+      kick();
+    }
+
+    // Clicking a chapter pill scrolls to that beat; keyboard activation jumps instantly.
+    function scrollToStoryP(targetP, instant) {
+      var rect = sec.getBoundingClientRect();
+      var secTop = rect.top + window.scrollY;
+      var span = sec.offsetHeight - window.innerHeight;
+      var clamped = Math.min(1, Math.max(0, targetP));
+      window.scrollTo({
+        top: Math.round(secTop + clamped * span),
+        behavior: (instant || still.matches) ? "instant" : "smooth"
+      });
+    }
+    function jumpToBeat(idx, instant) {
+      var targetP = idx === 0 ? 0.04 : SPANS[idx][0] + (SPANS[idx][1] - SPANS[idx][0]) * 0.12;
+      scrollToStoryP(targetP, instant);
+    }
+    pills.forEach(function (btn, idx) {
+      btn.addEventListener("click", function (e) {
+        jumpToBeat(idx, e.detail === 0);
+      });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
+          pills[next].focus();
+          jumpToBeat(next, true);
+        }
+      });
+    });
+
+    // Clicking a block jumps to that beat; dragging inside the expanded active block scrubs it.
+    scrubBlocks.forEach(function (btn, idx) {
+      var downX = 0, dragged = false, capturing = false;
+      btn.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (!btn.classList.contains("active")) return;
+        downX = e.clientX;
+        dragged = false;
+        capturing = true;
+        if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
+      });
+      btn.addEventListener("pointermove", function (e) {
+        if (!capturing) return;
+        if (Math.abs(e.clientX - downX) > 3) dragged = true;
+        var rect = btn.getBoundingClientRect();
+        var lp = rect.width > 0 ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0;
+        var s0 = SPANS[idx][0], s1 = SPANS[idx][1];
+        scrollToStoryP(s0 + lp * (s1 - s0), true);
+      });
+      function release(e) {
+        if (!capturing) return;
+        capturing = false;
+        if (btn.releasePointerCapture) { try { btn.releasePointerCapture(e.pointerId); } catch (err) {} }
+      }
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointercancel", release);
+      btn.addEventListener("click", function (e) {
+        if (dragged) { dragged = false; return; }
+        jumpToBeat(idx, e.detail === 0);
+      });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
+          scrubBlocks[next].focus();
+          jumpToBeat(next, true);
+        }
+      });
+    });
+
+    document.addEventListener("visibilitychange", function () {
+      if (document.hidden) lastTick = 0;
+    });
+
+    vids.forEach(function (v, idx) {
+      v.muted = true;
+      v.playsInline = true;
+      if (v.readyState >= 2) markReady(idx);
+      v.addEventListener("loadeddata", function () { markReady(idx); });
+      v.addEventListener("canplay", function () { markReady(idx); });
+    });
+
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) primeAll();
+      }, { rootMargin: "300px 0px" }).observe(sec);
+    } else {
+      primeAll();
+    }
+
+    function unlockOnGesture() {
+      primeAll();
+      if (state.every(function (s) { return s.ready; })) {
+        document.removeEventListener("touchstart", unlockOnGesture);
+        document.removeEventListener("pointerdown", unlockOnGesture);
+      }
+    }
+    document.addEventListener("touchstart", unlockOnGesture, { passive: true });
+    document.addEventListener("pointerdown", unlockOnGesture, { passive: true });
+
+    addEventListener("scroll", syncScroll, { passive: true });
+    addEventListener("resize", syncScroll);
+    syncScroll();
+  })();
+
+  // Under the closing call to action, felt's name drawn in the vault's cells.
+  (function () {
+    var box = document.getElementById("mark");
+    if (!box || !window.IntersectionObserver) return;
+    var cv = box.querySelector("canvas"), ctx = cv.getContext && cv.getContext("2d");
+    if (!ctx) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var INK = "#f5f5f7";
+
+    var W = 0, H = 0, pitch = 0, cols = 0, rows = 0, lit = [], born = [];
+    var t0 = 0, shown = false, frame = 0;
+    var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
+
+    function layout() {
+      var w = box.clientWidth - parseFloat(getComputedStyle(box).paddingLeft) * 2;
+      if (w < 60) return;
+      pitch = Math.max(7, Math.min(13, w / 96));
+      cols = Math.floor(w / pitch);
+      var m = document.createElement("canvas").getContext("2d");
+      m.font = "700 100px " + FONT;
+      var mm = m.measureText("felt");
+      var tw = mm.actualBoundingBoxLeft + mm.actualBoundingBoxRight, th = mm.actualBoundingBoxAscent + mm.actualBoundingBoxDescent;
+      if (!tw || !th) return;
+      var maxH = Math.min(window.innerHeight * 0.42, 420);
+      var size = 100 * (cols * pitch * 0.94) / tw;
+      if (size * th / 100 > maxH) size = 100 * maxH / th;
+      rows = Math.ceil(size * th / 100 / pitch) + 2;
+      var S = 8, off = document.createElement("canvas");
+      off.width = cols * S; off.height = rows * S;
+      var o = off.getContext("2d"), k = S / pitch;
+      o.fillStyle = "#fff"; o.font = "700 " + (size * k) + "px " + FONT;
+      o.fillText("felt", (off.width - tw * size / 100 * k) / 2 + mm.actualBoundingBoxLeft * size / 100 * k, S + mm.actualBoundingBoxAscent * size / 100 * k);
+      var px = o.getImageData(0, 0, off.width, off.height).data;
+      lit = []; born = [];
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+        var n = 0;
+        for (var y = 2; y < S - 2; y++) for (var x = 2; x < S - 2; x++) if (px[((r * S + y) * off.width + c * S + x) * 4 + 3] > 127) n++;
+        var i = r * cols + c, on = n > 0.5 * (S - 4) * (S - 4);
+        lit[i] = on;
+        born[i] = on ? 80 + Math.random() * 620 + c * 2 : Math.random() * 300;
+      }
+      W = cols * pitch; H = rows * pitch;
+      box.style.setProperty("--h", H + 28 + "px");
+      var dpr = Math.min(window.devicePixelRatio || 1, 2);
+      cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + "px"; cv.style.height = H + "px";
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      paint(performance.now());
+    }
+    function ease(t) { t = Math.min(Math.max(t, 0), 1); return 1 - Math.pow(1 - t, 3); }
+    function cell(cx, cy, s, a, fill) {
+      if (a <= 0.003) return;
+      ctx.globalAlpha = Math.min(a, 1); ctx.fillStyle = fill;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx - s / 2, cy - s / 2, s, s, s * 0.28); else ctx.rect(cx - s / 2, cy - s / 2, s, s);
+      ctx.fill();
+    }
+    function paint(now) {
+      if (!W) return;
+      ctx.clearRect(0, 0, W, H);
+      var age = shown ? (still.matches ? 1e9 : now - t0) : -1, base = pitch * 0.62;
+      for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
+        var i = r * cols + c, cx = c * pitch + pitch / 2, cy = r * pitch + pitch / 2;
+        var appear = age < 0 ? 0 : ease((age - born[i]) / 260);
+        if (!lit[i]) { cell(cx, cy, pitch * 0.62, 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)), INK); continue; }
+        cell(cx, cy, base * (0.9 + 0.1 * appear), appear, INK);
+      }
+      ctx.globalAlpha = 1;
+    }
+    function tick(now) {
+      paint(now);
+      var entering = shown && !still.matches && now - t0 < 1000;
+      frame = entering ? requestAnimationFrame(tick) : 0;
+    }
+    function kick() { if (!frame) frame = requestAnimationFrame(tick); }
+    var io = new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting && !shown) { shown = true; t0 = performance.now(); kick(); io.disconnect(); }
+    }, { threshold: 0.35 });
+    io.observe(cv);
+    if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
+  })();
+
+  // How the vault works: the level switch, its two recordings, and Nerd mode.
+  (function () {
+    var how = document.getElementById("how"), nerd = document.getElementById("nerd-toggle");
+    if (!how || !nerd) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var seg = [].slice.call(how.querySelectorAll("[data-level]"));
+    var panes = [].slice.call(how.querySelectorAll("[data-l]"));
+    var videos = [].slice.call(how.querySelectorAll("video"));
+    var level = "72", seen = false;
+
+    // Only the chosen level's recording plays, and only while it is on screen.
+    function play(restart) {
+      videos.forEach(function (v) {
+        var on = v.parentNode.dataset.l === level;
+        if (on && seen && !still.matches) {
+          if (restart) v.currentTime = 0;
+          var p = v.play(); if (p && p.catch) p.catch(function () {});
+        } else v.pause();
+      });
+    }
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; play(false); }, { threshold: 0.2 })
+        .observe(how.querySelector(".deck"));
+    }
+
+    // 256 squares: one at level 72, all of them at level 80.
+    var g256 = document.getElementById("g256"), squares = [];
+    for (var i = 0; i < 256; i++) {
+      var s = document.createElement("i");
+      if (!i) s.className = "on";
+      g256.appendChild(s); squares.push(s);
+    }
+    seg.forEach(function (b) {
+      b.addEventListener("click", function () {
+        if (b.dataset.level === level) return;
+        level = b.dataset.level;
+        seg.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
+        panes.forEach(function (x) { x.classList.toggle("on", x.dataset.l === level); });
+        squares.forEach(function (x, j) { x.classList.toggle("on", level === "80" || j === 0); });
+        play(true);
+      });
+    });
+
+    // The pool, drawn by the lock's own rule. A position takes the commitment at
+    // place j out of the pool; the i-th pinned position then also takes the i-th
+    // commitment below the one just removed.
+    var pool = document.getElementById("pool"), cells = [], timers = [];
+    for (i = 0; i < 79; i++) { var c = document.createElement("i"); pool.appendChild(c); cells.push(c); }
+    function draw() {
+      var left = cells.map(function (_, k) { return k; }), steps = [];
+      for (var l = 1; l <= 9; l++) {
+        var pinned = l <= 4;
+        var j = Math.floor(Math.random() * (left.length - (pinned ? l : 0)));
+        steps.push([left.splice(j, 1)[0], "open"]);
+        if (pinned) steps.push([left.splice(j + l - 1, 1)[0], "tag"]);
+      }
+      timers.forEach(clearTimeout); timers = [];
+      cells.forEach(function (x) { x.className = ""; });
+      steps.forEach(function (step, k) {
+        var light = function () { cells[step[0]].className = step[1]; };
+        if (still.matches) light(); else timers.push(setTimeout(light, 60 + k * 70));
+      });
+    }
+    document.getElementById("draw").addEventListener("click", draw);
+
+    // Bits of the forgery target at level 72: 23 from the first position, 7 from
+    // each of the other eight, less 6.9 for the 120 arrangements.
+    var bits = document.getElementById("bits");
+    for (i = 0; i < 79; i++) {
+      var bit = document.createElement("i");
+      if (i < 23) bit.className = "first";
+      if (i >= 72) bit.className = "given";
+      bits.appendChild(bit);
+    }
+
+    var nine = [].slice.call(nerd.querySelectorAll(".nerd-nine i"));
+    function set(on, remember) {
+      how.classList.toggle("is-deep", on);
+      nerd.setAttribute("aria-pressed", String(on));
+      if (on) draw();
+      if (on && !still.matches) {
+        // The nine scramble, then settle.
+        nine.forEach(function (x) {
+          if (x.animate) x.animate(
+            [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
+            { duration: 420, delay: Math.random() * 120, fill: "backwards" });
+        });
+        var deep = document.getElementById("deep");
+        if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      }
+      if (remember) { try { history.replaceState(null, "", on ? "#nerd" : "#how"); } catch (e) {} }
+    }
+    nerd.addEventListener("click", function () { set(nerd.getAttribute("aria-pressed") !== "true", true); });
+    document.getElementById("nerd-off").addEventListener("click", function () {
+      set(false, true);
+      how.scrollIntoView();
+      nerd.focus({ preventScroll: true });
+    });
+    // A link to #nerd opens the vault's box and the section in Nerd mode.
+    function fromHash() {
+      if (location.hash !== "#nerd") return;
+      var box = how.closest(".exp");
+      if (box && !box.classList.contains("open")) box.querySelector(".exp-card").click();
+      set(true, false);
+      requestAnimationFrame(function () { how.scrollIntoView(); });
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+</script>
+<script src="tulip.js"></script>
+
+<!-- Prototype harness: the picker. Not part of the design. -->
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Grow tuned</button>
+  <button class="proto-picker-item">Grow</button>
+  <button class="proto-picker-item">Dissolve</button>
+  <button class="proto-picker-item">Print</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+<script src="picker.js"></script>
+</body>
+</html>
