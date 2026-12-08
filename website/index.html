@@ -29,7 +29,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/caveat-note.woff2?v=2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=50">
+<link rel="stylesheet" href="styles.css?v=51">
 <script>document.documentElement.classList.add("js")</script>
 </head>
 <body>
@@ -305,18 +305,6 @@
     <div class="legal">
       <p class="disclaimer"><strong>Experimental.</strong> felt is an open-source wallet for Bitcoin designers and developers, and it is not safe for secure storage. Its quantum vault follows a design published by Espresso Systems; felt is independent and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
       <p class="fine">Unaudited. Use only an amount you could lose.</p>
-    </div>
-    <div class="act">
-      <div>
-        <p class="say" id="say">Nine of 79. <span>About 14.5 million tries, on average, to find them.</span></p>
-        <p class="meta search-line">Your phone changes a counter inside the transaction until nine of the vault's secrets fit. Each square below is a piece of 262,144 tries, done by one of its six cores.</p>
-        <p class="sr" id="told" aria-live="polite"></p>
-      </div>
-      <button type="button" class="again" id="again">Search a vault</button>
-    </div>
-    <div class="cores" id="cores" aria-hidden="true">
-      <div class="kind"><span class="meta">Two performance cores</span><div class="lanes"><span class="done"></span><span class="done"></span></div></div>
-      <div class="kind"><span class="meta">Four efficiency cores</span><div class="lanes"><span class="done"></span><span class="done"></span><span class="done"></span><span class="done"></span></div></div>
     </div>
   </div>
   <div class="mark" id="mark"><canvas role="img" aria-label="felt, drawn in the vault's cells"></canvas></div>
@@ -796,22 +784,18 @@
     syncScroll();
   })();
 
-  // The footer ends on felt's name, drawn in the vault's cells, with an
-  // interactive 6-core vault search.
+  // The footer ends on felt's name, drawn in the vault's cells.
   (function () {
-    var box = document.getElementById("mark"), say = document.getElementById("say"), again = document.getElementById("again");
-    var coresEl = document.getElementById("cores"), told = document.getElementById("told");
-    if (!box || !say || !again || !coresEl || !told || !window.IntersectionObserver) return;
+    var box = document.getElementById("mark");
+    if (!box || !window.IntersectionObserver) return;
     var cv = box.querySelector("canvas"), ctx = cv.getContext && cv.getContext("2d");
     if (!ctx) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
     var fine = window.matchMedia("(hover: hover) and (pointer: fine)");
-    var MEAN = 14484520, PIECE = 262144, P_RATE = 9.6e6, E_RATE = 4.7e6, RATE = 2 * P_RATE + 4 * E_RATE, SLOW = 10;
-    var lanes = coresEl.querySelectorAll(".done");
-    var INK = "#f5f5f7", GREEN = "#30d158";
+    var INK = "#f5f5f7";
 
-    var W = 0, H = 0, pitch = 0, cols = 0, rows = 0, lit = [], born = [], letters = [];
-    var t0 = 0, shown = false, frame = 0, searching = false, tries = {}, lastFlick = 0, nine = {}, nineCount = 0, ninePop = 0;
+    var W = 0, H = 0, pitch = 0, cols = 0, rows = 0, lit = [], born = [];
+    var t0 = 0, shown = false, frame = 0;
     var lens = { x: -999, y: -999, tx: -999, ty: -999, k: 0, tk: 0 };
     var FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", sans-serif';
 
@@ -835,16 +819,14 @@
       o.fillStyle = "#fff"; o.font = "700 " + (size * k) + "px " + FONT;
       o.fillText("felt", (off.width - tw * size / 100 * k) / 2 + mm.actualBoundingBoxLeft * size / 100 * k, S + mm.actualBoundingBoxAscent * size / 100 * k);
       var px = o.getImageData(0, 0, off.width, off.height).data;
-      lit = []; born = []; letters = [];
+      lit = []; born = [];
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
         var n = 0;
         for (var y = 2; y < S - 2; y++) for (var x = 2; x < S - 2; x++) if (px[((r * S + y) * off.width + c * S + x) * 4 + 3] > 127) n++;
         var i = r * cols + c, on = n > 0.5 * (S - 4) * (S - 4);
         lit[i] = on;
-        if (on) letters.push(i);
         born[i] = on ? 80 + Math.random() * 620 + c * 2 : Math.random() * 300;
       }
-      nine = {}; nineCount = 0;
       W = cols * pitch; H = rows * pitch;
       box.style.setProperty("--h", H + 28 + "px");
       var dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -863,11 +845,6 @@
     function paint(now) {
       if (!W) return;
       ctx.clearRect(0, 0, W, H);
-      if (searching && now - lastFlick > 70) {
-        lastFlick = now; tries = {};
-        var n = Math.max(6, Math.round(letters.length * 0.05));
-        for (var j = 0; j < n; j++) tries[letters[Math.floor(Math.random() * letters.length)]] = true;
-      }
       var age = shown ? (still.matches ? 1e9 : now - t0) : -1, R = pitch * 9, base = pitch * 0.62;
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
         var i = r * cols + c, cx = c * pitch + pitch / 2, cy = r * pitch + pitch / 2;
@@ -875,14 +852,7 @@
         var f = lens.k * Math.pow(Math.max(0, 1 - d / R), 2);
         var appear = age < 0 ? 0 : ease((age - born[i]) / 260);
         if (!lit[i]) { cell(cx, cy, pitch * (0.62 + 0.24 * f), 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)) + 0.42 * f, INK); continue; }
-        if (nine.hasOwnProperty(i)) {
-          var p = still.matches ? 1 : ease((now - ninePop - nine[i] * 34) / 260);
-          if (p > 0) { cell(cx, cy, base * (1 + 0.45 * p), 1, GREEN); continue; }
-        }
-        var a = appear;
-        if (searching) a = tries[i] ? 1 : 0.32;
-        else if (nineCount) a = 0.62 * appear;
-        cell(cx, cy, base * (0.9 + 0.1 * appear), a, INK);
+        cell(cx, cy, base * (0.9 + 0.1 * appear), appear, INK);
       }
       ctx.globalAlpha = 1;
     }
@@ -891,11 +861,9 @@
       paint(now);
       var entering = shown && !still.matches && now - t0 < 1000;
       var moving = Math.abs(lens.tk - lens.k) > 0.002 || (lens.k > 0.01 && Math.abs(lens.tx - lens.x) + Math.abs(lens.ty - lens.y) > 0.5);
-      var popping = nineCount && now - ninePop < 9 * 34 + 300;
-      frame = entering || moving || searching || popping ? requestAnimationFrame(tick) : 0;
+      frame = entering || moving ? requestAnimationFrame(tick) : 0;
     }
     function kick() { if (!frame) frame = requestAnimationFrame(tick); }
-    function reveal() { if (!shown) { shown = true; t0 = performance.now() - 2000; } kick(); }
     if (fine.matches && !still.matches) {
       cv.addEventListener("pointermove", function (e) {
         var b = cv.getBoundingClientRect();
@@ -910,58 +878,6 @@
     }, { threshold: 0.35 });
     io.observe(cv);
     if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
-
-    function fmt(n) { return Math.round(n).toLocaleString("en-US"); }
-    function secs(t) { return t < 0.1 ? "under a tenth of a second" : "about " + t.toFixed(t < 1 ? 2 : 1) + " seconds"; }
-    function found() {
-      searching = false;
-      var a = letters.slice();
-      for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(Math.random() * (i + 1)); var t = a[i]; a[i] = a[j]; a[j] = t; }
-      a = a.slice(0, 9).sort(function (x, y) { return (x % cols) - (y % cols) || x - y; });
-      nine = {}; nineCount = a.length;
-      a.forEach(function (idx, k) { nine[idx] = k; });
-      ninePop = performance.now(); kick();
-    }
-
-    var timers = [], counting = 0;
-    function search() {
-      timers.forEach(clearTimeout); timers = []; cancelAnimationFrame(counting); reveal();
-      for (var l = 0; l < lanes.length; l++) lanes[l].innerHTML = "";
-      var n = Math.max(1, Math.round(-Math.log(1 - Math.random()) * MEAN)), pieces = Math.ceil(n / PIECE);
-      var free = [0, 0, 0, 0, 0, 0], rate = [P_RATE, P_RATE, E_RATE, E_RATE, E_RATE, E_RATE], done = [];
-      for (var p = 0; p < pieces; p++) {
-        var c = 0;
-        for (var j = 1; j < 6; j++) if (free[j] < free[c]) c = j;
-        var last = p === pieces - 1;
-        free[c] += (last ? n - p * PIECE : PIECE) / rate[c];
-        done.push({ c: c, at: free[c], last: last });
-      }
-      var end = done[done.length - 1].at, ms = still.matches ? 0 : end * 1000 * SLOW;
-      nine = {}; nineCount = 0; lastFlick = 0; searching = !still.matches; kick();
-      told.textContent = "";
-      done.forEach(function (d) {
-        timers.push(setTimeout(function () {
-          var i = document.createElement("i");
-          if (d.last) i.setAttribute("data-won", "");
-          lanes[d.c].appendChild(i);
-        }, ms ? d.at * 1000 * SLOW : 0));
-      });
-      var start = performance.now();
-      function count(now) {
-        var k = Math.min(1, (now - start) / ms);
-        say.innerHTML = "Searching. <span><b>" + fmt(n * k) + "</b> tries, slowed ten times.</span>";
-        if (k < 1) counting = requestAnimationFrame(count);
-      }
-      if (ms) counting = requestAnimationFrame(count);
-      timers.push(setTimeout(function () {
-        cancelAnimationFrame(counting); found();
-        say.innerHTML = "Found after <b>" + fmt(n) + "</b> tries, in " + pieces + (pieces === 1 ? " piece" : " pieces") + ". <span>On an iPhone, " + secs(end) + ".</span>";
-        told.textContent = say.textContent;
-        again.textContent = "Search another vault";
-      }, ms + 20));
-    }
-    again.addEventListener("click", search);
-    cv.addEventListener("click", search);
   })();
 
   // How the vault works: the level switch and its two recordings.
