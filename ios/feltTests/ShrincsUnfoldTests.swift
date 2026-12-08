@@ -60,6 +60,47 @@ final class ShrincsUnfoldTests: XCTestCase {
         XCTAssertEqual(Unfold.proofLength(leaf: 190), 189)
     }
 
+    /// The two small counts beside the comb ("1–41", "…190") stand clear of
+    /// every cell and line of the tree, at the largest size they are drawn.
+    func testTheCountsBesideTheCombTouchNothing() {
+        // caption2 is capped at xLarge in the picture: 13 pt, about 16 tall,
+        // and "1–184" or "…190" fits in 40 points.
+        let width: CGFloat = 40, height: CGFloat = 16
+        let above = CGRect(x: Unfold.aboveCount.x - width, y: Unfold.aboveCount.y - height / 2, width: width, height: height)
+        let below = CGRect(x: Unfold.belowCount.x, y: Unfold.belowCount.y - height / 2, width: width, height: height)
+
+        func cell(_ center: CGPoint, _ side: CGFloat) -> CGRect {
+            CGRect(x: center.x - side / 2, y: center.y - side / 2, width: side, height: side)
+        }
+        // Each cell at its largest: live, and grown as it turns the found colour.
+        var cells = [cell(Unfold.statefulRoot, (Unfold.rootSide + 1.6) * 1.22)]
+        var lines: [(CGPoint, CGPoint)] = [
+            (CGPoint(x: Unfold.statefulRoot.x, y: Unfold.tee.y), CGPoint(x: Unfold.statefulRoot.x, y: Unfold.statefulRoot.y)),
+            (Unfold.statefulRoot, Unfold.fork(0)),
+        ]
+        for slot in 0..<Unfold.visibleLeaves {
+            let at = Unfold.leaf(CGFloat(slot))
+            cells.append(cell(at, Unfold.liveLeafSide * 1.24))
+            lines.append((Unfold.fork(CGFloat(slot)), CGPoint(x: at.x, y: at.y - 4.5)))
+            if slot + 1 < Unfold.visibleLeaves {
+                lines.append((Unfold.fork(CGFloat(slot)), Unfold.fork(CGFloat(slot + 1))))
+            }
+        }
+        for (name, count) in [("above", above), ("below", below)] {
+            XCTAssertGreaterThanOrEqual(count.minX, 0, "The count \(name) the comb starts inside the picture")
+            for (index, rect) in cells.enumerated() {
+                XCTAssertFalse(count.intersects(rect), "The count \(name) the comb covers cell \(index)")
+            }
+            for (index, line) in lines.enumerated() {
+                let touches = (0...20).contains { step in
+                    let u = CGFloat(step) / 20
+                    return count.contains(CGPoint(x: line.0.x + (line.1.x - line.0.x) * u, y: line.0.y + (line.1.y - line.0.y) * u))
+                }
+                XCTAssertFalse(touches, "The count \(name) the comb crosses line \(index)")
+            }
+        }
+    }
+
     // MARK: - The chains
 
     func testTheSampleIsAValidSignaturesDigits() {

@@ -62,6 +62,17 @@ enum ShrincsUnfold {
         CGPoint(x: statefulRoot.x - 17 + slot * 11, y: statefulRoot.y + 17 + slot * 15.5)
     }
 
+    /// Where the count of leaves above the comb ("1–41") ends: its trailing
+    /// edge, centred on this height. Beside the stateful root, level with it,
+    /// so it clears the top leaf and the line out to it.
+    static let aboveCount = CGPoint(x: statefulRoot.x - 9, y: statefulRoot.y)
+    /// Where the count of leaves below the comb ("…190") starts: its leading
+    /// edge, centred on this height.
+    static var belowCount: CGPoint {
+        let last = fork(CGFloat(visibleLeaves - 1))
+        return CGPoint(x: last.x + 8, y: last.y + 10)
+    }
+
     /// The way a branch root's hash travels to the key, along its connector.
     static let statefulRun = [statefulRoot, CGPoint(x: statefulRoot.x, y: tee.y), tee, key]
     static let fallbackRun = [fallbackRoot, CGPoint(x: fallbackRoot.x, y: tee.y), tee, key]

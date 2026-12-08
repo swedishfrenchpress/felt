@@ -531,11 +531,10 @@ struct ShrincsVaultPicture: View {
         if window.hasAbove {
             let fresh = advancing && !G.window(leaf: previous).hasAbove ? leafU : 1
             number(window.start == 2 ? "1" : "1–\(window.start - 1)",
-                  at: CGPoint(x: G.statefulRoot.x - 7, y: G.statefulRoot.y + 9), anchor: .trailing, alpha: enter * fresh)
+                  at: G.aboveCount, anchor: .trailing, alpha: enter * fresh)
         }
         if window.hasBelow {
-            let last = G.fork(CGFloat(G.visibleLeaves - 1))
-            number("…\(ShrincsVaultState.maxStatefulLeaves)", at: CGPoint(x: last.x + 8, y: last.y + 10), anchor: .leading, alpha: enter)
+            number("…\(ShrincsVaultState.maxStatefulLeaves)", at: G.belowCount, anchor: .leading, alpha: enter)
         }
         for (n, slot, alpha) in leaves {
             let at = G.leaf(CGFloat(slot))
