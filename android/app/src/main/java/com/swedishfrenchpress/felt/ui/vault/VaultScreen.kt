@@ -145,7 +145,21 @@ fun VaultScreen(
             onOpenLink = openLink,
             selectedLevel = vault.selectedLevel,
             onSelectLevel = vaultManager::selectLevel,
+            selectedKeySource = vault.selectedKeySource,
+            onSelectKeySource = vaultManager::selectKeySource,
+            onConnectTrezor = { vaultManager.prepareTrezorVault(onMoveIn) },
+            showKeyPicker = true,
             contentPadding = contentPadding,
+        )
+    }
+
+    vault.trezorSheet?.let { sheetState ->
+        TrezorVaultSheet(
+            state = sheetState,
+            // What opening the vault brings back: its amount less the fee of moving it.
+            backToWallet = status?.let { sats(it.received) },
+            onRetry = vaultManager::retryTrezor,
+            onDismiss = vaultManager::dismissTrezorSheet,
         )
     }
 }

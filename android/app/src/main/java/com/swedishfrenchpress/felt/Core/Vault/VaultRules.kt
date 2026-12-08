@@ -51,8 +51,11 @@ object VaultSendRule {
  * wallet and has its own tab.
  */
 sealed interface VaultWay {
-    /** The wallet holds enough: move some in. */
+    /** The wallet holds enough and the vault address is ready: move some in. */
     data object MoveIn : VaultWay
+
+    /** The wallet holds enough, and the user picked Trezor: connect Trezor first to derive the watch-only address. */
+    data object ConnectTrezor : VaultWay
 
     /** The wallet holds too little: receive bitcoin first. */
     data object Receive : VaultWay
@@ -78,8 +81,13 @@ sealed interface VaultWay {
             vault: VaultState,
             formatSats: (Long) -> String = { it.toString() },
         ): VaultWay = when {
-            balanceSats >= vault.minimumAmount ->
-                if (vault.addressForMovingIn(transactions) != null) MoveIn else Unknown
+            balanceSats >= vault.minimumAmount -> when {
+                vault.addressForMovingIn(transactions) != null -> MoveIn
+                vault.status == null &&
+                    vault.selectedKeySource == VaultKeySource.Trezor &&
+                    vault.emptyAt == transactions -> ConnectTrezor
+                else -> Unknown
+            }
             transactions.any { it.isPendingIncoming } -> Waiting(WAITING_NOTE)
             else -> Receive
         }

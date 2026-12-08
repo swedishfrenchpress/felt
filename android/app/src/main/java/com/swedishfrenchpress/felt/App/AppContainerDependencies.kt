@@ -10,6 +10,9 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsStore
+import com.swedishfrenchpress.felt.Core.Trezor.AndroidTrezorUsbConnector
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorVaultClient
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorVaultKeyProvider
 import com.swedishfrenchpress.felt.Core.Vault.VaultRecordStore
 import com.swedishfrenchpress.felt.Core.Vault.VaultStore
 import com.swedishfrenchpress.felt.Core.WalletCache
@@ -55,5 +58,8 @@ data class AppContainerDependencies(
     val priceService: (SettingsStore) -> PriceService = { PriceService(it) },
     val appLockManager: (Context, SettingsManager) -> AppLockManager = { context, settings ->
         AppLockManager(context, settings)
+    },
+    val trezorKeyProvider: (Context) -> TrezorVaultKeyProvider = { context ->
+        TrezorVaultClient(AndroidTrezorUsbConnector(context))
     },
 )

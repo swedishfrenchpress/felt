@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.supervisorScope
@@ -29,6 +30,9 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorError
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorPromptStep
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorVaultKeyProvider
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.vaultkit.Vault
 import com.swedishfrenchpress.felt.vaultkit.VaultDestination
@@ -73,6 +77,16 @@ class VaultManager(
      * from the moment its spend exists. Null in tests that leave it out.
      */
     private val espresso: EspressoChecks? = null,
+    /**
+     * Optional USB-C Trezor provider for hardware-locked vaults. Null in tests
+     * that do not exercise Trezor vaults.
+     */
+    private val trezorKeyProvider: TrezorVaultKeyProvider? = null,
+    /**
+     * How long the Trezor sheet stays on its finished key before the screen
+     * moves on, in milliseconds. Tests pass zero.
+     */
+    private val trezorDoneBeatMillis: Long = TREZOR_DONE_BEAT_MILLIS,
 ) {
     private val mutableState = MutableStateFlow(VaultState())
 
@@ -91,6 +105,8 @@ class VaultManager(
     private val mutex = Mutex()
     private var following: Job? = null
     private var moveBackJob: Job? = null
+    private var trezorJob: Job? = null
+    private var lastTrezorRetry: (() -> Unit)? = null
 
     @Volatile
     private var search: Deferred<*>? = null
@@ -180,6 +196,303 @@ class VaultManager(
         }
     }
 
+    /**
+     * Chooses whether the next empty vault is unlocked by this phone's 12 words
+     * or by a USB-C Trezor. Ignored once bitcoin is in the vault.
+     */
+    fun selectKeySource(source: VaultKeySource) {
+        if (mutableState.value.status != null) return
+        if (mutableState.value.selectedKeySource == source) return
+        mutableState.update { it.copy(selectedKeySource = source) }
+        scope.launch {
+            mutex.withLock {
+                if (mutableState.value.status != null) return@withLock
+                val walletState = wallet.state.value
+                val isOpen = walletState.isRuntimeReady && walletState.receiveAddress != null
+                val mnemonic = if (isOpen && !walletState.needsOnboarding) words() else null
+                if (mnemonic != null) {
+                    val tag = walletTag(mnemonic)
+                    val record = load(tag, walletState.network)
+                    if (record.keySource != source) {
+                        save(tag, walletState.network, record.copy(keySource = source))
+                    }
+                }
+                look()
+            }
+        }
+    }
+
+    /**
+     * Connects to a USB-C Trezor to derive the public watch-only address for
+     * the next Trezor-locked vault, then immediately wipes the temporary
+     * secrets from RAM and calls [onReady] with the address to fund.
+     *
+     * The Trezor gives the same vault for the same number every time, on any
+     * phone, and only this phone's record says which numbers were used. So
+     * before a vault is kept or offered, the server is asked whether anybody
+     * has paid it before. One that was paid is passed over, at once and for
+     * good, and the Trezor is asked for the next number, which it confirms
+     * again. While the server cannot say, nothing is kept and nothing is
+     * offered.
+     */
+    fun prepareTrezorVault(onReady: (String) -> Unit) {
+        if (trezorJob?.isActive == true) return
+        if (mutableState.value.status != null) return
+        val provider = trezorKeyProvider ?: run {
+            mutableState.update { it.copy(errorMessage = TREZOR_UNAVAILABLE) }
+            return
+        }
+        lastTrezorRetry = { prepareTrezorVault(onReady) }
+        trezorJob = scope.launch {
+            val session = wallet.session
+            val network = wallet.state.value.network
+            val mnemonic = words() ?: return@launch
+            val tag = walletTag(mnemonic)
+            val chosenLevel = if (level != LEVEL) level else mutableState.value.selectedLevel
+            val vaultNetwork = VaultNetwork.of(network.id) ?: return@launch
+            // One number gives one set of secrets, and a different vault of
+            // them at each level. Whichever level it was used at, the number
+            // is used: the chosen level's vault first, then the others'.
+            val levels = listOf(chosenLevel) + candidateLevels.filter { it != chosenLevel }
+
+            // The number just found used, while the next one is asked for.
+            var skipped: Int? = null
+            fun show(step: TrezorPromptStep, isCheckingUse: Boolean = false) = mutableState.update {
+                it.copy(
+                    trezorSheet = TrezorSheetState(
+                        purpose = TrezorSheetState.Purpose.PrepareVault,
+                        step = step,
+                        skippedUsedVault = skipped,
+                        isCheckingUse = isCheckingUse,
+                    ),
+                )
+            }
+            mutableState.update { it.copy(errorMessage = null) }
+            show(TrezorPromptStep.WaitingForDevice)
+
+            try {
+                var index = load(tag, network).trezorIndex
+                var usedThisAttempt = 0
+                while (true) {
+                    val derived = provider.deriveVaultEntropy(network, index) { step -> show(step) }
+                    // Only what is public about each vault outlives the 32 bytes.
+                    val candidates = try {
+                        val destination = wallet.state.value.receiveAddress?.address
+                        withContext(workContext) {
+                            levels.mapNotNull { candidateLevel ->
+                                val ephemeral = try {
+                                    Vault(derived.entropy, candidateLevel, vaultNetwork)
+                                } catch (error: VaultError) {
+                                    // No vault can be made of these bytes at
+                                    // another level, so none was ever paid.
+                                    if (candidateLevel == chosenLevel) throw error
+                                    return@mapNotNull null
+                                }
+                                TrezorCandidate(
+                                    level = candidateLevel,
+                                    address = ephemeral.address,
+                                    scriptPubKey = ephemeral.scriptPubKey,
+                                    spendVirtualSize = destination?.let { to ->
+                                        runCatching { ephemeral.spendVirtualSize(VaultDestination.Address(to)) }.getOrNull()
+                                    } ?: DEFAULT_SPEND_VSIZE,
+                                )
+                            }
+                        }
+                    } finally {
+                        derived.wipe()
+                    }
+                    if (!isStill(session, network)) {
+                        mutableState.update { it.copy(trezorSheet = null) }
+                        return@launch
+                    }
+
+                    show(mutableState.value.trezorSheet?.step ?: TrezorPromptStep.WaitingForDevice, isCheckingUse = true)
+                    val use = try {
+                        trezorVaultUse(candidates)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (error: Exception) {
+                        if (!isStill(session, network)) {
+                            mutableState.update { it.copy(trezorSheet = null) }
+                            return@launch
+                        }
+                        // Only what kind of failure it was: never the address asked about.
+                        AppLogger.wallet.error(
+                            "Could not check whether a Trezor vault was used (${error::class.java.simpleName})",
+                        )
+                        throw TrezorPrepareFailure(TREZOR_USE_UNKNOWN)
+                    }
+                    if (!isStill(session, network)) {
+                        mutableState.update { it.copy(trezorSheet = null) }
+                        return@launch
+                    }
+
+                    when (use) {
+                        is TrezorVaultUse.Unused, is TrezorVaultUse.Holding -> {
+                            // A vault the wallet's own history shows still
+                            // holding its payment is the wallet's vault: it
+                            // is shown, and never offered for a second one.
+                            val kept = (use as? TrezorVaultUse.Holding)?.candidate ?: candidates.first()
+                            mutex.withLock {
+                                val latest = load(tag, network)
+                                // The record never goes back to an earlier number.
+                                if (latest.trezorIndex > index) throw TrezorPrepareFailure(TREZOR_FAILED)
+                                save(
+                                    tag,
+                                    network,
+                                    latest.copy(
+                                        keySource = VaultKeySource.Trezor,
+                                        levelBits = kept.level.bits,
+                                        trezorIndex = index,
+                                        trezorAddress = kept.address,
+                                        trezorScriptPubKeyHex = kept.scriptPubKey.toHex(),
+                                        trezorLevelBits = kept.level.bits,
+                                        trezorDeviceName = derived.deviceName,
+                                        trezorSpendVirtualSize = kept.spendVirtualSize,
+                                    ),
+                                )
+                                look()
+                            }
+                            lastTrezorRetry = null
+                            trezorDone(TrezorSheetState.Purpose.PrepareVault)
+                            if (use is TrezorVaultUse.Unused) onReady(kept.address)
+                            return@launch
+                        }
+
+                        TrezorVaultUse.Used -> {
+                            // Kept at once, so that an attempt given up from
+                            // here on never comes back to the used number.
+                            val next = mutex.withLock {
+                                val latest = load(tag, network)
+                                val next = maxOf(index + 1, latest.trezorIndex)
+                                if (latest.trezorIndex < next) {
+                                    save(
+                                        tag,
+                                        network,
+                                        latest.copy(
+                                            trezorIndex = next,
+                                            trezorAddress = null,
+                                            trezorScriptPubKeyHex = null,
+                                            trezorLevelBits = null,
+                                            trezorSpendVirtualSize = null,
+                                        ),
+                                    )
+                                }
+                                // An address made ready for the used number is offered no longer.
+                                look()
+                                next
+                            }
+                            usedThisAttempt += 1
+                            if (usedThisAttempt >= MAX_USED_TREZOR_VAULTS) {
+                                throw TrezorPrepareFailure(TREZOR_TOO_MANY_USED)
+                            }
+                            skipped = index
+                            index = next
+                            show(TrezorPromptStep.WaitingForDevice)
+                        }
+                    }
+                }
+            } catch (cancellation: CancellationException) {
+                mutableState.update { it.copy(trezorSheet = null) }
+                throw cancellation
+            } catch (cancelled: TrezorError.Cancelled) {
+                mutableState.update { it.copy(trezorSheet = null) }
+            } catch (error: Exception) {
+                AppLogger.wallet.error("Preparing Trezor vault failed", error)
+                val message = when (error) {
+                    is TrezorError -> error.message
+                    is TrezorPrepareFailure -> error.message
+                    else -> TREZOR_FAILED
+                }
+                mutableState.update { current ->
+                    val step = current.trezorSheet?.step ?: TrezorPromptStep.WaitingForDevice
+                    current.copy(
+                        trezorSheet = TrezorSheetState(
+                            purpose = TrezorSheetState.Purpose.PrepareVault,
+                            step = step,
+                            error = message,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    /** What is public about the vault one Trezor number gives at one level. Nothing secret. */
+    private class TrezorCandidate(
+        val level: VaultLevel,
+        val address: String,
+        val scriptPubKey: ByteArray,
+        val spendVirtualSize: Int,
+    )
+
+    /** Whether the vaults one Trezor number gives may still be paid. */
+    private sealed interface TrezorVaultUse {
+        /** Nobody has paid any of them. */
+        data object Unused : TrezorVaultUse
+
+        /** One of them was paid before, by this wallet or by anyone. */
+        data object Used : TrezorVaultUse
+
+        /** This wallet paid [candidate], and its bitcoin has not finished moving back. */
+        class Holding(val candidate: TrezorCandidate) : TrezorVaultUse
+    }
+
+    /**
+     * Whether the vaults of one Trezor number were paid before. The wallet's
+     * own history is read first: it knows its own vault, which is shown
+     * instead of passed over. Then the server is asked about each address,
+     * as it knows the payments everybody made. Throws when the server cannot
+     * say.
+     */
+    private suspend fun trezorVaultUse(candidates: List<TrezorCandidate>): TrezorVaultUse {
+        var paidBefore = false
+        for (candidate in candidates) {
+            val coin = wallet.coinPaying(candidate.scriptPubKey) ?: continue
+            if (coin.spentBy == null || !coin.isSpendConfirmed) return TrezorVaultUse.Holding(candidate)
+            paidBefore = true
+        }
+        if (paidBefore) return TrezorVaultUse.Used
+        for (candidate in candidates) {
+            if (wallet.addressIsUsed(candidate.address)) return TrezorVaultUse.Used
+        }
+        return TrezorVaultUse.Unused
+    }
+
+    /**
+     * The Trezor has answered. The sheet stays on its finished key for a
+     * moment and then closes, so that what the screen does next is seen to
+     * follow from the confirmation. Dismissing the sheet meanwhile cancels
+     * the job, and nothing after this runs.
+     */
+    private suspend fun trezorDone(purpose: TrezorSheetState.Purpose) {
+        mutableState.update { current ->
+            val step = current.trezorSheet?.step ?: TrezorPromptStep.WaitingForDevice
+            current.copy(trezorSheet = TrezorSheetState(purpose = purpose, step = step, isDone = true))
+        }
+        if (trezorDoneBeatMillis > 0) delay(trezorDoneBeatMillis)
+        mutableState.update { it.copy(trezorSheet = null) }
+    }
+
+    /** A plain reason preparing a Trezor vault stopped, for the sheet. */
+    private class TrezorPrepareFailure(override val message: String) : Exception(message)
+
+    /** Dismisses the Trezor USB sheet and cancels any active hardware request. */
+    fun dismissTrezorSheet() {
+        trezorJob?.cancel()
+        trezorJob = null
+        lastTrezorRetry = null
+        mutableState.update { it.copy(trezorSheet = null) }
+    }
+
+    /** Retries the most recent Trezor prepare or unlock flow after an error. */
+    fun retryTrezor() {
+        val retry = lastTrezorRetry ?: return
+        trezorJob?.cancel()
+        trezorJob = null
+        retry()
+    }
+
     /** Reads the vault's state from the wallet's record of its payments. */
     suspend fun refresh() {
         mutex.withLock { look() }
@@ -205,8 +518,133 @@ class VaultManager(
         if (savedLevel != null && mutableState.value.selectedLevel != savedLevel) {
             mutableState.update { it.copy(selectedLevel = savedLevel) }
         }
+        if (mutableState.value.status == null && mutableState.value.selectedKeySource != record.keySource) {
+            mutableState.update { it.copy(selectedKeySource = record.keySource) }
+        }
         registerEarlierVaults(mnemonic, network, below = record.index, owner = owner, session = session)
         if (!isStill(session, network)) return
+
+        // Watch-only check for a funded Trezor-locked vault: no secrets sit on the phone.
+        if (record.trezorScriptPubKeyHex != null && record.trezorAddress != null) {
+            val trezorScript = hexToBytes(record.trezorScriptPubKeyHex!!)
+            if (trezorScript != null) {
+                val trezorCoin = try {
+                    wallet.coinPaying(trezorScript)
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (error: Exception) {
+                    return
+                }
+                if (!isStill(session, network)) return
+                if (trezorCoin != null) {
+                    val trezorLevel = record.trezorLevelBits?.let(VaultLevel::of)
+                        ?: record.levelBits?.let(VaultLevel::of)
+                        ?: level
+                    val trezorKey = "trezor.$tag.${network.id}.${record.trezorIndex}.${trezorLevel.bits}"
+                    if (trezorKey != shownKey) {
+                        shownKey = trezorKey
+                        holdsResult = false
+                        if (passedOver.first != owner) passedOver = owner to emptySet()
+                        mutableState.value = VaultState(
+                            selectedLevel = mutableState.value.selectedLevel,
+                            selectedKeySource = VaultKeySource.Trezor,
+                            address = record.trezorAddress,
+                            usedAddresses = passedOver.second,
+                            trezorSheet = mutableState.value.trezorSheet,
+                        )
+                    }
+                    val spend = trezorCoin.spentBy
+                    if (spend != null) {
+                        espresso?.watch(
+                            funding = trezorCoin.txid,
+                            spend = spend,
+                            spendConfirmed = trezorCoin.isSpendConfirmed,
+                            spendHeight = height(spend),
+                        )
+                    }
+                    if (trezorCoin.spentBy != null && trezorCoin.isSpendConfirmed && !holdsResult) {
+                        passedOver = passedOver.first to (passedOver.second + record.trezorAddress!!)
+                        val nextLevelBits = mutableState.value.selectedLevel.bits.takeIf { it != level.bits && level == LEVEL }
+                        record = record.copy(
+                            destination = null,
+                            fee = null,
+                            spendHex = null,
+                            checkpoint = null,
+                            elapsedBeforePause = null,
+                            levelBits = nextLevelBits,
+                            trezorIndex = record.trezorIndex + 1,
+                            trezorAddress = null,
+                            trezorScriptPubKeyHex = null,
+                            trezorLevelBits = null,
+                            trezorSpendVirtualSize = null,
+                        )
+                        save(tag, network, record)
+                    } else {
+                        if (record.fee == null && mutableState.value.feeEstimate == null && trezorCoin.spentBy == null) {
+                            val estimate = estimateFeeBySize(record.trezorSpendVirtualSize ?: DEFAULT_SPEND_VSIZE)
+                            if (!isStill(session, network)) return
+                            mutableState.update { it.copy(feeEstimate = estimate) }
+                        }
+                        val stage = when {
+                            trezorCoin.spentBy != null ->
+                                if (trezorCoin.isSpendConfirmed) VaultStatus.Stage.MovedOut else VaultStatus.Stage.MovingOut
+                            isSearching && mutableState.value.status?.stage is VaultStatus.Stage.Opening -> return
+                            isSending -> return
+                            trezorCoin.isConfirmed -> VaultStatus.Stage.Protected
+                            else -> VaultStatus.Stage.MovingIn
+                        }
+                        var payment: VaultStatus.Payment? = null
+                        val waitingOn = when (stage) {
+                            VaultStatus.Stage.MovingIn -> trezorCoin.txid
+                            VaultStatus.Stage.MovingOut -> trezorCoin.spentBy
+                            else -> null
+                        }
+                        if (waitingOn != null) {
+                            val row = walletState.transactions.firstOrNull { it.id == waitingOn }
+                            val sentAt = row?.dateEpochMillis ?: nowMillis()
+                            val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
+                            val wait = wallet.usualWaitMillis(waitingOn, fee, sentAt)
+                            if (!isStill(session, network)) return
+                            payment = VaultStatus.Payment(
+                                id = waitingOn,
+                                sentAtMillis = sentAt,
+                                fee = fee,
+                                usualWaitMillis = wait,
+                            )
+                        }
+                        val savedCheckpoint = record.checkpoint?.let(VaultSearchCheckpoint::decode)
+                        val pausedTries = savedCheckpoint?.tries?.toLong()
+                            ?.takeIf { stage == VaultStatus.Stage.Protected && record.spendHex == null && it > 0L }
+                        mutableState.update {
+                            it.copy(
+                                status = VaultStatus(
+                                    stage = stage,
+                                    payment = payment,
+                                    spendId = trezorCoin.spentBy,
+                                    amount = trezorCoin.amountSats,
+                                    fee = record.fee ?: it.feeEstimate ?: 0L,
+                                    address = record.trezorAddress!!,
+                                    level = trezorLevel,
+                                    expectedTries = trezorLevel.expectedTries,
+                                    forgeryBits = trezorLevel.forgeryBits,
+                                    pausedTries = pausedTries,
+                                    inHeight = height(trezorCoin.txid),
+                                    outHeight = height(trezorCoin.spentBy),
+                                    keySource = VaultKeySource.Trezor,
+                                    trezorDeviceName = record.trezorDeviceName,
+                                ),
+                                address = record.trezorAddress,
+                                emptyAt = null,
+                                isTrezorPrepared = false,
+                                errorMessage = it.errorMessage.takeIf { trezorCoin.spentBy == null },
+                            )
+                        }
+                        return
+                    }
+                }
+            }
+        }
+
         // A vault that was used up makes way for the next one. After a
         // restore on a new phone that is every vault the wallet ever used, so
         // they are passed over here one after another, in this one look: a
@@ -247,7 +685,13 @@ class VaultManager(
                 return
             }
             val coin = matched?.second
-            val key = vaultKey(tag, network, record.index, vault.level)
+            val keySource = if (coin != null) VaultKeySource.Phone else mutableState.value.selectedKeySource
+            val trezorReadyAddress = record.trezorAddress?.takeIf {
+                keySource == VaultKeySource.Trezor &&
+                    record.trezorScriptPubKeyHex != null &&
+                    record.trezorLevelBits == preferredLevel.bits
+            }
+            val key = vaultKey(tag, network, record.index, vault.level) + ".${keySource.name}.${trezorReadyAddress.orEmpty()}"
             if (key != shownKey) {
                 // Another wallet, network, vault or selected level than the one on screen.
                 shownKey = key
@@ -255,8 +699,11 @@ class VaultManager(
                 if (passedOver.first != owner) passedOver = owner to emptySet()
                 mutableState.value = VaultState(
                     selectedLevel = mutableState.value.selectedLevel,
-                    address = vault.address,
+                    selectedKeySource = keySource,
+                    address = if (keySource == VaultKeySource.Trezor && coin == null) trezorReadyAddress else vault.address,
                     usedAddresses = passedOver.second,
+                    trezorSheet = mutableState.value.trezorSheet,
+                    isTrezorPrepared = trezorReadyAddress != null,
                 )
             }
 
@@ -273,11 +720,14 @@ class VaultManager(
             }
 
             if (coin == null) {
+                val activeAddress = if (keySource == VaultKeySource.Trezor) trezorReadyAddress else vault.address
                 if (!isSearching) mutableState.update {
                     it.copy(
                         status = null,
-                        address = vault.address,
+                        selectedKeySource = keySource,
+                        address = activeAddress,
                         emptyAt = walletState.transactions,
+                        isTrezorPrepared = trezorReadyAddress != null,
                     )
                 }
                 // Known before the first payment in, for the least it may be.
@@ -304,7 +754,15 @@ class VaultManager(
                 }
                 passedOver = passedOver.first to used
                 val nextLevelBits = mutableState.value.selectedLevel.bits.takeIf { it != level.bits && level == LEVEL }
-                record = VaultRecord(index = record.index + 1, levelBits = nextLevelBits)
+                record = record.copy(
+                    index = record.index + 1,
+                    destination = null,
+                    fee = null,
+                    spendHex = null,
+                    levelBits = nextLevelBits,
+                    checkpoint = null,
+                    elapsedBeforePause = null,
+                )
                 save(tag, network, record)
                 continue
             }
@@ -375,6 +833,9 @@ class VaultManager(
 
     /** No wallet is open: there is no vault to show. */
     private fun forget() {
+        trezorJob?.cancel()
+        trezorJob = null
+        lastTrezorRetry = null
         shownKey = null
         passedOver = "" to emptySet()
         holdsResult = false
@@ -444,12 +905,21 @@ class VaultManager(
     /**
      * Finds the vault's spend on this phone and sends it. The whole amount,
      * less the fee, goes to the wallet's own address.
+     *
+     * For a Trezor-locked vault whose spend has not been found yet, opens the
+     * Trezor USB sheet first to re-derive the vault's 32-byte entropy in RAM.
      */
     fun moveBack() {
-        if (moveBackJob?.isActive == true) return
-        if (mutableState.value.status?.stage != VaultStatus.Stage.Protected) return
+        val current = mutableState.value.status ?: return
+        if (current.stage != VaultStatus.Stage.Protected) return
+        if (moveBackJob?.isActive == true || trezorJob?.isActive == true) return
         mutableState.update { it.copy(errorMessage = null) }
-        moveBackJob = scope.launch { runMoveBack() }
+        if (current.keySource == VaultKeySource.Trezor) {
+            lastTrezorRetry = { moveBack() }
+            trezorJob = scope.launch { runTrezorMoveBack() }
+        } else {
+            moveBackJob = scope.launch { runMoveBack(preloadedTrezorVault = null) }
+        }
     }
 
     /** Stops or pauses the search. Progress is saved in a checkpoint; nothing has been sent. */
@@ -472,9 +942,109 @@ class VaultManager(
         }
     }
 
-    private suspend fun runMoveBack() {
+    private suspend fun runTrezorMoveBack() {
+        val session = wallet.session
+        val network = wallet.state.value.network
+        val mnemonic = words() ?: return
+        val tag = walletTag(mnemonic)
+        val record = load(tag, network)
+
+        // If the spend was already found earlier and only broadcast failed,
+        // re-broadcast those exact bytes without prompting the Trezor again.
+        if (record.spendHex != null) {
+            runMoveBack(preloadedTrezorVault = null, rebroadcastTrezor = true)
+            return
+        }
+
+        val provider = trezorKeyProvider ?: run {
+            mutableState.update { it.copy(errorMessage = TREZOR_UNAVAILABLE) }
+            return
+        }
+        val expectedScriptHex = record.trezorScriptPubKeyHex ?: run {
+            mutableState.update { it.copy(errorMessage = FAILED) }
+            return
+        }
+        val trezorLevel = record.trezorLevelBits?.let(VaultLevel::of)
+            ?: record.levelBits?.let(VaultLevel::of)
+            ?: level
+        val vaultNetwork = VaultNetwork.of(network.id) ?: return
+
+        mutableState.update {
+            it.copy(
+                trezorSheet = TrezorSheetState(
+                    purpose = TrezorSheetState.Purpose.UnlockVault,
+                    step = TrezorPromptStep.WaitingForDevice,
+                ),
+            )
+        }
+
+        val derived = try {
+            provider.deriveVaultEntropy(network, record.trezorIndex) { step ->
+                mutableState.update { current ->
+                    current.copy(
+                        trezorSheet = TrezorSheetState(
+                            purpose = TrezorSheetState.Purpose.UnlockVault,
+                            step = step,
+                        ),
+                    )
+                }
+            }
+        } catch (cancellation: CancellationException) {
+            mutableState.update { it.copy(trezorSheet = null) }
+            throw cancellation
+        } catch (cancelled: TrezorError.Cancelled) {
+            mutableState.update { it.copy(trezorSheet = null) }
+            return
+        } catch (error: Exception) {
+            AppLogger.wallet.error("Unlocking Trezor vault failed", error)
+            val message = (error as? TrezorError)?.message ?: TREZOR_FAILED
+            mutableState.update { current ->
+                val step = current.trezorSheet?.step ?: TrezorPromptStep.WaitingForDevice
+                current.copy(
+                    trezorSheet = TrezorSheetState(
+                        purpose = TrezorSheetState.Purpose.UnlockVault,
+                        step = step,
+                        error = message,
+                    ),
+                )
+            }
+            return
+        }
+
+        val ephemeral = try {
+            withContext(workContext) {
+                Vault(derived.entropy, trezorLevel, vaultNetwork)
+            }
+        } finally {
+            derived.wipe()
+        }
+        if (ephemeral.scriptPubKey.toHex() != expectedScriptHex) {
+            mutableState.update {
+                it.copy(
+                    trezorSheet = TrezorSheetState(
+                        purpose = TrezorSheetState.Purpose.UnlockVault,
+                        step = TrezorPromptStep.WaitingForDevice,
+                        error = TrezorError.WrongDevice.message,
+                    ),
+                )
+            }
+            return
+        }
+        if (!isStill(session, network)) {
+            mutableState.update { it.copy(trezorSheet = null) }
+            return
+        }
+        lastTrezorRetry = null
+        trezorDone(TrezorSheetState.Purpose.UnlockVault)
+        runMoveBack(preloadedTrezorVault = ephemeral, rebroadcastTrezor = false)
+    }
+
+    private suspend fun runMoveBack(
+        preloadedTrezorVault: Vault? = null,
+        rebroadcastTrezor: Boolean = false,
+    ) {
         val notice = try {
-            attemptMoveBack()
+            attemptMoveBack(preloadedTrezorVault, rebroadcastTrezor)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: FeesUnavailable) {
@@ -491,10 +1061,15 @@ class VaultManager(
     }
 
     /** Null when the spend went out, or when there was nothing to say: otherwise why it did not. */
-    private suspend fun attemptMoveBack(): String? {
+    private suspend fun attemptMoveBack(
+        preloadedTrezorVault: Vault?,
+        rebroadcastTrezor: Boolean,
+    ): String? {
         val session = wallet.session
         val network = wallet.state.value.network
-        val begun = mutex.withLock { beginMoveBack(session, network) } ?: return null
+        val begun = mutex.withLock {
+            beginMoveBack(session, network, preloadedTrezorVault, rebroadcastTrezor)
+        } ?: return null
 
         // Found before but not known to have gone out: the same spend again.
         val raw = begun.record.spendHex?.let(::hexToBytes) ?: run {
@@ -559,7 +1134,11 @@ class VaultManager(
     /** The vault's one spend, as it was decided before the search. */
     private class Begun(
         val tag: String,
-        val vault: Vault,
+        val vault: Vault?,
+        val address: String,
+        val level: VaultLevel,
+        val keySource: VaultKeySource,
+        val trezorDeviceName: String?,
         val record: VaultRecord,
         val funding: VaultFunding,
         val amount: Long,
@@ -572,19 +1151,81 @@ class VaultManager(
             stage = stage,
             amount = amount,
             fee = fee,
-            address = vault.address,
-            level = vault.level,
-            expectedTries = vault.level.expectedTries,
-            forgeryBits = vault.level.forgeryBits,
+            address = address,
+            level = level,
+            expectedTries = level.expectedTries,
+            forgeryBits = level.forgeryBits,
             inHeight = inHeight,
+            keySource = keySource,
+            trezorDeviceName = trezorDeviceName,
         )
     }
 
     /** Null when there is nothing to move back: no vault, or no coin in a block. */
-    private suspend fun beginMoveBack(session: Int, network: BitcoinNetwork): Begun? {
+    private suspend fun beginMoveBack(
+        session: Int,
+        network: BitcoinNetwork,
+        preloadedTrezorVault: Vault?,
+        rebroadcastTrezor: Boolean,
+    ): Begun? {
         val mnemonic = words() ?: return null
         val tag = walletTag(mnemonic)
         var record = load(tag, network)
+
+        if (preloadedTrezorVault != null || rebroadcastTrezor) {
+            val scriptHex = record.trezorScriptPubKeyHex ?: return null
+            val address = record.trezorAddress ?: return null
+            val scriptPubKey = hexToBytes(scriptHex) ?: return null
+            val trezorLevel = preloadedTrezorVault?.level
+                ?: record.trezorLevelBits?.let(VaultLevel::of)
+                ?: record.levelBits?.let(VaultLevel::of)
+                ?: level
+            val coin = try {
+                wallet.coinPaying(scriptPubKey)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                null
+            } ?: return null
+            if (coin.spentBy != null || !coin.isConfirmed || !isStill(session, network)) return null
+
+            var destination = record.destination
+            var fee = record.fee
+            if (destination == null || fee == null) {
+                val vault = preloadedTrezorVault ?: return null
+                val rates = wallet.feeRates() ?: throw FeesUnavailable()
+                val receiveAddress = wallet.state.value.receiveAddress?.address
+                    ?: throw IllegalStateException("The wallet has no address.")
+                if (!isStill(session, network)) return null
+                val size = vault.spendVirtualSize(VaultDestination.Address(receiveAddress))
+                destination = receiveAddress
+                fee = fee(rates, size)
+            }
+            val funding = VaultFunding.of(coin.txid, coin.vout.toUInt(), coin.amountSats.toULong())
+            if (record.spendHex == null) {
+                val vault = preloadedTrezorVault ?: return null
+                vault.requireSpendable(funding, VaultDestination.Address(destination), fee.toULong())
+            }
+            if (record.destination != destination || record.fee != fee) {
+                record = record.copy(destination = destination, fee = fee)
+                save(tag, network, record)
+            }
+            return Begun(
+                tag = tag,
+                vault = preloadedTrezorVault,
+                address = address,
+                level = trezorLevel,
+                keySource = VaultKeySource.Trezor,
+                trezorDeviceName = record.trezorDeviceName,
+                record = record,
+                funding = funding,
+                amount = coin.amountSats,
+                destination = destination,
+                fee = fee,
+                inHeight = height(coin.txid),
+            )
+        }
+
         val defaultForWallet = if (level != LEVEL) level else mutableState.value.selectedLevel
         val preferredLevel = record.levelBits?.let(VaultLevel::of)?.takeIf { it in candidateLevels }
             ?: defaultForWallet.takeIf { it in candidateLevels }
@@ -637,17 +1278,31 @@ class VaultManager(
             record = record.copy(levelBits = desiredLevelBits, destination = destination, fee = fee)
             save(tag, network, record)
         }
-        return Begun(tag, vault, record, funding, coin.amountSats, destination, fee, height(coin.txid))
+        return Begun(
+            tag = tag,
+            vault = vault,
+            address = vault.address,
+            level = vault.level,
+            keySource = VaultKeySource.Phone,
+            trezorDeviceName = null,
+            record = record,
+            funding = funding,
+            amount = coin.amountSats,
+            destination = destination,
+            fee = fee,
+            inHeight = height(coin.txid),
+        )
     }
 
     /** Runs the search. Null when it was paused or stopped by the user. */
     private suspend fun find(begun: Begun, network: BitcoinNetwork): ByteArray? {
+        val vault = begun.vault ?: return null
         isSearching = true
         val resumeCheckpoint = begun.record.checkpoint?.let(VaultSearchCheckpoint::decode)
         val resumedTries = resumeCheckpoint?.tries?.toLong() ?: 0L
         val priorElapsed = begun.record.elapsedBeforePause ?: 0.0
         val board = VaultSearchBoard.starting(
-            level = begun.vault.level,
+            level = begun.level,
             resumedFrom = resumedTries,
             priorElapsedSeconds = priorElapsed,
         )
@@ -668,7 +1323,7 @@ class VaultManager(
                 // whose refusal comes out of `await` without ending anything else.
                 val running = async(searchContext) {
                     runInterruptible {
-                        begun.vault.spend(
+                        vault.spend(
                             funding = begun.funding,
                             destination = VaultDestination.Address(begun.destination),
                             fee = begun.fee.toULong(),
@@ -705,7 +1360,8 @@ class VaultManager(
                     val report = last.get()
                     if (report != null && report.checkpoint.tries > 0uL) {
                         val latest = load(begun.tag, network)
-                        if (latest.index == begun.record.index && latest.spendHex == null) {
+                        val sameVault = latest.index == begun.record.index && latest.trezorIndex == begun.record.trezorIndex
+                        if (sameVault && latest.spendHex == null) {
                             save(
                                 begun.tag,
                                 network,
@@ -771,7 +1427,8 @@ class VaultManager(
             val key = storageKey(begun.tag, network)
             val latest = store.load(key)?.let(VaultRecord::decode) ?: return
             val existingTries = latest.checkpoint?.let(VaultSearchCheckpoint::decode)?.tries ?: 0uL
-            if (latest.index == begun.record.index && latest.spendHex == null && progress.checkpoint.tries > existingTries) {
+            val sameVault = latest.index == begun.record.index && latest.trezorIndex == begun.record.trezorIndex
+            if (sameVault && latest.spendHex == null && progress.checkpoint.tries > existingTries) {
                 store.save(
                     key,
                     latest.copy(
@@ -788,6 +1445,11 @@ class VaultManager(
         val destination = wallet.state.value.receiveAddress?.address ?: return null
         val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull() ?: return null
         return fee(rates, size)
+    }
+
+    private suspend fun estimateFeeBySize(virtualSize: Int): Long? {
+        val rates = wallet.feeRates() ?: return null
+        return fee(rates, virtualSize)
     }
 
     private class FeesUnavailable : Exception()
@@ -857,6 +1519,25 @@ class VaultManager(
             "The network did not take the payment. The bitcoin is still in the vault. Try again later."
         const val NOT_KNOWN_SENT = "Couldn't reach the server, so the payment may not have gone out. Try again."
         const val FAILED = "Couldn't move the bitcoin back. Try again."
+        const val TREZOR_UNAVAILABLE = "USB Trezor support is not available on this device."
+        const val TREZOR_FAILED = "Could not finish talking to your Trezor. Try again."
+
+        /** The server could not say whether a Trezor vault was used: nothing is kept or offered. */
+        const val TREZOR_USE_UNKNOWN =
+            "Could not check that this vault is unused. Check your connection and try again."
+
+        /** How many used Trezor vaults one attempt passes over before it stops. */
+        const val MAX_USED_TREZOR_VAULTS = 20
+
+        /** Long enough to see the key turn, short enough not to be waited on. */
+        const val TREZOR_DONE_BEAT_MILLIS = 700L
+
+        /** [MAX_USED_TREZOR_VAULTS] used vaults were passed over in one attempt. Trying again goes on from there. */
+        const val TREZOR_TOO_MANY_USED =
+            "The last $MAX_USED_TREZOR_VAULTS vaults on this Trezor were all used already. Try again to keep looking."
+
+        /** Standard PQSB SegWit spend size to a native SegWit destination, in vB. */
+        private const val DEFAULT_SPEND_VSIZE = 1_060
 
         private const val KWU_PER_VB = 250.0
         private const val TEN_MINUTES_MS = 10 * 60 * 1000L

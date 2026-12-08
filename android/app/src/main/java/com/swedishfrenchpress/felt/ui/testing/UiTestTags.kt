@@ -54,6 +54,11 @@ object UiTestTags {
     const val VaultLevelPicker = "felt.vault.level-picker"
     const val VaultLevel72 = "felt.vault.level-72"
     const val VaultLevel80 = "felt.vault.level-80"
+    const val VaultKeyPicker = "felt.vault.key-picker"
+    const val VaultKeyPhone = "felt.vault.key-phone"
+    const val VaultKeyTrezor = "felt.vault.key-trezor"
+    const val VaultConnectTrezor = "felt.vault.connect-trezor"
+    const val TrezorSheet = "felt.sheet.trezor"
 
     const val ReceiveScreen = "felt.screen.receive"
     const val ReceiveNewAddress = "felt.receive.new-address"

@@ -78,7 +78,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -101,6 +104,7 @@ import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
+import com.swedishfrenchpress.felt.Core.Vault.VaultKeySource
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
@@ -150,6 +154,10 @@ fun VaultIntroView(
     onOpenLink: (String) -> Unit,
     selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
     onSelectLevel: (VaultLevel) -> Unit = {},
+    selectedKeySource: VaultKeySource = VaultKeySource.Phone,
+    onSelectKeySource: (VaultKeySource) -> Unit = {},
+    onConnectTrezor: () -> Unit = {},
+    showKeyPicker: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     VaultScaffold(
@@ -166,6 +174,11 @@ fun VaultIntroView(
                             text = "Move bitcoin in",
                             onClick = onMoveIn,
                             modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
+                        )
+                        VaultWay.ConnectTrezor -> PrimaryButton(
+                            text = "Connect Trezor",
+                            onClick = onConnectTrezor,
+                            modifier = Modifier.testTag(UiTestTags.VaultConnectTrezor),
                         )
                         VaultWay.Receive -> PrimaryButton(
                             text = "Receive bitcoin",
@@ -252,6 +265,14 @@ fun VaultIntroView(
             onSelect = onSelectLevel,
             modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
         )
+        if (showKeyPicker) {
+            Spacer(Modifier.height(CashuTheme.spacing.loose))
+            VaultKeyPairPicker(
+                selectedKeySource = selectedKeySource,
+                onSelect = onSelectKeySource,
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
+            )
+        }
         Spacer(Modifier.height(CashuTheme.spacing.page))
         SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
         VaultIntroFactList(
@@ -417,18 +438,35 @@ fun VaultView(
         testTag = UiTestTags.VaultScreen,
         onClose = onClose,
         actions = {
-            if (status.level == VaultLevel.LEVEL_80) {
-                Text(
-                    text = "Level 80",
-                    style = MaterialTheme.typography.labelMedium.withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .padding(end = CashuTheme.spacing.comfortable)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                        .padding(horizontal = CashuTheme.spacing.snug, vertical = CashuTheme.spacing.micro),
-                )
+            Row(
+                modifier = Modifier.padding(end = CashuTheme.spacing.comfortable),
+                horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (status.keySource == VaultKeySource.Trezor) {
+                    Text(
+                        text = "Trezor",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                            .padding(horizontal = CashuTheme.spacing.snug, vertical = CashuTheme.spacing.micro),
+                    )
+                }
+                if (status.level == VaultLevel.LEVEL_80) {
+                    Text(
+                        text = "Level 80",
+                        style = MaterialTheme.typography.labelMedium.withMonoDigits(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                            .padding(horizontal = CashuTheme.spacing.snug, vertical = CashuTheme.spacing.micro),
+                    )
+                }
             }
         },
         contentPadding = contentPadding,
@@ -462,11 +500,20 @@ fun VaultView(
                     label = "vault-action",
                 ) { shownAction ->
                     when (shownAction) {
-                        VaultBottomAction.MoveBack -> PrimaryButton(
-                            if ((status.pausedTries ?: 0L) > 0L) "Resume opening" else "Move back to wallet",
-                            onMoveOut,
-                            Modifier.testTag(UiTestTags.VaultMoveOut),
-                        )
+                        VaultBottomAction.MoveBack -> {
+                            val isPaused = (status.pausedTries ?: 0L) > 0L
+                            val label = when {
+                                status.keySource == VaultKeySource.Trezor && isPaused -> "Resume with Trezor"
+                                status.keySource == VaultKeySource.Trezor -> "Unlock with Trezor"
+                                isPaused -> "Resume opening"
+                                else -> "Move back to wallet"
+                            }
+                            PrimaryButton(
+                                label,
+                                onMoveOut,
+                                Modifier.testTag(UiTestTags.VaultMoveOut),
+                            )
+                        }
                         VaultBottomAction.Cancel -> PrimaryButton(
                             if (status.level == VaultLevel.LEVEL_80) "Pause" else "Cancel",
                             onCancel,
@@ -915,6 +962,175 @@ private fun VaultLevelPairPicker(
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+/**
+ * Quiet key source selector below the strength picker: lets the user choose
+ * whether this vault is unlocked by this phone's 12 words or by a USB-C Trezor.
+ */
+@Composable
+private fun VaultKeyPairPicker(
+    selectedKeySource: VaultKeySource,
+    onSelect: (VaultKeySource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val haptics = rememberWalletHaptics()
+    val stacked = LocalDensity.current.fontScale >= 1.3f
+
+    fun pick(source: VaultKeySource) {
+        if (source == selectedKeySource) return
+        haptics.perform(WalletHaptic.Selection)
+        onSelect(source)
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.VaultKeyPicker),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (stacked) {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VaultKeyTile(
+                    title = "This phone",
+                    subtitle = "Uses your 12 words",
+                    icon = Icons.Outlined.Smartphone,
+                    isSelected = selectedKeySource == VaultKeySource.Phone,
+                    tag = UiTestTags.VaultKeyPhone,
+                    onClick = { pick(VaultKeySource.Phone) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                VaultKeyTile(
+                    title = "Trezor",
+                    subtitle = "Needs USB-C to open",
+                    icon = Icons.Outlined.Usb,
+                    isSelected = selectedKeySource == VaultKeySource.Trezor,
+                    tag = UiTestTags.VaultKeyTrezor,
+                    onClick = { pick(VaultKeySource.Trezor) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max)
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                VaultKeyTile(
+                    title = "This phone",
+                    subtitle = "Uses your 12 words",
+                    icon = Icons.Outlined.Smartphone,
+                    isSelected = selectedKeySource == VaultKeySource.Phone,
+                    tag = UiTestTags.VaultKeyPhone,
+                    onClick = { pick(VaultKeySource.Phone) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+                VaultKeyTile(
+                    title = "Trezor",
+                    subtitle = "Needs USB-C to open",
+                    icon = Icons.Outlined.Usb,
+                    isSelected = selectedKeySource == VaultKeySource.Trezor,
+                    tag = UiTestTags.VaultKeyTrezor,
+                    onClick = { pick(VaultKeySource.Trezor) },
+                    modifier = Modifier.weight(1f).fillMaxHeight(),
+                )
+            }
+        }
+        Text(
+            text = "Locked once funded. With Trezor, no vault keys stay on this phone.",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 2.dp),
+        )
+    }
+}
+
+@Composable
+private fun VaultKeyTile(
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    isSelected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(16.dp)
+    val reduceMotion = rememberReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScale by rememberPressScale(interactionSource)
+    val floatSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else quietSpec()
+    val colorSpec = if (reduceMotion) CashuMotion.reducedFade<androidx.compose.ui.graphics.Color>() else quietSpec()
+
+    val tileAlpha by animateFloatAsState(
+        targetValue = if (isSelected) 1f else 0.72f,
+        animationSpec = floatSpec,
+        label = "vault-key-tile-alpha",
+    )
+    val bg by animateColorAsState(
+        targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = colorSpec,
+        label = "vault-key-tile-bg",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.14f else 0f),
+        animationSpec = colorSpec,
+        label = "vault-key-tile-border",
+    )
+    val iconTint by animateColorAsState(
+        targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "vault-key-tile-icon",
+    )
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                alpha = tileAlpha
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .clip(shape)
+            .background(bg)
+            .border(BorderStroke(1.dp, borderColor), shape)
+            .selectable(
+                selected = isSelected,
+                interactionSource = interactionSource,
+                indication = LocalIndication.current,
+                role = Role.RadioButton,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) {
+                contentDescription = "$title, $subtitle"
+            }
+            .testTag(tag)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier
+                .padding(bottom = 8.dp)
+                .size(22.dp),
+        )
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        Text(
+            text = subtitle,
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

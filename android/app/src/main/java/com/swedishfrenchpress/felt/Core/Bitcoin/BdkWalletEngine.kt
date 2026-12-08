@@ -344,6 +344,28 @@ class BdkWalletEngine(
         histogram
     }
 
+    override suspend fun addressIsUsed(address: String): Boolean = inTurn { turn ->
+        val current = requireSession()
+        val serverUrl = current.serverUrl
+        val client = current.client
+        // Only an address of the wallet's own network is asked about, and
+        // only a well-formed one is put into the request.
+        val parsed = Address(address, current.bdkNetwork)
+        val asked = parsed.toString()
+        val used = askServer {
+            try {
+                AddressUse.decodeEsplora(fetchText("$serverUrl/address/$asked"))
+            } catch (refused: UnknownServiceException) {
+                // Plain http to a server someone set themselves, as in
+                // [recentBlocks]. BDK's client may: ask it for the address's
+                // payments, the mempool's included.
+                client.getAddressTxs(parsed, null).isNotEmpty()
+            }
+        }
+        requireStillOpen(turn)
+        used
+    }
+
     override suspend fun feeRates(): FeeRates? = inTurn { turn ->
         val current = requireSession()
         val client = current.client

@@ -81,6 +81,8 @@ data class BlockConfirmation(
             val expectedTries: Double = 0.0,
             /** What is moving, in sat: written on the waiting block. */
             val amount: Long? = null,
+            /** What holds the vault's key, as the sentence names it: the 12 words, or a Trezor. */
+            val opener: String = "your 12 words",
         ) : Story
     }
 
@@ -426,12 +428,12 @@ data class BlockConfirmation(
                             val inHeight = story.inHeight
                             val count = inHeight?.let { depth(it) }
                             if (inHeight != null && count != null && count > 0) {
-                                detail = "Locked by hashes since block ${height(inHeight)}, ${blocksText(count)} ago. Only your 12 words can open it."
+                                detail = "Locked by hashes since block ${height(inHeight)}, ${blocksText(count)} ago. Only ${story.opener} can open it."
                                 if (count >= STRIP_DEPTH) scene = Scene.Guarding(count)
                             } else if (inHeight != null) {
-                                detail = "Locked by hashes in block ${height(inHeight)}. Only your 12 words can open it."
+                                detail = "Locked by hashes in block ${height(inHeight)}. Only ${story.opener} can open it."
                             } else {
-                                detail = "Locked by hashes. Only your 12 words can open it."
+                                detail = "Locked by hashes. Only ${story.opener} can open it."
                             }
                         }
 

@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
@@ -27,6 +28,9 @@ import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.SampleActivity
 import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorPromptStep
+import com.swedishfrenchpress.felt.Core.Vault.TrezorSheetState
+import com.swedishfrenchpress.felt.Core.Vault.VaultKeySource
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
@@ -64,12 +68,27 @@ enum class VaultCatalogPage(val id: String) {
     Settled("vault-settled"),
 
     /** The vault to tap through on a made-up chain, where a block comes a few seconds after each payment. */
-    Demo("vault-demo");
+    Demo("vault-demo"),
+
+    /** The Trezor sheet over a protected vault, at each thing it waits for. */
+    TrezorPlug("trezor-plug"),
+    TrezorPin("trezor-pin"),
+    TrezorConfirm("trezor-confirm"),
+    TrezorDone("trezor-done"),
+    TrezorProblem("trezor-problem"),
+
+    /** Setting a vault up, after a used vault number was passed over. */
+    TrezorSetup("trezor-setup"),
+
+    /** The sheet going through its steps by itself, a few seconds each, to watch the key. */
+    TrezorDemo("trezor-demo");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
     }
 }
+
+private const val TREZOR = "Trezor Safe 3"
 
 internal object VaultSamples {
     private const val TXID = "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f"
@@ -185,7 +204,58 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         nowMillis = { now },
     )
 
+    @Composable
+    fun trezor(
+        step: TrezorPromptStep,
+        unlocks: Boolean = true,
+        error: String? = null,
+        done: Boolean = false,
+        skipped: Int? = null,
+    ) {
+        val status = VaultSamples.status(VaultStatus.Stage.Protected, now, data = data)
+            .copy(keySource = VaultKeySource.Trezor, trezorDeviceName = TREZOR)
+        if (unlocks) vault(status) else intro(VaultWay.MoveIn)
+        TrezorVaultSheet(
+            state = TrezorSheetState(
+                purpose = if (unlocks) TrezorSheetState.Purpose.UnlockVault else TrezorSheetState.Purpose.PrepareVault,
+                step = step,
+                error = error,
+                skippedUsedVault = skipped,
+                isDone = done,
+            ),
+            backToWallet = sats(status.received).takeIf { unlocks },
+            onRetry = {},
+            onDismiss = onClose,
+        )
+    }
+    val confirm = TrezorPromptStep.ConfirmOnDevice(TREZOR, "felt Quantum Vault #1")
+
     when (page) {
+        VaultCatalogPage.TrezorPlug -> trezor(TrezorPromptStep.WaitingForDevice)
+        VaultCatalogPage.TrezorPin -> trezor(TrezorPromptStep.UnlockDevice(TREZOR))
+        VaultCatalogPage.TrezorConfirm -> trezor(confirm)
+        VaultCatalogPage.TrezorDone -> trezor(confirm, done = true)
+        VaultCatalogPage.TrezorProblem ->
+            trezor(TrezorPromptStep.Connecting, error = "Your Trezor did not answer.")
+        VaultCatalogPage.TrezorSetup -> trezor(confirm, unlocks = false, skipped = 0)
+        VaultCatalogPage.TrezorDemo -> {
+            var at by remember { mutableStateOf(0) }
+            LaunchedEffect(Unit) {
+                while (true) {
+                    delay(if (at == 3) 1_400 else 2_600)
+                    at = (at + 1) % 4
+                }
+            }
+            // One sheet throughout, as in the app: only what it is told changes.
+            trezor(
+                step = when (at) {
+                    0 -> TrezorPromptStep.WaitingForDevice
+                    1 -> TrezorPromptStep.UnlockDevice(TREZOR)
+                    else -> confirm
+                },
+                done = at == 3,
+            )
+        }
         VaultCatalogPage.Row -> Column(
             modifier = Modifier
                 .fillMaxSize()

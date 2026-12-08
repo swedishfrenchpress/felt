@@ -48,6 +48,7 @@ class AppContainer(
         wallet = walletManager,
         store = dependencies.vaultStore(appContext),
         espresso = espressoChecks,
+        trezorKeyProvider = dependencies.trezorKeyProvider(appContext),
     ).also { it.start() }
 
     /** A debug launch waiting for the wallet to initialize. See [DebugLaunch]. */

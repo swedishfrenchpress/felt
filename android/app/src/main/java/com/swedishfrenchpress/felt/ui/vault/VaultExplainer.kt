@@ -5,6 +5,7 @@ import kotlin.math.floor
 import kotlin.math.log10
 import kotlin.math.pow
 import kotlin.math.roundToLong
+import com.swedishfrenchpress.felt.Core.Vault.VaultKeySource
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 
@@ -97,6 +98,9 @@ object VaultExplainer {
         val back = formatSats(status.received)
         val tries = triesText(status.expectedTries)
 
+        val isTrezor = status.keySource == VaultKeySource.Trezor
+        val keyOwner = if (isTrezor) status.trezorDeviceName ?: "your Trezor" else "your 12 words"
+
         return when (status.stage) {
             VaultStatus.Stage.MovingIn -> listOf(
                 VaultFact(
@@ -107,7 +111,11 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "The vault is locked by hashes",
-                    detail = "Its address stands for a script that holds the fingerprints of 79 secrets. Only your 12 words can work those secrets out. The lock is mostly hashes: its one ordinary signature stays hidden until you move the bitcoin back, and is not enough on its own to take it.",
+                    detail = if (isTrezor) {
+                        "Its address stands for a script that holds the fingerprints of 79 secrets. Only $keyOwner can work those secrets out, and this phone holds no keys for the vault. The lock is mostly hashes: its one ordinary signature stays hidden until you move the bitcoin back, and is not enough on its own to take it."
+                    } else {
+                        "Its address stands for a script that holds the fingerprints of 79 secrets. Only your 12 words can work those secrets out. The lock is mostly hashes: its one ordinary signature stays hidden until you move the bitcoin back, and is not enough on its own to take it."
+                    },
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Check,
@@ -119,7 +127,11 @@ object VaultExplainer {
                 VaultFact(
                     mark = VaultFact.Mark.Lock,
                     title = "Your bitcoin is in the vault",
-                    detail = "It can only be moved by showing nine of the vault's 79 secrets, and only your 12 words can work them out.",
+                    detail = if (isTrezor) {
+                        "It can only be moved by showing nine of the vault's 79 secrets, and only $keyOwner can work them out. This phone holds no keys for this vault."
+                    } else {
+                        "It can only be moved by showing nine of the vault's 79 secrets, and only your 12 words can work them out."
+                    },
                 ),
                 VaultFact(
                     mark = VaultFact.Mark.Hidden,

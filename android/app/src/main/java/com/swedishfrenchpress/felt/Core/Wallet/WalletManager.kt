@@ -565,6 +565,12 @@ class WalletManager(
     suspend fun coinPaying(script: ByteArray): ScriptCoin? = engine.coinPaying(script)
 
     /**
+     * See [WalletEngine.addressIsUsed]. Asks the server the wallet is on now.
+     * Throws when it cannot say: the caller must not take that for unused.
+     */
+    suspend fun addressIsUsed(address: String): Boolean = engine.addressIsUsed(address)
+
+    /**
      * Asks the server for its newest blocks. A failure keeps the ones known.
      * Never throws: the blocks are a picture, not the wallet.
      */

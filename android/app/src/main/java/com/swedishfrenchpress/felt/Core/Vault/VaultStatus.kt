@@ -1,9 +1,42 @@
 package com.swedishfrenchpress.felt.Core.Vault
 
+import com.swedishfrenchpress.felt.Core.Trezor.TrezorPromptStep
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import java.util.UUID
+
+/** Live state of the Trezor USB sheet while preparing or unlocking a vault. */
+data class TrezorSheetState(
+    val purpose: Purpose,
+    val step: TrezorPromptStep,
+    val error: String? = null,
+    /**
+     * The number of the vault that was just found used already, while the
+     * next one is asked for. Null otherwise. A vault is used once, and the
+     * Trezor gives the same vault for the same number on every phone, so a
+     * number somebody used before is passed over.
+     */
+    val skippedUsedVault: Int? = null,
+    /**
+     * The Trezor has answered, and the server is being asked whether the
+     * vault it gave was used before. [step] is still the Trezor's last one.
+     */
+    val isCheckingUse: Boolean = false,
+    /**
+     * The Trezor has answered and nothing more is asked of it: the sheet
+     * shows its key found for a moment before it closes.
+     */
+    val isDone: Boolean = false,
+) {
+    enum class Purpose {
+        /** Deriving a watch-only address for a new Trezor-locked vault before moving bitcoin in. */
+        PrepareVault,
+
+        /** Re-deriving the vault's 32-byte entropy on Trezor to open and spend it. */
+        UnlockVault,
+    }
+}
 
 /**
  * What the quantum vault is doing, as the screens draw it.
@@ -39,6 +72,10 @@ data class VaultStatus(
     val inHeight: Long? = null,
     /** The height of the block that took the vault's spend, once there is one. */
     val outHeight: Long? = null,
+    /** Whether this funded vault is unlocked by the phone's 12 words or a USB Trezor. */
+    val keySource: VaultKeySource = VaultKeySource.Phone,
+    /** Friendly name of the Trezor that guards this vault, when [keySource] is Trezor. */
+    val trezorDeviceName: String? = null,
 ) {
     sealed interface Stage {
         /** The payment in is sent and waiting for a block. */
@@ -117,6 +154,10 @@ data class VaultStatus(
                 tries = tries,
                 expectedTries = expectedTries,
                 amount = if (this.stage == Stage.MovingOut || this.stage == Stage.Sending) received else amount,
+                opener = when (keySource) {
+                    VaultKeySource.Phone -> "your 12 words"
+                    VaultKeySource.Trezor -> trezorDeviceName?.let { "your $it" } ?: "your Trezor"
+                },
             )
         }
 }
@@ -180,9 +221,11 @@ data class VaultState(
     val status: VaultStatus? = null,
     /** Strength chosen for the next empty vault. Fixed once funded. */
     val selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
+    /** Key source chosen for the next empty vault. Fixed once funded. */
+    val selectedKeySource: VaultKeySource = VaultKeySource.Phone,
     /** Why the last attempt to move bitcoin back did not go through. */
     val errorMessage: String? = null,
-    /** The address of the wallet's current vault, once its words have given it. */
+    /** The address of the wallet's current vault, once its words or Trezor have given it. */
     val address: String? = null,
     /**
      * The wallet's transactions as they were when its records were read and
@@ -203,6 +246,10 @@ data class VaultState(
      * it has found the spend. Null when no search was run, or it was stopped.
      */
     val search: VaultSearchBoard? = null,
+    /** Live USB connection / confirmation sheet state while preparing or unlocking a Trezor vault. */
+    val trezorSheet: TrezorSheetState? = null,
+    /** True when [selectedKeySource] is Trezor and a watch-only address is ready for the chosen level. */
+    val isTrezorPrepared: Boolean = false,
 ) {
     /**
      * The least worth moving in: it has to be worth the fee of moving it

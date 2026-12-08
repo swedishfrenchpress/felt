@@ -89,6 +89,15 @@ interface WalletEngine {
      */
     suspend fun mempoolHistogram(): MempoolHistogram
 
+    /**
+     * Whether [address] has ever been paid, by anyone, as the server tells
+     * it: in a block, or waiting for one. The address need not be this
+     * wallet's; a vault's is not. Takes its turn with the server like every
+     * other call. Throws when the server does not answer or its answer
+     * cannot be read: no answer is never taken for an unused address.
+     */
+    suspend fun addressIsUsed(address: String): Boolean
+
     /** The server's fee estimates as rates per speed; null when it has none. */
     suspend fun feeRates(): FeeRates?
 

@@ -269,6 +269,21 @@ class FakeWalletEngine(
         return mempoolHistogram ?: throw IOException("The mempool could not be read.")
     }
 
+    /** Addresses somebody else paid: the server knows of them, this wallet's history does not. */
+    val addressesPaidElsewhere = mutableSetOf<String>()
+
+    /** Every address the server was asked about, answered or not, in order. */
+    val addressesAskedAbout = mutableListOf<String>()
+
+    override suspend fun addressIsUsed(address: String): Boolean {
+        check(isOpen) { "The wallet is not open." }
+        addressesAskedAbout += address
+        askServer()
+        // The server knows every payment, this wallet's own among them.
+        return address in addressesPaidElsewhere ||
+            transactions.any { transaction -> transaction.outputs.any { it.address == address } }
+    }
+
     override suspend fun feeRates(): FeeRates? {
         askServer()
         return feeRates

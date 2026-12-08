@@ -27,9 +27,13 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
+import kotlin.math.sin
 
 /** One cell of the vault's grid: its row and column. */
 data class GridCell(val row: Int, val column: Int)
@@ -388,6 +392,191 @@ fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
             } else {
                 alpha += (VaultGrid.REST - alpha) * turn
                 drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * seen))
+            }
+        }
+    }
+}
+
+/**
+ * The key grid's shape and clock: a key drawn in the vault's cells, as the
+ * padlock and the check are. A ring, a stem and two teeth, for the three
+ * things a Trezor is asked for: to be plugged in, to be unlocked, and to
+ * confirm.
+ */
+object KeyGridSpec {
+    val keyRows = listOf(
+        "...###...",
+        "..#...#..",
+        "..#...#..",
+        "...###...",
+        "....#....",
+        "....###..",
+        "....#....",
+        "....##...",
+        "....#....",
+    )
+
+    /** The key's cells in the order a key is drawn: round the ring, down the stem, then the teeth. */
+    private val stroke = listOf(
+        GridCell(0, 3), GridCell(0, 4), GridCell(0, 5), GridCell(1, 6), GridCell(2, 6),
+        GridCell(3, 5), GridCell(3, 4), GridCell(3, 3), GridCell(2, 2), GridCell(1, 2),
+        GridCell(4, 4), GridCell(5, 4), GridCell(6, 4), GridCell(7, 4), GridCell(8, 4),
+        GridCell(5, 5), GridCell(5, 6), GridCell(7, 5),
+    )
+    private const val RING_CELLS = 10
+    private const val STEM_CELLS = 5
+
+    const val RING = 0
+    const val STEM = 1
+    const val TEETH = 2
+
+    /** Past the teeth: the whole key lit, nothing waited on. */
+    const val WHOLE = 3
+
+    /** Cell index to its place in the stroke. */
+    val strokeOrder: Map<Int, Int> = stroke.withIndex().associate { (order, cell) -> index(cell) to order }
+
+    /** The part a place in the stroke belongs to: [RING], [STEM] or [TEETH]. */
+    fun part(order: Int): Int = when {
+        order < RING_CELLS -> RING
+        order < RING_CELLS + STEM_CELLS -> STEM
+        else -> TEETH
+    }
+
+    /** The grid's ink, the key's before its part is reached, and its part once passed. */
+    const val REST = 0.16f
+    const val UNLIT = 0.38f
+    const val LIT = 0.94f
+
+    /** The part being waited on shimmers: a wave that runs along the stroke. */
+    const val SHIMMER_PERIOD = 1.7
+    const val SHIMMER_GAP = 0.07
+
+    /** A cell eases to what it should show over about this long, in seconds. */
+    const val EASE = 0.11
+    const val STROKE_STAGGER = VaultGrid.ROW_STAGGER
+    const val SIZE_DP = 132
+
+    /** Seconds since a change that is long past: every cell has turned. */
+    const val LONG_AGO = 3_600.0
+
+    /** From the Trezor's answer to the last cell of the key starting to turn, in seconds. */
+    val turnLength: Double
+        get() = stroke.size * STROKE_STAGGER
+
+    /** The index of a cell of the grid; the last row holds columns 1 to 7. */
+    private fun index(cell: GridCell): Int = if (cell.row < 8) cell.row * 9 + cell.column else 72 + cell.column - 1
+
+    /** How bright a waited-on cell is, [seconds] into the wave. */
+    fun shimmer(order: Int, seconds: Double): Float {
+        val wave = sin(2 * PI * (seconds / SHIMMER_PERIOD - order * SHIMMER_GAP))
+        val lift = if (wave > 0) wave * wave else 0.0
+        return (UNLIT + (LIT - UNLIT) * lift).toFloat()
+    }
+
+    /**
+     * What a cell should show: its ink, and how far it has turned to the
+     * found colour, both 0 to 1.
+     *
+     * @param waitingOn the part being waited on, [WHOLE] for the key lit with
+     *   nothing waited on, or null for a key at rest.
+     * @param sinceChange seconds since [waitingOn] or [done] last changed.
+     * @param clock seconds on the shimmer's clock; null holds the wave still.
+     */
+    fun target(index: Int, waitingOn: Int?, done: Boolean, sinceChange: Double, clock: Double?): Pair<Float, Float> {
+        val order = strokeOrder[index] ?: return REST to 0f
+        if (done) {
+            val turned = sinceChange >= order * STROKE_STAGGER
+            return (if (turned) 1f else LIT) to (if (turned) 1f else 0f)
+        }
+        if (waitingOn == null) return UNLIT to 0f
+        val part = part(order)
+        return when {
+            part < waitingOn -> LIT
+            part > waitingOn -> UNLIT
+            clock == null -> (UNLIT + LIT) / 2
+            else -> shimmer(order, clock)
+        } to 0f
+    }
+}
+
+/**
+ * The key of a Trezor vault in the vault's 79 cells: the Trezor sheet's
+ * picture, and how far along it is. The part being waited on shimmers along
+ * the stroke, the parts already done stay lit, and once the Trezor has
+ * answered the whole key turns to the found colour in the order it is drawn,
+ * each cell growing as the check's do. Nothing here turns: there is no
+ * spinner on the sheet. Reduced motion: no shimmer, and changes land at once.
+ *
+ * @param waitingOn [KeyGridSpec.RING], [KeyGridSpec.STEM] or
+ *   [KeyGridSpec.TEETH]; [KeyGridSpec.WHOLE] for the key lit with nothing
+ *   waited on; null for a key at rest, when something went wrong.
+ * @param done the Trezor has answered.
+ */
+@Composable
+fun KeyGrid(waitingOn: Int?, done: Boolean, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReducedMotion()
+    val still = reduceMotion || LocalInspectionMode.current
+    val theme = CashuTheme.feltTheme
+    val tones = rememberBlockTones()
+    val ink = blockInk()
+    val foundColor = theme.foundColor(tones)
+    val shown = remember { FloatArray(VaultGrid.COUNT) }
+    val turned = remember { FloatArray(VaultGrid.COUNT) }
+    var primed by remember { mutableStateOf(false) }
+    var frame by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(waitingOn, done, still) {
+        val started = System.nanoTime()
+        val settled = still || !primed
+        if (settled) {
+            // Mounted, or without motion: the cells show at once what they
+            // should, a key already found as much as one waited on.
+            for (index in 0 until VaultGrid.COUNT) {
+                val (alpha, green) = KeyGridSpec.target(index, waitingOn, done, KeyGridSpec.LONG_AGO, 0.0.takeUnless { still })
+                shown[index] = alpha
+                turned[index] = green
+            }
+            primed = true
+            frame = started
+            if (still) return@LaunchedEffect
+        }
+        // The change the cells are easing to: now, or long past when they were set already.
+        val changed = if (settled) started - (KeyGridSpec.LONG_AGO * 1e9).toLong() else started
+        var last = started
+        while (true) {
+            var moving = false
+            withFrameNanos {
+                val now = System.nanoTime()
+                val ease = (1 - exp(-min(0.05, secondsBetween(last, now)) / KeyGridSpec.EASE)).toFloat()
+                last = now
+                for (index in 0 until VaultGrid.COUNT) {
+                    val (alpha, green) = KeyGridSpec.target(index, waitingOn, done, secondsBetween(changed, now), now / 1e9)
+                    if (abs(alpha - shown[index]) > 0.004f || abs(green - turned[index]) > 0.004f) moving = true
+                    shown[index] += (alpha - shown[index]) * ease
+                    turned[index] += (green - turned[index]) * ease
+                }
+                frame = now
+            }
+            // Only a waited-on part keeps the clock running; a key at rest, lit
+            // or found is drawn once it has settled. A key being found is not
+            // settled while cells further along the stroke are still to turn.
+            val shimmers = !done && waitingOn != null && waitingOn < KeyGridSpec.WHOLE
+            val turning = done && secondsBetween(changed, System.nanoTime()) < KeyGridSpec.turnLength
+            if (!moving && !shimmers && !turning) break
+        }
+    }
+
+    Canvas(modifier.size(KeyGridSpec.SIZE_DP.dp).clearAndSetSemantics { }) {
+        // Read so that each frame of the clock redraws the cells.
+        frame
+        val grid = GridLayout(size, 0.62f)
+        for (index in 0 until VaultGrid.COUNT) {
+            val center = grid.center(index)
+            val green = turned[index]
+            drawThemeCell(theme, center, grid.cell, ink.copy(alpha = shown[index] * (1 - green)))
+            if (green > 0f) {
+                drawThemeOpenCell(theme, center, grid.cell * (1 + 0.3f * green), foundColor.copy(alpha = green))
             }
         }
     }
