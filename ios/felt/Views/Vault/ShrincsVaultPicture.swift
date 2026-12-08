@@ -267,7 +267,7 @@ struct ShrincsVaultPicture: View {
         }
     }
 
-    private func line(_ stage: Stage, _ caption: Caption) -> String {
+    private func line(_ stage: Stage, _ caption: Caption, stateless: Bool) -> String {
         let leaves = ShrincsVaultState.maxStatefulLeaves
         switch stage {
         case .resting:
@@ -333,14 +333,20 @@ struct ShrincsVaultPicture: View {
                     time
                 }
             }
+            // Both paths' lines take their place too: switching to the backup
+            // path changes every line, and on a narrow screen at large text
+            // the block would shrink and pull the row under it away from the
+            // finger that switched it.
             ZStack(alignment: .topLeading) {
-                ForEach(lines, id: \.self) { stage in
-                    Text(line(stage, caption))
-                        .cashuText(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .passing(shown: stage == lineShown, reduceMotion: reduceMotion)
+                ForEach([false, true], id: \.self) { backup in
+                    ForEach(lines, id: \.self) { stage in
+                        Text(line(stage, caption, stateless: backup))
+                            .cashuText(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .passing(shown: stage == lineShown && backup == stateless, reduceMotion: reduceMotion)
+                    }
                 }
             }
         }

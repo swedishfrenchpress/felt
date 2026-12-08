@@ -122,4 +122,34 @@ final class ShrincsVaultUITests: XCTestCase {
         let whole = NSPredicate(format: "label CONTAINS %@", value)
         XCTAssertEqual(app.staticTexts.matching(whole).count, 0, "The address is never one unbroken line of text")
     }
+
+    func testThePathRowHoldsStillWhenItIsTappedAtTheLargestText() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CI_INTEGRATION_TEST"] = "1"
+        app.launchEnvironment["UITEST_DISABLE_ANIMATIONS"] = "1"
+        app.launchEnvironment["SHOW_COMPONENT_CATALOG"] = "vault-shrincs"
+        app.launchEnvironment["CATALOG_DATA"] = "demo"
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let row = app.buttons["shrincs-toggle-path"]
+        XCTAssertTrue(row.waitForExistence(timeout: 15))
+
+        // Short drags until the row's top is in the open part of the screen.
+        let screen = app.frame
+        for _ in 0..<12 where !(screen.minY + 100..<screen.maxY - 200).contains(row.frame.minY) {
+            let (from, to): (CGFloat, CGFloat) = row.frame.minY >= screen.maxY - 200 ? (0.6, 0.45) : (0.45, 0.6)
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
+        }
+        let before = row.frame.minY
+        XCTAssertTrue((screen.minY + 100..<screen.maxY - 200).contains(before), "\(before)")
+
+        // Tapped where it stands, the row switches to the backup path. The
+        // words above it change; they must keep their height, or the row
+        // jumps out from under the finger.
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.frame.midX, dy: before + 22)).tap()
+        let restored = NSPredicate(format: "label BEGINSWITH %@", "Seed restored")
+        XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: restored, object: row)], timeout: 3) == .completed, row.label)
+        XCTAssertEqual(row.frame.minY, before, accuracy: 1)
+    }
 }
