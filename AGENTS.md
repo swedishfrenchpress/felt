@@ -18,9 +18,15 @@
 
 ## Platforms
 
-- felt is being built natively for both iOS (`ios/`) and Android (`android/`).
-- Use only native platform components (SwiftUI on iOS, Jetpack Compose on Android). Do not introduce cross-platform UI frameworks or web-based UI substitutes.
+- felt is built iOS first. Every feature, fix and design change is made and finished in Swift and SwiftUI (`ios/`) only.
+- Android (`android/`) waits until the owner has signed off on the iOS version. Do not edit Android code, add Android parity work, or mention Android in plans, questions or docs, unless the task explicitly asks for Android.
+- When Android work does start, it follows the finished iOS behaviour and uses Jetpack Compose.
+- Use only native platform components. Do not introduce cross-platform UI frameworks or web-based UI substitutes.
 - Local Android release signing (`*.jks`, `*.keystore`, `android/keystore.properties`) is gitignored. Never commit keystores or signing credentials.
+
+## Commits, docs and rules
+
+- Never quote the owner's prompts or messages anywhere in the repo: docs, rule files, skills, code comments, commit messages or pull requests. Write the decision and its reason in clean, plain words instead. This overrides any skill that says to record the user's words.
 
 ## Security fixes
 

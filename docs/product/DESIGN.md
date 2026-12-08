@@ -178,7 +178,6 @@ green.
   Why: with the soft edge you can see there is more to scroll; a fade above the
   buttons only hints at it. Android has no such effect and uses Material's own
   signs instead (`docs/android/DESIGN-ANDROID.md`, the charter).
-  <!-- 2026-12-04: "with the app's own fade you can't see that there is more info under to scroll? with Apple's soft edge you can? that seems better to me"; "I agree Apple soft edge is the way to go"; earlier "ideally using the iOS native fade if we have it" -->
 - **Scrolled to the end, the last line stops 24 pt short of the buttons.** Content
   that scrolls under fixed buttons ends with 24 pt of room after its last line
   (`PayFlowScaffold.endRoom`), on every pay screen, so a New mint note at the end
@@ -187,7 +186,6 @@ green.
   page scrolls; a page that fits is unchanged.
   Why: with no room, the last line sat right on top of the button, which looked
   sloppy.
-  <!-- 2026-12-04: "the text is too close to the receive button. it just looks a bit sloppy. i think we should make more breathing room when the user scrolls up"; chose 24 pt from 16, 24 and 32 shown side by side; every pay screen, and Android to match -->
 
 What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.md:
 
@@ -214,7 +212,6 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   an exploration, not the current style).
   Why: the user's own words; the chrome is the old style and the blocks are
   the new one.
-  <!-- 2026-12-06: "this is our OLD illustration style we have a new one!"; "it's not the chrome artwork man check the commits"; "block-confirmation branch" -->
 - **The app icon is the Squared f** *(2026-12-07, the user's pick from three
   rounds of prototypes: Lock, Joined, Found, Level, Strip; then Dotted,
   Squared, Keyhole; then the f inside the lock as Cutout, Shackle, Outline)*.
@@ -230,7 +227,6 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   crystal ball, which the No-Chrome Rule had retired.
   Why: the user liked Lock and Joined, wanted Joined's f drawn differently,
   preferred Squared, and chose it over the f-in-lock combinations.
-  <!-- 2026-12-07: "i like lock and joined, but i don't love that 'f' style in joined."; "i like swuared more"; "let's just go with squared." -->
 - Semantic-only palette. Zero custom color extensions. `Color.primary`,
   `Color.secondary`, `Color.accentColor` plus three state hues (green, orange, red).
 - Inverted-ink `AccentColor`: pure black in light mode, pure white in dark mode.
@@ -1076,7 +1072,6 @@ circle behind it. What else iOS draws itself and gives no
 way to turn off stays as the system draws it: the floating tab bar, menus,
 alerts and the keyboard. Do not replace those with custom controls to get rid
 of their glass; they stay native.
-<!-- 2026-12-07: "settings back button should not be liquid glass."; then, for History, the vault and Android: "yes the back button should be plain" -->
 
 ## 5. Components
 
@@ -1302,7 +1297,6 @@ section. Defined in `HistoryView.swift` → `cashuRequestRow(request:, staggerIn
   (Block, Cells, Beside, Eye) in `dev/prototypes/send-scan`.
   Why: the row was a generic system pattern; the block is felt's own
   drawing and keeps Scan within reach without taking the sheet.
-  <!-- 2026-12-06: "I don't really think this Scan QR code option like this makes sense. It's an outdated UI pattern. We have our own illustration and design language."; "I like besides. let's go with that." -->
 - **Amount entry**: never a raw TextField. The dedicated
   `ios/CashuWallet/Views/Components/AmountEntryView.swift` view owns this — a
   full-screen canvas with `CurrencyAmountDisplay`, fiat-primary toggle, mint
@@ -1741,14 +1735,12 @@ green and inverted-ink blocks, read the tulip stages here instead:
   padlock is. A sent payment's receipt keeps the glass block in the strip: the
   check grid is the sent moment's mark and the vault's ending, not a second
   drawing for every waiting payment.
-  <!-- 2026-12-06: "i would prefer to see our dotted blinking kinda quantumy animation, that's become our recurring UI element and motif"; "i like check"; review: "consistency is key"; "re use this check mark animation where it makes sense" -->
 - **The leading block is the user's payment only when there is one.**
   Otherwise it is the upcoming block: glass, labelled with the next height,
   its liquid rising with the minutes since the newest block. Never a "Yours"
   block with nothing in it.
   Why: "Yours" promises a payment that does not exist; the upcoming block is
   something real that is happening now.
-  <!-- 2026-12-06: "the 'yours block' should actually be an upcoming block!" -->
 - **The upcoming block never says "late".** Under it, "in ~N min" for the
   first ten minutes after the newest block, then "soon" until a block is
   found. Its liquid stops at 85%. On Regtest it stays empty and says "next".
@@ -1758,7 +1750,6 @@ green and inverted-ink blocks, read the tulip stages here instead:
   upcoming block itself.
   Why: blocks have no schedule; ten minutes is an average, so "late" or a full
   block would claim a promise the network never made.
-  <!-- 2026-12-06: "if it takes longer than 10 minutes we will just say soon right?" -->
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Live Activity
@@ -1804,7 +1795,6 @@ extension only draws.
   true ("due 10:48") and the payment's line says "Last checked at 10:42".
   Why: felt updates it only when it can ask its own server; a frozen "in 6
   min" would be a lie.
-  <!-- 2026-12-07: feedback "It would be great to have Live Activity support on iOS to track the confirmation status of transaction (until they reach 6 confirmations)"; "i kind of like grid"; "i like digits still the most but this feels a bit empty the home screen dynamic island design"; "i think the first one feels closest to right. expect that the don't need to show the sats amount twice when the dynamic island is expanded. i dont like how its on the top right"; "the green pixelated numbers like 2 of 6 in the dynamic island are much larger than the last number that it looks a bit goofy"; "i like matched. i think this is good." -->
 
 ### Vault search screen
 
@@ -1856,7 +1846,6 @@ titles cross-fade with it. It opens on the search itself (a new
   description.
   Why: the zero balance and the empty upcoming block already say nothing has
   happened yet; words would restate what is on screen.
-  <!-- 2026-12-06: "just show the blocks and the data, no title or subtitle ... that's enough" -->
 - **Home's empty state is the newest blocks:** the upcoming block and the
   three newest, as the block card draws them, and nothing else. Before the
   first sync answers, the four shapes stand faint with no words and fill in
@@ -1892,8 +1881,6 @@ titles cross-fade with it. It opens on the search itself (a new
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
   Why: at zero the keypad offers nothing to do, and a button that only opens
   the keypad onto a zero adds a step that leads nowhere.
-  <!-- 2026-12-06: "if someone has 0 bitcoin and they land on send we should just show them 0 here like this with the option to enter an amount. its an empty state."; picked Block, then "i like still" -->
-  <!-- 2026-12-07: "i don't think we need the enter an amount button. if they have 0 or no bitcoin then we should just show the empty state" -->
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
 ### Espresso's check
@@ -2073,7 +2060,6 @@ Inputs). Toolbar utility buttons (the Wallet and Send tabs' scan buttons)
 keep their SF Symbols.
 Why: in the user's words, the row is "an outdated UI pattern. We have our
 own illustration and design language."
-<!-- 2026-12-06: "I don't really think this Scan QR code option like this makes sense. It's an outdated UI pattern. We have our own illustration and design language." -->
 
 **The Picture-Is-the-Label Rule.** A control drawn in the block style whose
 picture says what it does (a QR for Scan) has no visible label. The words
@@ -2081,7 +2067,6 @@ live only in its accessibility label ("Scan QR code"). This is the control's
 side of the empty-state rule (§5 Empty states): a picture that already says
 it takes no words.
 Why: the user's own words, "it's clear enough it means scan."
-<!-- 2026-12-06: "ideally just the illustration because it's clear enough it means scan"; then picked Beside, which has no words -->
 
 **The Plain-Button Rule.** Utility actions (close `xmark`, copy, refresh,
 chevron disclosure) use `.buttonStyle(.plain)` with an SF Symbol. They do not
@@ -2190,10 +2175,6 @@ same way, and the button's word changes in place. Mint, Memo and the New mint
 note don't move. The first load stays a cut: it has nothing to fade from.
 The debug catalog's `receive-ecash-retry` page opens on the warning and
 answers Retry, to see it without going offline.
-<!-- From review on a phone: "when i tap retry, i see for a fraction of a
-second a loading screen flicker and then quickly disappear. it looks super
-janky", then "would be nice if the animation between these two states could
-be a bit more elegant and graceful". -->
 
 **The Confirmation Toast Rule.** Completed utility actions such as Copy use a
 single top-center capsule with a short semantic message (for example, “Copied
@@ -2248,10 +2229,6 @@ eight-digit balance filled the phone at 64 pt; it now settles near 52 pt on a
 390 pt phone, a nine-digit one near 47 pt. One continuous rule, no steps by
 digit count, so a balance never jumps a size as it crosses a threshold. The
 debug catalog's `tabs-worst` page shows Home with a nine-digit balance.
-<!-- From review on a phone, with ₿17,042,542 on Home: "when we have large
-amounts like this the font is way too large for the big amount". Chosen from
-three drawn side by side: the 80% column, the 28 pt page margin, and today's
-edge to edge. -->
 
 **The Private Balance Rule (2026-10-25).** Tapping the home balance steps
 through bitcoin → fiat → private → bitcoin on the sat page, skipping fiat when
@@ -2797,12 +2774,10 @@ drags still scroll, so it adds nothing to either path's cost.
   Why: the chrome artwork (the crystal ball, hourglass, magnifier, flower pot
   and padlock drawn by `dev/artwork`) was retired on 2026-12-06 along with its
   renderer.
-  <!-- 2026-12-06: "we need to delete liquid chrome like this from our design.md or everywhere because it is not part of our style anymore ... so these liquid chrome guys don't appear again. we should not be designing in that style anymore." -->
 - **Don't** show a value twice on one screen. If a block height, a time or an
   amount is already visible (on a block, in the hero, in a row), never repeat
   it as a caption, a key number or a detail row.
   Why: "we already have the blockheight up there. that's enough."
-  <!-- 2026-12-06: "no title or subtitle, or big 'block 1,000,003' we alreayd aev the blockherihgt up there. that's neough" -->
 - **Don't** define a custom `extension Color`. There is no `Color.cashuOrange`,
   no `Color.brandInk`. If you reach for one, the design has drifted.
 - **Don't** use `.black` or `.white` outside the scanner overlay and QR code
