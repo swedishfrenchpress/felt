@@ -71,7 +71,7 @@
         <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
         <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
       </div>
-      <p class="meta oneline">Experimental SegWit PQSB at 72 bits. Use only an amount you could lose.</p>
+      <p class="meta oneline">Experimental SegWit PQSB at 72 or 80 bits. Use only an amount you could lose.</p>
     </div>
   </section>
 
@@ -173,7 +173,7 @@
     <div class="how-head">
       <h2>How the vault works</h2>
       <p class="say-simple">Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Your phone searches until it finds one. How long that takes depends on the level.</p>
-      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt uses it at level 72.</p>
+      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt offers it at level 72, its default, and at level 80.</p>
       <button type="button" class="nerd" id="nerd-toggle" aria-pressed="false" aria-controls="deep">
         <span class="nerd-nine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span>Nerd mode</span>
@@ -183,7 +183,7 @@
 
     <div class="simple" id="simple">
       <div class="seg" role="group" aria-label="Security level">
-        <button type="button" data-level="72" aria-pressed="true">Level 72, felt's</button>
+        <button type="button" data-level="72" aria-pressed="true">Level 72, felt's default</button>
         <button type="button" data-level="80" aria-pressed="false">Level 80, Espresso's</button>
       </div>
       <div class="vcard deck">
@@ -193,8 +193,8 @@
         </div>
         <div class="readout">
           <div class="stack">
-            <div data-l="72" class="on"><h3>felt's level: a short search.</h3><p>Lighter than Espresso advises for real value. It is fixed in the app.</p></div>
-            <div data-l="80"><h3>Espresso's default: far harder to forge while a spend waits, slower to open.</h3><p>The least they advise for a vault holding real value. felt does not offer it today.</p></div>
+            <div data-l="72" class="on"><h3>felt's default: a short search.</h3><p>Lighter than Espresso advises for real value. You choose the level before you move bitcoin in, and it stays with that vault.</p></div>
+            <div data-l="80"><h3>Espresso's default: far harder to forge while a spend waits, slower to open.</h3><p>The least they advise for a vault holding real value. felt offers it too, and you can pause the search and pick it up later.</p></div>
           </div>
           <div class="pairfig">
             <div>
@@ -221,19 +221,20 @@
       <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 72 search is slowed at the start and the level 80 search is cut short. An iPhone's own times have not been measured.</p>
       <div class="under">
         <div class="prose">
+          <h3>Forging the signature is not enough.</h3>
           <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
           <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
-          <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift and Kotlin code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
-          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
         </div>
-        <dl class="numbers">
-          <div><dt>Secrets in a vault</dt><dd>79</dd></div>
-          <div><dt>Shown to open it</dt><dd>9</dd></div>
-          <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
-          <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
-          <div><dt>Size of the spend, about</dt><dd>1,060 <small>vB</small></dd></div>
-          <div><dt>Tries to find it, on average</dt><dd>14.5 <small>million</small></dd></div>
-        </dl>
+        <div class="facts">
+          <dl class="numbers big">
+            <div><dt>Secrets in a vault</dt><dd>79</dd></div>
+            <div><dt>Shown to open it</dt><dd>9</dd></div>
+          </dl>
+          <dl class="numbers">
+            <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
+            <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
+          </dl>
+        </div>
       </div>
     </div>
 
@@ -342,8 +343,8 @@
             <thead><tr><th>Level</th><th>Forger's bound a try</th><th>Signer's tries</th><th>Lengths of <var>T</var></th><th>Positions</th><th>Commitments</th><th>Pins</th></tr></thead>
             <tbody>
               <tr><td>64</td><td>2<sup>−64.09</sup></td><td>2<sup>15.79</sup></td><td>58, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr class="ours"><td>72, felt</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr><td>80</td><td>2<sup>−80.09</sup></td><td>2<sup>31.79</sup></td><td>56, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr class="ours"><td>72, felt's default</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr class="ours"><td>80, felt</td><td>2<sup>−80.09</sup></td><td>2<sup>31.79</sup></td><td>56, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
               <tr><td>87</td><td>2<sup>−87.00</sup></td><td>2<sup>37.79</sup></td><td>55, then 7 of 59</td><td>8</td><td>88</td><td>6</td></tr>
               <tr><td>88</td><td>2<sup>−88.09</sup></td><td>2<sup>39.79</sup></td><td>55, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
               <tr><td>95</td><td>2<sup>−95.00</sup></td><td>2<sup>45.79</sup></td><td>55, 58, then 6 of 59</td><td>8</td><td>88</td><td>6</td></tr>
@@ -362,7 +363,7 @@
           <p>Script allows 201 counted operations. With <var>h</var> positions and <var>c</var> pins the lock uses</p>
           <p class="eq">16<var>h</var> + 6<var>c</var> + ⌈(<var>N</var> − <var>h</var> − <var>c</var>) / 2⌉</p>
           <p>of them, so <var>N</var> ≤ 402 − 31<var>h</var> − 11<var>c</var>. For nine positions and four pins that is 79.</p>
-          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it.</p>
+          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it. A whole vault spend from felt is about 1,060 vB.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.3 and appendix C</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
         </div>
         <div class="show">
@@ -391,11 +392,11 @@ OP_CHECKSIGVERIFY</code></pre>
         <div class="words"><h3>At rest, in flight, and quantum.</h3></div>
         <div class="three">
           <div><h4>At rest</h4><p class="fig">about 150 <small>bits</small></p><p>Until the owner spends, no opening is public. A forger would have to find preimages of 160-bit hashes. That is the paper's figure for the lock; felt works each vault's secrets out from your 12 words, which carry 128 bits.</p></div>
-          <div><h4>In flight</h4><p class="fig">72 <small>bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
+          <div><h4>In flight</h4><p class="fig">72 <small>or 80 bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
           <div><h4>Quantum</h4><p class="fig">about 2<sup><var>β</var>/2</sup></p><p>Shor's algorithm breaks the ordinary signature. Against the search, the best known quantum attack is Grover's: about that many evaluations at a target of <var>β</var> bits, run one after another. The level figures are classical.</p></div>
         </div>
         <div class="words">
-          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 72 is below 90.</p>
+          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 72 and 80 are both below 90.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1 and 8.3</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
         </div>
       </article>
@@ -408,7 +409,7 @@ OP_CHECKSIGVERIFY</code></pre>
           <div><h4>Assumed</h4><ul><li>Digests behave as random oracles</li><li>HASH160 cannot be inverted, and no second preimage is found</li><li>No other RIPEMD160 preimage of a commitment is found</li><li>Each opening has more than 2<sup>200</sup> values of its own</li><li>Script runs as Bitcoin Core runs it</li><li>A lock is spent once</li><li>No two locks share secrets</li></ul></div>
         </div>
         <div class="words">
-          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either.</p>
+          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either. Its engine is its own Swift and Kotlin code, written from Espresso's published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix G</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqsb-lean/README.md">Lean formalization</a></p>
         </div>
       </article>
@@ -422,7 +423,7 @@ OP_CHECKSIGVERIFY</code></pre>
     <div class="verify-card">
       <div class="verify-copy">
         <h2>Built on PQSB, verifiable on-chain.</h2>
-        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
+        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
         <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
         <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
       </div>
