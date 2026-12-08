@@ -15,6 +15,17 @@ final class FeeRatesTests: XCTestCase {
         XCTAssertEqual(rates?.satPerKwu(.slow), 250)
     }
 
+    func testSignetRatesAreHeldToTheCeiling() {
+        // blockstream.info's Signet estimates on 2026-12-08.
+        let rates = FeeRates.select(from: [1: 1999.408, 6: 1999.408, 25: 1999.408, 144: 0.1], network: .signet)
+        XCTAssertEqual(rates, FeeRates(fast: 5, normal: 5, slow: 1))
+    }
+
+    func testTheSignetCeilingLeavesOtherNetworksAlone() {
+        let rates = FeeRates.select(from: [1: 1999.408, 6: 1999.408, 144: 0.1], network: .bitcoin)
+        XCTAssertEqual(rates, FeeRates(fast: 1999.408, normal: 1999.408, slow: 1))
+    }
+
     func testMissingTargetTakesTheClosestFasterEstimate() {
         // No estimate for 6 blocks: 5 blocks confirms at least as soon.
         let rates = FeeRates.select(from: [1: 30, 3: 18, 5: 12, 10: 7, 144: 3], network: .bitcoin)

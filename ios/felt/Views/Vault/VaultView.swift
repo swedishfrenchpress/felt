@@ -63,6 +63,7 @@ struct VaultView: View {
             VStack(spacing: 12) {
                 if let notice {
                     InlineNotice(message: notice, severity: .error)
+                        .opaqueTextInBar()
                         .accessibilityIdentifier("vault-notice")
                 }
                 // One button gives way to the next with a fade, never a cut:
