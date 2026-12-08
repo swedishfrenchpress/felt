@@ -33,6 +33,19 @@ quantum vault, is shown with recordings from the app. No build step.
   preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
   same experimental notice as the banner at the top of the page. Bump the
   `?v=` on its two meta tags when it changes, so link previews refresh.
+- The Tulip theme: a small tulip fixed in the bottom left corner of the screen
+  turns the page into the app's Tulip look and back. On, only the hero shows,
+  the icon's grid is buds with its f in pink, the experimental notice keeps its
+  words without the white band, and `media/tulip-field.mp4` plays along the
+  bottom. The other page opens out of the tulip in a soft circle (one view
+  transition) and a tap part way turns it back; the keyboard and Reduce Motion
+  get one short fade, and Reduce Motion shows the film's still. Leaving puts
+  the page back where it was scrolled. `#tulip` opens the page in the theme.
+  Nothing of it is fetched until the tulip is reached for.
+  The film is a 1939 home movie of tulips from the Prelinger collection at the
+  Internet Archive (item `Medicusc1939_5`, public domain), slowed to half speed
+  and looped without a seam by `dev/tulip/make-website-loop.sh`. The versions
+  it was chosen from are in `dev/prototypes/website-tulip`.
 - `read-spend.py`: kept so links to it from the old guide still work.
 
 ## Deploy
