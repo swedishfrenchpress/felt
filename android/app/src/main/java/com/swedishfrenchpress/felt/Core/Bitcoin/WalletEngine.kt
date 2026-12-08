@@ -90,7 +90,7 @@ interface WalletEngine {
     suspend fun mempoolHistogram(): MempoolHistogram
 
     /** The server's fee estimates as rates per speed; null when it has none. */
-    suspend fun feeRates(): FeeRates?
+    suspend fun feeRates(serverUrl: String? = null): FeeRates?
 
     /**
      * Builds, without signing, the transaction [draft] describes at each

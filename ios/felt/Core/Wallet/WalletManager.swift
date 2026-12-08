@@ -615,21 +615,32 @@ final class WalletManager: ObservableObject {
     // MARK: - Sending
 
     /// The fee rate for each speed, from the server's estimates. Throws when
-    /// they cannot be loaded: the wallet never guesses a fee. A local Regtest,
-    /// whose server has no estimates, uses fixed rates instead.
+    /// they cannot be loaded: the wallet never guesses a fee. When the active
+    /// server has no estimates and the wallet is on the default server, the
+    /// other server (backup or own) is asked once without disturbing sync's
+    /// active server. A local Regtest, whose server has no estimates, uses
+    /// fixed rates instead.
     func loadFeeRates() async throws -> FeeRates {
         // A UI-test launch never talks to a server.
         guard IntegrationTestConfig.shouldSyncWithServer else { throw WalletError.feesUnavailable }
-        var estimates: [UInt16: Double] = [:]
-        do {
-            estimates = try await engine.feeEstimates()
-        } catch {
-            guard network == .regtest else { throw WalletError.feesUnavailable }
-        }
-        guard let rates = FeeRates.select(from: estimates, network: network) else {
+        let session = walletSession
+        let own = serverURL
+        if let rates = await fetchFeeRates(from: nil) { return rates }
+        guard walletSession == session, serverURL == own, let other = otherServer(),
+              let rates = await fetchFeeRates(from: other) else {
             throw WalletError.feesUnavailable
         }
         return rates
+    }
+
+    private func fetchFeeRates(from overrideURL: String?) async -> FeeRates? {
+        var estimates: [UInt16: Double] = [:]
+        do {
+            estimates = try await engine.feeEstimates(serverURL: overrideURL)
+        } catch {
+            guard network == .regtest else { return nil }
+        }
+        return FeeRates.select(from: estimates, network: network)
     }
 
     // MARK: - Blocks
