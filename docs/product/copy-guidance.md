@@ -98,9 +98,9 @@ Cashu Request payment, and NFC receive (Android-only surface).
   amount that came out under the balance, so no note says it. A problem with
   a mint is said on that mint's line in the route, after its balance and in
   a caution's words (the label's ink in light mode, orange in dark; never
-  red), never under the amount: "2 sat · too little to cover the fee"
-  (the maximum came out at nothing after fees; Max then goes), "2 sat · can't
-  send over Lightning", "1 sat · can't receive over Lightning".
+  red), never under the amount: "2 sat, too little to cover the fee"
+  (the maximum came out at nothing after fees; Max then goes), "2 sat, can't
+  send over Lightning", "1 sat, can't receive over Lightning".
   The note under the amount is for the amount only. It takes the conversion
   line, so it is written to fit one line, with no glyph: red words for an
   error, a caution's words for a caution. A
@@ -234,3 +234,10 @@ Rules this generalizes to:
 
 Both platforms hold these strings in one place (`SeedEntryCopy` in
 `SeedWordEntry.kt` and `SeedWordEntry.swift`).
+
+## No middot separators
+
+Never use middle dots (`·`, U+00B7) or bullet characters (`•`, U+2022) to join
+phrases, labels, or metadata in app copy (for example, `1,500 sat · Stateful · leaf 1`).
+Use plain punctuation (commas, parentheses) or separate lines/rows instead.
+Bullet characters are reserved strictly for password/seed-phrase masking (`••••••`).

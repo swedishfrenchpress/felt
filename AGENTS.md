@@ -14,6 +14,7 @@
 
 - Before building or changing UI, read `docs/product/DESIGN.md`.
 - Never draw liquid chrome or any rendered 3D object (crystal ball, chrome padlock, reflective metal, roses reflected in a surface). That look is retired. felt's pictures are blocks and grid cells drawn in code, or SF Symbols. See The No-Chrome Rule in `docs/product/DESIGN.md` §7.
+- Never use middle dots (`·`, U+00B7) or bullet characters (`•`, U+2022) as inline separators in app UI copy. Use plain punctuation (commas, parentheses) or separate lines/rows instead.
 
 ## Platforms
 
