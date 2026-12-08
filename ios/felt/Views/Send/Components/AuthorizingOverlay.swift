@@ -567,7 +567,6 @@ struct PaymentStatusView: View {
 /// one wait animation across the whole send flow.
 struct SpinnerRing: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var spinning = false
 
     var body: some View {

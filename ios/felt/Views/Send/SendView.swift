@@ -827,8 +827,8 @@ struct SendSheet: View {
             .padding(.bottom, 16)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(FeltMotion.reflow, value: isLoadingReview)
-        .animation(FeltMotion.reflow, value: feesUnavailable)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: isLoadingReview)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: feesUnavailable)
     }
 
     private var commitTitle: String {

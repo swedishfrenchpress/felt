@@ -38,11 +38,12 @@ struct HistoryView: View {
 
     @State private var visibleCount: Int = 30
     @State private var scrollResetToken: UInt = 0
+    @State private var hasBuiltCache = false
     @State private var cachedFiltered: [HistoryItem] = []
     @State private var cachedSections: [SectionWithOffset] = []
     @State private var cachedFirstId: String?
     @State private var timelineRevision: Int = 0
-    @State private var lastTimelineSignature: (count: Int, first: String?, last: String?) = (0, nil, nil)
+    @State private var lastTimelineIds: [String] = []
     private let pageStep: Int = 30
     private let prefetchLead: Int = 5
 
@@ -55,9 +56,19 @@ struct HistoryView: View {
         searchText.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
+    private var activeSnapshot: (sections: [SectionWithOffset], totalCount: Int, firstId: String?) {
+        if hasBuiltCache {
+            return (cachedSections, cachedFiltered.count, cachedFirstId)
+        }
+        let initialFiltered = computeFiltered(walletManager.transactions)
+        let initialVisible = Array(initialFiltered.prefix(visibleCount))
+        return (sectionsWithOffsets(for: initialVisible), initialFiltered.count, initialVisible.first?.id)
+    }
+
     var body: some View {
+        let snapshot = activeSnapshot
         Group {
-                if cachedFiltered.isEmpty {
+                if snapshot.totalCount == 0 {
                     // Don't show the empty state until the wallet's history has
                     // been read, so it never swoops in for a beat before a
                     // populated list arrives. The pre-load branch must be a
@@ -69,7 +80,7 @@ struct HistoryView: View {
                         Color.clear
                     }
                 } else {
-                    historyList(sections: cachedSections, totalCount: cachedFiltered.count, firstId: cachedFirstId)
+                    historyList(sections: snapshot.sections, totalCount: snapshot.totalCount, firstId: snapshot.firstId)
                 }
         }
             .navigationTitle("History")
@@ -141,7 +152,7 @@ struct HistoryView: View {
                     .environmentObject(walletManager)
             }
             .onAppear {
-                rebuildFiltered()
+                rebuildFiltered(seedTimeline: !hasBuiltCache)
             }
             .task {
                 // Opening History asks the server once, so a payment that just
@@ -239,15 +250,7 @@ struct HistoryView: View {
         visibleCount = min(visibleCount + pageStep, totalCount)
     }
 
-    private func rebuildFiltered() {
-        let txs = walletManager.transactions
-        let sig = (count: txs.count, first: txs.first?.id, last: txs.last?.id)
-        if sig.count != lastTimelineSignature.count
-            || sig.first != lastTimelineSignature.first
-            || sig.last != lastTimelineSignature.last {
-            lastTimelineSignature = sig
-            timelineRevision &+= 1
-        }
+    private func computeFiltered(_ txs: [HistoryItem]) -> [HistoryItem] {
         let filtered: [HistoryItem]
         switch filter {
         case .all:
@@ -259,11 +262,23 @@ struct HistoryView: View {
         }
         let query = trimmedSearchText
         if query.isEmpty {
-            cachedFiltered = filtered
-        } else {
-            cachedFiltered = filtered.filter { HistorySearch.matches(query: query, transaction: $0) }
+            return filtered
         }
+        return filtered.filter { HistorySearch.matches(query: query, transaction: $0) }
+    }
+
+    private func rebuildFiltered(seedTimeline: Bool = false) {
+        let txs = walletManager.transactions
+        let ids = txs.map(\.id)
+        if seedTimeline {
+            lastTimelineIds = ids
+        } else if ids != lastTimelineIds {
+            lastTimelineIds = ids
+            timelineRevision &+= 1
+        }
+        cachedFiltered = computeFiltered(txs)
         rebuildVisibleSections()
+        hasBuiltCache = true
     }
 
     private func rebuildVisibleSections() {
