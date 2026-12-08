@@ -1592,6 +1592,12 @@ green and inverted-ink blocks, read the tulip stages here instead:
   clips into the gitignored `ios/felt/Resources/TulipFootage/`; a build
   without them shows the bloom alone. They stay out of the repository and of
   any release until each archive source's rights are confirmed.
+  *Amended 2026-12-08:* the pink tulips clip is confirmed public domain (a
+  1939 home movie in the Prelinger collection at the Internet Archive, item
+  `Medicusc1939_5`, under the public domain mark). A loop cut from it is
+  committed for the website's Tulip theme as `website/media/tulip-field.mp4`
+  (`dev/tulip/make-website-loop.sh`). The app's copies and the black and white
+  clip stay as above.
 - Rules this bends, on purpose: the semantic-only palette (tulip pink and the
   leaf green are brand colours, defined in `Tulip` in
   `BlockConfirmationCard.swift`), the One Green Rule (green on stems and
