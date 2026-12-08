@@ -1,7 +1,7 @@
 # felt website
 
-One static, dark page for felt: an experimental bitcoin wallet for Bitcoin
-designers and developers, not safe for secure storage. Its first experiment, a
+One static, dark page for felt: an experimental bitcoin wallet for people who
+know Bitcoin well, not safe for secure storage. Its first experiment, a
 quantum vault, is shown with recordings from the app. No build step.
 
 - `index.html`: the page.
