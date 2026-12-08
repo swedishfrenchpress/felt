@@ -1,5 +1,6 @@
 /* felt. One dark page in the app's own type and UI highlights: San Francisco only,
-   black, white, the system greys, and green only where the app uses it.
+   black, white, the system greys, green only where the app uses it, and red
+   only on the headline's asterisk.
 
    Type roles, with Apple's own settings for SF on the web:
      display   80/1.05, 600, -0.015em   the hero headline
@@ -7,17 +8,7 @@
      lede      21/1.38, 400,  0.011em   the line under a heading
      body      17/1.5,  400, -0.022em   reading text
      meta      14/1.43, 400, -0.016em   small print beside a control
-     figure    40/1.1,  600, tabular    the vault's numbers
-     hand      Caveat, the one handwritten note on the headline */
-
-@font-face {
-  font-family: "Caveat";
-  font-style: normal;
-  font-weight: 500;
-  font-display: block;
-  src: url("fonts/caveat-note.woff2?v=2") format("woff2");
-  unicode-range: U+20, U+26, U+61, U+63, U+66, U+68, U+6B, U+6E, U+75, U+79;
-}
+     figure    40/1.1,  600, tabular    the vault's numbers */
 
 :root {
   color-scheme: dark;
@@ -26,6 +17,7 @@
   --ink-2: #a1a1a6;
   --ink-3: rgba(245, 245, 247, 0.28);
   --green: #30d158;
+  --red: #ff453a;
   --pencil: rgba(245, 245, 247, 0.74);
   --gutter: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
   --notice: 34px;
@@ -98,9 +90,9 @@ h2 {
 .sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
 html { scroll-padding-top: calc(var(--bar) + 20px); }
 
-.top { position: sticky; top: 0; z-index: 50; background: var(--bg); padding-top: env(safe-area-inset-top); }
+.top { position: sticky; top: 0; z-index: 50; background: var(--bg); }
 .top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 28px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
-.top .notice { box-sizing: border-box; min-height: var(--notice); margin: 0; padding: 9px var(--gutter); background: var(--ink); color: #3a3a3c; font-size: 12px; line-height: 1.4; letter-spacing: -0.005em; text-align: center; text-wrap: balance; }
+.top .notice { box-sizing: border-box; min-height: var(--notice); margin: 0; padding: calc(9px + env(safe-area-inset-top, 0px)) var(--gutter) 9px; background: var(--ink); color: #3a3a3c; font-size: 12px; line-height: 1.4; letter-spacing: -0.005em; text-align: center; text-wrap: balance; }
 .top .notice strong { color: #000; font-weight: 600; }
 .top .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 64px; }
 .top .side { display: flex; align-items: center; gap: clamp(18px, 3vw, 36px); }
@@ -133,53 +125,29 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 }
 .hero .lede { max-width: 30em; margin: 0.9em auto 0; }
 
-/* Hand-drawn note on "experimental" */
+/* Hand-drawn loop around "experimental", and an asterisk that is drawn in
+   white, then warms to red. */
 .noted { position: relative; white-space: nowrap; }
 .noted svg { position: absolute; overflow: visible; fill: none; stroke: var(--pencil); stroke-linecap: round; stroke-linejoin: round; }
 .noted path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 220ms cubic-bezier(0.55, 0.1, 0.35, 1) forwards; }
 .loop { left: -0.3em; top: -0.04em; width: calc(100% + 0.62em); height: calc(100% + 0.2em); }
 .loop path { stroke-width: 2.4; animation-duration: 700ms; animation-timing-function: cubic-bezier(0.5, 0.05, 0.3, 1); animation-delay: 650ms; }
-.asterisk { left: calc(100% + 0.2em); top: -0.04em; width: 0.36em; height: 0.36em; stroke-width: 2.6; }
+.asterisk { left: calc(100% + 0.2em); top: -0.04em; width: 0.36em; height: 0.36em; stroke-width: 2.6; stroke: var(--ink); animation: warm 1100ms cubic-bezier(0.65, 0, 0.35, 1) 2350ms forwards; }
 .asterisk path:nth-child(1) { animation-delay: 1380ms; }
 .asterisk path:nth-child(2) { animation-delay: 1620ms; animation-duration: 190ms; }
 .asterisk path:nth-child(3) { animation-delay: 1840ms; animation-duration: 190ms; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-
-.note {
-  position: absolute;
-  left: calc(100% + 1.45em);
-  top: -0.36em;
-  font-family: "Caveat", "Bradley Hand", "Segoe Print", cursive;
-  font-weight: 500;
-  font-size: 0.4em;
-  line-height: 1;
-  letter-spacing: 0.01em;
-  color: var(--pencil);
-  text-decoration: none;
-  transform: rotate(-7deg);
-  transform-origin: left center;
-  padding: 0.2em 0.12em;
-  -webkit-mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
-  mask-image: linear-gradient(90deg, #000 45%, transparent 55%);
-  -webkit-mask-size: 240% 100%;
-  mask-size: 240% 100%;
-  -webkit-mask-position: 100% 0;
-  mask-position: 100% 0;
-  animation: write 820ms cubic-bezier(0.45, 0.05, 0.55, 0.95) 2120ms forwards;
-}
-@keyframes write { to { -webkit-mask-position: 0 0; mask-position: 0 0; } }
+@keyframes warm { to { stroke: var(--red); } }
 
 @media (max-width: 700px) {
-  .hero h1 { padding-top: 0.5em; }
   .loop { left: -0.22em; width: calc(100% + 0.44em); }
   .loop path { stroke-width: 3.6; }
   .asterisk { left: calc(100% + 0.06em); top: -0.06em; }
-  .note { left: auto; right: 0.1em; top: auto; bottom: calc(100% + 0.14em); font-size: 0.48em; transform: rotate(-4deg); transform-origin: right center; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .noted path { animation: none; stroke-dashoffset: 0; }
-  .note { animation: none; -webkit-mask-image: none; mask-image: none; }
+  .asterisk { animation-delay: 300ms; }
 }
 
 /* ── Calls to action */
@@ -222,12 +190,14 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 
 /* ── Experiments: each one a closed box that opens to reveal its story */
 
-.exp-intro { display: grid; justify-items: center; text-align: center; padding-block: clamp(120px, 17vh, 184px) 0; }
+.exp-intro { display: grid; justify-items: center; text-align: center; padding-block: clamp(120px, 17vh, 184px) clamp(36px, 5vh, 52px); }
+.exp-head { display: grid; justify-items: center; }
+.exp + .exp .exp-head { padding-top: 12px; }
 .exp-intro .lede { max-width: 30em; margin: 0.9em auto 0; }
 
 .exp-card {
   display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(18px, 3vw, 32px);
-  width: 100%; max-width: 46rem; margin-top: clamp(36px, 5vh, 52px); padding: clamp(18px, 3vw, 28px);
+  width: 100%; max-width: 46rem; padding: clamp(18px, 3vw, 28px);
   border: 0; border-radius: 28px; background: #101012; color: var(--ink);
   font: inherit; text-align: left; cursor: pointer;
   transition: background-color 200ms ease, transform 160ms var(--ease-out);
@@ -240,19 +210,22 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .exp-lock i { border-radius: 28%; background: var(--ink); opacity: 0.16; transition: opacity 260ms var(--ease-out); }
 .exp-lock i.body { opacity: 0.9; }
 .exp-lock i.shackle { opacity: 0.9; }
-.experiments.open .exp-lock i.body { opacity: 0.5; }
-.experiments.open .exp-lock i.shackle { opacity: 1; }
+.exp.open .exp-lock i.shackle { opacity: 1; }
 
 .exp-text { display: grid; gap: 4px; min-width: 0; }
 .exp-title { font-family: var(--display); font-size: clamp(22px, 2.4vw, 28px); line-height: 1.15; font-weight: 600; letter-spacing: -0.006em; }
 .exp-sub { font-size: 15px; line-height: 1.45; letter-spacing: -0.012em; color: var(--ink-2); text-wrap: pretty; }
-.exp-act { font-size: 15px; font-weight: 600; letter-spacing: -0.016em; }
-.exp-act .when-open, .experiments.open .exp-act .when-shut { display: none; }
-.experiments.open .exp-act .when-open { display: inline; }
+/* Both labels share one cell, so the column is as wide as the wider one and
+   the text beside it never re-wraps when the label changes. */
+.exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; }
+.exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out); }
+.exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; }
+.exp.open .exp-act .when-open { opacity: 1; }
 
 .js .exp-body { display: none; }
-.js .experiments.open .exp-body { display: block; }
+.js .exp.open .exp-body { display: block; }
 html:not(.js) .exp-act, html:not(.js) .exp-end { display: none; }
+html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 
 .exp-end { display: grid; justify-items: center; padding-top: clamp(56px, 8vh, 88px); }
 .exp-close {
@@ -269,7 +242,7 @@ html:not(.js) .exp-act, html:not(.js) .exp-end { display: none; }
   .exp-act { grid-column: 2; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .exp-card, .exp-close, .exp-lock i { transition: none; }
+  .exp-card, .exp-close { transition: none; }
   .exp-card:active, .exp-close:active { transform: none; }
 }
 
@@ -798,6 +771,13 @@ footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
 
 .foot .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 24px; padding-top: clamp(64px, 10vh, 96px); }
 .foot ul li { text-wrap: balance; }
+/* An experiment's footer parts show only while its box is open, and fade in
+   where they stand: opacity and a little blur, nothing moves. */
+.js .foot [data-exp]:not(.on) { display: none; }
+.foot [data-exp].fresh { animation: settle 520ms var(--ease-out) both; }
+@keyframes settle { from { opacity: 0; filter: blur(4px); } }
+@keyframes settle-still { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .foot [data-exp].fresh { animation: settle-still 300ms var(--ease-out) both; } }
 .foot .group { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); margin-bottom: 10px; }
 .foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 17px; line-height: 1.35; color: var(--ink-2); }
 .foot ul a { color: var(--ink); text-decoration: none; transition: color 160ms ease; }
@@ -812,8 +792,8 @@ footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
 .foot .fine { font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 
 
-.mark { position: relative; height: var(--h, 300px); max-width: 1600px; margin: clamp(56px, 8vh, 88px) auto 0; padding-inline: var(--gutter); }
-.mark canvas { display: block; margin-inline: auto; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.mark { position: relative; height: var(--h, min(calc(50vw + 15px), calc(42svh + 60px))); max-width: 1600px; margin: clamp(56px, 8vh, 88px) auto 0; padding-inline: var(--gutter); }
+.mark canvas { display: block; margin-inline: auto; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 
 html:not(.js) .mark { display: none; }
 html:not(.js) .foot { padding-bottom: 24px; }

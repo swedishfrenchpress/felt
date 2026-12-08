@@ -10,7 +10,8 @@
 <script defer src="/_vercel/insights/script.js"></script>
 <meta name="description" content="felt is an experimental, open-source Bitcoin wallet for iPhone, made for Bitcoin designers and developers to try new ideas on a real phone. Not safe for secure storage.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#000000">
+<!-- The top of the page is the white experimental banner, so the browser bar matches it. -->
+<meta name="theme-color" content="#f5f5f7">
 <link rel="canonical" href="https://feltwallet.com/">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="felt">
@@ -28,9 +29,13 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for Bitcoin designers and developers, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="preload" href="fonts/caveat-note.woff2?v=2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=52">
-<script>document.documentElement.classList.add("js")</script>
+<link rel="stylesheet" href="styles.css?v=59">
+<script>
+  // Set before first paint, so the masthead's room is there from the start
+  // and nothing drops when the page's own script runs at the end.
+  document.documentElement.classList.add("js");
+  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("masthead");
+</script>
 </head>
 <body>
 
@@ -60,7 +65,7 @@
 <main>
 
   <section class="wrap hero">
-    <h1>An <span class="noted">experimental<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg><span class="note" aria-hidden="true">fun &amp; hacky</span></span><br>bitcoin wallet.</h1>
+    <h1>An <span class="noted">experimental<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg></span><br>bitcoin wallet.</h1>
     <p class="lede">felt is an open-source Bitcoin wallet for iPhone, made for Bitcoin designers and developers to try new ideas on a real phone. It is not safe for secure storage.</p>
     <div class="cta" id="get">
       <div class="buttons">
@@ -76,13 +81,19 @@
     <div class="wrap exp-intro">
       <h2>Experiments</h2>
       <p class="lede">New Bitcoin ideas, built into the wallet to try on a real phone. One so far, with more to come.</p>
-      <button type="button" class="exp-card" id="vault-toggle" aria-expanded="false" aria-controls="vault-body">
-        <span class="exp-lock" id="vault-lock" aria-hidden="true"></span>
+    </div>
+
+    <!-- One experiment: a box that opens to reveal its body. Copy this block
+         for the next one; the script finds every .exp on its own. -->
+    <div class="exp" id="vault">
+    <div class="wrap exp-head">
+      <button type="button" class="exp-card" aria-expanded="false" aria-controls="vault-body">
+        <span class="exp-lock" data-glyph="padlock" aria-hidden="true"></span>
         <span class="exp-text">
           <span class="exp-title">Quantum vault</span>
           <span class="exp-sub">Bitcoin guarded by 79 hash-locked secrets as well as a key, on Bitcoin as it is today. After a design published by Espresso Systems.</span>
         </span>
-        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open">Close</span></span>
+        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open" aria-hidden="true">Close</span></span>
       </button>
     </div>
 
@@ -247,8 +258,9 @@
   </section>
 
       <div class="wrap exp-end">
-        <button type="button" class="exp-close" id="vault-close" aria-controls="vault-body">Close the quantum vault</button>
+        <button type="button" class="exp-close" aria-controls="vault-body">Close the quantum vault</button>
       </div>
+    </div>
     </div>
   </section>
 
@@ -269,6 +281,8 @@
 
 <footer>
   <div class="wrap foot">
+    <!-- Groups marked data-exp belong to an experiment and join the footer
+         only while its box is open. The first two never move. -->
     <nav class="groups" aria-label="Links">
       <div>
         <p class="group">felt</p>
@@ -279,6 +293,14 @@
         </ul>
       </div>
       <div>
+        <p class="group">Get it</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
+          <li><a href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
+        </ul>
+      </div>
+      <div data-exp="vault">
         <p class="group">The vault</p>
         <ul>
           <li><a href="#story">How it opens</a></li>
@@ -286,7 +308,7 @@
           <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
         </ul>
       </div>
-      <div>
+      <div data-exp="vault">
         <p class="group">Vault credits</p>
         <ul>
           <li><a href="https://espressosys.com">Espresso Systems</a></li>
@@ -295,17 +317,9 @@
           <li>Binohash by Robin Linus</li>
         </ul>
       </div>
-      <div>
-        <p class="group">Get it</p>
-        <ul>
-          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
-          <li><a href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a></li>
-          <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
-        </ul>
-      </div>
     </nav>
     <div class="legal">
-      <p class="disclaimer"><strong>Experimental.</strong> felt is an open-source wallet for Bitcoin designers and developers, and it is not safe for secure storage. Its quantum vault follows a design published by Espresso Systems; felt is independent and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</p>
+      <p class="disclaimer"><strong>Experimental.</strong> felt is an open-source wallet for Bitcoin designers and developers, and it is not safe for secure storage.<span data-exp="vault"> Its quantum vault follows a design published by Espresso Systems; felt is independent and is not affiliated with, endorsed by, or sponsored by Espresso Systems.</span></p>
       <p class="fine">Unaudited. Use only an amount you could lose.</p>
     </div>
   </div>
@@ -328,8 +342,7 @@
     var top = document.getElementById("top");
     var mast = document.querySelector(".mast .icon");
     var slot = top && top.querySelector(".home .icon");
-    if (!mast || !slot || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    document.documentElement.classList.add("masthead");
+    if (!mast || !slot || !document.documentElement.classList.contains("masthead")) return;
     var start = 0, end = 0, scale = 1;
     function measure() {
       mast.style.transform = "none";
@@ -350,65 +363,103 @@
     addEventListener("resize", measure);
   })();
 
-  // The experiments: each is a closed box that opens to reveal its story.
-  // The quantum vault's box shows a padlock in cells whose shackle lifts open.
+  // The experiments: each .exp is a closed box that opens to reveal its body.
+  // A padlock glyph is drawn in cells, and its shackle lifts when the box opens.
   (function () {
-    var sec = document.getElementById("experiments");
-    var toggle = document.getElementById("vault-toggle");
-    var close = document.getElementById("vault-close");
-    var body = document.getElementById("vault-body");
-    var lock = document.getElementById("vault-lock");
-    if (!sec || !toggle || !body || !lock) return;
+    var exps = [].slice.call(document.querySelectorAll(".exp"));
+    if (!exps.length) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
     var SHUT = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6] };
     var OPEN = { 0: [3, 4, 5], 1: [2, 6], 2: [2], 3: [2] };
     var BODY = { 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
-    var cells = {};
-    for (var r = 0; r < 9; r++) {
-      var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
-      cols.forEach(function (c) {
-        var i = document.createElement("i");
-        i.style.gridRow = r + 1; i.style.gridColumn = c + 1;
-        if ((BODY[r] || []).indexOf(c) >= 0) i.className = "body";
-        lock.appendChild(i); cells[r + "," + c] = i;
-      });
-    }
-    function shackle(map) {
-      Object.keys(cells).forEach(function (k) {
-        var rc = k.split(","), on = (map[rc[0]] || []).indexOf(+rc[1]) >= 0;
-        cells[k].classList.toggle("shackle", on);
-      });
-    }
-    shackle(SHUT);
 
-    function set(open) {
-      if (sec.classList.contains("open") === open) return;
-      sec.classList.toggle("open", open);
-      toggle.setAttribute("aria-expanded", String(open));
-      shackle(open ? OPEN : SHUT);
-      if (open && !still.matches && body.animate) {
-        body.animate([{ opacity: 0, transform: "translateY(12px)" }, { opacity: 1, transform: "none" }],
-          { duration: 420, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+    function padlock(lock) {
+      var cells = {};
+      for (var r = 0; r < 9; r++) {
+        var cols = r < 8 ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [1, 2, 3, 4, 5, 6, 7];
+        cols.forEach(function (c) {
+          var i = document.createElement("i");
+          i.style.gridRow = r + 1; i.style.gridColumn = c + 1;
+          if ((BODY[r] || []).indexOf(c) >= 0) i.className = "body";
+          lock.appendChild(i); cells[r + "," + c] = i;
+        });
       }
-      dispatchEvent(new Event("scroll"));
+      return function (open) {
+        var map = open ? OPEN : SHUT;
+        Object.keys(cells).forEach(function (k) {
+          var rc = k.split(",");
+          cells[k].classList.toggle("shackle", (map[rc[0]] || []).indexOf(+rc[1]) >= 0);
+        });
+      };
     }
-    toggle.addEventListener("click", function () { set(!sec.classList.contains("open")); });
-    if (close) close.addEventListener("click", function () {
-      set(false);
-      toggle.scrollIntoView({ block: "center" });
-      toggle.focus({ preventScroll: true });
-    });
 
-    // A link into the vault opens its box first, so the page can scroll to it.
-    function inside(hash) { return hash && hash.length > 1 && body.querySelector(hash.replace(/[^#\w-]/g, "")) !== null; }
+    var all = exps.map(function (exp) {
+      var toggle = exp.querySelector(".exp-card"), body = exp.querySelector(".exp-body");
+      if (!toggle || !body) return null;
+      var lock = exp.querySelector('.exp-lock[data-glyph="padlock"]');
+      var shackle = lock ? padlock(lock) : function () {};
+      shackle(false);
+      function set(open) {
+        if (exp.classList.contains("open") === open) return;
+        exp.classList.toggle("open", open);
+        toggle.setAttribute("aria-expanded", String(open));
+        if (exp.id) show(exp.id, open);
+        shackle(open);
+        // The body rises a little as it fades in; with Reduce Motion it only fades.
+        if (open && body.animate) {
+          body.animate(still.matches
+            ? [{ opacity: 0 }, { opacity: 1 }]
+            : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+            { duration: still.matches ? 180 : 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        }
+        dispatchEvent(new Event("scroll"));
+      }
+      toggle.addEventListener("click", function () { set(!exp.classList.contains("open")); });
+      var close = exp.querySelector(".exp-close");
+      if (close) close.addEventListener("click", function () {
+        set(false);
+        toggle.scrollIntoView({ block: "center" });
+        toggle.focus({ preventScroll: true });
+      });
+      return { body: body, set: set };
+    }).filter(Boolean);
+
+    // The footer follows the open experiments: their groups take their place
+    // at once, out of view, and fade in the first time the footer is seen.
+    var foot = document.querySelector("footer"), seen = false, waiting = [];
+    function show(id, open) {
+      [].slice.call(document.querySelectorAll('[data-exp="' + id + '"]')).forEach(function (el, k) {
+        el.classList.toggle("on", open);
+        el.classList.remove("fresh");
+        if (!open) return;
+        el.style.animationDelay = still.matches ? "0ms" : [0, 60, 100, 130][Math.min(k, 3)] + "ms";
+        if (seen) el.classList.add("fresh"); else waiting.push(el);
+      });
+    }
+    if (foot && "IntersectionObserver" in window) {
+      new IntersectionObserver(function (e) {
+        seen = e[0].isIntersecting;
+        if (seen) { waiting.forEach(function (el) { if (el.classList.contains("on")) el.classList.add("fresh"); }); waiting = []; }
+      }).observe(foot);
+    }
+
+    // A link into an experiment opens its box first, so the page can scroll to it.
+    function owner(hash) {
+      var id = hash && hash.length > 1 ? decodeURIComponent(hash.slice(1)) : "";
+      var target = id && document.getElementById(id);
+      if (!target) return null;
+      for (var i = 0; i < all.length; i++) if (all[i].body.contains(target)) return { exp: all[i], target: target };
+      return null;
+    }
     document.addEventListener("click", function (e) {
       var a = e.target.closest && e.target.closest('a[href^="#"]');
-      if (a && inside(a.getAttribute("href"))) set(true);
+      var hit = a && owner(a.getAttribute("href"));
+      if (hit) hit.exp.set(true);
     });
-    if (inside(location.hash)) {
-      set(true);
-      var target = body.querySelector(location.hash);
-      if (target) requestAnimationFrame(function () { target.scrollIntoView(); });
+    var landed = owner(location.hash);
+    if (landed) {
+      landed.exp.set(true);
+      requestAnimationFrame(function () { landed.target.scrollIntoView(); });
     }
   })();
 
