@@ -94,6 +94,12 @@ presenting the vault as theirs (below).
   a vault already used ("This vault was used already").
 - **Moving back takes a moment.** The search is the phone trying transactions
   until one fits nine of the vault's 79 secrets.
+- **Moves are not payments.** In Recent activity and History the two
+  payments read "Moved into vault" and "Moved out of vault", with the vault's
+  mark and no plus sign, and a move back is never announced as bitcoin
+  received. Each receipt shows the vault's padlock and opens the other half;
+  the move out adds up what went in, the fee, and what came back. Earlier
+  moves are found from the words too.
 - **Your 12 words cover the vault.** Its secrets are worked out from the words,
   and what it holds is read from the wallet's own payments. Nothing else is
   backed up.

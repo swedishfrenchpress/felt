@@ -48,6 +48,10 @@ final class VaultManager: ObservableObject {
     /// The search for the vault's spend, core by core, while it runs and once
     /// it has found the spend. `nil` when no search was run, or it was stopped.
     @Published private(set) var search: VaultSearchBoard?
+    /// Every payment into or out of one of this wallet's vaults, by
+    /// transaction ID: the vault in use and every one used before it, found
+    /// again from the words after a restore.
+    @Published private(set) var moves: [String: VaultMove] = [:]
 
     private weak var wallet: WalletManager?
     private var watching: AnyCancellable?
@@ -130,6 +134,7 @@ final class VaultManager: ObservableObject {
             emptyAt = nil
             usedAddresses = []
             usedOwner = ""
+            if !moves.isEmpty { moves = [:] }
             return
         }
         let network = wallet.network
@@ -141,6 +146,9 @@ final class VaultManager: ObservableObject {
             usedOwner = owner
             usedAddresses = []
         }
+        // The moves known from before, at once, so a row never reads as a
+        // payment with someone else while the vaults are looked at again.
+        show(loadTrips(mnemonic: mnemonic, network: network))
         EspressoChecks.shared.use(owner: owner, network: network)
         var record = load(mnemonic: mnemonic, network: network)
         // BDK only persists used state from transactions in its store; re-mark
@@ -199,6 +207,8 @@ final class VaultManager: ObservableObject {
                 return
             }
             emptyAt = nil
+            note(VaultTrip(fundingID: coin.txid, spendID: coin.spentBy, held: coin.amount, level: vault.level),
+                 mnemonic: mnemonic, network: network)
 
             if record.level != vault.level {
                 record.level = vault.level
@@ -268,18 +278,25 @@ final class VaultManager: ObservableObject {
         }
     }
 
-    /// Wallets whose earlier vaults were handed to `EspressoChecks` this run.
-    private var espressoRegistered: Set<String> = []
+    /// Wallets whose earlier vaults were all found this run.
+    private var earlierFound: Set<String> = []
 
-    /// The vaults this wallet used before the current one, handed to
-    /// `EspressoChecks` once per wallet each run, so their receipts show
-    /// Espresso's check too: a vault used up before Espresso's record was
-    /// kept, or one found again after a restore. Bitcoin's main network only.
+    /// The vaults this wallet used before the current one, looked for once
+    /// per wallet each run: each one's trip is kept, so its payments read as
+    /// vault moves (a vault used before trips were kept, or one found again
+    /// after a restore), and on Bitcoin's main network it is handed to
+    /// `EspressoChecks` so its receipts show Espresso's check too.
+    ///
+    /// Every vault below the one in use was used, so each must have a coin.
+    /// One missing means the wallet's history is not all read yet, and the
+    /// next look tries again.
     private func registerEarlierVaults(
         mnemonic: String, network: BitcoinNetwork, below index: Int, owner: String, wallet: WalletManager
     ) async {
-        guard index > 0, EspressoChecks.shared.isFollowing, !espressoRegistered.contains(owner) else { return }
+        guard index > 0, !earlierFound.contains(owner) else { return }
+        var foundAll = true
         for earlier in 0..<index {
+            var found = false
             for candidateLevel in Self.availableLevels {
                 guard let vault = vault(mnemonic: mnemonic, network: network, index: earlier, level: candidateLevel) else { continue }
                 let coin: ScriptCoin?
@@ -290,16 +307,71 @@ final class VaultManager: ObservableObject {
                     return
                 }
                 guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-                if let coin, let spend = coin.spentBy {
+                guard let coin else { continue }
+                found = true
+                note(VaultTrip(fundingID: coin.txid, spendID: coin.spentBy, held: coin.amount, level: vault.level),
+                     mnemonic: mnemonic, network: network)
+                if EspressoChecks.shared.isFollowing, let spend = coin.spentBy {
                     EspressoChecks.shared.watch(
                         funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
                         spendHeight: height(spend, in: wallet)
                     )
-                    break
                 }
+                break
             }
+            if !found { foundAll = false }
         }
-        espressoRegistered.insert(owner)
+        if foundAll { earlierFound.insert(owner) }
+    }
+
+    // MARK: - Vault moves
+
+    /// The vault move this payment is, if it is one. A payment to a vault's
+    /// address counts even before its trip is kept: it is named the moment
+    /// it is sent.
+    func move(for transaction: WalletTransaction) -> VaultMove? {
+        if let move = moves[transaction.id] { return move }
+        guard transaction.type == .outgoing, !transaction.isSelfTransfer,
+              let address = transaction.address, isNamedVault(address) else { return nil }
+        return .into(VaultTrip(
+            fundingID: transaction.id, spendID: nil, held: transaction.amount,
+            level: status?.level ?? selectedLevel
+        ))
+    }
+
+    /// True for a payment into or out of one of this wallet's vaults: never
+    /// an arrival, whatever its direction.
+    func isMove(_ txid: String) -> Bool { moves[txid] != nil }
+
+    /// Keeps a trip, or what was learned about one, and shows it.
+    private func note(_ trip: VaultTrip, mnemonic: String, network: BitcoinNetwork) {
+        guard let trips = VaultMove.noting(trip, in: loadTrips(mnemonic: mnemonic, network: network)) else { return }
+        if let data = try? JSONEncoder().encode(trips) {
+            UserDefaults.standard.set(data, forKey: tripsKey(mnemonic: mnemonic, network: network))
+        }
+        show(trips)
+    }
+
+    #if DEBUG
+    /// Made-up trips for the catalogue's vault move pages.
+    func showTripsForPreview(_ trips: [VaultTrip]) { show(trips) }
+    #endif
+
+    private func show(_ trips: [VaultTrip]) {
+        let index = VaultMove.index(trips)
+        if index != moves { moves = index }
+    }
+
+    /// Trips are kept apart from the vault's record, which is saved whole
+    /// from copies read earlier: a copy saved late never loses a trip.
+    private func tripsKey(mnemonic: String, network: BitcoinNetwork) -> String {
+        "vault.trips.v1.\(network.rawValue).\(Self.walletTag(mnemonic))"
+    }
+
+    private func loadTrips(mnemonic: String, network: BitcoinNetwork) -> [VaultTrip] {
+        guard let data = UserDefaults.standard.data(forKey: tripsKey(mnemonic: mnemonic, network: network)),
+              let trips = try? JSONDecoder().decode([VaultTrip].self, from: data) else { return [] }
+        return trips
     }
 
     /// The height of the block a transaction of this wallet is in, for the block card.
@@ -479,6 +551,10 @@ final class VaultManager: ObservableObject {
                 record.checkpoint = nil
                 record.elapsedBeforePause = nil
                 save(record, mnemonic: mnemonic, network: network)
+                // Known as a move back before the wallet first sees it, so
+                // it never arrives as a payment received.
+                note(VaultTrip(fundingID: coin.txid, spendID: spend.txid, held: coin.amount, level: activeLevel),
+                     mnemonic: mnemonic, network: network)
             }
 
             // Shown as on its way only once the server has taken it: until

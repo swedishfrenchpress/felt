@@ -264,7 +264,8 @@ struct HistoryView: View {
         if query.isEmpty {
             return filtered
         }
-        return filtered.filter { HistorySearch.matches(query: query, transaction: $0) }
+        let vault = VaultManager.shared
+        return filtered.filter { HistorySearch.matches(query: query, transaction: $0, vaultMove: vault.move(for: $0)) }
     }
 
     private func rebuildFiltered(seedTimeline: Bool = false) {
@@ -414,12 +415,14 @@ struct HistoryView: View {
 
 /// History search matching, extracted from HistoryView so it is unit-testable.
 /// The title matches case-insensitively; the amount matches as a substring of
-/// its raw value, and an address or transaction ID by any part of it.
+/// its raw value, and an address or transaction ID by any part of it. A vault
+/// move also matches the vault's name, "Quantum vault".
 enum HistorySearch {
-    static func matches(query: String, transaction: WalletTransaction) -> Bool {
+    static func matches(query: String, transaction: WalletTransaction, vaultMove: VaultMove? = nil) -> Bool {
         let query = normalized(query)
         guard !query.isEmpty else { return true }
-        if transaction.displayTitle.lowercased().contains(query) { return true }
+        if transaction.displayTitle(vaultMove: vaultMove).lowercased().contains(query) { return true }
+        if vaultMove != nil, "quantum vault".contains(query) { return true }
         if "\(transaction.amount)".contains(query) { return true }
         if let address = transaction.address, address.lowercased().contains(query) { return true }
         if transaction.id.lowercased().contains(query) { return true }
