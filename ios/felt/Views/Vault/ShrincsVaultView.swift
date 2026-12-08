@@ -597,7 +597,11 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             }
         case .confirmed:
             if controller.isMainnet {
-                "\(sats(state.receivedSats)) back in your Bitcoin wallet"
+                if let payout = state.btcPayoutSats, payout > 0 {
+                    "\(sats(payout)) back in your Bitcoin wallet"
+                } else {
+                    "\(sats(state.receivedSats)) sent from Liquid vault"
+                }
             } else {
                 "\(sats(state.receivedSats)) back · \(state.networkLabel)"
             }

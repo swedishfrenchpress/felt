@@ -89,7 +89,7 @@ struct BlockstreamEsploraCheck: Equatable {
                 id: "program",
                 title: "Pruned Simplicity program",
                 detail: hasProgram
-                    ? "Unused stateless subtree pruned on-chain to \((prunedProgramBytes ?? 0).formatted()) bytes."
+                    ? "Unused stateless branch pruned to \((prunedProgramBytes ?? 0).formatted()) bytes on-chain."
                     : "Missing Simplicity program bytes in witness.",
                 passed: hasProgram
             ),

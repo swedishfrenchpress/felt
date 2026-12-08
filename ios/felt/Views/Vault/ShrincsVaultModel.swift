@@ -113,6 +113,8 @@ struct ShrincsVaultState: Equatable {
     var confirmedHeight: UInt32?
     /// Bitcoin mainnet payout transaction ID returned by SideSwap on peg-out.
     var btcPayoutTxid: String?
+    /// Exact Bitcoin mainnet payout amount in sats returned by SideSwap on peg-out.
+    var btcPayoutSats: UInt64?
     /// Measured values from the most recent real `ShrincsEngine.spend` call.
     var lastPrunedProgramBytes: Int?
     var lastWitnessBytes: Int?
@@ -749,6 +751,7 @@ final class ShrincsVaultController: ObservableObject {
                 state.spendTxid = nil
                 state.confirmedHeight = nil
                 state.btcPayoutTxid = nil
+                state.btcPayoutSats = nil
                 pegOutStatusText = nil
                 blockstreamCheck = .waitingForSpend(
                     cmr: state.cmr,
@@ -846,6 +849,7 @@ final class ShrincsVaultController: ObservableObject {
                let entry = status.list.first {
                 if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
                     state.btcPayoutTxid = payoutTxid
+                    state.btcPayoutSats = entry.payout
                     pegOutStatusText = "Sent back to your Bitcoin wallet"
                     clearActivePegOut()
                     state.stage = .confirmed(path: path)
@@ -1110,6 +1114,7 @@ final class ShrincsVaultController: ObservableObject {
         chainSteps = nil
         pegOutStatusText = nil
         state.btcPayoutTxid = nil
+        state.btcPayoutSats = nil
         state.stage = .signing(path: path)
         showsSigning = true
 
@@ -1239,6 +1244,7 @@ final class ShrincsVaultController: ObservableObject {
                             self.pegOutStatusText = Self.describePegOut(entry)
                             if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
                                 self.state.btcPayoutTxid = payoutTxid
+                                self.state.btcPayoutSats = entry.payout
                                 self.state.utxo = nil
                                 self.clearActivePegOut()
                                 self.state.stage = .confirmed(path: path)

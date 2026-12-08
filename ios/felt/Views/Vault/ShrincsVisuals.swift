@@ -449,7 +449,7 @@ struct ShrincsChainAssemblyView: View {
                         .opacity(isDone ? 0 : 1)
                         .blur(radius: isDone && !reduceMotion ? 2 : 0)
                         .accessibilityHidden(isDone)
-                    sentence(lead: "Signed. ", rest: doneCopy)
+                    sentence(lead: doneLead, rest: doneCopy)
                         .opacity(isDone ? 1 : 0)
                         .blur(radius: isDone || reduceMotion ? 0 : 2)
                         .accessibilityHidden(!isDone)
@@ -469,7 +469,7 @@ struct ShrincsChainAssemblyView: View {
 
                 Text(path.isStateless
                      ? "FORS subsets and two XMSS layers collapse into the same 32-byte public key root."
-                     : "Each cell is one SHA-256 chain step. All 64 chains fold into leaf \(leafNumber) and climb to the root.")
+                     : "Each cell is one of 64 SHA-256 chains. All 64 fold into leaf \(leafNumber) and climb to the root.")
                     .cashuText(.metadata)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -568,9 +568,13 @@ struct ShrincsChainAssemblyView: View {
         return formatMs(max(shown, displayMs > 0 ? 1 : 0))
     }
 
-    private var doneCopy: String {
+    private var doneLead: String {
         let dur = displayMs == 0 ? "under 1 ms" : formatMs(displayMs)
-        return "Verified on the Simplicity BitMachine in \(dur). Sending to Liquid."
+        return "Signed in \(dur). "
+    }
+
+    private var doneCopy: String {
+        "Verified on the Simplicity BitMachine. Sending to Liquid."
     }
 
     private func drawChains(in ctx: inout GraphicsContext, size: CGSize, at now: Date) {
@@ -754,6 +758,12 @@ struct ShrincsFootprintStrip: View {
                     }
                     .accessibilityElement(children: .combine)
                 }
+
+                Text("Raw SHRINCS signature bytes vs. full PQSB transaction vB. On Liquid, Simplicity also adds the pruned program and execution-budget padding.")
+                    .cashuText(.caption)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 2)
             }
         }
         .onChange(of: activePath.isStateless) { _, isStateless in
