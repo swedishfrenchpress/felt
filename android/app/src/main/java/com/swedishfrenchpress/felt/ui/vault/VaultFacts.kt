@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AltRoute
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
@@ -50,6 +51,8 @@ data class VaultFact(
         data object Search : Mark
         data object Hand : Mark
         data object Exclamation : Mark
+        /** Two paths from one place: the SHRINCS key's two branches. */
+        data object Branch : Mark
     }
 }
 
@@ -138,6 +141,7 @@ private val VaultFact.Mark.glyph: ImageVector
         VaultFact.Mark.Search -> Icons.Outlined.Search
         VaultFact.Mark.Hand -> Icons.Outlined.PanTool
         VaultFact.Mark.Exclamation -> Icons.Outlined.PriorityHigh
+        VaultFact.Mark.Branch -> Icons.Outlined.AltRoute
         // Drawn as text, never as a glyph.
         is VaultFact.Mark.Text -> Icons.Outlined.Lock
     }

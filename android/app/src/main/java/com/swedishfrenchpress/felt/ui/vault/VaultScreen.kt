@@ -23,6 +23,22 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultSnapshot
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 
 /** While the vault's screen waits on the network it looks this often. */
 private const val WAITING_SYNC_MS = 20_000L
@@ -42,8 +58,23 @@ fun VaultScreen(
     onReceive: () -> Unit,
     /** Espresso's list of vault spends, read for the vault once its bitcoin moves back out. */
     espressoChecks: EspressoChecks? = null,
+    /** The Liquid SHRINCS vault, offered beside this one on test networks. */
+    shrincsVault: ShrincsVaultController? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
+    val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
+    // Which vault is shown: the Bitcoin one, unless the Liquid one is in use.
+    var rail by rememberSaveable { mutableStateOf(if (shrincs?.state?.let(::shrincsInUse) == true) VaultRail.Shrincs else VaultRail.Pqsb) }
+    val offersShrincs = shrincsVault != null && shrincs?.isAvailable == true
+    val picker: (@Composable () -> Unit)? = if (offersShrincs) {
+        { VaultRailPicker(rail = rail, onPick = { rail = it }) }
+    } else {
+        null
+    }
+    if (offersShrincs && rail == VaultRail.Shrincs && shrincsVault != null && shrincs != null) {
+        ShrincsVaultRoute(shrincsVault, shrincs, settingsManager, onClose, picker, contentPadding)
+        return
+    }
     val walletState by walletManager.state.collectAsState()
     val vault by vaultManager.state.collectAsState()
     // What Espresso's list says about the vault, once its bitcoin is moving
@@ -107,6 +138,7 @@ fun VaultScreen(
             blocks = walletState.recentBlocks,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.
+            topAccessory = picker,
             espressoCheck = espressoState?.let { state ->
                 {
                     EspressoCheckSection(
@@ -128,8 +160,87 @@ fun VaultScreen(
             onReceive = onReceive,
             onOpenLink = openLink,
             contentPadding = contentPadding,
+            topAccessory = picker,
         )
     }
+}
+
+/** The two vaults (iOS `VaultScreen.Rail`). */
+enum class VaultRail(val label: String) {
+    Pqsb("Bitcoin PQSB"),
+    Shrincs("Liquid SHRINCS"),
+}
+
+const val VAULT_RAIL_PICKER_TAG = "vault-rail-picker"
+
+private fun shrincsInUse(state: ShrincsVaultState): Boolean = when (state.stage) {
+    ShrincsVaultState.Stage.Loading, ShrincsVaultState.Stage.Empty, is ShrincsVaultState.Stage.Confirmed -> false
+    else -> true
+}
+
+/** The platform's own segmented control, under the bar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun VaultRailPicker(rail: VaultRail, onPick: (VaultRail) -> Unit) {
+    SingleChoiceSegmentedButtonRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp)
+            .padding(top = 8.dp, bottom = 4.dp)
+            .testTag(VAULT_RAIL_PICKER_TAG),
+    ) {
+        VaultRail.entries.forEachIndexed { index, item ->
+            SegmentedButton(
+                selected = rail == item,
+                onClick = { onPick(item) },
+                shape = SegmentedButtonDefaults.itemShape(index = index, count = VaultRail.entries.size),
+                icon = {},
+                label = { Text(item.label, maxLines = 1) },
+                modifier = Modifier.testTag("vault-rail-${item.name.lowercase()}"),
+            )
+        }
+    }
+}
+
+/** The Liquid vault, wired to its controller. */
+@Composable
+private fun ShrincsVaultRoute(
+    controller: ShrincsVaultController,
+    vault: ShrincsVaultSnapshot,
+    settingsManager: SettingsManager,
+    onClose: () -> Unit,
+    picker: (@Composable () -> Unit)?,
+    contentPadding: PaddingValues,
+) {
+    val settings by settingsManager.state.collectAsState()
+    val context = LocalContext.current
+    val copy = rememberCopyAction()
+    val waiting = vault.state.stage == ShrincsVaultState.Stage.Funding || vault.state.stage is ShrincsVaultState.Stage.Confirming
+    val looksOften by rememberUpdatedState(waiting)
+    LaunchedEffect(controller) {
+        controller.refresh()
+        while (true) {
+            delay(WAITING_SYNC_MS)
+            if (looksOften) controller.refresh()
+        }
+    }
+    ShrincsVaultView(
+        vault = vault,
+        useBitcoinSymbol = settings.useBitcoinSymbol,
+        onClose = onClose,
+        onMoveIn = controller::fundFromFaucet,
+        onSign = controller::signAndMoveBack,
+        onCancel = controller::cancelSigning,
+        onDone = {
+            controller.resetAfterConfirm()
+            onClose()
+        },
+        onToggleRestore = controller::toggleSeedRestore,
+        onCopyTransactionId = { copy(it, "Copied transaction ID") },
+        onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
+        topAccessory = picker,
+        contentPadding = contentPadding,
+    )
 }
 
 /** Keeps the phone awake while [enabled], and lets it sleep again after. */

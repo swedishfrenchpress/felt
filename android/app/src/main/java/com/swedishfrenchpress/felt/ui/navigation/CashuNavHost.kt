@@ -127,6 +127,7 @@ internal fun CashuNavHost(
                 onMoveIn = onMoveIntoVault,
                 onReceive = { navController.navigateToTab(TopTab.Receive) },
                 espressoChecks = container.espressoChecks,
+                shrincsVault = container.shrincsVault,
                 contentPadding = contentPadding,
             )
         }
