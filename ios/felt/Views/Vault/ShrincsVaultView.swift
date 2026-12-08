@@ -95,12 +95,13 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                     .padding(.top, 8)
 
                     VStack(spacing: 8) {
-                        Text(directDepositAddress)
-                            .font(.footnote.monospaced())
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.center)
-                            .textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
+                        // In groups of four, as the Receive tab shows an address:
+                        // one unbroken run wrapped with hyphens it does not have.
+                        GroupedAddressText(address: directDepositAddress)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel("Liquid vault address")
+                            .accessibilityValue(directDepositAddress)
+                            .accessibilityIdentifier("shrincs-direct-address")
 
                         Text(
                             controller.isMainnet

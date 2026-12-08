@@ -100,4 +100,26 @@ final class ShrincsVaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["shrincs-cancel"].exists)
         XCTAssertFalse(app.buttons["shrincs-sign"].exists)
     }
+
+    func testTheDirectDepositAddressIsShownInGroupsAtTheLargestText() {
+        let app = XCUIApplication()
+        app.launchEnvironment["CI_INTEGRATION_TEST"] = "1"
+        app.launchEnvironment["UITEST_DISABLE_ANIMATIONS"] = "1"
+        app.launchEnvironment["SHOW_COMPONENT_CATALOG"] = "vault-shrincs"
+        app.launchEnvironment["CATALOG_DATA"] = "empty"
+        app.launchArguments = ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+        app.launch()
+        let deposit = app.buttons["shrincs-direct-deposit"]
+        XCTAssertTrue(deposit.waitForExistence(timeout: 15))
+        deposit.tap()
+
+        // One unbroken run of 63 characters was wrapped with hyphens the
+        // address does not have. In groups of four it breaks between groups.
+        let address = app.descendants(matching: .any)["shrincs-direct-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        let value = address.value as? String ?? ""
+        XCTAssertTrue(value.hasPrefix("tex1p"), value)
+        let whole = NSPredicate(format: "label CONTAINS %@", value)
+        XCTAssertEqual(app.staticTexts.matching(whole).count, 0, "The address is never one unbroken line of text")
+    }
 }
