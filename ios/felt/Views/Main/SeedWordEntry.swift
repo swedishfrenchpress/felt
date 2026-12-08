@@ -737,3 +737,116 @@ struct RecoveryWordGrid: View {
         .accessibilityLabel("Word \(index + 1), \(word)")
     }
 }
+
+// MARK: - Seal Restore Entry Bar
+
+/// Compact word-by-word input + completion/paste chips paired under Seal's
+/// 12-tile restore grid. Reuses the persistent `SeedWordTextField` so the
+/// keyboard never drops between words and Backspace steps back cleanly.
+struct SealSeedEntryBar: View {
+    @Binding var entry: SeedPhraseEntry
+    @Binding var isFocused: Bool
+    var notice: SeedEntryNotice?
+    var onOutcome: (SeedCommitOutcome) -> Void
+    var onPaste: (() -> Void)? = nil
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var rejected = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                Text(entry.isComplete ? "Done" : "Word \(entry.index + 1)")
+                    .font(.system(size: 15, weight: .regular, design: .monospaced))
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+                    .frame(width: 64, alignment: .leading)
+
+                SeedWordTextField(
+                    text: draftBinding,
+                    placeholder: entry.isComplete ? "All 12 entered" : "Type a word",
+                    isLastWord: entry.index == SeedPhraseEntry.wordCount - 1,
+                    isFocused: $isFocused,
+                    onCommit: { commit() },
+                    onBackspaceOnEmpty: stepBack
+                )
+            }
+            .padding(.horizontal, 16)
+            .frame(height: 52)
+            .inputSurface(in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .overlay {
+                if rejected {
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .stroke(ErrorSeverity.error.foreground, lineWidth: 1)
+                        .allowsHitTesting(false)
+                }
+            }
+
+            SeedWordChipRow(
+                words: entry.completions,
+                onPaste: entry.enteredCount == 0 ? onPaste : nil,
+                onSelect: { word in commit(replacingDraftWith: word) }
+            )
+
+            helperLine
+        }
+        .animation(reduceMotion ? nil : FeltMotion.crossFade, value: rejected)
+    }
+
+    @ViewBuilder
+    private var helperLine: some View {
+        if let notice {
+            InlineNotice(message: notice.message, title: notice.title, severity: notice.severity)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if rejected {
+            InlineNotice(message: SeedEntryCopy.rejected, severity: .caution)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        } else if entry.isComplete {
+            Text(SeedEntryCopy.complete)
+                .cashuText(.metadata)
+                .foregroundStyle(Color(.systemGreen))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var draftBinding: Binding<String> {
+        Binding(
+            get: { entry.draft },
+            set: { newValue in apply(entry.typed(newValue)) }
+        )
+    }
+
+    private func commit() {
+        apply(entry.commit())
+    }
+
+    private func commit(replacingDraftWith word: String) {
+        entry.typed(word)
+        apply(entry.commit())
+    }
+
+    private func stepBack() {
+        guard entry.stepBack() else { return }
+        rejected = false
+        HapticFeedback.selection()
+    }
+
+    private func apply(_ outcome: SeedCommitOutcome) {
+        switch outcome {
+        case .advanced:
+            rejected = false
+            HapticFeedback.selection()
+        case .completed:
+            rejected = false
+            HapticFeedback.notification(.success)
+        case .rejected:
+            rejected = true
+            HapticFeedback.notification(.error)
+        case .none:
+            rejected = false
+        case .ignored:
+            break
+        }
+        onOutcome(outcome)
+    }
+}
