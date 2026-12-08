@@ -862,7 +862,7 @@ private fun VaultLevelPairPicker(
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_72,
                     time = "Seconds",
-                    subtitle = "Lighter · 1 in 2⁷²",
+                    subtitle = "Lighter, 1 in 2⁷²",
                     litSquares = 1,
                     isSelected = selectedLevel == VaultLevel.LEVEL_72,
                     tag = UiTestTags.VaultLevel72,
@@ -872,7 +872,7 @@ private fun VaultLevelPairPicker(
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_80,
                     time = "Minutes",
-                    subtitle = "Espresso's · 1 in 2⁸⁰",
+                    subtitle = "Espresso's, 1 in 2⁸⁰",
                     litSquares = 256,
                     isSelected = selectedLevel == VaultLevel.LEVEL_80,
                     tag = UiTestTags.VaultLevel80,
@@ -891,7 +891,7 @@ private fun VaultLevelPairPicker(
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_72,
                     time = "Seconds",
-                    subtitle = "Lighter · 1 in 2⁷²",
+                    subtitle = "Lighter, 1 in 2⁷²",
                     litSquares = 1,
                     isSelected = selectedLevel == VaultLevel.LEVEL_72,
                     tag = UiTestTags.VaultLevel72,
@@ -901,7 +901,7 @@ private fun VaultLevelPairPicker(
                 VaultLevelTile(
                     level = VaultLevel.LEVEL_80,
                     time = "Minutes",
-                    subtitle = "Espresso's · 1 in 2⁸⁰",
+                    subtitle = "Espresso's, 1 in 2⁸⁰",
                     litSquares = 256,
                     isSelected = selectedLevel == VaultLevel.LEVEL_80,
                     tag = UiTestTags.VaultLevel80,
@@ -911,7 +911,7 @@ private fun VaultLevelPairPicker(
             }
         }
         Text(
-            text = "1 square vs. 256 · Same network fee · Locked once funded.",
+            text = "Same network fee either way. The level is locked once funded.",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(horizontal = 2.dp),

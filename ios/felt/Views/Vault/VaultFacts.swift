@@ -36,7 +36,7 @@ struct VaultFact: Identifiable {
                 VaultFact(
                     slot: "level",
                     mark: .symbol("exclamationmark"),
-                    title: "Experimental · Level 80",
+                    title: "Experimental (Level 80)",
                     detail: "Espresso's default: 256× harder to forge per try (1 in 2⁸⁰) while your spend waits for a block. Still new and unaudited — only use an amount you could lose."
                 ),
             ]
@@ -57,7 +57,7 @@ struct VaultFact: Identifiable {
                 VaultFact(
                     slot: "level",
                     mark: .symbol("exclamationmark"),
-                    title: "Experimental · Level 72",
+                    title: "Experimental (Level 72)",
                     detail: "New and unaudited, and lighter than Espresso's default (1 in 2⁷² per try while your spend waits for a block), so opening takes seconds. Only use an amount you could lose."
                 ),
             ]

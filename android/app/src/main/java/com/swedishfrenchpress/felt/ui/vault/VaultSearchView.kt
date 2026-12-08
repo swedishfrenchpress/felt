@@ -372,14 +372,14 @@ object VaultSearchCopy {
     }
 
     const val LONGEST_LEVEL80_STATUS_LINE =
-        "Taking longer than usual — every try has the same odds · Safe to pause"
+        "Taking longer than usual, every try has the same odds. Safe to pause."
 
     fun level80StatusLine(board: VaultSearchBoard): String = when {
         board.totalTries.toDouble() > board.expectedTries -> LONGEST_LEVEL80_STATUS_LINE
         board.resumedFrom > 0L ->
-            "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries · Keep felt open, or pause anytime"
+            "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries. Keep felt open, or pause anytime."
         else ->
-            "Minutes on average · Keep felt open, or pause anytime"
+            "Minutes on average. Keep felt open, or pause anytime."
     }
 }
 
@@ -460,7 +460,7 @@ private fun VaultTwoTierBoard(
                 detail = if (passIndex == 0) {
                     "${BlockConfirmation.number(completedSquares.toDouble())} of 256"
                 } else {
-                    "Pass ${BlockConfirmation.number((passIndex + 1).toDouble())} · ${BlockConfirmation.number(completedSquares.toDouble())}"
+                    "Pass ${BlockConfirmation.number((passIndex + 1).toDouble())} (${BlockConfirmation.number(completedSquares.toDouble())})"
                 },
                 stacked = largeText,
             )
