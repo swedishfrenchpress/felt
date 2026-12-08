@@ -54,6 +54,9 @@ class FakeWalletEngine(
         mapOf(FeeSpeed.Fast to 5_000L, FeeSpeed.Normal to 2_000L, FeeSpeed.Slow to 250L),
     )
 
+    /** Per-server overrides for [feeRates]; servers not listed fall back to [feeRates]. */
+    val feeRatesByServer = mutableMapOf<String, FeeRates?>()
+
     /** What the next broadcast comes back with; a sent payment when null. */
     var nextSendOutcome: ((PreparedSend) -> SendOutcome)? = null
 
@@ -269,9 +272,10 @@ class FakeWalletEngine(
         return mempoolHistogram ?: throw IOException("The mempool could not be read.")
     }
 
-    override suspend fun feeRates(): FeeRates? {
-        askServer()
-        return feeRates
+    override suspend fun feeRates(serverUrl: String?): FeeRates? {
+        val target = serverUrl ?: this.serverUrl
+        askServer(target)
+        return if (target != null && target in feeRatesByServer) feeRatesByServer[target] else feeRates
     }
 
     override suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation> {

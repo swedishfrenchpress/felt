@@ -72,6 +72,22 @@ final class FeeRatesTests: XCTestCase {
         XCTAssertEqual(FeeSpeed.allCases.map(\.targetBlocks), [1, 6, 144])
     }
 
+    func testDecodesEsploraFeeEstimates() throws {
+        let json = #"{"1":1.707,"6":0.413,"144":0.2,"0":5,"bad":2,"10":-1}"#
+        let estimates = try FeeRates.decodeEsploraEstimates(Data(json.utf8))
+        XCTAssertEqual(estimates, [1: 1.707, 6: 0.413, 144: 0.2])
+    }
+
+    func testDecodesMempoolPreciseFees() throws {
+        let json = #"{"fastestFee":12.5,"halfHourFee":8.1,"hourFee":4.25,"economyFee":1.5,"minimumFee":0.5}"#
+        let estimates = try FeeRates.decodeMempoolPrecise(Data(json.utf8))
+        XCTAssertEqual(estimates, [1: 12.5, 3: 8.1, 6: 4.25, 144: 1.5, 1008: 0.5])
+        XCTAssertEqual(
+            FeeRates.select(from: estimates, network: .bitcoin),
+            FeeRates(fast: 12.5, normal: 4.25, slow: 1.5)
+        )
+    }
+
     // MARK: - The queue ahead, from the mempool
 
     func testDecodesEsplorasHistogramHighestFirst() throws {

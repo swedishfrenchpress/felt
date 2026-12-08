@@ -84,6 +84,23 @@ class FeeEstimatesTest {
         assertEquals(9.0.kwu, estimated.satPerKwu(FeeSpeed.Slow))
     }
 
+    @Test
+    fun decodesEsploraFeeEstimates() {
+        val json = """{"1":1.707,"6":0.413,"144":0.2,"0":5,"bad":2,"10":-1}"""
+        assertEquals(mapOf(1 to 1.707, 6 to 0.413, 144 to 0.2), FeeEstimates.decodeEsplora(json))
+    }
+
+    @Test
+    fun decodesMempoolPreciseFees() {
+        val json = """{"fastestFee":12.5,"halfHourFee":8.1,"hourFee":4.25,"economyFee":1.5,"minimumFee":0.5}"""
+        val estimates = FeeEstimates.decodeMempoolPrecise(json)
+        assertEquals(mapOf(1 to 12.5, 3 to 8.1, 6 to 4.25, 144 to 1.5, 1008 to 0.5), estimates)
+        val selected = checkNotNull(rates(estimates))
+        assertEquals(3_125L, selected.satPerKwu(FeeSpeed.Fast))
+        assertEquals(1_063L, selected.satPerKwu(FeeSpeed.Normal))
+        assertEquals(375L, selected.satPerKwu(FeeSpeed.Slow))
+    }
+
     // region The queue ahead, from the mempool
 
     @Test
