@@ -20,6 +20,10 @@ quantum vault, is shown with recordings from the app. No build step.
   at levels 72 and 80, cut from the highlights `search-levels` footage and made
   in the iPhone Simulator on a Mac: the first half second of level 72 is played
   four times slower, and level 80 is cut short. The page says so under them.
+- "How the vault works" has a Nerd mode (also at `#nerd`, which opens the
+  vault's box). Every statement in it comes from Espresso's paper and
+  repository at commit `4fac166`, linked beside each part. Check it against them
+  before changing a word or a figure.
 - Experiments: each experiment is a closed box under "Experiments" that opens
   to reveal its story. The quantum vault is the first; its box holds the scroll
   story and "How the vault works", and a link to anything inside it opens it.

@@ -688,7 +688,8 @@ html:not(.js) .beat { grid-area: auto; }
   .scrub-block { transition: border-color 150ms ease, background-color 150ms ease; }
 }
 
-/* ── How it works: two levels you can switch between. */
+/* ── How it works: two levels you can switch between, and Nerd mode, the same
+   lock in Espresso's terms. */
 
 .how { padding-block: clamp(112px, 16vh, 180px) 0; }
 .how p, .how h3, .how h4 { margin: 0; text-wrap: pretty; }
@@ -702,6 +703,30 @@ html:not(.js) .beat { grid-area: auto; }
 
 .how-head { display: grid; justify-items: center; text-align: center; max-width: 38rem; margin-inline: auto; }
 .how-head p { margin-top: 0.9em; color: var(--ink-2); }
+.how .say-deep, .how.is-deep .say-simple { display: none; }
+.how.is-deep .say-deep { display: block; }
+.deep, .how.is-deep .simple { display: none; }
+.how.is-deep .deep { display: grid; }
+
+/* Nerd mode's switch: nine cells that scramble, then turn the found green. */
+.nerd {
+  display: inline-flex; align-items: center; gap: 12px;
+  min-height: 46px; margin-top: 24px; padding: 0 12px 0 16px;
+  border: 0; border-radius: 999px;
+  background: rgba(118, 118, 128, 0.24); color: var(--ink);
+  font: 600 15px/1 var(--sans); letter-spacing: -0.016em; cursor: pointer;
+  transition: transform 160ms var(--ease-out), background-color 200ms ease;
+}
+.nerd:active { transform: scale(0.97); }
+.nerd:focus-visible { border-radius: 999px; outline-offset: 4px; }
+@media (hover: hover) and (pointer: fine) { .nerd:hover { background: rgba(118, 118, 128, 0.34); } }
+.nerd-nine { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; }
+.nerd-nine i { width: 5px; height: 5px; border-radius: 1.4px; background: var(--ink); opacity: 0.3; }
+.nerd[aria-pressed="true"] .nerd-nine i { background: var(--green); opacity: 1; }
+.nerd-track { width: 42px; height: 26px; padding: 3px; border-radius: 9px; background: rgba(245, 245, 247, 0.16); transition: background-color 220ms ease; }
+.nerd-track span { display: block; width: 20px; height: 20px; border-radius: 6px; background: var(--ink); transition: transform 220ms var(--ease-out); }
+.nerd[aria-pressed="true"] .nerd-track { background: var(--green); }
+.nerd[aria-pressed="true"] .nerd-track span { transform: translateX(16px); }
 
 .vcard { min-width: 0; background: #101012; border-radius: 28px; }
 .stack { display: grid; min-width: 0; }
@@ -749,16 +774,78 @@ html:not(.js) .beat { grid-area: auto; }
 .numbers.big dt { font-size: 15px; }
 .numbers dd small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.022em; color: var(--ink-2); }
 
+/* Nerd mode */
+.deep { grid-template-columns: minmax(0, 1fr); gap: clamp(16px, 2.4vw, 24px); padding-top: clamp(40px, 6vh, 64px); }
+.chap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: clamp(28px, 5vw, 64px); align-items: center; padding: clamp(22px, 4.5vw, 52px); }
+.chap.wide { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+.chap .words { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.chap .words p { color: var(--ink-2); font-size: 16px; line-height: 1.55; }
+.chap.wide .words { max-width: 46rem; }
+.chap .words h4 { margin-top: 8px; }
+.chap .show { display: grid; gap: 16px; align-content: center; min-width: 0; }
+.chap .words .src { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; font-size: 13px; }
+.how code, .how pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.86em; letter-spacing: -0.01em; }
+.how code { color: var(--ink); overflow-wrap: anywhere; }
+.how pre { margin: 0; padding: 16px; border-radius: 14px; background: #000; overflow-x: auto; font-size: 12.5px; line-height: 1.65; }
+.how pre code { overflow-wrap: normal; font-size: 1em; }
+.how var { font-style: italic; color: var(--ink); }
+.how .tiny var { color: inherit; }
+.chap .eq { padding: 12px 16px; border-radius: 14px; background: #000; color: var(--ink); font-size: 17px; line-height: 1.7; overflow-x: auto; white-space: nowrap; }
+.sees { display: grid; gap: 8px; margin: 0; }
+.sees div { padding: 14px 18px; border-radius: 16px; background: #000; }
+.sees dt { font-weight: 600; }
+.sees dd { margin: 2px 0 0; font-size: 15px; color: var(--ink-2); }
+
+.pool { display: grid; grid-template-columns: repeat(9, 1fr); gap: 6px; width: min(100%, 288px); margin-inline: auto; }
+.pool i, .legend i { aspect-ratio: 1; border-radius: 28%; background: rgba(245, 245, 247, 0.16); transition: background-color 220ms var(--ease-out); }
+.pool i:nth-child(73) { grid-column: 2; }
+.pool i.open, .legend i.open { background: var(--green); }
+.pool i.tag, .legend i.tag { background: var(--ink); }
+.legend { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 7px; }
+.legend i { width: 11px; }
+.how .show > .tiny:last-child { text-wrap: pretty; }
+#draw { justify-self: center; }
+#draw ~ .tiny { text-align: center; }
+.vbtn { min-height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(118, 118, 128, 0.24); color: var(--ink); font: 500 14px/1 var(--sans); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.vbtn:active { transform: scale(0.97); }
+
+.bits { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; width: min(100%, 264px); }
+.bits i { aspect-ratio: 1; border-radius: 28%; background: var(--ink); }
+.bits i.first { background: var(--green); }
+.bits i.given { opacity: 0.16; }
+
+.plain { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 14px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.plain th, .plain td { padding: 7px 10px; text-align: left; vertical-align: top; }
+.plain th { font-weight: 400; font-size: 13px; color: var(--ink-2); }
+.plain .n { text-align: right; }
+.plain tbody tr:nth-child(odd) td, .plain tr.ours td { background: #000; }
+.plain tbody tr.ours td { background: #26262a; font-weight: 600; }
+.plain td:first-child, .plain th:first-child { border-radius: 10px 0 0 10px; }
+.plain td:last-child, .plain th:last-child { border-radius: 0 10px 10px 0; }
+.scroll { overflow-x: auto; min-width: 0; }
+.plain.levels { min-width: 640px; }
+.plain.levels td { white-space: nowrap; }
+
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; }
+.three > div { display: grid; gap: 10px; align-content: start; min-width: 0; }
+.three p:not(.fig), .three ul { font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+.three ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+
+.how .asof { text-align: center; margin-top: 12px; text-wrap: balance; }
+#nerd-off { justify-self: center; }
+
 /* Without scripts: level 72, and no switches. */
-html:not(.js) .seg, html:not(.js) .g256 { display: none; }
+html:not(.js) .nerd, html:not(.js) .seg, html:not(.js) .g256 { display: none; }
 
 @media (max-width: 760px) {
-  .deck, .simple .under { grid-template-columns: minmax(0, 1fr); }
+  .deck, .simple .under, .chap, .three { grid-template-columns: minmax(0, 1fr); }
   .deck .clip { width: min(100%, 300px); justify-self: center; }
   .pairfig, .times { grid-template-columns: minmax(0, 1fr); }
+  .chap .eq { font-size: 15px; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stack > *, .stack > .on, .g256 i { transition: none; filter: none; }
+  .stack > *, .stack > .on, .g256 i, .pool i, .nerd-track span { transition: none; filter: none; }
 }
 
 /* ── Closing and footer */
