@@ -26,7 +26,9 @@ with the app's own drawings recorded from the app. No build step.
   comes from Espresso's paper and repository at commit `4fac166`, linked beside
   each part. Check it against them before changing a word or a figure.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
-  preview: the icon alone on black, from `docs/brand/app-icon-dark.svg`.
+  preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
+  same experimental notice as the banner at the top of the page. Bump the
+  `?v=` on its two meta tags when it changes, so link previews refresh.
 - `fonts/caveat-note.woff2`: Caveat (SIL Open Font License), only the letters of
   the headline's handwritten "unaudited", preloaded so it never shifts.
 - `read-spend.py`: kept so links to it from the old guide still work.
