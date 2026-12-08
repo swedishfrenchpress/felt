@@ -298,6 +298,8 @@ fun VaultView(
     onOpenLink: (String) -> Unit,
     /** The search for the vault's spend, while it runs and once it has found it. */
     search: VaultSearchBoard? = null,
+    /** Move back was tapped and the search is about to start: its button shows it is working. */
+    isPreparingMoveBack: Boolean = false,
     /** The newest blocks on the chain, for the card. */
     blocks: List<ChainBlock> = emptyList(),
     /**
@@ -466,6 +468,7 @@ fun VaultView(
                             if ((status.pausedTries ?: 0L) > 0L) "Resume opening" else "Move back to wallet",
                             onMoveOut,
                             Modifier.testTag(UiTestTags.VaultMoveOut),
+                            loading = isPreparingMoveBack,
                         )
                         VaultBottomAction.Cancel -> PrimaryButton(
                             if (status.level == VaultLevel.LEVEL_80) "Pause" else "Cancel",

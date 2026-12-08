@@ -25,6 +25,7 @@ struct VaultScreen: View {
                     espresso: espressoState,
                     isLookingUpEspresso: espresso.isLooking,
                     onLookAgain: { Task { await espresso.lookUp(force: true) } },
+                    isPreparingMoveBack: vault.isPreparingMoveBack,
                     onMoveOut: vault.moveBack,
                     onCancel: vault.cancelSearch,
                     onDone: {
