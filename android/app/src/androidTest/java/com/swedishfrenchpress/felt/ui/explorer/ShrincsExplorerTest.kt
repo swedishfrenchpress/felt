@@ -277,8 +277,15 @@ class ShrincsExplorerTest {
             if (!after.has("shrincs-vault-screen")) {
                 // Left the vault (Back from the page goes to the wallet, or out of the app): start the page again.
                 launch(page, data)
+                // Let the screen's own transition finish before judging it.
+                Thread.sleep(700)
                 after = UiSnapshot.capture()
                 action = "relaunch after $action"
+            } else if (action == "recreate") {
+                // The catalogue page keeps its made-up vault in the composition, so a
+                // recreate starts it over from its data. (The app's own vault lives in
+                // the app container and survives; the live walk checks that.)
+                action = "relaunch by recreate"
             }
             val (frameSummary, frameFinding) = drainFrames(after.signature)
             val violations = ExplorerInvariants.always(after) + ExplorerInvariants.across(before, after, action) + listOfNotNull(frameFinding)
@@ -330,6 +337,7 @@ class ShrincsExplorerTest {
             var after = UiSnapshot.capture()
             if (!after.has("shrincs-vault-screen")) {
                 openVault()
+                Thread.sleep(700)
                 after = UiSnapshot.capture()
                 action = "relaunch after $action"
             }
