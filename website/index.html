@@ -221,19 +221,20 @@
       <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 72 search is slowed at the start and the level 80 search is cut short. An iPhone's own times have not been measured.</p>
       <div class="under">
         <div class="prose">
+          <h3>Forging the signature is not enough.</h3>
           <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
           <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
-          <p>It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. The design is <a href="https://github.com/EspressoSystems/PQSB">PQSB</a>, Practical Quantum Safe Bitcoin, by Espresso Systems. felt's engine is its own Swift and Kotlin code, written from their published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
-          <p>Go deeper with Espresso's <a href="https://quantum.espressosys.com/bitcoin/">walkthrough</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">paper</a>.</p>
         </div>
-        <dl class="numbers">
-          <div><dt>Secrets in a vault</dt><dd>79</dd></div>
-          <div><dt>Shown to open it</dt><dd>9</dd></div>
-          <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
-          <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
-          <div><dt>Size of the spend, about</dt><dd>1,060 <small>vB</small></dd></div>
-          <div><dt>Tries to find it, on average</dt><dd>14.5 <small>million</small></dd></div>
-        </dl>
+        <div class="facts">
+          <dl class="numbers big">
+            <div><dt>Secrets in a vault</dt><dd>79</dd></div>
+            <div><dt>Shown to open it</dt><dd>9</dd></div>
+          </dl>
+          <dl class="numbers">
+            <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
+            <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
+          </dl>
+        </div>
       </div>
     </div>
 
@@ -362,7 +363,7 @@
           <p>Script allows 201 counted operations. With <var>h</var> positions and <var>c</var> pins the lock uses</p>
           <p class="eq">16<var>h</var> + 6<var>c</var> + ⌈(<var>N</var> − <var>h</var> − <var>c</var>) / 2⌉</p>
           <p>of them, so <var>N</var> ≤ 402 − 31<var>h</var> − 11<var>c</var>. For nine positions and four pins that is 79.</p>
-          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it.</p>
+          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it. A whole vault spend from felt is about 1,060 vB.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.3 and appendix C</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
         </div>
         <div class="show">
@@ -408,7 +409,7 @@ OP_CHECKSIGVERIFY</code></pre>
           <div><h4>Assumed</h4><ul><li>Digests behave as random oracles</li><li>HASH160 cannot be inverted, and no second preimage is found</li><li>No other RIPEMD160 preimage of a commitment is found</li><li>Each opening has more than 2<sup>200</sup> values of its own</li><li>Script runs as Bitcoin Core runs it</li><li>A lock is spent once</li><li>No two locks share secrets</li></ul></div>
         </div>
         <div class="words">
-          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either.</p>
+          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either. Its engine is its own Swift and Kotlin code, written from Espresso's published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix G</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqsb-lean/README.md">Lean formalization</a></p>
         </div>
       </article>
@@ -422,7 +423,7 @@ OP_CHECKSIGVERIFY</code></pre>
     <div class="verify-card">
       <div class="verify-copy">
         <h2>Built on PQSB, verifiable on-chain.</h2>
-        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
+        <p class="lede">The vault implements the SegWit form of Practical Quantum Safe Bitcoin (PQSB), designed and published by Espresso Systems. It is an ordinary SegWit script that today's nodes already relay and mine, so it needs no change to Bitcoin. Every vault spend on Bitcoin mainnet can be checked independently with their open tools, and felt reads those checks right onto your receipt.</p>
         <p class="meta proof">First opened from an iPhone on Bitcoin mainnet in <a href="https://mempool.space/tx/28968c13bb8b774b37125fb3805c62f81e406d366b1f4a09466c29059ce9e2fd">block 978,959</a> and listed on <a href="https://quantum.espressosys.com">Espresso's explorer</a>.</p>
         <p class="reads"><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">PQSB paper</a><a href="https://quantum.espressosys.com/bitcoin/">Walkthrough</a><a href="https://github.com/EspressoSystems/PQSB">Reference code</a></p>
       </div>
