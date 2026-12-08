@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import com.swedishfrenchpress.felt.Core.AppTheme
 
 /**
@@ -143,6 +144,40 @@ internal object Tulip {
         p.moveTo(tx(26.5f), ty(26.5f))
         p.lineTo(tx(32f), ty(21f))
         p.lineTo(tx(37.5f), ty(26.5f))
+    }
+
+    /** Unit-space bud path centered at origin so 79-cell grids allocate zero Path objects per frame. */
+    private val unitCellPath: Path = Path().apply {
+        addBud({ x -> x - 32f }, { y -> y - 26f })
+    }
+
+    /** Unit-space bloom path centered at origin so 79-cell grids allocate zero Path objects per frame. */
+    private val unitBloomCellPath: Path = Path().apply {
+        val tx: (Float) -> Float = { x -> x - 32f }
+        val ty: (Float) -> Float = { y -> y - 26.5f }
+        addPetal(PetalSide.Leading, tx, ty)
+        addPetal(PetalSide.Center, tx, ty)
+        addPetal(PetalSide.Trailing, tx, ty)
+    }
+
+    fun DrawScope.drawCell(center: Offset, side: Float, color: Color) {
+        val s = side * 1.3f / 36f
+        withTransform({
+            translate(center.x, center.y)
+            scale(s, s, Offset.Zero)
+        }) {
+            drawPath(unitCellPath, color)
+        }
+    }
+
+    fun DrawScope.drawBloomCell(center: Offset, side: Float, color: Color) {
+        val s = side * 1.05f / 36f
+        withTransform({
+            translate(center.x, center.y)
+            scale(s, s, Offset.Zero)
+        }) {
+            drawPath(unitBloomCellPath, color)
+        }
     }
 
     /**
@@ -296,7 +331,7 @@ internal fun DrawScope.drawThemeCell(theme: AppTheme, center: Offset, side: Floa
             size = Size(side, side),
             cornerRadius = CornerRadius(side * 0.28f),
         )
-        AppTheme.Tulip -> drawPath(Tulip.cellPath(center, side), color)
+        AppTheme.Tulip -> with(Tulip) { drawCell(center, side, color) }
     }
 }
 
@@ -309,7 +344,7 @@ internal fun DrawScope.drawThemeOpenCell(theme: AppTheme, center: Offset, side: 
             size = Size(side, side),
             cornerRadius = CornerRadius(side * 0.28f),
         )
-        AppTheme.Tulip -> drawPath(Tulip.bloomCellPath(center, side), color)
+        AppTheme.Tulip -> with(Tulip) { drawBloomCell(center, side, color) }
     }
 }
 

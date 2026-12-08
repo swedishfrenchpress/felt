@@ -229,6 +229,7 @@ internal fun TransactionReceiptContent(
                     label = field.label,
                     value = field.value,
                     valueMonospaced = field.label in MonospacedLabels,
+                    keepsValueWhole = field.label == "Network fee",
                     onClick = field.copyValue?.let { full -> { onCopy(full, field.label) } },
                     trailingIcon = field.copyValue?.let { Icons.Outlined.ContentCopy },
                 )
