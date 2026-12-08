@@ -15,12 +15,16 @@ import VaultKit
 final class VaultManager: ObservableObject {
     static let shared = VaultManager()
 
-    /// How hard every vault is to forge, in Espresso's levels. At 72 an iPhone
-    /// finds the spend in seconds; at 80, their default, it takes minutes.
+    /// Default vault strength: level 72 opens in seconds on an iPhone.
     static let level: VaultLevel = .level72
+    /// Levels a user can choose before funding a vault: level 72 (fast) or
+    /// level 80 (Espresso's default, 256× the work).
+    static let availableLevels: [VaultLevel] = [.level72, .level80]
     /// The least a vault's spend pays for each virtual byte. Its fee can never
     /// be raised afterwards: that would take a second, different spend.
     static let minimumFeeRate: Double = 2
+    /// How often a running search saves its checkpoint to disk.
+    private static let checkpointSaveInterval: TimeInterval = 2
 
     /// The least worth moving in: it has to be worth the fee of moving it
     /// back, which is about seven ordinary payments' worth.
@@ -30,6 +34,8 @@ final class VaultManager: ObservableObject {
 
     /// The vault as the screens draw it. `nil` while no bitcoin is in it.
     @Published private(set) var status: VaultStatus?
+    /// Strength chosen for the next empty vault. Fixed once funded.
+    @Published private(set) var selectedLevel: VaultLevel = .level72
     /// Why the last attempt to move bitcoin back did not go through.
     @Published var errorMessage: String?
     /// The wallet's payments as they were when its records were read and
@@ -55,7 +61,10 @@ final class VaultManager: ObservableObject {
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
     private var feeEstimate: UInt64?
-    private var made: (key: String, vault: Vault)?
+    private var made: [String: Vault] = [:]
+    private var lastCheckpointSavedAt: Date = .distantPast
+    /// Context of the active search so periodic checkpoints save to the right wallet record.
+    private var activeSearchContext: (mnemonic: String, network: BitcoinNetwork, priorElapsed: TimeInterval)?
 
     // MARK: - Following the wallet
 
@@ -70,6 +79,19 @@ final class VaultManager: ObservableObject {
             // After the wallet has taken the new value.
             .receive(on: DispatchQueue.main)
             .sink { [weak self] in Task { await self?.refresh() } }
+    }
+
+    /// Chooses the security level for the next empty vault. Ignored once
+    /// bitcoin is in the vault, because the level is locked in the address.
+    func selectLevel(_ level: VaultLevel) {
+        guard Self.availableLevels.contains(level), status == nil else { return }
+        selectedLevel = level
+        guard let wallet, let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else { return }
+        var record = load(mnemonic: mnemonic, network: wallet.network)
+        if record.level != level {
+            record.level = level
+            save(record, mnemonic: mnemonic, network: wallet.network)
+        }
     }
 
     /// Reads the vault's state from the wallet's record of its payments.
@@ -93,36 +115,61 @@ final class VaultManager: ObservableObject {
         }
         EspressoChecks.shared.use(owner: owner, network: network)
         var record = load(mnemonic: mnemonic, network: network)
+        if let savedLevel = record.level, Self.availableLevels.contains(savedLevel) {
+            selectedLevel = savedLevel
+        }
         await registerEarlierVaults(mnemonic: mnemonic, network: network, below: record.index, owner: owner, wallet: wallet)
         guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
         // Past every vault the wallet's payments show used, to the one in use
-        // or the next empty one. After a restore there can be several.
+        // or the next empty one. After a restore there can be several, and
+        // each index may have been funded at either level 72 or level 80.
         while true {
-            guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index) else {
-                status = nil
-                emptyAt = nil
-                return
+            let preferredLevel = record.level.flatMap { Self.availableLevels.contains($0) ? $0 : nil } ?? selectedLevel
+            let candidates = [preferredLevel] + Self.availableLevels.filter { $0 != preferredLevel }
+
+            var matched: (vault: Vault, coin: ScriptCoin)?
+            for candidateLevel in candidates {
+                guard let candidateVault = vault(mnemonic: mnemonic, network: network, index: record.index, level: candidateLevel) else {
+                    status = nil
+                    emptyAt = nil
+                    return
+                }
+                let coin: ScriptCoin?
+                do {
+                    coin = try await wallet.engine.coin(paying: candidateVault.scriptPubKey)
+                } catch {
+                    // Not known: nothing is offered until it is.
+                    emptyAt = nil
+                    return
+                }
+                // The wallet may have been deleted or switched while it was asked.
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                if let coin {
+                    matched = (candidateVault, coin)
+                    break
+                }
             }
-            let coin: ScriptCoin?
-            do {
-                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
-            } catch {
-                // Not known: nothing is offered until it is.
-                emptyAt = nil
-                return
-            }
-            // The wallet may have been deleted or switched while it was asked.
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-            guard let coin else {
+
+            guard let (vault, coin) = matched else {
+                guard let emptyVault = vault(mnemonic: mnemonic, network: network, index: record.index, level: preferredLevel) else {
+                    status = nil
+                    emptyAt = nil
+                    return
+                }
                 if !isSearching, !isSending {
                     status = nil
                     emptyAt = seen
                 }
                 // Known before the first payment in, for the least it may be.
-                if feeEstimate == nil { feeEstimate = await estimateFee(for: vault) }
+                if feeEstimate == nil { feeEstimate = await estimateFee(for: emptyVault) }
                 return
             }
             emptyAt = nil
+
+            if record.level != vault.level {
+                record.level = vault.level
+                save(record, mnemonic: mnemonic, network: network)
+            }
 
             // From its spend on, Espresso can check the vault: kept, with
             // the payment in, for the vault screen and both receipts.
@@ -134,9 +181,14 @@ final class VaultManager: ObservableObject {
             }
 
             if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
-                // Used up. The next vault takes its place.
-                usedAddresses.insert(vault.address)
-                record = Record(index: record.index + 1)
+                // Used up. Mark every level's address at this index as used so
+                // switching levels later never collides with an earlier vault.
+                for candidateLevel in Self.availableLevels {
+                    if let used = self.vault(mnemonic: mnemonic, network: network, index: record.index, level: candidateLevel) {
+                        usedAddresses.insert(used.address)
+                    }
+                }
+                record = Record(index: record.index + 1, level: selectedLevel)
                 save(record, mnemonic: mnemonic, network: network)
                 feeEstimate = nil
                 status = nil
@@ -168,10 +220,14 @@ final class VaultManager: ObservableObject {
                 guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
                 payment = VaultStatus.Payment(id: id, sentAt: sentAt, fee: fee, usualWait: wait)
             }
+            let pausedTries: UInt64? = (stage == .protected && record.spendHex == nil && (record.checkpoint?.tries ?? 0) > 0)
+                ? record.checkpoint?.tries : nil
             status = VaultStatus(
                 stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
                 fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
-                expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
+                level: vault.level,
+                expectedTries: vault.level.expectedTries, forgeryBits: vault.level.forgeryBits,
+                pausedTries: pausedTries,
                 inHeight: height(coin.txid, in: wallet), outHeight: height(coin.spentBy, in: wallet)
             )
             return
@@ -190,20 +246,23 @@ final class VaultManager: ObservableObject {
     ) async {
         guard index > 0, EspressoChecks.shared.isFollowing, !espressoRegistered.contains(owner) else { return }
         for earlier in 0..<index {
-            guard let vault = vault(mnemonic: mnemonic, network: network, index: earlier) else { continue }
-            let coin: ScriptCoin?
-            do {
-                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
-            } catch {
-                // Not known now: tried again on the next look.
-                return
-            }
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-            if let coin, let spend = coin.spentBy {
-                EspressoChecks.shared.watch(
-                    funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
-                    spendHeight: height(spend, in: wallet)
-                )
+            for candidateLevel in Self.availableLevels {
+                guard let vault = vault(mnemonic: mnemonic, network: network, index: earlier, level: candidateLevel) else { continue }
+                let coin: ScriptCoin?
+                do {
+                    coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
+                } catch {
+                    // Not known now: tried again on the next look.
+                    return
+                }
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                if let coin, let spend = coin.spentBy {
+                    EspressoChecks.shared.watch(
+                        funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
+                        spendHeight: height(spend, in: wallet)
+                    )
+                    break
+                }
             }
         }
         espressoRegistered.insert(owner)
@@ -231,7 +290,7 @@ final class VaultManager: ObservableObject {
 
     /// True for the address of the wallet's current vault.
     func isVault(_ address: String) -> Bool {
-        currentVault()?.address == address
+        status?.address == address || currentVault()?.address == address
     }
 
     /// True for the address of a vault this wallet was seen to use already.
@@ -267,10 +326,16 @@ final class VaultManager: ObservableObject {
         }
     }
 
-    /// Stops the search. Nothing has been sent, so the vault stays as it was.
+    /// Stops or pauses the search. Any progress so far is kept in a checkpoint
+    /// so opening can pick up where it left off; nothing has been sent.
     func cancelSearch() {
         guard isSearching else { return }
         moveBackTask?.cancel()
+    }
+
+    /// Pauses the search cleanly (for example on button tap or when backgrounding).
+    func pauseSearch() {
+        cancelSearch()
     }
 
     /// The result has been seen.
@@ -282,18 +347,31 @@ final class VaultManager: ObservableObject {
     private func runMoveBack(wallet: WalletManager, mnemonic: String) async {
         let network = wallet.network
         var record = load(mnemonic: mnemonic, network: network)
-        guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index),
-              let coin = try? await wallet.engine.coin(paying: vault.scriptPubKey),
-              coin.spentBy == nil, coin.isConfirmed else { return }
+        let preferredLevel = record.level.flatMap { Self.availableLevels.contains($0) ? $0 : nil } ?? selectedLevel
+        let candidates = [preferredLevel] + Self.availableLevels.filter { $0 != preferredLevel }
+
+        var matched: (vault: Vault, coin: ScriptCoin)?
+        for candidateLevel in candidates {
+            if let candidateVault = vault(mnemonic: mnemonic, network: network, index: record.index, level: candidateLevel),
+               let coin = try? await wallet.engine.coin(paying: candidateVault.scriptPubKey) {
+                matched = (candidateVault, coin)
+                break
+            }
+        }
+        guard let (vault, coin) = matched, coin.spentBy == nil, coin.isConfirmed else { return }
+        let activeLevel = vault.level
+        let last = LastReport()
+        let priorElapsed = record.elapsedBeforePause ?? 0
         do {
             // Where it pays and what it pays in fees are decided once and
             // kept. Asking the engine again with the same answers gives the
-            // same spend, byte for byte, so a search that was stopped can be
-            // run again without ever making a second, different spend.
+            // same spend, byte for byte, so a search that was paused can be
+            // resumed without ever making a second, different spend.
             if record.destination == nil || record.fee == nil {
                 let rates = try await wallet.loadFeeRates()
                 let destination = try await wallet.engine.receiveAddress().address
                 let size = try vault.spendVirtualSize(to: .address(destination))
+                record.level = activeLevel
                 record.destination = destination
                 record.fee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
                 save(record, mnemonic: mnemonic, network: network)
@@ -305,21 +383,39 @@ final class VaultManager: ObservableObject {
                 // Found before but not known to have gone out: the same spend again.
                 raw = kept
             } else {
+                let resumeCheckpoint = record.checkpoint
+                let resumedTries = resumeCheckpoint?.tries ?? 0
                 isSearching = true
-                search = .starting()
+                lastCheckpointSavedAt = Date()
+                activeSearchContext = (mnemonic, network, priorElapsed)
+                search = .starting(level: activeLevel, resumedFrom: resumedTries, priorElapsed: priorElapsed)
                 UIApplication.shared.isIdleTimerDisabled = true
+                // Pause and checkpoint on background even if the user navigated away from VaultScreen.
+                let backgroundObserver = Task { @MainActor [weak self] in
+                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                        self?.pauseSearch()
+                        break
+                    }
+                }
                 defer {
+                    backgroundObserver.cancel()
                     isSearching = false
+                    activeSearchContext = nil
                     UIApplication.shared.isIdleTimerDisabled = false
-                    // A search that was stopped or failed leaves nothing to show.
+                    // A search that was paused or failed leaves nothing to show.
                     if search?.isFound != true { search = nil }
                 }
-                status = VaultStatus(stage: .opening(tries: 0), amount: coin.amount, fee: fee, address: vault.address,
-            expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
-            inHeight: height(coin.txid, in: wallet))
+                status = VaultStatus(
+                    stage: .opening(tries: resumedTries), amount: coin.amount, fee: fee, address: vault.address,
+                    level: activeLevel,
+                    expectedTries: activeLevel.expectedTries, forgeryBits: activeLevel.forgeryBits,
+                    inHeight: height(coin.txid, in: wallet)
+                )
                 let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
-                let last = LastReport()
-                let spend = try await vault.spend(funding: funding, to: .address(destination), fee: fee) { [weak self] progress in
+                let options = VaultSpendOptions(resumeFrom: resumeCheckpoint)
+                let spend = try await vault.spend(
+                    funding: funding, to: .address(destination), fee: fee, options: options
+                ) { [weak self] progress in
                     last.keep(progress)
                     Task { @MainActor in self?.searched(progress) }
                 }
@@ -328,12 +424,16 @@ final class VaultManager: ObservableObject {
                 if let report = last.value {
                     search?.lanes = report.piecesByThread
                     search?.tries = report.tries
+                    search?.resumedFrom = report.resumedFrom
                     search?.elapsed = report.elapsed
+                    search?.triesPerSecond = report.triesPerSecond
                 }
                 search?.foundBy = last.value?.foundBy ?? 0
                 raw = spend.rawTransaction
                 // Kept before it is sent. From here on this is the vault's one spend.
                 record.spendHex = spend.rawTransactionHex
+                record.checkpoint = nil
+                record.elapsedBeforePause = nil
                 save(record, mnemonic: mnemonic, network: network)
             }
 
@@ -342,16 +442,22 @@ final class VaultManager: ObservableObject {
             // screen says it is being sent, with nothing to press.
             isSending = true
             defer { isSending = false }
-            status = VaultStatus(stage: .sending, amount: coin.amount, fee: fee, address: vault.address,
-                                 expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
-                                 inHeight: height(coin.txid, in: wallet))
+            status = VaultStatus(
+                stage: .sending, amount: coin.amount, fee: fee, address: vault.address,
+                level: activeLevel,
+                expectedTries: activeLevel.expectedTries, forgeryBits: activeLevel.forgeryBits,
+                inHeight: height(coin.txid, in: wallet)
+            )
             switch try await wallet.engine.broadcastRaw(raw) {
             case .sent:
                 holdsResult = true
                 if status?.stage == .sending {
-                    status = VaultStatus(stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
-                                         expectedTries: Self.level.expectedTries, forgeryBits: Self.level.forgeryBits,
-                                         inHeight: height(coin.txid, in: wallet))
+                    status = VaultStatus(
+                        stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
+                        level: activeLevel,
+                        expectedTries: activeLevel.expectedTries, forgeryBits: activeLevel.forgeryBits,
+                        inHeight: height(coin.txid, in: wallet)
+                    )
                 }
                 isSending = false
                 await wallet.sync()
@@ -362,7 +468,16 @@ final class VaultManager: ObservableObject {
                 errorMessage = Self.notKnownSent
             }
         } catch is CancellationError {
-            // Stopped by the user. Nothing was sent.
+            // Paused or stopped by the user. Save the latest checkpoint so
+            // resuming picks up right where the search left off.
+            if let report = last.value, report.checkpoint.tries > 0 {
+                var latest = load(mnemonic: mnemonic, network: network)
+                if latest.index == record.index, latest.spendHex == nil {
+                    latest.checkpoint = report.checkpoint
+                    latest.elapsedBeforePause = priorElapsed + report.elapsed
+                    save(latest, mnemonic: mnemonic, network: network)
+                }
+            }
         } catch WalletError.feesUnavailable {
             errorMessage = "Couldn't load network fees. Try again."
         } catch WalletError.broadcastRejected {
@@ -379,13 +494,28 @@ final class VaultManager: ObservableObject {
 
     private func searched(_ progress: VaultSearchProgress) {
         guard isSearching, var current = status, case .opening = current.stage else { return }
-        current.stage = .opening(tries: progress.tries)
+        let total = progress.resumedFrom + progress.tries
+        current.stage = .opening(tries: total)
         status = current
         // Reports can arrive after the spend: the board it ended on stays.
         guard search?.isFound == false else { return }
         search?.lanes = progress.piecesByThread
         search?.tries = progress.tries
+        search?.resumedFrom = progress.resumedFrom
         search?.elapsed = progress.elapsed
+        search?.triesPerSecond = progress.triesPerSecond
+
+        // Periodically save the checkpoint so a sudden suspension loses at most seconds.
+        if let ctx = activeSearchContext, progress.checkpoint.tries > 0,
+           Date().timeIntervalSince(lastCheckpointSavedAt) >= Self.checkpointSaveInterval {
+            lastCheckpointSavedAt = Date()
+            var record = load(mnemonic: ctx.mnemonic, network: ctx.network)
+            if record.spendHex == nil, progress.checkpoint.tries > (record.checkpoint?.tries ?? 0) {
+                record.checkpoint = progress.checkpoint
+                record.elapsedBeforePause = ctx.priorElapsed + progress.elapsed
+                save(record, mnemonic: ctx.mnemonic, network: ctx.network)
+            }
+        }
     }
 
     private func estimateFee(for vault: Vault) async -> UInt64? {
@@ -398,29 +528,40 @@ final class VaultManager: ObservableObject {
     // MARK: - The vault and what is kept about it
 
     /// What has to outlive the app for the vault in use: which vault it is,
-    /// and, once moving back has begun, exactly what its one spend is.
+    /// its chosen level, and, once moving back has begun, its one spend and
+    /// any saved search checkpoint.
     private struct Record: Codable, Equatable {
         var index = 0
+        var level: VaultLevel?
         var destination: String?
         var fee: UInt64?
         var spendHex: String?
+        var checkpoint: VaultSearchCheckpoint?
+        var elapsedBeforePause: TimeInterval?
     }
 
     private func currentVault() -> Vault? {
         guard let wallet, let mnemonic = wallet.mnemonic else { return nil }
         let record = load(mnemonic: mnemonic, network: wallet.network)
-        return vault(mnemonic: mnemonic, network: wallet.network, index: record.index)
+        let activeLevel: VaultLevel
+        if let status {
+            activeLevel = status.level
+        } else {
+            activeLevel = selectedLevel
+        }
+        return vault(mnemonic: mnemonic, network: wallet.network, index: record.index, level: activeLevel)
     }
 
-    private func vault(mnemonic: String, network: BitcoinNetwork, index: Int) -> Vault? {
-        let key = "\(Self.walletTag(mnemonic)).\(network.rawValue).\(index)"
-        if let made, made.key == key { return made.vault }
+    private func vault(mnemonic: String, network: BitcoinNetwork, index: Int, level: VaultLevel) -> Vault? {
+        let key = "\(Self.walletTag(mnemonic)).\(network.rawValue).\(index).\(level.rawValue)"
+        if let cached = made[key] { return cached }
         guard let vaultNetwork = VaultNetwork(rawValue: network.rawValue),
               let vault = try? Vault(
                   entropy: Self.entropy(mnemonic: mnemonic, network: network, index: index),
-                  level: Self.level, network: vaultNetwork
+                  level: level, network: vaultNetwork
               ) else { return nil }
-        made = (key, vault)
+        if made.count > 16 { made.removeAll(keepingCapacity: true) }
+        made[key] = vault
         return vault
     }
 

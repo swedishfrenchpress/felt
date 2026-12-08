@@ -562,7 +562,9 @@ class VaultManagerTest {
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
         assertNull("stopping is not a failure", vault.state.value.errorMessage)
         assertTrue("nothing was sent", engine.rawBroadcasts.isEmpty())
-        assertEquals(VaultRecord(0, destination, fee), store.record)
+        assertEquals(destination, store.record?.destination)
+        assertEquals(fee, store.record?.fee)
+        assertNull(store.record?.spendHex)
 
         // Fees double and the wallet moves on to another address: the vault's
         // one spend is still the one that was decided.
@@ -574,8 +576,8 @@ class VaultManagerTest {
 
         vault.moveBack()
         vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
-        assertEquals(VaultRecord(0, destination, fee), store.record)
-        assertEquals(1, store.writes.size)
+        assertEquals(destination, store.record?.destination)
+        assertEquals(fee, store.record?.fee)
         vault.cancelSearch()
         vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
         assertTrue(engine.rawBroadcasts.isEmpty())
@@ -794,6 +796,71 @@ class VaultManagerTest {
 
         assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
         assertEquals(expectedFee(vaultOfTheWords(0), 2.0), store.record?.fee)
+    }
+
+    @Test
+    fun selectingLevel80ChangesDepositAddressAndPersistsChoice() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultManager.LEVEL)
+        val addr72 = vaultOfTheWords(0, VaultLevel.LEVEL_72).address
+        val addr80 = vaultOfTheWords(0, VaultLevel.LEVEL_80).address
+
+        assertEquals(VaultLevel.LEVEL_72, vault.state.value.selectedLevel)
+        assertEquals(addr72, vault.state.value.addressForMovingIn)
+
+        vault.selectLevel(VaultLevel.LEVEL_80)
+        vault.await("level 80 address") { it.selectedLevel == VaultLevel.LEVEL_80 && it.addressForMovingIn == addr80 }
+        assertEquals(80, store.record?.levelBits)
+
+        // Funding the level 80 vault locks status.level to LEVEL_80.
+        protectedVault(vault, sats = 25_000L)
+        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
+        assertEquals(VaultLevel.LEVEL_80.expectedTries, vault.state.value.status?.expectedTries ?: 0.0, 0.0)
+        // Switching level is ignored once bitcoin is inside the vault.
+        vault.selectLevel(VaultLevel.LEVEL_72)
+        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
+    }
+
+    @Test
+    fun restoringMixedLevel72AndLevel80VaultsFromWords() = runBlocking<Unit> {
+        fundedWallet()
+        val here = manager(level = VaultManager.LEVEL)
+        // Fund index 0 directly at Level 80 and confirm.
+        here.selectLevel(VaultLevel.LEVEL_80)
+        here.await("level 80 ready") { it.addressForMovingIn == vaultOfTheWords(0, VaultLevel.LEVEL_80).address }
+        protectedVault(here, sats = 30_000L)
+
+        // Restore on a brand-new phone with an empty store: discovers the Level 80 vault at index 0.
+        val elsewhere = MemoryVaultStore()
+        val there = manager(level = VaultManager.LEVEL, store = elsewhere)
+        assertEquals(VaultStatus.Stage.Protected, there.state.value.status?.stage)
+        assertEquals(VaultLevel.LEVEL_80, there.state.value.status?.level)
+        assertEquals(30_000L, there.state.value.status?.amount)
+        assertEquals(vaultOfTheWords(0, VaultLevel.LEVEL_80).address, there.state.value.address)
+    }
+
+    @Test
+    fun pausingLevel80SavesCheckpointAndResumesFromIt() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+
+        vault.moveBack()
+        // Wait until at least one piece has completed so a non-zero checkpoint exists.
+        vault.await("tries > 0") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { t -> t >= 262_144L } == true }
+        vault.pauseSearch()
+
+        val paused = vault.await("paused protected state") { it.status?.stage == VaultStatus.Stage.Protected }
+        val savedTries = checkNotNull(paused.status?.pausedTries)
+        assertTrue("checkpoint saved > 0 tries: $savedTries", savedTries > 0L)
+        assertNotNull(store.record?.checkpoint)
+
+        // Resuming starts from the saved checkpoint rather than zero.
+        vault.moveBack()
+        val resumed = vault.await("resumed board") { it.search != null && it.search!!.resumedFrom >= savedTries }
+        assertTrue(resumed.search!!.totalTries >= savedTries)
+        vault.pauseSearch()
+        vault.await("paused again") { it.status?.stage == VaultStatus.Stage.Protected }
     }
 
     // endregion

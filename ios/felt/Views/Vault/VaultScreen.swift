@@ -8,6 +8,7 @@ struct VaultScreen: View {
     @ObservedObject private var vault = VaultManager.shared
     @ObservedObject private var espresso = EspressoChecks.shared
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         Group {
@@ -32,7 +33,21 @@ struct VaultScreen: View {
                     }
                 )
             } else {
-                VaultIntroView(way: way, publicListURL: publicListURL, onMoveIn: moveIn, onReceive: receive)
+                VaultIntroView(
+                    way: way,
+                    selectedLevel: vault.selectedLevel,
+                    publicListURL: publicListURL,
+                    onSelectLevel: vault.selectLevel,
+                    onMoveIn: moveIn,
+                    onReceive: receive
+                )
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            // iOS suspends CPU threads shortly after backgrounding; save the
+            // checkpoint cleanly so a Level 80 search resumes without loss.
+            if phase == .background {
+                vault.pauseSearch()
             }
         }
         .task {
