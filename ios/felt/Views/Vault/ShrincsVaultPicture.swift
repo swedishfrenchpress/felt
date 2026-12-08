@@ -51,6 +51,7 @@ struct ShrincsVaultPicture: View {
 
     @Environment(\.feltTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     @State private var marks = Marks()
     @State private var beat: Beat = .folding
@@ -300,24 +301,36 @@ struct ShrincsVaultPicture: View {
         // Found and Matched share a line: only the heading changes between them.
         let lines: [Stage] = [.resting, .signing, .found, .sending, .confirmed]
         let lineShown: Stage = shown == .matched ? .found : shown
+        let headings = ZStack(alignment: .topLeading) {
+            ForEach(Stage.allCases, id: \.self) { stage in
+                Text(heading(stage, caption))
+                    .cashuText(.title3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .passing(shown: stage == shown, reduceMotion: reduceMotion)
+            }
+        }
+        let time = caption.signingMs.map { ms in
+            Text(Self.duration(ms))
+                .cashuText(.body)
+                .monospacedDigit()
+                .foregroundStyle(.secondary)
+                .fixedSize()
+                .passing(shown: shown == .found || shown == .matched, reduceMotion: reduceMotion)
+        }
         return VStack(alignment: .leading, spacing: 4) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                ZStack(alignment: .topLeading) {
-                    ForEach(Stage.allCases, id: \.self) { stage in
-                        Text(heading(stage, caption))
-                            .cashuText(.title3)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .passing(shown: stage == shown, reduceMotion: reduceMotion)
-                    }
+            // At the accessibility sizes the heading and the signer's time
+            // do not both fit on one line: side by side, the heading broke
+            // mid-word and the time broke between its number and its unit.
+            if Self.stacksDuration(at: typeSize) {
+                VStack(alignment: .leading, spacing: 2) {
+                    headings
+                    time
                 }
-                Spacer(minLength: 0)
-                if let ms = caption.signingMs {
-                    Text(Self.duration(ms))
-                        .cashuText(.body)
-                        .monospacedDigit()
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .passing(shown: shown == .found || shown == .matched, reduceMotion: reduceMotion)
+            } else {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    headings
+                    Spacer(minLength: 0)
+                    time
                 }
             }
             ZStack(alignment: .topLeading) {
@@ -334,6 +347,11 @@ struct ShrincsVaultPicture: View {
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: shown)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("shrincs-stage")
+    }
+
+    /// Whether the signer's time goes under the heading rather than beside it.
+    static func stacksDuration(at typeSize: DynamicTypeSize) -> Bool {
+        typeSize.isAccessibilitySize
     }
 
     /// "38 ms" beside the heading: the signer's own time.

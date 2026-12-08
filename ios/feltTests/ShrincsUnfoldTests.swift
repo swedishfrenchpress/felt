@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import felt
 
@@ -99,6 +100,32 @@ final class ShrincsUnfoldTests: XCTestCase {
                 XCTAssertFalse(touches, "The count \(name) the comb crosses line \(index)")
             }
         }
+    }
+
+    /// At the accessibility sizes the signer's time goes under the heading.
+    /// Side by side there, "Matched key" broke mid-word and "12.45 s" broke
+    /// between its number and its unit.
+    func testTheSignersTimeGoesUnderTheHeadingAtAccessibilitySizes() {
+        XCTAssertFalse(ShrincsVaultPicture.stacksDuration(at: .large))
+        XCTAssertFalse(ShrincsVaultPicture.stacksDuration(at: .xxxLarge))
+        for size in [DynamicTypeSize.accessibility1, .accessibility3, .accessibility5] {
+            XCTAssertTrue(ShrincsVaultPicture.stacksDuration(at: size), "\(size)")
+        }
+    }
+
+    /// Below the accessibility sizes the widest heading and a long time sit
+    /// side by side on the narrowest screen (375 points, less the page's 24
+    /// on each side) without breaking either.
+    @MainActor
+    func testTheHeadingAndTheTimeFitSideBySideBelowTheAccessibilitySizes() {
+        func width(_ view: some View) -> CGFloat {
+            UIHostingController(rootView: view.environment(\.dynamicTypeSize, .xxxLarge))
+                .sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity)).width
+        }
+        let heading = ["Protected", "Moving in", "Signing", "Found it", "Matched key", "Sending", "Confirmed"]
+            .map { width(Text($0).cashuText(.title3)) }.max() ?? 0
+        let time = width(Text(ShrincsVaultPicture.duration(12_450)).cashuText(.body).monospacedDigit())
+        XCTAssertLessThanOrEqual(heading + 12 + time, 375 - 48)
     }
 
     // MARK: - The chains
