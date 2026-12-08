@@ -203,18 +203,24 @@ final class ShrincsExplorerUITests: XCTestCase {
             if let row = s.node("shrincs-toggle-path") { out["row-top"] = CGRect(x: row.frame.minX, y: row.frame.minY, width: 0, height: 0) }
             return out
         }
+        /// Taps near the top of a control, which is on screen even when the
+        /// control is taller than the space left for it.
         func tap(_ node: ExplorerNode) {
             app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: node.frame.midX, dy: node.frame.midY)).tap()
+                .withOffset(CGVector(dx: node.frame.midX, dy: node.frame.minY + min(22, node.frame.height / 2))).tap()
         }
-        /// Scrolls until the control stands wholly above the bar at the bottom.
+        /// Scrolls until the control's top stands in the open part of the
+        /// screen, below the bar at the top and above the one at the bottom.
         func bringIntoView(_ id: String) -> ExplorerSnapshot {
             var s = ExplorerSnapshot.capture(app)
-            for _ in 0..<8 {
+            for _ in 0..<12 {
                 guard let node = s.node(id) else { return s }
-                if node.frame.minY > s.viewport.minY + 100, node.frame.maxY < s.viewport.maxY - 140 { return s }
-                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
-                from.press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.35)))
+                let top = s.viewport.minY + 100, bottom = s.viewport.maxY - 200
+                if node.frame.minY > top, node.frame.minY < bottom { return s }
+                // A short drag, the right way, so it never runs past.
+                let (from, to): (CGFloat, CGFloat) = node.frame.minY >= bottom ? (0.6, 0.45) : (0.45, 0.6)
+                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
                 Thread.sleep(forTimeInterval: 0.6)
                 s = ExplorerSnapshot.capture(app)
             }
