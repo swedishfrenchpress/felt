@@ -127,7 +127,7 @@ struct VaultSearchLanes: View {
         TimelineView(.animation(paused: !lighting)) { context in
             Canvas { canvas, _ in
                 let columns = self.columns
-                let progress = foundAt.map { SecretsGrid.easeOut(min(max(
+                let progress = foundAt.map { SecretsGrid.quickOut(min(max(
                     (context.date.timeIntervalSince($0) - Self.delay) / SecretsGrid.bloom, 0), 1)) } ?? 1
                 var top: CGFloat = 0
                 for (lane, done) in lanes.enumerated() {

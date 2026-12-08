@@ -94,6 +94,7 @@ struct VaultView: View {
                 .accessibilityLabel(showsSearch ? "Opening the vault" : "Quantum vault")
                 .accessibilityAddTraits(.isHeader)
             }
+            .withoutSharedBackground()
         }
         .onAppear {
             // Back on the screen while a search runs: it is already in place.

@@ -1250,11 +1250,11 @@ struct SecretsGrid: View {
     static func progress(turn: Int, since foundAt: Date?, at now: Date) -> Double {
         guard let foundAt else { return 1 }
         let t = (now.timeIntervalSince(foundAt) - FeltMotion.blockCascade * Double(turn)) / bloom
-        return easeOut(min(max(t, 0), 1))
+        return quickOut(min(max(t, 0), 1))
     }
 
     /// cubic-bezier(0.23, 1, 0.32, 1), near enough: a quick start that settles long.
-    static func easeOut(_ t: Double) -> Double { 1 - pow(1 - t, 4) }
+    static func quickOut(_ t: Double) -> Double { 1 - pow(1 - t, 4) }
 }
 
 /// A small, fast, repeatable random source for the flicker.
