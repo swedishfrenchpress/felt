@@ -3,6 +3,11 @@ import SwiftUI
 /// A transaction's receipt: status, amount, network fee (for a payment this
 /// wallet made), date, the address and the transaction ID, with a way out to
 /// the block explorer.
+///
+/// A move to or from the wallet's vault has a receipt of its own: the
+/// vault's padlock in place of the block card, the vault named where an
+/// address would be, and a row that opens the trip's other half in place
+/// (DESIGN.md, Vault moves).
 struct TransactionDetailView: View {
     @EnvironmentObject var walletManager: WalletManager
     /// Snapshot at open; [transaction] prefers the live wallet row so a
@@ -11,10 +16,14 @@ struct TransactionDetailView: View {
     @ObservedObject var settings = SettingsManager.shared
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var espresso = EspressoChecks.shared
+    @ObservedObject private var vault = VaultManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var contentHeight: CGFloat = 0
     /// How long a payment this wallet made usually waits for its block.
     @State private var expectedWait: TimeInterval?
+    /// The other half of a vault trip, once its row has opened it in place.
+    @State private var shownID: String?
 
     init(transaction: WalletTransaction) {
         self.seed = transaction
@@ -22,25 +31,45 @@ struct TransactionDetailView: View {
 
     /// Live row from the wallet when present; falls back to the open-time seed.
     private var transaction: WalletTransaction {
-        walletManager.transactions.first { $0.id == seed.id } ?? seed
+        let id = shownID ?? seed.id
+        return walletManager.transactions.first { $0.id == id } ?? seed
     }
 
+    private var vaultMove: VaultMove? { vault.move(for: transaction) }
+
     var body: some View {
+        let shown = transaction
         ActivityDetailSheet(
-            title: transaction.displayTitle,
+            title: shown.displayTitle(vaultMove: vaultMove),
             contentHeight: contentHeight,
             fitsContent: true
         ) {
             VStack(spacing: 16) {
                 heroSlot
-                receiptDetails
+                // Overlapping, so a vault trip's two halves cross-fade in
+                // place: in a stack both would be laid out for the fade and
+                // the sheet would grow and shrink back. The two share one
+                // layout, so a 2 pt blur while they pass keeps their numbers
+                // from ghosting through each other; Reduce Motion keeps the
+                // plain fade.
+                ZStack(alignment: .top) {
+                    Group {
+                        if let vaultMove {
+                            vaultReceipt(vaultMove)
+                        } else {
+                            receiptDetails
+                        }
+                    }
+                    .id(shown.id)
+                    .transition(reduceMotion ? .opacity : .modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false)))
+                }
             }
             .padding(.horizontal)
             .padding(.bottom, 16)
             .contentFitMeasured { contentHeight = $0 }
         }
         .accessibilityIdentifier("transaction-detail")
-        .task(id: "espresso.\(seed.id).\(espressoNeedsLookUp)") {
+        .task(id: "espresso.\(shown.id).\(espressoNeedsLookUp)") {
             // Only for a vault's spend that is in a block and not yet found,
             // and only while its receipt is open: at most once a minute.
             while espressoNeedsLookUp, !Task.isCancelled {
@@ -48,7 +77,8 @@ struct TransactionDetailView: View {
                 try? await Task.sleep(for: .seconds(EspressoChecks.interval))
             }
         }
-        .task(id: seed.id) {
+        .task(id: shown.id) {
+            let transaction = transaction
             guard transaction.isUnsettled, transaction.type == .outgoing else { return }
             expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee, sentAt: transaction.date)
         }
@@ -56,22 +86,26 @@ struct TransactionDetailView: View {
 
     // MARK: - Subviews
 
+    private var amountPair: some View {
+        // Receipt amounts use the same primary/secondary ordering
+        // as Home and History. The glyph above carries state colour.
+        VStack(spacing: 4) {
+            TransactionReceiptAmountPair(
+                transaction: transaction,
+                role: .amountConfirm,
+                preferredPrimary: settings.homeBalancePrimary,
+                showFiat: settings.showFiatBalance,
+                btcPrice: priceService.btcPriceUSD,
+                currencyCode: settings.bitcoinPriceCurrency,
+                useBitcoinSymbol: settings.useBitcoinSymbol
+            )
+        }
+        .padding(.top, heroSlotIsEmpty ? 16 : 0)
+    }
+
     private var receiptDetails: some View {
         VStack(spacing: 24) {
-            // Receipt amounts use the same primary/secondary ordering
-            // as Home and History. The glyph above carries state colour.
-            VStack(spacing: 4) {
-                TransactionReceiptAmountPair(
-                    transaction: transaction,
-                    role: .amountConfirm,
-                    preferredPrimary: settings.homeBalancePrimary,
-                    showFiat: settings.showFiatBalance,
-                    btcPrice: priceService.btcPriceUSD,
-                    currencyCode: settings.bitcoinPriceCurrency,
-                    useBitcoinSymbol: settings.useBitcoinSymbol
-                )
-            }
-            .padding(.top, heroSlotIsEmpty ? 16 : 0)
+            amountPair
 
             // Where the payment stands, in place of Status and Date rows:
             // waiting beside the newest blocks, landing in place when its
@@ -85,38 +119,203 @@ struct TransactionDetailView: View {
             VStack(spacing: 0) {
                 ForEach(Array(detailRows.enumerated()), id: \.offset) { _, row in
                     if let copyValue = row.copyValue {
-                        PaymentMetadataRow(label: row.label, value: row.value, layout: .history,
-                                           symbol: "doc.on.doc", hint: "Copies the \(row.label.lowercased()) to clipboard") {
-                            UIPasteboard.general.string = copyValue
-                            HapticFeedback.notification(.success)
-                            ConfirmationToast.show(copyConfirmationMessage(for: row.label))
-                        }
+                        copyRow(row.label, value: row.value, copyValue: copyValue)
                     } else {
                         PaymentMetadataRow(label: row.label, value: row.value, layout: .history)
                     }
                 }
-                if let explorerURL = walletManager.network.transactionExplorerURL(txid: transaction.id) {
-                    PaymentExplorerLink(
-                        label: "View transaction in block explorer",
-                        url: explorerURL,
-                        layout: .history
-                    )
-                    .accessibilityIdentifier("transaction-detail-explorer")
-                }
+                explorerLink
             }
             // No inset of its own: the rows' column already lines their
             // labels and glyphs up with the block card's words above.
 
-            // A vault's payments: what Espresso's own list says about the
-            // vault, once its bitcoin is moving back out.
-            if let espressoState {
-                EspressoCheckSection(
-                    state: espressoState,
-                    isLooking: espresso.isLooking,
-                    onLookAgain: { Task { await espresso.lookUp(force: true) } }
-                )
+            espressoSection
+        }
+    }
+
+    @ViewBuilder
+    private var explorerLink: some View {
+        if let explorerURL = walletManager.network.transactionExplorerURL(txid: transaction.id) {
+            PaymentExplorerLink(
+                label: "View transaction in block explorer",
+                url: explorerURL,
+                layout: .history
+            )
+            .accessibilityIdentifier("transaction-detail-explorer")
+        }
+    }
+
+    /// A vault's payments: what Espresso's own list says about the vault,
+    /// once its bitcoin is moving back out.
+    @ViewBuilder
+    private var espressoSection: some View {
+        if let espressoState {
+            EspressoCheckSection(
+                state: espressoState,
+                isLooking: espresso.isLooking,
+                onLookAgain: { Task { await espresso.lookUp(force: true) } }
+            )
+        }
+    }
+
+    private func copyRow(_ label: String, value: String, copyValue: String) -> some View {
+        PaymentMetadataRow(label: label, value: value, layout: .history,
+                           symbol: "doc.on.doc", hint: "Copies the \(label.lowercased()) to clipboard") {
+            UIPasteboard.general.string = copyValue
+            HapticFeedback.notification(.success)
+            ConfirmationToast.show(copyConfirmationMessage(for: label))
+        }
+    }
+
+    // MARK: - Vault moves
+
+    /// A move to or from the vault: the padlock, shut or open, and what it
+    /// says; the vault named; the other half a tap away; and on the way out,
+    /// what went in, what the vault's spend cost and what came back.
+    private func vaultReceipt(_ move: VaultMove) -> some View {
+        let words = vaultWords(move)
+        return VStack(spacing: 24) {
+            amountPair
+
+            VStack(spacing: 24) {
+                VaultReceiptGrid(open: !move.isInto, settled: transaction.status == .completed)
+                VStack(spacing: 4) {
+                    Text(words.title)
+                        .cashuText(.title3)
+                        .fontWeight(.semibold)
+                        .multilineTextAlignment(.center)
+                        .contentTransition(.opacity)
+                    Text(words.detail)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                }
+                .frame(maxWidth: .infinity)
+                // As the block card's words: a quiet fade when the move
+                // lands, and the new stage spoken.
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: words.title)
+                .onChange(of: words.title) { _, new in
+                    AccessibilityNotification.Announcement(new).post()
+                }
+            }
+            .padding(.vertical, 8)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(words.title). \(words.detail)")
+            .accessibilityIdentifier("vault-move-status")
+
+            VStack(spacing: 0) {
+                if move.isInto {
+                    vaultIntoRows(move.trip)
+                } else {
+                    vaultOutRows(move.trip)
+                }
+                explorerLink
+            }
+
+            espressoSection
+        }
+    }
+
+    @ViewBuilder
+    private func vaultIntoRows(_ trip: VaultTrip) -> some View {
+        PaymentMetadataRow(label: "To", value: "Quantum vault", layout: .history)
+        PaymentMetadataRow(label: "Strength", value: "Level \(trip.level.rawValue)", layout: .history)
+        if transaction.fee > 0 {
+            PaymentMetadataRow(label: "Network fee", value: sats(transaction.fee), layout: .history)
+        }
+        if let back = other(trip.spendID) {
+            otherHalfRow("Moved back out", back, hint: "Opens the payment that moved it back out")
+        }
+        if let address = transaction.address {
+            copyRow("Vault address", value: OpaqueString.middleTruncated(address), copyValue: address)
+        }
+        copyRow("Transaction ID", value: OpaqueString.middleTruncated(transaction.id), copyValue: transaction.id)
+    }
+
+    @ViewBuilder
+    private func vaultOutRows(_ trip: VaultTrip) -> some View {
+        if let moveIn = other(trip.fundingID) {
+            otherHalfRow("Moved in", moveIn, hint: "Opens the payment that moved it in")
+        } else {
+            PaymentMetadataRow(label: "The vault held", value: sats(trip.held), layout: .history)
+        }
+        // The vault's spend paid its own fee: what it held, less what came back.
+        if trip.held > transaction.amount {
+            PaymentMetadataRow(label: "Network fee", value: sats(trip.held - transaction.amount), layout: .history)
+        }
+        PaymentDetailPair(label: "Back in your wallet") {
+            Text(sats(transaction.amount)).fontWeight(.semibold)
+        }
+        .paymentDetailRow(layout: .history, isInteractive: false)
+        .accessibilityElement(children: .combine)
+        Text("Opening the vault takes a payment about seven times the size of an ordinary one, so moving back costs more.")
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.bottom, 16)
+        PaymentMetadataRow(label: "From", value: "Quantum vault", layout: .history)
+        if let address = transaction.address {
+            copyRow("Your address", value: OpaqueString.middleTruncated(address), copyValue: address)
+        }
+        copyRow("Transaction ID", value: OpaqueString.middleTruncated(transaction.id), copyValue: transaction.id)
+    }
+
+    /// The trip's other half, when the wallet has it.
+    private func other(_ id: String?) -> WalletTransaction? {
+        id.flatMap { id in walletManager.transactions.first { $0.id == id } }
+    }
+
+    /// A row naming the trip's other half, its amount and when; a tap shows
+    /// that receipt in this sheet, cross-faded, its padlock lighting again.
+    private func otherHalfRow(_ label: String, _ other: WalletTransaction, hint: String) -> some View {
+        let when = Self.phrase(other.date)
+        return PaymentMetadataRow(label: label, value: "\(sats(other.amount)), \(when)", layout: .history,
+                                  symbol: nil, hint: hint) {
+            HapticFeedback.selection()
+            withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) {
+                shownID = other.id
             }
         }
+    }
+
+    /// The words under the padlock: where the move stands, and its blocks.
+    private func vaultWords(_ move: VaultMove) -> (title: String, detail: String) {
+        guard transaction.status == .completed, let height = transaction.confirmedHeight else {
+            return move.isInto
+                ? ("Waiting for a block", "Protected once it is in a block.")
+                : ("Waiting for a block", "Back in your wallet once it is in a block.")
+        }
+        let block = "block \(BlockConfirmation.height(height))"
+        let when = Self.phrase(transaction.confirmedAt ?? transaction.date)
+        switch move {
+        case .into(let trip):
+            if let out = other(trip.spendID) {
+                if let outHeight = out.confirmedHeight {
+                    return ("In the vault", "From \(block) to block \(BlockConfirmation.height(outHeight)).")
+                }
+                return ("In the vault", "Locked in \(block). Moving back out now.")
+            }
+            return ("In the vault", "Locked in \(block), \(when).")
+        case .outOf:
+            return ("Back in your wallet", "Opened in \(block), \(when).")
+        }
+    }
+
+    /// A row's time as it reads inside a sentence: "7 min ago", "just now",
+    /// "yesterday 10:42 PM".
+    static func phrase(_ date: Date, now: Date = Date()) -> String {
+        let time = TransactionRowView.formatRelativeDate(date, now: now)
+        if time == "Now" { return "just now" }
+        if time.hasPrefix("Yesterday") { return "y" + time.dropFirst() }
+        return time
+    }
+
+    private func sats(_ amount: UInt64) -> String {
+        AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
     }
 
     /// Bitcoin's main network only: Espresso lists nothing else.
@@ -160,11 +359,7 @@ struct TransactionDetailView: View {
     private var detailRows: [(label: String, value: String, copyValue: String?)] {
         var rows: [(label: String, value: String, copyValue: String?)] = []
         if transaction.type == .outgoing, transaction.fee > 0 {
-            rows.append((
-                "Network fee",
-                AmountFormatter.sats(transaction.fee, useBitcoinSymbol: settings.useBitcoinSymbol),
-                nil
-            ))
+            rows.append(("Network fee", sats(transaction.fee), nil))
         }
         if let address = transaction.address {
             rows.append(("Address", OpaqueString.middleTruncated(address), address))
@@ -175,7 +370,7 @@ struct TransactionDetailView: View {
 
     private func copyConfirmationMessage(for label: String) -> String {
         switch label {
-        case "Address": return "Copied Bitcoin address"
+        case "Address", "Vault address", "Your address": return "Copied Bitcoin address"
         case "Transaction ID": return "Copied transaction ID"
         default: return "Copied \(label.lowercased())"
         }

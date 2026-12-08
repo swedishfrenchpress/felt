@@ -18,6 +18,11 @@ enum VaultCatalogPage: String {
     case settled = "vault-settled"
     case espresso = "vault-espresso"
     case demo = "vault-demo"
+    /// Vault moves in the activity, and their receipts.
+    case moves = "vault-moves"
+    case moveIn = "vault-move-in"
+    case moveOut = "vault-move-out"
+    case moveOutPending = "vault-move-out-pending"
 }
 
 /// Made-up vault states on a made-up chain, shared by the catalogue and the demo.
@@ -73,6 +78,38 @@ enum VaultSamples {
 }
 
 extension VaultSamples {
+    /// The payment that moved 10,000 sat into a vault, two blocks before the tip.
+    static func moveIn(now: Date = Date()) -> WalletTransaction {
+        WalletTransaction(
+            id: "4098fe45c1d27a8b93e06f5d24c18b7a90e3f62d5b14c08a7e93d61f2b5e70c77".prefix(64).description,
+            amount: 10_000, type: .outgoing, date: now.addingTimeInterval(-9 * 60), status: .completed,
+            fee: 221, address: "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f",
+            confirmedHeight: tip - 2, confirmedAt: now.addingTimeInterval(-7 * 60)
+        )
+    }
+
+    /// The vault's spend that moved it back, at the tip or still waiting.
+    static func moveOut(pending: Bool = false, now: Date = Date()) -> WalletTransaction {
+        WalletTransaction(
+            id: "ea752cd7b9104f6e83a2c5d71e09b84f6a3d2c15e7b90f48a16c3e25d7b20f04c".prefix(64).description,
+            amount: 7_878, type: .incoming, date: now.addingTimeInterval(-3 * 60),
+            status: pending ? .pending : .completed,
+            address: "bc1qwn7ksg0x4ue2jq8d5h6rlc3t9vymp0a2fhrjp49",
+            confirmedHeight: pending ? nil : tip, confirmedAt: pending ? nil : now.addingTimeInterval(-60)
+        )
+    }
+
+    static var trip: VaultTrip {
+        VaultTrip(fundingID: moveIn().id, spendID: moveOut().id, held: 10_000, level: .level72)
+    }
+
+    /// Recent activity with a vault trip at its top, newest first.
+    static func activity(pending: Bool = false) -> WalletSnapshot {
+        WalletSnapshot(balance: 100_657, transactions: [
+            moveOut(pending: pending), moveIn(), CatalogSamples.received, CatalogSamples.sent,
+        ])
+    }
+
     /// What Espresso's list says at each stage: waiting while the spend is
     /// on its way, checked once it is back.
     static func espresso(_ stage: VaultStatus.Stage) -> EspressoChecks.State? {
@@ -119,6 +156,23 @@ extension VaultSamples {
 struct VaultCatalogView: View {
     let page: VaultCatalogPage
     var data: CatalogData = .demo
+    @EnvironmentObject private var walletManager: WalletManager
+
+    /// The wallet with a vault trip in its activity, for the move pages.
+    private func showTrip(pending: Bool = false) {
+        VaultManager.shared.showTripsForPreview([VaultSamples.trip])
+        walletManager.showActivityForPreview(VaultSamples.activity(pending: pending))
+        walletManager.showRecentBlocksForPreview(CatalogSamples.blocks(tip: VaultSamples.tip))
+    }
+
+    private func moveReceipt(_ transaction: WalletTransaction, pending: Bool = false) -> some View {
+        Color.clear
+            .sheet(isPresented: .constant(true)) {
+                TransactionDetailView(transaction: transaction)
+                    .environmentObject(walletManager)
+            }
+            .task { showTrip(pending: pending) }
+    }
 
     /// The newest block: far in the future in the worst case.
     private var tip: UInt32 { data == .worst ? CatalogSamples.farTip : VaultSamples.tip }
@@ -209,6 +263,31 @@ struct VaultCatalogView: View {
                 .navigationBarTitleDisplayMode(.inline)
             case .demo:
                 VaultPreviewView()
+            case .moves:
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionHeader(title: "Vault")
+                            .padding(.horizontal, 4)
+                            .padding(.top, 16)
+                            .padding(.bottom, 14)
+                        VaultRow(status: nil) {}
+                        SectionHeader(title: "Recent activity")
+                            .padding(.horizontal, 4)
+                            .padding(.top, 16)
+                            .padding(.bottom, 14)
+                        ForEach(walletManager.transactions) { transaction in
+                            TransactionRowView(transaction: transaction) {}
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                }
+                .task { showTrip() }
+            case .moveIn:
+                moveReceipt(VaultSamples.moveIn())
+            case .moveOut:
+                moveReceipt(VaultSamples.moveOut())
+            case .moveOutPending:
+                moveReceipt(VaultSamples.moveOut(pending: true), pending: true)
             }
         }
     }
