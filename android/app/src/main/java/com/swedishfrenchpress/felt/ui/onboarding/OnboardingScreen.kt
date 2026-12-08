@@ -83,6 +83,7 @@ import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.MnemonicInput
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
@@ -177,6 +178,7 @@ internal fun OnboardingScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     handoff: OnboardingHandoffController,
+    vaultManager: VaultManager? = null,
 ) {
     val scope = rememberCoroutineScope()
     val haptics = rememberWalletHaptics()
@@ -271,7 +273,11 @@ internal fun OnboardingScreen(
         }
     }
 
-    val scanState = if (step == OnboardingStep.RestoreScan) rememberRestoreScanState(walletManager) else null
+    val scanState = if (step == OnboardingStep.RestoreScan) {
+        rememberRestoreScanState(walletManager, vaultManager)
+    } else {
+        null
+    }
     var openingWallet by remember { mutableStateOf(false) }
 
     fun openRestoredWallet() {
@@ -603,7 +609,7 @@ internal fun OnboardingScreen(
                             scanning = scanState?.scanning == true,
                             found = scanState?.found == true,
                             failureMessage = scanState?.failure ?: walletState.errorMessage,
-                            balance = walletState.balance,
+                            balance = walletState.balance + (scanState?.vaultBalance ?: 0L),
                             useBitcoinSymbol = settings.useBitcoinSymbol,
                             completing = openingWallet,
                             onGridPositioned = { stageGridRect = it },

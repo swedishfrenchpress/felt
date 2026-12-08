@@ -73,4 +73,22 @@ final class VaultLevelTests: XCTestCase {
         // Exact 256× ratio between Level 72 and Level 80 average tries.
         XCTAssertEqual(VaultLevel.level80.expectedTries / VaultLevel.level72.expectedTries, 256.0, accuracy: 0.01)
     }
+
+    @MainActor
+    func testActiveVaultSatsCountsUnsettledVaultAndExcludesMovedOut() {
+        let manager = VaultManager.shared
+        func status(_ stage: VaultStatus.Stage, amount: UInt64 = 20_000, fee: UInt64 = 2_120) -> VaultStatus {
+            VaultStatus(
+                stage: stage, amount: amount, fee: fee, address: "bc1qtest",
+                level: .level72,
+                expectedTries: VaultLevel.level72.expectedTries,
+                forgeryBits: VaultLevel.level72.forgeryBits
+            )
+        }
+        XCTAssertEqual(manager.activeVaultSats(nil), 0)
+        XCTAssertEqual(manager.activeVaultSats(status(.movingIn)), 20_000)
+        XCTAssertEqual(manager.activeVaultSats(status(.protected)), 20_000)
+        XCTAssertEqual(manager.activeVaultSats(status(.movingOut)), 17_880)
+        XCTAssertEqual(manager.activeVaultSats(status(.movedOut)), 0)
+    }
 }

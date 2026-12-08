@@ -96,7 +96,35 @@ final class VaultManager: ObservableObject {
 
     /// Reads the vault's state from the wallet's record of its payments.
     func refresh() async {
-        guard let wallet, let mnemonic = wallet.mnemonic, !wallet.needsOnboarding else {
+        await refresh(includeOnboarding: false)
+    }
+
+    /// Reads the vault's state during a restore scan (while onboarding is still
+    /// up) and returns the sats currently held in or returning from the vault
+    /// that are not yet counted in `wallet.balance`.
+    func refreshForRestore() async -> UInt64 {
+        await refresh(includeOnboarding: true)
+        return activeVaultSats(status)
+    }
+
+    func activeVaultSats(_ status: VaultStatus?) -> UInt64 {
+        guard let status else { return 0 }
+        switch status.stage {
+        case .movedOut:
+            return 0
+        case .movingOut:
+            if let spendID = status.spendID,
+               let row = wallet?.transactions.first(where: { $0.id == spendID }) {
+                return row.amount
+            }
+            return status.received
+        case .movingIn, .protected, .opening, .sending:
+            return status.amount
+        }
+    }
+
+    private func refresh(includeOnboarding: Bool) async {
+        guard let wallet, let mnemonic = wallet.mnemonic, (!wallet.needsOnboarding || includeOnboarding) else {
             EspressoChecks.shared.use(owner: nil, network: .bitcoin)
             status = nil
             emptyAt = nil
@@ -115,6 +143,12 @@ final class VaultManager: ObservableObject {
         }
         EspressoChecks.shared.use(owner: owner, network: network)
         var record = load(mnemonic: mnemonic, network: network)
+        // BDK only persists used state from transactions in its store; re-mark
+        // a reserved move-back destination after restart until it is broadcast.
+        if let destination = record.destination {
+            await wallet.markVaultReceiveAddressUsed(destination)
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        }
         if let savedLevel = record.level, Self.availableLevels.contains(savedLevel) {
             selectedLevel = savedLevel
         }
@@ -161,7 +195,7 @@ final class VaultManager: ObservableObject {
                     emptyAt = seen
                 }
                 // Known before the first payment in, for the least it may be.
-                if feeEstimate == nil { feeEstimate = await estimateFee(for: emptyVault) }
+                if !includeOnboarding, feeEstimate == nil { feeEstimate = await estimateFee(for: emptyVault) }
                 return
             }
             emptyAt = nil
@@ -194,7 +228,7 @@ final class VaultManager: ObservableObject {
                 status = nil
                 continue
             }
-            if record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
+            if !includeOnboarding, record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
                 feeEstimate = await estimateFee(for: vault)
                 guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
             }
@@ -363,18 +397,29 @@ final class VaultManager: ObservableObject {
         let last = LastReport()
         let priorElapsed = record.elapsedBeforePause ?? 0
         do {
+            let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
             // Where it pays and what it pays in fees are decided once and
             // kept. Asking the engine again with the same answers gives the
             // same spend, byte for byte, so a search that was paused can be
             // resumed without ever making a second, different spend.
             if record.destination == nil || record.fee == nil {
                 let rates = try await wallet.loadFeeRates()
-                let destination = try await wallet.engine.receiveAddress().address
+                let previewAddress = try await wallet.engine.receiveAddress().address
+                let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
+                let previewFee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(previewSize)).rounded(.up))
+                // Check spendability before reserving a dedicated address so a
+                // refused request (e.g. fee >= amount) never consumes one.
+                try vault.requireSpendable(funding: funding, to: .address(previewAddress), fee: previewFee)
+                let destination = try await wallet.reserveVaultReceiveAddress().address
                 let size = try vault.spendVirtualSize(to: .address(destination))
+                let fee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+                try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
                 record.level = activeLevel
                 record.destination = destination
-                record.fee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+                record.fee = fee
                 save(record, mnemonic: mnemonic, network: network)
+            } else if record.spendHex == nil, let destination = record.destination, let fee = record.fee {
+                try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
             }
             guard let destination = record.destination, let fee = record.fee else { return }
 
@@ -411,7 +456,6 @@ final class VaultManager: ObservableObject {
                     expectedTries: activeLevel.expectedTries, forgeryBits: activeLevel.forgeryBits,
                     inHeight: height(coin.txid, in: wallet)
                 )
-                let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
                 let options = VaultSpendOptions(resumeFrom: resumeCheckpoint)
                 let spend = try await vault.spend(
                     funding: funding, to: .address(destination), fee: fee, options: options
@@ -460,6 +504,9 @@ final class VaultManager: ObservableObject {
                     )
                 }
                 isSending = false
+                if wallet.receiveAddress?.address == destination {
+                    await wallet.loadReceiveAddress()
+                }
                 await wallet.sync()
             case .unconfirmed:
                 // It may never have left this phone, so it is not shown as on

@@ -379,6 +379,35 @@ actor WalletEngine {
         return makeReceiveAddress(revealed, unusedCount: count)
     }
 
+    /// Reserves an external address for a vault move-back and marks it used so
+    /// Receive never hands it out. Reveals a fresh address while fewer than 20
+    /// revealed addresses are unused; otherwise claims the lowest unused one so
+    /// the wallet stays inside the stop gap a restore scans.
+    func reserveReceiveAddress() throws -> ReceiveAddress {
+        let wallet = try requireWallet()
+        let reserved: AddressInfo
+        if wallet.listUnusedAddresses(keychain: .external).count < Self.stopGap {
+            reserved = wallet.revealNextAddress(keychain: .external)
+        } else {
+            reserved = wallet.nextUnusedAddress(keychain: .external)
+        }
+        _ = wallet.markUsed(keychain: .external, index: reserved.index)
+        try persist()
+        let count = wallet.listUnusedAddresses(keychain: .external).count
+        return makeReceiveAddress(reserved, unusedCount: count)
+    }
+
+    /// Marks an external address as used in memory so Receive does not hand it
+    /// out (for a vault move-back destination kept across an app restart before
+    /// its spend is broadcast).
+    func markReceiveAddressUsed(_ address: String) throws {
+        let wallet = try requireWallet()
+        guard let parsed = try? Address(address: address, network: wallet.network()),
+              let derivation = wallet.derivationOfSpk(spk: parsed.scriptPubkey()),
+              derivation.keychain == .external else { return }
+        _ = wallet.markUsed(keychain: .external, index: derivation.index)
+    }
+
     private func makeReceiveAddress(_ info: AddressInfo, unusedCount: Int) -> ReceiveAddress {
         ReceiveAddress(
             address: info.address.description,
