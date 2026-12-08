@@ -87,6 +87,9 @@ class MemorySettings : SettingsPersistence {
     override var networkId: String? = null
     override var priceEnabled = false
     override var priceCurrencyCode = "USD"
+    override var autoUpdateCheckEnabled = true
+    override var lastUpdateCheckEpochMillis: Long? = null
+    override var dismissedUpdateVersionCode: Int? = null
     private val serverUrls = mutableMapOf<BitcoinNetwork, String>()
     private val prices = mutableMapOf<String, Double>()
     private val priceDates = mutableMapOf<String, Long>()

@@ -67,5 +67,9 @@ object StorageKeys {
     fun priceCachedBTC(currency: String) = "$priceCachedBTC.${currency.uppercase()}"
     fun priceCachedBTCDate(currency: String) = "$priceCachedBTCDate.${currency.uppercase()}"
 
+    const val updateAutoCheckEnabled = "update.autoCheckEnabled"
+    const val updateLastCheckedAt = "update.lastCheckedAt"
+    const val updateDismissedVersionCode = "update.dismissedVersionCode"
+
     const val secureWalletMnemonic = "wallet_mnemonic"
 }

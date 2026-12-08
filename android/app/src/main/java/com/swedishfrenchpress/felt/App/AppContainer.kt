@@ -36,6 +36,7 @@ class AppContainer(
         allowsDebugLaunch = BuildConfig.DEBUG,
     )
     val priceService = dependencies.priceService(settingsStore)
+    val appUpdateManager = dependencies.appUpdateManager(appContext, settingsStore, runtimePolicy)
 
     /**
      * What Espresso's public list says about the wallet's vaults, kept under

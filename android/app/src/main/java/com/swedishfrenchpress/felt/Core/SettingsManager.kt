@@ -20,6 +20,8 @@ data class SettingsState(
     val serverUrl: String = BitcoinNetwork.Bitcoin.defaultServerUrl,
     /** True while [serverUrl] is the network's default. */
     val usesDefaultServer: Boolean = true,
+    /** Whether the app checks for new APK releases when opened. */
+    val autoUpdateCheckEnabled: Boolean = true,
 )
 
 class SettingsManager(
@@ -44,6 +46,7 @@ class SettingsManager(
     fun setAppearance(value: AppAppearance) = update { settingsStore.appearance = value.rawValue }
     fun setTheme(value: AppTheme) = update { settingsStore.theme = value.rawValue }
     fun setAppLockEnabled(value: Boolean) = update { settingsStore.appLockEnabled = value }
+    fun setAutoUpdateCheckEnabled(value: Boolean) = update { settingsStore.autoUpdateCheckEnabled = value }
     fun setBitcoinPriceCurrency(value: String) = update {
         val normalized = value.uppercase()
         if (normalized in supportedFiatCurrencies) {
@@ -119,6 +122,7 @@ class SettingsManager(
             network = network,
             serverUrl = customServer ?: network.defaultServerUrl,
             usesDefaultServer = customServer == null,
+            autoUpdateCheckEnabled = settingsStore.autoUpdateCheckEnabled,
         )
     }
 }

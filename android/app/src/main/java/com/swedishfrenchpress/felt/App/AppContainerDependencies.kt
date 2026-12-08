@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.App
 
 import android.content.Context
 import java.io.File
+import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.Bitcoin.BdkWalletEngine
 import com.swedishfrenchpress.felt.Core.Bitcoin.WalletEngine
@@ -10,6 +11,9 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.Protocols.SecureStorage
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsStore
+import com.swedishfrenchpress.felt.Core.Update.AndroidApkInstaller
+import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
+import com.swedishfrenchpress.felt.Core.Update.OkHttpAppUpdateTransport
 import com.swedishfrenchpress.felt.Core.Vault.VaultRecordStore
 import com.swedishfrenchpress.felt.Core.Vault.VaultStore
 import com.swedishfrenchpress.felt.Core.WalletCache
@@ -55,5 +59,16 @@ data class AppContainerDependencies(
     val priceService: (SettingsStore) -> PriceService = { PriceService(it) },
     val appLockManager: (Context, SettingsManager) -> AppLockManager = { context, settings ->
         AppLockManager(context, settings)
+    },
+    val appUpdateManager: (Context, SettingsStore, UiRuntimePolicy) -> AppUpdateManager = { context, settings, policy ->
+        AppUpdateManager(
+            settingsStore = settings,
+            transport = OkHttpAppUpdateTransport(allowLoopbackHttp = BuildConfig.DEBUG),
+            installer = AndroidApkInstaller(context),
+            updatesDir = File(context.cacheDir, AppUpdateManager.DIRECTORY_NAME),
+            manifestUrl = BuildConfig.UPDATE_MANIFEST_URL,
+            currentVersionCode = BuildConfig.VERSION_CODE,
+            checkAutomatically = policy.syncAutomatically,
+        )
     },
 )

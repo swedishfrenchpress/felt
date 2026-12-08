@@ -136,6 +136,7 @@ internal fun CashuNavHost(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 priceService = container.priceService,
+                appUpdateManager = container.appUpdateManager,
                 onClose = { navController.popBackStack() },
                 onOpenTheme = { navController.navigate(Routes.SETTINGS_THEME) },
                 onOpenBackupRestore = { navController.navigate(Routes.SETTINGS_BACKUP_RESTORE) },
