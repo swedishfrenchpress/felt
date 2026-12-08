@@ -1862,6 +1862,7 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   Why: the vault is opened far more often to look at it than to spend from
   it, and a faint block of chains with three step names said nothing on those
   visits. The user compared the two side by side.
+  <!-- 2026-12-08: the user compared the picture with and without chains at rest, then chose Unfold, which rests without them. -->
 - **Nothing is said twice, and the picture carries no labels.** No legend
   under the tree and no row of numbered steps under the chains: the only text
   in the picture is the two small counts beside the comb. The heading and the
@@ -1874,6 +1875,7 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   on screen four times at rest and "Signing" three times during a spend, and
   a tap changed nine things at once. It now changes five, and the eye goes to
   the leaf opening. The user compared the two side by side, still and moving.
+  <!-- 2026-12-08: the user found the screen too dense, asked whether the steps row and the legend could go, and chose the quieter version. -->
 - **A spend is signed in the picture, with no screen pushed** (Leaf unfold,
   §6). While the spend is got ready the live leaf's 64 chains are out and still. They flicker, at the
   secrets grid's rate, only while the signer itself runs, which on an iPhone
@@ -1928,6 +1930,7 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
 - Why in place: the vault's own picture already holds the leaf that signs, so
   the signature is shown where it belongs. The Bitcoin vault's search, which
   does take seconds of the phone's cores, keeps its screen.
+  <!-- 2026-12-08: the user chose Unfold knowing it signs in place, so the pushed signing screen goes away. -->
 
 ### Empty states
 
