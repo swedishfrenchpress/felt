@@ -86,7 +86,7 @@ class HistoryJourneyTest {
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         receipt("Bitcoin sent")
         // Status and Date are the block card's: its stage, and when it settled.
-        receiptCard("Confirmed")
+        receiptCard("Settled")
         receipt("Network fee")
         receipt("₿500")
         receipt("Address")
@@ -106,7 +106,7 @@ class HistoryJourneyTest {
         robot.tapTag(UiTestTags.transactionRow(app.history.receivedTxid))
             .awaitTag(UiTestTags.TransactionReceiptSheet)
         receipt("Bitcoin received")
-        receiptCard("Received")
+        receiptCard("Settled")
         receipt(TransactionDisplay.middleTruncated(app.engine.address(0)))
         // The sender paid the fee; it is not this wallet's to report.
         robot.assertTextDoesNotExist("Network fee")
@@ -124,7 +124,7 @@ class HistoryJourneyTest {
         app.engine.confirm(app.history.pendingTxid)
         app.sync()
         receipt("Bitcoin received")
-        receiptCard("Received")
+        receiptCard("Settled")
         robot.assertTextDoesNotExist("Pending")
     }
 
