@@ -1,5 +1,16 @@
 package com.swedishfrenchpress.felt.ui.onboarding
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import androidx.compose.material.icons.automirrored.filled.ArrowBackIos
 import androidx.compose.ui.semantics.semantics
@@ -123,21 +134,10 @@ internal object OnboardingMetrics {
     val TitleTopInset = BarTopInset + BarHeight + TitleGap
 }
 
-/** iOS `.largeTitle.weight(.heavy)` + `.tracking(-0.5)` — the step-title voice.
- * The role carries size, leading, and tracking together; a literal sp tracking
- * here would not scale with the text, which `TypographyGuardTest` enforces. */
+/** felt's standard 28sp semibold title role (matching iOS `.title`). */
 @Composable
 internal fun onboardingTitleStyle(): TextStyle =
-    CashuTheme.type.title
-
-// Single-line headlines render at full display size and step down only when
-// the line would overflow (narrow devices / large font scales). Multi-line
-// headlines (the welcome step's deliberate break) wrap at full size instead.
-private val HeadlineAutoSize = TextAutoSize.StepBased(
-    minFontSize = 26.sp,
-    maxFontSize = 36.sp,
-    stepSize = 1.sp,
-)
+    MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold)
 
 enum class ChassisButtonStyle { Primary, Secondary, Ghost }
 
@@ -153,6 +153,7 @@ class ChassisAction(
     val loading: Boolean = false,
     val testTag: String? = null,
     val colors: ButtonColors? = null,
+    val holdState: SealHoldState? = null,
 )
 
 /** Per-step content for the bottom action chassis.
@@ -325,21 +326,77 @@ private fun ChassisSlot(action: ChassisAction?, topPadding: Dp) {
             // outgoing button to disabled colors mid-fade) so a tap can't
             // fire a stale step.
             val live = action?.style == style
-            val onClick = if (live) shown.onClick else fun() {}
+            val haptics = rememberWalletHaptics()
+            val holdState = shown.holdState
+            val isHoldActive = holdState != null && !holdState.isSealed
+            val isHeldFromButton = holdState?.activeSource == SealHoldSource.Button
+            val holdPressScale by animateFloatAsState(
+                targetValue = if (isHeldFromButton && !reducedMotion) 0.97f else 1f,
+                animationSpec = tween(
+                    durationMillis = if (isHeldFromButton) 90 else 160,
+                    easing = SealEaseOut,
+                ),
+                label = "chassis-hold-scale",
+            )
+            val holdPressAlpha by animateFloatAsState(
+                targetValue = if (isHeldFromButton) 0.85f else 1f,
+                animationSpec = tween(
+                    durationMillis = if (isHeldFromButton) 90 else 160,
+                    easing = SealEaseOut,
+                ),
+                label = "chassis-hold-alpha",
+            )
+            val onClick = if (live) {
+                if (isHoldActive && holdState != null) {
+                    // TalkBack / Switch Access double-tap seals directly.
+                    { holdState.completeImmediately(haptics) }
+                } else {
+                    shown.onClick
+                }
+            } else {
+                fun() {}
+            }
             val tagModifier = shown.testTag?.let { Modifier.testTag(it) } ?: Modifier
-            // Blur mask across the whole capsule: a Primary→Secondary restyle
-            // otherwise shows two stacked buttons mid-fade. A full button needs
-            // more bridging than a label, hence the wider radius.
+            val primaryColors = shown.colors ?: ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+                disabledContainerColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f),
+                disabledContentColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+            )
             Box(Modifier.padding(top = topPadding).then(morphBlur(SlotMorphBlur))) {
                 when (style) {
-                    ChassisButtonStyle.Primary -> PrimaryButton(
-                        text = shown.label,
-                        onClick = onClick,
-                        modifier = tagModifier,
-                        enabled = shown.enabled,
-                        loading = shown.loading,
-                        colors = shown.colors,
-                    )
+                    ChassisButtonStyle.Primary -> Box(
+                        modifier = Modifier.graphicsLayer {
+                            scaleX = holdPressScale
+                            scaleY = holdPressScale
+                            alpha = holdPressAlpha
+                        },
+                    ) {
+                        PrimaryButton(
+                            text = shown.label,
+                            onClick = onClick,
+                            modifier = tagModifier,
+                            enabled = shown.enabled,
+                            loading = shown.loading,
+                            colors = primaryColors,
+                        )
+                        if (live && isHoldActive && holdState != null) {
+                            // Frame-0 instant touch-down surface for Hold to Seal; unmounts
+                            // immediately on seal so Open Wallet takes the very next tap cleanly.
+                            Box(
+                                modifier = Modifier
+                                    .matchParentSize()
+                                    .pointerInput(holdState) {
+                                        awaitEachGesture {
+                                            awaitFirstDown(requireUnconsumed = false)
+                                            holdState.beginHold(SealHoldSource.Button, haptics)
+                                            waitForUpOrCancellation()
+                                            holdState.endHold()
+                                        }
+                                    },
+                            )
+                        }
+                    }
                     ChassisButtonStyle.Secondary -> SecondaryButton(
                         text = shown.label,
                         onClick = onClick,
@@ -373,19 +430,20 @@ fun OnboardingStepHeader(
     title: String,
     subhead: String? = null,
     modifier: Modifier = Modifier,
+    centered: Boolean = true,
 ) {
     Column(
         modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = HeaderPadding),
+        horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
         verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
     ) {
         Text(
             text = title,
             style = onboardingTitleStyle(),
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = if (title.contains('\n')) Int.MAX_VALUE else 1,
-            autoSize = if (title.contains('\n')) null else HeadlineAutoSize,
+            textAlign = if (centered) TextAlign.Center else TextAlign.Start,
         )
         if (subhead != null) {
             Text(
@@ -393,6 +451,7 @@ fun OnboardingStepHeader(
                 // iOS `.callout`: 16.
                 style = MaterialTheme.typography.bodyLarge.atSize(16.sp, leading = 1.194f),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = if (centered) TextAlign.Center else TextAlign.Start,
             )
         }
     }
