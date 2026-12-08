@@ -106,11 +106,20 @@ struct FeeRates: Equatable, Sendable {
 
         guard let fastRate = rate(for: .fast), let normalRate = rate(for: .normal),
               let slowRate = rate(for: .slow) else { return nil }
-        let slow = max(slowRate, floorSatPerVb)
-        let normal = max(normalRate, slow)
-        let fast = max(fastRate, normal)
+        let ceiling = network == .signet ? signetCeilingSatPerVb : .infinity
+        let slow = max(min(slowRate, ceiling), floorSatPerVb)
+        let normal = max(min(normalRate, ceiling), slow)
+        let fast = max(min(fastRate, ceiling), normal)
         return FeeRates(fast: fast, normal: normal, slow: slow)
     }
+
+    /// The most the wallet pays per virtual byte on Signet, whatever a server
+    /// says. Signet's blocks have room to spare, but a few of its payments pay
+    /// thousands of sat/vB, and a server's estimator can follow them: in
+    /// December 2026 blockstream.info answered about 2,000 sat/vB, which
+    /// priced a vault's move-back at over 2 million sat. 5 sat/vB keeps a
+    /// move-back of the smallest vault (10,000 sat) worth doing.
+    static let signetCeilingSatPerVb: Double = 5
 
     /// Reads Esplora's `GET /fee-estimates`: `{"1": 12.5, "6": 4.2, "144": 1.0, ...}`.
     static func decodeEsploraEstimates(_ data: Data) throws -> [UInt16: Double] {
