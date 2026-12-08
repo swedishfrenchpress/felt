@@ -289,6 +289,9 @@ private fun ActiveBody(
     if (stage == ShrincsVaultState.Stage.Protected || isSigning) {
         SeedRestoreRow(
             state = state,
+            // A live spend marks its leaf spent as soon as it signs; until the
+            // spend is done with, the row names the leaf the picture is signing with.
+            leaf = leaf,
             enabled = !isSigning,
             onToggle = onToggleRestore,
             modifier = Modifier.padding(top = 20.dp).padding(horizontal = 20.dp),
@@ -346,7 +349,7 @@ private fun ActiveBody(
  * which leaves only the stateless fallback, or switch back.
  */
 @Composable
-private fun SeedRestoreRow(state: ShrincsVaultState, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+private fun SeedRestoreRow(state: ShrincsVaultState, leaf: Int, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReducedMotion()
     val turn by animateFloatAsState(
         targetValue = if (state.stateLost) 180f else 0f,
@@ -374,7 +377,7 @@ private fun SeedRestoreRow(state: ShrincsVaultState, enabled: Boolean, onToggle:
                 text = when {
                     exhausted -> "All 190 leaves spent (stateless fallback)"
                     state.stateLost -> "Seed restored (stateless fallback)"
-                    else -> "Signing path (leaf ${state.nextLeaf})"
+                    else -> "Signing path (leaf $leaf)"
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -382,7 +385,7 @@ private fun SeedRestoreRow(state: ShrincsVaultState, enabled: Boolean, onToggle:
             Text(
                 text = when {
                     exhausted -> "The stateful spine is complete; future spends use the stateless subtree"
-                    state.stateLost -> "Tap to switch back to live stateful leaf ${state.nextLeaf}"
+                    state.stateLost -> "Tap to switch back to live stateful leaf $leaf"
                     else -> "Tap to simulate restoring 12 words on a new phone"
                 },
                 style = CashuTheme.type.metadata,

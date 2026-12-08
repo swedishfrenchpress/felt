@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Density
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
@@ -75,6 +77,9 @@ const val SHRINCS_STAGE_TAG = "shrincs-stage"
 const val SHRINCS_PICTURE_TAG = "shrincs-picture"
 
 private fun clock(): Double = System.nanoTime() / 1e9
+
+/** The largest system text size the picture's two counts follow. */
+private const val COUNT_SCALE_CAP = 1.3f
 
 /** When each thing last happened, in [clock] seconds. A mark never set reads as long ago. */
 private data class Marks(
@@ -230,7 +235,20 @@ fun ShrincsVaultPicture(
     val faint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
     val found = CashuTheme.colors.received
     val measurer = rememberTextMeasurer()
+    // The two counts are part of the drawing, not text to grow: they follow
+    // the system text size only up to [COUNT_SCALE_CAP], as on the iPhone.
+    // Measured at a capped text scale, which also follows Android's
+    // non-linear scaling of large text.
+    val density = LocalDensity.current
+    val countDensity = remember(density) { Density(density.density, fontScale = min(density.fontScale, COUNT_SCALE_CAP)) }
     val countStyle = MaterialTheme.typography.labelSmall.withMonoDigits().copy(color = faint)
+    // Laid out once per leaf, not on every frame the picture draws.
+    val countWindow = ShrincsUnfold.window(leaf)
+    val aboveText = if (countWindow.start == 2) "1" else "1–${countWindow.start - 1}"
+    val belowText = "…${ShrincsVaultState.MAX_STATEFUL_LEAVES}"
+    val countLayouts = remember(aboveText, belowText, countStyle, countDensity, measurer) {
+        listOf(aboveText, belowText).associateWith { measurer.measure(it, countStyle, density = countDensity) }
+    }
     val height = if (caption == null) ShrincsUnfold.TREE_HEIGHT else ShrincsUnfold.HEIGHT
     val summary = summary(leaf, stateless, phase)
 
@@ -264,7 +282,7 @@ fun ShrincsVaultPicture(
                         // Text at its own size, unscaled, anchored where the drawing says.
                         number = { text, at, trailing, alpha ->
                             if (alpha > 0.003f) {
-                                val layout = measurer.measure(text, countStyle)
+                                val layout = countLayouts[text] ?: measurer.measure(text, countStyle, density = countDensity)
                                 withTransform({ scale(1f / scale, 1f / scale, pivot = at) }) {
                                     val x = if (trailing) at.x - layout.size.width else at.x
                                     drawText(layout, topLeft = Offset(x, at.y - layout.size.height / 2f), alpha = alpha)
