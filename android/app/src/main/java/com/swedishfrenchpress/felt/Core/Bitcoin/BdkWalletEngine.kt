@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import java.io.File
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.UnknownServiceException
 import java.net.URL
@@ -344,13 +345,18 @@ class BdkWalletEngine(
         histogram
     }
 
-    override suspend fun feeRates(): FeeRates? = inTurn { turn ->
+    override suspend fun feeRates(serverUrl: String?): FeeRates? = inTurn { turn ->
         val current = requireSession()
-        val client = current.client
+        val targetUrl = serverUrl?.let(::normalized) ?: current.serverUrl
+        val client = if (serverUrl == null) current.client else null
         val network = current.network
         val estimates = try {
-            askServer { client.getFeeEstimates().entries.associate { it.key.toInt() to it.value } }
-        } catch (error: EsploraException) {
+            askServer { fetchFeeEstimates(targetUrl, client) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (closed: WalletClosedException) {
+            throw closed
+        } catch (error: Exception) {
             // Regtest falls back to fixed rates when its server has none.
             if (network != BitcoinNetwork.Regtest) throw error
             emptyMap()
@@ -727,17 +733,57 @@ class BdkWalletEngine(
 
     private fun normalized(serverUrl: String): String = serverUrl.trim().trimEnd('/')
 
-    /** A plain GET to the server, for what BDK's client does not ask. Throws unless it answers 200. */
-    private fun fetchText(url: String): String {
+    private data class HttpAnswer(val status: Int, val body: String)
+
+    /** A plain GET to the server, returning its status and body. */
+    private fun fetchResponse(url: String): HttpAnswer {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
             connection.connectTimeout = BLOCKS_TIMEOUT_MS
             connection.readTimeout = BLOCKS_TIMEOUT_MS
             connection.useCaches = false
-            check(connection.responseCode == 200) { "The server answered ${connection.responseCode}." }
-            return connection.inputStream.bufferedReader().use { it.readText() }
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            return HttpAnswer(status, body)
         } finally {
             connection.disconnect()
+        }
+    }
+
+    /** A plain GET to the server, for what BDK's client does not ask. Throws unless it answers 2xx. */
+    private fun fetchText(url: String): String {
+        val answer = fetchResponse(url)
+        check(answer.status in 200..299) { "The server answered ${answer.status}." }
+        return answer.body
+    }
+
+    /**
+     * Reads fee estimates over HTTP rather than through BDK's blocking Esplora
+     * client, which rejects non-200 2xx answers (such as mempool.space's 203
+     * deprecation status on `/fee-estimates`). Falls back to mempool.space's
+     * `/v1/fees/precise` if `/fee-estimates` is removed, and to BDK's native
+     * client when Android's cleartext policy blocks plain `http://`.
+     */
+    private fun fetchFeeEstimates(serverUrl: String, existingClient: EsploraClient?): Map<Int, Double> {
+        val answer = try {
+            fetchResponse("$serverUrl/fee-estimates")
+        } catch (refused: UnknownServiceException) {
+            return feeEstimatesThroughClient(serverUrl, existingClient)
+        }
+        return when (answer.status) {
+            in 200..299 -> FeeEstimates.decodeEsplora(answer.body)
+            404, 410 -> FeeEstimates.decodeMempoolPrecise(fetchText("$serverUrl/v1/fees/precise"))
+            else -> throw IOException("The server answered ${answer.status}.")
+        }
+    }
+
+    private fun feeEstimatesThroughClient(serverUrl: String, existingClient: EsploraClient?): Map<Int, Double> {
+        if (existingClient != null) {
+            return existingClient.getFeeEstimates().entries.associate { it.key.toInt() to it.value }
+        }
+        return client(serverUrl).use { candidate ->
+            candidate.getFeeEstimates().entries.associate { it.key.toInt() to it.value }
         }
     }
 

@@ -63,6 +63,42 @@ object FeeEstimates {
     const val MIN_SAT_PER_VB = 1.0
     private const val KWU_PER_VB = 250.0
     private val regtestSatPerVb = mapOf(FeeSpeed.Fast to 5.0, FeeSpeed.Normal to 2.0, FeeSpeed.Slow to 1.0)
+    private val json = Json { ignoreUnknownKeys = true }
+
+    @Serializable
+    private data class MempoolPreciseBody(
+        val fastestFee: Double? = null,
+        val halfHourFee: Double? = null,
+        val hourFee: Double? = null,
+        val economyFee: Double? = null,
+        val minimumFee: Double? = null,
+    )
+
+    /** Reads Esplora's `GET /fee-estimates`: `{"1": 12.5, "6": 4.2, "144": 1.0, ...}`. */
+    fun decodeEsplora(text: String): Map<Int, Double> =
+        json.decodeFromString<Map<String, Double>>(text)
+            .mapNotNull { (key, rate) ->
+                val target = key.toIntOrNull()
+                if (target != null && target > 0 && rate.isFinite() && rate > 0.0) target to rate else null
+            }
+            .toMap()
+
+    /**
+     * Reads mempool.space's `GET /v1/fees/precise`, mapping its named speeds
+     * to the same confirmation targets its Esplora-compatible route uses.
+     */
+    fun decodeMempoolPrecise(text: String): Map<Int, Double> {
+        val body = json.decodeFromString<MempoolPreciseBody>(text)
+        return listOfNotNull(
+            body.fastestFee?.let { 1 to it },
+            body.halfHourFee?.let { 3 to it },
+            body.hourFee?.let { 6 to it },
+            body.economyFee?.let { 144 to it },
+            body.minimumFee?.let { 1008 to it },
+        )
+            .filter { (_, rate) -> rate.isFinite() && rate > 0.0 }
+            .toMap()
+    }
 
     fun select(estimates: Map<Int, Double>?, network: BitcoinNetwork): FeeRates? {
         val usable = estimates.orEmpty().filter { (target, rate) -> target > 0 && rate.isFinite() && rate > 0.0 }

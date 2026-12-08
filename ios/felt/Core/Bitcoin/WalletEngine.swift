@@ -583,18 +583,66 @@ actor WalletEngine {
     // MARK: - Fees
 
     /// The server's estimates: confirmation target in blocks to sat/vB.
-    func feeEstimates() async throws -> [UInt16: Double] {
+    ///
+    /// Asked directly over HTTP rather than through BDK's blocking Esplora
+    /// client, which rejects non-200 2xx answers (such as mempool.space's
+    /// 203 deprecation status on `/fee-estimates`). If a server has removed
+    /// `/fee-estimates`, falls back to mempool.space's `/v1/fees/precise`.
+    /// When ATS blocks plain `http://` to a user-chosen server, falls back to
+    /// BDK's native client.
+    func feeEstimates(serverURL overrideURL: String? = nil) async throws -> [UInt16: Double] {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
-        let client = try requireClient()
+        guard let targetURL = overrideURL.map(Self.normalizedServerURL) ?? serverURL else {
+            throw WalletError.notInitialized
+        }
+        let activeClient = overrideURL == nil ? try requireClient() : nil
         let estimates: [UInt16: Double]
         do {
-            estimates = try await Self.askServer { try client.getFeeEstimates() }
+            estimates = try await Self.fetchFeeEstimates(from: targetURL, fallbackClient: activeClient)
+        } catch let error as WalletError {
+            throw error
         } catch {
             throw WalletError.serverUnreachable
         }
         guard session == turn else { throw WalletError.notInitialized }
         return estimates
+    }
+
+    private static func fetch(_ url: URL) async throws -> (data: Data, statusCode: Int) {
+        var request = URLRequest(url: url, timeoutInterval: 15)
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw WalletError.serverUnreachable }
+        return (data, http.statusCode)
+    }
+
+    private static func fetchFeeEstimates(
+        from baseURL: String,
+        fallbackClient: EsploraClient?
+    ) async throws -> [UInt16: Double] {
+        guard let estimatesURL = URL(string: baseURL + "/fee-estimates") else {
+            throw WalletError.serverUnreachable
+        }
+        let response: (data: Data, statusCode: Int)
+        do {
+            response = try await fetch(estimatesURL)
+        } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
+            // Plain http to a custom server that ATS blocks: BDK's native
+            // client is not subject to ATS.
+            let client = fallbackClient ?? makeClient(url: baseURL)
+            return try await askServer { try client.getFeeEstimates() }
+        }
+        if (200..<300).contains(response.statusCode) {
+            return try FeeRates.decodeEsploraEstimates(response.data)
+        }
+        if response.statusCode == 404 || response.statusCode == 410,
+           let preciseURL = URL(string: baseURL + "/v1/fees/precise") {
+            let precise = try await fetch(preciseURL)
+            guard (200..<300).contains(precise.statusCode) else { throw WalletError.serverUnreachable }
+            return try FeeRates.decodeMempoolPrecise(precise.data)
+        }
+        throw WalletError.serverUnreachable
     }
 
     // MARK: - Blocks
@@ -606,12 +654,10 @@ actor WalletEngine {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         guard let serverURL, let url = URL(string: serverURL + "/blocks") else { throw WalletError.notInitialized }
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
         let blocks: [ChainBlock]
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw WalletError.serverUnreachable }
+            let (data, statusCode) = try await Self.fetch(url)
+            guard (200..<300).contains(statusCode) else { throw WalletError.serverUnreachable }
             blocks = try ChainBlock.decodeEsploraBlocks(data)
         } catch {
             throw WalletError.serverUnreachable
@@ -626,12 +672,10 @@ actor WalletEngine {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         guard let serverURL, let url = URL(string: serverURL + "/mempool") else { throw WalletError.notInitialized }
-        var request = URLRequest(url: url, timeoutInterval: 15)
-        request.cachePolicy = .reloadIgnoringLocalCacheData
         let histogram: MempoolHistogram
         do {
-            let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw WalletError.serverUnreachable }
+            let (data, statusCode) = try await Self.fetch(url)
+            guard (200..<300).contains(statusCode) else { throw WalletError.serverUnreachable }
             histogram = try MempoolHistogram.decodeEsplora(data)
         } catch {
             throw WalletError.serverUnreachable

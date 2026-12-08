@@ -503,9 +503,23 @@ class WalletManager(
 
     // region Send
 
-    /** Null when the estimates cannot be loaded: the app never guesses a fee. */
-    suspend fun feeRates(): FeeRates? = try {
-        engine.feeRates()
+    /**
+     * Null when the estimates cannot be loaded: the app never guesses a fee.
+     * When the active server has none and the wallet is on the default server,
+     * the other server (backup or own) is asked once without disturbing sync's
+     * active server.
+     */
+    suspend fun feeRates(): FeeRates? {
+        val session = walletSession.get()
+        val own = settingsManager.state.value.serverUrl
+        fetchFeeRates(serverUrl = null)?.let { return it }
+        if (session != walletSession.get() || settingsManager.state.value.serverUrl != own) return null
+        val other = otherServer() ?: return null
+        return fetchFeeRates(serverUrl = other)
+    }
+
+    private suspend fun fetchFeeRates(serverUrl: String?): FeeRates? = try {
+        engine.feeRates(serverUrl)
     } catch (cancellation: CancellationException) {
         throw cancellation
     } catch (error: Exception) {

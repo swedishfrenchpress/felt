@@ -26,6 +26,8 @@ final class FakeEsploraServer {
     private var hangsUpOnRelease = false
     private var isStopped = false
     private var broadcastAnswer = BroadcastAnswer.accept
+    private var feeEstimatesAnswer: (status: String, body: String) = ("200 OK", "{}")
+    private var mempoolPreciseAnswer: (status: String, body: String)?
     private var received: [String] = []
     private var answered: [String] = []
     /// Requests that are over: answered, or hung up on.
@@ -33,17 +35,22 @@ final class FakeEsploraServer {
     /// Transactions as Esplora describes them, by the hash of the script they pay.
     private var transactions: [String: [String]] = [:]
 
-    private static let genesisHash = "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
-    private static let genesisBlock = """
+    private static let regtestGenesisHash = "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
+    static let bitcoinGenesisHash = "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+    private let genesisHash: String
+    private var genesisBlock: String {
+        """
         {"id":"\(genesisHash)","height":0,"version":1,"timestamp":1296688602,"tx_count":1,\
         "size":285,"weight":1140,\
         "merkle_root":"4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b",\
         "previousblockhash":null,"mediantime":1296688602,"nonce":2,"bits":545259519,"difficulty":0}
         """
+    }
 
     /// - Parameter holding: keep every request waiting until `release()`.
-    init(holding: Bool = false) throws {
+    init(holding: Bool = false, genesisHash: String = FakeEsploraServer.regtestGenesisHash) throws {
         isHolding = holding
+        self.genesisHash = genesisHash
         let descriptor = socket(AF_INET, SOCK_STREAM, 0)
         guard descriptor >= 0 else { throw POSIXError(.EIO) }
         var reuse: Int32 = 1
@@ -102,6 +109,15 @@ final class FakeEsploraServer {
         state.unlock()
     }
 
+    /// Starts answering requests again after `hangUp()`.
+    func resumeAnswering() {
+        state.lock()
+        hangsUpOnRelease = false
+        isHolding = false
+        state.broadcast()
+        state.unlock()
+    }
+
     func stop() {
         release()
         state.lock()
@@ -114,6 +130,18 @@ final class FakeEsploraServer {
     func answerBroadcasts(_ answer: BroadcastAnswer) {
         state.lock()
         broadcastAnswer = answer
+        state.unlock()
+    }
+
+    func answerFeeEstimates(status: String = "200 OK", body: String) {
+        state.lock()
+        feeEstimatesAnswer = (status, body)
+        state.unlock()
+    }
+
+    func answerMempoolPrecise(status: String = "200 OK", body: String) {
+        state.lock()
+        mempoolPreciseAnswer = (status, body)
         state.unlock()
     }
 
@@ -237,10 +265,21 @@ final class FakeEsploraServer {
             case .hangUp: return (nil, "")
             }
         }
-        if path == "/blocks" { return ("200 OK", "[\(Self.genesisBlock)]") }
+        if path == "/blocks" { return ("200 OK", "[\(genesisBlock)]") }
         if path == "/blocks/tip/height" { return ("200 OK", "0") }
-        if path == "/blocks/tip/hash" || path == "/block-height/0" { return ("200 OK", Self.genesisHash) }
-        if path == "/fee-estimates" { return ("200 OK", "{}") }
+        if path == "/blocks/tip/hash" || path == "/block-height/0" { return ("200 OK", genesisHash) }
+        if path == "/fee-estimates" {
+            state.lock()
+            let answer = feeEstimatesAnswer
+            state.unlock()
+            return (answer.status, answer.body)
+        }
+        if path == "/v1/fees/precise" {
+            state.lock()
+            let answer = mempoolPreciseAnswer
+            state.unlock()
+            if let answer { return (answer.status, answer.body) }
+        }
         let pieces = path.split(separator: "/").map(String.init)
         if pieces.count >= 3, pieces[0] == "scripthash", pieces[2] == "txs" {
             // Only the first page holds anything.

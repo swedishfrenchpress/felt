@@ -170,6 +170,36 @@ class BdkWalletEngineServerInstrumentedTest {
     }
 
     @Test
+    fun feeRatesAcceptsHttp203FromMempoolStyleServer() = runBlocking {
+        server.feeEstimatesStatus = "203 Non-Authoritative Information"
+        server.feeEstimatesBody = """{"1":14.5,"6":6.25,"144":1.5}"""
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, server.url)
+
+        val rates = checkNotNull(engine.feeRates())
+
+        assertEquals(3_625L, rates.satPerKwu(FeeSpeed.Fast))
+        assertEquals(1_563L, rates.satPerKwu(FeeSpeed.Normal))
+        assertEquals(375L, rates.satPerKwu(FeeSpeed.Slow))
+    }
+
+    @Test
+    fun feeRatesFallsBackToMempoolPreciseWhenEndpointIsRemoved() = runBlocking {
+        server.feeEstimatesStatus = "404 Not Found"
+        server.feeEstimatesBody = "Not found"
+        server.mempoolPreciseBody =
+            """{"fastestFee":10.5,"halfHourFee":6.0,"hourFee":3.25,"economyFee":1.2,"minimumFee":0.5}"""
+        engine.open(ABANDON, BitcoinNetwork.Bitcoin, server.url)
+
+        val rates = checkNotNull(engine.feeRates())
+
+        assertEquals(2_625L, rates.satPerKwu(FeeSpeed.Fast))
+        assertEquals(813L, rates.satPerKwu(FeeSpeed.Normal))
+        assertEquals(300L, rates.satPerKwu(FeeSpeed.Slow))
+        assertTrue(server.questions.any { it.endsWith("/fee-estimates") })
+        assertTrue(server.questions.any { it.endsWith("/v1/fees/precise") })
+    }
+
+    @Test
     fun aPaymentTheServerTakesIsSentOnceAndHeldByTheWallet() = runBlocking {
         engine.open(ABANDON, BitcoinNetwork.Regtest, server.url)
         fund(100_000)
@@ -272,6 +302,15 @@ class BdkWalletEngineServerInstrumentedTest {
         /** Makes the server turn down every transaction handed to it. */
         @Volatile
         var refuseBroadcasts = false
+
+        @Volatile
+        var feeEstimatesStatus = "200 OK"
+
+        @Volatile
+        var feeEstimatesBody = "{}"
+
+        @Volatile
+        var mempoolPreciseBody: String? = null
 
         private val paymentsByScriptHash = ConcurrentHashMap<String, String>()
         private val connections = CopyOnWriteArrayList<Socket>()
@@ -383,12 +422,36 @@ class BdkWalletEngineServerInstrumentedTest {
                 }
                 return
             }
+            if (path.endsWith("/fee-estimates")) {
+                val status = feeEstimatesStatus
+                val body = feeEstimatesBody
+                val response = "HTTP/1.1 $status\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n" +
+                    "Connection: close\r\n\r\n$body"
+                connection.getOutputStream().apply {
+                    write(response.toByteArray())
+                    flush()
+                }
+                return
+            }
+            if (path.endsWith("/v1/fees/precise")) {
+                val body = mempoolPreciseBody
+                val response = if (body != null) {
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: ${body.length}\r\n" +
+                        "Connection: close\r\n\r\n$body"
+                } else {
+                    "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                }
+                connection.getOutputStream().apply {
+                    write(response.toByteArray())
+                    flush()
+                }
+                return
+            }
             val body = when {
                 path.endsWith("/blocks/tip/height") -> "0"
                 path.endsWith("/blocks/tip/hash") -> REGTEST_FIRST_BLOCK
                 path.endsWith("/block-height/0") -> REGTEST_FIRST_BLOCK
                 path.endsWith("/blocks") || path.endsWith("/blocks/0") -> "[$REGTEST_FIRST_BLOCK_SUMMARY]"
-                path.endsWith("/fee-estimates") -> "{}"
                 "/scripthash/" in path && path.endsWith("/txs") ->
                     "[${paymentsByScriptHash[path.substringAfter("/scripthash/").substringBefore("/")].orEmpty()}]"
                 "/scripthash/" in path -> "[]"

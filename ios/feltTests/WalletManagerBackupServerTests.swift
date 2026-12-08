@@ -93,4 +93,49 @@ final class WalletManagerBackupServerTests: XCTestCase {
         )
         XCTAssertEqual(WalletManager.standardBackupServers(network: .regtest, server: "http://localhost:3000"), [])
     }
+
+    func testFeeRatesLoadFromA203StandInAndFallBackToOwnServerWhenStandInHasNone() async throws {
+        let own = try FakeEsploraServer(genesisHash: FakeEsploraServer.bitcoinGenesisHash)
+        let mainnetBackup = try FakeEsploraServer(genesisHash: FakeEsploraServer.bitcoinGenesisHash)
+        defer {
+            own.stop()
+            mainnetBackup.stop()
+        }
+        own.answerFeeEstimates(status: "503 Service Unavailable", body: "")
+        mainnetBackup.answerFeeEstimates(
+            status: "203 Non-Authoritative Information",
+            body: #"{"1":9,"6":4,"144":1.5}"#
+        )
+
+        let settings = SettingsStore(storage: InMemoryStorage())
+        settings.network = BitcoinNetwork.bitcoin.rawValue
+        settings.setServerURL(own.url, network: .bitcoin)
+        let backupURL = mainnetBackup.url
+        let manager = WalletManager(
+            engine: WalletEngine(), settingsStore: settings, defaults: defaults,
+            keychainService: keychain, storeDirectory: directory, backupServers: { _, _ in [backupURL] }
+        )
+        try await manager.createNewWallet()
+
+        // Active server (own) fails fee estimates -> backup answers with 203.
+        let fromBackup = try await manager.loadFeeRates()
+        XCTAssertEqual(fromBackup, FeeRates(fast: 9, normal: 4, slow: 1.5))
+        XCTAssertNil(manager.standInServer, "Fee fallback does not disturb sync's active server")
+
+        // Fail sync over onto the stand-in server: 203 fee estimates work directly there.
+        own.hangUp()
+        await manager.sync()
+        XCTAssertEqual(manager.standInServer, backupURL)
+        let fromStandIn = try await manager.loadFeeRates()
+        XCTAssertEqual(fromStandIn, FeeRates(fast: 9, normal: 4, slow: 1.5))
+
+        // When the stand-in has no fee estimates and the wallet's own server
+        // is back, the wallet's own server supplies them.
+        own.resumeAnswering()
+        own.answerFeeEstimates(status: "200 OK", body: #"{"1":15,"6":7,"144":3}"#)
+        mainnetBackup.answerFeeEstimates(status: "503 Service Unavailable", body: "")
+        let fromOwn = try await manager.loadFeeRates()
+        XCTAssertEqual(fromOwn, FeeRates(fast: 15, normal: 7, slow: 3))
+        XCTAssertEqual(manager.standInServer, backupURL)
+    }
 }

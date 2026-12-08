@@ -111,6 +111,45 @@ struct FeeRates: Equatable, Sendable {
         let fast = max(fastRate, normal)
         return FeeRates(fast: fast, normal: normal, slow: slow)
     }
+
+    /// Reads Esplora's `GET /fee-estimates`: `{"1": 12.5, "6": 4.2, "144": 1.0, ...}`.
+    static func decodeEsploraEstimates(_ data: Data) throws -> [UInt16: Double] {
+        let raw = try JSONDecoder().decode([String: Double].self, from: data)
+        var estimates: [UInt16: Double] = [:]
+        for (key, rate) in raw {
+            if let target = UInt16(key), target > 0, rate.isFinite, rate > 0 {
+                estimates[target] = rate
+            }
+        }
+        return estimates
+    }
+
+    /// Reads mempool.space's `GET /v1/fees/precise`, mapping its named speeds
+    /// to the same confirmation targets its Esplora-compatible route uses.
+    static func decodeMempoolPrecise(_ data: Data) throws -> [UInt16: Double] {
+        struct Body: Decodable {
+            let fastestFee: Double?
+            let halfHourFee: Double?
+            let hourFee: Double?
+            let economyFee: Double?
+            let minimumFee: Double?
+        }
+        let body = try JSONDecoder().decode(Body.self, from: data)
+        let pairs: [(UInt16, Double?)] = [
+            (1, body.fastestFee),
+            (3, body.halfHourFee),
+            (6, body.hourFee),
+            (144, body.economyFee),
+            (1008, body.minimumFee),
+        ]
+        var estimates: [UInt16: Double] = [:]
+        for (target, rate) in pairs {
+            if let rate, rate.isFinite, rate > 0 {
+                estimates[target] = rate
+            }
+        }
+        return estimates
+    }
 }
 
 /// The payments waiting for a block, by fee rate: what decides which block a
