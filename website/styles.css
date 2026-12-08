@@ -792,8 +792,8 @@ html:not(.js) .seg, html:not(.js) .g256 { display: none; }
 
 .closing { text-align: center; padding-block: clamp(120px, 17vh, 192px) 0; }
 
-footer { margin-top: clamp(100px, 14vh, 156px); background: #0a0a0b; }
-.foot { padding-block: 0; }
+footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
+.foot { padding-block: 0 max(clamp(56px, 8vh, 88px), env(safe-area-inset-bottom)); }
 .foot p { margin: 0; }
 
 .foot .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 24px; padding-top: clamp(64px, 10vh, 96px); }
@@ -812,7 +812,7 @@ footer { margin-top: clamp(100px, 14vh, 156px); background: #0a0a0b; }
 .foot .fine { font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 
 
-.mark { position: relative; height: var(--h, 300px); max-width: 1600px; margin: 28px auto 0; padding-inline: var(--gutter); }
+.mark { position: relative; height: var(--h, 300px); max-width: 1600px; margin: clamp(56px, 8vh, 88px) auto 0; padding-inline: var(--gutter); }
 .mark canvas { display: block; margin-inline: auto; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 
 html:not(.js) .mark { display: none; }
