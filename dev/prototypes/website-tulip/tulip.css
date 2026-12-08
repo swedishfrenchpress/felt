@@ -1,0 +1,184 @@
+/* The Tulip theme on the website. A small tulip stays at the bottom left of the
+   screen. It turns the theme on: only the hero stays, in the app's Tulip look
+   (the icon's grid as buds with its f in pink, the asterisk in the same pink),
+   over archive film of a tulip field. The same tulip, now a filled bloom, turns
+   it off.
+
+   The prototype holds four versions of the change, chosen by data-variant on
+   the root: grow-tuned, grow, dissolve, print. Only one would ship. */
+
+:root {
+  --petal: #e0568b;
+  --petal-light: #f59ac0;
+  --leaf: #4cb36d;
+}
+
+/* ── The tulip, fixed in the bottom left corner of the screen */
+
+.tulip-toggle {
+  position: fixed;
+  left: max(calc(var(--gutter) - 12px), env(safe-area-inset-left));
+  bottom: max(12px, env(safe-area-inset-bottom));
+  z-index: 70;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: rgba(245, 245, 247, 0.42);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  view-transition-name: tulip-toggle;
+  transition: color 160ms ease, transform 160ms var(--ease-out);
+}
+.tulip-toggle:active { transform: scale(0.95); }
+@media (hover: hover) and (pointer: fine) { .tulip-toggle:hover { color: var(--ink); } }
+html:not(.js) .tulip-toggle { display: none; }
+/* Where the page's own words scroll under it (narrow screens), a soft dark
+   keeps them out of its lines. It has no edge and cannot be seen on black. */
+.tulip-toggle::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.55) 60%, transparent); pointer-events: none; }
+html.tulip .tulip-toggle::before { display: none; }
+
+.tulip-toggle svg { display: block; overflow: visible; }
+.t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 260ms ease; }
+.t-leaf { fill: currentColor; transition: fill 260ms ease; }
+.t-bud { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; transition: opacity 180ms ease 60ms; }
+/* The colour in the bud. It rises from the bottom when the theme turns on and
+   drains when it turns off. */
+.t-fill { fill: var(--petal); clip-path: inset(100% 0 0 0); transition: clip-path 300ms var(--ease-out) 60ms, opacity 100ms ease; }
+.t-bloom { opacity: 0; transition: opacity 160ms ease; }
+.t-side { fill: var(--petal); transform-origin: 32px 46px; transition: transform 220ms var(--ease-out); }
+.t-l { transform: rotate(16deg); }
+.t-r { transform: rotate(-16deg); }
+.t-mid { fill: url(#tulip-mid); }
+
+/* On: the bud fills, then opens into a bloom, its side petals turning out
+   from 16 degrees as in the app. Slower than turning off, which only undoes it. */
+.tulip-toggle[aria-pressed="true"] .t-stem { stroke: var(--leaf); transition-delay: 300ms; }
+.tulip-toggle[aria-pressed="true"] .t-leaf { fill: var(--leaf); transition-delay: 300ms; }
+.tulip-toggle[aria-pressed="true"] .t-fill { clip-path: inset(0); opacity: 0; transition: clip-path 360ms var(--ease-out), opacity 200ms ease 360ms; }
+.tulip-toggle[aria-pressed="true"] .t-bud { opacity: 0; transition: opacity 200ms ease 360ms; }
+.tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 180ms ease 300ms; }
+.tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 460ms var(--ease-out) 320ms; }
+
+/* ── The film, fixed behind the page */
+
+.tulip-film { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; visibility: hidden; }
+html.tulip .tulip-film { visibility: visible; }
+.tulip-film video { position: absolute; display: block; max-width: none; object-fit: cover; }
+.tulip-film canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: none; }
+.tulip-film::after { content: ""; position: absolute; inset: 0; }
+/* The film follows the scene in, slower than it (the app's printIn). Only
+   while the theme is arriving, so nothing replays later. */
+html.tulip-arriving .tulip-film video, html.tulip-arriving .tulip-film canvas { animation: tulip-film-in 900ms var(--ease-out) 160ms both; }
+@keyframes tulip-film-in { from { opacity: 0; } }
+
+/* ── The page in the theme: the hero alone */
+
+html.tulip body { background: transparent; }
+html.tulip main > :not(.hero), html.tulip footer { display: none; }
+html.tulip .hero { padding-bottom: clamp(72px, 12svh, 132px); }
+html.tulip .hero .lede { color: rgba(245, 245, 247, 0.82); }
+html.tulip .hero .meta { color: rgba(245, 245, 247, 0.74); }
+
+/* The bar keeps the icon and the experimental notice's words. The notice
+   loses its white band, and the links to the hidden sections go. */
+html.tulip .top { background: transparent; }
+html.tulip .top::after { display: none; }
+html.tulip .top .side { visibility: hidden; }
+html.tulip .top .notice { background: transparent; color: rgba(245, 245, 247, 0.74); }
+html.tulip .top .notice strong { color: var(--ink); }
+
+/* The icon's tulip face: the grid as buds, the f in the tulip's pink. And the
+   headline's asterisk is the same pink, where the page's own is red. */
+.icon .tulip-face { opacity: 0; }
+html.tulip .icon .tulip-face { opacity: 1; }
+html.tulip .asterisk { --red: var(--petal); }
+
+/* ── Grow (both timings): the field along the bottom, the words on black */
+
+/* Here the field is there from the first frame: it is what opens out of the tulip. */
+html[data-variant^="grow"].tulip-arriving .tulip-film video { animation: none; }
+html[data-variant^="grow"] .tulip-film video {
+  left: 0; bottom: 0; width: 100%; height: 54svh; object-position: 50% 78%;
+  filter: saturate(0.95) brightness(0.92);
+  -webkit-mask-image: linear-gradient(to top, #000 8%, rgba(0, 0, 0, 0.5) 36%, transparent 94%);
+  mask-image: linear-gradient(to top, #000 8%, rgba(0, 0, 0, 0.5) 36%, transparent 94%);
+}
+
+/* ── Dissolve: the film across the whole page, dim and soft */
+
+html[data-variant="dissolve"] .tulip-film video { inset: -3%; width: 106%; height: 106%; object-position: 50% 58%; filter: blur(2.5px) saturate(0.92) brightness(0.7); }
+html[data-variant="dissolve"] .tulip-film::after {
+  background:
+    radial-gradient(110% 80% at 50% 46%, rgba(0, 0, 0, 0.62) 0%, rgba(0, 0, 0, 0.44) 46%, rgba(0, 0, 0, 0.12) 100%),
+    linear-gradient(rgba(0, 0, 0, 0.7), transparent 24%);
+}
+
+/* ── Print: the film as the app's two-ink Riso print */
+
+html[data-variant="print"] .tulip-film video { left: 0; top: 0; width: 2px; height: 2px; opacity: 0; animation: none; }
+html[data-variant="print"] .tulip-film canvas { display: block; }
+
+/* The cells that pass over the page while it changes (Print). */
+.tulip-wipe { position: fixed; inset: 0; z-index: 65; width: 100%; height: 100%; pointer-events: none; }
+
+/* ── The change itself (Grow and Dissolve use a view transition) */
+
+/* The tulip is its own layer over the change, and it never moves. */
+::view-transition-group(tulip-toggle) { animation: none; }
+::view-transition-old(tulip-toggle) { display: none; }
+::view-transition-new(tulip-toggle) { animation: none; }
+
+/* Grow: the other page opens out of the tulip, with a soft edge, and closes
+   back into it. --iris is the circle's radius. A change turned back part way
+   starts from the radius it had reached (--iris-from). */
+@property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
+html:is([data-vt="in"], [data-vt="out"])[data-variant^="grow"]::view-transition-old(root),
+html:is([data-vt="in"], [data-vt="out"])[data-variant^="grow"]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-vt="in"][data-variant^="grow"]::view-transition-new(root),
+html[data-vt="out"][data-variant^="grow"]::view-transition-old(root) {
+  -webkit-mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 calc(var(--iris) - var(--iris-feather)), transparent var(--iris));
+  mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 calc(var(--iris) - var(--iris-feather)), transparent var(--iris));
+}
+html[data-vt="in"][data-variant^="grow"]::view-transition-new(root) { animation: tulip-iris-open var(--iris-ms, 1000ms) cubic-bezier(0.5, 0, 0.15, 1) both; }
+html[data-vt="out"][data-variant^="grow"]::view-transition-old(root) { z-index: 1; animation: tulip-iris-close var(--iris-ms, 820ms) cubic-bezier(0.5, 0, 0.15, 1) both; }
+@keyframes tulip-iris-open { from { --iris: var(--iris-from, 0px); } to { --iris: var(--iris-max); } }
+@keyframes tulip-iris-close { from { --iris: var(--iris-from, var(--iris-max)); } to { --iris: 0px; } }
+
+/* Grow tuned: the same opening on an ease-out (easeOutCubic), which moves at
+   once, and with a solid middle from the first frame, so the page answers
+   the tap as fast as the tulip does. Leaving is quicker than arriving. */
+html[data-vt="in"][data-variant="grow-tuned"]::view-transition-new(root),
+html[data-vt="out"][data-variant="grow-tuned"]::view-transition-old(root) {
+  animation-timing-function: cubic-bezier(0.215, 0.61, 0.355, 1);
+  -webkit-mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 max(calc(var(--iris) - var(--iris-feather)), calc(var(--iris) * 0.4)), transparent var(--iris));
+  mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 max(calc(var(--iris) - var(--iris-feather)), calc(var(--iris) * 0.4)), transparent var(--iris));
+}
+
+/* Dissolve: the page dips to black, and the other one comes up out of a
+   slight blur. The app's theme switch, at page size. */
+html:is([data-vt="in"], [data-vt="out"])[data-variant="dissolve"]::view-transition-old(root) { animation: tulip-out 240ms var(--ease-out) both; }
+html:is([data-vt="in"], [data-vt="out"])[data-variant="dissolve"]::view-transition-new(root) { animation: tulip-in 620ms var(--ease-out) 180ms both; }
+@keyframes tulip-out { to { opacity: 0; filter: blur(3px); } }
+@keyframes tulip-in { from { opacity: 0; filter: blur(5px); } }
+
+/* One short fade, in any version: for Reduce Motion, and for a change asked
+   for from the keyboard, which should not make anyone wait. */
+html[data-vt="fade"]::view-transition-old(root) { animation: tulip-out-plain 160ms var(--ease-out) both; }
+html[data-vt="fade"]::view-transition-new(root) { animation: tulip-in-plain 200ms var(--ease-out) both; }
+@keyframes tulip-out-plain { to { opacity: 0; } }
+@keyframes tulip-in-plain { from { opacity: 0; } }
+
+/* Reduce Motion: nothing turns, rises or shrinks. The bud still gives way to
+   the bloom, by colour and opacity alone, and the film holds a still. */
+@media (prefers-reduced-motion: reduce) {
+  .tulip-toggle:active { transform: none; }
+  .tulip-toggle .t-fill { display: none; }
+  .tulip-toggle .t-side { transition: none !important; }
+  .tulip-toggle :is(.t-stem, .t-leaf, .t-bud, .t-bloom) { transition-duration: 200ms !important; transition-delay: 0ms !important; }
+  html.tulip-arriving .tulip-film video, html.tulip-arriving .tulip-film canvas { animation: none; }
+}
