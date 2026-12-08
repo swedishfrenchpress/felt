@@ -612,7 +612,7 @@ private enum ShrincsVaultFacts {
             ? VaultFact(
                 mark: .symbol("arrow.left.arrow.right"),
                 title: "Automatic swap on Liquid Mainnet",
-                detail: "Moving in and out swaps BTC ↔ L-BTC via SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated."
+                detail: "Moving in and out swaps BTC and L-BTC through SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated."
             )
             : VaultFact(
                 mark: .symbol("exclamationmark"),
