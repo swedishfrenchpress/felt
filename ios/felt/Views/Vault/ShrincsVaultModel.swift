@@ -221,14 +221,9 @@ final class ShrincsVaultController: ObservableObject {
     @Published private(set) var activePegIn: SideSwapClient.PegOrder?
     /// Active SideSwap mainnet peg-out (`L-BTC → BTC`), persisted across restarts.
     @Published private(set) var activePegOut: SideSwapClient.PegOrder?
-    /// Visual progress (`0...1`) of the WOTS+C hash-chain assembly overlay.
-    @Published var assemblyProgress: Double = 0
-    /// Whether the signing animation has completed and bloomed the root.
-    @Published var assemblyDone = false
-    /// Controls the pushed signing overlay (mirrors `VaultView.showsSearch`).
-    @Published var showsSigning = false
-    /// Actual 64 WOTS+C digit lengths from the latest real signature (or nil for preview).
-    @Published var chainSteps: [Int]?
+    /// Where the spend being signed has got to, for the vault's picture
+    /// (`ShrincsVaultPicture`): getting ready, the signer running, signed.
+    @Published private(set) var signingStep: ShrincsSigningStep = .preparing
 
     let isLive: Bool
     private weak var wallet: WalletManager?
@@ -368,9 +363,10 @@ final class ShrincsVaultController: ObservableObject {
         return nil
     }
 
-    init(initial: ShrincsVaultState = .loadingInitial, isLive: Bool = true) {
+    init(initial: ShrincsVaultState = .loadingInitial, isLive: Bool = true, signingStep: ShrincsSigningStep = .preparing) {
         self.state = initial
         self.isLive = isLive
+        self.signingStep = signingStep
         if !isLive {
             self.blockstreamCheck = .checked(.liveTestnetSample)
         } else {
@@ -1109,14 +1105,11 @@ final class ShrincsVaultController: ObservableObject {
         }
 
         task?.cancel()
-        assemblyProgress = reduceMotion ? 1 : 0
-        assemblyDone = reduceMotion
-        chainSteps = nil
+        signingStep = .preparing
         pegOutStatusText = nil
         state.btcPayoutTxid = nil
         state.btcPayoutSats = nil
         state.stage = .signing(path: path)
-        showsSigning = true
 
         // Live stateful spend on Liquid (Mainnet via SideSwap, or Testnet via faucet return).
         if isLive, !path.isStateless, let seed, let utxo = state.utxo {
@@ -1129,8 +1122,6 @@ final class ShrincsVaultController: ObservableObject {
             task = Task { [weak self] in
                 guard let self else { return }
                 do {
-                    if !reduceMotion { self.assemblyProgress = 0.15 }
-
                     // 1) Resolve destination Liquid address:
                     //    - Mainnet: create SideSwap L-BTC -> BTC peg-out to our own felt Bitcoin address!
                     //    - Testnet: return to Liquid Testnet faucet address.
@@ -1154,10 +1145,10 @@ final class ShrincsVaultController: ObservableObject {
                     }
 
                     guard !Task.isCancelled else { return }
-                    if !reduceMotion { self.assemblyProgress = 0.30 }
 
                     let fundingHex = try await LiquidEsplora.transactionHex(txid: utxo.txid, network: network)
-                    if !reduceMotion { self.assemblyProgress = 0.45 }
+                    guard !Task.isCancelled else { return }
+                    self.signingStep = .grinding
 
                     let result = try await Task.detached(priority: .userInitiated) {
                         try ShrincsEngine.spend(
@@ -1172,18 +1163,19 @@ final class ShrincsVaultController: ObservableObject {
                     }.value
                     guard !Task.isCancelled else { return }
 
-                    self.chainSteps = result.chainSteps.map { Int($0) }
+                    // Signed and checked here: the picture starts playing the signature's
+                    // own digits through to the key. Nothing below waits for it to begin.
+                    self.signingStep = .found(chainSteps: result.chainSteps.map { Int($0) })
+                    let foundAt = Date()
                     self.state.lastPrunedProgramBytes = result.prunedProgramBytes
                     self.state.lastWitnessBytes = result.witnessBytes
                     self.state.lastCostMWU = result.costMwu
                     self.state.lastSigningMs = result.signingMs
                     self.state.lastVsize = result.vsize
-                    self.assemblyProgress = 0.85
 
                     // 2) Broadcast real signed Elements transaction to Liquid immediately (no artificial sleep).
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
-                    self.assemblyProgress = 1.0
 
                     let next = min(Int(leaf) + 1, ShrincsVaultState.maxStatefulLeaves + 1)
                     Self.saveNextLeaf(next, forCMR: cmr, network: network)
@@ -1202,12 +1194,12 @@ final class ShrincsVaultController: ObservableObject {
                         self.pegOutStatusText = "Confirming on Liquid (0/2)…"
                     }
 
-                    self.assemblyDone = true
-                    HapticFeedback.notification(.success)
-
-                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 400 : 900))
+                    // The spend is already sent. The screen says Sending once the picture
+                    // has played through to the key and held there a moment.
+                    let hold = ShrincsUnfold.holdAfterFound(path: path, reduceMotion: reduceMotion)
+                    let shown = Date().timeIntervalSince(foundAt)
+                    if shown < hold { try? await Task.sleep(for: .seconds(hold - shown)) }
                     guard !Task.isCancelled else { return }
-                    self.showsSigning = false
                     self.state.stage = .confirming(path: path)
                     await self.refreshBlockstreamCheck()
                     await self.refreshRecentBlocks()
@@ -1256,7 +1248,6 @@ final class ShrincsVaultController: ObservableObject {
                         }
                     }
                 } catch {
-                    self.showsSigning = false
                     self.state.stage = .protected
                     self.errorMessage = error.localizedDescription
                 }
@@ -1265,25 +1256,19 @@ final class ShrincsVaultController: ObservableObject {
         }
 
         // Offline catalog preview or testnet stateless fallback UI demonstration.
+        // Nothing is signed here: the steps pass on a made-up clock, with the
+        // digits of a real signature made elsewhere.
         task = Task { [weak self] in
             guard let self else { return }
-            if !reduceMotion {
-                let totalMs = path.isStateless ? 1_350 : 950
-                let steps = 24
-                let stepMs = totalMs / steps
-                for step in 1...steps {
-                    try? await Task.sleep(for: .milliseconds(stepMs))
-                    guard !Task.isCancelled else { return }
-                    assemblyProgress = Double(step) / Double(steps)
-                }
-            }
+            try? await Task.sleep(for: .milliseconds(reduceMotion ? 200 : 450))
             guard !Task.isCancelled else { return }
-            assemblyDone = true
-            HapticFeedback.notification(.success)
+            signingStep = .grinding
+            try? await Task.sleep(for: .milliseconds(path.isStateless ? 1_100 : 700))
+            guard !Task.isCancelled else { return }
+            signingStep = .found(chainSteps: path.isStateless ? [] : ShrincsUnfold.sampleChainSteps)
 
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 500 : 1_100))
+            try? await Task.sleep(for: .seconds(ShrincsUnfold.holdAfterFound(path: path, reduceMotion: reduceMotion)))
             guard !Task.isCancelled else { return }
-            showsSigning = false
             state.stage = .confirming(path: path)
             state.spendTxid = ShrincsVaultState.testnetSample.spendTxid
 
@@ -1298,19 +1283,19 @@ final class ShrincsVaultController: ObservableObject {
         }
     }
 
+    /// Stops a spend that is not yet signed. Once it is signed it is sent at
+    /// once, so there is nothing left to stop: the screen takes Cancel away
+    /// then, and a late tap does nothing.
     func cancelSigning() {
+        guard case .signing = state.stage, !signingStep.isFound else { return }
         task?.cancel()
-        showsSigning = false
-        assemblyProgress = 0
-        assemblyDone = false
+        signingStep = .preparing
         state.stage = .protected
     }
 
     func resetAfterConfirm() {
         task?.cancel()
-        showsSigning = false
-        assemblyProgress = 0
-        assemblyDone = false
+        signingStep = .preparing
         pegOutStatusText = nil
         if isLive {
             state.stage = .empty

@@ -1,0 +1,278 @@
+import XCTest
+@testable import felt
+
+/// The SHRINCS vault's picture: which leaves the comb shows, when each beat of
+/// a signed spend lands, and what the vault does while it signs.
+final class ShrincsUnfoldTests: XCTestCase {
+    private typealias Unfold = ShrincsUnfold
+
+    // MARK: - The comb's window
+
+    func testTheFirstLeavesSitInTheirOwnSlots() {
+        for leaf in 1...4 {
+            let window = Unfold.window(leaf: leaf)
+            XCTAssertEqual(window.start, 1)
+            XCTAssertEqual(window.liveSlot, leaf - 1)
+            XCTAssertFalse(window.hasAbove)
+            XCTAssertTrue(window.hasBelow)
+        }
+    }
+
+    func testTheWindowSlidesWithTheLiveLeafInTheFourthSlot() {
+        for leaf in [5, 42, 120, 187] {
+            let window = Unfold.window(leaf: leaf)
+            XCTAssertEqual(window.start, leaf - 3)
+            XCTAssertEqual(window.liveSlot, 3)
+            XCTAssertTrue(window.hasAbove)
+            XCTAssertTrue(window.hasBelow)
+        }
+    }
+
+    func testTheWindowStopsAtTheEndOfTheSpine() {
+        for leaf in 188...190 {
+            let window = Unfold.window(leaf: leaf)
+            XCTAssertEqual(window.start, 185)
+            XCTAssertEqual(window.liveSlot, leaf - 185)
+            XCTAssertFalse(window.hasBelow)
+        }
+        XCTAssertEqual(Unfold.window(leaf: 190).liveSlot, Unfold.visibleLeaves - 1)
+    }
+
+    func testNoLeafIsLiveOnceAllAreSpent() {
+        let window = Unfold.window(leaf: 191)
+        XCTAssertNil(window.liveSlot)
+        XCTAssertEqual(window.start, 185)
+    }
+
+    func testTheWindowNeverMovesMoreThanOneLeafAtATime() {
+        for leaf in 1..<190 {
+            let step = Unfold.window(leaf: leaf + 1).start - Unfold.window(leaf: leaf).start
+            XCTAssertTrue(step == 0 || step == 1, "Leaf \(leaf) to \(leaf + 1) moved the comb by \(step)")
+        }
+    }
+
+    /// `auth_path` in `lib.rs`: one hash for the leaves after it, then every
+    /// leaf before it. The last leaf has none after it.
+    func testAProofIsAsLongAsItsLeafIsDeep() {
+        XCTAssertEqual(Unfold.proofLength(leaf: 1), 1)
+        XCTAssertEqual(Unfold.proofLength(leaf: 4), 4)
+        XCTAssertEqual(Unfold.proofLength(leaf: 189), 189)
+        XCTAssertEqual(Unfold.proofLength(leaf: 190), 189)
+    }
+
+    // MARK: - The chains
+
+    func testTheSampleIsAValidSignaturesDigits() {
+        XCTAssertEqual(Unfold.sampleChainSteps.count, Unfold.chainCount)
+        XCTAssertEqual(Unfold.sampleChainSteps.reduce(0, +), Unfold.chainStepsTotal)
+        XCTAssertTrue(Unfold.sampleChainSteps.allSatisfy { (0...3).contains($0) })
+        XCTAssertEqual(Unfold.digitInk.count, 4, "One ink for each digit a chain can have")
+    }
+
+    func testTheChainsStandInsideThePictureUnderTheComb() {
+        let lowestLeaf = Unfold.leaf(CGFloat(Unfold.visibleLeaves - 1))
+        XCTAssertGreaterThan(Unfold.chainTop, lowestLeaf.y + Unfold.liveLeafSide / 2, "The block clears the comb's last leaf")
+        for index in 0..<Unfold.chainCount {
+            let at = Unfold.chain(index)
+            XCTAssertGreaterThanOrEqual(at.x - Unfold.chainSide / 2, 0)
+            XCTAssertLessThanOrEqual(at.x + Unfold.chainSide / 2, Unfold.size.width)
+            XCTAssertLessThanOrEqual(at.y + Unfold.chainSide / 2, Unfold.size.height)
+        }
+    }
+
+    /// The leaf's connector drops straight down onto the block, whichever slot is live.
+    /// The vault's empty screen shows the tree alone, cut off above the chains.
+    func testTheTreeAloneHoldsTheWholeTreeAndNoneOfTheChains() {
+        XCTAssertLessThan(Unfold.treeHeight, Unfold.chainTop)
+        XCTAssertLessThan(Unfold.treeHeight, Unfold.size.height)
+        for slot in 0..<Unfold.visibleLeaves {
+            // A leaf at its largest: live, and grown as it turns the found colour.
+            XCTAssertLessThan(Unfold.leaf(CGFloat(slot)).y + Unfold.liveLeafSide * 1.24 / 2, Unfold.treeHeight)
+        }
+        for cell in Unfold.fallback {
+            XCTAssertLessThan(cell.center.y + Unfold.fallbackSide, Unfold.treeHeight)
+        }
+    }
+
+    func testEveryLeafDropsStraightOntoTheBlock() {
+        let left = Unfold.chain(0).x - Unfold.chainSide / 2
+        let right = Unfold.chain(Unfold.chainColumns - 1).x + Unfold.chainSide / 2
+        for slot in 0..<Unfold.visibleLeaves {
+            let x = Unfold.leaf(CGFloat(slot)).x
+            XCTAssertTrue((left...right).contains(x), "Slot \(slot)'s leaf is not over the block")
+        }
+    }
+
+    func testTheFallbackIsTwoLayersOverFiveTrees() {
+        XCTAssertEqual(Unfold.fallback.count, 25)
+        XCTAssertEqual(Unfold.fallback.filter { $0.part == .layer1 }.count, 5)
+        XCTAssertEqual(Unfold.fallback.filter { $0.part == .layer2 }.count, 5)
+        XCTAssertEqual(Unfold.fallback.filter { $0.part == .trees }.count, 15)
+        XCTAssertEqual(Unfold.fallback.filter(\.isTreeRoot).count, 5)
+        // Signed from the bottom up: the trees, then each layer above them.
+        XCTAssertLessThan(Unfold.fallbackSettle(.trees), Unfold.fallbackSettle(.layer1))
+        XCTAssertLessThan(Unfold.fallbackSettle(.layer1), Unfold.fallbackSettle(.layer2))
+    }
+
+    // MARK: - The beats of a signed spend
+
+    func testTheBeatsComeInOrder() {
+        for leaf in [1, 2, 4, 60, 189, 190] {
+            let t = Unfold.timeline(leaf: leaf)
+            XCTAssertGreaterThan(t.foldStart, 0.3, "The digits show before the chains fold")
+            XCTAssertLessThan(t.foldStart, t.leafTurn)
+            XCTAssertLessThan(t.leafTurn, t.climbStart)
+            XCTAssertLessThan(t.climbStart, t.climbEnd)
+            XCTAssertLessThanOrEqual(t.rootTurn, t.climbEnd)
+            XCTAssertLessThan(t.climbEnd, t.pairStart)
+            XCTAssertLessThan(t.pairStart, t.keyBloom)
+            XCTAssertLessThanOrEqual(t.keyBloom, t.pairEnd)
+            XCTAssertLessThan(t.keyBloom, t.end)
+        }
+    }
+
+    func testADeeperLeafTakesLongerToClimbButNeverLong() {
+        let shallow = Unfold.timeline(leaf: 1), deep = Unfold.timeline(leaf: 190)
+        XCTAssertLessThan(shallow.climbEnd - shallow.climbStart, deep.climbEnd - deep.climbStart)
+        XCTAssertLessThanOrEqual(deep.climbEnd - deep.climbStart, 0.72)
+        XCTAssertLessThan(deep.end, 3, "From signed to matched is under three seconds at the deepest slot")
+    }
+
+    func testTheUsualSpendMatchesItsKeyInAboutTwoSeconds() {
+        // The fourth slot, where the live leaf sits for all but six of the 190 spends.
+        let t = Unfold.timeline(leaf: 60)
+        XCTAssertEqual(t.keyBloom, 1.89, accuracy: 0.02)
+        XCTAssertEqual(t.end, 2.19, accuracy: 0.02)
+    }
+
+    func testEachMoveStaysShort() {
+        XCTAssertLessThanOrEqual(Unfold.foldLength, 0.3)
+        XCTAssertLessThanOrEqual(Unfold.turnLength, 0.3)
+        XCTAssertLessThan(Unfold.unfoldLength + Unfold.unfoldStagger, 0.5, "The chains are all out within half a second")
+        XCTAssertLessThan(Unfold.foldLength + Unfold.foldStagger, 0.5)
+    }
+
+    func testReduceMotionTurnsEverythingAtOnce() {
+        for t in [Unfold.timeline(leaf: 4, reduceMotion: true), Unfold.fallbackTimeline(reduceMotion: true)] {
+            XCTAssertEqual(t.keyBloom, 0)
+            XCTAssertEqual(t.climbStart, 0)
+            XCTAssertLessThanOrEqual(t.end, 0.2)
+        }
+    }
+
+    func testTheVaultHoldsUntilThePictureHasPlayed() {
+        let stateful = Unfold.holdAfterFound(path: .stateful(leaf: 4), reduceMotion: false)
+        XCTAssertEqual(stateful, Unfold.timeline(leaf: 4).end + Unfold.foundHold, accuracy: 0.0001)
+        let fallback = Unfold.holdAfterFound(path: .statelessFallback, reduceMotion: false)
+        XCTAssertEqual(fallback, Unfold.fallbackTimeline().end + Unfold.foundHold, accuracy: 0.0001)
+        let reduced = Unfold.holdAfterFound(path: .stateful(leaf: 4), reduceMotion: true)
+        XCTAssertLessThan(reduced, 1, "With nothing to travel, the hold is short")
+    }
+
+    // MARK: - Runs and curves
+
+    func testARunIsWalkedByDistance() {
+        let run = Unfold.statefulRun
+        XCTAssertEqual(Unfold.point(on: run, at: 0), Unfold.statefulRoot)
+        XCTAssertEqual(Unfold.point(on: run, at: 1), Unfold.key)
+        XCTAssertEqual(Unfold.point(on: run, at: -1), Unfold.statefulRoot)
+        XCTAssertEqual(Unfold.point(on: run, at: 2), Unfold.key)
+        // Half of 15 up, 88 across and 15 up is 59 along: 44 across the top.
+        let half = Unfold.point(on: run, at: 0.5)
+        XCTAssertEqual(half.y, Unfold.tee.y, accuracy: 0.0001)
+        XCTAssertEqual(half.x, Unfold.statefulRoot.x + 44, accuracy: 0.0001)
+    }
+
+    func testTheTwoBranchesMeetUnderTheKey() {
+        XCTAssertEqual(Unfold.statefulRun[2], Unfold.tee)
+        XCTAssertEqual(Unfold.fallbackRun[2], Unfold.tee)
+        XCTAssertEqual(Unfold.statefulRun.last, Unfold.fallbackRun.last)
+    }
+
+    func testAClimbStartsAtItsLeafAndEndsAtTheRoot() {
+        for slot in 0..<Unfold.visibleLeaves {
+            let run = Unfold.climb(slot: slot)
+            XCTAssertEqual(run.first, Unfold.leaf(CGFloat(slot)))
+            XCTAssertEqual(run.last, Unfold.statefulRoot)
+            XCTAssertEqual(run.count, slot + 3, "The leaf, a fork for each slot up to the top, and the root")
+        }
+    }
+
+    func testTheCurvesStartAndEndAtRest() {
+        XCTAssertEqual(Unfold.quickOut(0), 0)
+        XCTAssertEqual(Unfold.quickOut(1), 1)
+        XCTAssertEqual(Unfold.quickOut(-3), 0)
+        XCTAssertEqual(Unfold.quickOut(.infinity), 1)
+        XCTAssertGreaterThan(Unfold.quickOut(0.2), 0.5, "A quick start")
+        XCTAssertEqual(Unfold.glide(0), 0)
+        XCTAssertEqual(Unfold.glide(0.5), 0.5, accuracy: 0.0001)
+        XCTAssertEqual(Unfold.glide(1), 1)
+        XCTAssertEqual(Unfold.lift(.infinity), 0)
+    }
+
+    // MARK: - The flicker
+
+    func testTheFlickerHoldsForOneIntervalThenChanges() {
+        let interval = Unfold.flickerInterval(reduceMotion: false)
+        let start = Date(timeIntervalSinceReferenceDate: 1_000 * interval)
+        let a = Unfold.flicker(at: start.addingTimeInterval(interval * 0.1), among: 64, count: 12, reduceMotion: false)
+        let b = Unfold.flicker(at: start.addingTimeInterval(interval * 0.9), among: 64, count: 12, reduceMotion: false)
+        let c = Unfold.flicker(at: start.addingTimeInterval(interval * 1.1), among: 64, count: 12, reduceMotion: false)
+        XCTAssertEqual(a.count, 12)
+        XCTAssertEqual(a, b)
+        XCTAssertNotEqual(a, c)
+        XCTAssertTrue(a.allSatisfy { (0..<64).contains($0) })
+    }
+
+    func testTheFlickerIsFiveTimesSlowerUnderReduceMotion() {
+        XCTAssertEqual(Unfold.flickerInterval(reduceMotion: true), Unfold.flickerInterval(reduceMotion: false) * 5, accuracy: 0.0001)
+    }
+
+    func testTheFlickerNeverAsksForMoreCellsThanThereAre() {
+        XCTAssertEqual(Unfold.flicker(at: Date(), among: 5, count: 12, reduceMotion: false).count, 5)
+        XCTAssertTrue(Unfold.flicker(at: Date(), among: 0, count: 12, reduceMotion: false).isEmpty)
+    }
+
+    // MARK: - The vault while it signs
+
+    /// A spend that is not yet signed can be stopped; the vault goes back to protected.
+    @MainActor
+    func testASpendCanBeStoppedBeforeItIsSigned() async {
+        let vault = ShrincsVaultController(initial: .testnetSample, isLive: false)
+        vault.signAndMoveBack(reduceMotion: true)
+        XCTAssertEqual(vault.state.stage, .signing(path: .stateful(leaf: 1)))
+        XCTAssertEqual(vault.signingStep, .preparing)
+        vault.cancelSigning()
+        XCTAssertEqual(vault.state.stage, .protected)
+    }
+
+    /// Once a spend is signed it is sent, so Cancel does nothing: the vault
+    /// must not fall back to protected with its payment already spent.
+    @MainActor
+    func testASignedSpendCannotBeStopped() async {
+        var state = ShrincsVaultState.testnetSample
+        state.stage = .signing(path: .stateful(leaf: 1))
+        let vault = ShrincsVaultController(
+            initial: state, isLive: false,
+            signingStep: .found(chainSteps: ShrincsUnfold.sampleChainSteps)
+        )
+        vault.cancelSigning()
+        XCTAssertEqual(vault.state.stage, .signing(path: .stateful(leaf: 1)))
+        XCTAssertTrue(vault.signingStep.isFound)
+    }
+
+    /// The catalogue's vault passes through each step in order and comes out signed.
+    @MainActor
+    func testTheDemoVaultSignsStepByStep() async throws {
+        let vault = ShrincsVaultController(initial: .testnetSample, isLive: false)
+        vault.signAndMoveBack(reduceMotion: true)
+        var seen: [ShrincsSigningStep] = [vault.signingStep]
+        let deadline = Date().addingTimeInterval(4)
+        while !vault.signingStep.isFound, Date() < deadline {
+            try await Task.sleep(for: .milliseconds(40))
+            if seen.last != vault.signingStep { seen.append(vault.signingStep) }
+        }
+        XCTAssertEqual(seen, [.preparing, .grinding, .found(chainSteps: ShrincsUnfold.sampleChainSteps)])
+        vault.resetAfterConfirm()
+    }
+}

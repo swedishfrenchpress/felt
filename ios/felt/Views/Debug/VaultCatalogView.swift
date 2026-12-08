@@ -217,14 +217,14 @@ struct VaultCatalogView: View {
                 ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: true))
                     .id("shrincs-stateless-\(data)")
             case .shrincsSigning:
-                ShrincsChainAssemblyView(
-                    path: data == .worst ? .statelessFallback : .stateful(leaf: data == .many ? 189 : 1),
-                    progress: data == .empty ? 0.0 : 0.65,
-                    isDone: data == .many,
-                    liveSigningMs: data == .worst ? 12_450 : nil
+                // A spend being signed where the vault stands, held at one
+                // step: the chains out and waiting (empty), the signer running
+                // (demo, and the fallback for worst), and signed (one, many).
+                ShrincsCatalogHost(
+                    initial: Self.shrincsSigningState(for: data),
+                    signingStep: Self.shrincsSigningStep(for: data)
                 )
-                    .navigationTitle("Signing spend")
-                    .navigationBarTitleDisplayMode(.inline)
+                .id("shrincs-signing-\(data)")
             case .shrincsBlockstream:
                 ScrollView {
                     VStack(spacing: 20) {
@@ -264,8 +264,10 @@ struct VaultCatalogView: View {
 private struct ShrincsCatalogHost: View {
     @StateObject private var controller: ShrincsVaultController
 
-    init(initial: ShrincsVaultState) {
-        _controller = StateObject(wrappedValue: ShrincsVaultController(initial: initial, isLive: false))
+    init(initial: ShrincsVaultState, signingStep: ShrincsSigningStep = .preparing) {
+        _controller = StateObject(wrappedValue: ShrincsVaultController(
+            initial: initial, isLive: false, signingStep: signingStep
+        ))
     }
 
     var body: some View {
@@ -298,6 +300,38 @@ private extension VaultCatalogView {
         }
         if forceStateless { s.stateLost = true }
         return s
+    }
+
+    /// A vault part-way through signing a spend: the last leaf but one for
+    /// many, the fallback for worst.
+    static func shrincsSigningState(for data: CatalogData) -> ShrincsVaultState {
+        var s = ShrincsVaultState.testnetSample
+        s.spendTxid = nil
+        switch data {
+        case .worst:
+            s.amountSats = CatalogSamples.allTheBitcoin
+            s.feeSats = 530_000
+            s.nextLeaf = 191
+            s.stage = .signing(path: .statelessFallback)
+        case .many:
+            s.nextLeaf = 189
+            s.lastSigningMs = 12_450
+            s.stage = .signing(path: .stateful(leaf: 189))
+        case .one:
+            s.lastSigningMs = 38
+            s.stage = .signing(path: .stateful(leaf: s.nextLeaf))
+        case .demo, .empty:
+            s.stage = .signing(path: .stateful(leaf: s.nextLeaf))
+        }
+        return s
+    }
+
+    static func shrincsSigningStep(for data: CatalogData) -> ShrincsSigningStep {
+        switch data {
+        case .empty: .preparing
+        case .one, .many: .found(chainSteps: ShrincsUnfold.sampleChainSteps)
+        case .demo, .worst: .grinding
+        }
     }
 
     static func blockstreamCheckSample(for data: CatalogData) -> BlockstreamEsploraCheck {

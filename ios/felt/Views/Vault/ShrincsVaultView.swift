@@ -4,9 +4,13 @@ import SwiftUI
 /// Experimental Liquid SHRINCS vault screen aligned 1:1 with `VaultIntroView`
 /// and `VaultView`:
 /// - Empty: tree visual on top, title + one line, "What to know", single bottom CTA.
-/// - Active: hero amount, one line, live unbalanced tree, spend rows &
-///   "Checked by Blockstream" (only once a spend exists), "What is happening",
-///   and one single bottom CTA.
+/// - Active: hero amount, one line, the vault's picture and the words under
+///   it, spend rows & "Checked by Blockstream" (only once a spend exists),
+///   "What is happening", and one single bottom CTA.
+///
+/// A spend is signed in place: the picture's live leaf opens into its 64 hash
+/// chains and folds back (`ShrincsVaultPicture`). No screen is pushed, and the
+/// title and the line under the amount hold still while it plays.
 struct ShrincsVaultView<TopAccessory: View>: View {
     @ObservedObject var controller: ShrincsVaultController
     var way: VaultIntroView.Way = .moveIn
@@ -17,12 +21,6 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Local animated mirror of `controller.showsSigning` so the 380ms push
-    /// curve never leaks onto unrelated state changes inside the root ZStack.
-    @State private var showsSigning = false
-    /// Cached path while the signing sheet slides out so changing `state.stage`
-    /// to `.confirming` never snap-cuts the dismissal transition.
-    @State private var signingPath: ShrincsPath?
     @State private var showsDirectDeposit = false
     @State private var directDepositHeight: CGFloat = 0
 
@@ -43,81 +41,37 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     }
 
     private var state: ShrincsVaultState { controller.state }
-    private var pushAnimation: Animation { reduceMotion ? FeltMotion.reducedFade : FeltMotion.searchPush }
 
     var body: some View {
-        let pushedAside = showsSigning && !reduceMotion
-        ZStack {
-            content
-                .visualEffect { view, proxy in
-                    view.offset(x: pushedAside ? -proxy.size.width * 0.3 : 0)
+        content
+            .softBottomBar {
+                VStack(spacing: 12) {
+                    if let error = controller.errorMessage {
+                        InlineNotice(message: error, severity: .error)
+                            .accessibilityIdentifier("shrincs-notice")
+                    }
+                    action
+                        .id(actionKey)
+                        .transition(.opacity)
                 }
-                .accessibilityHidden(showsSigning)
-
-            if showsSigning, let path = signingPath {
-                ShrincsChainAssemblyView(
-                    path: path,
-                    progress: controller.assemblyProgress,
-                    isDone: controller.assemblyDone,
-                    liveChainSteps: controller.chainSteps,
-                    liveSigningMs: state.lastSigningMs
-                )
-                .transition(reduceMotion ? .opacity : .move(edge: .trailing))
-                .zIndex(1)
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: actionKey)
+                .frame(maxWidth: .infinity)
+                .padding(.horizontal)
+                .padding(.top, 8)
+                .padding(.bottom, 16)
             }
-        }
-        .softBottomBar {
-            VStack(spacing: 12) {
-                if let error = controller.errorMessage {
-                    InlineNotice(message: error, severity: .error)
-                        .accessibilityIdentifier("shrincs-notice")
+            // The title names the place and holds still while a spend is
+            // signed: the heading under the picture says the stage.
+            .navigationTitle("Quantum vault")
+            .navigationBarTitleDisplayMode(.inline)
+            .onChange(of: state.stage) { _, stage in
+                if case .protected = stage, showsDirectDeposit {
+                    showsDirectDeposit = false
                 }
-                action
-                    .id(actionKey)
-                    .transition(.opacity)
             }
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: actionKey)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-        }
-        .navigationTitle(showsSigning ? "Signing spend" : "Quantum vault")
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .principal) {
-                ZStack {
-                    Text("Quantum vault").opacity(showsSigning ? 0 : 1)
-                    Text("Signing spend").opacity(showsSigning ? 1 : 0)
-                }
-                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsSigning)
-                .font(.headline)
-                .lineLimit(1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(showsSigning ? "Signing spend" : "Quantum vault")
-                .accessibilityAddTraits(.isHeader)
+            .sheet(isPresented: $showsDirectDeposit) {
+                directDepositSheet
             }
-        }
-        .onAppear {
-            if controller.showsSigning {
-                signingPath = displayedPath
-                showsSigning = true
-            }
-        }
-        .onChange(of: controller.showsSigning) { _, next in
-            if next {
-                signingPath = displayedPath
-            }
-            withAnimation(pushAnimation) { showsSigning = next }
-        }
-        .onChange(of: state.stage) { _, stage in
-            if case .protected = stage, showsDirectDeposit {
-                showsDirectDeposit = false
-            }
-        }
-        .sheet(isPresented: $showsDirectDeposit) {
-            directDepositSheet
-        }
     }
 
     private var directDepositAddress: String {
@@ -209,12 +163,8 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     private var emptyBody: some View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(spacing: 12) {
-                ShrincsTreeCanvas(
-                    nextLeaf: state.nextLeaf,
-                    stateLost: state.stateLost,
-                    confirmed: false
-                )
-                .padding(.top, 8)
+                ShrincsVaultPicture(leaf: max(state.nextLeaf, 1), stateless: state.activePath.isStateless)
+                    .padding(.top, 8)
 
                 VStack(spacing: 4) {
                     Text("Nothing in the Vault")
@@ -274,16 +224,28 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 .padding(.top, 6)
                 .padding(.horizontal, 24)
 
-            ShrincsTreeCanvas(
-                nextLeaf: state.nextLeaf,
-                stateLost: state.stateLost,
-                confirmed: isConfirmed
+            // The picture says each stage itself, and a spend is signed in it:
+            // its words keep one height, so nothing under them moves.
+            ShrincsVaultPicture(
+                leaf: pictureLeaf,
+                stateless: displayedPath.isStateless,
+                phase: picturePhase,
+                caption: ShrincsVaultPicture.Caption(
+                    network: state.networkLabel,
+                    movingIn: state.stage == .funding,
+                    signingMs: state.lastSigningMs
+                )
             )
-            .padding(.top, 28)
+            .padding(.top, 40)
             .padding(.horizontal, 24)
 
-            if case .protected = state.stage, !controller.isMainnet {
+            // The row keeps its place while a spend is signed, so nothing
+            // under the picture moves while it plays; it only cannot be tapped.
+            if isProtected || isSigning, !controller.isMainnet {
                 seedRestoreRow
+                    .disabled(isSigning)
+                    .opacity(isSigning ? 0.45 : 1)
+                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isSigning)
                     .padding(.top, 20)
                     .padding(.horizontal, 20)
             }
@@ -511,13 +473,19 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             .opaqueInBar()
             .accessibilityIdentifier("shrincs-sign")
         case .signing:
-            Button("Cancel", role: .cancel) {
-                HapticFeedback.selection()
-                controller.cancelSigning()
+            // Once the spend is signed it is sent: Cancel fades from the bar,
+            // as it does when the Bitcoin vault's search finds its spend.
+            if controller.signingStep.isFound {
+                EmptyView()
+            } else {
+                Button("Cancel", role: .cancel) {
+                    HapticFeedback.selection()
+                    controller.cancelSigning()
+                }
+                .flatSheetSecondaryButton()
+                .opaqueInBar()
+                .accessibilityIdentifier("shrincs-cancel")
             }
-            .flatSheetSecondaryButton()
-            .opaqueInBar()
-            .accessibilityIdentifier("shrincs-cancel")
         case .confirming:
             // Nothing to tap until the spend settles — exact same pattern as VaultView.
             EmptyView()
@@ -546,7 +514,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             }
         case .funding: return 2
         case .protected: return 3
-        case .signing: return 4
+        case .signing: return controller.signingStep.isFound ? 14 : 4
         case .confirming: return 5
         case .confirmed: return 6
         }
@@ -561,6 +529,29 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     private var isConfirmed: Bool {
         if case .confirmed = state.stage { true } else { false }
+    }
+
+    private var isSigning: Bool {
+        if case .signing = state.stage { true } else { false }
+    }
+
+    private var isProtected: Bool {
+        if case .protected = state.stage { true } else { false }
+    }
+
+    /// The leaf the picture draws as the live one: the one a spend is signing
+    /// with until that spend is done with, then the next unused one.
+    private var pictureLeaf: Int {
+        if case .stateful(let leaf) = displayedPath { leaf } else { max(state.nextLeaf, 1) }
+    }
+
+    private var picturePhase: ShrincsVaultPicture.Phase {
+        switch state.stage {
+        case .loading, .empty, .funding, .protected: .resting
+        case .signing: .signing(controller.signingStep)
+        case .confirming: .sending
+        case .confirmed: .confirmed
+        }
     }
 
     private var isBroadcastOrConfirmed: Bool {
@@ -585,10 +576,10 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             state.networkLabel
         case .funding:
             controller.fundingStatusText
-        case .protected:
-            "\(sats(state.feeSats)) to move back (\(displayedPath.shortLabel))"
-        case .signing:
-            "Signing with SHA-256 hash chains"
+        case .protected, .signing:
+            // Said once, and the same while it signs: the picture and its
+            // words say which leaf, and that it is signing.
+            "\(sats(state.feeSats)) to move back"
         case .confirming:
             if let swapStatus = controller.pegOutStatusText {
                 swapStatus
