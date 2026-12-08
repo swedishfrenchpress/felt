@@ -35,6 +35,15 @@ struct SettingsView: View {
 
                 sectionGroup(title: "Network") {
                     navValueRow(
+                        "Connection",
+                        icon: "shield.lefthalf.filled",
+                        value: walletManager.isPrivateSync ? "Private" : "Server",
+                        identifier: "settings-connection"
+                    ) {
+                        ConnectionSettingsView()
+                            .environmentObject(walletManager)
+                    }
+                    navValueRow(
                         "Server",
                         icon: "server.rack",
                         value: walletManager.isUsingDefaultServer ? "Default" : "Custom",
@@ -517,7 +526,11 @@ struct ServerSettingsView: View {
                 .padding(.top, 8)
 
                 SettingsSectionFooter {
-                    Text("felt asks this server about your addresses. Use your own server for more privacy.")
+                    Text(
+                        walletManager.isPrivateSync
+                            ? "felt asks this server for network fees and the newest blocks. Nothing in those questions is about your wallet."
+                            : "felt asks this server about your addresses. Use your own server for more privacy."
+                    )
                 }
 
                 VStack(spacing: 12) {
@@ -755,10 +768,16 @@ struct RestoreWalletView: View {
                         value: Double(restoredBalance),
                         accessibilityPrefix: "Balance"
                     )
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.statusGlyph)
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
+                    if walletManager.isPrivateSync && walletManager.isLookingForFunds && restoredBalance == 0 {
+                        ProgressView()
+                            .scaleEffect(1.2)
+                            .accessibilityLabel("Still looking for your bitcoin")
+                    } else {
+                        Image(systemName: "checkmark.circle.fill")
+                            .font(.statusGlyph)
+                            .foregroundStyle(.green)
+                            .accessibilityHidden(true)
+                    }
                 }
                 .padding(.horizontal)
                 .transition(.opacity)
@@ -796,11 +815,17 @@ struct RestoreWalletView: View {
     private var scanSubhead: String {
         switch step {
         case .done:
-            restoredBalance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase."
+            if restoredBalance > 0 {
+                return "Your wallet is ready."
+            }
+            if walletManager.isPrivateSync && walletManager.isLookingForFunds {
+                return "felt is still looking for your bitcoin. Without a server this can take hours."
+            }
+            return "No bitcoin found for this seed phrase."
         case .failed:
-            " "
+            return " "
         case .scanning, .seed:
-            "This can take a minute."
+            return "This can take a minute."
         }
     }
 

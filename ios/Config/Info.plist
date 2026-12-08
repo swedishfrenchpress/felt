@@ -6,6 +6,8 @@
 	<array>
 		<string>com.swedishfrenchpress.felt.live-activity</string>
 	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>felt uses your local network to connect to your own Bitcoin node.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>fetch</string>

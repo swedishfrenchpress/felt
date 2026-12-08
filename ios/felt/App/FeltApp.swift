@@ -55,6 +55,10 @@ struct FeltApp: App {
             SettingsStore.shared.hideBalances = false
             SettingsStore.shared.amountDisplayPrimary = AmountDisplayPrimary.sats.rawValue
             SettingsStore.shared.network = BitcoinNetwork.bitcoin.rawValue
+            for net in BitcoinNetwork.allCases {
+                SettingsStore.shared.setSyncBackendMode(.server, network: net)
+                SettingsStore.shared.setPeerAddress(nil, network: net)
+            }
         }
         #endif
         _settings = ObservedObject(wrappedValue: SettingsManager.shared)

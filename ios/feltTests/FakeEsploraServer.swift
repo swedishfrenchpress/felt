@@ -266,6 +266,7 @@ final class FakeEsploraServer {
             }
         }
         if path == "/blocks" { return ("200 OK", "[\(genesisBlock)]") }
+        if path == "/mempool" { return ("200 OK", #"{"fee_histogram":[[5.0,500000.0],[2.0,1000000.0]]}"#) }
         if path == "/blocks/tip/height" { return ("200 OK", "0") }
         if path == "/blocks/tip/hash" || path == "/block-height/0" { return ("200 OK", genesisHash) }
         if path == "/fee-estimates" {

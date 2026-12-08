@@ -12,8 +12,12 @@ enum WalletError: LocalizedError, Equatable {
     /// The server gave no fee estimates to build with.
     case feesUnavailable
     case serverUnreachable
+    /// No Bitcoin peer could be reached in Private mode.
+    case networkUnreachable
     /// The server answered and refused the transaction.
     case broadcastRejected
+    /// A Bitcoin peer rejected the transaction in Private mode.
+    case networkBroadcastRejected
     /// The payment built for the review is gone; it has to be built again.
     case reviewExpired
     case signingFailed
@@ -35,8 +39,12 @@ enum WalletError: LocalizedError, Equatable {
             "Couldn't load network fees"
         case .serverUnreachable:
             "Couldn't reach the server. Check your connection and try again."
+        case .networkUnreachable:
+            "Couldn't reach the Bitcoin network. Check your connection and try again."
         case .broadcastRejected:
             "The server didn't accept this payment. Nothing was sent."
+        case .networkBroadcastRejected:
+            "The network didn't accept this payment. Nothing was sent."
         case .reviewExpired:
             "This review is out of date. Check it and send again."
         case .signingFailed:

@@ -75,6 +75,40 @@ final class SettingsStore {
         setOptional(url, forKey: StorageKeys.serverURL(network: network.rawValue))
     }
 
+    /// Sync mode chosen for `network` (defaults to `.server`).
+    func syncBackendMode(network: BitcoinNetwork) -> SyncBackendMode {
+        guard let raw: String = value(StorageKeys.syncBackend(network: network.rawValue)),
+              let mode = SyncBackendMode(rawValue: raw) else {
+            return .server
+        }
+        return mode
+    }
+
+    func setSyncBackendMode(_ mode: SyncBackendMode, network: BitcoinNetwork) {
+        set(mode.rawValue, forKey: StorageKeys.syncBackend(network: network.rawValue))
+    }
+
+    /// Optional custom Bitcoin peer (`host:port`) for Private sync on `network`.
+    func peerAddress(network: BitcoinNetwork) -> String? {
+        value(StorageKeys.peerAddress(network: network.rawValue))
+    }
+
+    func setPeerAddress(_ peer: String?, network: BitcoinNetwork) {
+        setOptional(peer, forKey: StorageKeys.peerAddress(network: network.rawValue))
+    }
+
+    /// Resolved `SyncBackend` for `network` from stored mode + custom peer.
+    func syncBackend(network: BitcoinNetwork) -> SyncBackend {
+        switch syncBackendMode(network: network) {
+        case .server:
+            return .server
+        case .peers:
+            let parsed = peerAddress(network: network)
+                .flatMap { PeerAddress.parse($0, defaultPort: network.defaultPeerPort) }
+            return .peers(parsed)
+        }
+    }
+
     var priceEnabled: Bool {
         get { bool(StorageKeys.priceEnabled, default: false) }
         set { set(newValue, forKey: StorageKeys.priceEnabled) }

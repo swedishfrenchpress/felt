@@ -769,9 +769,15 @@ struct OnboardingView: View {
 
     private var scanGridMode: SealGridMode {
         switch scanPhase {
-        case .scanning: .flicker(count: SealCellPattern.vaultCount)
-        case .failed: .openPadlock(animatedEntrance: false)
-        case .success: .foundCheck(animated: true)
+        case .scanning:
+            return .flicker(count: SealCellPattern.vaultCount)
+        case .failed:
+            return .openPadlock(animatedEntrance: false)
+        case .success:
+            if walletManager.isPrivateSync && walletManager.isLookingForFunds && restoredBalance == 0 {
+                return .flicker(count: SealCellPattern.vaultCount)
+            }
+            return .foundCheck(animated: true)
         }
     }
 
@@ -783,7 +789,7 @@ struct OnboardingView: View {
     private var scanTitle: String {
         switch scanPhase {
         case .scanning: "Looking for your bitcoin"
-        case .failed: "Couldn't reach the server"
+        case .failed: walletManager.isPrivateSync ? "Couldn't reach the Bitcoin network" : "Couldn't reach the server"
         case .success: "Wallet restored"
         }
     }
@@ -794,12 +800,18 @@ struct OnboardingView: View {
 
     private var scanSubhead: String? {
         switch scanPhase {
-        case .scanning: "This can take a minute."
-        case .failed: nil
+        case .scanning:
+            return "This can take a minute."
+        case .failed:
+            return nil
         case .success:
-            restoredBalance > 0
-                ? "Your bitcoin is back."
-                : "No bitcoin found for this seed phrase."
+            if restoredBalance > 0 {
+                return "Your bitcoin is back."
+            }
+            if walletManager.isPrivateSync && walletManager.isLookingForFunds {
+                return "felt is still looking for your bitcoin. Without a server this can take hours."
+            }
+            return "No bitcoin found for this seed phrase."
         }
     }
 

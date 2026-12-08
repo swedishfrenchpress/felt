@@ -12,11 +12,17 @@ services:
       - -regtest=1
       - -server=1
       - -txindex=1
+      - -blockfilterindex=1
+      - -peerblockfilters=1
       - -rpcuser=felt
       - -rpcpassword=felt
       - -rpcallowip=0.0.0.0/0
       - -rpcbind=0.0.0.0
       - -fallbackfee=0.00001
+    ports:
+      # Loopback only, for Kyoto compact block filter sync and regtest RPC tests.
+      - 127.0.0.1:18443:18443
+      - 127.0.0.1:18444:18444
     volumes:
       - bitcoin:/data/.bitcoin
     restart: on-failure

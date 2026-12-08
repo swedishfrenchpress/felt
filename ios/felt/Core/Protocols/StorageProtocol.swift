@@ -96,6 +96,15 @@ enum StorageKeys {
         "wallet.needsFullScan.\(network)"
     }
 
+    /// When this wallet's seed was created by felt (nil for restored seeds).
+    /// Cleared automatically with `walletDataPrefix` on wallet delete.
+    static let bornAt = "wallet.bornAt"
+
+    /// Last time Private sync reached the tip on `network`. Cleared on delete.
+    static func lastTipAt(network: String) -> String {
+        "wallet.lastTipAt.\(network)"
+    }
+
     // Settings
     static let useBitcoinSymbol = "settings.useBitcoinSymbol"
     static let showFiatBalance = "settings.showFiatBalance"
@@ -112,6 +121,17 @@ enum StorageKeys {
     /// The Esplora server chosen for a network; absent means the default.
     static func serverURL(network: String) -> String {
         "settings.serverURL.\(network)"
+    }
+
+    /// The sync backend chosen for a network ("server" or "peers"); absent
+    /// means Server. Survives wallet delete like `serverURL`.
+    static func syncBackend(network: String) -> String {
+        "settings.syncBackend.\(network)"
+    }
+
+    /// Optional custom Bitcoin peer (`host:port`) for Private sync on a network.
+    static func peerAddress(network: String) -> String {
+        "settings.peer.\(network)"
     }
 
     // Price

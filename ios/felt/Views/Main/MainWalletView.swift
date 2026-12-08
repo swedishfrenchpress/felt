@@ -309,7 +309,18 @@ struct MainWalletView: View {
             if let amount = receivedFeedback.amount {
                 receivedDeltaBeat(amount)
                     .transition(reduceMotion ? .opacity : .asymmetric(insertion: .scale(scale: 0.9).combined(with: .opacity), removal: .opacity))
-            } else if walletManager.isRuntimeReady, walletManager.isServerUnreachable {
+            } else if walletManager.isRuntimeReady, walletManager.isPrivateSync, let notice = walletManager.syncStatus.homeNotice {
+                Text(notice.text)
+                    .font(.body)
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, HeroAmountMetrics.sideInset)
+                    .transition(.opacity)
+                    .accessibilityLabel(notice.spoken)
+                    .accessibilityIdentifier("wallet-sync-status")
+            } else if walletManager.isRuntimeReady, !walletManager.isPrivateSync, walletManager.isServerUnreachable {
                 // Said here, in the line the balance already keeps for what
                 // there is to say about it, so its coming and going moves
                 // nothing. As a row above the list it pushed every payment
@@ -336,6 +347,7 @@ struct MainWalletView: View {
         }
         .frame(height: statusLineHeight)
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: walletManager.isServerUnreachable)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: walletManager.syncStatus.transitionKind)
     }
 
     /// What the line under the balance says while the server cannot be

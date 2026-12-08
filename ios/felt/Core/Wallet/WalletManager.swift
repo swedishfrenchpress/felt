@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 /// Tracks whether onboarding was fully passed. The seed is saved the moment a
 /// wallet is installed, so its presence alone cannot tell "wallet ready" from
@@ -75,8 +76,28 @@ final class WalletManager: ObservableObject {
 
     @Published private(set) var network: BitcoinNetwork
 
-    /// The Esplora server the wallet asks about its addresses.
+    /// The Esplora server the wallet asks about its addresses (and public
+    /// fee/block data when Private sync is active).
     @Published private(set) var serverURL: String
+
+    /// How the wallet syncs on the current network: Server (default) or Private.
+    @Published private(set) var syncBackend: SyncBackend
+
+    /// Live Private sync status for the Wallet tab's status line.
+    @Published private(set) var syncStatus: SyncStatus = .idle
+
+    /// True while a restored wallet still owes its initial full historical scan.
+    @Published private(set) var isLookingForFunds = false
+
+    var isPrivateSync: Bool { syncBackend.isPrivate }
+
+    var customPeerAddress: String {
+        syncBackend.customPeer?.description ?? ""
+    }
+
+    var isUsingDefaultPeer: Bool {
+        syncBackend.customPeer == nil
+    }
 
     /// The address the Receive tab shows.
     @Published private(set) var receiveAddress: ReceiveAddress?
@@ -110,6 +131,12 @@ final class WalletManager: ObservableObject {
     /// another network. The server can take half a minute to answer; what it
     /// says is published only if the wallet that asked is still the one open.
     private var walletSession = 0
+    /// The `WalletEngine` session returned by `open(...)`, used to fence
+    /// asynchronous `engine.events`.
+    private var engineSession = 0
+    private var engineEventsTask: Task<Void, Never>?
+    private var suspendNetworkTask: Task<Void, Never>?
+    private var lifecycleGeneration = 0
 
     /// While something is unconfirmed the wallet looks again every minute;
     /// otherwise every three.
@@ -167,6 +194,54 @@ final class WalletManager: ObservableObject {
         self.serverURL = IntegrationTestConfig.serverURL
             ?? settingsStore.serverURL(network: network)
             ?? network.defaultServerURL
+        self.syncBackend = settingsStore.syncBackend(network: network)
+        startListeningToEngineEvents()
+    }
+
+    deinit {
+        engineEventsTask?.cancel()
+    }
+
+    private func startListeningToEngineEvents() {
+        let stream = engine.events
+        engineEventsTask = Task { [weak self] in
+            for await event in stream {
+                guard let self else { return }
+                await self.handleEngineEvent(event)
+            }
+        }
+    }
+
+    private func handleEngineEvent(_ event: EngineEvent) async {
+        switch event {
+        case .snapshot(let session, let snapshot, let reachedTip, let fromRecovery):
+            guard session == engineSession, syncBackend.isPrivate else { return }
+            if reachedTip {
+                if needsFullScan { needsFullScan = false }
+                lastTipAt = Date()
+            }
+            isServerUnreachable = false
+            publish(snapshot, announcingArrivals: !fromRecovery)
+            // Avoid hammering `/blocks` or backing up the event stream on
+            // every 500-block intermediate recovery save.
+            if reachedTip {
+                await loadReceiveAddress()
+                let currentWalletSession = walletSession
+                // Never stall the single `engine.events` consumer on a 15-30 s
+                // Esplora `/blocks` timeout.
+                Task { [weak self] in
+                    await self?.loadRecentBlocks(session: currentWalletSession)
+                }
+            }
+        case .status(let session, let status):
+            guard session == engineSession, syncBackend.isPrivate else { return }
+            if syncStatus != status { syncStatus = status }
+            if case .unreachable = status {
+                isServerUnreachable = true
+            } else if status == .upToDate || status == .idle {
+                isServerUnreachable = false
+            }
+        }
     }
 
     private static func launchNetwork(settingsStore: SettingsStore) -> BitcoinNetwork {
@@ -254,6 +329,7 @@ final class WalletManager: ObservableObject {
         set {
             let key = StorageKeys.needsFullScan(network: network.rawValue)
             if newValue { defaults.set(true, forKey: key) } else { defaults.removeObject(forKey: key) }
+            if isLookingForFunds != newValue { isLookingForFunds = newValue }
         }
     }
 
@@ -274,19 +350,49 @@ final class WalletManager: ObservableObject {
         }
     }
 
+    private var walletBornAt: Date? {
+        get { defaults.object(forKey: StorageKeys.bornAt) as? Date }
+        set {
+            if let newValue {
+                defaults.set(newValue, forKey: StorageKeys.bornAt)
+            } else {
+                defaults.removeObject(forKey: StorageKeys.bornAt)
+            }
+        }
+    }
+
+    private var lastTipAt: Date? {
+        get { defaults.object(forKey: StorageKeys.lastTipAt(network: network.rawValue)) as? Date }
+        set {
+            let key = StorageKeys.lastTipAt(network: network.rawValue)
+            if let newValue {
+                defaults.set(newValue, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+        }
+    }
+
     private func openEngine(mnemonic: String, freshSeed: Bool) async throws {
         let opened = try await engine.open(
             mnemonic: mnemonic,
             network: network,
             storage: .sqlite(storeURL(for: network)),
-            serverURL: serverURL
+            serverURL: serverURL,
+            backend: syncBackend
         )
+        engineSession = opened.session
         if freshSeed {
-            // A new seed has no history to look for.
+            // A new seed has no history to look for; record its creation date
+            // so Private sync can anchor its birthday without scanning from 2017.
+            walletBornAt = Date()
             needsFullScan = false
-        } else if opened.createdStore {
+        } else if opened.createdStore, !(syncBackend.isPrivate && walletBornAt != nil) {
+            // In Server mode every newly created store owes a full scan; in
+            // Private mode a felt-created seed switching networks uses `bornAt`.
             needsFullScan = true
         }
+        isLookingForFunds = needsFullScan
         publish(opened.snapshot, announcingArrivals: false)
         // Ready before the first sync starts, so Receive never waits behind
         // a slow or unreachable server for an address it already knows.
@@ -330,6 +436,21 @@ final class WalletManager: ObservableObject {
             return
         }
         let session = walletSession
+        if syncBackend.isPrivate {
+            // Under Private, start the recovery search and return once peers
+            // connect; `needsFullScan` stays true until `events` reports tip.
+            let snapshot = try await engine.catchUp(
+                needsFullScan: true,
+                bornAt: nil,
+                lastTipAt: nil,
+                timeoutSeconds: 15
+            )
+            guard walletSession == session else { throw WalletError.notInitialized }
+            isServerUnreachable = false
+            publish(snapshot, announcingArrivals: false)
+            await loadReceiveAddress()
+            return
+        }
         // A restore's own scan falls back to the backup server like any other.
         let snapshot = try await askServer(scanning: true, session: session)
         guard walletSession == session else { throw WalletError.notInitialized }
@@ -404,26 +525,45 @@ final class WalletManager: ObservableObject {
     /// was still owed.
     private func endWalletSession() {
         walletSession += 1
-        stopSyncing()
+        engineSession = -1
+        // Callers immediately `await engine.close()`, which tears down any
+        // running peer link synchronously; do not spawn a detached suspend task
+        // that could race with a newly opened recovery session.
+        stopSyncing(suspendPeer: false)
+        suspendNetworkTask?.cancel()
+        suspendNetworkTask = nil
         syncTask = nil
         // The engine opens on the wallet's own server again.
         standInServer = nil
     }
 
-    /// Asks the server for the wallet's payments. When the wallet's own
-    /// server does not answer and there is another to ask, that one is asked
-    /// at once and kept until it fails in its turn, so one server's trouble
-    /// is not the wallet's.
+    /// Asks the server for the wallet's payments (or catches up via Kyoto in
+    /// Private mode). When the wallet's own server does not answer and there is
+    /// another to ask, that one is asked at once and kept until it fails in its
+    /// turn, so one server's trouble is not the wallet's.
     private func askServer(scanning: Bool, session: Int) async throws -> WalletSnapshot {
+        if syncBackend.isPrivate {
+            // Pull-to-refresh intentionally catches up (or reconnects) rather
+            // than forcing a multi-hour historical filter rescan from SegWit
+            // activation; a full rescan is available via Settings -> Restore.
+            return try await engine.catchUp(
+                needsFullScan: needsFullScan,
+                bornAt: walletBornAt,
+                lastTipAt: lastTipAt
+            )
+        }
         let own = serverURL
         do {
             return try await scanning ? engine.fullScan() : engine.sync()
         } catch WalletError.serverUnreachable {
-            guard walletSession == session, serverURL == own, let other = otherServer() else {
+            guard walletSession == session, !syncBackend.isPrivate, serverURL == own,
+                  let other = otherServer() else {
                 throw WalletError.serverUnreachable
             }
             await engine.setServer(url: other)
-            guard walletSession == session else { throw WalletError.serverUnreachable }
+            guard walletSession == session, !syncBackend.isPrivate else {
+                throw WalletError.serverUnreachable
+            }
             // The user saved another server while this one was being
             // swapped. Theirs wins: put it back and give this round up.
             guard serverURL == own else {
@@ -433,6 +573,34 @@ final class WalletManager: ObservableObject {
             standInServer = WalletEngine.normalizedServerURL(other) == WalletEngine.normalizedServerURL(serverURL)
                 ? nil : other
             return try await scanning ? engine.fullScan() : engine.sync()
+        }
+    }
+
+    /// Runs a wallet-agnostic public read (`/fee-estimates`, `/blocks`, `/mempool`).
+    /// Under Private mode, falls back to the network's backup server if the
+    /// default server fails; under Server mode, leaves `standInServer` untouched
+    /// so a public-read hiccup never moves address queries.
+    private func askPublicServer<Answer>(
+        session: Int,
+        _ call: (WalletEngine) async throws -> Answer
+    ) async throws -> Answer {
+        do {
+            return try await call(engine)
+        } catch WalletError.serverUnreachable {
+            guard syncBackend.isPrivate, walletSession == session,
+                  let other = otherServer() else {
+                throw WalletError.serverUnreachable
+            }
+            let own = serverURL
+            await engine.setServer(url: other)
+            guard walletSession == session else { throw WalletError.serverUnreachable }
+            guard serverURL == own else {
+                await engine.setServer(url: serverURL)
+                throw WalletError.serverUnreachable
+            }
+            standInServer = WalletEngine.normalizedServerURL(other) == WalletEngine.normalizedServerURL(serverURL)
+                ? nil : other
+            return try await call(engine)
         }
     }
 
@@ -452,6 +620,8 @@ final class WalletManager: ObservableObject {
         hasLoadedTransactions = false
         receiveAddress = nil
         isServerUnreachable = false
+        syncStatus = .idle
+        isLookingForFunds = false
         errorMessage = nil
     }
 
@@ -478,7 +648,14 @@ final class WalletManager: ObservableObject {
     func startSyncing() {
         guard syncLoopTask == nil, mnemonic != nil, !needsOnboarding,
               IntegrationTestConfig.shouldSyncWithServer else { return }
+        lifecycleGeneration += 1
+        let pendingSuspend = suspendNetworkTask
+        suspendNetworkTask = nil
         syncLoopTask = Task { [weak self] in
+            // Wait for any in-flight background suspension to finish before
+            // starting a fresh foreground sync so it cannot kill the new node.
+            await pendingSuspend?.value
+            guard !Task.isCancelled else { return }
             await self?.sync()
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(5))
@@ -490,10 +667,48 @@ final class WalletManager: ObservableObject {
         }
     }
 
-    /// Stops the regular sync while the app is in the background.
+    /// Stops the regular sync while the app is in the background, and shuts
+    /// down any running Private peer node while keeping the wallet open.
     func stopSyncing() {
+        stopSyncing(suspendPeer: true)
+    }
+
+    private func stopSyncing(suspendPeer: Bool) {
+        lifecycleGeneration += 1
+        let expectedGeneration = lifecycleGeneration
         syncLoopTask?.cancel()
         syncLoopTask = nil
+        if syncBackend.isPrivate {
+            syncTask?.cancel()
+            syncTask = nil
+            if suspendPeer {
+                suspendNetworkTask = Task { [weak self] in
+                    guard let self, self.lifecycleGeneration == expectedGeneration else { return }
+                    await self.engine.suspendNetwork()
+                }
+            }
+        }
+    }
+
+    /// Stops background sync loops and shuts down any running Private peer node
+    /// after a background Live Activity refresh finishes, unless the app has
+    /// returned to the foreground.
+    func suspendNetworkForBackground() async {
+        guard UIApplication.shared.applicationState == .background else { return }
+        lifecycleGeneration += 1
+        let expectedGeneration = lifecycleGeneration
+        syncLoopTask?.cancel()
+        syncLoopTask = nil
+        syncTask?.cancel()
+        syncTask = nil
+        if syncBackend.isPrivate {
+            let task = Task { [weak self] in
+                guard let self, self.lifecycleGeneration == expectedGeneration else { return }
+                await self.engine.suspendNetwork()
+            }
+            suspendNetworkTask = task
+            await task.value
+        }
     }
 
     /// Asks the server about every address the wallet has handed out. Callers
@@ -519,6 +734,7 @@ final class WalletManager: ObservableObject {
             return
         }
         let session = walletSession
+        let startingBackend = syncBackend
         let task = Task { [weak self] in
             guard let self else { return }
             self.lastSyncAttempt = Date()
@@ -526,8 +742,10 @@ final class WalletManager: ObservableObject {
                 let owesFullScan = self.needsFullScan
                 let scanning = owesFullScan || lookingFromScratch
                 let snapshot = try await self.askServer(scanning: scanning, session: session)
-                guard self.walletSession == session else { return }
-                if owesFullScan { self.needsFullScan = false }
+                guard self.walletSession == session, self.syncBackend == startingBackend else { return }
+                // Under Private sync, `needsFullScan` is cleared by `events`
+                // only once the steady `.sync` session confirms tip.
+                if owesFullScan, !self.syncBackend.isPrivate { self.needsFullScan = false }
                 // A restore's history is not news: nothing in it is announced.
                 self.publish(snapshot, announcingArrivals: !owesFullScan)
                 self.isServerUnreachable = false
@@ -535,7 +753,7 @@ final class WalletManager: ObservableObject {
                 if scanning { await self.loadReceiveAddress() }
                 await self.loadRecentBlocks(session: session)
             } catch {
-                guard self.walletSession == session else { return }
+                guard !Task.isCancelled, self.walletSession == session, self.syncBackend == startingBackend else { return }
                 self.isServerUnreachable = true
             }
         }
@@ -652,10 +870,18 @@ final class WalletManager: ObservableObject {
         guard IntegrationTestConfig.shouldSyncWithServer else { throw WalletError.feesUnavailable }
         let session = walletSession
         let own = serverURL
-        if let rates = await fetchFeeRates(from: nil) { return rates }
-        guard walletSession == session, serverURL == own, let other = otherServer(),
-              let rates = await fetchFeeRates(from: other) else {
+        let rates: FeeRates
+        if let primary = await fetchFeeRates(from: nil) {
+            rates = primary
+        } else if walletSession == session, serverURL == own, let other = otherServer(),
+                  let fallback = await fetchFeeRates(from: other) {
+            rates = fallback
+        } else {
             throw WalletError.feesUnavailable
+        }
+        if syncBackend.isPrivate {
+            let floor = await engine.minBroadcastFeerateSatPerVb()
+            return SyncPlan.applyRelayFloor(to: rates, minRelaySatPerVb: floor)
         }
         return rates
     }
@@ -687,7 +913,8 @@ final class WalletManager: ObservableObject {
 
     /// Asks the server for its newest blocks. A failure keeps the ones known.
     private func loadRecentBlocks(session: Int) async {
-        guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
+        guard let blocks = try? await askPublicServer(session: session, { try await $0.recentBlocks() }),
+              !blocks.isEmpty,
               walletSession == session else { return }
         if recentBlocks != blocks { recentBlocks = blocks }
         // A new block is a new count on a payment's Live Activity, and may
@@ -710,7 +937,8 @@ final class WalletManager: ObservableObject {
               let size = try? await engine.virtualSize(ofTransaction: txid), size > 0 else { return nil }
         let feeRate = Double(fee) / Double(size)
         let wait: TimeInterval
-        if let histogram = try? await engine.mempoolHistogram(), !histogram.bands.isEmpty {
+        if let histogram = try? await askPublicServer(session: walletSession, { try await $0.mempoolHistogram() }),
+           !histogram.bands.isEmpty {
             // The queue is as it stands now, so the wait runs from now: a
             // payment looked at an hour after it was sent is not an hour late.
             wait = max(0, Date().timeIntervalSince(sentAt)) + histogram.usualWait(feeRate: feeRate)
@@ -811,6 +1039,69 @@ final class WalletManager: ObservableObject {
         await sync()
     }
 
+    // MARK: - Connection (Server / Private)
+
+    /// Switches between Server and Private sync for the current network without
+    /// closing the wallet or modifying its SQLite store.
+    func setSyncMode(_ mode: SyncBackendMode) async {
+        let newBackend: SyncBackend
+        switch mode {
+        case .server:
+            newBackend = .server
+        case .peers:
+            let parsed = settingsStore.peerAddress(network: network)
+                .flatMap { PeerAddress.parse($0, defaultPort: network.defaultPeerPort) }
+            newBackend = .peers(parsed)
+        }
+        guard newBackend != syncBackend else { return }
+        settingsStore.setSyncBackendMode(mode, network: network)
+        await applyBackend(newBackend)
+    }
+
+    /// Verifies a custom Bitcoin node (`host` or `host:port`) on the current
+    /// network and saves it for Private sync. Never overrides a later switch
+    /// back to Server that happened while the check was in flight.
+    func setCustomPeer(_ input: String) async -> PeerConnectionCheck {
+        guard let parsed = PeerAddress.parse(input, defaultPort: network.defaultPeerPort) else {
+            return .unreachable
+        }
+        let session = walletSession
+        let result = await engine.canConnect(toPeer: parsed)
+        guard result == .connected else { return result }
+        guard !Task.isCancelled, walletSession == session, syncBackend.isPrivate else { return .unreachable }
+        let stored: String? = (parsed == network.defaultPeer) ? nil : parsed.description
+        let nextBackend: SyncBackend = .peers(stored == nil ? nil : parsed)
+        settingsStore.setPeerAddress(stored, network: network)
+        settingsStore.setSyncBackendMode(.peers, network: network)
+        await applyBackend(nextBackend)
+        return .connected
+    }
+
+    /// Clears any custom node and returns Private sync to the network's default
+    /// peer discovery (DNS seeds on Bitcoin/Signet, `127.0.0.1:18444` on Regtest).
+    func useDefaultPeer() async {
+        settingsStore.setPeerAddress(nil, network: network)
+        if syncBackend.isPrivate {
+            await applyBackend(.peers(nil))
+        }
+    }
+
+    private func applyBackend(_ newBackend: SyncBackend) async {
+        // Supersede any in-flight sync from the previous mode so switching
+        // takes effect immediately instead of joining the old mode's task.
+        let session = walletSession
+        syncTask?.cancel()
+        syncTask = nil
+        syncBackend = newBackend
+        syncStatus = .idle
+        isServerUnreachable = false
+        await engine.setBackend(newBackend)
+        guard walletSession == session,
+              syncBackend == newBackend,
+              UIApplication.shared.applicationState != .background else { return }
+        await sync()
+    }
+
     // MARK: - Network
 
     /// Moves the wallet to another network, with that network's own store and
@@ -823,6 +1114,7 @@ final class WalletManager: ObservableObject {
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
         serverURL = settingsStore.serverURL(network: newNetwork) ?? newNetwork.defaultServerURL
+        syncBackend = settingsStore.syncBackend(network: newNetwork)
         pinnedReceiveIndex = nil
         resetPublishedWallet()
         do {

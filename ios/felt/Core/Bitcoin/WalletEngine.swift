@@ -60,7 +60,13 @@ enum BroadcastOutcome: Equatable, Sendable {
     case unconfirmed(txid: String)
 }
 
-/// Owns the BDK wallet, its SQLite store and the Esplora client.
+/// Asynchronous events published by `WalletEngine` while Private sync is running.
+enum EngineEvent: Equatable, Sendable {
+    case snapshot(session: Int, snapshot: WalletSnapshot, reachedTip: Bool, fromRecovery: Bool)
+    case status(session: Int, status: SyncStatus)
+}
+
+/// Owns the BDK wallet, its SQLite store and the Esplora / Kyoto sync clients.
 ///
 /// Every BDK call in the app goes through here. The actor runs on its own
 /// serial queue, so calls on the wallet and its store never touch the main
@@ -86,12 +92,16 @@ actor WalletEngine {
         /// fresh one was made. Unless the seed is brand new, the wallet needs a
         /// full scan to find its coins.
         let createdStore: Bool
+        /// Identifies this open wallet session so asynchronous `events` can be
+        /// fenced against closes, deletes, and network switches.
+        let session: Int
     }
 
     /// Gap limit for a restore's full scan, and for "Use new address".
     static let stopGap = 20
     private static let parallelRequests: UInt64 = 4
     private static let requestTimeoutSeconds: UInt64 = 30
+    private static let peerBroadcastTimeoutSeconds: TimeInterval = 20
     /// How long a payment this wallet sent is kept whatever a sync says.
     private static let sentGrace: TimeInterval = 120
 
@@ -102,6 +112,19 @@ actor WalletEngine {
 
     nonisolated var unownedExecutor: UnownedSerialExecutor {
         queue.asUnownedSerialExecutor()
+    }
+
+    /// Single-consumer stream of snapshots and status updates pushed by a
+    /// running Private (Kyoto) node.
+    nonisolated let events: AsyncStream<EngineEvent>
+    private let eventContinuation: AsyncStream<EngineEvent>.Continuation
+    private let peerFactory: any PeerSyncFactory
+
+    init(peerFactory: any PeerSyncFactory = KyotoPeerSyncFactory()) {
+        self.peerFactory = peerFactory
+        var continuation: AsyncStream<EngineEvent>.Continuation!
+        self.events = AsyncStream { continuation = $0 }
+        self.eventContinuation = continuation
     }
 
     /// Where the blocking calls to the server run. See `askServer`.
@@ -123,12 +146,41 @@ actor WalletEngine {
     private var client: EsploraClient?
     /// The server the client asks, for the one call BDK's client does not make.
     private var serverURL: String?
+    private var backend: SyncBackend = .server
     private var network: BitcoinNetwork = .bitcoin
     private var firstSeen = FirstSeenStore(fileURL: nil)
     /// Signed transactions waiting for the user's go-ahead, by fee speed.
     private var prepared: [UUID: (transaction: Transaction, send: PreparedSend)] = [:]
     /// Payments sent in the last two minutes. See `keepRecentlySent`.
     private var recentlySent: [(transaction: Transaction, txid: String, sentAt: Date)] = []
+
+    // MARK: - Kyoto peer state
+
+    private var peerLink: (any PeerSyncLink)?
+    private var retiringPeerLinks: [any PeerSyncLink] = []
+    private var peerStartTask: Task<any PeerSyncLink, Error>?
+    private var peerLinkGeneration = 0
+    private var peerUpdateTask: Task<Void, Never>?
+    private var peerEventTask: Task<Void, Never>?
+    private var peerHandOverTask: Task<Void, Never>?
+    private var peerScanNeedsFullScan = false
+    private var peerScanBornAt: Date?
+    private var peerScanLastTipAt: Date?
+    private var peerScanStartHeight: UInt32 = 0
+    /// Original start height for an active recovery scan in this session,
+    /// preserved across hand-over and lookahead rebuilds so the percentage
+    /// does not reset to 0% mid-session.
+    private var peerRecoveryOriginHeight: UInt32?
+    private var peerCoveredExternalIndex: UInt32 = 0
+    private var peerCoveredInternalIndex: UInt32 = 0
+    private var peerHighestHeader: UInt32 = 0
+    private var peerLastProgressHeight: UInt32 = 0
+    private var peerHasReceivedHeader = false
+    private var peerHasAppliedUpdate = false
+    private var peerLastActivityAt: Date = .distantPast
+    private var peerIsPartialScan = false
+    private var peerHasReachedTip = false
+    private var peerStatus: SyncStatus = .idle
 
     // MARK: - Seed
 
@@ -146,7 +198,8 @@ actor WalletEngine {
         mnemonic: String,
         network: BitcoinNetwork,
         storage: Storage,
-        serverURL: String
+        serverURL: String,
+        backend: SyncBackend = .server
     ) throws -> Opened {
         close()
 
@@ -208,14 +261,15 @@ actor WalletEngine {
         wallet = openedWallet
         persister = openedPersister
         self.network = network
+        self.backend = backend
         client = Self.makeClient(url: serverURL)
         self.serverURL = Self.normalizedServerURL(serverURL)
-        return Opened(snapshot: makeSnapshot(), createdStore: createdStore)
+        return Opened(snapshot: makeSnapshot(), createdStore: createdStore, session: session)
     }
 
-    /// Releases the wallet and its store. Never waits for the server: whatever
-    /// was being asked on this wallet's behalf is left to finish by itself,
-    /// and its answer is dropped.
+    /// Releases the wallet and its store. Never waits for the server or peers:
+    /// whatever was being asked on this wallet's behalf is left to finish by
+    /// itself, and its answer is dropped.
     func close() {
         session += 1
         turnTaken = false
@@ -223,6 +277,8 @@ actor WalletEngine {
         waitingForTurn.removeAll()
         waiting.forEach { $0.resume() }
 
+        tearDownPeerLink(emitIdle: false)
+        peerRecoveryOriginHeight = nil
         prepared.removeAll()
         recentlySent.removeAll()
         wallet = nil
@@ -318,6 +374,49 @@ actor WalletEngine {
         serverURL = Self.normalizedServerURL(url)
     }
 
+    /// Switches between Server and Private (or updates the custom peer) without
+    /// closing the wallet or touching its SQLite store.
+    func setBackend(_ newBackend: SyncBackend) async {
+        // Update `backend` immediately on the actor so any queued Server-mode
+        // sync waiting for `takeTurn()` sees Private mode and aborts before
+        // touching Esplora.
+        let changed = backend != newBackend
+        backend = newBackend
+        if changed || !newBackend.isPrivate {
+            tearDownPeerLink(emitIdle: true)
+        }
+        guard let turn = try? await takeTurn() else { return }
+        endTurn(turn)
+    }
+
+    /// Shuts down any running peer node while keeping the wallet open (for iOS
+    /// backgrounding).
+    func suspendNetwork() {
+        tearDownPeerLink(emitIdle: false)
+    }
+
+    /// Checks whether `peer` completes a Bitcoin P2P handshake on this wallet's
+    /// network and serves compact block filters. Anchors at least 1 block below
+    /// the wallet's tip so Kyoto always requests compact filter headers even
+    /// when the wallet is already synced to the tip.
+    func canConnect(toPeer peer: PeerAddress) async -> PeerConnectionCheck {
+        let anchor: BlockId?
+        if let wallet {
+            let tipHeight = wallet.latestCheckpoint().height
+            anchor = tipHeight > 1
+                ? wallet.checkpoints().filter { $0.height < tipHeight }.max { $0.height < $1.height }
+                : nil
+        } else {
+            anchor = nil
+        }
+        return await peerFactory.canConnect(
+            peer: peer,
+            network: network,
+            anchor: anchor,
+            timeoutSeconds: 20
+        )
+    }
+
     /// True when `url` answers as an Esplora server for this wallet's chain.
     func canConnect(to url: String) async -> Bool {
         guard let turn = try? await takeTurn() else { return false }
@@ -329,10 +428,9 @@ actor WalletEngine {
             return genesis
         }
         guard let genesis = answer, session == turn else { return false }
-        // A server for another network would feed the wallet a chain it
-        // cannot connect to its own.
-        guard let ours = wallet?.checkpoints().first(where: { $0.height == 0 }) else { return true }
-        return genesis == ours.hash
+        // Compare against the known genesis hash rather than scanning
+        // `wallet.checkpoints()`, which grows linearly under Kyoto.
+        return genesis.description == network.genesisHash
     }
 
     static func normalizedServerURL(_ url: String) -> String {
@@ -362,6 +460,7 @@ actor WalletEngine {
         }
         let next = wallet.nextUnusedAddress(keychain: .external)
         try persist()
+        checkPeerLookaheadIfNeeded()
         let count = wallet.listUnusedAddresses(keychain: .external).count
         return makeReceiveAddress(next, unusedCount: count)
     }
@@ -375,6 +474,7 @@ actor WalletEngine {
         }
         let revealed = wallet.revealNextAddress(keychain: .external)
         try persist()
+        checkPeerLookaheadIfNeeded()
         let count = wallet.listUnusedAddresses(keychain: .external).count
         return makeReceiveAddress(revealed, unusedCount: count)
     }
@@ -393,6 +493,7 @@ actor WalletEngine {
         }
         _ = wallet.markUsed(keychain: .external, index: reserved.index)
         try persist()
+        checkPeerLookaheadIfNeeded()
         let count = wallet.listUnusedAddresses(keychain: .external).count
         return makeReceiveAddress(reserved, unusedCount: count)
     }
@@ -406,6 +507,29 @@ actor WalletEngine {
               let derivation = wallet.derivationOfSpk(spk: parsed.scriptPubkey()),
               derivation.keychain == .external else { return }
         _ = wallet.markUsed(keychain: .external, index: derivation.index)
+    }
+
+    /// Rebuilds the running Kyoto node if local external or internal derivation
+    /// has reached the script-index coverage known to the running node.
+    private func checkPeerLookaheadIfNeeded() {
+        guard backend.isPrivate, peerLink != nil, let wallet else { return }
+        let nextExternal = wallet.nextDerivationIndex(keychain: .external)
+        let nextInternal = wallet.nextDerivationIndex(keychain: .internal)
+        guard nextExternal >= peerCoveredExternalIndex || nextInternal >= peerCoveredInternalIndex else {
+            return
+        }
+        let expectedSession = session
+        let needsFull = peerScanNeedsFullScan
+        let bornAt = peerScanBornAt
+        let lastTipAt = peerScanLastTipAt
+        tearDownPeerLink(emitIdle: false)
+        startPeerLinkTask(
+            expectedSession: expectedSession,
+            needsFullScan: needsFull,
+            bornAt: bornAt,
+            lastTipAt: lastTipAt,
+            forcingSteadySync: false
+        )
     }
 
     private func makeReceiveAddress(_ info: AddressInfo, unusedCount: Int) -> ReceiveAddress {
@@ -444,9 +568,15 @@ actor WalletEngine {
     }
 
     /// Asks the server about one receive address only: the Receive tab's
-    /// frequent check while its QR is on screen.
+    /// frequent check while its QR is on screen. Under Private sync, block
+    /// updates arrive continuously via `events`, so this returns the current
+    /// snapshot without touching any server.
     func syncAddress(index: UInt32) async throws -> WalletSnapshot {
-        try await serverRound(
+        if backend.isPrivate {
+            guard wallet != nil else { throw WalletError.notInitialized }
+            return makeSnapshot()
+        }
+        return try await serverRound(
             asking: {
                 try $0.startSyncWithSpkIndices(externalIndices: [index], internalIndices: []).build()
             },
@@ -454,6 +584,591 @@ actor WalletEngine {
                 try client.sync(request: request, parallelRequests: 1)
             }
         )
+    }
+
+    // MARK: - Private (Kyoto) syncing
+
+    /// Ensures a Kyoto node is running for Private sync and waits up to
+    /// `timeoutSeconds` for the tip or a connected sync session.
+    func catchUp(
+        needsFullScan: Bool,
+        bornAt: Date?,
+        lastTipAt: Date?,
+        timeoutSeconds: TimeInterval = 15
+    ) async throws -> WalletSnapshot {
+        guard wallet != nil, backend.isPrivate else { throw WalletError.notInitialized }
+        let expectedSession = session
+        let expectedBackend = backend
+        peerScanNeedsFullScan = needsFullScan
+        peerScanBornAt = bornAt
+        peerScanLastTipAt = lastTipAt
+
+        do {
+            _ = try await startPeerLinkIfNeeded(
+                expectedSession: expectedSession,
+                needsFullScan: needsFullScan,
+                bornAt: bornAt,
+                lastTipAt: lastTipAt
+            )
+        } catch WalletError.networkUnreachable {
+            if !Task.isCancelled, session == expectedSession, backend == expectedBackend {
+                emitPeerStatus(.unreachable(customNode: expectedBackend.customPeer != nil), session: expectedSession)
+            }
+            throw WalletError.networkUnreachable
+        }
+        guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+            throw WalletError.notInitialized
+        }
+
+        if peerHasReachedTip, let current = peerLink, current.isRunning() {
+            let connected = await current.hasConnectedPeers()
+            guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+                throw WalletError.notInitialized
+            }
+            if connected { return makeSnapshot() }
+        }
+
+        // Wait up to `timeoutSeconds` for an update or connected peers, always
+        // inspecting `self.peerLink` / `self.peerStartTask` rather than a stale
+        // local reference so hand-over or lookahead rebuilds never false-fail.
+        let deadline = Date().addingTimeInterval(timeoutSeconds)
+        while Date() < deadline, !Task.isCancelled {
+            guard session == expectedSession, backend == expectedBackend else { throw WalletError.notInitialized }
+            if let current = peerLink, current.isRunning() {
+                if peerHasReachedTip {
+                    let connected = await current.hasConnectedPeers()
+                    guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+                        throw WalletError.notInitialized
+                    }
+                    if connected { return makeSnapshot() }
+                } else if peerIsPartialScan {
+                    let connected = await current.hasConnectedPeers()
+                    guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+                        throw WalletError.notInitialized
+                    }
+                    if connected { return makeSnapshot() }
+                }
+            } else if peerStartTask == nil {
+                guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+                    throw WalletError.notInitialized
+                }
+                emitPeerStatus(.unreachable(customNode: expectedBackend.customPeer != nil), session: expectedSession)
+                throw WalletError.networkUnreachable
+            }
+            try? await Task.sleep(for: .milliseconds(150))
+        }
+
+        try Task.checkCancellation()
+        guard session == expectedSession, backend == expectedBackend else { throw WalletError.notInitialized }
+        if let current = peerLink, current.isRunning() {
+            let connected = await current.hasConnectedPeers()
+            guard !Task.isCancelled, session == expectedSession, backend == expectedBackend else {
+                throw WalletError.notInitialized
+            }
+            if connected { return makeSnapshot() }
+        } else if peerStartTask != nil {
+            return makeSnapshot()
+        }
+        emitPeerStatus(.unreachable(customNode: expectedBackend.customPeer != nil), session: expectedSession)
+        throw WalletError.networkUnreachable
+    }
+
+    /// Connected peers' minimum relay fee rate in sat/vB, or `nil` in Server
+    /// mode or when no peers are connected.
+    func minBroadcastFeerateSatPerVb() async -> Double? {
+        guard backend.isPrivate, let link = peerLink, link.isRunning() else { return nil }
+        return await link.minBroadcastFeerateSatPerVb()
+    }
+
+    private func startPeerLinkIfNeeded(
+        expectedSession: Int,
+        expectedGeneration: Int? = nil,
+        needsFullScan: Bool,
+        bornAt: Date?,
+        lastTipAt: Date?,
+        forcingSteadySync: Bool = false
+    ) async throws -> any PeerSyncLink {
+        if let expectedGeneration, peerLinkGeneration != expectedGeneration {
+            throw WalletError.notInitialized
+        }
+        if let existing = peerLink, existing.isRunning(), !forcingSteadySync {
+            return existing
+        }
+        if forcingSteadySync {
+            peerStartTask?.cancel()
+            peerStartTask = nil
+            peerLinkGeneration += 1
+        } else if let inFlight = peerStartTask {
+            return try await inFlight.value
+        }
+
+        let task = startPeerLinkTask(
+            expectedSession: expectedSession,
+            needsFullScan: needsFullScan,
+            bornAt: bornAt,
+            lastTipAt: lastTipAt,
+            forcingSteadySync: forcingSteadySync
+        )
+        return try await task.value
+    }
+
+    /// Synchronously installs `peerStartTask` on the actor so `catchUp` never
+    /// observes a `peerLink == nil && peerStartTask == nil` gap during restarts.
+    @discardableResult
+    private func startPeerLinkTask(
+        expectedSession: Int,
+        needsFullScan: Bool,
+        bornAt: Date?,
+        lastTipAt: Date?,
+        forcingSteadySync: Bool
+    ) -> Task<any PeerSyncLink, Error> {
+        let startGeneration = peerLinkGeneration
+        let startBackend = backend
+        let task = Task<any PeerSyncLink, Error> {
+            defer {
+                if self.peerStartTask?.isCancelled == false,
+                   self.peerLinkGeneration == startGeneration {
+                    self.peerStartTask = nil
+                }
+            }
+            return try await self.buildAndInstallPeerLink(
+                expectedSession: expectedSession,
+                startGeneration: startGeneration,
+                startBackend: startBackend,
+                needsFullScan: needsFullScan,
+                bornAt: bornAt,
+                lastTipAt: lastTipAt,
+                forcingSteadySync: forcingSteadySync
+            )
+        }
+        peerStartTask = task
+        return task
+    }
+
+    private func buildAndInstallPeerLink(
+        expectedSession: Int,
+        startGeneration: Int,
+        startBackend: SyncBackend,
+        needsFullScan: Bool,
+        bornAt: Date?,
+        lastTipAt: Date?,
+        forcingSteadySync: Bool
+    ) async throws -> any PeerSyncLink {
+        // Give recently shut down nodes up to 2 s to stop before spawning a
+        // replacement, retaining any still-running link until it terminates.
+        if !retiringPeerLinks.isEmpty {
+            let stopDeadline = Date().addingTimeInterval(2)
+            while retiringPeerLinks.contains(where: { $0.isRunning() }),
+                  Date() < stopDeadline,
+                  !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(50))
+            }
+            retiringPeerLinks.removeAll { !$0.isRunning() }
+        }
+
+        guard session == expectedSession,
+              peerLinkGeneration == startGeneration,
+              backend == startBackend,
+              backend.isPrivate,
+              let wallet else {
+            throw WalletError.notInitialized
+        }
+
+        let latestHeight = wallet.latestCheckpoint().height
+        let hasChainState = latestHeight > 0
+        let scanStart: PeerScanStart = forcingSteadySync
+            ? .sync(emitEvery: nil)
+            : SyncPlan.scanStart(
+                network: network,
+                hasChainState: hasChainState,
+                needsFullScan: needsFullScan,
+                bornAt: bornAt,
+                lastTipAt: lastTipAt
+            )
+
+        emitPeerStatus(.connecting, session: expectedSession)
+
+        // Run DNS resolution and optional birthday probe off-actor so `wallet`
+        // is never touched off-actor and cancellation shuts down probes immediately.
+        let prepared: PreparedPeerStart
+        do {
+            prepared = try await peerFactory.prepareStart(
+                network: network,
+                peer: startBackend.customPeer,
+                scanStart: scanStart
+            )
+        } catch WalletError.networkUnreachable {
+            if !Task.isCancelled,
+               session == expectedSession,
+               peerLinkGeneration == startGeneration,
+               backend == startBackend {
+                emitPeerStatus(.unreachable(customNode: startBackend.customPeer != nil), session: expectedSession)
+            }
+            throw WalletError.networkUnreachable
+        }
+
+        // Fence against any close, suspendNetwork, peer change, or network switch
+        // that occurred while `prepareStart` was suspended.
+        guard session == expectedSession,
+              peerLinkGeneration == startGeneration,
+              backend == startBackend,
+              backend.isPrivate,
+              let liveWallet = self.wallet else {
+            throw WalletError.notInitialized
+        }
+
+        // If an earlier link stopped before its update loop tore it down,
+        // cancel its tasks and retire it cleanly before installing the replacement.
+        if let existing = peerLink {
+            peerUpdateTask?.cancel()
+            peerUpdateTask = nil
+            peerEventTask?.cancel()
+            peerEventTask = nil
+            peerHandOverTask?.cancel()
+            peerHandOverTask = nil
+            peerLink = nil
+            existing.shutdown()
+            retiringPeerLinks.removeAll { !$0.isRunning() }
+            if existing.isRunning() {
+                retiringPeerLinks.append(existing)
+            }
+        }
+
+        // Synchronous node construction on the actor guarantees exclusive access
+        // to `liveWallet`.
+        let link = peerFactory.buildAndRun(wallet: liveWallet, prepared: prepared)
+
+        peerStartTask = nil
+        let startHeight: UInt32
+        if needsFullScan {
+            let origin = peerRecoveryOriginHeight ?? prepared.startHeightHint ?? latestHeight
+            peerRecoveryOriginHeight = origin
+            startHeight = origin
+        } else {
+            peerRecoveryOriginHeight = nil
+            startHeight = prepared.startHeightHint ?? latestHeight
+        }
+        peerLinkGeneration += 1
+        let generation = peerLinkGeneration
+        peerLink = link
+        peerCoveredExternalIndex = link.coveredExternalIndex
+        peerCoveredInternalIndex = link.coveredInternalIndex
+        peerIsPartialScan = scanStart.emitsPartialUpdates
+        peerHasReachedTip = false
+        peerScanStartHeight = startHeight
+        peerLastProgressHeight = max(startHeight, latestHeight)
+        peerHighestHeader = 0
+        peerHasReceivedHeader = false
+        peerHasAppliedUpdate = false
+        peerLastActivityAt = Date()
+
+        peerUpdateTask = Task { [weak self] in
+            await self?.runPeerUpdateLoop(
+                link: link,
+                expectedSession: expectedSession,
+                generation: generation,
+                isPartialScan: scanStart.emitsPartialUpdates,
+                isInitialRecovery: needsFullScan
+            )
+        }
+        peerEventTask = Task { [weak self] in
+            await self?.runPeerEventLoop(
+                link: link,
+                expectedSession: expectedSession,
+                generation: generation,
+                isInitialRecovery: needsFullScan
+            )
+        }
+        if scanStart.emitsPartialUpdates {
+            peerHandOverTask = Task { [weak self] in
+                await self?.runPeerHandOverWatchdog(
+                    expectedSession: expectedSession,
+                    generation: generation
+                )
+            }
+        }
+
+        return link
+    }
+
+    private func tearDownPeerLink(emitIdle: Bool) {
+        peerLinkGeneration += 1
+        peerStartTask?.cancel()
+        peerStartTask = nil
+        peerUpdateTask?.cancel()
+        peerUpdateTask = nil
+        peerEventTask?.cancel()
+        peerEventTask = nil
+        peerHandOverTask?.cancel()
+        peerHandOverTask = nil
+        if let link = peerLink {
+            peerLink = nil
+            link.shutdown()
+            retiringPeerLinks.removeAll { !$0.isRunning() }
+            if link.isRunning() {
+                retiringPeerLinks.append(link)
+            }
+        }
+        peerIsPartialScan = false
+        peerHasReachedTip = false
+        peerCoveredExternalIndex = 0
+        peerCoveredInternalIndex = 0
+        peerScanStartHeight = 0
+        peerHighestHeader = 0
+        peerLastProgressHeight = 0
+        peerHasReceivedHeader = false
+        peerHasAppliedUpdate = false
+        if emitIdle {
+            emitPeerStatus(.idle, session: session)
+        } else {
+            peerStatus = .idle
+        }
+    }
+
+    private func runPeerUpdateLoop(
+        link: any PeerSyncLink,
+        expectedSession: Int,
+        generation: Int,
+        isPartialScan: Bool,
+        isInitialRecovery: Bool
+    ) async {
+        while !Task.isCancelled {
+            let update: Update
+            do {
+                update = try await link.update()
+            } catch {
+                // `NodeStopped` after teardown or unexpected stop.
+                if session == expectedSession, peerLinkGeneration == generation {
+                    tearDownPeerLink(emitIdle: false)
+                    emitPeerStatus(.unreachable(customNode: backend.customPeer != nil), session: expectedSession)
+                }
+                return
+            }
+
+            guard let turn = try? await takeTurn() else { return }
+            let applied: (snapshot: WalletSnapshot, tipHeight: UInt32)?
+            let applyFailed: Bool
+            if session == expectedSession, peerLinkGeneration == generation, let wallet {
+                do {
+                    let preExternal = wallet.nextDerivationIndex(keychain: .external)
+                    let preInternal = wallet.nextDerivationIndex(keychain: .internal)
+                    try apply(update)
+                    // bdk_kyoto extends its own script filter only when a matched
+                    // block reveals new indices, so advance coverage only on
+                    // index growth caused by this update (not prior local reveals).
+                    let postExternal = wallet.nextDerivationIndex(keychain: .external)
+                    let postInternal = wallet.nextDerivationIndex(keychain: .internal)
+                    if postExternal > preExternal {
+                        peerCoveredExternalIndex = max(peerCoveredExternalIndex, postExternal + KyotoPeerSyncFactory.bdkLookahead)
+                    }
+                    if postInternal > preInternal {
+                        peerCoveredInternalIndex = max(peerCoveredInternalIndex, postInternal + KyotoPeerSyncFactory.bdkLookahead)
+                    }
+                    applied = (makeSnapshot(), wallet.latestCheckpoint().height)
+                    applyFailed = false
+                } catch {
+                    applied = nil
+                    applyFailed = true
+                }
+            } else {
+                applied = nil
+                applyFailed = false
+            }
+            endTurn(turn)
+
+            if applyFailed {
+                if session == expectedSession, peerLinkGeneration == generation {
+                    tearDownPeerLink(emitIdle: false)
+                    emitPeerStatus(.unreachable(customNode: backend.customPeer != nil), session: expectedSession)
+                }
+                return
+            }
+
+            guard let applied, session == expectedSession, peerLinkGeneration == generation else {
+                return
+            }
+
+            peerLastActivityAt = Date()
+            peerHasAppliedUpdate = true
+            if applied.tipHeight > peerLastProgressHeight {
+                peerLastProgressHeight = applied.tipHeight
+            }
+            if !isPartialScan {
+                let fromRecovery = peerScanNeedsFullScan
+                peerHasReachedTip = true
+                peerScanNeedsFullScan = false
+                peerRecoveryOriginHeight = nil
+                peerScanLastTipAt = peerLastActivityAt
+                emitPeerStatus(.upToDate, session: expectedSession)
+                eventContinuation.yield(.snapshot(
+                    session: expectedSession,
+                    snapshot: applied.snapshot,
+                    reachedTip: true,
+                    fromRecovery: fromRecovery
+                ))
+            } else {
+                eventContinuation.yield(.snapshot(
+                    session: expectedSession,
+                    snapshot: applied.snapshot,
+                    reachedTip: false,
+                    fromRecovery: isInitialRecovery
+                ))
+                if SyncPlan.shouldHandOverToSteadySync(
+                    walletTip: applied.tipHeight,
+                    highestHeader: peerHighestHeader,
+                    hasReceivedHeader: peerHasReceivedHeader,
+                    hasAppliedUpdate: true,
+                    secondsSinceLastActivity: 0
+                ) {
+                    scheduleHandOverToSteadySync(expectedSession: expectedSession, generation: generation)
+                    return
+                }
+            }
+        }
+    }
+
+    private func runPeerEventLoop(
+        link: any PeerSyncLink,
+        expectedSession: Int,
+        generation: Int,
+        isInitialRecovery: Bool
+    ) async {
+        var didRebroadcastPending = false
+        for await event in link.events {
+            guard session == expectedSession, peerLinkGeneration == generation else { return }
+            switch event {
+            case .connected:
+                peerLastActivityAt = Date()
+                if peerHasReachedTip {
+                    emitPeerStatus(.upToDate, session: expectedSession)
+                } else if case .unreachable = peerStatus {
+                    emitPeerStatus(.connecting, session: expectedSession)
+                }
+                // Rebroadcast any unconfirmed outgoing transactions once per
+                // node start so backgrounding/restarting never strands a send.
+                if !didRebroadcastPending {
+                    didRebroadcastPending = true
+                    rebroadcastPendingOutgoing(using: link)
+                }
+            case .activity:
+                peerLastActivityAt = Date()
+            case .headerHeight(let height):
+                peerLastActivityAt = Date()
+                peerHasReceivedHeader = true
+                if height > peerHighestHeader {
+                    peerHighestHeader = height
+                }
+                updateScanningStatus(
+                    currentHeight: peerLastProgressHeight,
+                    expectedSession: expectedSession,
+                    isInitialRecovery: isInitialRecovery
+                )
+            case .filterHeight(let height):
+                peerLastActivityAt = Date()
+                if height > peerLastProgressHeight {
+                    peerLastProgressHeight = height
+                }
+                updateScanningStatus(
+                    currentHeight: peerLastProgressHeight,
+                    expectedSession: expectedSession,
+                    isInitialRecovery: isInitialRecovery
+                )
+            case .transactionRejected:
+                // Never evict a sent payment on a single peer's rejection
+                // warning: another peer may have accepted and relayed it, and
+                // dropping it could expose its inputs to a double-spend.
+                break
+            case .peerProblem:
+                // A single failed TCP dial while Kyoto is still dialing DNS
+                // seeds is normal; only mark unreachable here if the link has
+                // already connected once (lost its peers) or stopped running.
+                guard !link.isRunning() || didRebroadcastPending else { continue }
+                let connected = await link.hasConnectedPeers()
+                guard session == expectedSession, peerLinkGeneration == generation else { return }
+                if !connected {
+                    emitPeerStatus(.unreachable(customNode: backend.customPeer != nil), session: expectedSession)
+                }
+            }
+        }
+    }
+
+    private func runPeerHandOverWatchdog(expectedSession: Int, generation: Int) async {
+        while !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(5))
+            guard !Task.isCancelled,
+                  session == expectedSession,
+                  peerLinkGeneration == generation,
+                  peerIsPartialScan else { return }
+            let walletTip = wallet?.latestCheckpoint().height ?? 0
+            let idle = Date().timeIntervalSince(peerLastActivityAt)
+            if SyncPlan.shouldHandOverToSteadySync(
+                walletTip: walletTip,
+                highestHeader: peerHighestHeader,
+                hasReceivedHeader: peerHasReceivedHeader,
+                hasAppliedUpdate: peerHasAppliedUpdate,
+                secondsSinceLastActivity: idle
+            ) {
+                scheduleHandOverToSteadySync(expectedSession: expectedSession, generation: generation)
+                return
+            }
+        }
+    }
+
+    /// Runs the steady-sync hand-over, assigning `peerStartTask` synchronously
+    /// on the actor so `catchUp` never sees an empty window.
+    private func scheduleHandOverToSteadySync(expectedSession: Int, generation: Int) {
+        guard session == expectedSession, peerLinkGeneration == generation else { return }
+        let needsFull = peerScanNeedsFullScan
+        let bornAt = peerScanBornAt
+        let lastTipAt = peerScanLastTipAt
+        tearDownPeerLink(emitIdle: false)
+        startPeerLinkTask(
+            expectedSession: expectedSession,
+            needsFullScan: needsFull,
+            bornAt: bornAt,
+            lastTipAt: lastTipAt,
+            forcingSteadySync: true
+        )
+    }
+
+    private func rebroadcastPendingOutgoing(using link: any PeerSyncLink) {
+        guard let wallet else { return }
+        let pendingOutgoing: [Transaction] = wallet.transactions().compactMap { entry in
+            guard case .unconfirmed = entry.chainPosition else { return nil }
+            let both = wallet.sentAndReceived(tx: entry.transaction)
+            return both.sent.toSat() > 0 ? entry.transaction : nil
+        }
+        guard !pendingOutgoing.isEmpty else { return }
+        // Broadcast each pending tx concurrently so one already in a peer's
+        // mempool never stalls later transactions.
+        for tx in pendingOutgoing {
+            Task.detached {
+                _ = await Self.broadcastViaPeer(tx, link: link, timeout: Self.peerBroadcastTimeoutSeconds)
+            }
+        }
+    }
+
+    private func updateScanningStatus(
+        currentHeight: UInt32,
+        expectedSession: Int,
+        isInitialRecovery: Bool
+    ) {
+        guard !peerHasReachedTip else { return }
+        guard peerHasReceivedHeader, peerHighestHeader > peerScanStartHeight else { return }
+        let total = peerHighestHeader - peerScanStartHeight
+        guard isInitialRecovery || total > SyncPlan.visibleCatchUpThreshold else { return }
+        let done = currentHeight > peerScanStartHeight ? min(currentHeight - peerScanStartHeight, total) : 0
+        let percent = min(max(Int((Double(done) / Double(total) * 100.0).rounded(.down)), 0), 99)
+        emitPeerStatus(
+            .scanning(percent: percent, isInitialRecovery: isInitialRecovery),
+            session: expectedSession
+        )
+    }
+
+    private func emitPeerStatus(_ status: SyncStatus, session: Int) {
+        guard status != peerStatus else { return }
+        peerStatus = status
+        eventContinuation.yield(.status(session: session, status: status))
     }
 
     /// One round with the server. The question is put together from the
@@ -470,10 +1185,14 @@ actor WalletEngine {
         do {
             let turn = try await takeTurn()
             defer { endTurn(turn) }
+            try Task.checkCancellation()
+            // Never leak wallet addresses to Esplora if the user switched to
+            // Private while a Server-mode sync or retry was waiting for a turn.
+            guard !backend.isPrivate else { throw WalletError.notInitialized }
             let client = try requireClient()
             let request = try question(requireWallet())
             let answer = try await Self.askServer { try fetch(client, request) }
-            guard session == turn else { throw WalletError.notInitialized }
+            guard session == turn, !backend.isPrivate else { throw WalletError.notInitialized }
             try apply(answer)
         } catch {
             throw Self.syncError(error)
@@ -583,15 +1302,35 @@ actor WalletEngine {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         _ = try requireWallet()
-        let client = try requireClient()
         let transaction: Transaction
         do {
             transaction = try Transaction(transactionBytes: raw)
         } catch {
-            throw WalletError.broadcastRejected
+            throw backend.isPrivate ? WalletError.networkBroadcastRejected : WalletError.broadcastRejected
         }
         let txid = transaction.computeTxid().description
 
+        if backend.isPrivate {
+            guard let link = peerLink, link.isRunning(), await link.hasConnectedPeers() else {
+                throw WalletError.networkUnreachable
+            }
+            guard session == turn, backend.isPrivate else { throw WalletError.notInitialized }
+            let result = await Self.broadcastViaPeer(transaction, link: link, timeout: Self.peerBroadcastTimeoutSeconds)
+            guard session == turn else { throw WalletError.notInitialized }
+            let wallet = try requireWallet()
+            switch result {
+            case .sent:
+                admit(transaction, txid: txid, to: wallet)
+                return .sent(txid: txid)
+            case .failed:
+                throw WalletError.networkUnreachable
+            case .timedOut:
+                // Outcome unknown: leave out of wallet records so the vault can retry.
+                return .unconfirmed(txid: txid)
+            }
+        }
+
+        let client = try requireClient()
         let answer = try await Self.askServer { Self.send(transaction, with: client) }
         guard session == turn else { throw WalletError.notInitialized }
         let wallet = try requireWallet()
@@ -745,8 +1484,10 @@ actor WalletEngine {
                 results[speed] = .failure(.signingFailed)
             }
         }
-        // Building reveals the change address; keep that across launches.
+        // Building reveals the change address; keep that across launches and
+        // refresh Kyoto coverage if internal derivation approached lookahead.
         try? persist()
+        checkPeerLookaheadIfNeeded()
         return results
     }
 
@@ -863,8 +1604,37 @@ actor WalletEngine {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         _ = try requireWallet()
-        let client = try requireClient()
         guard let entry = prepared[id] else { throw WalletError.reviewExpired }
+
+        if backend.isPrivate {
+            // Check peer connectivity BEFORE discarding prepared transactions so
+            // Try Again works when offline.
+            guard let link = peerLink, link.isRunning(), await link.hasConnectedPeers() else {
+                throw WalletError.networkUnreachable
+            }
+            guard session == turn, backend.isPrivate else { throw WalletError.notInitialized }
+            let transaction = entry.transaction
+            let txid = entry.send.txid
+
+            let result = await Self.broadcastViaPeer(transaction, link: link, timeout: Self.peerBroadcastTimeoutSeconds)
+            guard session == turn else { throw WalletError.notInitialized }
+            let wallet = try requireWallet()
+
+            switch result {
+            case .sent:
+                prepared.removeAll()
+                admit(transaction, txid: txid, to: wallet)
+                return .sent(txid: txid)
+            case .failed:
+                throw WalletError.networkUnreachable
+            case .timedOut:
+                prepared.removeAll()
+                admit(transaction, txid: txid, to: wallet)
+                return .unconfirmed(txid: txid)
+            }
+        }
+
+        let client = try requireClient()
         prepared.removeAll()
         let transaction = entry.transaction
         let txid = entry.send.txid
@@ -884,6 +1654,86 @@ actor WalletEngine {
         case .accepted:
             admit(transaction, txid: txid, to: wallet)
             return .sent(txid: txid)
+        }
+    }
+
+    private enum PeerBroadcastResult: Sendable {
+        case sent(wtxid: String)
+        case timedOut
+        case failed
+    }
+
+    /// Races Kyoto's `broadcast` (which has no built-in timeout) against a
+    /// deadline without blocking on the loser. Distinguishes a pre-send throw
+    /// (`.failed`) from an actual timeout (`.timedOut`), and unblocks promptly
+    /// if the caller is cancelled so `takeTurn()` is never held for 20 s.
+    private static func broadcastViaPeer(
+        _ transaction: Transaction,
+        link: any PeerSyncLink,
+        timeout: TimeInterval
+    ) async -> PeerBroadcastResult {
+        if Task.isCancelled { return .failed }
+        final class Handle: @unchecked Sendable {
+            private let lock = NSLock()
+            private var gate: OnceContinuation<PeerBroadcastResult>?
+            private var tasks: [Task<Void, Never>] = []
+            private var cancelled = false
+
+            func install(
+                gate: OnceContinuation<PeerBroadcastResult>,
+                tasks: [Task<Void, Never>]
+            ) {
+                lock.lock()
+                let alreadyCancelled = cancelled
+                if !alreadyCancelled {
+                    self.gate = gate
+                    self.tasks = tasks
+                }
+                lock.unlock()
+                if alreadyCancelled {
+                    tasks.forEach { $0.cancel() }
+                    // `sendTask` may already have handed the transaction to Kyoto,
+                    // so treat post-launch cancellation as outcome unknown.
+                    gate.resume(returning: .timedOut)
+                }
+            }
+
+            func cancel() {
+                lock.lock()
+                cancelled = true
+                let gate = self.gate
+                let tasks = self.tasks
+                self.gate = nil
+                self.tasks = []
+                lock.unlock()
+                tasks.forEach { $0.cancel() }
+                gate?.resume(returning: .timedOut)
+            }
+        }
+
+        let handle = Handle()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                let gate = OnceContinuation(continuation)
+                let timeoutTask = Task.detached {
+                    try? await Task.sleep(for: .seconds(timeout))
+                    guard !Task.isCancelled else { return }
+                    gate.resume(returning: .timedOut)
+                }
+                let sendTask = Task.detached {
+                    do {
+                        let wtxid = try await link.broadcast(transaction: transaction)
+                        timeoutTask.cancel()
+                        gate.resume(returning: .sent(wtxid: wtxid))
+                    } catch {
+                        timeoutTask.cancel()
+                        gate.resume(returning: .failed)
+                    }
+                }
+                handle.install(gate: gate, tasks: [timeoutTask, sendTask])
+            }
+        } onCancel: {
+            handle.cancel()
         }
     }
 
@@ -1073,6 +1923,13 @@ actor WalletEngine {
         _ = wallet.revealAddressesTo(keychain: keychain, index: index)
         return wallet.peekAddress(keychain: keychain, index: index).address.scriptPubkey().toBytes()
     }
+
+    /// Count of active or still-retiring Kyoto peer links, for zombie-node tests.
+    func runningPeerLinkCountForTesting() -> Int {
+        retiringPeerLinks.removeAll { !$0.isRunning() }
+        let active = (peerLink?.isRunning() == true) ? 1 : 0
+        return active + retiringPeerLinks.count
+    }
     #endif
 }
 
@@ -1124,5 +1981,23 @@ private struct FirstSeenStore {
         isDirty = false
         guard let fileURL, let data = try? JSONEncoder().encode(dates) else { return }
         try? data.write(to: fileURL, options: .atomic)
+    }
+}
+
+/// Resumes a `CheckedContinuation` at most once across racing tasks.
+private final class OnceContinuation<T: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<T, Never>?
+
+    init(_ continuation: CheckedContinuation<T, Never>) {
+        self.continuation = continuation
+    }
+
+    func resume(returning value: T) {
+        lock.lock()
+        let pending = continuation
+        continuation = nil
+        lock.unlock()
+        pending?.resume(returning: value)
     }
 }

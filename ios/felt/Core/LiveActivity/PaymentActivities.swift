@@ -163,17 +163,39 @@ final class PaymentActivities {
     /// be registered before the app finishes launching.
     nonisolated static func registerBackgroundRefresh(walletManager: WalletManager) {
         BGTaskScheduler.shared.register(forTaskWithIdentifier: refreshTaskID, using: nil) { task in
+            final class CompletionGuard: @unchecked Sendable {
+                private let lock = NSLock()
+                private var completed = false
+                private let task: BGTask
+
+                init(_ task: BGTask) { self.task = task }
+
+                func complete(success: Bool) {
+                    lock.lock()
+                    let shouldComplete = !completed
+                    completed = true
+                    lock.unlock()
+                    if shouldComplete {
+                        task.setTaskCompleted(success: success)
+                    }
+                }
+            }
+            let completion = CompletionGuard(task)
             let work = Task { @MainActor in
                 // A cold launch in the background has opened nothing yet.
                 await walletManager.initialize()
                 await walletManager.sync()
+                await walletManager.suspendNetworkForBackground()
                 await PaymentActivities.shared.finishSending()
                 PaymentActivities.shared.scheduleRefresh()
-                if !Task.isCancelled { task.setTaskCompleted(success: true) }
+                if !Task.isCancelled { completion.complete(success: true) }
             }
             task.expirationHandler = {
                 work.cancel()
-                task.setTaskCompleted(success: false)
+                Task { @MainActor in
+                    await walletManager.suspendNetworkForBackground()
+                    completion.complete(success: false)
+                }
             }
         }
     }

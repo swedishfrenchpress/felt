@@ -87,6 +87,35 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// One SQLite file per network, so switching never mixes chains.
     var databaseFilename: String { "wallet-\(rawValue).sqlite" }
 
+    /// The genesis block hash for this chain, used to verify servers without
+    /// scanning the wallet's full checkpoint list.
+    var genesisHash: String {
+        switch self {
+        case .bitcoin: "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f"
+        case .signet: "00000008819873e925422c1ff0f99f7cc9bbb232af63a077a480a3633bee1ef6"
+        case .regtest: "0f9188f13cb7b2c71f2a335e3a4fc328bf5beb436012afca590b1a11466e2206"
+        }
+    }
+
+    /// Standard Bitcoin P2P port for this chain.
+    var defaultPeerPort: UInt16 {
+        switch self {
+        case .bitcoin: 8333
+        case .signet: 38333
+        case .regtest: 18444
+        }
+    }
+
+    /// The default P2P node for Private sync when the user has not set one.
+    /// Bitcoin and Signet use DNS discovery (`nil`); Regtest has no seeds and
+    /// defaults to the local node.
+    var defaultPeer: PeerAddress? {
+        switch self {
+        case .bitcoin, .signet: nil
+        case .regtest: PeerAddress(host: "127.0.0.1", port: defaultPeerPort)
+        }
+    }
+
     /// The networks the Network setting offers: all of them, in every build.
     static var available: [BitcoinNetwork] { allCases }
 }

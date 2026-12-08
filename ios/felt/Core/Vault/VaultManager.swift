@@ -588,7 +588,7 @@ final class VaultManager: ObservableObject {
                 // It may never have left this phone, so it is not shown as on
                 // its way. The same bytes are sent the next time.
                 holdsResult = false
-                errorMessage = Self.notKnownSent
+                errorMessage = wallet.isPrivateSync ? Self.notKnownSentPrivate : Self.notKnownSent
             }
         } catch is CancellationError {
             // Paused or stopped by the user. Save the latest checkpoint so
@@ -603,7 +603,7 @@ final class VaultManager: ObservableObject {
             }
         } catch WalletError.feesUnavailable {
             errorMessage = "Couldn't load network fees. Try again."
-        } catch WalletError.broadcastRejected {
+        } catch WalletError.broadcastRejected, WalletError.networkBroadcastRejected {
             holdsResult = false
             errorMessage = "The network did not take the payment. The bitcoin is still in the vault. Try again later."
         } catch {
@@ -614,6 +614,7 @@ final class VaultManager: ObservableObject {
     }
 
     static let notKnownSent = "Couldn't reach the server, so the payment may not have gone out. Try again."
+    static let notKnownSentPrivate = "Couldn't reach the Bitcoin network, so the payment may not have gone out. Try again."
 
     private func searched(_ progress: VaultSearchProgress) {
         guard isSearching, var current = status, case .opening = current.stage else { return }
