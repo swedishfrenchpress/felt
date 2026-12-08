@@ -592,6 +592,10 @@ final class ShrincsVaultController: ObservableObject {
                 } else {
                     state.stage = .protected
                 }
+            } else if case .signing = state.stage {
+                // A signed spend is sent at once, so its coin leaves the list
+                // while the picture still plays to the key. The spend's own task
+                // moves the vault on; reading it as empty here would drop it.
             } else {
                 state.utxo = nil
                 if isMainnet {

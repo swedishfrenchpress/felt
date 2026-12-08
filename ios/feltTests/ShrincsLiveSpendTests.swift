@@ -92,6 +92,20 @@ final class ShrincsLiveSpendTests: XCTestCase {
         XCTAssertNil(vault.errorMessage)
         vault.cancelSigning()
     }
+
+    /// Once a spend is signed it is sent at once, and Liquid's server stops
+    /// listing the coin while the picture plays to the key. A refresh then
+    /// (a pull, or the wallet's own sync) must not read the vault as empty.
+    func testARefreshWhileItSignsKeepsTheSpendOnScreen() async throws {
+        let vault = try await protectedVault()
+        vault.signAndMoveBack(reduceMotion: true)
+        try await waitUntil { LiquidStub.fundingRequested }
+
+        LiquidStub.coinSpent = true
+        await vault.refresh()
+        XCTAssertEqual(vault.state.stage, .signing(path: .stateful(leaf: 1)))
+        vault.cancelSigning()
+    }
 }
 
 /// Liquid Testnet's Esplora, for one vault holding one explicit coin. The
@@ -99,8 +113,13 @@ final class ShrincsLiveSpendTests: XCTestCase {
 /// until it is stopped.
 private final class LiquidStub: URLProtocol {
     nonisolated(unsafe) static var fundingRequested = false
+    /// The coin has been spent: the server lists nothing in the vault.
+    nonisolated(unsafe) static var coinSpent = false
 
-    static func reset() { fundingRequested = false }
+    static func reset() {
+        fundingRequested = false
+        coinSpent = false
+    }
 
     override class func canInit(with request: URLRequest) -> Bool {
         request.url?.host?.contains("blockstream.info") == true
@@ -117,7 +136,7 @@ private final class LiquidStub: URLProtocol {
             return // Never answered.
         } else if path.hasSuffix("/utxo") {
             // The vault is the explicit Simplicity address; the staging address holds nothing.
-            body = path.contains("/address/tex1p")
+            body = path.contains("/address/tex1p") && !Self.coinSpent
                 ? #"[{"txid":"\#(String(repeating: "ab", count: 32))","vout":0,"value":100000,"status":{"confirmed":true}}]"#
                 : "[]"
         } else if path.hasSuffix("/txs") || path.hasSuffix("/blocks") {
