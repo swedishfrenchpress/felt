@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.components.morphBlur
@@ -100,7 +101,10 @@ fun BlockConfirmationCard(
         }
     }
     val now = nowMillis ?: ticking
-    val model = remember(story, blocks, now) { BlockConfirmation.of(story, blocks, now) }
+    val uses24HourClock = DateDisplay.systemUses24HourClock
+    val model = remember(story, blocks, now, uses24HourClock) {
+        BlockConfirmation.of(story, blocks, now, DateDisplay(uses24HourClock = uses24HourClock))
+    }
     BlockConfirmationContent(
         model = model,
         newestHeight = blocks.firstOrNull()?.height,

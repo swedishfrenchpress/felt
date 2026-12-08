@@ -82,6 +82,15 @@ class QRCodeViewTest {
         }
     }
 
+    @Test
+    fun pathCacheIndexesExactDataCells() {
+        for (payload in listOf(segwit, segwitRequest, taprootRequest)) {
+            val code = QrCode(qrBitMatrix(payload))
+            val cache = QrPathCache(code)
+            assertEquals(code.cells().size, cache.cellCount())
+        }
+    }
+
     private class Raster(val side: Int, val pixels: BooleanArray)
 
     /**

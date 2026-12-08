@@ -1,16 +1,18 @@
 package com.swedishfrenchpress.felt.ui.history
 
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
-import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.DateDisplay
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.AppTestFixture
 import com.swedishfrenchpress.felt.test.fixtures.FixtureMode
 import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
+import com.swedishfrenchpress.felt.ui.blocks.BLOCK_CONFIRMATION_TAG
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertNotEquals
 import org.junit.Rule
@@ -20,7 +22,7 @@ import java.time.ZoneId
 
 /**
  * Verifies on a real device that toggling [DateDisplay.systemUses24HourClock]
- * redraws the date of an open [TransactionReceiptSheet] live.
+ * redraws the settled date on an open [TransactionReceiptSheet] live.
  */
 @RunWith(AndroidJUnit4::class)
 class ClockFormatLiveUpdateJourneyTest {
@@ -40,8 +42,17 @@ class ClockFormatLiveUpdateJourneyTest {
             val date = fixture.container.walletManager.state.value.transactions
                 .first { it.id == fixture.history.sentTxid }
                 .dateEpochMillis
-            val expected24 = DateDisplay(uses24HourClock = true, zone = zone).dateAndTime(date)
-            val expected12 = DateDisplay(uses24HourClock = false, zone = zone).dateAndTime(date)
+            val nowMillis = System.currentTimeMillis()
+            val expected24 = BlockConfirmation.settledDate(
+                millis = date,
+                nowMillis = nowMillis,
+                dates = DateDisplay(uses24HourClock = true, zone = zone),
+            )
+            val expected12 = BlockConfirmation.settledDate(
+                millis = date,
+                nowMillis = nowMillis,
+                dates = DateDisplay(uses24HourClock = false, zone = zone),
+            )
             assertNotEquals(expected24, expected12)
 
             compose.runOnIdle { DateDisplay.systemUses24HourClock = true }
@@ -49,14 +60,22 @@ class ClockFormatLiveUpdateJourneyTest {
                 .awaitTag(UiTestTags.HistoryScreen)
                 .tapTag(UiTestTags.transactionRow(fixture.history.sentTxid))
                 .awaitTag(UiTestTags.TransactionReceiptSheet)
-            compose.onNodeWithText(expected24).performScrollTo().assertIsDisplayed()
+            awaitReceiptCardContaining(expected24)
 
             // Toggle to 12-hour while the detail stays open.
             compose.runOnIdle { DateDisplay.systemUses24HourClock = false }
-            compose.waitForIdle()
-            compose.onNodeWithText(expected12).performScrollTo().assertIsDisplayed()
+            awaitReceiptCardContaining(expected12)
         } finally {
             DateDisplay.systemUses24HourClock = previousClock
+        }
+    }
+
+    private fun awaitReceiptCardContaining(dateText: String) {
+        val matcher = hasTestTag(BLOCK_CONFIRMATION_TAG) and
+            hasContentDescription(dateText, substring = true) and
+            hasAnyAncestor(hasTestTag(UiTestTags.TransactionReceiptSheet))
+        compose.waitUntil(WalletJourneyRobot.DefaultTimeout) {
+            compose.onAllNodes(matcher, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }
