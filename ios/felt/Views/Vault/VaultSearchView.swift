@@ -142,7 +142,7 @@ struct VaultSearchView: View {
     }
 
     private static let longestLevel80StatusLine =
-        "Taking longer than usual — every try has the same odds · Safe to pause"
+        "Taking longer than usual, every try has the same odds. Safe to pause."
 
     /// Honest, unhurried guidance for a multi-minute Level 80 search:
     /// never hardcodes an unmeasured minute count or a fake percentage.
@@ -151,9 +151,9 @@ struct VaultSearchView: View {
             return Self.longestLevel80StatusLine
         }
         if board.resumedFrom > 0 {
-            return "Resumed from \(board.resumedFrom.millionsText) tries · Keep felt open, or pause anytime"
+            return "Resumed from \(board.resumedFrom.millionsText) tries. Keep felt open, or pause anytime."
         }
-        return "Minutes on average · Keep felt open, or pause anytime"
+        return "Minutes on average. Keep felt open, or pause anytime."
     }
 
     /// "0.41 s" under 10 s, "24 s" under a minute, "1:42" under an hour,
@@ -243,7 +243,7 @@ private struct VaultTwoTierBoard: View {
                     title: "256-square ledger",
                     detail: passIndex == 0
                         ? "\(completedSquares.formatted()) of 256"
-                        : "Pass \((passIndex + 1).formatted()) · \(completedSquares.formatted())"
+                        : "Pass \((passIndex + 1).formatted()) (\(completedSquares.formatted()))"
                 )
                 TimelineView(.animation(paused: !isAnimating)) { context in
                     let dim = dimProgress(at: context.date)

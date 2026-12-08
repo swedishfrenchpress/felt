@@ -148,7 +148,7 @@ private struct VaultLevelPairPicker: View {
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: selectedLevel)
 
-            Text("1 square vs. 256 · Same network fee · Locked once funded.")
+            Text("Same network fee either way. The level is locked once funded.")
                 .cashuText(.caption)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
@@ -163,7 +163,7 @@ private struct VaultLevelPairPicker: View {
         VaultLevelTile(
             level: .level72,
             time: "Seconds",
-            subtitle: "Lighter · 1 in 2⁷²",
+            subtitle: "Lighter, 1 in 2⁷²",
             litSquares: 1,
             isSelected: selectedLevel == .level72,
             onTap: { pick(.level72) }
@@ -171,7 +171,7 @@ private struct VaultLevelPairPicker: View {
         VaultLevelTile(
             level: .level80,
             time: "Minutes",
-            subtitle: "Espresso's · 1 in 2⁸⁰",
+            subtitle: "Espresso's, 1 in 2⁸⁰",
             litSquares: 256,
             isSelected: selectedLevel == .level80,
             onTap: { pick(.level80) }
