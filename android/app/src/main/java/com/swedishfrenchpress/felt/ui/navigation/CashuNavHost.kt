@@ -169,6 +169,7 @@ internal fun CashuNavHost(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
+                vaultManager = container.vaultManager,
             )
         }
         composable(Routes.SETTINGS_APP_LOCK) {

@@ -499,6 +499,29 @@ class WalletManager(
         return revealed
     }
 
+    /**
+     * Reserves a receive address for a vault move-back, marked used in the
+     * engine at once so Receive never hands it out.
+     */
+    suspend fun reserveVaultReceiveAddress(): ReceiveAddress {
+        val session = walletSession.get()
+        val reserved = engine.reserveReceiveAddress()
+        publish(engine.snapshot(), session)
+        return reserved
+    }
+
+    /**
+     * Re-marks a persisted vault move-back destination as used in the engine
+     * after an app restart, before its spend has been broadcast.
+     */
+    suspend fun markVaultReceiveAddressUsed(address: String) {
+        val session = walletSession.get()
+        engine.markReceiveAddressUsed(address)
+        if (mutableState.value.receiveAddress?.address == address) {
+            publish(engine.snapshot(), session)
+        }
+    }
+
     // endregion
 
     // region Send

@@ -252,6 +252,23 @@ class FakeWalletEngine(
         return ReceiveAddress(index, address(index))
     }
 
+    override suspend fun reserveReceiveAddress(): ReceiveAddress {
+        check(isOpen) { "The wallet is not open." }
+        val index = if (unusedCount() < UNUSED_ADDRESS_LIMIT) {
+            revealedAddresses.also { revealedAddresses += 1 }
+        } else {
+            (0 until revealedAddresses).first { it !in usedAddresses }
+        }
+        usedAddresses += index
+        return ReceiveAddress(index, address(index))
+    }
+
+    override suspend fun markReceiveAddressUsed(address: String) {
+        if (!isOpen) return
+        val index = (0 until revealedAddresses).firstOrNull { address(it) == address } ?: return
+        usedAddresses += index
+    }
+
     /** What the server says its newest blocks are, newest first. */
     var recentBlocks: List<ChainBlock> = emptyList()
 

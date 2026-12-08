@@ -33,6 +33,7 @@ struct OnboardingView: View {
     @State private var scanPhase = RestoreScanPhase.scanning
     @State private var scanOrigin: OnboardingStep = .restoreInput
     @State private var scanTask: Task<Void, Never>?
+    @State private var restoredVaultBalance: UInt64 = 0
 
     // Measured global frame of the stage's 220pt SealCellGrid for the Wallet-tab flight
     @State private var stageGridFrame: CGRect? = nil
@@ -746,10 +747,10 @@ struct OnboardingView: View {
                 case .success:
                     AmountLockup(
                         parts: AmountFormatter.satsParts(
-                            walletManager.balance,
+                            restoredBalance,
                             useBitcoinSymbol: SettingsManager.shared.useBitcoinSymbol
                         ),
-                        value: Double(walletManager.balance),
+                        value: Double(restoredBalance),
                         accessibilityPrefix: "Balance"
                     )
                     .padding(.horizontal, OnboardingMetrics.gutter)
@@ -787,12 +788,16 @@ struct OnboardingView: View {
         }
     }
 
+    private var restoredBalance: UInt64 {
+        walletManager.balance + restoredVaultBalance
+    }
+
     private var scanSubhead: String? {
         switch scanPhase {
         case .scanning: "This can take a minute."
         case .failed: nil
         case .success:
-            walletManager.balance > 0
+            restoredBalance > 0
                 ? "Your bitcoin is back."
                 : "No bitcoin found for this seed phrase."
         }
@@ -801,6 +806,7 @@ struct OnboardingView: View {
     private func beginScan(from origin: OnboardingStep) {
         scanOrigin = origin
         scanPhase = .scanning
+        restoredVaultBalance = 0
         isCompleting = false
         advance(to: .restoreScan)
         startScan()
@@ -808,11 +814,15 @@ struct OnboardingView: View {
 
     private func startScan() {
         scanTask?.cancel()
+        restoredVaultBalance = 0
         withAnimation(FeltMotion.stepSwap) { scanPhase = .scanning }
         scanTask = Task { @MainActor in
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
+                let vaultSats = await VaultManager.shared.refreshForRestore()
+                guard !Task.isCancelled else { return }
+                restoredVaultBalance = vaultSats
                 withAnimation(FeltMotion.stepSwap) { scanPhase = .success }
                 HapticFeedback.notification(.success)
             } catch {

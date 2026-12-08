@@ -602,6 +602,27 @@ final class WalletManager: ObservableObject {
         receiveAddress = address
     }
 
+    /// Reserves a dedicated receive address for a vault move-back, marked used
+    /// in the engine at once so Receive never hands it out.
+    func reserveVaultReceiveAddress() async throws -> ReceiveAddress {
+        let session = walletSession
+        let reserved = try await engine.reserveReceiveAddress()
+        if walletSession == session {
+            await loadReceiveAddress()
+        }
+        return reserved
+    }
+
+    /// Re-marks a persisted vault move-back destination as used in the engine
+    /// after an app restart, before its spend has been broadcast.
+    func markVaultReceiveAddressUsed(_ address: String) async {
+        let session = walletSession
+        try? await engine.markReceiveAddressUsed(address)
+        if walletSession == session, receiveAddress?.address == address {
+            await loadReceiveAddress()
+        }
+    }
+
     /// The Receive tab's own check, every 10 seconds while it is on screen:
     /// asks the server about the shown address only.
     func pollReceiveAddress() async {
