@@ -80,6 +80,8 @@ final class ShrincsLiveSpendTests: XCTestCase {
 
     func testASpendStartedAgainRightAfterStoppingKeepsGoing() async throws {
         let vault = try await protectedVault()
+        // The leaf this device has reached for the test seed's vault.
+        let path = vault.state.activePath
         vault.signAndMoveBack(reduceMotion: true)
         try await waitUntil { LiquidStub.fundingRequested }
 
@@ -87,7 +89,7 @@ final class ShrincsLiveSpendTests: XCTestCase {
         vault.cancelSigning()
         vault.signAndMoveBack(reduceMotion: true)
         try await Task.sleep(for: .milliseconds(500))
-        XCTAssertEqual(vault.state.stage, .signing(path: .stateful(leaf: 1)),
+        XCTAssertEqual(vault.state.stage, .signing(path: path),
                        "The stopped spend must not reach the one that replaced it")
         XCTAssertNil(vault.errorMessage)
         vault.cancelSigning()
@@ -98,12 +100,13 @@ final class ShrincsLiveSpendTests: XCTestCase {
     /// (a pull, or the wallet's own sync) must not read the vault as empty.
     func testARefreshWhileItSignsKeepsTheSpendOnScreen() async throws {
         let vault = try await protectedVault()
+        let path = vault.state.activePath
         vault.signAndMoveBack(reduceMotion: true)
         try await waitUntil { LiquidStub.fundingRequested }
 
         LiquidStub.coinSpent = true
         await vault.refresh()
-        XCTAssertEqual(vault.state.stage, .signing(path: .stateful(leaf: 1)))
+        XCTAssertEqual(vault.state.stage, .signing(path: path))
         vault.cancelSigning()
     }
 }
