@@ -131,6 +131,19 @@ struct ShrincsVaultState: Equatable {
         return (stateLost || statefulExhausted) ? .statelessFallback : .stateful(leaf: nextLeaf)
     }
 
+    /// The path of a spend already sent (on mainnet, swapping back through
+    /// SideSwap): the one its stage names, or, when the app opens with such a
+    /// spend under way, the leaf before the next unused one. Its leaf was
+    /// marked spent when it signed, so `activePath` already names the next.
+    var sentSpendPath: ShrincsPath {
+        switch stage {
+        case .signing(let path), .confirming(let path), .confirmed(let path):
+            path
+        case .loading, .empty, .funding, .protected:
+            nextLeaf > 1 ? .stateful(leaf: min(nextLeaf - 1, Self.maxStatefulLeaves)) : activePath
+        }
+    }
+
     var receivedSats: UInt64 {
         amountSats > feeSats ? amountSats - feeSats : 0
     }
@@ -838,7 +851,7 @@ final class ShrincsVaultController: ObservableObject {
     private func syncMainnetOrdersWhenVaultEmpty() async {
         // 1) Check active peg-out (L-BTC -> BTC back to felt wallet).
         if let pegOut = activePegOut {
-            let path = state.activePath
+            let path = state.sentSpendPath
             if let spendTxid = pegOut.spendTxid {
                 state.spendTxid = spendTxid
                 if let height = try? await LiquidEsplora.confirmedHeight(txid: spendTxid, network: .mainnet) {

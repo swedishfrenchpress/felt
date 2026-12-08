@@ -302,6 +302,24 @@ final class ShrincsUnfoldTests: XCTestCase {
         XCTAssertTrue(vault.signingStep.isFound)
     }
 
+    /// A spend already sent keeps naming the leaf that signed it, though that
+    /// leaf was marked spent the moment it signed and the vault's next leaf
+    /// has moved on. Mainnet's swap back reads the path from here.
+    func testASentSpendNamesTheLeafThatSignedIt() {
+        var state = ShrincsVaultState.testnetSample
+        state.nextLeaf = 6
+        state.stage = .confirming(path: .stateful(leaf: 5))
+        XCTAssertEqual(state.sentSpendPath, .stateful(leaf: 5))
+        state.stage = .confirmed(path: .stateful(leaf: 5))
+        XCTAssertEqual(state.sentSpendPath, .stateful(leaf: 5))
+        // Opened again with the spend still on its way: the leaf before the next.
+        state.stage = .loading
+        XCTAssertEqual(state.sentSpendPath, .stateful(leaf: 5))
+        state.nextLeaf = 191
+        state.stage = .empty
+        XCTAssertEqual(state.sentSpendPath, .stateful(leaf: 190))
+    }
+
     /// The catalogue's vault passes through each step in order and comes out signed.
     @MainActor
     func testTheDemoVaultSignsStepByStep() async throws {
