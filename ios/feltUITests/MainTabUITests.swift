@@ -160,7 +160,9 @@ final class WalletActivityUITests: UITestBase {
 
     func testViewAllOpensHistoryAndARowOpensItsReceipt() {
         waitForMainTab()
-        tapWhenReady(app.buttons["wallet-view-all"], timeout: 10)
+        let viewAll = app.buttons["wallet-view-all"]
+        scrollToButton(viewAll)
+        tapWhenReady(viewAll, timeout: 10)
         XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
         XCTAssertTrue(mainTabBar(timeout: 5).exists, "History belongs to the wallet tab")
 
