@@ -1912,6 +1912,19 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   many: signed, worst: the fallback). Prototype:
   `dev/prototypes/shrincs-visuals` (`kinetic.html`, Unfold; the round before
   it is `index.html`).
+- **Android** (added 2026-12-08, at the user's request to port SHRINCS and
+  audit both platforms): the same picture, words and catalogue pages
+  (`ShrincsVaultPicture.kt`, `ShrincsUnfold.kt`, pinned by
+  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. On
+  Liquid Testnet only: the choice between the two vaults is not shown on
+  Bitcoin's main network, because the iPhone's mainnet path swaps real
+  bitcoin through SideSwap and is not ported. The found colour is the app's
+  received green. The picture's two counts follow the system text size only
+  up to 1.3x, as the iPhone caps them.
+- **One leaf at a time.** While a spend is on screen, everything names the
+  leaf that signed it, even though the leaf is marked spent the moment it
+  signs. On Android it is marked spent before the spend is broadcast, so a
+  failed broadcast can never lead it to sign a second, different spend.
 - Why in place: the vault's own picture already holds the leaf that signs, so
   the signature is shown where it belongs. The Bitcoin vault's search, which
   does take seconds of the phone's cores, keeps its screen.
