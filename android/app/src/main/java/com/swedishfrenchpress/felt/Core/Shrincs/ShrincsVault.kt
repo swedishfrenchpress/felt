@@ -173,6 +173,7 @@ class ShrincsVaultController(
     private var attachedNetwork: LiquidNetwork? = null
     private var following: Job? = null
     private var task: Job? = null
+    private var watching: Job? = null
     private var isConfiguring = false
     private var isRefreshing = false
     private val unblindedValues = HashMap<String, Long>()
@@ -259,6 +260,36 @@ class ShrincsVaultController(
         } finally {
             isConfiguring = false
         }
+    }
+
+    // endregion
+
+    // region Watching the network
+
+    /** True while bitcoin is on its way into or out of the vault. */
+    val isWaitingOnNetwork: Boolean
+        get() = state.stage == ShrincsVaultState.Stage.Funding || state.stage is ShrincsVaultState.Stage.Confirming
+
+    /**
+     * Looks once now, then keeps looking while bitcoin is moving into or out
+     * of the vault, on every screen, not only the vault's. Called whenever
+     * the app comes to the foreground.
+     */
+    fun startWatching() {
+        if (!isLive || watching != null) return
+        watching = scope.launch {
+            refresh()
+            while (true) {
+                delay(WATCH_INTERVAL_MS)
+                if (isWaitingOnNetwork) refresh()
+            }
+        }
+    }
+
+    /** Stops looking while the app is in the background. */
+    fun stopWatching() {
+        watching?.cancel()
+        watching = null
     }
 
     // endregion
@@ -528,4 +559,9 @@ class ShrincsVaultController(
     }
 
     // endregion
+
+    private companion object {
+        /** How long to leave between looks while bitcoin is moving into or out of the vault. */
+        const val WATCH_INTERVAL_MS = 20_000L
+    }
 }

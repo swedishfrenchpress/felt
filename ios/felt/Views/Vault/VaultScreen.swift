@@ -100,12 +100,13 @@ struct VaultScreen: View {
             await shrincs.attach(to: walletManager)
             if espressoState != nil { await espresso.lookUp() }
             // While this screen is waiting on the network (bitcoin on its way
-            // to the wallet, into the vault or back out of it), look often, as
-            // the Receive tab does, so the screen does not sit still for minutes.
+            // to the wallet, or into the vault or back out of it), look often,
+            // as the Receive tab does, so the screen does not sit still for
+            // minutes. The quantum vault looks for itself, on every screen
+            // (`ShrincsVaultController.startWatching`).
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(20))
                 if isWaitingOnTheNetwork { await walletManager.sync() }
-                if isWaitingOnShrincsNetwork { await shrincs.refresh() }
                 // Espresso's list, only while the vault's spend is in a block
                 // and not yet found in it. At most once a minute.
                 if espressoState != nil { await espresso.lookUp() }
@@ -122,13 +123,6 @@ struct VaultScreen: View {
             return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
         }
         return .receive
-    }
-
-    private var isWaitingOnShrincsNetwork: Bool {
-        switch shrincs.state.stage {
-        case .funding, .confirming: true
-        default: shrincs.activePegIn != nil || shrincs.activePegOut != nil
-        }
     }
 
     private func moveInShrincs() {

@@ -248,6 +248,7 @@ final class ShrincsVaultController: ObservableObject {
     private var isConfiguring = false
     private var isRefreshing = false
     private var task: Task<Void, Never>?
+    private var watchTask: Task<Void, Never>?
     private var spendTxids: Set<String> = []
     private var fundingToSpend: [String: String] = [:]
     private var knownPegInAddresses: Set<String> = []
@@ -391,6 +392,44 @@ final class ShrincsVaultController: ObservableObject {
                 costMWU: initial.activePath.costMWU
             )
         }
+    }
+
+    // MARK: - Watching the network
+
+    /// How long to leave between looks while bitcoin is moving into or out of
+    /// the vault.
+    static let watchInterval: Duration = .seconds(20)
+
+    /// True while bitcoin is on its way into or out of the vault, so the
+    /// next change comes from the network and not from a tap.
+    var isWaitingOnNetwork: Bool {
+        switch state.stage {
+        case .funding, .confirming: true
+        default: activePegIn != nil || activePegOut != nil
+        }
+    }
+
+    /// Looks once now, then keeps looking while bitcoin is moving into or out
+    /// of the vault, on every screen, not only the vault's. A deposit lands
+    /// (and is locked into the vault) without the owner having to pull to
+    /// refresh. Called when the app opens and whenever it returns to the
+    /// foreground.
+    func startWatching() {
+        guard isLive, watchTask == nil, IntegrationTestConfig.shouldSyncWithServer else { return }
+        watchTask = Task { [weak self] in
+            await self?.refresh()
+            while !Task.isCancelled {
+                try? await Task.sleep(for: Self.watchInterval)
+                guard !Task.isCancelled, let self else { return }
+                if self.isWaitingOnNetwork { await self.refresh() }
+            }
+        }
+    }
+
+    /// Stops looking while the app is in the background.
+    func stopWatching() {
+        watchTask?.cancel()
+        watchTask = nil
     }
 
     // MARK: - Following the wallet

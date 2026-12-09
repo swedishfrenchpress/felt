@@ -258,10 +258,12 @@ private fun CashuAppContent(container: AppContainer) {
                     container.readPhoneClockFormat()
                     container.priceService.startAutoRefresh()
                     container.walletManager.onAppEnteredForeground()
+                    container.shrincsVault.startWatching()
                     container.appUpdateManager.checkOnAppOpen()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     container.walletManager.onAppEnteredBackground()
+                    container.shrincsVault.stopWatching()
                     container.priceService.stopAutoRefresh()
                 }
                 else -> Unit
@@ -271,6 +273,7 @@ private fun CashuAppContent(container: AppContainer) {
         onDispose {
             processLifecycle.removeObserver(observer)
             container.walletManager.onAppEnteredBackground()
+            container.shrincsVault.stopWatching()
             container.priceService.stopAutoRefresh()
         }
     }
