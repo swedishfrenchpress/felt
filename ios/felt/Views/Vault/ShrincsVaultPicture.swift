@@ -398,10 +398,10 @@ struct ShrincsVaultPicture: View {
         switch stage {
         case .resting:
             // The picture carries no labels, so these name what is in it.
-            if exhausted { return "All \(leaves) leaves are spent, so the backup on the right signs from here." }
-            if stateless { return "Backup path: five FORS trees under two signing layers, on the right branch of the same key." }
+            if exhausted { return "All \(leaves) leaves are spent. The backup on the right is only a placeholder, so this vault can't sign again." }
+            if stateless { return "A demonstration of the backup path. In felt the right branch of your key is a placeholder that can't sign yet." }
             if caption.movingIn { return "Leaf \(leaf) of \(leaves) signs the first spend once your bitcoin is in." }
-            return "Leaf \(leaf) of \(leaves) signs your next spend. The backup on the right takes over after a restore."
+            return "Leaf \(leaf) of \(leaves) signs your next spend. The backup on the right is a placeholder for now."
         case .signing:
             return stateless
                 ? "Your iPhone readies the spend, then signs with the backup trees and each signing layer."
@@ -419,7 +419,13 @@ struct ShrincsVaultPicture: View {
             return "SideSwap is sending the bitcoin to your wallet."
         case .confirmed:
             // What happened, and what is next.
-            let next = stateless || leaf >= leaves
+            // The last leaf has signed: felt has no stateless signer yet, so say so.
+            if !stateless, leaf >= leaves {
+                return caption.swapsBack
+                    ? "That was the vault's last leaf.\nDon't move bitcoin into it again."
+                    : "\(checked(caption, stateless: stateless))\nThat was the last leaf. Don't send to this vault again."
+            }
+            let next = stateless
                 ? "The backup branch signs the next spend"
                 : "Leaf \(leaf + 1) signs the next spend"
             return caption.swapsBack
@@ -534,9 +540,9 @@ struct ShrincsVaultPicture: View {
     private var summary: String {
         let path: String
         if exhausted {
-            path = "All 190 stateful leaves are spent, so the stateless fallback signs."
+            path = "All 190 stateful leaves are spent. The stateless backup is a placeholder, so this vault can't sign again."
         } else if stateless {
-            path = "The stateless fallback signs."
+            path = "A demonstration of the stateless backup, which felt can't sign with yet."
         } else {
             path = "Stateful leaf \(leaf) of \(ShrincsVaultState.maxStatefulLeaves) signs next."
         }
