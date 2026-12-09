@@ -83,13 +83,21 @@ is shown with recordings from the app. No build step.
 
 ## Deploy
 
-Live at <https://feltwallet.com>, from the Vercel project
-`felt-quantum-vault`, which is connected to this repository with **Root
-Directory** set to `website`. A push to any branch builds a preview; merging to
-`main` publishes. Do not run `vercel deploy` from inside this folder: it fails,
-because the project already looks for `website` under it.
+Live at <https://feltwallet.com>, from the Vercel project `felt` (once named
+`felt-quantum-vault`), which is connected to this repository with **Root
+Directory** set to `website`.
 
-Bump the `?v=` number on `styles.css` in both pages whenever the styles
+- `main` is the live site: merging to `main` publishes it.
+- `staging` is the one place to look at work before it goes live, at
+  <https://staging.feltwallet.com>, behind the Vercel login. Push or merge work
+  into `staging` to see it there.
+- Vercel also builds a preview for every other branch at a long address of its
+  own; those can be ignored.
+
+Do not run `vercel deploy` from inside this folder: it fails, because the
+project already looks for `website` under it.
+
+Bump the `?v=` number on `styles.css` in every page whenever the styles
 change, and on `tulip.js` whenever its script changes.
 
 ## Preview locally
