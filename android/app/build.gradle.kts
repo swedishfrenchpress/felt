@@ -198,6 +198,8 @@ dependencies {
     implementation(libs.okhttp)
     implementation(libs.bcprov)
     implementation(libs.bdk.android)
+    // The SHRINCS signer is Rust called through JNA (see build-shrincs-core.sh).
+    implementation(libs.jna) { artifact { type = "aar" } }
     implementation(libs.coil.compose)
     // The quantum vault's engine, and the native curve code it needs on a phone.
     implementation(libs.vaultkit)

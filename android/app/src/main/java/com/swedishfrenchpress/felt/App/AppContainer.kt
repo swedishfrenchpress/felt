@@ -7,6 +7,7 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Navigation.NavigationManager
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoStore
@@ -50,6 +51,15 @@ class AppContainer(
         store = dependencies.vaultStore(appContext),
         espresso = espressoChecks,
     ).also { it.start() }
+
+    /**
+     * The Liquid SHRINCS vault, on Liquid Testnet whenever the wallet is on a
+     * test network. Its leaf counter is kept apart from the wallet's data:
+     * a one-time leaf must never be used twice, even after a reset.
+     */
+    val shrincsVault = ShrincsVaultController(
+        prefs = appContext.getSharedPreferences("shrincs", Context.MODE_PRIVATE),
+    ).also { it.attach(walletManager) }
 
     /** A debug launch waiting for the wallet to initialize. See [DebugLaunch]. */
     @Volatile

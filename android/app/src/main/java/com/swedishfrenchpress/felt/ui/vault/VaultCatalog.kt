@@ -1,5 +1,11 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import androidx.compose.runtime.collectAsState
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsPath
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+
 import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -64,7 +70,16 @@ enum class VaultCatalogPage(val id: String) {
     Settled("vault-settled"),
 
     /** The vault to tap through on a made-up chain, where a block comes a few seconds after each payment. */
-    Demo("vault-demo");
+    Demo("vault-demo"),
+
+    /** The Liquid SHRINCS vault, to tap through: a made-up spend, signed with nothing. */
+    Shrincs("vault-shrincs"),
+
+    /** The same, as after a restore without the leaf counter: the stateless fallback signs. */
+    ShrincsStateless("vault-shrincs-stateless"),
+
+    /** The Liquid vault held part-way through a spend, at the step its data names. */
+    ShrincsSigning("vault-shrincs-signing");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -262,7 +277,81 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.Settled ->
             vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data), tip = VaultSamples.TIP + 4)
         VaultCatalogPage.Demo -> VaultDemo(useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
+        VaultCatalogPage.Shrincs -> ShrincsCatalogHost(ShrincsSamples.state(data, stateless = false), useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
+        VaultCatalogPage.ShrincsStateless -> ShrincsCatalogHost(ShrincsSamples.state(data, stateless = true), useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
+        VaultCatalogPage.ShrincsSigning -> ShrincsCatalogHost(
+            ShrincsSamples.signingState(data),
+            step = ShrincsSamples.signingStep(data),
+            useBitcoinSymbol = useBitcoinSymbol,
+            onClose = onClose,
+        )
     }
+}
+
+/** The Liquid vault's made-up states (iOS `VaultCatalogView.shrincsState`). */
+internal object ShrincsSamples {
+    fun state(data: SampleActivity, stateless: Boolean): ShrincsVaultState {
+        val sample = ShrincsVaultState.testnetSample
+        val s = when (data) {
+            SampleActivity.Demo -> sample
+            // Everything there is, and every leaf spent: the fallback signs.
+            SampleActivity.Worst -> sample.copy(
+                amountSats = SampleActivityData.ALL_THE_BITCOIN,
+                feeSats = 530_000,
+                nextLeaf = ShrincsVaultState.MAX_STATEFUL_LEAVES + 1,
+                confirmedHeight = 99_999_999,
+            )
+            SampleActivity.Empty -> sample.copy(stage = ShrincsVaultState.Stage.Empty, amountSats = 0, spendTxid = null)
+            SampleActivity.One -> sample.copy(amountSats = 10_000, nextLeaf = 1)
+            SampleActivity.Huge -> sample.copy(nextLeaf = 189, stage = ShrincsVaultState.Stage.Confirmed(ShrincsPath.Stateful(189)))
+        }
+        return if (stateless) s.copy(stateLost = true) else s
+    }
+
+    fun signingState(data: SampleActivity): ShrincsVaultState {
+        val sample = ShrincsVaultState.testnetSample.copy(spendTxid = null)
+        return when (data) {
+            SampleActivity.Worst -> sample.copy(
+                amountSats = SampleActivityData.ALL_THE_BITCOIN,
+                feeSats = 530_000,
+                nextLeaf = ShrincsVaultState.MAX_STATEFUL_LEAVES + 1,
+                stage = ShrincsVaultState.Stage.Signing(ShrincsPath.StatelessFallback),
+            )
+            SampleActivity.Huge -> sample.copy(nextLeaf = 189, lastSigningMs = 12_450, stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(189)))
+            SampleActivity.One -> sample.copy(lastSigningMs = 38, stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
+            SampleActivity.Demo, SampleActivity.Empty -> sample.copy(stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
+        }
+    }
+
+    fun signingStep(data: SampleActivity): ShrincsSigningStep = when (data) {
+        SampleActivity.Empty -> ShrincsSigningStep.Preparing
+        SampleActivity.One, SampleActivity.Huge -> ShrincsSigningStep.Found(ShrincsUnfold.sampleChainSteps)
+        SampleActivity.Demo, SampleActivity.Worst -> ShrincsSigningStep.Grinding
+    }
+}
+
+/** The Liquid vault on a made-up controller: nothing is signed, sent or asked of the network. */
+@Composable
+private fun ShrincsCatalogHost(
+    initial: ShrincsVaultState,
+    useBitcoinSymbol: Boolean,
+    onClose: () -> Unit,
+    step: ShrincsSigningStep = ShrincsSigningStep.Preparing,
+) {
+    val controller = remember(initial, step) { ShrincsVaultController(initial = initial, isLive = false, signingStep = step) }
+    val vault by controller.snapshot.collectAsState()
+    ShrincsVaultView(
+        vault = vault,
+        useBitcoinSymbol = useBitcoinSymbol,
+        onClose = onClose,
+        onMoveIn = controller::fundFromFaucet,
+        onSign = controller::signAndMoveBack,
+        onCancel = controller::cancelSigning,
+        onDone = controller::resetAfterConfirm,
+        onToggleRestore = controller::toggleSeedRestore,
+        onCopyTransactionId = {},
+        onOpenLink = {},
+    )
 }
 
 /**

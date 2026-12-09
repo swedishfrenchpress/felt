@@ -22,6 +22,17 @@ You need a JDK, 17 or later, and an Android SDK (point `local.properties` or
 ./gradlew --no-daemon :app:assembleDebug
 ```
 
+The Liquid SHRINCS vault signs with the same Rust as the iPhone app
+(`ios/ShrincsKit/RustCore`). Build it for Android once, and again when that
+Rust changes; the app still builds without it, and the Liquid vault then says
+its signer is missing:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android armv7-linux-androideabi
+cargo install cargo-ndk
+./app/build-shrincs-core.sh
+```
+
 Useful checks:
 
 ```sh
