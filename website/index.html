@@ -29,7 +29,7 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="styles.css?v=72">
+<link rel="stylesheet" href="styles.css?v=73">
 <script>
   // How the vault works has its own page now. Links to its old place on this
   // page (#how, #nerd and the parts of Nerd mode) go there.
@@ -226,19 +226,14 @@
     </div>
     </div>
 
-    <!-- An experiment on its way: a name and a line, with nothing to open yet.
-         Its picture is a plain square until it has its own. -->
-    <div class="exp exp-soon" id="ecash">
-    <div class="wrap exp-head">
-      <div class="exp-card">
-        <span class="exp-square" aria-hidden="true"></span>
-        <span class="exp-text">
-          <span class="exp-title">Ecash</span>
-          <span class="exp-sub">Private digital cash, signed blind by a mint, that you can hand over in a message.</span>
-        </span>
-        <span class="exp-act">Coming soon</span>
-      </div>
-    </div>
+    <!-- Experiments still to come: the index goes on in empty rows, each a
+         square and two lines drawn in dots, fainter as they go down. When the
+         next experiment is ready, it takes the first row's place. -->
+    <div class="wrap exp-slots">
+      <p class="sr">More experiments are on the way.</p>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
     </div>
   </section>
 

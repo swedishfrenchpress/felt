@@ -57,9 +57,10 @@ is shown with recordings from the app. No build step.
   themselves while on screen, one recording after another, and stop on the
   last; the tabs above start any step. It never holds the page's scroll.
   Its card leads to How the vault works.
-  `#quantum-vault`, or a link to anything inside it, opens it. Ecash is
-  listed as Coming soon, with a plain grey square until it has its own
-  picture, and nothing to open. Footer parts marked
+  `#quantum-vault`, or a link to anything inside it, opens it. Under it the
+  index goes on in three empty rows drawn in dots, each fainter than the
+  last, to say more experiments are coming; the next one takes the first
+  row's place. Footer parts marked
   `data-exp="<experiment id>"` join the footer only while that experiment is
   open, and fade in where they stand when first seen.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
