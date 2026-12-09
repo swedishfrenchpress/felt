@@ -5,24 +5,71 @@ import SwiftUI
 /// the vault; on, the sections come back under the switch. One setting for
 /// both vaults, kept across launches.
 struct NerdDetails<Content: View>: View {
-    @AppStorage("vault.nerdMode") private var isOn = false
+    @AppStorage("vault.nerdMode") private var savedOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ViewBuilder let content: Content
 
+    /// The switch as this screen shows it, once it has been turned here. A
+    /// change to the stored setting reaches the view outside any animation,
+    /// so the sections animate from this instead.
+    @State private var turnedOn: Bool?
+    /// Turned off, the sections keep their room until their fade is done. A
+    /// screen with a soft bottom bar shows its soft edge only while content
+    /// runs under the bar; giving the room back at once dropped that edge
+    /// while the words were still fading, and they read sharp through it.
+    @State private var holdsRoom = false
+    /// The latest fade out, so one cut short by opening again never takes
+    /// the room from under a later one.
+    @State private var fadeID = 0
+    /// Counts the times it is turned on. Opening animates the sections alone:
+    /// the scroll view around them takes its new size at once, so the bar's
+    /// soft edge is there from the first frame the words reach under it.
+    @State private var opens = 0
+
+    private var isOn: Bool { turnedOn ?? savedOn }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            NerdSwitch(isOn: $isOn)
+            NerdSwitch(isOn: Binding(get: { isOn }, set: turn))
                 .frame(maxWidth: .infinity)
-            if isOn {
+            if isOn || holdsRoom {
                 content
-                    // In with a small rise; out with a quick fade, out of the way.
-                    .transition(reduceMotion ? .opacity : .asymmetric(
-                        insertion: .opacity.combined(with: .offset(y: 8)),
-                        removal: .opacity.animation(FeltMotion.labelOut)
+                    // Out with a quick fade, in place; the room goes once it is done.
+                    .opacity(isOn ? 1 : 0)
+                    // In with a small rise.
+                    .transition(.asymmetric(
+                        insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)),
+                        removal: .identity
                     ))
             }
         }
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.disclosure, value: isOn)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.disclosure, value: opens)
+        // Turned on another screen: follow it here, without motion.
+        .onChange(of: savedOn) { _, on in
+            guard turnedOn != nil, turnedOn != on else { return }
+            turnedOn = on
+            holdsRoom = false
+        }
+    }
+
+    private func turn(_ on: Bool) {
+        if on {
+            turnedOn = true
+            opens += 1
+        } else {
+            fadeID += 1
+            let id = fadeID
+            holdsRoom = true
+            withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelOut) {
+                turnedOn = false
+            } completion: {
+                guard id == fadeID, turnedOn == false else { return }
+                var still = Transaction()
+                still.disablesAnimations = true
+                withTransaction(still) { holdsRoom = false }
+            }
+        }
+        savedOn = on
     }
 }
 
