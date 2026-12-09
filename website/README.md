@@ -1,11 +1,16 @@
 # felt website
 
-One static, dark page for felt: an experimental, self-custodial bitcoin wallet
+A static, dark site for felt: an experimental, self-custodial bitcoin wallet
 for nerds, not safe for secure storage. Its first experiment, a quantum vault,
 is shown with recordings from the app. No build step.
 
-- `index.html`: the page.
-- `styles.css`: dark only, in the system font.
+- `index.html`: the home page.
+- `quantum-vault/how-it-works/index.html`: How the vault works, the quantum
+  vault's own page, at `/quantum-vault/how-it-works`. It shares the home
+  page's bar, footer and Tulip theme; with the theme on, its title is all
+  that shows. Its paths are absolute (`/styles.css`, `/media/`).
+- `styles.css`: dark only, in the system font. Both pages use it.
+- `tulip.js`: the Tulip theme's script, loaded by both pages.
 - `media/`: whole-screen recordings of the app cut from the highlights vault
   take (the highlights repo, project `felt`, made on the local test
   network). Block heights, block numbers and the `bcrt1` address are painted
@@ -20,15 +25,25 @@ is shown with recordings from the app. No build step.
   at levels 72 and 80, cut from the highlights `search-levels` footage and made
   in the iPhone Simulator on a Mac: the first half second of level 72 is played
   four times slower, and level 80 is cut short. The page says so under them.
-- "How the vault works" has a Nerd mode (also at `#nerd`, which opens the
-  vault's box). Every statement in it comes from Espresso's paper and
+- "How the vault works" has a Nerd mode (also at
+  `/quantum-vault/how-it-works#nerd`). The home page's old links into it
+  (`#how`, `#nerd` and the parts of Nerd mode) forward to the new page before
+  anything draws. Every statement in it comes from Espresso's paper and
   repository at commit `4fac166`, linked beside each part. Check it against them
   before changing a word or a figure.
-- Experiments: each experiment is a closed box under "Experiments" that opens
-  to reveal its story. The quantum vault is the first; its box holds the scroll
-  story and "How the vault works", and a link to anything inside it opens it.
-  Footer parts marked `data-exp="<experiment id>"` join the footer only while
-  that experiment's box is open, and fade in where they stand when first seen.
+- Experiments: an index of names under "Experiments". Each one opens like an
+  accordion, as many at once as you like, to show only its story, which ends
+  with a card to the experiment's own page where it is explained in depth.
+  Every experiment follows that pattern. The quantum vault is the first: its
+  story is four steps (Deposit, Sealed, Unlock, Settled) that play by
+  themselves while on screen, one recording after another, and stop on the
+  last; the tabs above start any step. It never holds the page's scroll.
+  Its card leads to How the vault works.
+  `#quantum-vault`, or a link to anything inside it, opens it. Ecash is
+  listed as Coming soon, with a plain grey square until it has its own
+  picture, and nothing to open. Footer parts marked
+  `data-exp="<experiment id>"` join the footer only while that experiment is
+  open, and fade in where they stand when first seen.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
   preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
   same experimental notice as the banner at the top of the page. Bump the
@@ -56,8 +71,8 @@ Directory** set to `website`. A push to any branch builds a preview; merging to
 `main` publishes. Do not run `vercel deploy` from inside this folder: it fails,
 because the project already looks for `website` under it.
 
-Bump the `?v=` number on `styles.css` in `index.html` whenever the styles
-change.
+Bump the `?v=` number on `styles.css` in both pages whenever the styles
+change, and on `tulip.js` whenever its script changes.
 
 ## Preview locally
 

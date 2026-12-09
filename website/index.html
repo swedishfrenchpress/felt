@@ -29,7 +29,16 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="styles.css?v=63">
+<link rel="stylesheet" href="styles.css?v=69">
+<script>
+  // How the vault works has its own page now. Links to its old place on this
+  // page (#how, #nerd and the parts of Nerd mode) go there.
+  (function () {
+    var ids = ["how", "nerd", "nerd-toggle", "simple", "g256", "deep", "pool", "draw", "bits", "nerd-off"];
+    var id = location.hash.slice(1);
+    if (ids.indexOf(id) >= 0) location.replace("/quantum-vault/how-it-works" + (id === "how" ? "" : "#" + id));
+  })();
+</script>
 <script>
   // Set before first paint, so the masthead's room is there from the start
   // and nothing drops when the page's own script runs at the end.
@@ -88,24 +97,25 @@
       <p class="lede">New Bitcoin ideas, built into the wallet to try on a real phone.<br>One so far, with more to come.</p>
     </div>
 
-    <!-- One experiment: a box that opens to reveal its body. Copy this block
-         for the next one; the script finds every .exp on its own. -->
+    <!-- One experiment: its name in the index, which opens like an accordion
+         to show its story. The story ends with a card to the experiment's own
+         page, where it is explained in depth. Copy this block for the next
+         one; the script finds every .exp on its own. -->
     <div class="exp" id="vault">
-    <div class="wrap exp-head">
+    <div class="wrap exp-head" id="quantum-vault">
       <button type="button" class="exp-card" aria-expanded="false" aria-controls="vault-body">
         <span class="exp-lock" data-glyph="padlock" aria-hidden="true"></span>
         <span class="exp-text">
           <span class="exp-title">Quantum vault</span>
           <span class="exp-sub">Bitcoin guarded by 79 hash-locked secrets as well as a key, on Bitcoin as it is today. After a design published by Espresso Systems.</span>
         </span>
-        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open" aria-hidden="true">Close</span></span>
+        <span class="exp-act"><span class="when-shut">Open</span><span class="when-open x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></span>
       </button>
     </div>
 
     <div class="exp-body" id="vault-body">
-  <!-- 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock (centerpiece) → Settled.
-       Each highlight clip is all-intra encoded so scrolling forward or backward scrubs
-       every frame 1:1 with the narrative and its live cell telemetry. -->
+  <!-- The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
+       plays by itself while on screen, and the tabs start any step. -->
   <section class="story" id="story" aria-label="How the quantum vault works, step by step">
     <div class="pin">
       <div class="wrap stage-grid">
@@ -197,258 +207,36 @@
     </div>
   </section>
 
-  <section class="wrap how" id="how">
-    <div class="how-head">
-      <h2>How the vault works</h2>
-      <p class="say-simple">Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Your phone searches until it finds one. How long that takes depends on the level.</p>
-      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt offers it at level 72, its default, and at level 80.</p>
-      <button type="button" class="nerd" id="nerd-toggle" aria-pressed="false" aria-controls="deep">
-        <span class="nerd-nine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
-        <span>Nerd mode</span>
-        <span class="nerd-track" aria-hidden="true"><span></span></span>
-      </button>
-    </div>
-
-    <div class="simple" id="simple">
-      <div class="seg" role="group" aria-label="Security level">
-        <button type="button" data-level="72" aria-pressed="true">Level 72, felt's default</button>
-        <button type="button" data-level="80" aria-pressed="false">Level 80</button>
+      <!-- Onward to the vault's own page. With a pointer over the card, the
+           nine of its 79 secrets that fit a spend light up one by one. -->
+      <div class="wrap exp-more">
+        <a class="exp-feature" href="/quantum-vault/how-it-works">
+          <span class="exp-feature-text">
+            <span class="exp-feature-title">How the vault works</span>
+            <span class="exp-feature-sub">Its script commits to 79 secrets, and a spend must reveal the nine that fit. See how long the search takes at each level, then switch on Nerd mode.</span>
+            <span class="exp-feature-go">Read how it works</span>
+          </span>
+          <span class="exp-cells" aria-hidden="true"></span>
+        </a>
       </div>
-      <div class="vcard deck">
-        <div class="stack">
-          <figure class="clip on" data-l="72"><video muted loop playsinline preload="none" poster="media/search-72.jpg" width="690" height="1080" aria-label="felt's search at level 72: the vault's grid flickers, six lanes fill, then nine cells turn green"><source src="media/search-72.mp4" type="video/mp4"></video></figure>
-          <figure class="clip" data-l="80"><video muted loop playsinline preload="none" poster="media/search-80.jpg" width="690" height="1080" aria-label="felt's search at level 80: six lanes fill many times over before nine cells turn green"><source src="media/search-80.mp4" type="video/mp4"></video></figure>
-        </div>
-        <div class="readout">
-          <div class="stack">
-            <div data-l="72" class="on"><h3>felt's default: a short search.</h3><p>Lighter than the design's authors advise for real value. You choose the level before you move bitcoin in, and it stays with that vault.</p></div>
-            <div data-l="80"><h3>Level 80: far harder to forge while a spend waits, slower to open.</h3><p>The least the design's authors advise for a vault holding real value. felt offers it too, and you can pause the search and pick it up later.</p></div>
-          </div>
-          <div class="pairfig">
-            <div>
-              <p>A thief's chance each try, once your spend is public, at most</p>
-              <div class="stack">
-                <div data-l="72" class="on"><p class="fig">1 in 2<sup>72</sup></p><p class="tiny">4.7 sextillion</p></div>
-                <div data-l="80"><p class="fig">1 in 2<sup>80</sup></p><p class="tiny">1.2 septillion</p></div>
-              </div>
-            </div>
-            <div>
-              <p>Your phone's tries, on average</p>
-              <div class="stack">
-                <div data-l="72" class="on"><p class="fig">14.5 <small>million</small></p><p class="tiny">Estimated under a second on an iPhone</p></div>
-                <div data-l="80"><p class="fig">3.7 <small>billion</small></p><p class="tiny">Estimated a minute and a half on average on an iPhone</p></div>
-              </div>
-            </div>
-          </div>
-          <div class="times">
-            <div class="g256" id="g256" role="img" aria-label="256 squares: one lit at level 72, all lit at level 80"></div>
-            <p class="tiny">One square is the work at level 72. Level 80 is all 256 of them, for your phone and for a thief.</p>
-          </div>
-        </div>
-      </div>
-      <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 72 search is slowed at the start and the level 80 search is cut short. An iPhone's own times have not been measured.</p>
-      <div class="under">
-        <div class="prose">
-          <h3>Forging the signature is not enough.</h3>
-          <p>Ordinary bitcoin is guarded by a signature. Spending most bitcoin shows a public key, and a large enough quantum computer could work back from that key to forge a different payment. No such machine exists yet.</p>
-          <p>The vault adds a guard of hashes. A spend still carries an ordinary signature, but forging it is not enough: a thief who sees your nine would need a different transaction those same nine also fit, before yours is in a block.</p>
-        </div>
-        <div class="facts">
-          <dl class="numbers big">
-            <div><dt>Secrets in a vault</dt><dd>79</dd></div>
-            <div><dt>Shown to open it</dt><dd>9</dd></div>
-          </dl>
-          <dl class="numbers">
-            <div><dt>Least you can move in, at low fees</dt><dd>10,000 <small>sat</small></dd></div>
-            <div><dt>Least fee to move back</dt><dd>2,122 <small>sat</small></dd></div>
-          </dl>
-        </div>
-      </div>
-    </div>
-
-    <div class="deep" id="deep">
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>Script cannot see the transaction.</h3>
-          <p>A Lamport- or HORS-style one-time signature reveals the committed secrets that a message's digest selects. A script never sees the transaction that it authorizes, so it cannot verify one directly. <code>CHECKSIG</code> computes a digest of the transaction, but returns only whether a signature is valid.</p>
-          <p>So, following Binohash and QSB, the paper keeps the commitments but reverses the direction of the rule. The signer chooses which entries to open, and Script checks, through ECDSA verification, a relation that ties that choice to the digest. The relation holds rarely, so the signer must search.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1, 2.1 and 2.2</a></p>
-        </div>
-        <dl class="sees">
-          <div><dt>Witness data</dt><dd>On the stack. Script can hash and compare it.</dd></div>
-          <div><dt>Spending transaction <var>(M, ρ)</var></dt><dd>Never on the stack.</dd></div>
-          <div><dt>Its digest</dt><dd>Inside <code>CHECKSIG</code> only, which answers valid or invalid.</dd></div>
-        </dl>
-      </article>
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>A pool of 79 commitments.</h3>
-          <p>Each secret is a scalar <var>s<sub>j</sub></var>, encoded as an ECDSA signature <var>Σ<sub>j</sub></var> = (<var>r</var>, <var>s<sub>j</sub></var>) with a fixed public <var>r</var>. The script pushes <var>N</var> = 79 commitments, <code>HASH160(Σ)</code>, of 20 bytes each. They form the pool.</p>
-          <p>The witness holds <var>h</var> = 9 groups (<var>T, A, Σ, B, j</var>), one per position, and one ordinary ECDSA signature. Each pinned position also supplies a tag. At each position the script takes the commitment at place <var>j</var> out of the pool and compares it with the hash of the supplied opening. A commitment leaves the pool once, so the nine are distinct.</p>
-          <h4>Pins</h4>
-          <p>The first <var>c</var> = 4 positions are pinned. <code>SHA256(Σ)</code> is an entry's tag. At the <var>i</var>th pinned position the script also takes out the <var>i</var>th commitment below the one just removed, and that one has to be opened by its tag, checked with <code>OP_RIPEMD160</code>. Its opening stays secret.</p>
-          <p>Without pins a forger could place the nine disclosed openings in any order: 9! = 362,880. With four pins the fewest arrangements are (9 − 4)! = 120. The signer releases a signature only if it has at most 120. About 95% of candidates do, a figure estimated by sampling.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 6.1 and 6.2</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/pins.md">pins.md</a></p>
-        </div>
-        <div class="show">
-          <div class="pool" id="pool" role="img" aria-label="The pool of 79 commitments: nine opened at positions and four opened by their tags"></div>
-          <p class="legend"><span><i class="open"></i>Opened at a position</span><span><i class="tag"></i>Opened by its tag</span></p>
-          <button type="button" class="vbtn" id="draw">Draw another selection</button>
-          <p class="tiny">A random draw that follows the pool rule, not any real vault's data. The signer would drop about one in twenty for leaving more than 120 arrangements.</p>
-        </div>
-      </article>
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>The puzzle is a distance.</h3>
-          <p>Each position's block has one <code>OP_CODESEPARATOR</code>, giving <var>h</var> + 1 = 10 digests <var>z</var><sub>0</sub> to <var>z</var><sub>9</sub>. Position <var>ℓ</var> gets the challenge</p>
-          <p class="eq"><var>d<sub>ℓ</sub></var> = (<var>z<sub>ℓ</sub></var> − <var>z</var><sub><var>ℓ</var>−1</sub>) / <var>κ</var>, &ensp;<var>κ</var> = 2<sup>−1</sup> mod <var>q</var></p>
-          <p>and the opened scalar <var>s</var> passes when it lies close to it or to its negative:</p>
-          <p class="eq">0 &lt; dist<sub><var>q</var></sub>(<var>s</var>, ±<var>d<sub>ℓ</sub></var>) ≤ <var>L</var></p>
-          <p>Script cannot read a digest, so four ECDSA checks stand in for the test. The signer computes the keys <var>A</var> and <var>B</var> from <var>s</var> and the digests. They are nobody's keys, and nothing is assumed about discrete logarithms.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 5.2 and 6.1</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/p2wsh.md">p2wsh.md</a></p>
-        </div>
-        <div class="show">
-          <table class="plain">
-            <thead><tr><th>Signature</th><th>Key</th><th>Digest</th></tr></thead>
-            <tbody>
-              <tr><td><var>Σ</var></td><td><var>A</var></td><td><var>z</var><sub><var>ℓ</var>−1</sub></td></tr>
-              <tr><td><var>Σ</var></td><td><var>B</var></td><td><var>z<sub>ℓ</sub></var></td></tr>
-              <tr><td><var>T</var></td><td><var>B</var></td><td><var>z</var><sub><var>ℓ</var>−1</sub></td></tr>
-              <tr><td><var>T</var></td><td><var>A</var></td><td><var>z<sub>ℓ</sub></var></td></tr>
-            </tbody>
-          </table>
-          <p class="tiny">The short signature <var>T</var> must have an exact length of <var>D</var> bytes. With <var>b</var> = <var>D</var> − 28 and <var>L</var> = 2<sup>8<var>b</var>−1</sup> − 1, the distance test at a limit of <var>D</var> bytes passes with probability <var>p<sub>D</sub></var> = 4<var>L</var>/<var>q</var>: about 2<sup>−7</sup> at 59 bytes, and 2<sup>−23</sup> at 57, felt's first position.</p>
-          <p class="tiny">Script cannot see the first number inside <var>T</var>, so a forger may supply another. Lemma 1 bounds what that buys: acceptance at most <var>p<sub>D</sub></var> + <var>Δ<sub>D</sub></var>, with <var>Δ</var><sub>59</sub> ≈ 2<sup>−82.30</sup>.</p>
-        </div>
-      </article>
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>One challenge per nonce.</h3>
-          <p>SegWit v0 has no <code>FindAndDelete</code>, so a selection cannot change a digest. The only source of fresh challenges is the nonce. The paper writes it as a 32-byte <code>OP_RETURN</code> output. Espresso's lock, as p2wsh.md describes it, uses the locktime, then the sequence number, with no extra output, and so does felt.</p>
-          <p><strong>This matters for the figures below.</strong> The paper says runs that use those two fields are outside the nonce model of its proof: its stated bound applies to the formal signing algorithm, with a uniform 256-bit nonce in an <code>OP_RETURN</code> output. For the distance predicate its authors see no gain to an attacker from the difference, an estimate they mark unverified.</p>
-          <p>The signer tests one challenge against all of its scalars with a sorted lookup and no curve operations. A forger can test only the scalars that have been disclosed.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 4.3, 6, 6.3, 8.1 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/p2wsh.md">p2wsh.md</a></p>
-        </div>
-        <div class="show">
-          <p class="tiny">Ways to fill the nine positions</p>
-          <p class="eq"><var>W</var> = 78×75×72×69×71×70×69×68×67 ≈ 2<sup>55.33</sup></p>
-          <p class="tiny">Success of one nonce, with <var>a<sub>ℓ</sub></var> = <var>p<sub>D</sub></var> − <var>p</var><sub><var>D</var>−1</sub>, and <var>f</var> ≈ 0.95 the fraction with at most 120 arrangements</p>
-          <p class="eq"><var>θ</var> ≈ <var>f</var> <var>W</var> ∏ <var>a<sub>ℓ</sub></var></p>
-          <p class="tiny">Expected nonces at level 72</p>
-          <p class="fig"><var>Q</var><sub>nonce</sub> = 1/<var>θ</var> ≈ 2<sup>23.79</sup></p>
-        </div>
-      </article>
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>What a forger has to beat.</h3>
-          <p>Per nonce the signer has about <var>fW</var> ways to fill the positions, and the forger <var>μ</var> = 120. The ratio <var>θ</var>/<var>α</var> is about 2<sup>48.3</sup>, and the layout fixes it, whatever the lengths of <var>T</var>.</p>
-          <p>For a released signature,</p>
-          <p class="eq"><var>α</var> ≤ <var>μ</var> ∏ <var>p<sub>ℓ</sub></var> + ∑ (<var>h</var>)<sub><var>ℓ</var></sub> (∏<sub><var>j</var>&lt;<var>ℓ</var></sub> <var>p<sub>j</sub></var>) <var>Δ<sub>ℓ</sub></var></p>
-          <p>A forger that has seen one spend and makes <var>Q</var> random-oracle queries succeeds with probability at most</p>
-          <p class="eq">Adv<sup>muf</sup> + <var>ε<sub>ρ</sub></var>(<var>Q</var>) + (<var>Q</var> + 1) <var>α</var></p>
-          <p>Adv<sup>muf</sup> is the chance of forging the base signature, <var>ε<sub>ρ</sub></var> the nonce term and (<var>h</var>)<sub><var>ℓ</var></sub> a falling factorial. The paper calls −log<sub>2</sub> <var>α</var> the forgery target of the lock.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 6.3, 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
-        </div>
-        <div class="show">
-          <div class="bits" id="bits" role="img" aria-label="79 squares of bits: 23 from the first position and 7 from each of the other eight, with about 7 taken off for the 120 arrangements"></div>
-          <p class="fig">72.09 <small>bits at level 72</small></p>
-          <p class="tiny">One square is a bit. 23 come from the first position (the top rows) and 7 from each of the other eight. The forger's 120 arrangements take off about 6.9 bits, shown as seven faded squares. The bound's second term is far smaller.</p>
-        </div>
-      </article>
-
-      <article class="vcard chap wide">
-        <div class="words">
-          <h3>What a level changes.</h3>
-          <p>One byte less at a position divides <var>θ</var> and <var>α</var> by 256: 8 bits more for the forger's work and the signer's alike.</p>
-        </div>
-        <div class="scroll" tabindex="0" role="region" aria-label="SegWit PQSB levels">
-          <table class="plain levels">
-            <thead><tr><th>Level</th><th>Forger's bound a try</th><th>Signer's tries</th><th>Lengths of <var>T</var></th><th>Positions</th><th>Commitments</th><th>Pins</th></tr></thead>
-            <tbody>
-              <tr><td>64</td><td>2<sup>−64.09</sup></td><td>2<sup>15.79</sup></td><td>58, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr class="ours"><td>72, felt's default</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr class="ours"><td>80, felt</td><td>2<sup>−80.09</sup></td><td>2<sup>31.79</sup></td><td>56, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr><td>87</td><td>2<sup>−87.00</sup></td><td>2<sup>37.79</sup></td><td>55, then 7 of 59</td><td>8</td><td>88</td><td>6</td></tr>
-              <tr><td>88</td><td>2<sup>−88.09</sup></td><td>2<sup>39.79</sup></td><td>55, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr><td>95</td><td>2<sup>−95.00</sup></td><td>2<sup>45.79</sup></td><td>55, 58, then 6 of 59</td><td>8</td><td>88</td><td>6</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="words">
-          <p>Espresso's repository says "New vaults start at 80 bits for SegWit" and "for SegWit with real value choose 80 bits or more". The paper's tables of SegWit parameters list 80.09, 88.09 and 91.42 bits. Level 72 is in its appendix E, and in the repository: level 80's layout with a first length of 57 bytes. Their Lean files check its target of 72.093 bits. pins.md lists levels 64 and 72 under "What is open": the figures are counted and tested, but, unlike 64, 72 had not been spent on regtest at its real lengths. felt has since spent one on mainnet, in block 978,959.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/pins.md">pins.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
-        </div>
-      </article>
-
-      <article class="vcard chap">
-        <div class="words">
-          <h3>Why 79.</h3>
-          <p>Script allows 201 counted operations. With <var>h</var> positions and <var>c</var> pins the lock uses</p>
-          <p class="eq">16<var>h</var> + 6<var>c</var> + ⌈(<var>N</var> − <var>h</var> − <var>c</var>) / 2⌉</p>
-          <p>of them, so <var>N</var> ≤ 402 − 31<var>h</var> − 11<var>c</var>. For nine positions and four pins that is 79.</p>
-          <p>A spend has 50 witness items before the script and 37 signature checks. It fits the standard P2WSH relay limits, so any node relays it. A whole vault spend from felt is about 1,060 vB.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.3 and appendix C</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
-        </div>
-        <div class="show">
-          <table class="plain">
-            <thead><tr><th>Script component</th><th class="n">Bytes</th><th class="n">Operations</th></tr></thead>
-            <tbody>
-              <tr><td>79 commitment pushes</td><td class="n">1,659</td><td class="n">0</td></tr>
-              <tr><td>Nine selections and four pins</td><td class="n">123</td><td class="n">68</td></tr>
-              <tr><td>33 <code>OP_2DROP</code></td><td class="n">33</td><td class="n">33</td></tr>
-              <tr><td>Nine ECDSA blocks</td><td class="n">135</td><td class="n">99</td></tr>
-              <tr><td>Ordinary key and final check</td><td class="n">35</td><td class="n">1</td></tr>
-              <tr class="ours"><td>Total</td><td class="n">1,985</td><td class="n">201</td></tr>
-            </tbody>
-          </table>
-          <p class="tiny">One of the nine ECDSA blocks:</p>
-          <pre><code>OP_OVER 3 OP_PICK OP_CHECKSIGVERIFY
-3 OP_PICK OP_SIZE &lt;D&gt; OP_EQUALVERIFY
-OP_OVER OP_CHECKSIGVERIFY
-OP_CODESEPARATOR
-OP_CHECKSIGVERIFY
-OP_CHECKSIGVERIFY</code></pre>
-        </div>
-      </article>
-
-      <article class="vcard chap wide">
-        <div class="words"><h3>At rest, in flight, and quantum.</h3></div>
-        <div class="three">
-          <div><h4>At rest</h4><p class="fig">about 150 <small>bits</small></p><p>Until the owner spends, no opening is public. A forger would have to find preimages of 160-bit hashes. That is the paper's figure for the lock; felt works each vault's secrets out from your 12 words, which carry 128 bits.</p></div>
-          <div><h4>In flight</h4><p class="fig">72 <small>or 80 bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
-          <div><h4>Quantum</h4><p class="fig">about 2<sup><var>β</var>/2</sup></p><p>Shor's algorithm breaks the ordinary signature. Against the search, the best known quantum attack is Grover's: about that many evaluations at a target of <var>β</var> bits, run one after another. The level figures are classical.</p></div>
-        </div>
-        <div class="words">
-          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 72 and 80 are both below 90.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1 and 8.3</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
-        </div>
-      </article>
-
-      <article class="vcard chap wide">
-        <div class="words"><h3>What is established, and what is not.</h3></div>
-        <div class="three">
-          <div><h4>Machine-checked in Lean</h4><ul><li>The pool rule, the count <var>W</var> and the arrangements</li><li>The operation limit and script size arithmetic</li><li>The ECDSA relation and Lemma 1</li><li>The forgery targets of levels 64, 72, 80 and 88</li><li>The unforgeability theorem, for a signer that stops after a set number of rounds, not yet composed into one statement for this lock</li></ul></div>
-          <div><h4>Not machine-checked</h4><ul><li>That the script follows the pool rule, which is argued in appendix C</li><li>The fraction <var>f</var> ≈ 0.95, estimated by sampling</li><li>A nonce in the locktime and sequence number, as felt uses: outside the proof's model</li><li>The hash-chain case that covers the pins' tags</li><li>Security at rest and in flight</li><li>Quantum attacks</li></ul></div>
-          <div><h4>Assumed</h4><ul><li>Digests behave as random oracles</li><li>HASH160 cannot be inverted, and no second preimage is found</li><li>No other RIPEMD160 preimage of a commitment is found</li><li>Each opening has more than 2<sup>200</sup> values of its own</li><li>Script runs as Bitcoin Core runs it</li><li>A lock is spent once</li><li>No two locks share secrets</li></ul></div>
-        </div>
-        <div class="words">
-          <p>The paper says the construction has not been reviewed independently, and Espresso's repository says "Nothing here has been audited." felt has not been audited either. Its engine is its own Swift and Kotlin code, written from Espresso's published design and checked against their tools and Bitcoin Core's consensus library. The wallet is built on the <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
-          <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix G</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqsb-lean/README.md">Lean formalization</a></p>
-        </div>
-      </article>
-
-      <p class="tiny asof">Taken from Espresso Systems' <a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Practical Quantum Safe Bitcoin</a> and <a href="https://github.com/EspressoSystems/PQSB/tree/4fac166">repository</a> as they stood on 7 December 2026. felt is independent of Espresso Systems.</p>
-      <button type="button" class="vbtn" id="nerd-off">Back to the simple version</button>
-    </div>
-  </section>
 
       <div class="wrap exp-end">
-        <button type="button" class="exp-close" aria-controls="vault-body">Close the quantum vault</button>
+        <button type="button" class="exp-close" aria-controls="vault-body" aria-label="Close the quantum vault"><span class="x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></button>
+      </div>
+    </div>
+    </div>
+
+    <!-- An experiment on its way: a name and a line, with nothing to open yet.
+         Its picture is a plain square until it has its own. -->
+    <div class="exp exp-soon" id="ecash">
+    <div class="wrap exp-head">
+      <div class="exp-card">
+        <span class="exp-square" aria-hidden="true"></span>
+        <span class="exp-text">
+          <span class="exp-title">Ecash</span>
+          <span class="exp-sub">Private digital cash, signed blind by a mint, that you can hand over in a message.</span>
+        </span>
+        <span class="exp-act">Coming soon</span>
       </div>
     </div>
     </div>
@@ -494,7 +282,7 @@ OP_CHECKSIGVERIFY</code></pre>
         <p class="group">The vault</p>
         <ul>
           <li><a href="#story">How it opens</a></li>
-          <li><a href="#how">How it works</a></li>
+          <li><a href="/quantum-vault/how-it-works">How it works</a></li>
           <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
         </ul>
       </div>
@@ -570,12 +358,14 @@ OP_CHECKSIGVERIFY</code></pre>
     addEventListener("resize", measure);
   })();
 
-  // The experiments: each .exp is a closed box that opens to reveal its body.
-  // A padlock glyph is drawn in cells, and its shackle lifts when the box opens.
+  // The experiments: an index of names, each an accordion that opens to show
+  // its story, as many open at once as you like. A padlock glyph is drawn in
+  // cells, and its shackle lifts while its experiment is open.
   (function () {
     var exps = [].slice.call(document.querySelectorAll(".exp"));
     if (!exps.length) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
     var SHUT = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6] };
     var OPEN = { 0: [3, 4, 5], 1: [2, 6], 2: [2], 3: [2] };
     var BODY = { 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
@@ -606,29 +396,84 @@ OP_CHECKSIGVERIFY</code></pre>
       var lock = exp.querySelector('.exp-lock[data-glyph="padlock"]');
       var shackle = lock ? padlock(lock) : function () {};
       shackle(false);
-      function set(open) {
+      // Opening, the body unfolds in place as far as the bottom of the screen,
+      // and the story rises into it; what lies below the screen is already
+      // there when the fold is done.
+      // Closing, the story fades and lifts a little first. If the name is on
+      // screen, the body then folds shut under it and what follows comes up to
+      // meet it. If the name has scrolled away above, the body closes at once
+      // with the page held still, so the name lands just above where you were
+      // looking, and eases in. Reduce Motion keeps only the fades.
+      var fold = null, fade = null;
+      function settle() {
+        body.classList.remove("folding");
+        if (fade) fade.cancel();
+        if (fold) fold.cancel();
+        fade = fold = null;
+      }
+      function set(open, quiet) {
         if (exp.classList.contains("open") === open) return;
+        var top = body.getBoundingClientRect().top;
+        var shown = exp.classList.contains("open") ? Math.max(0, Math.min(body.offsetHeight, innerHeight - top)) : 0;
+        var head = toggle.getBoundingClientRect();
+        var bar = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--bar")) || 0;
+        var nameOnScreen = head.bottom > bar && head.top < innerHeight;
+        // Turned back part way through a close, the body opens again from
+        // where the fold has got to, at the opacity it has reached.
+        var midway = body.classList.contains("folding") ? body.getBoundingClientRect().height : 0;
+        var midOpacity = midway ? parseFloat(getComputedStyle(body).opacity) : 1;
+        settle();
         exp.classList.toggle("open", open);
         toggle.setAttribute("aria-expanded", String(open));
         if (exp.id) show(exp.id, open);
         shackle(open);
-        // The body rises a little as it fades in; with Reduce Motion it only fades.
-        if (open && body.animate) {
-          body.animate(still.matches
-            ? [{ opacity: 0 }, { opacity: 1 }]
-            : [{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
-            { duration: still.matches ? 180 : 280, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-        }
         dispatchEvent(new Event("scroll"));
+        if (quiet || !body.animate) return;
+
+        if (open) {
+          if (still.matches) { body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, easing: EASE }); return; }
+          var to = Math.max(midway, Math.min(body.offsetHeight, innerHeight - top));
+          body.classList.add("folding");
+          fold = body.animate([{ height: midway + "px" }, { height: to + "px" }], { duration: 300, easing: EASE });
+          fold.onfinish = settle;
+          if (midway) {
+            body.animate([{ opacity: midOpacity }, { opacity: 1 }], { duration: 200, easing: EASE });
+            return;
+          }
+          var DELAYS = [60, 110, 150];
+          [].slice.call(body.querySelectorAll(".beat-rail, .beat.on, .highlight-stage")).forEach(function (el, k) {
+            el.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }],
+              { duration: 300, delay: DELAYS[Math.min(k, 2)], easing: EASE, fill: "backwards" });
+          });
+          return;
+        }
+
+        // The body stays on the page, still drawn, until it has gone.
+        body.classList.add("folding");
+        var full = body.offsetHeight;
+        fade = body.animate(still.matches
+          ? [{ opacity: 1 }, { opacity: 0 }]
+          : [{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-8px)" }],
+          { duration: 180, easing: EASE, fill: "forwards" });
+        if (nameOnScreen && !still.matches) {
+          fold = body.animate([{ height: shown + "px" }, { height: "0px" }], { duration: 240, delay: 60, easing: EASE, fill: "forwards" });
+          fold.onfinish = settle;
+          return;
+        }
+        fade.onfinish = function () {
+          settle();
+          if (nameOnScreen) return;
+          window.scrollTo({ top: Math.max(0, window.scrollY - full), behavior: "instant" });
+          toggle.parentNode.animate([{ opacity: 0, transform: "translateY(-6px)" }, { opacity: 1, transform: "none" }], { duration: 240, easing: EASE });
+        };
       }
       toggle.addEventListener("click", function () { set(!exp.classList.contains("open")); });
       var close = exp.querySelector(".exp-close");
       if (close) close.addEventListener("click", function () {
         set(false);
-        toggle.scrollIntoView({ block: "center" });
         toggle.focus({ preventScroll: true });
       });
-      return { body: body, set: set };
+      return { el: exp, body: body, set: set };
     }).filter(Boolean);
 
     // The footer follows the open experiments: their groups take their place
@@ -650,29 +495,65 @@ OP_CHECKSIGVERIFY</code></pre>
       }).observe(foot);
     }
 
-    // A link into an experiment opens its box first, so the page can scroll to it.
+    // A link into an experiment opens it at once, so the page can scroll to it.
     function owner(hash) {
       var id = hash && hash.length > 1 ? decodeURIComponent(hash.slice(1)) : "";
       var target = id && document.getElementById(id);
       if (!target) return null;
-      for (var i = 0; i < all.length; i++) if (all[i].body.contains(target)) return { exp: all[i], target: target };
+      for (var i = 0; i < all.length; i++) if (all[i].el.contains(target)) return { exp: all[i], target: target };
       return null;
     }
     document.addEventListener("click", function (e) {
       var a = e.target.closest && e.target.closest('a[href^="#"]');
       var hit = a && owner(a.getAttribute("href"));
-      if (hit) hit.exp.set(true);
+      if (hit) hit.exp.set(true, true);
     });
     var landed = owner(location.hash);
     if (landed) {
-      landed.exp.set(true);
+      landed.exp.set(true, true);
       requestAnimationFrame(function () { landed.target.scrollIntoView(); });
     }
   })();
 
-  // 4-beat scroll-scrubbed story: Deposit → Sealed → Unlock → Settled.
-  // Videos are all-intra encoded (-g 1 -bf 0), so seeking forward and backward
-  // tracks scroll smoothly 1:1 via a damped rAF loop.
+  // The card to How the vault works: 79 cells, and the nine of them that fit
+  // a spend light up one by one, while a pointer is over the card. Without
+  // one, they light once when the card comes into view. Reduce Motion lights
+  // them all together.
+  (function () {
+    var card = document.querySelector(".exp-feature");
+    var grid = card && card.querySelector(".exp-cells");
+    if (!grid) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var FIT = [4, 15, 22, 31, 44, 52, 60, 68, 74], cells = [], timers = [];
+    for (var i = 0; i < 79; i++) { var c = document.createElement("i"); grid.appendChild(c); cells.push(c); }
+    function light(on) {
+      timers.forEach(clearTimeout); timers = [];
+      FIT.forEach(function (n, k) {
+        if (!on || still.matches) { cells[n].classList.toggle("fit", on); return; }
+        timers.push(setTimeout(function () { cells[n].classList.add("fit"); }, k * 70));
+      });
+    }
+    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
+      card.addEventListener("pointerenter", function () { light(true); });
+      card.addEventListener("pointerleave", function () { light(false); });
+      card.addEventListener("focus", function () { light(true); });
+      card.addEventListener("blur", function () { light(false); });
+    } else if ("IntersectionObserver" in window) {
+      var seen = new IntersectionObserver(function (e) {
+        if (e[0].isIntersecting) { light(true); seen.disconnect(); }
+      }, { threshold: 0.6 });
+      seen.observe(grid);
+    } else light(true);
+  })();
+
+  // The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
+  // plays by itself while it is on screen, with no hold on the page's scroll:
+  // each step's recording plays through, then the next step starts, and the
+  // story stops on the last. The tabs above, and the blocks under the
+  // recording, start any step; dragging inside the current block moves
+  // through its recording. Off screen, or in a hidden tab, it pauses and
+  // picks up where it was. With Reduce Motion nothing plays: each step shows
+  // its still and its finished state, and the tabs move between them.
   (function () {
     var sec = document.getElementById("story");
     if (!sec) return;
@@ -687,16 +568,9 @@ OP_CHECKSIGVERIFY</code></pre>
     var unlockTries = document.getElementById("unlock-tries");
     var unlockStatus = document.getElementById("unlock-status");
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var FALLBACK = 9; // seconds a step lasts if its recording cannot play
 
-    // Weighted scroll spans: Beat 2 (Unlock) gets extra travel as the centerpiece.
-    var SPANS = [
-      [0.00, 0.24],
-      [0.24, 0.48],
-      [0.48, 0.78],
-      [0.78, 1.00]
-    ];
-
-    // Build 3×3 mini cell meters inside each beat pill (fills 1:1 with scroll).
+    // A 3 by 3 meter in each tab, whose cells light as its step plays.
     var pillCells = [], pillOrder = [];
     var seed = 31; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
     pills.forEach(function (btn) {
@@ -715,7 +589,7 @@ OP_CHECKSIGVERIFY</code></pre>
       pillOrder.push(ord);
     });
 
-    // Build the 79-cell scroll-scrubbed telemetry strip for Beat 2 (Unlock).
+    // The 79-cell strip for Unlock: the search, then the nine that fit.
     var uCells = [];
     var U_WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
     var U_WIN_SET = {};
@@ -727,62 +601,7 @@ OP_CHECKSIGVERIFY</code></pre>
         uCells.push(uc);
       }
     }
-
-    // Per-video damped scrub state.
-    // On iOS WebKit, preload="auto" stops at HAVE_METADATA (readyState 1) until
-    // play() is called, and setting currentTime at readyState 1 clears the poster
-    // into a black frame. Guard seeks on readyState >= 2 and prime each muted
-    // inline video with play() -> pause() once visible or touched.
-    var state = vids.map(function () { return { target: 0, cur: 0, ready: false, priming: false }; });
-
-    function markReady(idx) {
-      var v = vids[idx], s = state[idx];
-      if (s.ready || !isFinite(v.duration) || v.duration <= 0 || v.readyState < 2) return;
-      s.ready = true;
-      s.priming = false;
-      if (!still.matches) {
-        if (!v.paused) v.pause();
-        syncScroll();
-        var clamped = Math.max(0, Math.min(v.duration - 0.03, s.target));
-        try { v.currentTime = clamped; s.cur = clamped; } catch (e) {}
-      }
-    }
-
-    function primeVideo(idx) {
-      if (still.matches || idx < 0 || idx >= vids.length) return;
-      var v = vids[idx], s = state[idx];
-      if (s.ready || s.priming) return;
-      if (v.readyState >= 2) { markReady(idx); return; }
-      s.priming = true;
-      v.muted = true;
-      v.playsInline = true;
-      var pr;
-      try { pr = v.play(); } catch (e) { s.priming = false; return; }
-      if (pr && pr.then) {
-        pr.then(function () {
-          v.pause();
-          s.priming = false;
-          markReady(idx);
-        }).catch(function () {
-          s.priming = false;
-        });
-      } else {
-        v.pause();
-        s.priming = false;
-        markReady(idx);
-      }
-    }
-
-    function primeAll() {
-      for (var i = 0; i < vids.length; i++) primeVideo(i);
-    }
-
-    var activeBeat = -1;
-    var rafId = 0;
-    var lastTick = 0;
     var lastUnlockKey = "";
-    var lastPillState = ["", "", "", ""];
-
     function updateUnlockTelemetry(localP) {
       if (!uCells.length || !unlockTries || !unlockStatus) return;
       var foundAt = 0.80;
@@ -803,12 +622,10 @@ OP_CHECKSIGVERIFY</code></pre>
       } else {
         var searchP = Math.max(0, Math.min(1, localP / foundAt));
         var stepKey = Math.floor(searchP * 60);
-        var key = "S:" + stepKey;
-        if (key === lastUnlockKey) return;
-        lastUnlockKey = key;
+        var skey = "S:" + stepKey;
+        if (skey === lastUnlockKey) return;
+        lastUnlockKey = skey;
         var tries = Math.round(searchP * 14500000);
-        // Deterministic pseudo-random flicker keyed directly to scroll position so
-        // scrolling forward AND backward produces smooth, reversible hash activity.
         uCells.forEach(function (c, i) {
           c.classList.remove("hit");
           var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
@@ -823,82 +640,23 @@ OP_CHECKSIGVERIFY</code></pre>
       }
     }
 
-    function tick(now) {
-      rafId = 0;
-      if (still.matches) return;
-      var dt = lastTick ? Math.min(0.05, Math.max(0.004, (now - lastTick) / 1000)) : 0.016;
-      lastTick = now;
-      var alpha = 1 - Math.exp(-dt * 15);
-      var needsMore = false;
-      for (var j = 0; j < vids.length; j++) {
-        var v = vids[j], s = state[j];
-        if (!s.ready || v.readyState < 2 || !isFinite(v.duration) || v.duration <= 0) continue;
-        var diff = s.target - s.cur;
-        if (Math.abs(diff) < 0.008) {
-          if (Math.abs(v.currentTime - s.target) > 0.02 && !v.seeking) {
-            try { v.currentTime = s.target; } catch (e) {}
-          }
-          s.cur = s.target;
-          continue;
-        }
-        needsMore = true;
-        // Snap inactive videos immediately; frame-rate-independent damping on active video.
-        if (j === activeBeat) {
-          s.cur += diff * alpha;
-        } else {
-          s.cur = s.target;
-        }
-        if (!v.seeking) {
-          try { v.currentTime = Math.max(0, Math.min(v.duration - 0.03, s.cur)); } catch (e) {}
-        }
-      }
-      if (needsMore) rafId = requestAnimationFrame(tick);
-      else lastTick = 0;
-    }
-
-    function kick() {
-      if (!rafId && !still.matches) rafId = requestAnimationFrame(tick);
-    }
-
-    function syncScroll() {
-      var r = sec.getBoundingClientRect();
-      var span = r.height - innerHeight;
-      var P = span > 0 ? Math.min(1, Math.max(0, -r.top / span)) : 0;
-
-      // Determine active beat and local progress [0, 1].
-      var b = 0;
-      for (var i = 0; i < SPANS.length; i++) {
-        if (P >= SPANS[i][0]) b = i;
-      }
-      var s0 = SPANS[b][0], s1 = SPANS[b][1];
-      var localP = Math.min(1, Math.max(0, (P - s0) / (s1 - s0)));
-
-      if (b !== activeBeat) {
-        activeBeat = b;
-        beats.forEach(function (el, j) {
-          el.classList.toggle("on", j === b);
-          el.classList.toggle("past", j < b);
-        });
+    // Draw step b at progress p (0 to 1): the text, the recording shown, the
+    // tabs, the blocks and the strip. Earlier steps are full, later ones empty.
+    var shown = -1, lastPillState = ["", "", "", ""];
+    function show(b, p) {
+      if (b !== shown) {
+        shown = b;
+        beats.forEach(function (el, j) { el.classList.toggle("on", j === b); el.classList.toggle("past", j < b); });
         vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
-        primeVideo(b);
-        if (b + 1 < vids.length) primeVideo(b + 1);
-        pills.forEach(function (btn, j) {
-          btn.classList.toggle("active", j === b);
-          btn.classList.toggle("past", j < b);
-          if (j === b) btn.setAttribute("aria-current", "step");
-          else btn.removeAttribute("aria-current");
+        [pills, scrubBlocks].forEach(function (set) {
+          set.forEach(function (btn, j) {
+            btn.classList.toggle("active", j === b);
+            btn.classList.toggle("past", j < b);
+            if (j === b) btn.setAttribute("aria-current", "step"); else btn.removeAttribute("aria-current");
+          });
         });
-        scrubBlocks.forEach(function (btn, j) {
-          btn.classList.toggle("active", j === b);
-          btn.classList.toggle("past", j < b);
-          if (j === b) btn.setAttribute("aria-current", "step");
-          else btn.removeAttribute("aria-current");
-        });
-        scrubLinks.forEach(function (lk, j) {
-          lk.classList.toggle("done", j < b);
-        });
-        // Move only the row of steps. scrollIntoView would move the page too,
-        // which cuts short a link that jumps past the story.
+        scrubLinks.forEach(function (lk, j) { lk.classList.toggle("done", j < b); });
+        // Move only the row of tabs, never the page.
         var rail = sec.querySelector(".beat-rail");
         if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b]) {
           var row = rail.getBoundingClientRect(), pill = pills[b].getBoundingClientRect();
@@ -906,17 +664,13 @@ OP_CHECKSIGVERIFY</code></pre>
           if (dx) rail.scrollBy({ left: dx, behavior: still.matches ? "auto" : "smooth" });
         }
       }
-
-      // Update 4-block chained progress fills and leading edge.
       scrubBlocks.forEach(function (btn, j) {
-        var bp = j < b ? 1 : j > b ? 0 : localP;
+        var bp = j < b ? 1 : j > b ? 0 : p;
         if (scrubFills[j]) scrubFills[j].style.transform = "scaleX(" + bp.toFixed(4) + ")";
         if (scrubEdges[j]) scrubEdges[j].style.transform = "translateX(" + Math.max(0, Math.min(123, bp * 123)).toFixed(2) + "px)";
       });
-
-      // Update 3×3 mini cell meters in every pill (only when quantized state changes).
       pills.forEach(function (_, j) {
-        var bp = j < b ? 1 : j > b ? 0 : localP;
+        var bp = j < b ? 1 : j > b ? 0 : p;
         var litCount = Math.round(bp * 9);
         var greenDone = j === 3 && bp >= 0.60;
         var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
@@ -929,122 +683,134 @@ OP_CHECKSIGVERIFY</code></pre>
           c.style.opacity = isOn ? (j < b ? "0.75" : "1") : "0.18";
         });
       });
+      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : p);
+    }
 
-      // Update Beat 2 (Unlock) live telemetry strip.
-      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : localP);
-
-      // Update target timestamps for all 4 scrubbable videos.
-      for (var j = 0; j < vids.length; j++) {
-        var dur = (vids[j].duration && isFinite(vids[j].duration)) ? vids[j].duration : 8;
-        var maxT = Math.max(0, dur - 0.04);
-        var jp = j < b ? 1 : j > b ? 0 : localP;
-        state[j].target = jp * maxT;
+    // Playback. `at` is the current step, `done` once the last has played.
+    // A step whose recording will not play (Low Power Mode, say) runs on a
+    // clock instead, over its still.
+    var at = -1, playing = false, done = false, onScreen = false, raf = 0, dragging = false, clock = null;
+    function progress() {
+      if (clock) return Math.min(1, (clock.base + (playing ? (performance.now() - clock.from) / 1000 : 0)) / FALLBACK);
+      var v = vids[at];
+      return v && isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.currentTime / v.duration) : 0;
+    }
+    function frame() {
+      raf = 0;
+      if (at < 0) return;
+      var p = progress();
+      show(at, p);
+      if (clock && playing && p >= 1) { finish(); return; }
+      if (playing) raf = requestAnimationFrame(frame);
+    }
+    function finish() {
+      if (dragging) return;
+      if (at < beats.length - 1) { go(at + 1); return; }
+      playing = false; done = true; clock = null;
+      show(at, 1);
+    }
+    function start() {
+      if (at < 0 || done || dragging || still.matches || !onScreen || document.hidden) return;
+      playing = true;
+      if (clock) clock.from = performance.now();
+      else {
+        var v = vids[at], step = at;
+        var pr;
+        try { pr = v.play(); } catch (e) { pr = null; useClock(step); }
+        if (pr && pr.catch) pr.catch(function () { if (at === step && playing) useClock(step); });
       }
-      kick();
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    function useClock(step) {
+      var v = vids[step];
+      clock = { base: v && v.duration ? (v.currentTime / v.duration) * FALLBACK : 0, from: performance.now() };
+    }
+    function pause() {
+      if (clock && playing) { clock.base += (performance.now() - clock.from) / 1000; }
+      playing = false;
+      if (at >= 0 && vids[at] && !vids[at].paused) vids[at].pause();
+    }
+    // Start step b from its beginning.
+    function go(b) {
+      pause();
+      at = b; done = false; clock = null;
+      vids.forEach(function (v, j) { if (j !== b && !v.paused) v.pause(); });
+      if (still.matches) { show(b, 1); return; }
+      try { vids[b].currentTime = 0; } catch (e) {}
+      show(b, 0);
+      start();
+    }
+    function seek(b, p) {
+      if (clock) clock.base = p * FALLBACK;
+      else { var v = vids[b]; if (isFinite(v.duration)) { try { v.currentTime = p * v.duration; } catch (e) {} } }
+      show(b, p);
     }
 
-    // Clicking a chapter pill scrolls to that beat; keyboard activation jumps instantly.
-    function scrollToStoryP(targetP, instant) {
-      var rect = sec.getBoundingClientRect();
-      var secTop = rect.top + window.scrollY;
-      var span = sec.offsetHeight - window.innerHeight;
-      var clamped = Math.min(1, Math.max(0, targetP));
-      window.scrollTo({
-        top: Math.round(secTop + clamped * span),
-        behavior: (instant || still.matches) ? "instant" : "smooth"
-      });
-    }
-    function jumpToBeat(idx, instant) {
-      var targetP = idx === 0 ? 0.04 : SPANS[idx][0] + (SPANS[idx][1] - SPANS[idx][0]) * 0.12;
-      scrollToStoryP(targetP, instant);
-    }
+    vids.forEach(function (v, idx) {
+      v.muted = true;
+      v.playsInline = true;
+      v.addEventListener("ended", function () { if (idx === at && playing) finish(); });
+    });
+
     pills.forEach(function (btn, idx) {
-      btn.addEventListener("click", function (e) {
-        jumpToBeat(idx, e.detail === 0);
-      });
+      btn.addEventListener("click", function () { go(idx); });
       btn.addEventListener("keydown", function (e) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
           pills[next].focus();
-          jumpToBeat(next, true);
+          go(next);
         }
       });
     });
 
-    // Clicking a block jumps to that beat; dragging inside the expanded active block scrubs it.
+    // A block starts its step; pressing and dragging inside the current one
+    // moves through its recording, which plays on when it is let go.
     scrubBlocks.forEach(function (btn, idx) {
-      var downX = 0, dragged = false, capturing = false;
+      function at_(e) { var r = btn.getBoundingClientRect(); return r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0; }
       btn.addEventListener("pointerdown", function (e) {
         if (e.button !== 0 && e.pointerType === "mouse") return;
-        if (!btn.classList.contains("active")) return;
-        downX = e.clientX;
-        dragged = false;
-        capturing = true;
+        if (idx !== at || still.matches) return;
+        dragging = true;
+        pause();
+        seek(idx, at_(e));
         if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
       });
-      btn.addEventListener("pointermove", function (e) {
-        if (!capturing) return;
-        if (Math.abs(e.clientX - downX) > 3) dragged = true;
-        var rect = btn.getBoundingClientRect();
-        var lp = rect.width > 0 ? Math.min(1, Math.max(0, (e.clientX - rect.left) / rect.width)) : 0;
-        var s0 = SPANS[idx][0], s1 = SPANS[idx][1];
-        scrollToStoryP(s0 + lp * (s1 - s0), true);
-      });
+      btn.addEventListener("pointermove", function (e) { if (dragging) seek(idx, at_(e)); });
       function release(e) {
-        if (!capturing) return;
-        capturing = false;
+        if (!dragging) return;
+        dragging = false;
         if (btn.releasePointerCapture) { try { btn.releasePointerCapture(e.pointerId); } catch (err) {} }
+        done = false;
+        start();
       }
       btn.addEventListener("pointerup", release);
       btn.addEventListener("pointercancel", release);
-      btn.addEventListener("click", function (e) {
-        if (dragged) { dragged = false; return; }
-        jumpToBeat(idx, e.detail === 0);
-      });
+      btn.addEventListener("click", function () { if (idx !== at || still.matches) go(idx); });
       btn.addEventListener("keydown", function (e) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
           scrubBlocks[next].focus();
-          jumpToBeat(next, true);
+          go(next);
         }
       });
     });
 
-    document.addEventListener("visibilitychange", function () {
-      if (document.hidden) lastTick = 0;
-    });
+    document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); else start(); });
 
-    vids.forEach(function (v, idx) {
-      v.muted = true;
-      v.playsInline = true;
-      if (v.readyState >= 2) markReady(idx);
-      v.addEventListener("loadeddata", function () { markReady(idx); });
-      v.addEventListener("canplay", function () { markReady(idx); });
-    });
-
+    // It plays while a good part of it is on screen; the first time, from the start.
+    show(0, still.matches ? 1 : 0);
     if ("IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) {
-        if (entries[0].isIntersecting) primeAll();
-      }, { rootMargin: "300px 0px" }).observe(sec);
+        onScreen = entries[0].isIntersecting;
+        if (!onScreen) { pause(); return; }
+        if (at < 0) go(0); else start();
+      }, { threshold: 0.35 }).observe(sec);
     } else {
-      primeAll();
+      onScreen = true;
+      go(0);
     }
-
-    function unlockOnGesture() {
-      primeAll();
-      if (state.every(function (s) { return s.ready; })) {
-        document.removeEventListener("touchstart", unlockOnGesture);
-        document.removeEventListener("pointerdown", unlockOnGesture);
-      }
-    }
-    document.addEventListener("touchstart", unlockOnGesture, { passive: true });
-    document.addEventListener("pointerdown", unlockOnGesture, { passive: true });
-
-    addEventListener("scroll", syncScroll, { passive: true });
-    addEventListener("resize", syncScroll);
-    syncScroll();
   })();
 
   // Under the closing call to action, felt's name drawn in the vault's cells.
@@ -1128,287 +894,7 @@ OP_CHECKSIGVERIFY</code></pre>
     if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
   })();
 
-  // How the vault works: the level switch, its two recordings, and Nerd mode.
-  (function () {
-    var how = document.getElementById("how"), nerd = document.getElementById("nerd-toggle");
-    if (!how || !nerd) return;
-    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var seg = [].slice.call(how.querySelectorAll("[data-level]"));
-    var panes = [].slice.call(how.querySelectorAll("[data-l]"));
-    var videos = [].slice.call(how.querySelectorAll("video"));
-    var level = "72", seen = false;
-
-    // Only the chosen level's recording plays, and only while it is on screen.
-    function play(restart) {
-      videos.forEach(function (v) {
-        var on = v.parentNode.dataset.l === level;
-        if (on && seen && !still.matches) {
-          if (restart) v.currentTime = 0;
-          var p = v.play(); if (p && p.catch) p.catch(function () {});
-        } else v.pause();
-      });
-    }
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; play(false); }, { threshold: 0.2 })
-        .observe(how.querySelector(".deck"));
-    }
-
-    // 256 squares: one at level 72, all of them at level 80.
-    var g256 = document.getElementById("g256"), squares = [];
-    for (var i = 0; i < 256; i++) {
-      var s = document.createElement("i");
-      if (!i) s.className = "on";
-      g256.appendChild(s); squares.push(s);
-    }
-    seg.forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (b.dataset.level === level) return;
-        level = b.dataset.level;
-        seg.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-        panes.forEach(function (x) { x.classList.toggle("on", x.dataset.l === level); });
-        squares.forEach(function (x, j) { x.classList.toggle("on", level === "80" || j === 0); });
-        play(true);
-      });
-    });
-
-    // The pool, drawn by the lock's own rule. A position takes the commitment at
-    // place j out of the pool; the i-th pinned position then also takes the i-th
-    // commitment below the one just removed.
-    var pool = document.getElementById("pool"), cells = [], timers = [];
-    for (i = 0; i < 79; i++) { var c = document.createElement("i"); pool.appendChild(c); cells.push(c); }
-    function draw() {
-      var left = cells.map(function (_, k) { return k; }), steps = [];
-      for (var l = 1; l <= 9; l++) {
-        var pinned = l <= 4;
-        var j = Math.floor(Math.random() * (left.length - (pinned ? l : 0)));
-        steps.push([left.splice(j, 1)[0], "open"]);
-        if (pinned) steps.push([left.splice(j + l - 1, 1)[0], "tag"]);
-      }
-      timers.forEach(clearTimeout); timers = [];
-      cells.forEach(function (x) { x.className = ""; });
-      steps.forEach(function (step, k) {
-        var light = function () { cells[step[0]].className = step[1]; };
-        if (still.matches) light(); else timers.push(setTimeout(light, 60 + k * 70));
-      });
-    }
-    document.getElementById("draw").addEventListener("click", draw);
-
-    // Bits of the forgery target at level 72: 23 from the first position, 7 from
-    // each of the other eight, less 6.9 for the 120 arrangements.
-    var bits = document.getElementById("bits");
-    for (i = 0; i < 79; i++) {
-      var bit = document.createElement("i");
-      if (i < 23) bit.className = "first";
-      if (i >= 72) bit.className = "given";
-      bits.appendChild(bit);
-    }
-
-    var nine = [].slice.call(nerd.querySelectorAll(".nerd-nine i"));
-    function set(on, remember) {
-      how.classList.toggle("is-deep", on);
-      nerd.setAttribute("aria-pressed", String(on));
-      if (on) draw();
-      if (on && !still.matches) {
-        // The nine scramble, then settle.
-        nine.forEach(function (x) {
-          if (x.animate) x.animate(
-            [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
-            { duration: 420, delay: Math.random() * 120, fill: "backwards" });
-        });
-        var deep = document.getElementById("deep");
-        if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
-          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
-      }
-      if (remember) { try { history.replaceState(null, "", on ? "#nerd" : "#how"); } catch (e) {} }
-    }
-    nerd.addEventListener("click", function () { set(nerd.getAttribute("aria-pressed") !== "true", true); });
-    document.getElementById("nerd-off").addEventListener("click", function () {
-      set(false, true);
-      how.scrollIntoView();
-      nerd.focus({ preventScroll: true });
-    });
-    // A link to #nerd opens the vault's box and the section in Nerd mode.
-    function fromHash() {
-      if (location.hash !== "#nerd") return;
-      var box = how.closest(".exp");
-      if (box && !box.classList.contains("open")) box.querySelector(".exp-card").click();
-      set(true, false);
-      requestAnimationFrame(function () { how.scrollIntoView(); });
-    }
-    addEventListener("hashchange", fromHash);
-    fromHash();
-  })();
-  // The Tulip theme. A tulip fixed in the bottom left corner of the screen
-  // turns the page into the app's Tulip look and back: the hero alone, over
-  // archive film of a tulip field. The other page opens out of the tulip in a
-  // soft circle and closes back into it, and a tap part way turns the change
-  // back from where the circle has got to. From the keyboard, and with Reduce
-  // Motion, the change is one short fade. A link to #tulip opens the page in
-  // the theme.
-  (function () {
-    var root = document.documentElement;
-    var btn = document.getElementById("tulip-toggle");
-    var film = document.getElementById("tulip-film");
-    var video = film && film.querySelector("video");
-    if (!btn || !video) return;
-    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
-    var OPEN = 900, CLOSE = 520; // the circle's times; leaving is the quicker
-    var on = false;
-    var flight = null;   // the view transition in the air, if any
-    var fading = false;  // the plain fade, where there are no view transitions
-    var savedY = 0, savedHash = "";
-    var themeColor = document.querySelector('meta[name="theme-color"]');
-    var themeColorOff = themeColor ? themeColor.getAttribute("content") : "";
-
-    // The icon's tulip face: its nine by nine grid as buds, its f in pink.
-    function face() {
-      var sprite = document.querySelector("svg.sprite");
-      if (!sprite) return;
-      var NS = "http://www.w3.org/2000/svg";
-      var sym = document.createElementNS(NS, "symbol");
-      sym.id = "felt-icon-tulip";
-      sym.setAttribute("viewBox", "0 0 1024 1024");
-      var s = '<rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16">';
-      for (var r = 0; r < 9; r++) for (var c = 0; c < 9; c++) {
-        s += '<path d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z" transform="translate(' + (106.4 + 86 * c) + " " + (117.9 + 86 * r) + ') scale(1.925)"/>';
-      }
-      s += '</g><g fill="#e0568b"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g>';
-      sym.innerHTML = s;
-      sprite.appendChild(sym);
-      [].forEach.call(document.querySelectorAll("svg.icon"), function (svg) {
-        var use = document.createElementNS(NS, "use");
-        use.setAttribute("href", "#felt-icon-tulip");
-        use.setAttribute("class", "tulip-face");
-        svg.appendChild(use);
-      });
-    }
-
-    // Nothing of the theme is fetched or drawn until the tulip is reached
-    // for: then the icon's face and the film's still, and, once a pointer is
-    // on the tulip, the film itself.
-    var warmed = false, fetching = false;
-    function warm(withFilm) {
-      if (!warmed) {
-        warmed = true;
-        face();
-        var seen = function () { film.classList.add("ready"); };
-        var poster = new Image();
-        poster.onload = seen;
-        poster.src = video.dataset.poster;
-        video.poster = video.dataset.poster;
-        video.addEventListener("loadeddata", seen);
-      }
-      if (withFilm && !fetching && !still.matches) {
-        fetching = true;
-        video.preload = "auto";
-        video.load();
-      }
-    }
-    ["pointerenter", "touchstart"].forEach(function (e) { btn.addEventListener(e, function () { warm(true); }, { passive: true }); });
-    btn.addEventListener("focus", function () { warm(false); });
-
-    function play() {
-      warm(true);
-      if (still.matches) return; // the still stands in for the film
-      var p = video.play();
-      if (p && p.catch) p.catch(function () {});
-    }
-
-    // The state itself: what is on the page, and where it is scrolled.
-    function apply(next) {
-      if (next) {
-        savedY = window.scrollY;
-        savedHash = location.hash === "#tulip" ? "" : location.hash;
-      }
-      on = next;
-      root.classList.toggle("tulip", on);
-      btn.setAttribute("aria-pressed", String(on));
-      // On, the hero is the whole page. Off, the page is back where it was left.
-      window.scrollTo({ top: on ? 0 : savedY, behavior: "instant" });
-      dispatchEvent(new Event("scroll"));
-      if (on) play(); else video.pause();
-      // The browser's own bar follows the top of the page: white for the notice's band, black without it.
-      if (themeColor) themeColor.setAttribute("content", on ? "#000000" : themeColorOff);
-      try { history.replaceState(null, "", on ? "#tulip" : location.pathname + location.search + savedHash); } catch (e) {}
-    }
-
-    // One view transition, with the tulip as its own layer over it. `plain` is
-    // the short fade. `from` is the radius to start at when a change is turned back.
-    function change(next, plain, from) {
-      var kind = still.matches || plain ? "fade" : next ? "in" : "out";
-      var r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-      var far = Math.max(x, innerWidth - x), tall = Math.max(y, innerHeight - y);
-      var reach = Math.sqrt(far * far + tall * tall), feather = Math.max(90, reach * 0.16), max = reach + feather;
-      // Turned back part way, the circle has less far to go, so it takes less time.
-      var share = from == null ? 1 : next ? (max - from) / max : from / max;
-      root.style.setProperty("--iris-x", x + "px");
-      root.style.setProperty("--iris-y", y + "px");
-      root.style.setProperty("--iris-feather", feather + "px");
-      root.style.setProperty("--iris-max", max + "px");
-      root.style.setProperty("--iris-ms", Math.round((next ? OPEN : CLOSE) * Math.max(0.5, share)) + "ms");
-      if (from == null) root.style.removeProperty("--iris-from"); else root.style.setProperty("--iris-from", from + "px");
-      root.dataset.tulip = kind;
-      var mine = flight = { next: next, kind: kind, vt: document.startViewTransition(function () { apply(next); }) };
-      mine.vt.finished.then(land, land);
-      mine.vt.ready.catch(function () {}); // turned back or skipped: nothing to report
-      function land() {
-        if (flight !== mine) return; // another change has taken over
-        flight = null;
-        delete root.dataset.tulip;
-      }
-    }
-
-    // Turn the change in the air back, from where the circle has got to.
-    function turnBack(plain) {
-      var f = flight, at = null;
-      if (f.kind !== "fade") {
-        at = parseFloat(getComputedStyle(root, f.next ? "::view-transition-new(root)" : "::view-transition-old(root)").getPropertyValue("--iris"));
-        if (!isFinite(at)) at = null;
-      }
-      f.vt.skipTransition();
-      btn.setAttribute("aria-pressed", String(!f.next));
-      change(!f.next, plain, at);
-    }
-
-    // No view transitions here: fade the page out, change it, fade it in.
-    function viaFade(next) {
-      var body = document.body;
-      if (!body.animate) { apply(next); return; }
-      fading = true;
-      body.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: EASE }).onfinish = function () {
-        apply(next);
-        body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: EASE }).onfinish = function () { fading = false; };
-      };
-    }
-
-    // One tap on the tulip, or its key. `plain` asks for the short fade.
-    function toggle(plain) {
-      if (flight) { turnBack(plain); return; }
-      if (fading) return;
-      var next = !on;
-      btn.setAttribute("aria-pressed", String(next)); // the tulip answers at once, whatever the page does next
-      if (next) warm(true);
-      if (document.startViewTransition) change(next, plain, null); else viaFade(next);
-    }
-
-    // A click with no pointer behind it (detail 0) came from the keyboard, like
-    // Escape: the story's pills treat it the same way.
-    btn.addEventListener("click", function (e) { toggle(e.detail === 0); });
-    // While the page is changing, the browser hands every tap to the root. One
-    // that lands where the tulip is still counts, so the change can be turned back.
-    document.addEventListener("click", function (e) {
-      if (!flight || e.target !== root) return;
-      var r = btn.getBoundingClientRect();
-      if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) toggle(false);
-    });
-    document.addEventListener("keydown", function (e) {
-      if (e.key !== "Escape") return;
-      if (flight ? flight.next : on && !fading) { toggle(true); btn.focus({ preventScroll: true }); }
-    });
-
-    if (location.hash === "#tulip") apply(true);
-  })();
 </script>
+<script src="/tulip.js?v=1"></script>
 </body>
 </html>
