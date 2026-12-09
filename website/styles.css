@@ -887,14 +887,15 @@ html:not(.js) .beat { grid-area: auto; }
    something signs or checks, dashed where felt has only a placeholder. */
 .sv { display: block; width: 100%; height: auto; overflow: visible; }
 .sv-fig { width: min(100%, 320px); margin-inline: auto; }
-.sv .c { fill: rgba(245, 245, 247, 0.16); transition: fill 220ms var(--ease-out), opacity 220ms var(--ease-out); }
+.sv .c { fill: rgba(245, 245, 247, 0.16); transition: fill 200ms ease, opacity 200ms ease; }
+.sv.grinding .c { transition: none; }
 .sv .c.ink { fill: var(--ink); }
 .sv .c.dim { fill: rgba(245, 245, 247, 0.32); }
 .sv .c.go { fill: var(--green); }
 .sv .c.spent { fill: none; stroke: rgba(245, 245, 247, 0.5); stroke-width: 1.5; }
 .sv .c.ph { fill: none; stroke: rgba(245, 245, 247, 0.3); stroke-width: 1.2; stroke-dasharray: 3 3; }
 .sv .c.path { fill: none; stroke: var(--ink); stroke-width: 2; }
-.sv .ln { stroke: rgba(245, 245, 247, 0.26); stroke-width: 1.5; transition: stroke 220ms var(--ease-out); }
+.sv .ln { stroke: rgba(245, 245, 247, 0.26); stroke-width: 1.5; transition: stroke 200ms ease; }
 .sv .ln.go { stroke: var(--green); }
 .sv .lb { fill: var(--ink-2); font: 13px var(--sans); }
 .sv-read { min-height: 3em; text-align: center; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--ink); }
@@ -930,9 +931,7 @@ html:not(.js) .sv-read { display: none; }
 @media (max-width: 560px) {
   .hub-soon { display: block; margin: 6px 0 0; vertical-align: baseline; }
 }
-@media (prefers-reduced-motion: reduce) {
-  .sv .c, .sv .ln { transition: none; }
-}
+
 #nerd-off { justify-self: center; }
 
 /* Without scripts: level 72, and no switches. */

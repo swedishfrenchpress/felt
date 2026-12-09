@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
-<link rel="stylesheet" href="/styles.css?v=71">
+<link rel="stylesheet" href="/styles.css?v=72">
 <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="page-how">
@@ -297,7 +297,9 @@
     var NS = "http://www.w3.org/2000/svg";
     var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     function fmt(n) { return n.toLocaleString("en-US"); }
-    function wait(ms) { return new Promise(function (r) { setTimeout(r, still ? 0 : ms); }); }
+    // With Reduce Motion the pictures still step, but each beat holds twice as
+    // long, nothing flickers and every path turns at once.
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, still ? ms * 2 : ms); }); }
     function svg(host, w, h) {
       var s = document.createElementNS(NS, "svg");
       s.setAttribute("viewBox", "0 0 " + w + " " + h); s.setAttribute("class", "sv");
@@ -328,13 +330,15 @@
       for (var i = 0; i < n; i++) { P.S.push([120, top + 44 + i * step]); P.L.push([78, top + 44 + i * step + step / 2]); }
       var ln = { k0: line(s, P.K, P.S[0]), kl: line(s, P.K, P.SL) };
       for (i = 0; i < n; i++) { ln["l" + i] = line(s, P.S[i], P.L[i]); if (i < n - 1) ln["s" + i] = line(s, P.S[i], P.S[i + 1]); }
-      var bx = P.SL[0], by = P.SL[1] + 26, blk = [];
+      var bx = P.SL[0], by = P.SL[1] + 26, blk = [], rows = [];
       line(s, P.SL, [bx, by - 8]);
       [[4, 0], [4, 1], [5, 2], [5, 3], [5, 4]].forEach(function (r) {
-        for (var c = 0; c < r[0]; c++) blk.push(cell(s, [bx + (c - (r[0] - 1) / 2) * 14, by + r[1] * 14], 10, "ph"));
+        var row = [];
+        for (var c = 0; c < r[0]; c++) row.push(cell(s, [bx + (c - (r[0] - 1) / 2) * 14, by + r[1] * 14], 10, "ph"));
+        rows.push(row); blk = blk.concat(row);
       });
       return {
-        P: P, ln: ln, blk: blk, by: by,
+        P: P, ln: ln, blk: blk, rows: rows, by: by,
         K: cell(s, P.K, 22, "ink"), SL: cell(s, P.SL, 18, "dim"),
         S: P.S.map(function (p) { return cell(s, p, 18, "dim"); }),
         L: P.L.map(function (p) { return cell(s, p, 18, ""); })
@@ -359,6 +363,10 @@
           return wait(650);
         }).then(function () {
           t.ln["l" + (q - 1)].classList.add("go");
+          if (still) {
+            for (var j = 0; j < q; j++) { set(t.S[j], "go"); if (j > 0) t.ln["s" + (j - 1)].classList.add("go"); }
+            return;
+          }
           var p = Promise.resolve();
           for (var i = q - 1; i >= 0; i--) (function (i) {
             p = p.then(function () { set(t.S[i], "go"); if (i > 0) t.ln["s" + (i - 1)].classList.add("go"); return wait(150); });
@@ -374,7 +382,6 @@
           return wait(450);
         });
       }
-      if (still) { set(t.L[0], "spent"); set(t.L[1], "go"); show(2); return; }
       var q = 0;
       play(host, function () {
         q = q % 5 + 1;
@@ -404,12 +411,13 @@
       }
       function paint(d, cls) { C.forEach(function (ch, i) { ch.forEach(function (c, p) { set(c, p === d[i] ? cls : ""); }); }); }
       function climb(d) { C.forEach(function (ch, i) { for (var p = d[i] + 1; p < 4; p++) set(ch[p], "go"); }); }
-      if (still) { var d0 = digits(); paint(d0, "ink"); climb(d0); read.innerHTML = "52 hashes to the leaf's key<br><span>the 64 digits sum to 140</span>"; return; }
       function run() {
         var t0 = performance.now(), dur = 1700;
+        // The search snaps from digest to digest; only its result fades in.
+        if (!still) s.classList.add("grinding");
         function grind() {
           var k = (performance.now() - t0) / dur;
-          if (k >= 1) return Promise.resolve();
+          if (still || k >= 1) { s.classList.remove("grinding"); return Promise.resolve(); }
           var d = [], sum = 0;
           for (var i = 0; i < 64; i++) { d.push(Math.floor(Math.random() * 4)); sum += d[i]; }
           paint(d, "dim");
@@ -423,7 +431,8 @@
           return wait(1300);
         }).then(function () {
           var n = 0, p = Promise.resolve();
-          [1, 2, 3].forEach(function (step) {
+          if (still) { climb(d); n = 52; }
+          (still ? [] : [1, 2, 3]).forEach(function (step) {
             p = p.then(function () {
               C.forEach(function (ch, i) { if (d[i] + step <= 3) { set(ch[d[i] + step], "go"); n++; } });
               read.innerHTML = "Checking: " + n + " hashes<br><span>each chain climbs to its public end</span>";
@@ -450,11 +459,6 @@
         t.blk.forEach(function (c) { set(c, felt ? "ph" : "dim"); });
         set(t.K, "ink"); set(t.SL, "dim");
       }
-      if (still) {
-        if (felt) { [0, 1, 2].forEach(function (i) { set(t.L[i], "spent"); }); set(t.L[3], "go"); read.innerHTML = "Leaf 4 signs<br><span>after counting three spends on Liquid</span>"; }
-        else { t.blk.forEach(function (c) { set(c, "go"); }); read.innerHTML = "A stateless signature<br><span>4,104 bytes</span>"; }
-        return;
-      }
       function run() {
         reset();
         read.innerHTML = "Restored from the seed<br><span>" + (felt ? "the phone does not know which leaves were used" : "the state is lost") + "</span>";
@@ -465,8 +469,9 @@
             read.innerHTML = "The stateful tree is off<br><span>valid=false, so no leaf signs again</span>";
             return wait(1300);
           }).then(function () {
+            if (still) { t.blk.forEach(function (c) { set(c, "go"); }); return; }
             var q = Promise.resolve();
-            t.blk.slice().reverse().forEach(function (c) { q = q.then(function () { set(c, "go"); return wait(45); }); });
+            t.rows.slice().reverse().forEach(function (row) { q = q.then(function () { row.forEach(function (c) { set(c, "go"); }); return wait(70); }); });
             return q;
           }).then(function () {
             set(t.SL, "go"); return wait(250);
@@ -481,6 +486,7 @@
         return p.then(function () {
           set(t.L[3], "go"); return wait(400);
         }).then(function () {
+          if (still) { [3, 2, 1, 0].forEach(function (i) { set(t.S[i], "go"); }); return; }
           var q = Promise.resolve();
           [3, 2, 1, 0].forEach(function (i) { q = q.then(function () { set(t.S[i], "go"); return wait(150); }); });
           return q;
@@ -508,7 +514,7 @@
         nine.forEach(function (x) {
           if (x.animate) x.animate(
             [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
-            { duration: 420, delay: Math.random() * 120, fill: "backwards" });
+            { duration: 280, delay: Math.random() * 80, fill: "backwards" });
         });
         var deep = $("deep");
         if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
