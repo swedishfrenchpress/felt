@@ -523,6 +523,7 @@ struct VaultPreviewView: View {
     @State private var priorElapsed: TimeInterval = 0
     @State private var tip = VaultSamples.tip
     @State private var clock: Task<Void, Never>?
+    @State private var visit = 0
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
@@ -530,8 +531,11 @@ struct VaultPreviewView: View {
             if let status {
                 VaultView(
                     status: status, search: search, blocks: CatalogSamples.blocks(tip: tip),
-                    onMoveOut: open, onCancel: cancel, onDone: finish
+                    onMoveOut: open, onCancel: cancel, onDone: leave
                 )
+                // Back to Home from a move in, here with no Home to go to:
+                // as if the vault were left and opened again.
+                .id(visit)
             } else {
                 VaultIntroView(
                     selectedLevel: selectedLevel,
@@ -621,6 +625,10 @@ struct VaultPreviewView: View {
         clock?.cancel()
         search = nil
         status = sample(.protected)
+    }
+
+    private func leave() {
+        if status?.stage == .movedOut { finish() } else { visit += 1 }
     }
 
     private func finish() {

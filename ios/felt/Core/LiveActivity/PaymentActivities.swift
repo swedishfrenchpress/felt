@@ -168,6 +168,15 @@ final class PaymentActivities {
                 await walletManager.initialize()
                 await walletManager.sync()
                 await PaymentActivities.shared.finishSending()
+                // A vault move on its way: look whether it has landed, so the
+                // person who left its finish is told (`VaultMoveNotifier`).
+                VaultMoveNotifier.shared.start()
+                let vault = VaultManager.shared
+                vault.attach(to: walletManager)
+                await vault.refresh()
+                let shrincs = ShrincsVaultController.shared
+                await shrincs.attach(to: walletManager)
+                await shrincs.refresh()
                 PaymentActivities.shared.scheduleRefresh()
                 if !Task.isCancelled { task.setTaskCompleted(success: true) }
             }
@@ -181,7 +190,7 @@ final class PaymentActivities {
     /// Asks iOS for background time while an activity runs. iOS decides when,
     /// from how the phone is used; the soonest it is asked for is five minutes.
     func scheduleRefresh() {
-        guard !running.isEmpty else { return }
+        guard !running.isEmpty || VaultMoveNotifier.shared.hasMoveOnItsWay else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.refreshTaskID)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 5 * 60)
         try? BGTaskScheduler.shared.submit(request)

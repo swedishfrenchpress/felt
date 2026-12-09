@@ -1938,7 +1938,9 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   ripples, the ring answers 0.3 s later, and only then do the words change.
 - **Done with, the screen says what is next:** "Back in your wallet" on
   mainnet, Confirmed on Liquid Testnet, with which leaf Liquid checked and
-  which signs the next spend. That leaf lights in the comb.
+  which signs the next spend. That leaf lights in the comb. *(Amended
+  2026-12-09: 1.4 s after this the screen moves to the move's finish; see
+  Move complete.)*
   Why: the wait felt long with nothing on screen to say anything was
   happening, and confirming had no payoff. The user compared a light up the
   path, Liquid's blocks arriving and a slow breath, chose the light, then
@@ -2250,6 +2252,40 @@ refinements, after a review that argued against the endless turn.
   payments. A listing whose checks felt cannot read says "Couldn't read
   Espresso's checks", with no glow: never passed on nothing.
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+
+### Move complete
+
+*Added 2026-12-09, iOS (the Liquid vault on Android too): the user found the
+end of a move unclear (a quiet heading and a Done button that did not say
+what it did) and asked for a plain ending, the same on both vaults. They
+picked Finish from three prototyped ways to say it (Finish, Settled card,
+In place), in `dev/prototypes/vault-move-ending`.*
+
+- **When:** as soon as nothing is left for the person to do, not when the
+  bitcoin has fully landed. A Liquid move out on mainnet: once Liquid has the
+  spend in a block (SideSwap's payout can take hours after). On Liquid
+  Testnet: once confirmed. A Bitcoin vault move out: once its spend is sent
+  and the search's screen has gone (its block can take a while). A move in,
+  on either vault: once the payment in is on its way. Reached while the
+  screen is open, it comes 1.4 s later, once the moment has played; a screen
+  opened on a finished move shows it at once.
+- **What it says** (`VaultMoveFinish`): the vault's padlock in its cells
+  (`VaultReceiptGrid`), open for a move out and shut for a move in, dim until
+  the bitcoin has landed; "Move complete"; the amount and where it is ("32,865
+  sat on its way to your Bitcoin wallet", "back in your wallet", "on its way
+  into the vault", "locked in the vault"); and one line that starts "Nothing
+  left for you to do." and says what is still happening. Under it, whatever
+  is still being checked: Blockstream's or Espresso's card.
+- **One button, Back to Home.** It leaves the vault. A finished move resets
+  on its own when its screen is left, so there is no Done and the vault never
+  sits on an old move. A move in watched on screen keeps its finish once it
+  locks, until the screen is left; opened again, the vault shows itself.
+- **Told when it lands:** if the person has left, felt posts a notification
+  when the move lands ("Back in your wallet", "Locked in the vault"), asked
+  for permission the first time a finish appears with something still on its
+  way. While a move is on its way felt asks iOS for background time to look,
+  as it does for a payment's Live Activity (`VaultMoveNotifier`). With
+  balances hidden, the notification names no amount.
 
 ### Vault moves
 

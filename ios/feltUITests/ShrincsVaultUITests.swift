@@ -41,9 +41,12 @@ final class ShrincsVaultUITests: XCTestCase {
         // picture and tells each step; once it is done it folds to one line.
         let timeline = app.descendants(matching: .any)["shrincs-move-timeline"]
         XCTAssertTrue(timeline.waitForExistence(timeout: 20))
+        // Once Liquid has confirmed it nothing is left to do: the finish
+        // says so, with Back to Home as its only button.
         let done = app.buttons["shrincs-next"]
         XCTAssertTrue(done.waitForExistence(timeout: 30))
-        XCTAssertTrue(waitForStage(app, toBeginWith: "Confirmed", timeout: 2), stage(app).label)
+        XCTAssertEqual(done.label, "Back to Home")
+        XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].exists)
         let header = app.descendants(matching: .any)["shrincs-move-timeline-header"]
         let folded = NSPredicate(format: "label CONTAINS %@", "Passed all 6 checks")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: folded, object: header)], timeout: 5), .completed, header.label)
@@ -92,7 +95,7 @@ final class ShrincsVaultUITests: XCTestCase {
         let app = launch(page: "vault-shrincs", data: "many")
         let done = app.buttons["shrincs-next"]
         XCTAssertTrue(done.waitForExistence(timeout: 15))
-        XCTAssertTrue(waitForStage(app, toBeginWith: "Confirmed", timeout: 3), stage(app).label)
+        XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].exists)
         done.tap()
 
         let row = app.buttons["shrincs-toggle-path"]

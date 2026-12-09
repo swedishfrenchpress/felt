@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: Move complete</title>
+<meta name="claude:search" content="A prototype of how a vault move ends in felt, the bitcoin wallet, with three versions to flip between: Finish, Settled card and In place. A phone shows the quantum vault screen as a move out or in reaches the point where nothing is left for the person to do, says Move complete, and offers Back to Home. Switches cover the Liquid and Bitcoin vaults, both directions, and light or dark.">
+<style>
+  /*
+    VOICE: felt's vault screens, calm and exact; the harness stays out of the way.
+    IDEA: the moment a move needs nothing more from you, said plainly, with one way out.
+    PICTURE: one phone, the vault screen, playing the last step of a move into "Move complete".
+    COLOUR and TYPE: iOS system palette and SF; ink in tiers, the found green only for what is done.
+    LAYOUT: phone centred, notes left, switches right, picker at the bottom.
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0; --bg-rgb: 255, 255, 255;
+    --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
+    --fill: rgba(116, 116, 128, 0.08); --fill2: rgba(120, 120, 128, 0.16);
+    --green: #34c759; --green-rgb: 52, 199, 89; --ice: rgb(239, 251, 255);
+    --backdrop: #e8e8ec; --panel-ink: #1c1c1e; --note: rgba(28, 28, 30, 0.72); --cta: #ededef;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255; --bg-rgb: 0, 0, 0;
+    --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
+    --fill: rgba(118, 118, 128, 0.18); --fill2: rgba(120, 120, 128, 0.32);
+    --green: #30d158; --green-rgb: 48, 209, 88; --ice: rgba(0, 195, 255, 0.08);
+    --backdrop: #141416; --panel-ink: #f2f2f7; --note: rgba(242, 242, 247, 0.72); --cta: #1c1c1e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { background: var(--backdrop); color: var(--ink); font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }
+  body[data-still] *, body[data-still] *::before, body[data-still] *::after { transition: none !important; animation: none !important; }
+
+  /* harness */
+  .about { position: fixed; left: 28px; top: 40px; width: 260px; z-index: 5; font: 400 13.5px/1.45 -apple-system, sans-serif; color: var(--note); }
+  .about .rec { color: var(--panel-ink); font-weight: 600; margin: 0 0 18px; }
+  .about b { display: block; color: var(--panel-ink); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+  .about .axis { color: var(--panel-ink); margin-bottom: 10px; }
+  .about p { margin: 0 0 10px; }
+  .about .fixed { margin-top: 26px; font-size: 12px; }
+  .harness { position: fixed; right: 28px; top: 40px; width: 240px; z-index: 5; font: 400 13px/1.35 -apple-system, sans-serif; color: var(--note); }
+  .harness .row { margin-bottom: 14px; }
+  .harness .lbl { margin-bottom: 6px; color: var(--panel-ink); font-weight: 600; }
+  .seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill2); }
+  .seg button { flex: 1; border: 0; padding: 6px 4px; border-radius: 7px; background: transparent; color: var(--panel-ink); font: 500 12px/1 -apple-system, sans-serif; cursor: pointer; }
+  .seg button[data-on] { background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .go { width: 100%; height: 34px; border: 0; border-radius: 9px; background: var(--panel-ink); color: var(--backdrop); font: 600 13px/1 -apple-system, sans-serif; cursor: pointer; }
+  .about-line { display: none; position: fixed; top: 10px; left: 16px; right: 16px; z-index: 5; text-align: center; font: 400 13px/1.35 -apple-system, sans-serif; color: var(--note); }
+  .about-line b { color: var(--panel-ink); }
+  @media (max-width: 1080px) { .about, .harness { display: none; } .about-line { display: block; } }
+
+  /* phone */
+  .device-wrap { position: absolute; left: 0; right: 0; top: 24px; display: flex; justify-content: center; pointer-events: none; }
+  .device { pointer-events: auto; position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden; background: var(--bg); isolation: isolate; box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28); }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 40; }
+  .statusbar { position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 39; display: flex; align-items: center; padding: 4px 34px 0 50px; font: 600 17px/1 -apple-system, sans-serif; }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: var(--ink); z-index: 41; }
+  .nav { position: absolute; top: 50px; left: 0; right: 0; height: 44px; z-index: 6; background: var(--bg); display: grid; place-items: center; font: 600 17px/1 -apple-system, sans-serif; }
+  .nav .back { position: absolute; left: 22px; top: 12px; width: 12px; height: 20px; }
+  .screen { position: absolute; top: 94px; left: 0; right: 0; bottom: 0; overflow: hidden; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; height: 128px; z-index: 5; pointer-events: none; background: linear-gradient(to bottom, rgba(var(--bg-rgb), 0), var(--bg) 46%); }
+  .cta { position: absolute; left: 16px; right: 16px; bottom: 50px; height: 54px; border: 0; border-radius: 27px; z-index: 6; background: var(--cta); color: var(--ink); font: 600 17px/1 -apple-system, sans-serif; cursor: pointer; transition: transform 180ms var(--ease-out); }
+  .cta:active { transform: scale(0.97); }
+  .cta .lab { display: grid; }
+  .cta .lab span { grid-area: 1 / 1; transition: opacity 200ms ease-in-out, filter 200ms ease-in-out; }
+  .cta .lab span[data-off] { opacity: 0; filter: blur(2px); }
+  .cta[data-hide] { opacity: 0; pointer-events: none; }
+
+  /* shared pieces of the vault screen */
+  .content { padding: 0 24px 150px; }
+  .hero { text-align: center; padding-top: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero .amt { font: 600 64px/76px -apple-system, sans-serif; letter-spacing: -0.015em; }
+  .hero .unit { font: 600 32px/76px -apple-system, sans-serif; color: var(--secondary); margin-left: 6px; }
+  .status { text-align: center; margin-top: 4px; min-height: 22px; font: 400 17px/22px -apple-system, sans-serif; color: var(--secondary); transition: color 250ms ease-out; }
+  .status[data-done] { color: var(--green); }
+  .pic { margin-top: 30px; display: flex; justify-content: center; }
+  .pic svg { width: 280px; height: 160px; overflow: visible; }
+  .pic .ln { stroke: rgba(var(--ink-rgb), 0.18); stroke-width: 1.5; fill: none; }
+  .pic .lit { stroke: var(--green); stroke-width: 2; fill: none; }
+  .blocks { margin-top: 30px; display: flex; justify-content: center; gap: 12px; }
+  .blocks .b { width: 62px; text-align: center; font: 400 11px/14px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .blocks .sq { width: 62px; height: 62px; border-radius: 14px; background: var(--fill2); margin: 6px 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding: 9px; }
+  .blocks .sq i { border-radius: 2px; background: rgba(var(--ink-rgb), 0.1); }
+  .blocks .yours .sq { background: rgba(var(--green-rgb), 0.16); }
+  .blocks .yours .sq i { background: var(--green); }
+  .blocks .yours .h { color: var(--green); font-weight: 600; }
+  .words { margin-top: 18px; }
+  .words .h { font: 600 20px/25px -apple-system, sans-serif; }
+  .words .l { margin-top: 4px; font: 400 15px/20px -apple-system, sans-serif; color: var(--secondary); }
+  .card { margin-top: 20px; border-radius: 16px; background: var(--fill); padding: 14px 16px; display: flex; gap: 12px; align-items: center; position: relative; overflow: hidden; }
+  .card[data-brand="bs"] { background: var(--ice); }
+  .card .c { width: 12px; height: 12px; border-radius: 3px; background: var(--green); flex: none; }
+  .card .t1 { font: 500 17px/22px -apple-system, sans-serif; }
+  .card .t2 { font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .card .c.run { background: transparent; display: grid; grid-template-columns: 5px 5px; gap: 2px; width: 12px; height: 12px; }
+  .card .c.run i { border-radius: 1px; background: rgba(var(--ink-rgb), 0.16); animation: mini 960ms steps(1, end) infinite; }
+  .card .c.run i:nth-child(2) { animation-delay: 240ms; } .card .c.run i:nth-child(4) { animation-delay: 480ms; } .card .c.run i:nth-child(3) { animation-delay: 720ms; }
+  @keyframes mini { 0% { background: rgba(var(--ink-rgb), 0.78); } 25% { background: rgba(var(--ink-rgb), 0.16); } }
+  .rows { margin-top: 22px; display: grid; gap: 14px; padding: 0 4px; }
+  .r { display: flex; justify-content: space-between; font: 400 15px/20px -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .r span:first-child { color: var(--secondary); }
+
+  /* the padlock in cells, shut for a move in, open for a move out */
+  .lock { display: grid; grid-template-columns: repeat(9, 10px); gap: 3px; justify-content: center; }
+  .lock i { width: 10px; height: 10px; border-radius: 2.5px; background: transparent; }
+  .lock i.on { background: rgba(var(--ink-rgb), 0.82); opacity: 0; transform: scale(0.9); animation: cellIn 220ms var(--ease-out) forwards; }
+  .lock i.on.g { background: var(--green); }
+  @keyframes cellIn { to { opacity: 1; transform: none; } }
+
+  /* the moment it completes: the in-progress face gives way to the finished one */
+  .face { transition: opacity 260ms var(--ease-out), transform 360ms var(--ease-out), filter 260ms ease-out; }
+  .face[data-off] { opacity: 0; transform: translateY(6px); filter: blur(2px); pointer-events: none; }
+  .stack { display: grid; }
+  .stack > * { grid-area: 1 / 1; }
+
+  /* 1. Finish: a screen of its own */
+  .finish { position: absolute; inset: 0; background: var(--bg); padding: 46px 28px 0; text-align: center; }
+  .finish .lockwrap { margin-top: 18px; display: flex; justify-content: center; }
+  .finish .title { margin-top: 30px; font: 700 28px/34px -apple-system, sans-serif; letter-spacing: 0.005em; }
+  .finish .amt2 { margin-top: 6px; font: 600 20px/25px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .finish .line { margin: 14px auto 0; max-width: 300px; font: 400 17px/22px -apple-system, sans-serif; color: var(--secondary); text-wrap: balance; }
+  .finish .card { text-align: left; margin-top: 34px; }
+
+  /* 2. Settled card: one filled block under the amount says it */
+  .settle { margin-top: 18px; border-radius: 18px; background: rgba(var(--green-rgb), 0.1); padding: 16px 18px 16px 16px; display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; text-align: left; }
+  .settle .lock { grid-template-columns: repeat(9, 4px); gap: 1.5px; }
+  .settle .lock i { width: 4px; height: 4px; border-radius: 1px; }
+  .settle .t1 { font: 600 17px/22px -apple-system, sans-serif; }
+  .settle .t2 { margin-top: 2px; font: 400 15px/20px -apple-system, sans-serif; color: var(--secondary); }
+
+  /* picker (PICKER.md; the replay glyph is a word and the divider a gap, per the owner's standing rules) */
+  .proto-picker { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px; background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1; -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none; }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item { position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px; background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer; transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-gap { width: 8px; }
+  .proto-picker-replay { padding: 0 10px; }
+</style>
+</head>
+<body>
+<div class="about" id="about"></div>
+<div class="about-line" id="aboutLine"></div>
+<div class="harness">
+  <div class="row"><div class="lbl">Vault</div><div class="seg" id="segVault"><button data-v="liquid" data-on>Liquid</button><button data-v="bitcoin">Bitcoin</button></div></div>
+  <div class="row"><div class="lbl">Move</div><div class="seg" id="segDir"><button data-v="out" data-on>Out</button><button data-v="in">In</button></div></div>
+  <div class="row"><div class="lbl">Look</div><div class="seg" id="segMode"><button data-v="light" data-on>Light</button><button data-v="dark">Dark</button></div></div>
+  <div class="row"><button class="go" id="again">Play the ending again</button></div>
+  <p style="margin-top:18px">Each run starts on the last step under way, then, 1.4 s in, reaches the point where nothing is left for you to do.</p>
+  <p>Liquid out: felt's part ends at the Liquid block; SideSwap's payout can take hours after. Bitcoin out: it ends once the spend is sent, before its block. In: once the deposit is sent.</p>
+</div>
+
+<div class="device-wrap"><div class="device">
+  <div class="island"></div>
+  <div class="statusbar">9:41</div>
+  <div class="nav"><svg class="back" viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>Quantum vault</div>
+  <div class="screen" id="screen"></div>
+  <div class="bar"></div>
+  <button class="cta" id="cta"><span class="lab"><span id="ctaA">Back to Home</span></span></button>
+  <div class="home-ind"></div>
+</div></div>
+
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Finish</button>
+  <button class="proto-picker-item">Settled card</button>
+  <button class="proto-picker-item">In place</button>
+  <span class="proto-picker-gap" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<script>
+{
+const app = { vault: 'liquid', dir: 'out', variant: 0, timer: null };
+const $ = (id) => document.getElementById(id);
+
+/* ---------- the words, for each vault and direction ---------- */
+function words() {
+  const out = app.dir === 'out';
+  if (app.vault === 'liquid') {
+    return out ? {
+      amount: '32,865', running: 'Moving to Bitcoin', runningLine: 'Waiting for the Liquid block',
+      line: 'Nothing left for you to do. SideSwap is sending your bitcoin, and felt will tell you when it lands.',
+      status: 'On its way to your Bitcoin wallet',
+      card: ['Checked by Blockstream', 'Next Liquid block in about 20 s', 'SideSwap is processing the payout', 'bs'],
+      rows: [['Liquid block', '4,180,975'], ['Network fee', '1,500 sat'], ['Transaction ID', 'dcb5df47…0aed4c1d']],
+    } : {
+      amount: '34,365', running: 'Moving in', runningLine: 'Waiting for SideSwap to send L-BTC',
+      line: 'Nothing left for you to do. Your bitcoin locks into the vault once SideSwap sends it to Liquid.',
+      status: 'On its way into the vault',
+      card: null,
+      rows: [['Sent', '15:36'], ['Network fee', '420 sat'], ['Transaction ID', 'a09002ab…7e97df1d']],
+    };
+  }
+  return out ? {
+    amount: '15,000', running: 'Found it', runningLine: 'Sending the spend',
+    line: "Nothing left for you to do. Your bitcoin is confirming on Bitcoin's main network and will show in your balance shortly.",
+    status: 'On its way to your wallet',
+    card: ['Checked by Espresso', 'Sending the spend', 'Once its block comes', 'es'],
+    rows: [['Sent', '18:42'], ['Expected', 'in about 10 min'], ['Network fee', '2,122 sat']],
+  } : {
+    amount: '15,000', running: 'Moving in', runningLine: 'Sending your bitcoin to the vault',
+    line: 'Nothing left for you to do. It locks in the vault once it is in a Bitcoin block, usually within 10 minutes.',
+    status: 'On its way into the vault',
+    card: null,
+    rows: [['Sent', '18:42'], ['Expected', 'in about 10 min'], ['Network fee', '318 sat']],
+  };
+}
+
+/* ---------- drawings ---------- */
+// The vault's padlock in a 9 by 9 grid of cells: shackle up for a move out.
+function padlock(open, size = 'big') {
+  const g = [];
+  const shackle = open
+    ? ['..xxxxx..', '..x...x..', '..x......', '..x......']
+    : ['..xxxxx..', '..x...x..', '..x...x..', '..x...x..'];
+  const body = ['xxxxxxxxx', 'xxxxxxxxx', 'xxxx.xxxx', 'xxxx.xxxx', 'xxxxxxxxx'];
+  const rows = [...shackle, ...body];
+  rows.forEach((r, y) => [...r].forEach((c, x) => {
+    const on = c === 'x';
+    const green = on && y >= 4 && x >= 3 && x <= 5 && y <= 6;
+    g.push(on ? `<i class="on${green ? ' g' : ''}" style="animation-delay:${180 + y * 40}ms"></i>` : '<i></i>');
+  }));
+  return `<div class="lock">${g.join('')}</div>`;
+}
+function liquidPic(done) {
+  let comb = '';
+  for (let i = 0; i < 4; i++) {
+    const y = 40 + i * 22;
+    const fill = i === 1 ? (done ? 'var(--green)' : 'currentColor') : i < 1 ? 'none' : 'rgba(var(--ink-rgb),0.18)';
+    const stroke = i < 1 ? 'stroke="rgba(var(--ink-rgb),0.45)" stroke-width="1.5"' : '';
+    comb += `<path class="ln" d="M44 ${y + 6} H70"/><rect x="32" y="${y}" width="12" height="12" rx="3" fill="${fill}" ${stroke}/>`;
+  }
+  let fb = '';
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) fb += `<rect x="${176 + c * 11}" y="${44 + r * 12}" width="8" height="8" rx="2" fill="currentColor" opacity="0.3"/>`;
+  return `<div class="pic"><svg viewBox="0 0 280 160"><path class="ln" d="M140 22 V34 H70 M140 34 H210 V40"/><path class="ln" d="M70 34 V140"/>${comb}${fb}
+    ${done ? '<path class="lit" d="M44 68 H70 V34 H140 V22"/>' : ''}
+    <rect x="132" y="6" width="16" height="16" rx="4" fill="${done ? 'var(--green)' : 'currentColor'}"/></svg></div>`;
+}
+function bitcoinPic(done) {
+  const cells = (n) => Array.from({ length: n }, () => '<i></i>').join('');
+  const yours = done || app.dir === 'in' ? '' : '';
+  const blocks = [['Next', 'about 10 min', true], ['978,929', '4 min ago'], ['978,928', '15 min ago'], ['978,927', '23 min ago']];
+  return `<div class="blocks">${blocks.map(([h, t, mine]) => `<div class="b${mine && done ? '' : ''}"><div class="h">${mine ? 'Yours' : h}</div><div class="sq">${cells(16)}</div><div>${t}</div></div>`).join('')}</div>`;
+}
+function picture(done) { return app.vault === 'liquid' ? liquidPic(done) : bitcoinPic(done); }
+function card(w, done) {
+  if (!w.card) return '';
+  const [title, runLine, doneLine, brand] = w.card;
+  return `<div class="card" data-brand="${brand}"><div class="c run"><i></i><i></i><i></i><i></i></div>
+    <div><div class="t1">${title}</div><div class="t2">${done ? doneLine : runLine}</div></div></div>`;
+}
+function rows(w) { return `<div class="rows">${w.rows.map(([a, b]) => `<div class="r"><span>${a}</span><span>${b}</span></div>`).join('')}</div>`; }
+function hero(w, status, done) {
+  return `<div class="hero"><span class="amt">${w.amount}</span><span class="unit">sat</span></div>
+    <div class="status"${done ? ' data-done' : ''}>${status}</div>`;
+}
+
+/* ---------- the three ways to say it ---------- */
+const VARIANTS = [
+  {
+    name: 'Finish',
+    axis: 'The move gets a screen of its own: the vault\'s padlock in cells, "Move complete", one line, and Back to Home.',
+    when: 'Nobody can miss that it is over. It reads like felt\'s other finishes (a payment received), and the padlock lights row by row the way a vault receipt does. What is still happening sits under it, in the one card.',
+    cost: 'The vault itself, its picture, the amount\'s place and the receipt rows, steps away at the end, so the screen changes more than anywhere else in the move.',
+    render(w, done) {
+      const running = `<div class="content">${hero(w, '', false)}${picture(false)}<div class="words"><div class="h">${w.running}</div><div class="l">${w.runningLine}</div></div>${card(w, false)}${rows(w)}</div>`;
+      const finished = `<div class="finish"><div class="lockwrap">${padlock(app.dir === 'out')}</div>
+        <div class="title">Move complete</div>
+        <div class="amt2">${w.amount} sat ${app.dir === 'out' ? (app.vault === 'liquid' ? 'on its way to your wallet' : 'on its way to your wallet') : 'on its way into the vault'}</div>
+        <div class="line">${w.line}</div>${card(w, true)}</div>`;
+      return `<div class="stack" style="height:100%"><div class="face" data-k="run"${done ? ' data-off' : ''}>${running}</div><div class="face" data-k="done"${done ? '' : ' data-off'} style="position:relative;height:100%">${finished}</div></div>`;
+    },
+  },
+  {
+    name: 'Settled card',
+    axis: 'The vault screen stays; one green-tinted block under the amount says "Move complete" with the line.',
+    when: 'You stay on the vault you were watching, and the one thing that changes is a single block at the top, where the eye already is. The padlock in small cells ties it to the vault.',
+    cost: 'Green fill is new on the vault screen: the found colour has only ever been cells and lines there. And the picture below still shows the step that is running.',
+    render(w, done) {
+      const settle = `<div class="settle">${padlock(app.dir === 'out', 'small')}<div><div class="t1">Move complete</div><div class="t2">${w.line}</div></div></div>`;
+      return `<div class="content">${hero(w, done ? '' : '', false)}
+        <div class="stack"><div class="face"${done ? ' data-off' : ''} style="min-height:1px"></div><div class="face"${done ? '' : ' data-off'}>${settle}</div></div>
+        ${picture(done)}<div class="words"><div class="h">${w.running}</div><div class="l">${done ? '' : w.runningLine}</div></div>${card(w, done)}${rows(w)}</div>`;
+    },
+  },
+  {
+    name: 'In place',
+    axis: 'Nothing new is drawn: the heading under the picture becomes "Move complete", its line says there is nothing to do, and the button says Back to Home.',
+    when: 'The quietest: it is today\'s screen with words that finally say it is over, so nothing jumps. Closest to how felt says every other stage.',
+    cost: 'It is the same place that said "Back in your wallet" today, and that was easy to miss. The words carry it alone.',
+    render(w, done) {
+      return `<div class="content">${hero(w, done ? w.status : '', done)}${picture(done)}
+        <div class="words stack"><div class="face"${done ? ' data-off' : ''}><div class="h">${w.running}</div><div class="l">${w.runningLine}</div></div>
+        <div class="face"${done ? '' : ' data-off'}><div class="h">Move complete</div><div class="l">${w.line}</div></div></div>
+        ${card(w, done)}${rows(w)}</div>`;
+    },
+  },
+];
+
+/* ---------- running it ---------- */
+function show(done) {
+  const w = words();
+  $('screen').innerHTML = VARIANTS[app.variant].render(w, done);
+  setAttr($('cta'), 'data-hide', !done);
+}
+function setAttr(el, n, on) { if (on) el.setAttribute(n, ''); else el.removeAttribute(n); }
+function mount() {
+  clearTimeout(app.timer);
+  show(false);
+  // render the finished state into the same DOM, then flip it, so its entrance animates
+  app.timer = setTimeout(() => {
+    const w = words();
+    $('screen').querySelectorAll('.face').forEach(f => f.toggleAttribute('data-off'));
+    if (app.variant === 1) { // the settled card's picture and words change with it
+      show(true);
+    }
+    setAttr($('cta'), 'data-hide', false);
+  }, 1400);
+  renderAbout();
+}
+window.__seek = (done, opts = {}) => {
+  Object.assign(app, opts);
+  if (opts.mode) document.body.dataset.mode = opts.mode;
+  clearTimeout(app.timer);
+  document.body.dataset.still = '';
+  show(done);
+  document.querySelectorAll('.lock i.on').forEach(i => { i.style.opacity = 1; i.style.transform = 'none'; });
+  return 1;
+};
+
+function renderAbout() {
+  const v = VARIANTS[app.variant];
+  $('about').innerHTML = `<p class="rec">Recommended: Finish. It is the one that cannot be missed, and it is how felt already ends a payment.</p>
+    <b>${app.variant + 1}. ${v.name}</b><div class="axis">${v.axis}</div><p>${v.when}</p><p>${v.cost}</p>
+    <p class="fixed">The same in all three: "Move complete" once nothing is left for you to do, one line saying so and what is still happening, Back to Home as the only button, and the vault ready again on its own once you leave. Both vaults and both directions end this way.</p>`;
+  $('aboutLine').innerHTML = `<b>${v.name}.</b> ${v.axis}`;
+}
+
+function seg(id, fn) {
+  const el = $(id);
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    el.querySelectorAll('button').forEach(x => x.toggleAttribute('data-on', x === b));
+    fn(b.dataset.v);
+  }));
+}
+seg('segVault', v => { app.vault = v; mount(); });
+seg('segDir', v => { app.dir = v; mount(); });
+seg('segMode', v => { document.body.dataset.mode = v; });
+$('again').addEventListener('click', mount);
+
+/* picker wiring (PICKER.md) */
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+function moveHighlight() { const el = items[current]; highlight.style.width = el.offsetWidth + 'px'; highlight.style.transform = `translateX(${el.offsetLeft}px)`; }
+function setActive(i) {
+  if (i < 0 || i >= VARIANTS.length) return;
+  current = i; app.variant = i;
+  items.forEach((el, j) => { el.toggleAttribute('data-active', j === i); if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current'); });
+  moveHighlight();
+  const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url);
+  requestAnimationFrame(mount);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', mount);
+addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= VARIANTS.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % VARIANTS.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + VARIANTS.length) % VARIANTS.length);
+  else if (e.key === 'r' || e.key === 'R') mount();
+});
+
+/* device fit */
+function fit() {
+  const line = innerWidth <= 1080 ? 44 : 0;
+  const s = Math.min(1, (innerHeight - 110 - line) / (852 + 24), (innerWidth - 40) / (393 + 24));
+  document.querySelector('.device').style.zoom = s;
+  document.querySelector('.device-wrap').style.top = `${16 + 12 * s + line}px`;
+}
+fit(); addEventListener('resize', fit);
+
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= VARIANTS.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>
