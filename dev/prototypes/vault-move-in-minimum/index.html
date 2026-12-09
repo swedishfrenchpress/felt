@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vault Minimum</title>
+<meta name="claude:search" content="A clickable iPhone mock-up of a bitcoin wallet's empty vault screen, in three versions, for when the wallet holds too little to move bitcoin into the vault. Flip between versions with a dark pill at the top, change the wallet's balance, and tap through receiving the rest. A design prototype and variant picker.">
+<style>
+  /*
+    VOICE: felt's own screen, unchanged, so only the fix is judged.
+    IDEA: the vault's empty screen when the wallet holds less than moving in takes.
+    PICTURE: the phone itself, at full size, with the open padlock grid of 79 cells.
+    COLOUR and TYPE: iOS system greys and ink, SF system type, as the app draws them.
+    LAYOUT: notes and controls on the left, the phone on the right; stacked when narrow.
+  */
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fff, #000);
+    --ink: light-dark(#000, #fff);
+    --secondary: light-dark(rgba(60, 60, 67, 0.6), rgba(235, 235, 245, 0.6));
+    --fill: light-dark(rgba(120, 120, 128, 0.16), rgba(120, 120, 128, 0.32));
+    --button: light-dark(#e5e5e7, #2c2c2e);
+    --tabbar: light-dark(#fff, #1c1c1e);
+    --tab-on: light-dark(rgba(120, 120, 128, 0.16), rgba(120, 120, 128, 0.36));
+    --sheet: light-dark(#fff, #1c1c1e);
+    --scrim: light-dark(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.5));
+    --backdrop: light-dark(#ececef, #111113);
+    --page-ink: light-dark(#1d1d1f, #f2f2f4);
+    --page-soft: light-dark(#5e5e66, #a1a1aa);
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+
+  * { box-sizing: border-box; min-width: 0; }
+  html, body { margin: 0; }
+  body {
+    background: var(--backdrop); color: var(--page-ink);
+    font: 16px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow-x: clip;
+  }
+
+  .page {
+    display: grid; grid-template-columns: minmax(0, 320px) auto; gap: 56px;
+    justify-content: center; align-items: start;
+    padding: 84px max(4vw, 16px) 48px;
+  }
+  @media (max-width: 860px) {
+    .page { grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 76px; }
+  }
+
+  /* ---------- the notes beside the phone ---------- */
+  .notes h1 { font-size: 30px; line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 12px; text-wrap: balance; }
+  .notes p { margin: 0 0 12px; color: var(--page-soft); max-width: 62ch; }
+  .notes .rec { color: var(--page-ink); font-weight: 600; }
+  .notes h2 { font-size: 17px; margin: 28px 0 6px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 4px 18px; }
+  .controls button {
+    border: 0; background: none; padding: 8px 0; min-height: 44px; cursor: pointer;
+    font-family: inherit; font-size: 16px; font-weight: 500; line-height: 1; color: var(--page-soft);
+    font-variant-numeric: tabular-nums;
+  }
+  .controls button[aria-pressed="true"] { color: var(--page-ink); text-decoration: underline; text-underline-offset: 4px; }
+  .controls button:focus-visible { outline: 2px solid var(--page-soft); outline-offset: 2px; border-radius: 4px; }
+  .log { min-height: 48px; color: var(--page-ink) !important; }
+  .group { margin-top: 14px; }
+  .group h3 { margin: 0; font-size: 15px; font-weight: 600; }
+  .group .controls { gap: 0 20px; }
+  .group .controls button { min-width: 28px; }
+  .group p.hint { margin: 0; font-size: 14px; }
+
+  /* ---------- the phone ---------- */
+  .phone-col { display: grid; justify-items: center; position: sticky; top: 76px; }
+  @media (max-width: 860px) { .phone-col { position: static; } }
+  .device-wrap { width: 393px; height: 852px; transform-origin: top center; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--bg); color: var(--ink); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.22);
+    user-select: none; -webkit-user-select: none;
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 40; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 39;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg);
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+  .back { position: absolute; top: 56px; left: 16px; width: 44px; height: 44px; display: grid; place-items: center; z-index: 6; }
+
+  #stage { position: absolute; inset: 0; }
+  .screen {
+    position: absolute; inset: 0; overflow-y: auto; scrollbar-width: none;
+    padding: 102px 24px 220px;
+  }
+  .screen::-webkit-scrollbar { display: none; }
+
+  .head { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0 8px; }
+  .pic { width: 140px; height: 140px; display: grid; place-items: center; }
+  .grid { position: relative; width: 115px; height: 115px; }
+  .grid i {
+    position: absolute; border-radius: 28%; background: currentColor; opacity: var(--o);
+    transition: opacity 260ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .grid.filling i { transition-delay: var(--d, 0ms); }
+  .title { font: 600 22px/28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; letter-spacing: -0.01em; margin-top: 12px; }
+  .desc { font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-top: 4px; }
+  .desc.hdesc:empty { display: none; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Named gap: the line under the description. */
+  .gap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 300ms cubic-bezier(0.23, 1, 0.32, 1), opacity 200ms ease-out; }
+  .gap > div { overflow: hidden; }
+  .gap[data-gone] { grid-template-rows: 0fr; opacity: 0; }
+  .gap .lead { font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink); padding-top: 16px; }
+  .gap .sub { font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-top: 2px; }
+
+  /* Filling grid: the amount under the picture. */
+  .fill-label { margin-top: 10px; font: 600 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+
+  /* The level pair. */
+  .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 24px; }
+  .tile {
+    position: relative; border: 0; text-align: left; padding: 14px; border-radius: 16px; cursor: pointer;
+    background: var(--fill); color: var(--ink); font-family: inherit; opacity: 0.72;
+    box-shadow: inset 0 0 0 1px transparent;
+    transition: opacity 200ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .tile[aria-pressed="true"] { opacity: 1; box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.14), rgba(255, 255, 255, 0.14)); }
+  .tile:active { transform: scale(0.97); }
+  .tile canvas { width: 64px; height: 64px; display: block; }
+  .pill {
+    position: absolute; top: 14px; right: 14px; padding: 4px 8px; border-radius: 99px;
+    font: 600 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;
+    background: var(--fill); color: var(--secondary);
+  }
+  .tile[aria-pressed="true"] .pill { background: var(--ink); color: var(--bg); }
+  .tile b { display: block; margin-top: 13px; font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .tile span.s { display: block; margin-top: 2px; font: 400 13px/18px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .cap { font: 400 13px/18px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin: 10px 2px 0; }
+
+  .overline { margin: 28px 0 18px; font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: 0.06em; text-transform: uppercase; color: var(--secondary); }
+  .fact { display: flex; gap: 14px; align-items: flex-start; margin-bottom: 24px; }
+  .mark { flex: none; width: 36px; height: 36px; border-radius: 50%; background: var(--fill); color: var(--secondary); display: grid; place-items: center; font: 600 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .fact b { display: block; font: 500 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .fact div > span { display: block; margin-top: 3px; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+
+  /* The soft bottom bar. */
+  .bar {
+    position: absolute; left: 0; right: 0; bottom: 0; padding: 28px 16px 101px; z-index: 8;
+    background: linear-gradient(to bottom, transparent, var(--bg) 22%);
+  }
+  .bar-face { transition: opacity 160ms ease-out; }
+  .bar-face[data-out] { opacity: 0; transition-duration: 110ms; }
+  .cta {
+    width: 100%; height: 55px; border: 0; border-radius: 28px; background: var(--button); color: var(--ink); cursor: pointer;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;
+    transition: transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .cta:active { transform: scale(0.97); opacity: 0.85; }
+  .cta:focus-visible, .tile:focus-visible { outline: 2px solid var(--secondary); outline-offset: 3px; }
+  .note { margin: 0; height: 55px; display: grid; place-items: center; text-align: center; padding: 0 12px; font: 400 13px/18px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+
+  .tabbar {
+    position: absolute; bottom: 22px; left: 50%; transform: translateX(-50%); z-index: 10;
+    width: 275px; height: 62px; border-radius: 31px; padding: 4px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: var(--tabbar);
+    box-shadow: inset 0 0 0 1px light-dark(rgba(0, 0, 0, 0.08), rgba(255, 255, 255, 0.08));
+  }
+  .tabbar span { height: 54px; border-radius: 27px; display: grid; place-items: center; font: 400 30px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+  .tabbar span.on { background: var(--tab-on); }
+
+  /* Ask on tap: the sheet. */
+  .scrim { position: absolute; inset: 0; z-index: 20; background: var(--scrim); opacity: 0; pointer-events: none; transition: opacity 300ms ease-out; }
+  .scrim[data-open] { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 21; border-radius: 40px; background: var(--sheet);
+    padding: 10px 24px 24px; transform: translateY(calc(100% + 16px));
+    transition: transform 420ms cubic-bezier(0.32, 0.72, 0, 1); touch-action: none;
+  }
+  .sheet[data-open] { transform: translateY(0); }
+  .sheet[data-dragging] { transition: none; }
+  .grabber { width: 36px; height: 5px; border-radius: 3px; background: var(--fill); margin: 0 auto 14px; }
+  .sheet .head .title { margin-top: 6px; }
+  .rows { margin: 22px 4px 22px; }
+  .row { display: flex; justify-content: space-between; gap: 12px; padding: 7px 0; font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .row span:first-child { color: var(--secondary); }
+  .row span:last-child { font-variant-numeric: tabular-nums; font-weight: 500; }
+  .cta.ink { background: var(--ink); color: var(--bg); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grid i, .gap, .bar-face, .cta, .tile, .scrim { transition: none; }
+    .grid.filling i { transition-delay: 0ms; }
+    .sheet { transition: opacity 200ms ease-out, transform 0s; }
+  }
+
+  /* ---------- picker: harness chrome, from the prototype skill's spec ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-divider { width: 1px; height: 16px; margin: 0 4px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker-replay { padding: 0 10px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+</style>
+</head>
+<body>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Ask on tap</button>
+  <button class="proto-picker-item">Named gap</button>
+  <button class="proto-picker-item">Filling grid</button>
+  <span class="proto-picker-divider" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<main class="page">
+  <section class="notes">
+    <h1>Too little to move in</h1>
+    <p class="rec">Now open on Ask on tap, your pick, with no hero description. The sheet line opens on C, your Named gap wording moved into the sheet; I recommend it with title A and rows A.</p>
+    <p>Examples use a wallet of ₿4,200, a minimum of ₿10,000, about ₿2,100 to move back and about ₿300 to move in, at today's fees.</p>
+    <h2>Copy</h2>
+    <div id="copy"></div>
+    <h2>Wallet holds</h2>
+    <div class="controls" id="bals"></div>
+    <h2>This version</h2>
+    <p id="vabout"></p>
+    <h2>Last tap</h2>
+    <p class="log" id="log">Tap the button on the phone. Receive pretends the rest arrives, so you can see the whole way in.</p>
+  </section>
+
+  <div class="phone-col">
+    <div class="device-wrap" id="wrap">
+      <div class="device" id="device">
+        <div class="island"></div>
+        <div class="statusbar">
+          <span>21:39</span>
+          <span class="icons">
+            <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1" opacity=".35"/><rect x="15" y="0" width="3" height="12" rx="1" opacity=".35"/></svg>
+            <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+            <svg width="27" height="13" viewBox="0 0 27 13"><rect x=".5" y=".5" width="23" height="12" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="11" height="9" rx="2" fill="currentColor"/><rect x="25" y="4.5" width="1.5" height="4" rx=".75" fill="currentColor" opacity=".4"/></svg>
+          </span>
+        </div>
+        <div class="back" aria-hidden="true">
+          <svg width="13" height="22" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 2 11l9 9"/></svg>
+        </div>
+        <div id="stage"></div>
+        <div class="tabbar" aria-hidden="true">
+          <span><svg width="22" height="26" viewBox="0 0 22 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2v21M3 15l8 8 8-8"/></svg></span>
+          <span class="on">₿</span>
+          <span><svg width="22" height="26" viewBox="0 0 22 26" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M11 24V3M3 11l8-8 8 8"/></svg></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+  const MIN = 10000, BACK_FEE = 2100, MOVE_IN = 300, AFTER = 15000;
+  const fmt = (n) => '₿' + n.toLocaleString('en-US');
+  const S = { bal: 4200, waiting: false, level: 72, incoming: 0 };
+  // The copy chosen for each part. A is the recommended option everywhere.
+  const C = { htitle: 'A', hdesc: 'E', htail: 'C', feeIn: 'A', head: 'C', sub: 'C', btn: 'B', flabel: 'A', fdesc: 'A', fready: 'A', stitle: 'A', sline: 'C', srows: 'A', wait: 'A', fact: 'A' };
+  // With the fee to move in counted, the wallet needs the minimum plus that fee.
+  const target = () => MIN + (C.feeIn === 'A' ? MOVE_IN : 0);
+  const enough = () => S.bal >= target();
+  const ready = () => enough() && !S.waiting;
+  const need = () => Math.max(0, target() - S.bal);
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)');
+  const logEl = document.getElementById('log');
+  const log = (t) => { logEl.textContent = t; };
+  let timers = [];
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+  // ---------- the vault's 79 cells: nine rows of nine, the last of seven, centred ----------
+  const OPEN = ['...###...', '..#...#..', '..#...#..', '..#......', '.#######.', '.###.###.', '.###.###.', '.#######.', '.........'];
+  const CELLS = [];
+  for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) if (r < 8 || (c >= 1 && c <= 7)) CELLS.push({ r, c, lock: OPEN[r][c] === '#' });
+  // Fill order for the filling grid: bottom row first, left to right, like liquid in a block.
+  const FILL = CELLS.map((x, i) => i).sort((a, b) => CELLS[b].r - CELLS[a].r || CELLS[a].c - CELLS[b].c);
+
+  function gridHTML(size, id) {
+    const pitch = size / 9, cell = pitch * 0.62;
+    return `<div class="grid" id="${id}" style="width:${size}px;height:${size}px">` + CELLS.map((x) =>
+      `<i style="left:${(x.c + 0.5) * pitch - cell / 2}px;top:${(x.r + 0.5) * pitch - cell / 2}px;width:${cell}px;height:${cell}px"></i>`).join('') + '</div>';
+  }
+  // Plain padlock tones, as the app draws them (lock 0.55 at Level 72, 0.78 at Level 80).
+  function toneGrid(el) {
+    const lock = S.level === 80 ? 0.78 : 0.55;
+    [...el.children].forEach((n, i) => n.style.setProperty('--o', CELLS[i].lock ? lock : 0.2));
+  }
+  // The filling grid: cells lit from the bottom up, in step with the balance.
+  function fillGrid(el, animate) {
+    const lit = Math.round(CELLS.length * Math.min(1, S.bal / MIN));
+    const on = new Set(FILL.slice(0, lit));
+    el.classList.toggle('filling', animate && !reduce.matches);
+    [...el.children].forEach((n, i) => {
+      const k = FILL.indexOf(i), isOn = on.has(i), lock = CELLS[i].lock;
+      n.style.setProperty('--d', (k * 12) + 'ms');
+      n.style.setProperty('--o', isOn ? (lock ? 1 : 0.6) : (lock ? 0.3 : 0.1));
+    });
+  }
+
+  // ---------- the rest of the screen, as it ships ----------
+  const ink = () => getComputedStyle(document.getElementById('device')).color;
+  function drawWork(cv, lit) {
+    const dpr = Math.min(devicePixelRatio || 1, 3) * 1.5, s = 64;
+    cv.width = s * dpr; cv.height = s * dpr;
+    const x = cv.getContext('2d'); x.scale(dpr, dpr); x.fillStyle = ink();
+    const p = s / 16, c = p * 0.64;
+    for (let i = 0; i < 256; i++) {
+      x.globalAlpha = i < lit ? (lit === 1 ? 0.96 : 0.84) : 0.14;
+      const cx = (i % 16 + 0.5) * p, cy = (Math.floor(i / 16) + 0.5) * p, w = lit === 1 && i === 0 ? c + 1.2 : c;
+      x.beginPath(); x.roundRect(cx - w / 2, cy - w / 2, w, w, w * 0.28); x.fill();
+    }
+  }
+  const pairHTML = () => `
+    <div class="pair">
+      <button class="tile" data-level="72" aria-pressed="${S.level === 72}"><canvas data-lit="1"></canvas><span class="pill">72</span><b>Seconds</b><span class="s">Lighter, 1 in 2⁷²</span></button>
+      <button class="tile" data-level="80" aria-pressed="${S.level === 80}"><canvas data-lit="256"></canvas><span class="pill">80</span><b>Minutes</b><span class="s">Espresso's, 1 in 2⁸⁰</span></button>
+    </div>
+    <p class="cap">Same network fee either way. The level is locked once funded.</p>`;
+  const FACTS = {
+    72: [['7×', 'Moving back costs more', "About seven ordinary payments' worth of network fee. Same at every level."],
+         ['clock', 'Moving back takes seconds', "Your iPhone tries about 14.5 million transactions on average until nine of the vault's 79 secrets fit."],
+         ['!', 'Experimental (Level 72)', "New and unaudited, and lighter than Espresso's default (1 in 2⁷² per try while your spend waits for a block), so opening takes seconds. Only use an amount you could lose."]],
+    80: [['7×', 'Moving back costs more', "About seven ordinary payments' worth of network fee. Same at every level."],
+         ['clock', 'Moving back takes minutes', "Your iPhone tries about 3.7 billion transactions on average until nine of the vault's 79 secrets fit. You can pause and resume."],
+         ['!', 'Experimental (Level 80)', "Espresso's default: 256× harder to forge per try (1 in 2⁸⁰) while your spend waits for a block. Still new and unaudited. Only use an amount you could lose."]],
+  };
+  const clock = '<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="7.2"/><path d="M9 4.8V9l2.8 1.8"/></svg>';
+  const factRows = () => FACTS[S.level].map(([m, t, d], i) => {
+    if (i === 0 && C.fact === 'B') d = `About seven ordinary payments' worth of network fee, about ${fmt(BACK_FEE)} at today's fees. Same at every level.`;
+    return `<div class="fact"><span class="mark">${m === 'clock' ? clock : m}</span><div><b>${t}</b><span>${d}</span></div></div>`;
+  }).join('');
+  const factsHTML = () => `<p class="overline">What to know</p><div id="facts">${factRows()}</div>`;
+  const heroTitle = () => say('htitle');
+  const heroDesc = () => [say('hdesc'), say('htail')].filter(Boolean).join(' ');
+
+  function screenHTML(head) {
+    return `<div class="screen" id="screen">${head}${pairHTML()}${factsHTML()}</div>
+      <div class="bar"><div class="bar-face" id="face"></div></div>`;
+  }
+  function wireShared(root, onLevel) {
+    root.querySelectorAll('canvas[data-lit]').forEach((cv) => drawWork(cv, +cv.dataset.lit));
+    root.querySelectorAll('.tile').forEach((t) => t.addEventListener('click', () => {
+      S.level = +t.dataset.level;
+      root.querySelectorAll('.tile').forEach((o) => o.setAttribute('aria-pressed', String(o === t)));
+      root.querySelector('#facts').innerHTML = factRows();
+      onLevel();
+    }));
+  }
+
+  // The bar: a button or the waiting note, swapped with a quick cross-fade.
+  function setBar(root, html, onTap, animate = true) {
+    const face = root.querySelector('#face');
+    const apply = () => {
+      face.innerHTML = html;
+      const b = face.querySelector('button'); if (b) b.addEventListener('click', onTap);
+      face.removeAttribute('data-out');
+    };
+    if (!animate || reduce.matches || face.innerHTML === html) return apply();
+    face.setAttribute('data-out', '');
+    later(apply, 110);
+  }
+  const button = (label, cls = '') => `<button class="cta ${cls}">${label}</button>`;
+  const waitingNote = () => `<p class="note num">${C.wait === 'A'
+    ? 'Your bitcoin is on its way. You can move it in once it is in a block.'
+    : `${fmt(S.incoming)} is on its way. Once it is in a block, you can move it in.`}</p>`;
+
+  // Receiving the rest, pretended: the Receive tab opens, the payment arrives, then lands in a block.
+  function pretendReceive(update) {
+    S.incoming = AFTER - S.bal;
+    log(`Opens the Receive tab. Pretending ${fmt(S.incoming)} arrives and lands in a block.`);
+    S.waiting = true; update(true);
+    later(() => { S.bal = AFTER; S.waiting = false; update(true); syncBals(); }, 2600);
+  }
+  const moveIn = () => log("Opens Send with the vault's address, as Move bitcoin in does today.");
+
+  // ---------- the copy options ----------
+  const b = () => fmt(S.bal), min = fmt(MIN), back = fmt(BACK_FEE);
+  const COPY = {
+    htitle: { title: 'Hero title', only: null, opts: {
+      A: () => 'Nothing in the Vault',
+      B: () => 'The Vault Is Empty',
+      C: () => 'Nothing in the Vault Yet' } },
+    hdesc: { title: 'Hero description', only: null, opts: {
+      A: () => 'A key and 79 hash-locked secrets guard bitcoin here. A forged signature alone can\'t move it.',
+      B: () => 'Guarded by a key and 79 hash-locked secrets. Forging the key\'s signature, as a quantum computer one day might, is not enough to redirect your spend.',
+      C: () => 'To move, bitcoin here needs a signature and nine of its 79 hash-locked secrets. A quantum computer that forged the signature would still need those nine to fit its own spend, before yours is in a block.',
+      D: () => 'Bitcoin here is locked by hashes, not by a signature a quantum computer could forge.',
+      E: () => '' } },
+    htail: { title: 'Hero, how it moves', only: null, opts: {
+      A: () => 'One payment moves it in, and one spend moves it all back out.',
+      B: () => 'It moves in with one payment and leaves all at once.',
+      C: () => '',
+      D: () => 'It moves in, and back out, all at once.' } },
+    feeIn: { title: 'Amount still needed', only: null, opts: { A: () => 'Counts the fee to move in', B: () => 'Leaves it out' } },
+    head: { title: 'Headline', only: 1, opts: {
+      A: () => `Moving in takes ${min} or more`,
+      B: () => `The vault takes ${min} or more`,
+      C: () => `${min} is the least you can move in` } },
+    sub: { title: 'Second line', only: 1, opts: {
+      A: () => (S.bal > 0 ? `You have ${b()} in a block. ` : '') + `At today's fees, moving back costs about ${back}, and the minimum keeps that to no more than a third.`,
+      B: () => (S.bal > 0 ? `You have ${b()}. ` : '') + `Moving back costs about ${back} at today's fees, so the vault holds at least three times that.`,
+      C: () => (S.bal > 0 ? `You have ${b()}. ` : '') + 'With less, moving back would eat too much of it.' } },
+    btn: { title: 'Button', only: 1, opts: {
+      A: () => S.bal > 0 ? `Receive ${fmt(need())} more` : `Receive ${fmt(need())}`,
+      B: () => `Receive at least ${fmt(need())}`,
+      C: () => 'Receive bitcoin' } },
+    flabel: { title: 'Label under the grid', only: 2, opts: {
+      A: () => `${b()} of ${min}`,
+      B: () => `${b()} of the ${min} to move in` } },
+    fdesc: { title: 'Sentence added to the description', only: 2, opts: {
+      A: () => `Moving in takes ${min} or more, so the fee to move back stays no more than a third of it.`,
+      B: () => `Moving in takes ${min} or more. At today's fees, moving back costs about ${back}.` } },
+    fready: { title: 'Label once there is enough', only: 2, opts: {
+      A: () => `${b()}, enough to move in`,
+      B: () => 'Ready to move in' } },
+    stitle: { title: 'Sheet title', only: 0, opts: {
+      A: () => 'Not Enough to Move In',
+      B: () => `${fmt(need())} Short`,
+      C: () => 'Below the Vault Minimum' } },
+    sline: { title: 'Sheet line', only: 0, opts: {
+      A: () => `Moving in takes ${min} or more. At today's fees, moving back costs about ${back}, and the minimum keeps that to no more than a third.`,
+      B: () => `The vault takes ${min} or more, so moving back never costs more than a third of it at today's fees.`,
+      C: () => `${min} is the least you can move in. With less, moving back would eat too much of it.` } },
+    srows: { title: 'Sheet rows', only: 0, opts: {
+      A: () => [['In your wallet', b()], ...(C.feeIn === 'A' ? [['Fee to move in', `about ${fmt(MOVE_IN)}`]] : []), ['Still needed', fmt(need())]],
+      B: () => [['In a block', b()], ['Still needed', fmt(need())]] } },
+    wait: { title: 'While a payment is on its way', only: null, opts: { A: () => 'As it is', B: () => 'Names the amount' } },
+    fact: { title: 'The "Moving back costs more" fact', only: null, opts: { A: () => 'As it is', B: () => "With today's fee" } },
+  };
+  const say = (key) => COPY[key].opts[C[key]]();
+  const barFor = (update, idle) => {
+    if (S.waiting) return [waitingNote(), null];
+    if (ready()) return [button('Move bitcoin in'), moveIn];
+    return idle(update);
+  };
+
+  // ---------- 1. Named gap ----------
+  const named = {
+    about: 'Named gap: words carry the fix. Under the description, one line says the minimum, and one says what you hold and why. The button names how much more to receive. Once there is enough, the line folds away and the button becomes Move bitcoin in.',
+    html() {
+      return screenHTML(`<div class="head"><div class="pic">${gridHTML(115, 'pad')}</div>
+        <div class="title htitle">${heroTitle()}</div><div class="desc hdesc">${heroDesc()}</div>
+        <div class="gap" id="gap"><div><div class="lead num" id="glead"></div><div class="sub num" id="gsub"></div></div></div></div>`);
+    },
+    wire(root) {
+      const pad = root.querySelector('#pad');
+      const update = (animate) => {
+        toneGrid(pad);
+        root.querySelector('#gap').toggleAttribute('data-gone', enough());
+        root.querySelector('#glead').textContent = say('head');
+        root.querySelector('#gsub').textContent = say('sub');
+        const [html, tap] = barFor(update, () => [button(say('btn')), () => pretendReceive(update)]);
+        setBar(root, html, tap, animate);
+      };
+      wireShared(root, () => toneGrid(pad));
+      update(false);
+      return update;
+    },
+  };
+
+  // ---------- 2. Filling grid ----------
+  const filling = {
+    about: 'Filling grid: the picture carries the fix. The open padlock grid fills from the bottom with what the wallet holds, like a block filling with liquid, with the amount under it. The description gains one sentence with the minimum, and the button stays Receive bitcoin. When enough arrives the grid fills to the top.',
+    html() {
+      return screenHTML(`<div class="head"><div class="pic">${gridHTML(115, 'pad')}</div>
+        <div class="fill-label" id="flabel"></div>
+        <div class="title htitle" style="margin-top:6px">${heroTitle()}</div>
+        <div class="desc"><span class="hdesc">${heroDesc()}</span> <span class="num" id="fdesc"></span></div></div>`);
+    },
+    wire(root) {
+      const pad = root.querySelector('#pad');
+      [...pad.children].forEach((n, i) => n.style.setProperty('--o', CELLS[i].lock ? 0.3 : 0.1));
+      const update = (animate) => {
+        fillGrid(pad, animate);
+        root.querySelector('#flabel').textContent = enough() ? say('fready') : say('flabel');
+        root.querySelector('#fdesc').textContent = enough() ? '' : say('fdesc');
+        const [html, tap] = barFor(update, () => [button('Receive bitcoin'), () => pretendReceive(update)]);
+        setBar(root, html, tap, animate);
+      };
+      wireShared(root, () => {});
+      setBar(root, S.waiting ? waitingNote() : button(ready() ? 'Move bitcoin in' : 'Receive bitcoin'), null, false);
+      requestAnimationFrame(() => requestAnimationFrame(() => update(true)));
+      return update;
+    },
+  };
+
+  // ---------- 3. Ask on tap ----------
+  const ask = {
+    about: 'Ask on tap: the interaction changes, the screen does not. The button always reads Move bitcoin in, which is what people look for. With too little, tapping it opens a short sheet with the minimum and what is missing, and Receive bitcoin as its button. Drag it down or tap outside to close.',
+    html() {
+      return screenHTML(`<div class="head"><div class="pic">${gridHTML(115, 'pad')}</div>
+        <div class="title htitle">${heroTitle()}</div><div class="desc hdesc">${heroDesc()}</div></div>`) + `
+        <div class="scrim" id="scrim"></div>
+        <div class="sheet" id="sheet" role="dialog" aria-labelledby="stitle">
+          <div class="grabber"></div>
+          <div class="head">
+            <div class="title num" id="stitle"></div>
+            <div class="desc num" id="sline"></div></div>
+          <div class="rows" id="srows"></div>
+          <div id="sheetbtn"></div>
+        </div>`;
+    },
+    wire(root) {
+      const pad = root.querySelector('#pad');
+      const sheet = root.querySelector('#sheet'), scrim = root.querySelector('#scrim');
+      const open = (on) => { sheet.toggleAttribute('data-open', on); scrim.toggleAttribute('data-open', on); sheet.style.transform = ''; };
+      const update = (animate) => {
+        toneGrid(pad);
+        root.querySelector('#stitle').textContent = say('stitle');
+        root.querySelector('#sline').textContent = say('sline');
+        root.querySelector('#srows').innerHTML = say('srows').map(([k, v]) => `<div class="row"><span>${k}</span><span>${v}</span></div>`).join('');
+        const [html, tap] = barFor(update, () => [button('Move bitcoin in'), () => {
+          log('Opens the sheet: Move bitcoin in is always there, and says why when it cannot go yet.');
+          open(true);
+        }]);
+        setBar(root, html, tap, animate);
+      };
+      const sb = root.querySelector('#sheetbtn');
+      sb.innerHTML = button('Receive bitcoin', 'ink');
+      sb.querySelector('button').addEventListener('click', () => { open(false); pretendReceive(update); });
+      scrim.addEventListener('click', () => open(false));
+      // Drag down to close: follows the finger, closes past 90 pt or on a quick flick.
+      let y0 = null, t0 = 0, dy = 0;
+      sheet.addEventListener('pointerdown', (e) => { if (e.target.closest('button')) return; y0 = e.clientY; t0 = performance.now(); dy = 0; sheet.setPointerCapture(e.pointerId); sheet.setAttribute('data-dragging', ''); });
+      sheet.addEventListener('pointermove', (e) => {
+        if (y0 === null) return;
+        const scale = document.getElementById('wrap').getBoundingClientRect().width / 393;
+        dy = (e.clientY - y0) / scale;
+        sheet.style.transform = `translateY(${dy > 0 ? dy : dy / 6}px)`;
+      });
+      const end = () => {
+        if (y0 === null) return;
+        const v = dy / Math.max(1, performance.now() - t0);
+        y0 = null; sheet.removeAttribute('data-dragging');
+        open(!(dy > 90 || v > 0.5));
+      };
+      sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+      wireShared(root, () => { toneGrid(pad); });
+      update(false);
+      return update;
+    },
+  };
+
+  const variants = [ask, named, filling];
+
+  // ---------- harness ----------
+  const stage = document.getElementById('stage');
+  const vabout = document.getElementById('vabout');
+  const BALS = [0, 4200, 9600, AFTER];
+  const bals = document.getElementById('bals');
+  bals.innerHTML = BALS.map((b) => `<button data-b="${b}">${fmt(b)}</button>`).join('');
+  function syncBals() { bals.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', String(+x.dataset.b === S.bal))); }
+  bals.querySelectorAll('button').forEach((x) => x.addEventListener('click', () => { S.bal = +x.dataset.b; S.waiting = false; syncBals(); mount(current); }));
+  syncBals();
+
+  // The copy controls: the shared parts, then the parts this version uses. A is recommended.
+  let currentUpdate = null;
+  const copyEl = document.getElementById("copy");
+  function renderCopy() {
+    copyEl.innerHTML = Object.entries(COPY).filter(([, g]) => g.only === null || g.only === current).map(([key, g]) =>
+      `<div class="group"><h3>${g.title}</h3><div class="controls">` +
+      Object.keys(g.opts).map((o) => `<button data-k="${key}" data-o="${o}" aria-pressed="${C[key] === o}">${o}${["feeIn", "wait", "fact"].includes(key) ? ": " + g.opts[o]() : (key === "hdesc" || key === "htail") && o === "D" ? ": today\u2019s" : (key === "htail" && o === "C") || (key === "hdesc" && o === "E") ? ": none" : ""}</button>`).join("") +
+      "</div></div>").join("");
+  }
+  copyEl.addEventListener("click", (e) => {
+    const t = e.target.closest("button[data-k]"); if (!t) return;
+    C[t.dataset.k] = t.dataset.o;
+    copyEl.querySelectorAll(`button[data-k="${t.dataset.k}"]`).forEach((x) => x.setAttribute("aria-pressed", String(x === t)));
+    const facts = stage.querySelector("#facts"); if (facts) facts.innerHTML = factRows();
+    stage.querySelectorAll(".htitle").forEach((n) => { n.textContent = heroTitle(); });
+    stage.querySelectorAll(".hdesc").forEach((n) => { n.textContent = heroDesc(); });
+    if (currentUpdate) currentUpdate(false);
+  });
+
+  const wrap = document.getElementById('wrap');
+  function fit() {
+    const narrow = innerWidth <= 860;
+    const avail = narrow ? innerWidth - 40 : Math.min(innerWidth - 420, 9999);
+    const s = Math.min(1, avail / 417, narrow ? 1 : (innerHeight - 110) / 876);
+    wrap.style.transform = `scale(${Math.max(0.5, s)})`;
+    wrap.style.marginBottom = `${(Math.max(0.5, s) - 1) * 852}px`;
+  }
+  addEventListener('resize', fit); fit();
+
+  const picker = document.querySelector('.proto-picker');
+  const highlight = picker.querySelector('.proto-picker-highlight');
+  const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+  const replay = picker.querySelector('.proto-picker-replay');
+  let current = 0;
+
+  function moveHighlight() {
+    const el = items[current];
+    highlight.style.width = el.offsetWidth + 'px';
+    highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+  }
+  function mount(i) {
+    timers.forEach(clearTimeout); timers = [];
+    S.waiting = false;
+    stage.innerHTML = '';
+    requestAnimationFrame(() => {
+      stage.innerHTML = variants[i].html();
+      currentUpdate = variants[i].wire(stage);
+      vabout.textContent = variants[i].about;
+    });
+  }
+  function setActive(i) {
+    if (i < 0 || i >= variants.length) return;
+    current = i;
+    items.forEach((el, j) => {
+      el.toggleAttribute('data-active', j === i);
+      if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+    });
+    moveHighlight();
+    renderCopy();
+    const url = new URL(location);
+    url.searchParams.set('v', i + 1);
+    try { history.replaceState(null, '', url); } catch (e) {}
+    mount(i);
+  }
+  items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+  replay.addEventListener('click', () => mount(current));
+  addEventListener('resize', moveHighlight);
+  document.addEventListener('keydown', (e) => {
+    if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const num = parseInt(e.key, 10);
+    if (num >= 1 && num <= variants.length) setActive(num - 1);
+    else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+    else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+    else if (e.key === 'r' || e.key === 'R') mount(current);
+  });
+  // Redraw the level tiles' canvases when the theme changes.
+  const redraw = () => stage.querySelectorAll('canvas[data-lit]').forEach((cv) => drawWork(cv, +cv.dataset.lit));
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', redraw);
+  const themeWatch = new MutationObserver(redraw);
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+
+  let requested = NaN;
+  try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+  setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+  requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>

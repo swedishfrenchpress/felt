@@ -1991,7 +1991,9 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   one element that says what it shows ("Next block 927,420, in about 7
   minutes. Block 927,419, just now…"). An empty state whose picture shows no
   data (a system glyph, or the vault's open padlock grid) keeps its title and
-  description.
+  description. The empty vault is the exception: its title stands alone,
+  because the level tiles and the facts under it already say what the vault
+  is (2026-12-09).
   Why: the zero balance and the empty upcoming block already say nothing has
   happened yet; words would restate what is on screen.
 - **Home's empty state is the newest blocks:** the upcoming block and the
@@ -2030,6 +2032,21 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   Why: at zero the keypad offers nothing to do, and a button that only opens
   the keypad onto a zero adds a step that leads nowhere.
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+- **Too little to move in** *(2026-12-09, iOS)*. The empty vault always
+  offers Move bitcoin in. When the wallet holds less than the vault's
+  minimum plus about the fee of the payment that moves it in, the button
+  opens `VaultShortfallSheet`: "Not Enough to Move In", one line with the
+  minimum and why ("₿10,000 is the least you can move in. With less, moving
+  back would eat too much of it."), then plain rows for In your wallet, Fee
+  to move in (as "about", while the fee rates are known) and Still needed,
+  and Receive bitcoin in the inverted ink. No picture: the open padlock grid
+  is already behind the sheet. The fee to move in is the normal rate on a
+  153 vB payment (one input of the wallet's, the vault's output and change),
+  so "Move bitcoin in" leads to Send only when Send can pay it. The user
+  picked Ask on tap over a line on the screen (Named gap) and a filling grid
+  in `dev/prototypes/vault-move-in-minimum`.
+  Why: a funded wallet below the minimum used to see only Receive bitcoin,
+  with no reason given, and read it as a deposit the app had missed.
 
 ### Espresso's check
 

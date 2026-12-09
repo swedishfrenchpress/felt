@@ -1,20 +1,19 @@
 import SwiftUI
 import VaultKit
 
-/// The vault with nothing in it: the padlock grid, a title, one line,
-/// the Pair strength chooser (Level 72 vs Level 80), what to know, and the way in.
+/// The vault with nothing in it: the padlock grid, a title, the Pair strength
+/// chooser (Level 72 vs Level 80), what to know, and the way in.
 struct VaultIntroView: View {
     /// What the wallet can do about the vault right now. The button always
-    /// does something: it is never shown switched off. Only moving in is the
-    /// screen's main action; receiving is offered quietly, since it belongs
-    /// to the wallet and has its own tab.
+    /// does something: it is never shown switched off. Moving in is the
+    /// screen's one action, so it is offered whatever the wallet holds.
     enum Way: Equatable {
         /// The wallet holds enough: move some in.
         case moveIn
-        /// The wallet holds too little: receive bitcoin first. The button
-        /// stands alone: a line above it would sit over the facts as they
-        /// scroll under the bar.
-        case receive
+        /// The wallet holds too little. Move bitcoin in is still there, and
+        /// opens a sheet that says the least the vault takes, what the wallet
+        /// holds and what is still needed, with Receive bitcoin as its button.
+        case notEnough(VaultShortfall)
         /// Bitcoin is on its way to the wallet: nothing to do but wait.
         case waiting(note: String)
         /// The wallet's records have not been read yet: nothing is offered.
@@ -31,6 +30,8 @@ struct VaultIntroView: View {
     var onReceive: () -> Void = {}
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The shortfall the sheet shows, as it was when Move bitcoin in was tapped.
+    @State private var shortfall: VaultShortfall?
 
     var body: some View {
         ScrollView {
@@ -45,17 +46,12 @@ struct VaultIntroView: View {
                         .frame(width: 140, height: 140)
                         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: selectedLevel)
                         .accessibilityHidden(true)
-                    VStack(spacing: 4) {
-                        Text("Nothing in the Vault")
-                            .font(.title2.weight(.semibold))
-                            .multilineTextAlignment(.center)
-                            .accessibilityAddTraits(.isHeader)
-                        Text("Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. It moves in, and back out, all at once.")
-                            .font(.body)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
+                    // The title alone: the level tiles and the facts under
+                    // them say what the vault is.
+                    Text("Nothing in the Vault")
+                        .font(.title2.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .accessibilityAddTraits(.isHeader)
                 }
                 .padding(.horizontal, 8)
                 .padding(.top, 20)
@@ -92,11 +88,11 @@ struct VaultIntroView: View {
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
                         .accessibilityIdentifier("vault-move-in")
-                case .receive:
-                    Button("Receive bitcoin", action: onReceive)
+                case .notEnough(let short):
+                    Button("Move bitcoin in") { shortfall = short }
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
-                        .accessibilityIdentifier("vault-receive")
+                        .accessibilityIdentifier("vault-move-in")
                 case .waiting(let note):
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
@@ -115,6 +111,15 @@ struct VaultIntroView: View {
             .padding(.bottom, 16)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .backdropSheet(item: $shortfall) { short in
+            VaultShortfallSheet(shortfall: short, onReceive: onReceive)
+        }
+        // Enough arrived while the sheet was up: it has nothing left to say.
+        .onChange(of: way) { _, newWay in
+            if case .notEnough = newWay { return }
+            shortfall = nil
+        }
+        .bottomSheetBackdropHost()
     }
 
     private func note(_ text: String) -> some View {
