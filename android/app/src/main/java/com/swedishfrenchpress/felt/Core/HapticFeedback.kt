@@ -30,9 +30,9 @@ class WalletHapticPerformer internal constructor(
 
     /**
      * The copy reading's ratchet (`CashuMotion.CopyReading`, iOS
-     * `HapticFeedback.copyReading`): a light low tick for each group of the
+     * `HapticFeedback.copyReading`): a light tick for each group of the
      * address as it lights, 30 ms apart, the last one a little firmer. Where
-     * the vibrator cannot compose low ticks it falls back to one light tap.
+     * the vibrator cannot compose ticks it falls back to one light tap.
      */
     fun copyReading(groups: Int) {
         val times = CopyReading.tickTimes(groups)
@@ -61,7 +61,9 @@ class WalletHapticPerformer internal constructor(
     private fun copyReadingEffect(ticks: Int): VibrationEffect? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         val vibrator = vibrator() ?: return null
-        val tick = VibrationEffect.Composition.PRIMITIVE_LOW_TICK
+        // The plain tick, not the low tick: the low tick is too soft to feel
+        // and outlasts the 30 ms stride, so its ticks run together as a hum.
+        val tick = VibrationEffect.Composition.PRIMITIVE_TICK
         if (!vibrator.areAllPrimitivesSupported(tick)) return null
         // A primitive's delay counts from the end of the one before it, so the
         // tick's own length comes off the stride to keep them 30 ms apart.

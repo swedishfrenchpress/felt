@@ -2639,7 +2639,8 @@ code must be).
    the same thing, and the user picked it from prototyped directions
    (Read-through, over Dot check, Cells and Read-back). Android reads the
    same way on the same clock, its ticks a `VibrationEffect` composition of
-   low ticks (one light tick where the phone has none).
+   plain ticks, not low ticks, which are too soft to feel and too long for
+   the stride (one light tap where the phone has none).
 11. **Leaf unfold** *(added 2026-12-08, iOS; the SHRINCS vault picture)* —
    when a spend is started the live leaf opens. Its 64 chains come out of it
    to a block under the comb, nearest first, each over 0.34 s on the strong

@@ -106,9 +106,14 @@ object CashuMotion {
         const val PEAK_CELL_SIZE = 0.58
         const val PEAK_CORNER_RATIO = 0.28
 
-        /** The ticks: light, and the last one, the end of the address, firmer. */
-        const val TICK_INTENSITY = 0.4f
-        const val LAST_TICK_INTENSITY = 0.65f
+        /**
+         * The ticks: light, and the last one, the end of the address, firmer.
+         * Higher than iOS's 0.4 and 0.65: a composed tick's scale is not Core
+         * Haptics' intensity, and at those values a Pixel's ticks are too weak
+         * to feel.
+         */
+        const val TICK_INTENSITY = 0.8f
+        const val LAST_TICK_INTENSITY = 1f
 
         /** Starts fast, so the first cell moves as the first tick lands. */
         private val riseCurve = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
