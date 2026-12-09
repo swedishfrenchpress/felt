@@ -271,8 +271,25 @@ final class ShrincsVaultController: ObservableObject {
     private var firstSeenAt: [String: Date] = [:]
     private var fundingStartedAt: Date?
     private var spendStartedAt: Date?
+    /// True while the spend's own task is following the move it sent.
+    private var isFollowingSpend = false
+    /// Follows an open peg-out the spend's own task is not following: one
+    /// found after a restart, or one the spend's task was stopped on. It
+    /// asks SideSwap until the peg-out ends, wherever the app is showing.
+    private var pegOutWatch: Task<Void, Never>?
 
     var isMainnet: Bool { state.network == .mainnet }
+
+    /// A move out is still with SideSwap: its order lives only on this
+    /// phone, so deleting the wallet or restoring another loses track of it.
+    var hasOpenPegOut: Bool { activePegOut?.spendTxid != nil }
+
+    /// Added to Settings' delete and replace confirmations while a move out
+    /// is still with SideSwap; empty otherwise.
+    static var openMoveWarning: String {
+        guard shared.hasOpenPegOut else { return "" }
+        return "\n\nA move out of the Liquid vault is still with SideSwap, and only this iPhone is following it. Copy its SideSwap order ID from the move's receipt first."
+    }
 
     var minimumMoveInSats: UInt64 {
         isMainnet ? Self.mainnetMinimumMoveInSats : 10_000
@@ -487,6 +504,8 @@ final class ShrincsVaultController: ObservableObject {
     }
 
     private func resetForDisconnectedWallet() {
+        pegOutWatch?.cancel()
+        pegOutWatch = nil
         seed = nil
         attachedNetwork = nil
         activePegIn = nil
@@ -512,6 +531,8 @@ final class ShrincsVaultController: ObservableObject {
 
         seed = derived
         attachedNetwork = network
+        pegOutWatch?.cancel()
+        pegOutWatch = nil
         isConfiguring = true
         defer { isConfiguring = false }
         errorMessage = nil
@@ -938,28 +959,21 @@ final class ShrincsVaultController: ObservableObject {
             defer { resumeStamp = nil }
             if let spendTxid = pegOut.spendTxid {
                 state.spendTxid = spendTxid
-                resumeTimeline(spendTxid: spendTxid, swap: true, sentAbout: pegOut.createdAt)
+                resumeTimeline(spendTxid: spendTxid, swap: true, sentAbout: pegOut.createdAt, orderId: pegOut.orderId)
                 if movingSats == nil, let expected = pegOut.expectedAmountSats, expected > 0 { movingSats = expected }
                 if let height = try? await LiquidEsplora.confirmedHeight(txid: spendTxid, network: .mainnet) {
                     state.confirmedHeight = height
                     noteBlock(height, txid: spendTxid)
                 }
             }
+            // Whatever SideSwap says, or if it cannot be reached, the order
+            // is followed until it ends: not only while a screen is open.
+            defer { keepWatchingOpenPegOut() }
             if let status = try? await SideSwapClient.pegStatus(orderId: pegOut.orderId, isPegIn: false),
                let entry = status.list.first {
-                if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
-                    state.btcPayoutTxid = payoutTxid
-                    state.btcPayoutSats = entry.payout
-                    if let spendTxid = pegOut.spendTxid { notePayout(payoutTxid, txid: spendTxid) }
-                    pegOutStatusText = "Sent back to your Bitcoin wallet"
-                    clearActivePegOut()
-                    state.stage = .confirmed(path: path)
-                    await refreshBlockstreamCheck()
-                    await wallet?.sync()
+                if await applyPegOut(entry, order: pegOut, path: path, announce: pegOutWatch != nil) {
                     return
                 }
-                pegOutStatusText = Self.describePegOut(entry)
-                notePegOut(entry)
                 if case .confirmed = state.stage {
                     // Already marked confirmed.
                 } else {
@@ -1299,12 +1313,14 @@ final class ShrincsVaultController: ObservableObject {
                     let broadcastStartedAt = Date()
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
-                    self.startTimeline(ShrincsMoveTimeline(
+                    var started = ShrincsMoveTimeline(
                         txid: broadcastTxid,
                         swap: createdPegOut != nil,
                         broadcastStartedAt: broadcastStartedAt,
                         sentAt: Date()
-                    ))
+                    )
+                    started.sideSwapOrderId = createdPegOut?.orderId
+                    self.startTimeline(started)
 
                     self.state.spendTxid = broadcastTxid
                     self.movingSats = utxo.value > fee ? utxo.value - fee : nil
@@ -1341,10 +1357,22 @@ final class ShrincsVaultController: ObservableObject {
                         self.applyAddressHistory(rawTxs, vaultAddress: address, network: network)
                     }
 
-                    // 3) Poll until Liquid confirms (and on mainnet, until SideSwap broadcasts BTC payout).
-                    for _ in 0..<60 {
-                        try? await Task.sleep(for: .seconds(5))
+                    // 3) Follow the move until it ends: Liquid's block, and on mainnet
+                    //    SideSwap's payout, however long that takes. Often at first,
+                    //    gently after (`pegOutPollInterval`).
+                    self.isFollowingSpend = true
+                    defer {
+                        // Stopped before the move ended: the watch takes over.
+                        self.isFollowingSpend = false
+                        self.keepWatchingOpenPegOut()
+                    }
+                    while !Task.isCancelled {
+                        let failed = self.moveTimeline?.sideSwapFailed ?? false
+                        let wait = Self.pegOutPollInterval(sinceSpend: Date().timeIntervalSince(broadcastStartedAt), failed: failed)
+                        try? await Task.sleep(for: .seconds(wait))
                         guard !Task.isCancelled else { return }
+                        // A refresh found the payout first: the move is done.
+                        if network == .mainnet, self.activePegOut?.spendTxid != broadcastTxid { return }
 
                         // Blockstream not reached yet: ask again, so the
                         // timeline's second step does not wait on a tap.
@@ -1373,18 +1401,7 @@ final class ShrincsVaultController: ObservableObject {
                         if network == .mainnet, let order = self.activePegOut,
                            let status = try? await SideSwapClient.pegStatus(orderId: order.orderId, isPegIn: false),
                            let entry = status.list.first {
-                            self.pegOutStatusText = Self.describePegOut(entry)
-                            self.notePegOut(entry)
-                            if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
-                                self.state.btcPayoutTxid = payoutTxid
-                                self.state.btcPayoutSats = entry.payout
-                                self.notePayout(payoutTxid, txid: broadcastTxid)
-                                self.state.utxo = nil
-                                self.clearActivePegOut()
-                                self.state.stage = .confirmed(path: path)
-                                await self.refreshBlockstreamCheck()
-                                await self.wallet?.sync()
-                                HapticFeedback.notification(.success)
+                            if await self.applyPegOut(entry, order: order, path: path, announce: true) {
                                 return
                             }
                         }
@@ -1602,10 +1619,11 @@ final class ShrincsVaultController: ObservableObject {
     /// with it, or a new one marked as picked up now, filled in from what
     /// Liquid, Blockstream and SideSwap still say. Returns whether it was new.
     @discardableResult
-    private func resumeTimeline(spendTxid: String, swap: Bool, sentAbout: Date) -> Bool {
-        if moveTimeline?.txid == spendTxid { return false }
-        if let kept = timelinesByTxid[spendTxid] {
-            moveTimeline = kept
+    private func resumeTimeline(spendTxid: String, swap: Bool, sentAbout: Date, orderId: String? = nil) -> Bool {
+        if moveTimeline?.txid == spendTxid || timelinesByTxid[spendTxid] != nil {
+            if moveTimeline?.txid != spendTxid { moveTimeline = timelinesByTxid[spendTxid] }
+            // A timeline kept by a build that did not store the order yet.
+            if let orderId { updateTimeline(spendTxid) { if $0.sideSwapOrderId == nil { $0.sideSwapOrderId = orderId } } }
             return false
         }
         let now = Date()
@@ -1613,6 +1631,7 @@ final class ShrincsVaultController: ObservableObject {
             txid: spendTxid, swap: swap,
             broadcastStartedAt: min(sentAbout, now), sentAt: min(sentAbout, now), lookupStartedAt: now
         )
+        timeline.sideSwapOrderId = orderId
         timeline.resumedAt = now
         startTimeline(timeline)
         resumeStamp = now
@@ -1707,6 +1726,83 @@ final class ShrincsVaultController: ObservableObject {
                 if timeline.blockAt == nil { timeline.blockAt = stampNow() }
                 if timeline.sideSwapBlocksAt == nil { timeline.sideSwapBlocksAt = stampNow() }
             }
+        }
+    }
+
+    /// What SideSwap says about the open peg-out, applied: the payout has
+    /// landed, SideSwap will not pay it, or it is still going. Returns true
+    /// once the bitcoin is back, when there is nothing more to follow.
+    ///
+    /// SideSwap's states (its API documentation, `peg_status`): Detected,
+    /// Processing, then Done with the payout's txid; or InsufficientAmount,
+    /// final, when the amount does not cover the network fee. There is no
+    /// other failed or refunded state. A failed order stays open, so the
+    /// move keeps saying where the bitcoin is and how to reach SideSwap.
+    private func applyPegOut(
+        _ entry: SideSwapClient.PegTxStatus,
+        order: SideSwapClient.PegOrder,
+        path: ShrincsPath,
+        announce: Bool
+    ) async -> Bool {
+        pegOutStatusText = Self.describePegOut(entry)
+        notePegOut(entry)
+        let txid = order.spendTxid ?? state.spendTxid
+        // The order goes with the move, so its receipt keeps it.
+        if let txid { updateTimeline(txid) { if $0.sideSwapOrderId == nil { $0.sideSwapOrderId = order.orderId } } }
+        if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
+            state.btcPayoutTxid = payoutTxid
+            state.btcPayoutSats = entry.payout
+            if let txid { notePayout(payoutTxid, txid: txid) }
+            pegOutStatusText = "Sent back to your Bitcoin wallet"
+            state.utxo = nil
+            clearActivePegOut()
+            state.stage = .confirmed(path: path)
+            await refreshBlockstreamCheck()
+            await wallet?.sync()
+            if announce { HapticFeedback.notification(.success) }
+            return true
+        }
+        if entry.txState == Self.sideSwapNotPaidState, let txid {
+            updateTimeline(txid) { timeline in
+                let now = stampNow()
+                if timeline.blockAt == nil { timeline.blockAt = now }
+                if timeline.sideSwapBlocksAt == nil { timeline.sideSwapBlocksAt = now }
+                if timeline.sideSwapFailedAt == nil { timeline.sideSwapFailedAt = now }
+                timeline.sideSwapState = entry.txState
+            }
+        }
+        return false
+    }
+
+    /// SideSwap's final state for a peg-out it will not pay.
+    static let sideSwapNotPaidState = "InsufficientAmount"
+
+    /// How long to wait before asking about an open peg-out again: every 5
+    /// seconds for the first five minutes after the spend, while Liquid's
+    /// blocks and a quick payout come; once a minute after that; and every
+    /// 15 minutes once SideSwap has said it will not pay, in case its support
+    /// sets it right.
+    nonisolated static func pegOutPollInterval(sinceSpend: TimeInterval, failed: Bool) -> TimeInterval {
+        if failed { return 15 * 60 }
+        return sinceSpend < 5 * 60 ? 5 : 60
+    }
+
+    /// Follows an open peg-out the spend's own task is not following, until
+    /// it ends: after a restart, or once the vault screen is closed. Each
+    /// look is an ordinary refresh, so the vault screen, Home's vault row and
+    /// History all see what it finds.
+    private func keepWatchingOpenPegOut() {
+        guard isLive, pegOutWatch == nil, !isFollowingSpend, hasOpenPegOut else { return }
+        pegOutWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                guard let self, let order = self.activePegOut, order.spendTxid != nil, !self.isFollowingSpend else { break }
+                let failed = self.moveTimeline?.sideSwapFailed ?? false
+                let wait = Self.pegOutPollInterval(sinceSpend: Date().timeIntervalSince(order.createdAt), failed: failed)
+                try? await Task.sleep(for: .seconds(wait))
+                guard !Task.isCancelled else { return }
+                await self.refresh()
+            }
+            if !Task.isCancelled { self?.pegOutWatch = nil }
         }
     }
 
