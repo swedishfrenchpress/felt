@@ -8,7 +8,7 @@
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
-<meta name="description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, with a Nerd mode in its authors' own words.">
+<meta name="description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, coming soon, with a Nerd mode in its authors' own words.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="canonical" href="https://feltwallet.com/quantum-vault/shrincs">
@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="felt">
 <meta property="og:url" content="https://feltwallet.com/quantum-vault/shrincs">
 <meta property="og:title" content="How Liquid SHRINCS works: felt">
-<meta property="og:description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, with a Nerd mode in its authors' own words.">
+<meta property="og:description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, coming soon, with a Nerd mode in its authors' own words.">
 <meta property="og:image" content="https://feltwallet.com/img/og.png?v=4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -58,7 +58,7 @@
   <!-- The page's title. With the Tulip theme on, it is all that shows. -->
   <section class="wrap hero">
     <h1>Liquid SHRINCS</h1>
-    <p class="lede">felt's second quantum vault, on the Liquid Network.</p>
+    <p class="lede">felt's second quantum vault, on the Liquid Network. Coming soon.</p>
   </section>
 
   <section class="wrap how" id="how">
@@ -87,7 +87,7 @@
       <div class="under">
         <div class="prose">
           <h2>On Liquid, not Bitcoin.</h2>
-          <p>Liquid can run a contract that checks these signatures today, with no change to Bitcoin. Bitcoin moves into and out of the vault through SideSwap, and is held on Liquid as L-BTC. The signature that guards the vault is post-quantum. Liquid's peg is held by a federation, and the vault does not change that.</p>
+          <p>Liquid can run a contract that checks these signatures today. The contract is written in Simplicity, a language Liquid nodes have run since July 2025. Bitcoin would need a soft fork to run it. Bitcoin moves into and out of the vault through SideSwap, and is held on Liquid as L-BTC. The signature that guards the vault is post-quantum. Liquid's peg is held by a federation, and the vault does not change that.</p>
           <h2>190 spends, and no backup yet.</h2>
           <p>SHRINCS is designed with a second, stateless half that takes over after a restore or once the leaves run out. felt's vault does not have it yet. It signs with its 190 leaves and no more, and after a restore it counts the vault's spends on Liquid to find the next leaf.</p>
         </div>
@@ -187,6 +187,18 @@
           </div>
         </div>
         <div class="words">
+          <p class="felt-note"><strong>felt follows this research version.</strong> Its authors and others have since begun <a href="https://github.com/SHRINCS/shrincs-bip">a draft BIP for Bitcoin</a>, marked experimental and still changing, with different parameters and encodings. felt's vault does not match the draft: a signature valid under one is not valid under the other.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words">
+          <h2>Simplicity, the language of the lock.</h2>
+          <blockquote><p>Simplicity is a typed, combinator-based, functional language without loops and recursion, designed to be used for crypto-currencies and blockchain applications.</p><cite>Russell O'Connor, <a href="https://arxiv.org/abs/1711.03028">Simplicity: A New Language for Blockchains</a></cite></blockquote>
+          <blockquote><p>Owing to its Turing incompleteness, Simplicity is amenable to static analysis that can be used to derive upper bounds on the computational resources needed, prior to execution.</p><cite>Russell O'Connor, <a href="https://arxiv.org/abs/1711.03028">Simplicity: A New Language for Blockchains</a></cite></blockquote>
+          <blockquote><p>It is a low-level, typed functional language designed to be a drop-in alternative for Bitcoin's Tapscript.</p><cite><a href="https://github.com/BlockstreamResearch/simplicity">Simplicity</a>, Blockstream Research</cite></blockquote>
+          <blockquote><p>Developers write SimplicityHL, full nodes execute Simplicity.</p><cite><a href="https://github.com/BlockstreamResearch/SimplicityHL">SimplicityHL</a>, Blockstream Research</cite></blockquote>
+          <p class="felt-note"><strong>How felt uses it.</strong> The vault's lock is a SimplicityHL program that checks one SHRINCS signature against the vault's key. felt fills in the key and compiles the program on the phone. The vault's address is a Taproot address with one way to spend it: its key path uses a point nobody holds the key to, and its one leaf, version 0xbe, commits to the program's hash, its CMR. Each spend carries the program and the signature, and every Liquid node runs it. A spend also carries padding, because Liquid lets a program do work in proportion to the size of the witness that carries it.</p>
           <p class="felt-note"><strong>felt's lock is its own.</strong> It is a Simplicity contract and a Rust signer written by felt from the specification, not Blockstream Research's verifier or library.</p>
         </div>
       </article>
@@ -201,7 +213,7 @@
         </div>
       </article>
 
-      <p class="tiny asof">Taken from Blockstream Research's <a href="https://github.com/BlockstreamResearch/shrincs-specification/tree/85e7794">SHRINCS specification</a> and <a href="https://github.com/BlockstreamResearch/shrincs-cpp">shrincs-cpp</a> (both CC0), Mikhail Kudinov and Jonas Nick's <a href="https://eprint.iacr.org/2025/2203">Hash-based Signature Schemes for Bitcoin</a>, and Jonas Nick's Delving Bitcoin post, as they stood on 9 December 2026.</p>
+      <p class="tiny asof">Taken from Blockstream Research's <a href="https://github.com/BlockstreamResearch/shrincs-specification/tree/85e7794">SHRINCS specification</a> and <a href="https://github.com/BlockstreamResearch/shrincs-cpp">shrincs-cpp</a> (both CC0), Mikhail Kudinov and Jonas Nick's <a href="https://eprint.iacr.org/2025/2203">Hash-based Signature Schemes for Bitcoin</a>, Jonas Nick's Delving Bitcoin post, Russell O'Connor's <a href="https://arxiv.org/abs/1711.03028">Simplicity paper</a>, and Blockstream Research's <a href="https://github.com/BlockstreamResearch/simplicity">Simplicity</a> and <a href="https://github.com/BlockstreamResearch/SimplicityHL">SimplicityHL</a> repositories, as they stood on 9 December 2026.</p>
       <button type="button" class="vbtn" id="nerd-off">Back to the simple version</button>
     </div>
   </section>
