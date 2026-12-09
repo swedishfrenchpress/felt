@@ -551,7 +551,17 @@ final class ShrincsVaultController: ObservableObject {
     }
 
     /// Poll Blockstream Esplora (and active SideSwap orders on mainnet) for live vault state.
+    ///
+    /// Screens ask for this from their own tasks, which are cancelled when the
+    /// screen goes (the Wallet tab's, as soon as the vault is pushed over it).
+    /// The look belongs to the vault, which every screen shares, so it runs in
+    /// a task of its own and always finishes: one cut short would leave a vault
+    /// being read for the first time preparing until a pull to refresh.
     func refresh() async {
+        await Task { await lookAtTheChain() }.value
+    }
+
+    private func lookAtTheChain() async {
         guard isLive, !state.address.isEmpty, !isRefreshing else { return }
         isRefreshing = true
         defer { isRefreshing = false }
