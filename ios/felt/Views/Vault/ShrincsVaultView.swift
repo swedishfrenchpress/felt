@@ -317,15 +317,15 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(state.statefulExhausted
-                             ? "All 190 leaves spent (stateless fallback)"
-                             : (state.stateLost ? "Seed restored (stateless fallback)" : "Signing path (leaf \(pictureLeaf))"))
+                             ? "All 190 leaves spent"
+                             : (state.stateLost ? "Seed restore, a demonstration" : "Signing path (leaf \(pictureLeaf))"))
                             .font(.subheadline.weight(.medium))
                             .foregroundStyle(.primary)
                             .multilineTextAlignment(.leading)
                             .fixedSize(horizontal: false, vertical: true)
                             .contentTransition(.opacity)
                         Text(state.statefulExhausted
-                             ? "Stateful spine is complete; future spends use the stateless subtree"
+                             ? "The stateless backup is a placeholder, so this vault can't sign again"
                              : (state.stateLost
                                 ? "Tap to switch back to live stateful leaf \(pictureLeaf)"
                                 : "Tap to simulate restoring 12 words on a new phone"))
@@ -649,7 +649,7 @@ private enum ShrincsVaultFacts {
             VaultFact(
                 mark: .symbol("arrow.triangle.branch"),
                 title: "Two paths, one public key",
-                detail: "Normal spends use the shallow stateful spine. A single 32-byte key also commits to a stateless fallback subtree."
+                detail: "Normal spends use the shallow stateful spine. The same 32-byte key commits to a stateless branch too, but in felt it is a placeholder that can't sign yet."
             ),
             railFact,
         ]

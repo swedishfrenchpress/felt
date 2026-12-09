@@ -762,10 +762,10 @@ private fun line(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Bo
     return when (stage) {
         // The picture carries no labels, so these name what is in it.
         Stage.Resting -> when {
-            exhausted -> "All $leaves leaves are spent, so the backup on the right signs from here."
-            stateless -> "Backup path: five FORS trees under two signing layers, on the right branch of the same key."
+            exhausted -> "All $leaves leaves are spent. The backup on the right is only a placeholder, so this vault can't sign again."
+            stateless -> "A demonstration of the backup path. In felt the right branch of your key is a placeholder that can't sign yet."
             caption.movingIn -> "Leaf $leaf of $leaves signs the first spend once your bitcoin is in."
-            else -> "Leaf $leaf of $leaves signs your next spend. The backup on the right takes over after a restore."
+            else -> "Leaf $leaf of $leaves signs your next spend. The backup on the right is a placeholder for now."
         }
         Stage.Signing -> if (stateless) {
             "Your phone readies the spend, then signs with the backup trees and each signing layer."
@@ -782,7 +782,8 @@ private fun line(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Bo
         Stage.Confirmed -> if (stateless) {
             "${caption.network} checked the backup branch against your key.\nThe backup branch signs the next spend."
         } else {
-            val next = if (leaf >= leaves) "The backup branch signs the next spend." else "Leaf ${leaf + 1} signs the next spend."
+            // The last leaf has signed: felt has no stateless signer yet, so say so.
+            val next = if (leaf >= leaves) "That was the last leaf. Don't send to this vault again." else "Leaf ${leaf + 1} signs the next spend."
             "${caption.network} checked leaf $leaf against your key.\n$next"
         }
     }
@@ -867,8 +868,8 @@ private fun Passing(shown: Boolean, reduceMotion: Boolean, content: @Composable 
 private fun summary(leaf: Int, stateless: Boolean, phase: ShrincsPicturePhase): String {
     val leaves = ShrincsVaultState.MAX_STATEFUL_LEAVES
     val path = when {
-        leaf > leaves -> "All $leaves stateful leaves are spent, so the stateless fallback signs."
-        stateless -> "The stateless fallback signs."
+        leaf > leaves -> "All $leaves stateful leaves are spent. The stateless backup is a placeholder, so this vault can't sign again."
+        stateless -> "A demonstration of the stateless backup, which felt can't sign with yet."
         else -> "Stateful leaf $leaf of $leaves signs next."
     }
     val now = when (phase) {

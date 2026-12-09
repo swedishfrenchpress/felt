@@ -419,8 +419,8 @@ private fun SeedRestoreRow(state: ShrincsVaultState, leaf: Int, enabled: Boolean
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = when {
-                    exhausted -> "All 190 leaves spent (stateless fallback)"
-                    state.stateLost -> "Seed restored (stateless fallback)"
+                    exhausted -> "All 190 leaves spent"
+                    state.stateLost -> "Seed restore, a demonstration"
                     else -> "Signing path (leaf $leaf)"
                 },
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
@@ -428,7 +428,7 @@ private fun SeedRestoreRow(state: ShrincsVaultState, leaf: Int, enabled: Boolean
             )
             Text(
                 text = when {
-                    exhausted -> "The stateful spine is complete; future spends use the stateless subtree"
+                    exhausted -> "The stateless backup is a placeholder, so this vault can't sign again"
                     state.stateLost -> "Tap to switch back to live stateful leaf $leaf"
                     else -> "Tap to simulate restoring 12 words on a new phone"
                 },
@@ -517,7 +517,7 @@ internal fun shrincsFacts(state: ShrincsVaultState): List<VaultFact> = listOf(
     VaultFact(
         VaultFact.Mark.Branch,
         "Two paths, one public key",
-        "Normal spends use the shallow stateful spine. A single 32-byte key also commits to a stateless fallback subtree.",
+        "Normal spends use the shallow stateful spine. The same 32-byte key commits to a stateless branch too, but in felt it is a placeholder that can't sign yet.",
     ),
     VaultFact(
         VaultFact.Mark.Exclamation,
