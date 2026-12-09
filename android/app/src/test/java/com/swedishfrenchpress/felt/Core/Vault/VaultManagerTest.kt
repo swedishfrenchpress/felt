@@ -894,12 +894,34 @@ class VaultManagerTest {
         fees(fastSatPerVb = 9.0)
         vault.refresh()
         val fee = expectedFee(vaultOfTheWords(0), 9.0)
-        assertEquals("the screen's estimate follows", fee, vault.state.value.status?.fee)
+        vault.await("the screen's estimate follows") { it.status?.fee == fee }
 
         val sent = vault.moveBackAndWait()
 
         assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
         assertEquals(fee, store.record?.fee)
+    }
+
+    /**
+     * New fees are never waited on to show the vault: a slow server leaves
+     * the last estimate on screen until the new one is in.
+     */
+    @Test
+    fun anOldEstimateNeverHoldsUpTheVault() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager()
+        protectedVault(vault)
+        val old = expectedFee(vaultOfTheWords(0), 3.0)
+
+        theFeesOnScreenGrowOld()
+        fees(fastSatPerVb = 9.0)
+        engine.holdServerAnswers()
+        withTimeout(5_000) { vault.refresh() }
+        assertEquals(VaultStatus.Stage.Protected, vault.state.value.status?.stage)
+        assertEquals("the last estimate stays meanwhile", old, vault.state.value.status?.fee)
+
+        engine.releaseServerAnswers()
+        vault.await("the new estimate") { it.status?.fee == expectedFee(vaultOfTheWords(0), 9.0) }
     }
 
     @Test

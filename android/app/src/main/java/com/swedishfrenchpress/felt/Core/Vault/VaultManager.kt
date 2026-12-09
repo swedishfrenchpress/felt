@@ -91,6 +91,8 @@ class VaultManager(
     private val mutex = Mutex()
     private var following: Job? = null
     private var moveBackJob: Job? = null
+    /** New rates being asked for while the last estimate stays on screen. */
+    private var renewingEstimate: Job? = null
 
     @Volatile
     private var search: Deferred<*>? = null
@@ -324,11 +326,14 @@ class VaultManager(
                     )
                 }
                 // Known before the first payment in, for the least it may be.
-                if (!includeOnboarding && (mutableState.value.feeEstimate == null || recentRates(network) == null)) {
-                    val estimate = estimateFee(vault, network)
-                    if (!isStill(session, network)) return
-                    // An estimate that could not be loaded again leaves the last one.
-                    if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                if (!includeOnboarding) {
+                    if (mutableState.value.feeEstimate == null) {
+                        val estimate = estimateFee(vault, network)
+                        if (!isStill(session, network)) return
+                        if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                    } else if (recentRates(network) == null) {
+                        renewEstimate(vault, tag, network, session)
+                    }
                 }
                 return
             }
@@ -352,13 +357,17 @@ class VaultManager(
                 save(tag, network, record)
                 continue
             }
-            if (!includeOnboarding && record.fee == null && coin.spentBy == null &&
-                (mutableState.value.feeEstimate == null || recentRates(network) == null)
-            ) {
-                val estimate = estimateFee(vault, network)
-                if (!isStill(session, network)) return
-                // An estimate that could not be loaded again leaves the last one.
-                if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+            if (!includeOnboarding && record.fee == null && coin.spentBy == null) {
+                if (mutableState.value.feeEstimate == null) {
+                    // The first estimate is waited for, so the screen opens with it.
+                    val estimate = estimateFee(vault, network)
+                    if (!isStill(session, network)) return
+                    if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                } else if (recentRates(network) == null) {
+                    // An old one is never waited on: the vault's screen is
+                    // shown at once with it, and the new one replaces it.
+                    renewEstimate(vault, tag, network, session)
+                }
             }
 
             val stage = when {
@@ -840,6 +849,34 @@ class VaultManager(
                         elapsedBeforePause = priorElapsed + progress.elapsed,
                     ).encode(),
                 )
+            }
+        }
+    }
+
+    /**
+     * Works the estimate out again from new rates without holding up the
+     * screen or the next look at the wallet: the last one stays shown until
+     * the new one is in, and one that cannot be loaded leaves it in place.
+     */
+    private fun renewEstimate(vault: Vault, tag: String, network: BitcoinNetwork, session: Int) {
+        if (renewingEstimate?.isActive == true) return
+        renewingEstimate = scope.launch {
+            val estimate = estimateFee(vault, network) ?: return@launch
+            mutex.withLock {
+                // Cleared meanwhile: another wallet or vault is on screen.
+                if (!isStill(session, network) || mutableState.value.feeEstimate == null) return@withLock
+                val feeDecided = load(tag, network).fee != null
+                mutableState.update { state ->
+                    // On screen at once, unless the vault moved on or its fee was decided meanwhile.
+                    val shown = state.status?.takeIf {
+                        !feeDecided && it.address == vault.address &&
+                            (it.stage == VaultStatus.Stage.Protected || it.stage == VaultStatus.Stage.MovingIn)
+                    }
+                    state.copy(
+                        feeEstimate = estimate,
+                        status = shown?.copy(fee = estimate) ?: state.status,
+                    )
+                }
             }
         }
     }
