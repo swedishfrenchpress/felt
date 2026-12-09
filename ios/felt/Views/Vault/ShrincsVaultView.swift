@@ -435,7 +435,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
                         .accessibilityIdentifier("shrincs-move-in")
-                    case .receive:
+                    case .receive, .notEnough:
                         Button("Receive bitcoin") {
                             HapticFeedback.selection()
                             onReceive?()
@@ -522,7 +522,7 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             if controller.isPreparingMoveIn { return 10 }
             switch way {
             case .moveIn: return 1
-            case .receive: return 11
+            case .receive, .notEnough: return 11
             case .waiting: return 12
             case .unknown: return 13
             }

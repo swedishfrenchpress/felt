@@ -7,6 +7,8 @@ import VaultKit
 enum VaultCatalogPage: String {
     case row = "vault-row"
     case intro = "vault-intro"
+    /// The sheet Move bitcoin in opens when the wallet holds too little.
+    case short = "vault-short"
     case movingIn = "vault-moving-in"
     case movingInLate = "vault-moving-in-late"
     case protected = "vault-protected"
@@ -218,6 +220,16 @@ struct VaultCatalogView: View {
                 }
             case .intro:
                 VaultIntroView(selectedLevel: data == .worst ? .level80 : .level72) {}
+            case .short:
+                // Empty: nothing held and no fee known. Worst: a fee spike.
+                VaultShortfallSheet(
+                    shortfall: VaultShortfall(
+                        least: data == .worst ? 1_590_000 : 10_000,
+                        held: data == .empty ? 0 : (data == .worst ? 1_234_567 : 4_200),
+                        moveInFee: data == .empty ? nil : (data == .worst ? 81_000 : 306)
+                    ),
+                    onReceive: {}
+                )
             case .movingIn:
                 vault(.movingIn)
             case .movingInLate:

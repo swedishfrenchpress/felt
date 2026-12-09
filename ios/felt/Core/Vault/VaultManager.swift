@@ -32,6 +32,20 @@ final class VaultManager: ObservableObject {
         max(10_000, (feeEstimate ?? 0) * 3)
     }
 
+    /// About the size of the payment that moves bitcoin in, in virtual bytes:
+    /// one of the wallet's own inputs, the vault's output and change.
+    static let moveInVirtualSize: Double = 153
+
+    /// About what the payment that moves bitcoin in pays the network, at the
+    /// speed Send starts on. `nil` until the fee rates are known.
+    private(set) var moveInFee: UInt64?
+
+    /// What the wallet has to hold before it can move in: the least the vault
+    /// takes, and the fee of the payment that moves it in.
+    var amountNeededToMoveIn: UInt64 {
+        minimumAmount + (moveInFee ?? 0)
+    }
+
     /// The vault as the screens draw it. `nil` while no bitcoin is in it.
     @Published private(set) var status: VaultStatus?
     /// Strength chosen for the next empty vault. Fixed once funded.
@@ -254,6 +268,7 @@ final class VaultManager: ObservableObject {
                 record = Record(index: record.index + 1, level: selectedLevel)
                 save(record, mnemonic: mnemonic, network: network)
                 feeEstimate = nil
+                moveInFee = nil
                 status = nil
                 continue
             }
@@ -715,8 +730,9 @@ final class VaultManager: ObservableObject {
     }
 
     private func estimateFee(for vault: Vault, network: BitcoinNetwork) async -> UInt64? {
-        guard let wallet, let rates = try? await ratesForMovingBack(from: wallet, network: network),
-              let destination = try? await wallet.engine.receiveAddress().address,
+        guard let wallet, let rates = try? await ratesForMovingBack(from: wallet, network: network) else { return nil }
+        moveInFee = UInt64((max(rates.normal, FeeRates.floorSatPerVb) * Self.moveInVirtualSize).rounded(.up))
+        guard let destination = try? await wallet.engine.receiveAddress().address,
               let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
         return UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
     }

@@ -138,16 +138,20 @@ struct VaultScreen: View {
 
     /// The vault is filled from the wallet's own balance, so a wallet with
     /// too little has to receive bitcoin first, and wait for it to be in a block.
+    /// Too little is less than the vault's minimum and the fee of the payment
+    /// that moves it in: with only the minimum, Send could not pay that fee.
     private var way: VaultIntroView.Way {
         // Moving in is offered only for a vault read empty from the payments
         // on screen now: never, for a moment after a restore, one already used.
-        guard walletManager.balance < vault.minimumAmount else {
+        guard walletManager.balance < vault.amountNeededToMoveIn else {
             return vault.addressForMovingIn() != nil ? .moveIn : .unknown
         }
         if hasBitcoinOnItsWay {
             return .waiting(note: "Your bitcoin is on its way. You can move it in once it is in a block.")
         }
-        return .receive
+        return .notEnough(VaultShortfall(
+            least: vault.minimumAmount, held: walletManager.balance, moveInFee: vault.moveInFee
+        ))
     }
 
     /// What Espresso's list says about the vault, once its bitcoin is moving
@@ -173,7 +177,7 @@ struct VaultScreen: View {
         switch vault.status?.stage {
         case .movingIn, .movingOut: true
         case .protected, .opening, .sending, .movedOut: false
-        case nil: walletManager.balance < vault.minimumAmount
+        case nil: walletManager.balance < vault.amountNeededToMoveIn
         }
     }
 
