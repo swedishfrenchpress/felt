@@ -20,6 +20,8 @@ struct VaultView: View {
     var espresso: EspressoChecks.State?
     var isLookingUpEspresso = false
     var onLookAgain: () -> Void = {}
+    /// Move back was tapped and the search is about to start: its button shows it is working.
+    var isPreparingMoveBack = false
     let onMoveOut: () -> Void
     let onCancel: () -> Void
     let onDone: () -> Void
@@ -289,9 +291,17 @@ struct VaultView: View {
         case .protected:
             // Every button here is the app's quiet filled one, as Send's
             // "Continue" and "Done" are: none of them shouts.
-            Button(status.pausedTries ?? 0 > 0 ? "Resume opening" : "Move back to wallet", action: onMoveOut)
-                .flatSheetSecondaryButton()
-                .accessibilityIdentifier("vault-move-out")
+            // The tap is answered at once: deciding the fee may wait on the
+            // server before the search has a screen to show.
+            let title = status.pausedTries ?? 0 > 0 ? "Resume opening" : "Move back to wallet"
+            Button(action: onMoveOut) {
+                LoadingButtonLabel(title: title, isLoading: isPreparingMoveBack)
+            }
+            .flatSheetSecondaryButton()
+            .allowsHitTesting(!isPreparingMoveBack)
+            .accessibilityLabel(title)
+            .accessibilityValue(isPreparingMoveBack ? "In progress" : "")
+            .accessibilityIdentifier("vault-move-out")
         case .opening:
             Button(status.level == .level80 ? "Pause" : "Cancel", role: .cancel, action: onCancel)
                 .flatSheetSecondaryButton()

@@ -122,6 +122,17 @@ class VaultManager(
      */
     private var passedOver: Pair<String, Set<String>> = "" to emptySet()
 
+    /** The going fees as the server last gave them, the network they are for, and when. */
+    private class KnownRates(val rates: FeeRates, val network: BitcoinNetwork, val atMillis: Long)
+
+    /**
+     * What the estimate on screen was worked out from. Moving back uses the
+     * same rates while they are recent, so the tap pays what the screen said
+     * and does not wait on the server again.
+     */
+    @Volatile
+    private var knownRates: KnownRates? = null
+
     // region Following the wallet
 
     /**
@@ -313,10 +324,11 @@ class VaultManager(
                     )
                 }
                 // Known before the first payment in, for the least it may be.
-                if (!includeOnboarding && mutableState.value.feeEstimate == null) {
-                    val estimate = estimateFee(vault)
+                if (!includeOnboarding && (mutableState.value.feeEstimate == null || recentRates(network) == null)) {
+                    val estimate = estimateFee(vault, network)
                     if (!isStill(session, network)) return
-                    mutableState.update { it.copy(feeEstimate = estimate) }
+                    // An estimate that could not be loaded again leaves the last one.
+                    if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
                 }
                 return
             }
@@ -340,10 +352,13 @@ class VaultManager(
                 save(tag, network, record)
                 continue
             }
-            if (!includeOnboarding && record.fee == null && mutableState.value.feeEstimate == null && coin.spentBy == null) {
-                val estimate = estimateFee(vault)
+            if (!includeOnboarding && record.fee == null && coin.spentBy == null &&
+                (mutableState.value.feeEstimate == null || recentRates(network) == null)
+            ) {
+                val estimate = estimateFee(vault, network)
                 if (!isStill(session, network)) return
-                mutableState.update { it.copy(feeEstimate = estimate) }
+                // An estimate that could not be loaded again leaves the last one.
+                if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
             }
 
             val stage = when {
@@ -410,6 +425,7 @@ class VaultManager(
         shownKey = null
         passedOver = "" to emptySet()
         holdsResult = false
+        knownRates = null
         mutableState.value = VaultState()
     }
 
@@ -480,7 +496,9 @@ class VaultManager(
     fun moveBack() {
         if (moveBackJob?.isActive == true) return
         if (mutableState.value.status?.stage != VaultStatus.Stage.Protected) return
-        mutableState.update { it.copy(errorMessage = null) }
+        // Said at once: the fees, and the wallet's turn with the server, may
+        // be waited on before the search has anything to show.
+        mutableState.update { it.copy(errorMessage = null, isPreparingMoveBack = true) }
         moveBackJob = scope.launch { runMoveBack() }
     }
 
@@ -517,6 +535,7 @@ class VaultManager(
             (error as? VaultError)?.message ?: FAILED
         } finally {
             isSending = false
+            mutableState.update { it.copy(isPreparingMoveBack = false) }
         }
         notice?.let { message -> mutableState.update { it.copy(errorMessage = message) } }
         refresh()
@@ -556,7 +575,11 @@ class VaultManager(
         isSending = true
         mutex.withLock {
             mutableState.update {
-                it.copy(status = begun.status(VaultStatus.Stage.Sending), emptyAt = null)
+                it.copy(
+                    status = begun.status(VaultStatus.Stage.Sending),
+                    emptyAt = null,
+                    isPreparingMoveBack = false,
+                )
             }
         }
         return when (wallet.broadcastRaw(raw)) {
@@ -649,7 +672,7 @@ class VaultManager(
         var destination = record.destination
         var fee = record.fee
         if (destination == null || fee == null) {
-            val rates = wallet.feeRates() ?: throw FeesUnavailable()
+            val rates = recentRates(network) ?: loadRates(network) ?: throw FeesUnavailable()
             val previewAddress = wallet.state.value.receiveAddress?.address
                 ?: throw IllegalStateException("The wallet has no address.")
             if (!isStill(session, network)) return null
@@ -697,6 +720,7 @@ class VaultManager(
                         status = begun.status(VaultStatus.Stage.Opening(tries = resumedTries)),
                         emptyAt = null,
                         search = board,
+                        isPreparingMoveBack = false,
                     )
                 }
             }
@@ -820,8 +844,23 @@ class VaultManager(
         }
     }
 
-    private suspend fun estimateFee(vault: Vault): Long? {
+    /** The rates the estimate on screen came from, while they are recent enough to pay by. */
+    private fun recentRates(network: BitcoinNetwork): FeeRates? =
+        knownRates
+            ?.takeIf { it.network == network && nowMillis() - it.atMillis in 0..RATES_MAX_AGE_MS }
+            ?.rates
+
+    /** Asks the server for the going fees, and keeps them for [recentRates]. */
+    private suspend fun loadRates(network: BitcoinNetwork): FeeRates? {
         val rates = wallet.feeRates() ?: return null
+        // Another network's fees, if the wallet was switched while it was asked.
+        if (wallet.state.value.network != network) return null
+        knownRates = KnownRates(rates, network, nowMillis())
+        return rates
+    }
+
+    private suspend fun estimateFee(vault: Vault, network: BitcoinNetwork): Long? {
+        val rates = recentRates(network) ?: loadRates(network) ?: return null
         val destination = wallet.state.value.receiveAddress?.address ?: return null
         val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull() ?: return null
         return fee(rates, size)
@@ -877,6 +916,12 @@ class VaultManager(
 
         /** Levels a user can choose before funding a vault. */
         val AVAILABLE_LEVELS: List<VaultLevel> = listOf(VaultLevel.LEVEL_72, VaultLevel.LEVEL_80)
+
+        /**
+         * How old the fees the screen's estimate came from may be and still be
+         * what moving back pays: about one block. Older, the server is asked again.
+         */
+        const val RATES_MAX_AGE_MS = 10 * 60_000L
 
         private const val CHECKPOINT_SAVE_MS: Long = 2_000L
 

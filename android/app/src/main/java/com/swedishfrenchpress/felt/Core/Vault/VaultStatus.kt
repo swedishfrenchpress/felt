@@ -182,6 +182,11 @@ data class VaultState(
     val selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
     /** Why the last attempt to move bitcoin back did not go through. */
     val errorMessage: String? = null,
+    /**
+     * Move back was tapped and the search has not started yet: the fees are
+     * being decided, which may wait on the server. The button says so.
+     */
+    val isPreparingMoveBack: Boolean = false,
     /** The address of the wallet's current vault, once its words have given it. */
     val address: String? = null,
     /**

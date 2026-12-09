@@ -52,6 +52,9 @@ final class VaultManager: ObservableObject {
     /// transaction ID: the vault in use and every one used before it, found
     /// again from the words after a restore.
     @Published private(set) var moves: [String: VaultMove] = [:]
+    /// Move back was tapped and the search has not started yet: the fees are
+    /// being decided, which may wait on the server. The button says so.
+    @Published private(set) var isPreparingMoveBack = false
 
     private weak var wallet: WalletManager?
     private var watching: AnyCancellable?
@@ -65,6 +68,14 @@ final class VaultManager: ObservableObject {
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
     private var feeEstimate: UInt64?
+    /// The going fees as the server last gave them, the network they are for,
+    /// and when. The estimate on screen is worked out from them, and moving
+    /// back uses the same rates while they are recent, so the tap pays what
+    /// the screen said and does not wait on the server again.
+    private var knownRates: (rates: FeeRates, network: BitcoinNetwork, at: Date)?
+    /// How old those fees may be and still be what moving back pays: about
+    /// one block. Older, the server is asked again.
+    static let ratesMaxAge: TimeInterval = 10 * 60
     private var made: [String: Vault] = [:]
     private var lastCheckpointSavedAt: Date = .distantPast
     /// Context of the active search so periodic checkpoints save to the right wallet record.
@@ -203,7 +214,11 @@ final class VaultManager: ObservableObject {
                     emptyAt = seen
                 }
                 // Known before the first payment in, for the least it may be.
-                if !includeOnboarding, feeEstimate == nil { feeEstimate = await estimateFee(for: emptyVault) }
+                if !includeOnboarding, feeEstimate == nil || recentRates(for: network) == nil,
+                   let estimate = await estimateFee(for: emptyVault, network: network) {
+                    // One that could not be loaded again leaves the last one.
+                    feeEstimate = estimate
+                }
                 return
             }
             emptyAt = nil
@@ -238,8 +253,10 @@ final class VaultManager: ObservableObject {
                 status = nil
                 continue
             }
-            if !includeOnboarding, record.fee == nil, feeEstimate == nil, coin.spentBy == nil {
-                feeEstimate = await estimateFee(for: vault)
+            if !includeOnboarding, record.fee == nil, coin.spentBy == nil,
+               feeEstimate == nil || recentRates(for: network) == nil {
+                // One that could not be loaded again leaves the last one.
+                if let estimate = await estimateFee(for: vault, network: network) { feeEstimate = estimate }
                 guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
             }
 
@@ -426,8 +443,12 @@ final class VaultManager: ObservableObject {
         guard moveBackTask == nil, let wallet, let mnemonic = wallet.mnemonic,
               status?.stage == .protected else { return }
         errorMessage = nil
+        // Said at once: the fees, and the wallet's turn with the server, may
+        // be waited on before the search has anything to show.
+        isPreparingMoveBack = true
         moveBackTask = Task { [weak self] in
             await self?.runMoveBack(wallet: wallet, mnemonic: mnemonic)
+            self?.isPreparingMoveBack = false
             self?.moveBackTask = nil
         }
     }
@@ -475,7 +496,7 @@ final class VaultManager: ObservableObject {
             // same spend, byte for byte, so a search that was paused can be
             // resumed without ever making a second, different spend.
             if record.destination == nil || record.fee == nil {
-                let rates = try await wallet.loadFeeRates()
+                let rates = try await ratesForMovingBack(from: wallet, network: network)
                 let previewAddress = try await wallet.engine.receiveAddress().address
                 let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
                 let previewFee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(previewSize)).rounded(.up))
@@ -522,6 +543,7 @@ final class VaultManager: ObservableObject {
                     // A search that was paused or failed leaves nothing to show.
                     if search?.isFound != true { search = nil }
                 }
+                isPreparingMoveBack = false
                 status = VaultStatus(
                     stage: .opening(tries: resumedTries), amount: coin.amount, fee: fee, address: vault.address,
                     level: activeLevel,
@@ -562,6 +584,7 @@ final class VaultManager: ObservableObject {
             // screen says it is being sent, with nothing to press.
             isSending = true
             defer { isSending = false }
+            isPreparingMoveBack = false
             status = VaultStatus(
                 stage: .sending, amount: coin.amount, fee: fee, address: vault.address,
                 level: activeLevel,
@@ -610,6 +633,7 @@ final class VaultManager: ObservableObject {
             holdsResult = false
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't move the bitcoin back. Try again."
         }
+        isPreparingMoveBack = false
         await refresh()
     }
 
@@ -641,8 +665,25 @@ final class VaultManager: ObservableObject {
         }
     }
 
-    private func estimateFee(for vault: Vault) async -> UInt64? {
-        guard let wallet, let rates = try? await wallet.loadFeeRates(),
+    /// The rates the estimate on screen came from, while they are recent enough to pay by.
+    private func recentRates(for network: BitcoinNetwork) -> FeeRates? {
+        guard let known = knownRates, known.network == network,
+              (0...Self.ratesMaxAge).contains(Date().timeIntervalSince(known.at)) else { return nil }
+        return known.rates
+    }
+
+    /// The recent rates, or the server's: asked only when there are none.
+    private func ratesForMovingBack(from wallet: WalletManager, network: BitcoinNetwork) async throws -> FeeRates {
+        if let recent = recentRates(for: network) { return recent }
+        let rates = try await wallet.loadFeeRates()
+        // Another network's fees, if the wallet was switched while it was asked.
+        guard wallet.network == network else { throw WalletError.feesUnavailable }
+        knownRates = (rates, network, Date())
+        return rates
+    }
+
+    private func estimateFee(for vault: Vault, network: BitcoinNetwork) async -> UInt64? {
+        guard let wallet, let rates = try? await ratesForMovingBack(from: wallet, network: network),
               let destination = try? await wallet.engine.receiveAddress().address,
               let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
         return UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
