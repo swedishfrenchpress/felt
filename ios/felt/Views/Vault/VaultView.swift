@@ -36,6 +36,12 @@ struct VaultView: View {
     @State private var shownAt: Date?
     /// The found spend is shown: only once the screen has landed.
     @State private var revealsFound = true
+    /// The move's finish is on screen (`VaultMoveFinish`).
+    @State private var finishShown = false
+    /// Bitcoin was seen moving in while this screen was open, so its finish
+    /// stays once it locks, until the screen is left.
+    @State private var heldMoveIn = false
+    @State private var appearedAt = Date()
 
     /// How long the found spend stays on screen before the vault comes back.
     static let foundHold: Duration = .seconds(1.8)
@@ -46,7 +52,15 @@ struct VaultView: View {
     var body: some View {
         let pushedAside = showsSearch && !reduceMotion
         ZStack {
-            vault
+            Group {
+                if finishShown {
+                    finish
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+                } else {
+                    vault
+                        .transition(.opacity)
+                }
+            }
                 // Under the push, the vault moves a third of the way out, as
                 // a screen does under one pushed over it.
                 .visualEffect { content, proxy in
@@ -115,7 +129,17 @@ struct VaultView: View {
                 .withoutSharedBackground()
             }
         }
+        .onChange(of: status.stage) { _, stage in
+            if stage == .movingIn { heldMoveIn = true }
+        }
+        .task(id: finishReached) { await moveToFinish() }
+        .onDisappear {
+            heldMoveIn = false
+            finishShown = false
+        }
         .onAppear {
+            appearedAt = Date()
+            if status.stage == .movingIn { heldMoveIn = true }
             // Back on the screen while a search runs: it is already in place.
             if isOpening, search != nil {
                 showsSearch = true
@@ -154,7 +178,8 @@ struct VaultView: View {
 
     /// Which button the bar holds, for its fade.
     private var actionKey: Int {
-        switch status.stage {
+        if finishShown { return 20 }
+        return switch status.stage {
         case .movingIn, .sending: 0
         case .protected: 1
         case .opening: 2
@@ -289,6 +314,20 @@ struct VaultView: View {
 
     @ViewBuilder
     private var action: some View {
+        if finishShown {
+            Button("Back to Home") {
+                HapticFeedback.selection()
+                onDone()
+            }
+            .flatSheetSecondaryButton()
+            .accessibilityIdentifier("vault-done")
+        } else {
+            stageAction
+        }
+    }
+
+    @ViewBuilder
+    private var stageAction: some View {
         switch status.stage {
         case .movingIn, .sending:
             // Nothing can be done until the payment in is in a block, or
@@ -314,9 +353,79 @@ struct VaultView: View {
                 .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-cancel")
         case .movingOut, .movedOut:
-            Button("Done", action: onDone)
-                .flatSheetSecondaryButton()
-                .accessibilityIdentifier("vault-done")
+            // The finish brings Back to Home once the search's screen has gone.
+            EmptyView()
+        }
+    }
+
+    // MARK: - The finish
+
+    /// Nothing is left for the person to do: a move out once its spend is
+    /// sent (its block may take a while, and felt keeps watching), and a move
+    /// in once the payment in is sent.
+    private var finishReached: Bool {
+        switch status.stage {
+        case .movingOut, .movedOut: !showsSearch
+        case .movingIn: true
+        case .protected: heldMoveIn
+        default: false
+        }
+    }
+
+    /// Opened on a finished move, the finish shows at once; reached while
+    /// watching, a moment later.
+    private func moveToFinish() async {
+        guard finishReached else {
+            if finishShown { withAnimation(FeltMotion.reducedFade) { finishShown = false } }
+            return
+        }
+        guard !finishShown else { return }
+        if Date().timeIntervalSince(appearedAt) > 0.6 {
+            try? await Task.sleep(for: VaultFinishTiming.afterTheMoment)
+            guard !Task.isCancelled, finishReached else { return }
+        }
+        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { finishShown = true }
+        if status.stage == .movingOut || status.stage == .movingIn { VaultMoveNotifier.shared.requestPermission() }
+    }
+
+    private var finish: some View {
+        ScrollView {
+            VaultMoveFinish(
+                movingOut: status.stage == .movingOut || status.stage == .movedOut,
+                landed: status.stage == .movedOut || status.stage == .protected,
+                words: finishWords
+            ) {
+                if let espresso, status.stage == .movingOut || status.stage == .movedOut {
+                    EspressoCheckSection(state: espresso, isLooking: isLookingUpEspresso, isLive: true, onLookAgain: onLookAgain)
+                }
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .accessibilityIdentifier("vault-screen")
+    }
+
+    private var finishWords: VaultFinishWords {
+        let symbol = settings.useBitcoinSymbol
+        let nothing = VaultMoveFinishWords.nothingToDo
+        func amount(_ sats: UInt64, _ place: String) -> String {
+            VaultMoveFinishWords.amount(sats, place, useBitcoinSymbol: symbol)
+        }
+        switch status.stage {
+        case .movedOut:
+            let block = status.outHeight.map { " It is in block \($0.formatted())." } ?? ""
+            return .init(amountLine: amount(status.received, "back in your wallet"), line: nothing + block)
+        case .movingIn:
+            return .init(
+                amountLine: amount(status.amount, "on its way into the vault"),
+                line: "\(nothing) It locks in the vault once it is in a Bitcoin block."
+            )
+        case .protected:
+            return .init(amountLine: amount(status.amount, "locked in the vault"), line: "\(nothing) It is behind the vault's lock.")
+        default:
+            return .init(
+                amountLine: amount(status.received, "on its way to your wallet"),
+                line: "\(nothing) It is confirming on the Bitcoin network and will show in your balance shortly."
+            )
         }
     }
 

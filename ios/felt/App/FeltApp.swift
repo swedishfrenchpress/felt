@@ -63,6 +63,8 @@ struct FeltApp: App {
         // Before launch finishes, as iOS requires: the background sync that
         // keeps a payment's Live Activity up to date while felt is closed.
         PaymentActivities.registerBackgroundRefresh(walletManager: walletManager)
+        // Tells the person when a vault move they left lands.
+        VaultMoveNotifier.shared.start()
         _navigationManager = StateObject(wrappedValue: NavigationManager(
             selectedTab: IntegrationTestConfig.initialTab.flatMap(AppTab.init(rawValue:)) ?? .wallet
         ))

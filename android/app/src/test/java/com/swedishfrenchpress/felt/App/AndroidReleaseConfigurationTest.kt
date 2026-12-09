@@ -85,7 +85,7 @@ class AndroidReleaseConfigurationTest {
     }
 
     @Test
-    fun theAppAsksOnlyForTheNetworkCameraHapticsAndInAppUpdates() {
+    fun theAppAsksOnlyForTheNetworkCameraHapticsInAppUpdatesAndVaultNotifications() {
         val manifest = xmlFile("src/main/AndroidManifest.xml", "app/src/main/AndroidManifest.xml")
         val permissions = manifest.documentElement.getElementsByTagName("uses-permission")
             .let { nodes -> (0 until nodes.length).map { nodes.item(it) as Element } }
@@ -96,6 +96,8 @@ class AndroidReleaseConfigurationTest {
                 "android.permission.CAMERA",
                 "android.permission.VIBRATE",
                 "android.permission.REQUEST_INSTALL_PACKAGES",
+                // Says when a vault move left in the background lands.
+                "android.permission.POST_NOTIFICATIONS",
             ),
             permissions.toSet(),
         )

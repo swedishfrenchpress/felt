@@ -12,6 +12,7 @@ import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoStore
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultMoveNotifier
 import com.swedishfrenchpress.felt.Core.WalletManager
 
 class AppContainer(
@@ -60,6 +61,9 @@ class AppContainer(
     val shrincsVault = ShrincsVaultController(
         prefs = appContext.getSharedPreferences("shrincs", Context.MODE_PRIVATE),
     ).also { it.attach(walletManager) }
+
+    /** Tells the person when a Liquid vault move they left lands. Started by the application. */
+    val vaultMoveNotifier = VaultMoveNotifier(appContext, shrincsVault, settingsManager)
 
     /** A debug launch waiting for the wallet to initialize. See [DebugLaunch]. */
     @Volatile

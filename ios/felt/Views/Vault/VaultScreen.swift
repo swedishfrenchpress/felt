@@ -84,6 +84,11 @@ struct VaultScreen: View {
                 }
             }
         }
+        // A finished move resets once its screen is left: there is no Done
+        // to tap, and the vault never sits on an old move.
+        .onDisappear {
+            if vault.status?.stage == .movedOut { vault.finish() }
+        }
         .onChange(of: scenePhase) { _, phase in
             // iOS suspends CPU threads shortly after backgrounding; save the
             // checkpoint cleanly so a Level 80 search resumes without loss.

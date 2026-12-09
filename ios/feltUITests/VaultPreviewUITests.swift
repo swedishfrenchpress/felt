@@ -17,15 +17,21 @@ final class VaultPreviewUITests: XCTestCase {
         XCTAssertTrue(moveIn.waitForExistence(timeout: 15))
         moveIn.tap()
 
-        // While the payment in waits for its block the screen shows that
-        // payment, and no button it could not act on.
-        XCTAssertTrue(app.buttons["vault-transaction-id"].waitForExistence(timeout: 5))
-        let card = app.descendants(matching: .any)["block-confirmation"]
-        XCTAssertTrue(card.exists, "each stage is told by the block confirmation card")
-        XCTAssertTrue(card.label.hasPrefix("Moving in"), card.label)
+        // Once the payment in is sent nothing is left to do, and the screen
+        // says so, with Back to Home as its only button.
+        let finish = app.descendants(matching: .any)["vault-move-complete"]
+        XCTAssertTrue(finish.waitForExistence(timeout: 5), "a move in ends on its finish")
+        let home = app.buttons["vault-done"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        XCTAssertEqual(home.label, "Back to Home")
+        XCTAssertFalse(app.buttons["vault-move-out"].exists, "the vault cannot be opened from its finish")
+        // It locks once its block comes; the finish says so and stays until it is left.
+        let locked = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'locked in the vault'")).firstMatch
+        XCTAssertTrue(locked.waitForExistence(timeout: 10))
+        home.tap()
+
         let moveOut = app.buttons["vault-move-out"]
-        XCTAssertFalse(moveOut.exists, "the vault cannot be opened before its payment in is in a block")
-        XCTAssertTrue(moveOut.waitForExistence(timeout: 10))
+        XCTAssertTrue(moveOut.waitForExistence(timeout: 10), "opened again, the vault shows itself, protected")
         XCTAssertTrue(moveOut.isEnabled)
         return moveOut
     }
@@ -40,7 +46,11 @@ final class VaultPreviewUITests: XCTestCase {
         XCTAssertTrue(search.waitForExistence(timeout: 5))
         XCTAssertTrue(app.navigationBars["Opening the vault"].exists)
         XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Found it.'")).firstMatch.waitForExistence(timeout: 15))
-        XCTAssertTrue(app.buttons["vault-done"].waitForExistence(timeout: 20))
+        // Once the spend is sent nothing is left to do: the finish says so.
+        XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].waitForExistence(timeout: 20))
+        let home = app.buttons["vault-done"]
+        XCTAssertTrue(home.waitForExistence(timeout: 5))
+        XCTAssertEqual(home.label, "Back to Home")
         XCTAssertFalse(search.exists)
     }
 

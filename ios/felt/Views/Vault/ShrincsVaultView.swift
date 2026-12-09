@@ -25,6 +25,12 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     /// The picture's words have said Liquid confirmed; the line under the amount follows them.
     @State private var liquidAnswered = true
     @State private var directDepositHeight: CGFloat = 0
+    /// The move's finish is on screen (`VaultMoveFinish`).
+    @State private var finishShown = false
+    /// Bitcoin was seen moving in while this screen was open, so its finish
+    /// stays once it locks, until the screen is left.
+    @State private var heldMoveIn = false
+    @State private var appearedAt = Date()
 
     init(
         controller: ShrincsVaultController,
@@ -71,7 +77,20 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 if case .protected = stage, showsDirectDeposit {
                     showsDirectDeposit = false
                 }
+                if case .funding = stage { heldMoveIn = true }
             }
+            .onAppear {
+                appearedAt = Date()
+                if case .funding = state.stage { heldMoveIn = true }
+            }
+            // A finished move resets once its screen is left: there is no
+            // Done to tap, and the vault never sits on an old move.
+            .onDisappear {
+                if case .confirmed = state.stage { controller.resetAfterConfirm() }
+                heldMoveIn = false
+                finishShown = false
+            }
+            .task(id: finishReached) { await moveToFinish() }
             .sheet(isPresented: $showsDirectDeposit) {
                 directDepositSheet
             }
@@ -147,10 +166,14 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         VStack(spacing: 0) {
             topAccessory
             ScrollView {
-                if isEmptyOrLoading {
+                if finishShown {
+                    finishBody
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+                } else if isEmptyOrLoading {
                     emptyBody
                 } else {
                     activeBody
+                        .transition(.opacity)
                 }
             }
             .refreshable {
@@ -429,6 +452,28 @@ struct ShrincsVaultView<TopAccessory: View>: View {
 
     @ViewBuilder
     private var action: some View {
+        if finishShown {
+            Button("Back to Home") {
+                HapticFeedback.selection()
+                if let onDone {
+                    onDone()
+                } else {
+                    // Nowhere to go back to (the catalogue): finish here.
+                    if case .confirmed = state.stage { controller.resetAfterConfirm() }
+                    heldMoveIn = false
+                    finishShown = false
+                }
+            }
+            .flatSheetSecondaryButton()
+            .opaqueInBar()
+            .accessibilityIdentifier("shrincs-next")
+        } else {
+            stageAction
+        }
+    }
+
+    @ViewBuilder
+    private var stageAction: some View {
         switch state.stage {
         case .loading:
             HStack(spacing: 8) {
@@ -527,22 +572,15 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         case .confirming:
             // Nothing to tap until the spend settles — exact same pattern as VaultView.
             EmptyView()
-        case .confirmed where !liquidAnswered:
-            // Done waits for the picture to say the spend is confirmed.
-            EmptyView()
         case .confirmed:
-            Button("Done") {
-                HapticFeedback.selection()
-                controller.resetAfterConfirm()
-                onDone?()
-            }
-            .flatSheetSecondaryButton()
-            .opaqueInBar()
-            .accessibilityIdentifier("shrincs-next")
+            // The finish brings Back to Home a moment after the picture
+            // has said Liquid confirmed.
+            EmptyView()
         }
     }
 
     private var actionKey: Int {
+        if finishShown { return 20 }
         switch state.stage {
         case .loading: return 0
         case .empty:
@@ -558,6 +596,109 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         case .signing: return controller.signingStep.isFound ? 14 : 4
         case .confirming: return 5
         case .confirmed: return liquidAnswered ? 6 : 15
+        }
+    }
+
+    // MARK: - The finish
+
+    /// Nothing is left for the person to do: a move out once Liquid has the
+    /// spend in a block (on mainnet SideSwap may take hours more, and felt
+    /// keeps watching), and a move in once the deposit is on its way.
+    private var finishReached: Bool {
+        switch state.stage {
+        case .confirming:
+            return controller.isMainnet && state.confirmedHeight != nil
+        case .confirmed:
+            return liquidAnswered
+        case .funding:
+            return true
+        case .protected:
+            return heldMoveIn
+        default:
+            return false
+        }
+    }
+
+    /// Opened on a finished move, the finish shows at once; reached while
+    /// watching, a moment later, once the picture has played the moment.
+    private func moveToFinish() async {
+        guard finishReached else {
+            if finishShown { withAnimation(FeltMotion.reducedFade) { finishShown = false } }
+            return
+        }
+        guard !finishShown else { return }
+        if Date().timeIntervalSince(appearedAt) > 0.6 {
+            try? await Task.sleep(for: VaultFinishTiming.afterTheMoment)
+            guard !Task.isCancelled, finishReached else { return }
+        }
+        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { finishShown = true }
+        if isMovingOut, !isLanded { VaultMoveNotifier.shared.requestPermission() }
+    }
+
+    private var isMovingOut: Bool {
+        switch state.stage {
+        case .confirming, .confirmed: true
+        default: false
+        }
+    }
+
+    private var isLanded: Bool {
+        switch state.stage {
+        case .confirmed, .protected: true
+        default: false
+        }
+    }
+
+    private var finishBody: some View {
+        VaultMoveFinish(movingOut: isMovingOut, landed: isLanded, words: finishWords) {
+            if let timeline {
+                ShrincsMoveTimelineCard(
+                    timeline: timeline,
+                    check: blockstreamCheck,
+                    blockstreamUnreachable: blockstreamUnreachable,
+                    lastBlock: controller.lastBlockTime
+                )
+            }
+        }
+    }
+
+    private var finishWords: VaultFinishWords {
+        let symbol = settings.useBitcoinSymbol
+        let nothing = VaultMoveFinishWords.nothingToDo
+        func amount(_ sats: UInt64, _ place: String) -> String {
+            VaultMoveFinishWords.amount(sats, place, useBitcoinSymbol: symbol)
+        }
+        switch state.stage {
+        case .confirming:
+            return .init(
+                amountLine: amount(controller.shownSats, "on its way to your Bitcoin wallet"),
+                line: "\(nothing) SideSwap is sending your bitcoin, and felt will tell you when it lands."
+            )
+        case .confirmed where controller.isMainnet:
+            return .init(
+                amountLine: amount(state.btcPayoutSats ?? controller.shownSats, "back in your Bitcoin wallet"),
+                line: "\(nothing) It is confirming on the Bitcoin network and will show in your balance shortly."
+            )
+        case .confirmed:
+            let block = state.confirmedHeight.map { " in block \($0.formatted())" } ?? ""
+            return .init(
+                amountLine: amount(state.receivedSats, "back on \(state.networkLabel)"),
+                line: "\(nothing) \(state.networkLabel) confirmed it\(block)."
+            )
+        case .protected:
+            return .init(
+                amountLine: amount(state.amountSats, "locked in the vault"),
+                line: "\(nothing) It is held by SHRINCS on \(state.networkLabel)."
+            )
+        default:
+            let coming = state.amountSats > 0 ? state.amountSats : (controller.activePegIn?.expectedAmountSats ?? 0)
+            let line = controller.isMainnet
+                ? "\(nothing) It locks into the vault once SideSwap sends it to Liquid."
+                : "\(nothing) It locks into the vault once the coins are in a Liquid block."
+            return .init(
+                amountLine: coming > 0 ? amount(coming, "on its way into the vault") : "On its way into the vault",
+                line: line
+            )
         }
     }
 

@@ -19,6 +19,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
@@ -554,5 +555,124 @@ internal class SeededRandom(seed: ULong) {
         z = (z xor (z shr 30)) * 0xBF58476D1CE4E5B9uL
         z = (z xor (z shr 27)) * 0x94D049BB133111EBuL
         return z xor (z shr 31)
+    }
+}
+
+/**
+ * The vault's 79 secrets with its padlock drawn in them, for the end of a
+ * vault move (iOS `VaultReceiptGrid`): shut for a move in, open for a move out
+ * with nine secrets lit the found colour for the nine that opened it.
+ *
+ * It comes in once: the padlock lights row by row, 40 ms apart, each cell
+ * fading in and growing from 90% over 220 ms on the strong ease-out; on a move
+ * out the nine then turn the found colour, 45 ms apart, growing to 115%. Until
+ * the bitcoin has fully landed the padlock is a tone dimmer, and it brightens
+ * over 300 ms when it lands. Reduced motion: the grid fades in whole over
+ * 200 ms, and the padlock brightens with a plain fade.
+ *
+ * @param open a move out: the padlock open and the nine lit.
+ * @param settled the bitcoin has fully landed.
+ */
+@Composable
+fun VaultReceiptGrid(open: Boolean, settled: Boolean, modifier: Modifier = Modifier) {
+    val reduceMotion = rememberReducedMotion()
+    val inspection = LocalInspectionMode.current
+    val still = reduceMotion || inspection
+    val theme = CashuTheme.feltTheme
+    val tones = rememberBlockTones()
+    val ink = blockInk()
+    val foundColor = theme.foundColor(tones)
+    val scope = rememberCoroutineScope()
+    val clock = remember { GridClock(scope) }
+    var appearedAt by remember { mutableStateOf<Long?>(null) }
+    var settledAt by remember { mutableStateOf<Long?>(null) }
+    var faded by remember { mutableStateOf(!reduceMotion) }
+
+    LaunchedEffect(Unit) {
+        if (still) {
+            faded = true
+            return@LaunchedEffect
+        }
+        appearedAt = System.nanoTime()
+        clock.run(VaultReceiptGridSpec.LENGTH + 0.1)
+    }
+    LaunchedEffect(settled) {
+        if (!settled) {
+            settledAt = null
+            return@LaunchedEffect
+        }
+        // Already landed when it first came in: no brightening to show.
+        if (appearedAt == null && !still) return@LaunchedEffect
+        settledAt = System.nanoTime()
+        clock.run((if (still) 0.2 else CheckGridSpec.TOP_UP_LENGTH) + 0.1)
+    }
+    val fade by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (faded) 1f else 0f,
+        animationSpec = com.swedishfrenchpress.felt.ui.theme.CashuMotion.reducedFade(),
+        label = "receipt-grid-fade",
+    )
+
+    Canvas(
+        modifier
+            .size(VaultReceiptGridSpec.SIZE_DP.dp)
+            .clearAndSetSemantics { }
+            .then(if (reduceMotion) Modifier.graphicsLayer { alpha = fade } else Modifier),
+    ) {
+        val now = clock.now
+        val grid = GridLayout(size, 0.62f)
+        val rows = if (open) VaultGrid.openRows else VaultGrid.lockRows
+        val lockInk = VaultReceiptGridSpec.lockInk(settled, settledAt?.let { secondsBetween(it, now) }, still)
+        val since = appearedAt?.let { secondsBetween(it, now) }
+        for (index in 0 until VaultGrid.COUNT) {
+            val center = grid.center(index)
+            drawThemeCell(theme, center, grid.cell, ink.copy(alpha = VaultReceiptGridSpec.REST))
+            if (!VaultGrid.isLock(index, rows)) continue
+            val row = VaultGrid.position(index).row
+            val u = VaultReceiptGridSpec.progress(VaultReceiptGridSpec.LEAD + row * VaultReceiptGridSpec.ROW_STAGGER, since, still).toFloat()
+            if (u <= 0f) continue
+            drawThemeCell(theme, center, grid.cell * (0.9f + 0.1f * u), ink.copy(alpha = (lockInk * u).toFloat()))
+        }
+        if (!open) return@Canvas
+        VaultReceiptGridSpec.FOUND.forEachIndexed { turn, index ->
+            val start = VaultReceiptGridSpec.FOUND_START + turn * VaultReceiptGridSpec.FOUND_STAGGER
+            val u = VaultReceiptGridSpec.progress(start, since, still).toFloat()
+            if (u <= 0f) return@forEachIndexed
+            drawThemeOpenCell(theme, grid.center(index), grid.cell * (1f + 0.15f * u), foundColor.copy(alpha = u))
+        }
+    }
+}
+
+/** The receipt grid's shape and clock (iOS `VaultReceiptGrid`'s constants). */
+internal object VaultReceiptGridSpec {
+    const val SIZE_DP = 176
+    const val REST = 0.14f
+
+    /** The padlock's ink while the bitcoin is still on its way: a tone dimmer. */
+    val DIM: Double = VaultGrid.LOCK_REST.toDouble()
+
+    /** Nine secrets clear of the open padlock, spread over the grid. */
+    val FOUND = listOf(0, 7, 17, 18, 30, 35, 72, 75, 78)
+
+    const val LEAD = 0.3
+    const val ROW_STAGGER = VaultGrid.ROW_STAGGER
+    const val CELL_LENGTH = 0.22
+    const val FOUND_STAGGER = 0.045
+    const val FOUND_START = LEAD + 8 * ROW_STAGGER
+    val LENGTH: Double = FOUND_START + (FOUND.size - 1) * FOUND_STAGGER + CELL_LENGTH
+
+    /** 0 to 1 for a cell that starts lighting [start] seconds after the grid came in. */
+    fun progress(start: Double, since: Double?, still: Boolean): Double {
+        if (still) return 1.0
+        since ?: return 0.0
+        return CheckGridSpec.strongEaseOut(min(1.0, max(0.0, (since - start) / CELL_LENGTH)))
+    }
+
+    /** The padlock's ink: dim while on its way, brightening when it lands while on screen. */
+    fun lockInk(settled: Boolean, sinceSettled: Double?, still: Boolean): Double {
+        if (!settled) return DIM
+        sinceSettled ?: return 1.0
+        val u = if (still) min(1.0, max(0.0, sinceSettled / 0.2))
+        else CheckGridSpec.strongEaseOut(min(1.0, max(0.0, sinceSettled / CheckGridSpec.TOP_UP_LENGTH)))
+        return DIM + (1 - DIM) * u
     }
 }

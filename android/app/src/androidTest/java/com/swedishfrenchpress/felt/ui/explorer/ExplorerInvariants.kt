@@ -118,7 +118,7 @@ object ExplorerInvariants {
             val b = stageOrder.indexOf(to)
             val allowed = a < 0 || b < 0 || b > a ||
                 (from == "Signing" && to == "Protected") || // cancelled before it was signed
-                (from == "Confirmed" && to == "Protected") || // Done
+                (from == "Confirmed" && to == "Protected") || // Back to Home, ending the finish in place
                 action.startsWith("relaunch") || // a fresh launch starts over
                 // The catalogue's data picker swaps the made-up vault for another: also a fresh start.
                 "data:" in action
