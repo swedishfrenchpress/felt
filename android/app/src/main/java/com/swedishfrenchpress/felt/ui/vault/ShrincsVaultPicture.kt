@@ -1,6 +1,12 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -77,6 +83,11 @@ data class ShrincsCaption(
     val signingMs: Long? = null,
     /** How long a Liquid block usually takes, for the step ring's estimate. */
     val usualWait: Double = 60.0,
+    /**
+     * The move's timeline is under the words, telling each step: the words
+     * keep only their heading while it is there.
+     */
+    val timelineBelow: Boolean = false,
 )
 
 /** Test tag of the words under the picture: the stage, as a heading and a line. */
@@ -804,7 +815,10 @@ internal fun shrincsDuration(ms: Long): String = when {
 private fun ShrincsWords(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Boolean, reduceMotion: Boolean) {
     val lines = listOf(Stage.Resting, Stage.Signing, Stage.Found, Stage.Sending, Stage.Confirmed)
     val lineShown = if (stage == Stage.Matched) Stage.Found else stage
-    val shownText = heading(stage, caption) + ". " + line(lineShown, caption, leaf, stateless)
+    // Once the spend is sent the timeline under the words says each step, so
+    // the heading stands alone and the timeline takes the lines' room.
+    val linesShown = !(caption.timelineBelow && (stage == Stage.Sending || stage == Stage.Confirmed))
+    val shownText = heading(stage, caption) + if (linesShown) ". " + line(lineShown, caption, leaf, stateless) else ""
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -833,15 +847,22 @@ private fun ShrincsWords(stage: Stage, caption: ShrincsCaption, leaf: Int, state
                 }
             }
         }
-        Box(Modifier.fillMaxWidth()) {
-            lines.forEach { face ->
-                Passing(shown = face == lineShown, reduceMotion = reduceMotion) {
-                    Text(
-                        line(face, caption, leaf, stateless),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
+        val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
+        AnimatedVisibility(
+            visible = linesShown,
+            enter = if (reduceMotion) fadeIn(CashuMotion.reducedFade()) else fadeIn(CashuMotion.crossFade()) + expandVertically(sizeSpec, expandFrom = Alignment.Top),
+            exit = if (reduceMotion) fadeOut(CashuMotion.reducedFade()) else fadeOut(CashuMotion.crossFade()) + shrinkVertically(sizeSpec, shrinkTowards = Alignment.Top),
+        ) {
+            Box(Modifier.fillMaxWidth()) {
+                lines.forEach { face ->
+                    Passing(shown = face == lineShown, reduceMotion = reduceMotion) {
+                        Text(
+                            line(face, caption, leaf, stateless),
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
                 }
             }
         }

@@ -1,6 +1,11 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
@@ -101,6 +106,8 @@ fun ShrincsVaultView(
     onToggleRestore: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    /** Blockstream could not be reached: ask it again now. */
+    onLookAgain: () -> Unit = {},
     /** Above the content, under the bar: the choice between the two vaults. */
     topAccessory: (@Composable () -> Unit)? = null,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -188,6 +195,7 @@ fun ShrincsVaultView(
                 onToggleRestore = onToggleRestore,
                 onCopyTransactionId = onCopyTransactionId,
                 onOpenLink = onOpenLink,
+                onLookAgain = onLookAgain,
             )
         }
     }
@@ -240,6 +248,7 @@ private fun ActiveBody(
     onToggleRestore: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    onLookAgain: () -> Unit,
 ) {
     val state = vault.state
     val stage = state.stage
@@ -253,8 +262,9 @@ private fun ActiveBody(
     val isBroadcastOrConfirmed = stage is ShrincsVaultState.Stage.Confirming || isConfirmed
 
     if (state.amountSats > 0 || stage != ShrincsVaultState.Stage.Funding) {
+        // While bitcoin moves back out, what is moving, not the empty vault it left.
         AmountHero(
-            parts = formatter.satsParts(state.amountSats, useBitcoinSymbol),
+            parts = formatter.satsParts(vault.shownSats, useBitcoinSymbol),
             scale = AmountScale.Hero,
             animated = false,
             modifier = Modifier
@@ -275,13 +285,13 @@ private fun ActiveBody(
         ShrincsVaultState.Stage.Funding -> vault.fundingStatusText
         // Said once, and the same while it signs: the picture and its words say the rest.
         ShrincsVaultState.Stage.Protected, is ShrincsVaultState.Stage.Signing -> "${sats(state.feeSats)} to move back"
-        // The ring and the picture's words say where the spend has got. The
-        // line keeps its height, so nothing under it moves, and says the spend
-        // is back once the words do.
-        is ShrincsVaultState.Stage.Confirming -> HELD_LINE
+        // Where the amount above is: on its way. The timeline under the
+        // picture says which step it is at.
+        is ShrincsVaultState.Stage.Confirming -> "On its way out of the vault"
         is ShrincsVaultState.Stage.Confirmed -> if (answered) "${sats(state.receivedSats)} back on ${state.networkLabel}" else HELD_LINE
     }
     val reduceMotion = rememberReducedMotion()
+    val density = LocalDensity.current
     AnimatedContent(
         targetState = line,
         // Just after the picture's words, when they change together.
@@ -314,6 +324,11 @@ private fun ActiveBody(
         is ShrincsVaultState.Stage.Confirmed -> ShrincsPicturePhase.Confirmed
         else -> ShrincsPicturePhase.Resting
     }
+    // The move's timeline, once the spend is sent and felt has asked
+    // Blockstream about it, until Done.
+    val timeline = vault.moveTimeline?.takeIf {
+        isBroadcastOrConfirmed && it.txid == state.spendTxid && it.lookupStartedAt != null
+    }
     ShrincsVaultPicture(
         leaf = leaf,
         stateless = displayedPath.isStateless,
@@ -323,10 +338,43 @@ private fun ActiveBody(
             movingIn = stage == ShrincsVaultState.Stage.Funding,
             signingMs = state.lastSigningMs,
             usualWait = vault.sendWait,
+            timelineBelow = timeline != null,
         ),
         onAnswered = onAnswered,
         modifier = Modifier.padding(top = 40.dp).padding(horizontal = CashuTheme.spacing.section),
     )
+
+    // The move, step by step, right under the picture's heading: it arrives
+    // open as felt first asks Blockstream about the spend, its room opening as
+    // it fades up, and folds to one line once the move is done.
+    var shownTimeline by remember { mutableStateOf(timeline) }
+    if (timeline != null) shownTimeline = timeline
+    val arrival = tween<Float>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
+    AnimatedVisibility(
+        visible = timeline != null,
+        enter = if (reduceMotion) {
+            fadeIn(CashuMotion.reducedFade())
+        } else {
+            fadeIn(arrival) +
+                expandVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Top) +
+                slideInVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)) { with(density) { 8.dp.roundToPx() } }
+        },
+        exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()) +
+            shrinkVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut), shrinkTowards = Alignment.Top),
+    ) {
+        shownTimeline?.let { shown ->
+            ShrincsMoveTimelineCard(
+                timeline = shown,
+                check = vault.blockstreamCheck?.takeIf { it.txid == shown.txid },
+                blockstreamUnreachable = vault.blockstreamUnreachable,
+                lastBlockMillis = vault.lastBlockMillis,
+                network = state.network,
+                isLooking = vault.isLookingUpBlockstream,
+                onLookAgain = onLookAgain,
+                modifier = Modifier.padding(top = 20.dp).padding(horizontal = 20.dp),
+            )
+        }
+    }
 
     // The row keeps its place while a spend is signed, so nothing under the
     // picture moves while it plays; it only cannot be tapped.

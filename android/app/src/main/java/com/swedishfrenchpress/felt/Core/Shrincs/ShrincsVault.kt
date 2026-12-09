@@ -145,7 +145,32 @@ data class ShrincsVaultSnapshot(
     val sendWait: Double = 60.0,
     /** When bitcoin started moving into or out of the vault, while it is; null otherwise. */
     val movingSinceMillis: Long? = null,
+    /** The move back out, step by step, from the broadcast; null until a spend is sent. */
+    val moveTimeline: ShrincsMoveTimeline? = null,
+    /** Blockstream's answer about the sent spend, once it has given one. */
+    val blockstreamCheck: BlockstreamEsploraCheck? = null,
+    /** The last request to Blockstream about the sent spend failed. */
+    val blockstreamUnreachable: Boolean = false,
+    /** Blockstream is being asked again, from Look again. */
+    val isLookingUpBlockstream: Boolean = false,
+    /**
+     * What is moving back out, from the broadcast until Done: the coin's
+     * value less the fee. The vault's own coin is spent at once, but the
+     * bitcoin is on its way until Liquid confirms it.
+     */
+    val movingSats: Long? = null,
 ) {
+    /** The amount the vault screen shows: while bitcoin moves back out, what is moving, not the empty vault it left. */
+    val shownSats: Long
+        get() = when (state.stage) {
+            is ShrincsVaultState.Stage.Confirming, is ShrincsVaultState.Stage.Confirmed ->
+                movingSats?.takeIf { it > 0 } ?: state.amountSats
+            else -> state.amountSats
+        }
+
+    /** The newest Liquid block felt knows of, for when the next is due. */
+    val lastBlockMillis: Long? get() = recentBlocks.firstOrNull()?.timeMillis
+
     /**
      * The vault for the Wallet tab's row (iOS `vaultRowStatus`), so the
      * Liquid vault shows on Home as the Bitcoin one does. Null while there is
@@ -189,7 +214,8 @@ data class ShrincsVaultSnapshot(
                         usualWaitMillis = 60_000,
                     ),
                     spendId = state.spendTxid,
-                    amount = state.amountSats,
+                    // What is moving, not the empty vault it left.
+                    amount = shownSats,
                     fee = state.feeSats,
                     address = state.address,
                 )
@@ -230,6 +256,10 @@ class ShrincsVaultController(
     private var isConfiguring = false
     private var isRefreshing = false
     private val unblindedValues = HashMap<String, Long>()
+    /** When the sent spend was broadcast, for a timeline picked up partway. */
+    private var spendStartedAt: Long? = null
+    /** While a move found partway through is being picked up: the time its already-done steps are stamped with. */
+    private var resumeStamp: Long? = null
 
     private fun setState(change: ShrincsVaultState.() -> ShrincsVaultState) =
         mutable.update { snapshot ->
@@ -395,8 +425,15 @@ class ShrincsVaultController(
                 setState { copy(utxo = null) }
                 when (val stage = state.stage) {
                     is ShrincsVaultState.Stage.Confirming -> state.spendTxid?.let { txid ->
-                        LiquidEsplora.confirmedHeight(txid, network)?.let { height ->
-                            setState { copy(confirmedHeight = height, stage = ShrincsVaultState.Stage.Confirmed(stage.path)) }
+                        resumeTimeline(txid, sentAbout = spendStartedAt ?: System.currentTimeMillis())
+                        try {
+                            LiquidEsplora.confirmedHeight(txid, network)?.let { height ->
+                                noteBlock(height, txid)
+                                setState { copy(confirmedHeight = height, stage = ShrincsVaultState.Stage.Confirmed(stage.path)) }
+                                lookUpBlockstream(txid)
+                            }
+                        } finally {
+                            resumeStamp = null
                         }
                     }
                     is ShrincsVaultState.Stage.Confirmed, ShrincsVaultState.Stage.Funding -> Unit
@@ -534,25 +571,46 @@ class ShrincsVaultController(
                     val next = minOf(leaf + 1, ShrincsVaultState.MAX_STATEFUL_LEAVES + 1)
                     saveNextLeaf(next, cmr, network)
                     setState { copy(nextLeaf = next) }
+                    val broadcastStartedAt = System.currentTimeMillis()
                     val txid = LiquidEsplora.broadcast(result.rawHex, network)
                     sent = true
+                    spendStartedAt = System.currentTimeMillis()
+                    mutable.update {
+                        it.copy(
+                            moveTimeline = ShrincsMoveTimeline(txid = txid, broadcastStartedAt = broadcastStartedAt, sentAt = System.currentTimeMillis()),
+                            blockstreamCheck = null,
+                            blockstreamUnreachable = false,
+                            movingSats = (utxo.value - fee).takeIf { amount -> amount > 0 },
+                        )
+                    }
                     setState { copy(spendTxid = txid, confirmedHeight = null) }
 
                     // Sent already; the screen says Sending once the picture reaches the key.
                     val hold = (ShrincsUnfold.holdAfterFound(path, reduceMotion) * 1000).toLong()
                     val shown = System.currentTimeMillis() - foundAt
                     if (shown < hold) delay(hold - shown)
+                    // The timeline arrives as felt first asks Blockstream about the spend.
+                    updateTimeline(txid) { if (lookupStartedAt == null) copy(lookupStartedAt = System.currentTimeMillis()) else this }
                     setState { copy(stage = ShrincsVaultState.Stage.Confirming(path)) }
-                    runCatching { LiquidEsplora.recentBlocks(network) }.getOrNull()
-                        ?.takeIf { it.isNotEmpty() }?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
+                    lookUpBlockstream(txid)
+                    refreshRecentBlocks(network)
 
                     repeat(60) {
                         delay(5_000)
+                        // Blockstream not reached yet: ask again, so the second step does not wait on a tap.
+                        if (snapshot.value.moveTimeline?.let { it.txid == txid && it.seenAt == null } == true) {
+                            lookUpBlockstream(txid)
+                        }
                         val height = LiquidEsplora.confirmedHeight(txid, network)
                         if (height != null) {
+                            noteBlock(height, txid)
+                            lookUpBlockstream(txid)
+                            refreshRecentBlocks(network)
                             setState { copy(confirmedHeight = height, utxo = null, stage = ShrincsVaultState.Stage.Confirmed(path)) }
                             return@launch
                         }
+                        // The next block's countdown runs from the newest one.
+                        if (snapshot.value.moveTimeline?.seenAt != null) refreshRecentBlocks(network)
                     }
                 } catch (cancel: CancellationException) {
                     throw cancel
@@ -576,13 +634,34 @@ class ShrincsVaultController(
             delay(if (path.isStateless) 1_100 else 700)
             setStep(ShrincsSigningStep.Found(if (path.isStateless) emptyList() else ShrincsUnfold.sampleChainSteps))
             delay((ShrincsUnfold.holdAfterFound(path, reduceMotion) * 1000).toLong())
-            mutable.update { it.copy(sendWait = 2.2) }
-            setState { copy(stage = ShrincsVaultState.Stage.Confirming(path), spendTxid = ShrincsVaultState.testnetSample.spendTxid) }
-            delay(2_200)
+            val txid = ShrincsVaultState.testnetSample.spendTxid ?: ""
+            val sentAt = System.currentTimeMillis()
+            mutable.update {
+                it.copy(
+                    sendWait = 3.2,
+                    moveTimeline = ShrincsMoveTimeline(txid = txid, broadcastStartedAt = sentAt - 400, sentAt = sentAt, lookupStartedAt = sentAt),
+                    blockstreamCheck = null,
+                    blockstreamUnreachable = false,
+                )
+            }
+            setState { copy(stage = ShrincsVaultState.Stage.Confirming(path), spendTxid = txid) }
+            delay(900)
+            val check = BlockstreamEsploraCheck.liveTestnetSample
+            mutable.update {
+                it.copy(
+                    blockstreamCheck = check,
+                    moveTimeline = it.moveTimeline?.copy(seenAt = System.currentTimeMillis(), witnessChecks = check.witnessChecks),
+                )
+            }
+            delay(2_300)
+            val height = (state.confirmedHeight ?: 2_738_388) + 1
+            mutable.update {
+                it.copy(moveTimeline = it.moveTimeline?.copy(blockAt = System.currentTimeMillis(), blockHeight = height))
+            }
             setState {
                 copy(
                     stage = ShrincsVaultState.Stage.Confirmed(path),
-                    confirmedHeight = (confirmedHeight ?: 2_738_388) + 1,
+                    confirmedHeight = height,
                     nextLeaf = if (path is ShrincsPath.Stateful) minOf(path.leaf + 1, ShrincsVaultState.MAX_STATEFUL_LEAVES + 1) else nextLeaf,
                 )
             }
@@ -603,6 +682,8 @@ class ShrincsVaultController(
     fun resetAfterConfirm() {
         task?.cancel()
         setStep(ShrincsSigningStep.Preparing)
+        spendStartedAt = null
+        mutable.update { it.copy(moveTimeline = null, blockstreamCheck = null, blockstreamUnreachable = false, movingSats = null) }
         if (isLive) {
             setState { copy(stage = ShrincsVaultState.Stage.Empty) }
             scope.launch { refresh() }
@@ -612,6 +693,103 @@ class ShrincsVaultController(
     }
 
     fun clearError() = setError(null)
+
+    // endregion
+
+    // region Blockstream and the move's timeline
+
+    /**
+     * Asks Blockstream's Liquid Esplora about the spend [txid] and checks its
+     * witness against this vault. The first answer marks the spend seen; a
+     * failed request only says so, and the next poll asks again.
+     */
+    private suspend fun lookUpBlockstream(txid: String) {
+        if (!isLive) return
+        val network = state.network
+        val cmr = state.cmr
+        try {
+            val text = LiquidEsplora.transactionJson(txid, network)
+            val check = BlockstreamEsploraCheck.decode(text, expectedCmr = cmr, network = network)
+            mutable.update { snap ->
+                if (snap.moveTimeline?.txid != txid) return@update snap
+                val timeline = snap.moveTimeline.let { t ->
+                    t.copy(seenAt = t.seenAt ?: System.currentTimeMillis(), witnessChecks = check.witnessChecks)
+                }
+                snap.copy(blockstreamCheck = check, blockstreamUnreachable = false, moveTimeline = timeline)
+            }
+        } catch (cancel: CancellationException) {
+            // A lookup stopped because whatever asked for it went away is not
+            // Blockstream being out of reach: leave what was known. (A blocking
+            // request is not interrupted; its cancellation lands here.)
+            throw cancel
+        } catch (error: Exception) {
+            mutable.update { if (it.moveTimeline?.txid == txid) it.copy(blockstreamUnreachable = true) else it }
+        }
+    }
+
+    /** Asks Blockstream about the sent spend again, now, from the card's Look again. */
+    fun lookAgain() {
+        val txid = state.spendTxid ?: return
+        if (!isLive || snapshot.value.isLookingUpBlockstream) return
+        scope.launch {
+            mutable.update { it.copy(isLookingUpBlockstream = true) }
+            try {
+                lookUpBlockstream(txid)
+            } finally {
+                mutable.update { it.copy(isLookingUpBlockstream = false) }
+            }
+        }
+    }
+
+    /**
+     * When a step is seen to happen: now, except while a move is being picked
+     * up partway through, when what is found already happened.
+     */
+    private fun stampNow(): Long = resumeStamp ?: System.currentTimeMillis()
+
+    /**
+     * Picks up the timeline of a move found partway through, when the vault
+     * is confirming a spend it has no timeline for: a new one marked as picked
+     * up now, filled in from what Liquid and Blockstream still say. Returns
+     * whether it was new.
+     */
+    private fun resumeTimeline(txid: String, sentAbout: Long): Boolean {
+        if (snapshot.value.moveTimeline?.txid == txid) return false
+        val now = System.currentTimeMillis()
+        val sent = minOf(sentAbout, now)
+        mutable.update {
+            it.copy(
+                moveTimeline = ShrincsMoveTimeline(
+                    txid = txid,
+                    broadcastStartedAt = sent,
+                    sentAt = sent,
+                    lookupStartedAt = now,
+                    resumedAt = now,
+                ),
+                blockstreamCheck = it.blockstreamCheck?.takeIf { check -> check.txid == txid },
+                blockstreamUnreachable = false,
+            )
+        }
+        resumeStamp = now
+        scope.launch { lookUpBlockstream(txid) }
+        return true
+    }
+
+    private suspend fun refreshRecentBlocks(network: LiquidNetwork) {
+        runCatching { LiquidEsplora.recentBlocks(network) }.getOrNull()
+            ?.takeIf { it.isNotEmpty() }?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
+    }
+
+    private fun updateTimeline(txid: String, change: ShrincsMoveTimeline.() -> ShrincsMoveTimeline) {
+        mutable.update { snap ->
+            val timeline = snap.moveTimeline?.takeIf { it.txid == txid } ?: return@update snap
+            snap.copy(moveTimeline = timeline.change())
+        }
+    }
+
+    private fun noteBlock(height: Int, txid: String) {
+        updateTimeline(txid) { copy(blockAt = blockAt ?: stampNow(), blockHeight = height) }
+    }
 
     // endregion
 

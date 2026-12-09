@@ -2085,9 +2085,11 @@ scrolled for while the move was happening.
 - **Android** (added 2026-12-09, with the iOS version): the same card, rail,
   words, glow and catalogue page (`ShrincsMoveTimelineCard.kt`,
   `ShrincsMoveTimeline.kt`, Blockstream's checks read in
-  `BlockstreamEsploraCheck.kt`). Liquid Testnet only, so four steps and no
-  SideSwap note. Not yet there: Statistics for nerds in the opened card, and
-  the timeline on the spend's receipt.
+  `BlockstreamEsploraCheck.kt`), with the stacked clock times (`RailStamp.kt`),
+  a move picked up partway, and the amount kept while it moves out. Liquid
+  Testnet only, so four steps and no SideSwap note. Not yet there: Statistics
+  for nerds in the opened card, the timeline on the spend's receipt, and a
+  shared rail component, since Android's Espresso check is not a rail.
 
 ### Empty states
 

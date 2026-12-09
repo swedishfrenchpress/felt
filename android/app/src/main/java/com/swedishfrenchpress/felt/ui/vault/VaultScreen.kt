@@ -249,6 +249,7 @@ private fun ShrincsVaultRoute(
             onClose()
         },
         onToggleRestore = controller::toggleSeedRestore,
+        onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
         onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
         topAccessory = picker,
