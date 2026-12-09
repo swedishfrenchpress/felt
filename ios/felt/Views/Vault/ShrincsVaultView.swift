@@ -386,6 +386,20 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 HapticFeedback.notification(.success)
                 ConfirmationToast.show("Copied transaction ID")
             }
+            // SideSwap's order, kept with the move: its support asks for it.
+            if let orderId = sideSwapOrderId(txid: txid) {
+                PaymentMetadataRow(
+                    label: "SideSwap order",
+                    value: OpaqueString.middleTruncated(orderId),
+                    layout: .history,
+                    symbol: "doc.on.doc",
+                    hint: "Copies the SideSwap order ID to clipboard"
+                ) {
+                    UIPasteboard.general.string = orderId
+                    HapticFeedback.notification(.success)
+                    ConfirmationToast.show("Copied SideSwap order ID")
+                }
+            }
             if let btcPayout = state.btcPayoutTxid {
                 PaymentMetadataRow(
                     label: "Bitcoin payout",
@@ -403,6 +417,12 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 PaymentExplorerLink(label: "View transaction in block explorer", url: url, layout: .history)
             }
         }
+    }
+
+    private func sideSwapOrderId(txid: String) -> String? {
+        if let kept = controller.timeline(forTransaction: txid)?.sideSwapOrderId { return kept }
+        guard let open = controller.activePegOut, open.spendTxid == txid else { return nil }
+        return open.orderId
     }
 
     // MARK: - Single bottom CTA (matches VaultIntroView & VaultView)
@@ -677,8 +697,16 @@ private enum ShrincsVaultFacts {
                 detail: "Normal spends use the shallow stateful spine. The same 32-byte key commits to a stateless branch too, but in felt it is a placeholder that can't sign yet."
             ),
             railFact,
-        ]
+        ] + (network == .mainnet ? [phoneFact] : [])
     }
+
+    /// A move out is followed on this phone alone: its SideSwap order is
+    /// saved here, so deleting or replacing the wallet mid-move loses it.
+    private static let phoneFact = VaultFact(
+        mark: .symbol("iphone"),
+        title: "Each move is followed on this iPhone",
+        detail: "felt saves a move's SideSwap order here and keeps checking it until the bitcoin is back. Deleting or replacing the wallet before then loses track of it. The order ID is on the move's receipt."
+    )
 }
 
 extension ShrincsVaultView where TopAccessory == EmptyView {

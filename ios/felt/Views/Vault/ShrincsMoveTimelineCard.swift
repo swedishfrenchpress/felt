@@ -27,6 +27,7 @@ struct ShrincsMoveTimelineCard: View {
     var isLooking = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.openURL) private var openURL
     @State private var folded: Bool
     /// The finished words are in the title: from the moment it folds.
     @State private var settled: Bool
@@ -75,7 +76,7 @@ struct ShrincsMoveTimelineCard: View {
             settledLine: timeline.finishedLine,
             settledPassed: timeline.checksPassed == ShrincsMoveTimeline.checkCount,
             total: timeline.showsTotal ? { ShrincsMoveTimeline.runningDuration(timeline.total(at: $0)) } : nil,
-            ticking: !timeline.isFinished,
+            ticking: !timeline.hasEnded,
             steps: steps(at:),
             footnote: timeline.swap ? "*" + ShrincsMoveTimeline.sideSwapNote : nil,
             footnoteSpoken: ShrincsMoveTimeline.sideSwapNote,
@@ -140,6 +141,10 @@ struct ShrincsMoveTimelineCard: View {
                 }
             case .sent, .seen:
                 mark = step.isDone ? .done : (step.isRunning ? .running : .future)
+            case .payout where timeline.sideSwapFailed:
+                // SideSwap said it will not pay out: a failed step, with the
+                // same way to SideSwap's support as a late one.
+                mark = .failed
             default:
                 if !checksShownDone {
                     mark = step.isDone && timeline.seenAt == nil ? .done : .future
@@ -162,6 +167,13 @@ struct ShrincsMoveTimelineCard: View {
             )
             if kind == .seen, mark == .running, blockstreamUnreachable, let onLookAgain {
                 rail.action = RailStep.Action(title: "Look again", identifier: "blockstream-look-again", isBusy: isLooking, run: onLookAgain)
+            }
+            if mark == .running || mark == .failed, timeline.offersSideSwapContact(kind, at: now) {
+                rail.action = RailStep.Action(
+                    title: ShrincsMoveTimeline.contactSideSwap,
+                    identifier: "sideswap-contact",
+                    run: contactSideSwap
+                )
             }
             moments.append(moment(step, mark: mark))
             return rail
@@ -219,10 +231,21 @@ struct ShrincsMoveTimelineCard: View {
             where_ = step.duration.flatMap { timeline.showsTime(step) ? $0 : nil }
                 .map { "Done, \(ShrincsMoveTimeline.spokenDuration($0))" } ?? "Done"
         case .failed:
-            where_ = "Did not pass"
+            where_ = step.kind.isSideSwap ? "Not paid out" : "Did not pass"
         }
         let credit = step.kind.isBlockstream ? "Blockstream. " : (step.kind.isSideSwap ? "SideSwap. " : "")
         return [where_, credit + (line ?? "")].filter { !$0.isEmpty }.joined(separator: ". ")
+    }
+
+    /// SideSwap's support asks for the order: it goes on the clipboard, then
+    /// SideSwap's support page opens.
+    private func contactSideSwap() {
+        if let orderId = timeline.sideSwapOrderId {
+            UIPasteboard.general.string = orderId
+            HapticFeedback.notification(.success)
+            ConfirmationToast.show("Copied SideSwap order ID")
+        }
+        openURL(ShrincsMoveTimeline.sideSwapSupportURL)
     }
 
     // MARK: - Once it is done

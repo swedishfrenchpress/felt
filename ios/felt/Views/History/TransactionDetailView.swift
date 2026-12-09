@@ -218,7 +218,7 @@ struct TransactionDetailView: View {
 
     private func copyRow(_ label: String, value: String, copyValue: String) -> some View {
         PaymentMetadataRow(label: label, value: value, layout: .history,
-                           symbol: "doc.on.doc", hint: "Copies the \(label.lowercased()) to clipboard") {
+                           symbol: "doc.on.doc", hint: "Copies the \(label == "SideSwap order" ? "SideSwap order ID" : label.lowercased()) to clipboard") {
             UIPasteboard.general.string = copyValue
             HapticFeedback.notification(.success)
             ConfirmationToast.show(copyConfirmationMessage(for: label))
@@ -423,6 +423,11 @@ struct TransactionDetailView: View {
             rows.append(("Address", OpaqueString.middleTruncated(address), address))
         }
         rows.append(("Transaction ID", OpaqueString.middleTruncated(transaction.id), transaction.id))
+        // A Liquid vault move out keeps SideSwap's order with it: its
+        // support asks for it, and the open order is cleared once paid out.
+        if isShrincsTransaction, let orderId = shrincs.timeline(forTransaction: transaction.id)?.sideSwapOrderId {
+            rows.append(("SideSwap order", OpaqueString.middleTruncated(orderId), orderId))
+        }
         return rows
     }
 
@@ -430,6 +435,7 @@ struct TransactionDetailView: View {
         switch label {
         case "Address", "Vault address", "Your address": return "Copied Bitcoin address"
         case "Transaction ID": return "Copied transaction ID"
+        case "SideSwap order": return "Copied SideSwap order ID"
         default: return "Copied \(label.lowercased())"
         }
     }

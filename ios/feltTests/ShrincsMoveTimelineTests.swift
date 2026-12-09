@@ -73,6 +73,8 @@ final class ShrincsMoveTimelineTests: XCTestCase {
         XCTAssertEqual(ShrincsMoveTimeline.runningDuration(132), "2 min 12 s")
         XCTAssertEqual(ShrincsMoveTimeline.duration(38.4), "38 s")
         XCTAssertEqual(ShrincsMoveTimeline.duration(72), "1 min 12 s")
+        XCTAssertEqual(ShrincsMoveTimeline.duration(2 * 3_600 + 14 * 60 + 4), "2 h 14 min")
+        XCTAssertEqual(ShrincsMoveTimeline.runningDuration(2 * 3_600 + 40 * 60 + 59), "2 h 40 min")
         XCTAssertTrue(ShrincsMoveTimeline.duration(0.9).hasSuffix(" s"))
     }
 
@@ -94,7 +96,9 @@ final class ShrincsMoveTimelineTests: XCTestCase {
         XCTAssertFalse(t.showsTime(steps[.payout]!))
         XCTAssertFalse(t.showsTotal)
         XCTAssertEqual(t.doneLine(.seen), "Already in a Liquid block")
-        XCTAssertEqual(t.runningLine(.payout, now: now, lastBlock: nil), "Waiting for SideSwap, which is processing the payout")
+        // Picked up 50 minutes after the spend: past SideSwap's usual time,
+        // counted from the saved order, not from when felt picked it up.
+        XCTAssertEqual(t.runningLine(.payout, now: now, lastBlock: nil), ShrincsMoveTimeline.pastUsualLine)
         t.payoutAt = now.addingTimeInterval(600)
         XCTAssertEqual(t.finishedLine, "Passed all 6 checks")
     }
@@ -115,5 +119,109 @@ final class ShrincsMoveTimelineTests: XCTestCase {
         let t = ShrincsMoveTimeline.sample(swap: true, at: start)
         let back = try JSONDecoder().decode(ShrincsMoveTimeline.self, from: JSONEncoder().encode(t))
         XCTAssertEqual(back, t)
+    }
+
+    // MARK: - SideSwap's payout
+
+    /// A mainnet move with Liquid's block and SideSwap's blocks done, so the
+    /// payout is the step under way.
+    private func payingOut() -> ShrincsMoveTimeline {
+        var t = timeline(swap: true)
+        t.seenAt = start.addingTimeInterval(2.2)
+        t.witnessChecks = [true, true, true, true, true]
+        t.blockAt = start.addingTimeInterval(40)
+        t.blockHeight = 3_412_880
+        t.sideSwapBlocksAt = start.addingTimeInterval(97)
+        t.sideSwapState = "Processing"
+        t.sideSwapOrderId = "order-under-test"
+        return t
+    }
+
+    func testAPayoutWithinSideSwapsUsualTimeIsNotCalledLate() {
+        let t = payingOut()
+        let now = start.addingTimeInterval(29 * 60)
+        XCTAssertFalse(t.isPastSideSwapUsualTime(at: now))
+        XCTAssertFalse(t.offersSideSwapContact(.payout, at: now))
+        XCTAssertEqual(t.runningLine(.payout, now: now, lastBlock: nil), "Waiting for SideSwap, which is processing the payout")
+    }
+
+    func testAPayoutPastSideSwapsUsualTimeSaysSoAndOffersSupport() {
+        let t = payingOut()
+        let now = start.addingTimeInterval(2 * 60 * 60)
+        XCTAssertTrue(t.isPastSideSwapUsualTime(at: now))
+        XCTAssertEqual(t.runningSideSwapStep, .payout)
+        XCTAssertTrue(t.offersSideSwapContact(.payout, at: now))
+        XCTAssertFalse(t.offersSideSwapContact(.sideSwapBlocks, at: now))
+        XCTAssertFalse(t.offersSideSwapContact(.block, at: now))
+        XCTAssertEqual(t.runningLine(.payout, now: now, lastBlock: nil), ShrincsMoveTimeline.pastUsualLine)
+    }
+
+    func testSideSwapStuckOnItsBlocksIsLateOnThatStep() {
+        var t = payingOut()
+        t.sideSwapBlocksAt = nil
+        let now = start.addingTimeInterval(45 * 60)
+        XCTAssertEqual(t.runningSideSwapStep, .sideSwapBlocks)
+        XCTAssertTrue(t.offersSideSwapContact(.sideSwapBlocks, at: now))
+        XCTAssertFalse(t.offersSideSwapContact(.payout, at: now))
+        XCTAssertEqual(t.runningLine(.sideSwapBlocks, now: now, lastBlock: nil), ShrincsMoveTimeline.pastUsualLine)
+    }
+
+    func testAPayoutThatLandsIsNeverLate() {
+        var t = payingOut()
+        t.payoutAt = start.addingTimeInterval(3 * 60 * 60)
+        t.payoutTxid = "7f3ac1d0b2e94a51c6d7a8e3f0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e09c21e4"
+        let now = start.addingTimeInterval(4 * 60 * 60)
+        XCTAssertTrue(t.isFinished)
+        XCTAssertFalse(t.isPastSideSwapUsualTime(at: now))
+        XCTAssertFalse(t.offersSideSwapContact(.payout, at: now))
+    }
+
+    func testLiquidTestnetHasNoSideSwapToBeLate() {
+        var t = timeline(swap: false)
+        t.seenAt = start.addingTimeInterval(2)
+        XCTAssertFalse(t.isPastSideSwapUsualTime(at: start.addingTimeInterval(5 * 60 * 60)))
+    }
+
+    func testAPayoutSideSwapWillNotMakeEndsTheMoveAsFailedWithAWayOut() {
+        var t = payingOut()
+        t.sideSwapState = "InsufficientAmount"
+        t.sideSwapFailedAt = start.addingTimeInterval(120)
+        let now = start.addingTimeInterval(3 * 60 * 60)
+        XCTAssertTrue(t.sideSwapFailed)
+        XCTAssertTrue(t.hasEnded)
+        XCTAssertFalse(t.isFinished)
+        XCTAssertFalse(t.isPastSideSwapUsualTime(at: now))
+        XCTAssertTrue(t.offersSideSwapContact(.payout, at: now))
+        XCTAssertEqual(t.doneLine(.payout), "SideSwap says the amount was too small to pay out")
+        // The clock stops where SideSwap said no.
+        XCTAssertEqual(t.total(at: now), 120, accuracy: 0.001)
+    }
+
+    func testTheSideSwapOrderSurvivesBeingKept() throws {
+        var t = ShrincsMoveTimeline.lateSample(failed: true, at: start)
+        t.sideSwapOrderId = "order-under-test"
+        let back = try JSONDecoder().decode(ShrincsMoveTimeline.self, from: JSONEncoder().encode(t))
+        XCTAssertEqual(back.sideSwapOrderId, "order-under-test")
+        XCTAssertEqual(back.sideSwapFailedAt, t.sideSwapFailedAt)
+        XCTAssertEqual(back, t)
+    }
+
+    func testATimelineKeptBeforeTheOrderWasStoredStillReads() throws {
+        // A timeline saved by a build without the order: the new fields are absent.
+        var json = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(payingOut())) as? [String: Any])
+        json["sideSwapOrderId"] = nil
+        json["sideSwapFailedAt"] = nil
+        let back = try JSONDecoder().decode(ShrincsMoveTimeline.self, from: JSONSerialization.data(withJSONObject: json))
+        XCTAssertNil(back.sideSwapOrderId)
+        XCTAssertFalse(back.sideSwapFailed)
+    }
+
+    @MainActor
+    func testAnOpenPegOutIsAskedAboutOftenAtFirstThenGently() {
+        XCTAssertEqual(ShrincsVaultController.pegOutPollInterval(sinceSpend: 30, failed: false), 5)
+        XCTAssertEqual(ShrincsVaultController.pegOutPollInterval(sinceSpend: 4 * 60, failed: false), 5)
+        XCTAssertEqual(ShrincsVaultController.pegOutPollInterval(sinceSpend: 6 * 60, failed: false), 60)
+        XCTAssertEqual(ShrincsVaultController.pegOutPollInterval(sinceSpend: 5 * 60 * 60, failed: false), 60)
+        XCTAssertEqual(ShrincsVaultController.pegOutPollInterval(sinceSpend: 6 * 60, failed: true), 15 * 60)
     }
 }

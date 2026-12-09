@@ -2070,7 +2070,35 @@ scrolled for while the move was happening.
   and the card shows no total.
 - **SideSwap's step says whose wait it is:** "Waiting for SideSwap, which is
   processing the payout" when SideSwap says Processing, never a promised
-  time. A payout once took over an hour.
+  time. A payout once stayed in Processing for about two hours and forty
+  minutes, and still landed.
+- **Past SideSwap's usual time** (*added 2026-12-09*): SideSwap's API
+  documentation says a peg-out is paid after two Liquid confirmations when
+  its hot wallet can cover it, and usually within 20 to 30 minutes when it
+  cannot. Once a move is more than 30 minutes past its broadcast and not
+  paid out, the SideSwap step under way says so plainly, without alarm:
+  "Slower than SideSwap's usual 30 minutes. felt is still watching". Under
+  that line sits a "Contact SideSwap" text action: it copies the order ID
+  and opens SideSwap's support page (sideswap.io/support).
+- **SideSwap will not pay** (*added 2026-12-09*): SideSwap's only state for
+  that is InsufficientAmount, which is final. The payout step is then a
+  failed step, "SideSwap says the amount was too small to pay out", with the
+  same Contact SideSwap action. The order stays open, so the vault keeps
+  saying the bitcoin is with SideSwap, and felt checks it every 15 minutes.
+  SideSwap has no other failed or refunded state.
+- **Followed until it ends** (*added 2026-12-09*): felt asks SideSwap about
+  an open peg-out every 5 seconds for the first five minutes after the
+  spend, then once a minute, until it pays out, after a restart too and
+  wherever the app is showing. The vault screen's amount, Home's vault row
+  and the timeline finish as before when it lands.
+- **The order ID is kept** (*added 2026-12-09*) with the move's timeline,
+  and shown as a copyable "SideSwap order" row on the vault screen's
+  receipt rows and on the spend's receipt in History, after the open order
+  is cleared too.
+- **On this iPhone only** (*added 2026-12-09*): on mainnet the vault's facts
+  say each move is followed on this iPhone, and Settings' Delete wallet and
+  Replace this wallet confirmations add a warning while a move out is
+  still with SideSwap.
 - **Where the money is:** from the moment the vault's coin is spent until
   Done, the vault screen's amount and Home's vault row show what is moving,
   not the empty vault, and the line under the amount says "On its way to

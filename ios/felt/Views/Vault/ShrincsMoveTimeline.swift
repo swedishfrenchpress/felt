@@ -32,6 +32,13 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
     var payoutTxid: String?
     /// What SideSwap last said about the payout ("Processing", "Done").
     var sideSwapState: String?
+    /// SideSwap's order for the swap, kept with the move so its receipt
+    /// still has it after the open order is cleared: it is what SideSwap's
+    /// support asks for.
+    var sideSwapOrderId: String?
+    /// When SideSwap said it would not pay the swap out (its
+    /// `InsufficientAmount`, a final state). Nil while it is still going.
+    var sideSwapFailedAt: Date?
     /// The app picked the move up partway through, after a restart or from
     /// a build that kept no timeline: what happened before this was not seen
     /// happening, so those steps show as done with no time, and the card
@@ -96,6 +103,18 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
     /// Every step done: Liquid's block on Liquid Testnet, the payout on mainnet.
     var isFinished: Bool { finishedAt != nil }
 
+    /// SideSwap said it will not pay this swap out.
+    var sideSwapFailed: Bool { swap && sideSwapFailedAt != nil && payoutAt == nil }
+
+    /// The move has come to its end, paid out or not: nothing more will happen.
+    var hasEnded: Bool { isFinished || sideSwapFailed }
+
+    /// The SideSwap step under way, if one is.
+    var runningSideSwapStep: Kind? {
+        guard swap, !hasEnded else { return nil }
+        return steps.last { $0.kind.isSideSwap && $0.isRunning }?.kind
+    }
+
     var finishedAt: Date? {
         guard seenAt != nil else { return nil }
         return swap ? payoutAt : blockAt
@@ -103,7 +122,32 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
 
     /// From the broadcast to the last step, or to `now` while it runs.
     func total(at now: Date) -> TimeInterval {
-        max((finishedAt ?? now).timeIntervalSince(broadcastStartedAt), 0)
+        max((finishedAt ?? sideSwapFailedAt.flatMap { sideSwapFailed ? $0 : nil } ?? now).timeIntervalSince(broadcastStartedAt), 0)
+    }
+
+    // MARK: - SideSwap's usual time
+
+    /// How long SideSwap's payout usually takes once Liquid has the spend.
+    /// SideSwap's API documentation: a peg-out its hot wallet can cover is
+    /// paid after two Liquid confirmations, about two minutes; a larger one
+    /// is "usually paid within 20-30 minutes". So past half an hour from the
+    /// spend is past SideSwap's own normal.
+    static let usualSideSwapTime: TimeInterval = 30 * 60
+
+    /// The swap has taken longer than SideSwap's usual time and has not paid
+    /// out. Counted from the broadcast, a real time even for a move picked up
+    /// partway, since it comes from the saved order.
+    func isPastSideSwapUsualTime(at now: Date) -> Bool {
+        guard swap, !hasEnded else { return false }
+        return now.timeIntervalSince(broadcastStartedAt) > Self.usualSideSwapTime
+    }
+
+    /// Whether a SideSwap step offers a way to SideSwap's support: the one
+    /// running once the swap is past its usual time, or the one that failed.
+    func offersSideSwapContact(_ kind: Kind, at now: Date) -> Bool {
+        guard kind.isSideSwap else { return false }
+        if sideSwapFailed { return kind == .payout }
+        return isPastSideSwapUsualTime(at: now) && runningSideSwapStep == kind
     }
 
     /// Blockstream's six checks: the five on the witness and the block.
@@ -123,6 +167,12 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
     /// are marked, and the note under the timeline says whose they are.
     static let title = "Checked by Blockstream"
     static let sideSwapNote = "SideSwap's steps. Blockstream checks the spend on Liquid; SideSwap swaps it back to bitcoin."
+    /// Under a SideSwap step that is late or failed: copies the order ID and
+    /// opens SideSwap's support page.
+    static let contactSideSwap = "Contact SideSwap"
+    /// SideSwap's support form, which asks for a transaction ID and answers
+    /// within a day (sideswap.io/support).
+    static let sideSwapSupportURL = URL(string: "https://sideswap.io/support/")!
 
     /// The folded card's line: the checks and how long it all took.
     var finishedLine: String {
@@ -166,6 +216,7 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
             let last = blockHeight + UInt32(max(sideSwapBlocks - 1, 0))
             return "Block \(last.formatted()), SideSwap pays out"
         case .payout:
+            if sideSwapFailed { return "SideSwap says the amount was too small to pay out" }
             return payoutTxid.map { "Payout \(OpaqueString.middleTruncated($0))" } ?? "Paid out"
         }
     }
@@ -184,16 +235,22 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
         case .block:
             return "Next Liquid block \(Self.nextBlock(now: now, lastBlock: lastBlock))"
         case .sideSwapBlocks:
+            if isPastSideSwapUsualTime(at: now) { return Self.pastUsualLine }
             let more = max(sideSwapBlocks - 1, 1)
             let wait = more == 1 ? "one more" : "\(more) more"
             return "SideSwap waits for \(wait), \(Self.nextBlock(now: now, lastBlock: blockAt ?? lastBlock))"
         case .payout:
             // Said plainly whose step it is and what SideSwap last said:
-            // its payout has no usual time to promise.
+            // its payout has no usual time to promise. Past SideSwap's own
+            // usual time, it says so, and that felt is still watching.
+            if isPastSideSwapUsualTime(at: now) { return Self.pastUsualLine }
             if sideSwapState == "Processing" { return "Waiting for SideSwap, which is processing the payout" }
             return "Waiting for SideSwap to send your bitcoin"
         }
     }
+
+    /// A SideSwap step past SideSwap's usual time: plain, without alarm.
+    static let pastUsualLine = "Slower than SideSwap's usual 30 minutes. felt is still watching"
 
     // MARK: - Time
 
@@ -214,12 +271,15 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
         return "in about \(Int((left / 10).rounded(.up)) * 10) s"
     }
 
-    /// "0.9 s" for a finished step under ten seconds, "38 s", "2 min 12 s".
+    /// "0.9 s" for a finished step under ten seconds, "38 s", "2 min 12 s",
+    /// "2 h 14 min".
     static func duration(_ seconds: TimeInterval) -> String {
         let s = max(seconds, 0)
         if s < 10 { return "\(s.formatted(.number.precision(.fractionLength(1)))) s" }
         if s < 60 { return "\(Int(s)) s" }
         let whole = Int(s)
+        // A slow payout runs for hours: hours and minutes, no seconds.
+        if whole >= 3_600 { return "\(whole / 3_600) h \(whole % 3_600 / 60) min" }
         return "\(whole / 60) min \(whole % 60) s"
     }
 
@@ -228,12 +288,15 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
         let s = max(seconds, 0)
         if s < 60 { return "\(Int(s)) s" }
         let whole = Int(s)
+        // A slow payout runs for hours: hours and minutes, no seconds.
+        if whole >= 3_600 { return "\(whole / 3_600) h \(whole % 3_600 / 60) min" }
         return "\(whole / 60) min \(whole % 60) s"
     }
 
     /// The same, spoken.
     static func spokenDuration(_ seconds: TimeInterval) -> String {
-        Duration.seconds(max(seconds, 0)).formatted(.units(allowed: [.minutes, .seconds], width: .wide, fractionalPart: .show(length: seconds < 10 ? 1 : 0)))
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds >= 3_600 ? [.hours, .minutes] : [.minutes, .seconds]
+        return Duration.seconds(max(seconds, 0)).formatted(.units(allowed: units, width: .wide, fractionalPart: .show(length: seconds < 10 ? 1 : 0)))
     }
 
     // MARK: - Samples
@@ -258,6 +321,28 @@ struct ShrincsMoveTimeline: Codable, Equatable, Sendable {
             t.payoutAt = start.addingTimeInterval(128)
             t.payoutTxid = "7f3ac1d0b2e94a51c6d7a8e3f0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e09c21e4"
         }
+        return t
+    }
+
+    /// A mainnet move whose payout is past SideSwap's usual time, or that
+    /// SideSwap said it will not pay, for the catalogue.
+    static func lateSample(failed: Bool = false, at now: Date = Date()) -> ShrincsMoveTimeline {
+        let start = now.addingTimeInterval(-(2 * 60 * 60 + 14 * 60))
+        var t = ShrincsMoveTimeline(
+            txid: "c9ba05b2d46ccbfe718543e0393e3429146a6976368d1d8686aa59fb2093661f",
+            swap: true,
+            broadcastStartedAt: start,
+            sentAt: start.addingTimeInterval(0.4),
+            lookupStartedAt: start.addingTimeInterval(1.3)
+        )
+        t.seenAt = start.addingTimeInterval(2.2)
+        t.witnessChecks = [true, true, true, true, true]
+        t.blockAt = start.addingTimeInterval(40)
+        t.blockHeight = 3_412_880
+        t.sideSwapBlocksAt = start.addingTimeInterval(97)
+        t.sideSwapState = failed ? "InsufficientAmount" : "Processing"
+        t.sideSwapOrderId = "c328f861519afb1847ca306a0022fc7201e207215c2a651c2e3e7f7b0152c4da"
+        if failed { t.sideSwapFailedAt = start.addingTimeInterval(99) }
         return t
     }
 }

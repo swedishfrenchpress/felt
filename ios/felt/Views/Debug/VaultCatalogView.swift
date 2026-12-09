@@ -461,7 +461,10 @@ private extension VaultCatalogView {
             unreached.witnessChecks = nil
             finished.witnessChecks = [true, false, true, true, true]
             finished.sideSwapBlocks = 5
-            return [(unreached, true, true), (running, true, false), (finished, false, false)]
+            return [
+                (unreached, true, true), (running, true, false), (finished, false, false),
+                (.lateSample(), true, false), (.lateSample(failed: true), false, false),
+            ]
         case .many:
             finished.sideSwapBlocks = 3
             return [(running, true, false), (finished, false, false)]
