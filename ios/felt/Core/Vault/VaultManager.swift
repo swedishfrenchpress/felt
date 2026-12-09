@@ -68,6 +68,8 @@ final class VaultManager: ObservableObject {
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
     private var feeEstimate: UInt64?
+    /// New rates being asked for while the last estimate stays on screen.
+    private var renewingEstimate: Task<Void, Never>?
     /// The going fees as the server last gave them, the network they are for,
     /// and when. The estimate on screen is worked out from them, and moving
     /// back uses the same rates while they are recent, so the tap pays what
@@ -214,10 +216,12 @@ final class VaultManager: ObservableObject {
                     emptyAt = seen
                 }
                 // Known before the first payment in, for the least it may be.
-                if !includeOnboarding, feeEstimate == nil || recentRates(for: network) == nil,
-                   let estimate = await estimateFee(for: emptyVault, network: network) {
-                    // One that could not be loaded again leaves the last one.
-                    feeEstimate = estimate
+                if !includeOnboarding {
+                    if feeEstimate == nil {
+                        feeEstimate = await estimateFee(for: emptyVault, network: network)
+                    } else if recentRates(for: network) == nil {
+                        renewEstimate(for: emptyVault, mnemonic: mnemonic, network: network)
+                    }
                 }
                 return
             }
@@ -253,11 +257,16 @@ final class VaultManager: ObservableObject {
                 status = nil
                 continue
             }
-            if !includeOnboarding, record.fee == nil, coin.spentBy == nil,
-               feeEstimate == nil || recentRates(for: network) == nil {
-                // One that could not be loaded again leaves the last one.
-                if let estimate = await estimateFee(for: vault, network: network) { feeEstimate = estimate }
-                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            if !includeOnboarding, record.fee == nil, coin.spentBy == nil {
+                if feeEstimate == nil {
+                    // The first estimate is waited for, so the screen opens with it.
+                    feeEstimate = await estimateFee(for: vault, network: network)
+                    guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                } else if recentRates(for: network) == nil {
+                    // An old one is never waited on: the vault's screen is
+                    // shown at once with it, and the new one replaces it.
+                    renewEstimate(for: vault, mnemonic: mnemonic, network: network)
+                }
             }
 
             let stage: VaultStatus.Stage
@@ -662,6 +671,29 @@ final class VaultManager: ObservableObject {
                 record.elapsedBeforePause = ctx.priorElapsed + progress.elapsed
                 save(record, mnemonic: ctx.mnemonic, network: ctx.network)
             }
+        }
+    }
+
+    /// Works the estimate out again from new rates without holding up the
+    /// screen: the last one stays shown until the new one is in, and one
+    /// that cannot be loaded leaves it in place.
+    private func renewEstimate(for vault: Vault, mnemonic: String, network: BitcoinNetwork) {
+        guard renewingEstimate == nil else { return }
+        renewingEstimate = Task { [weak self] in
+            guard let self else { return }
+            defer { self.renewingEstimate = nil }
+            guard let estimate = await self.estimateFee(for: vault, network: network),
+                  let wallet = self.wallet, wallet.mnemonic == mnemonic, wallet.network == network,
+                  // Cleared meanwhile: the vault was used up and the next one starts afresh.
+                  self.feeEstimate != nil else { return }
+            self.feeEstimate = estimate
+            // On screen at once, unless the vault moved on or its fee was decided meanwhile.
+            guard var current = self.status, current.address == vault.address,
+                  current.stage == .protected || current.stage == .movingIn,
+                  self.load(mnemonic: mnemonic, network: network).fee == nil,
+                  current.fee != estimate else { return }
+            current.fee = estimate
+            self.status = current
         }
     }
 
