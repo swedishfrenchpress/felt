@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
-<link rel="stylesheet" href="/styles.css?v=70">
+<link rel="stylesheet" href="/styles.css?v=71">
 <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="page-how">
@@ -80,7 +80,7 @@
           <p>A one-time signature is safe only once. felt marks a leaf as used the moment it signs, before the spend is sent.</p>
         </div>
         <div class="show">
-          <div class="sv-fig" id="tree-simple" role="img" aria-label="The vault's key over a tree of one-time leaves. One leaf at a time turns green and its hash climbs to the key."></div>
+          <div class="sv-fig" id="tree-simple" role="img" aria-label="The vault's key over a tree of one-time leaves. One leaf at a time turns green and its hash climbs to the key."><svg class="sv" aria-hidden="true" viewBox="0 0 300 290"><line x1="160" y1="20" x2="120" y2="64" class="ln go"/><line x1="160" y1="20" x2="232" y2="64" class="ln"/><line x1="120" y1="64" x2="78" y2="81" class="ln go"/><line x1="120" y1="64" x2="120" y2="98" class="ln"/><line x1="120" y1="98" x2="78" y2="115" class="ln"/><line x1="120" y1="98" x2="120" y2="132" class="ln"/><line x1="120" y1="132" x2="78" y2="149" class="ln"/><line x1="120" y1="132" x2="120" y2="166" class="ln"/><line x1="120" y1="166" x2="78" y2="183" class="ln"/><line x1="120" y1="166" x2="120" y2="200" class="ln"/><line x1="120" y1="200" x2="78" y2="217" class="ln"/><line x1="232" y1="64" x2="232" y2="82" class="ln"/><rect x="206" y="85" width="10" height="10" rx="2.8" class="c ph"/><rect x="220" y="85" width="10" height="10" rx="2.8" class="c ph"/><rect x="234" y="85" width="10" height="10" rx="2.8" class="c ph"/><rect x="248" y="85" width="10" height="10" rx="2.8" class="c ph"/><rect x="206" y="99" width="10" height="10" rx="2.8" class="c ph"/><rect x="220" y="99" width="10" height="10" rx="2.8" class="c ph"/><rect x="234" y="99" width="10" height="10" rx="2.8" class="c ph"/><rect x="248" y="99" width="10" height="10" rx="2.8" class="c ph"/><rect x="199" y="113" width="10" height="10" rx="2.8" class="c ph"/><rect x="213" y="113" width="10" height="10" rx="2.8" class="c ph"/><rect x="227" y="113" width="10" height="10" rx="2.8" class="c ph"/><rect x="241" y="113" width="10" height="10" rx="2.8" class="c ph"/><rect x="255" y="113" width="10" height="10" rx="2.8" class="c ph"/><rect x="199" y="127" width="10" height="10" rx="2.8" class="c ph"/><rect x="213" y="127" width="10" height="10" rx="2.8" class="c ph"/><rect x="227" y="127" width="10" height="10" rx="2.8" class="c ph"/><rect x="241" y="127" width="10" height="10" rx="2.8" class="c ph"/><rect x="255" y="127" width="10" height="10" rx="2.8" class="c ph"/><rect x="199" y="141" width="10" height="10" rx="2.8" class="c ph"/><rect x="213" y="141" width="10" height="10" rx="2.8" class="c ph"/><rect x="227" y="141" width="10" height="10" rx="2.8" class="c ph"/><rect x="241" y="141" width="10" height="10" rx="2.8" class="c ph"/><rect x="255" y="141" width="10" height="10" rx="2.8" class="c ph"/><rect x="149" y="9" width="22" height="22" rx="6.16" class="c go"/><rect x="223" y="55" width="18" height="18" rx="5.04" class="c dim"/><rect x="111" y="55" width="18" height="18" rx="5.04" class="c go"/><rect x="111" y="89" width="18" height="18" rx="5.04" class="c dim"/><rect x="111" y="123" width="18" height="18" rx="5.04" class="c dim"/><rect x="111" y="157" width="18" height="18" rx="5.04" class="c dim"/><rect x="111" y="191" width="18" height="18" rx="5.04" class="c dim"/><rect x="69" y="72" width="18" height="18" rx="5.04" class="c go"/><rect x="69" y="106" width="18" height="18" rx="5.04" class="c "/><rect x="69" y="140" width="18" height="18" rx="5.04" class="c "/><rect x="69" y="174" width="18" height="18" rx="5.04" class="c "/><rect x="69" y="208" width="18" height="18" rx="5.04" class="c "/></svg></div>
           <p class="sv-read" id="tree-simple-read" aria-hidden="true"></p>
         </div>
       </article>
@@ -309,12 +309,17 @@
     function label(s, x, y, t, anchor) { var e = el(s, "text", { x: x, y: y, "class": "lb", "text-anchor": anchor || "start" }); e.textContent = t; return e; }
     function set(c, cls) { c.setAttribute("class", "c " + cls); }
     // Each picture starts the first time it is on screen, then loops.
-    function whenSeen(host, run) {
-      if (!("IntersectionObserver" in window)) { run(); return; }
-      var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.3 });
-      io.observe(host);
+    // Each picture plays one step at a time, and only while it is on screen:
+    // off screen, or hidden behind the other mode, it waits where it stopped.
+    function play(host, step) {
+      var seen = !("IntersectionObserver" in window), waiting = [];
+      if (!seen) new IntersectionObserver(function (e) {
+        seen = e[0].isIntersecting;
+        if (seen) waiting.splice(0).forEach(function (go) { go(); });
+      }, { threshold: 0.3 }).observe(host);
+      function ready() { return seen ? Promise.resolve() : new Promise(function (go) { waiting.push(go); }); }
+      (function go() { ready().then(step).then(go); })();
     }
-    function loop(step) { (function go() { step().then(go); })(); }
 
     // The key, the stateful comb (spine S0 to S5, leaves 1 to 6) and the
     // stateless half, dashed: in felt it is a placeholder.
@@ -337,6 +342,7 @@
     }
 
     function tree(host, read, simple) {
+      host.textContent = "";
       var s = svg(host, 300, 290), t = comb(s, 18, 6, 34);
       label(s, t.P.K[0] + 18, t.P.K[1] + 4, "key");
       label(s, t.P.S[5][0], t.P.S[5][1] + 34, "to leaf 190", "middle");
@@ -369,11 +375,11 @@
         });
       }
       if (still) { set(t.L[0], "spent"); set(t.L[1], "go"); show(2); return; }
-      whenSeen(host, function () {
-        loop(function () {
-          var p = Promise.resolve();
-          [1, 2, 3, 4, 5].forEach(function (q) { p = p.then(function () { return sign(q); }); });
-          return p.then(function () { return wait(600); }).then(function () { t.L.forEach(function (c) { set(c, ""); }); });
+      var q = 0;
+      play(host, function () {
+        q = q % 5 + 1;
+        return sign(q).then(function () {
+          if (q === 5) return wait(600).then(function () { t.L.forEach(function (c) { set(c, ""); }); });
         });
       });
     }
@@ -430,7 +436,7 @@
           return wait(2200);
         });
       }
-      whenSeen(host, function () { loop(run); });
+      play(host, run);
     }
 
     // After a restore: the specification's stateless path beside felt's count.
@@ -483,7 +489,7 @@
           return wait(2600);
         });
       }
-      whenSeen(host, function () { loop(run); });
+      play(host, run);
     }
 
     function $(id) { return document.getElementById(id); }

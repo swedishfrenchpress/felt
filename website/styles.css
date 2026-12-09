@@ -896,7 +896,7 @@ html:not(.js) .beat { grid-area: auto; }
 .sv .c.path { fill: none; stroke: var(--ink); stroke-width: 2; }
 .sv .ln { stroke: rgba(245, 245, 247, 0.26); stroke-width: 1.5; transition: stroke 220ms var(--ease-out); }
 .sv .ln.go { stroke: var(--green); }
-.sv .lb { fill: var(--ink-2); font: 12px var(--sans); }
+.sv .lb { fill: var(--ink-2); font: 13px var(--sans); }
 .sv-read { min-height: 3em; text-align: center; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--ink); }
 .sv-read span { color: var(--ink-2); }
 .sh-lead { width: 100%; }
@@ -916,8 +916,19 @@ html:not(.js) .beat { grid-area: auto; }
 .credits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; padding-top: 12px; }
 .credits h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
 .credits ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+html:not(.js) .sv-read { display: none; }
 @media (max-width: 760px) {
   .pair, .two-tables, .credits { grid-template-columns: minmax(0, 1fr); }
+  /* A phone wraps the longest readouts to three lines: keep room for three,
+     so nothing under a picture moves while it plays. */
+  .sv-read { min-height: 4.5em; }
+  /* The picture shrinks with the card, so its labels start larger and land
+     between 12 and 14 px on screen. */
+  .sv .lb { font-size: 14px; }
+}
+@media (max-width: 359px) { .sv .lb { font-size: 17px; } }
+@media (max-width: 560px) {
+  .hub-soon { display: block; margin: 6px 0 0; vertical-align: baseline; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sv .c, .sv .ln { transition: none; }
