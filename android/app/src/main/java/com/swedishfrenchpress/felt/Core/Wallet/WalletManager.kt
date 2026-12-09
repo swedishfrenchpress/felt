@@ -79,6 +79,8 @@ class WalletManager(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     /** The wait between timed syncs, in milliseconds; a test stands in for the clock. */
     private val waitBetweenSyncs: suspend (Long) -> Unit = { delay(it) },
+    /** The pause before a restore's scan is tried once more; a test skips it. */
+    private val pauseBeforeScanRetry: suspend () -> Unit = { delay(SCAN_RETRY_PAUSE_MS) },
     /**
      * The servers to ask when the wallet's own does not answer, given the
      * network and the server in use. See [standardBackupServers].
@@ -255,7 +257,20 @@ class WalletManager(
     suspend fun scanRestoredWallet() {
         val session = walletSession.get()
         val network = mutableState.value.network
-        val result = syncMutex.withLock { askServer(session) { engine.fullScan() } }
+        val result = syncMutex.withLock {
+            try {
+                askServer(session, scanning = true) { engine.fullScan() }
+            } catch (error: Exception) {
+                // Cancelled, or the wallet is closed or replaced: nothing to try again.
+                if (error is IllegalStateException || session != walletSession.get()) throw error
+                // A server that stalls for a moment should not end a restore:
+                // the scan is tried once more, quietly, before anything is said.
+                AppLogger.network.info("[scan] trying the restore's scan once more")
+                pauseBeforeScanRetry()
+                if (session != walletSession.get()) throw error
+                askServer(session, scanning = true) { engine.fullScan() }
+            }
+        }
         ifStillOpen(session) {
             walletStore.pendingFullScanNetworks -= network.id
             show(result.snapshot)
@@ -324,20 +339,48 @@ class WalletManager(
      * until it fails in its turn, so one server's trouble is not the
      * wallet's. Throws only when neither answered.
      */
-    private suspend fun askServer(session: Int, ask: suspend () -> WalletSyncResult): WalletSyncResult = try {
-        ask()
-    } catch (error: Exception) {
-        // Cancelled, or the wallet is closed: that is not the server failing.
-        if (error is IllegalStateException) throw error
-        val own = settingsManager.state.value.serverUrl
-        val other = otherServer() ?: throw error
-        if (session != walletSession.get()) throw error
-        engine.setServer(other)
-        // Deleted, replaced, moved, or given another server while that was
-        // done: the wallet as it is now asks for itself.
-        if (session != walletSession.get() || settingsManager.state.value.serverUrl != own) throw error
-        standInServer = other.takeUnless { it == own }
-        ask()
+    private suspend fun askServer(
+        session: Int,
+        scanning: Boolean = false,
+        ask: suspend () -> WalletSyncResult,
+    ): WalletSyncResult {
+        val asked = standInServer ?: settingsManager.state.value.serverUrl
+        val started = nowMillis()
+        return try {
+            ask()
+        } catch (error: Exception) {
+            // Cancelled, or the wallet is closed: that is not the server failing.
+            if (error is IllegalStateException) throw error
+            logServerFailure(asked, scanning, started)
+            val own = settingsManager.state.value.serverUrl
+            val other = otherServer() ?: throw error
+            if (session != walletSession.get()) throw error
+            engine.setServer(other)
+            // Deleted, replaced, moved, or given another server while that was
+            // done: the wallet as it is now asks for itself.
+            if (session != walletSession.get() || settingsManager.state.value.serverUrl != own) throw error
+            standInServer = other.takeUnless { it == own }
+            val retried = nowMillis()
+            try {
+                ask()
+            } catch (again: Exception) {
+                if (again !is IllegalStateException) logServerFailure(other, scanning, retried)
+                throw again
+            }
+        }
+    }
+
+    /**
+     * Which server failed, at what, and after how long: a request that timed
+     * out takes the full wait, a refused one fails at once. A public server is
+     * named; one the person chose for themselves never is.
+     */
+    private fun logServerFailure(server: String, scanning: Boolean, startedMillis: Long) {
+        val network = settingsManager.state.value.network
+        val seconds = (nowMillis() - startedMillis + 500) / 1_000
+        val name = network.publicServers.firstOrNull { it.url.trimEnd('/') == server.trimEnd('/') }?.name ?: "own server"
+        val what = if (scanning) "full scan" else "sync"
+        AppLogger.network.error("[server] $name (${network.id}) failed a $what after $seconds s")
     }
 
     /**
@@ -931,6 +974,9 @@ class WalletManager(
     }
 
     internal companion object {
+        /** How long a restore's scan waits before it is tried once more. */
+        const val SCAN_RETRY_PAUSE_MS = 2_000L
+
         /**
          * After a sync the server did not answer. Three minutes of "Couldn't
          * reach the server" is too long to leave someone waiting on a payment.

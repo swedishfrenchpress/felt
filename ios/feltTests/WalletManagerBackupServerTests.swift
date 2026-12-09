@@ -83,6 +83,29 @@ final class WalletManagerBackupServerTests: XCTestCase {
         XCTAssertEqual(backup.requests, [], "A server nobody chose was never asked")
     }
 
+    func testARestoresScanIsTriedOnceMoreWhenItsServerStalls() async throws {
+        WalletManager.scanRetryPause = .milliseconds(50)
+        defer { WalletManager.scanRetryPause = .seconds(2) }
+        let settings = SettingsStore(storage: InMemoryStorage())
+        settings.network = BitcoinNetwork.regtest.rawValue
+        settings.setServerURL(backup.url, network: .regtest)
+        let manager = WalletManager(
+            engine: WalletEngine(), settingsStore: settings, defaults: defaults,
+            keychainService: keychain, storeDirectory: directory, backupServers: { _, _ in [] }
+        )
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        let script = try await manager.engine.scriptForTesting(change: false, index: 0)
+        let payment = TestWallet.transaction(paying: 50_000, to: script, seed: 7)
+        backup.add(transaction: payment, txid: TestWallet.txid(of: payment), paying: script, value: 50_000)
+
+        // The first request goes unanswered, so the first scan fails.
+        backup.drop(next: 1)
+        try await manager.scanForFunds()
+
+        XCTAssertEqual(manager.transactions.count, 1, "The second try found the payment")
+        XCTAssertFalse(manager.isServerUnreachable)
+    }
+
     func testAServerTheUserChoseHasNoBackup() {
         XCTAssertEqual(
             WalletManager.standardBackupServers(network: .bitcoin, server: "https://blockstream.info/api"),
