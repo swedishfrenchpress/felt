@@ -214,8 +214,27 @@ button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
 .exp-lock i.body { opacity: 0.9; }
 .exp-lock i.shackle { opacity: 0.9; }
 .exp.open .exp-lock i.shackle { opacity: 1; }
-/* An experiment without its own picture yet. */
-.exp-square { width: clamp(52px, 6vw, 64px); aspect-ratio: 1; border-radius: 22%; background: #2c2c2e; }
+
+/* Experiments still to come: empty rows in the index, drawn in dots. Each
+   row lines up with a real one, a square where the picture goes and two
+   lines where the name and its line go, and each is fainter than the last.
+   The square's pathLength of 100 spaces its 32 dots evenly, and its stroke
+   never scales, so every dot stays 2px at any size. */
+.exp-slots { max-width: calc(58rem + 2 * var(--gutter)); transition: opacity 240ms ease; }
+@media (hover: hover) and (pointer: fine) {
+  .experiments:has(button.exp-card:hover) .exp-slots { opacity: 0.42; }
+}
+.exp-slot { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: clamp(18px, 3vw, 36px); padding: 22px 0; --dim: 1; }
+.exp-slot:nth-of-type(2) { --dim: 0.5; }
+.exp-slot:nth-of-type(3) { --dim: 0.22; }
+.slot-square { display: block; width: clamp(52px, 6vw, 64px); aspect-ratio: 1; overflow: visible; }
+.slot-square rect { fill: none; stroke: var(--ink); stroke-opacity: calc(0.4 * var(--dim)); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0 3.125; vector-effect: non-scaling-stroke; }
+.slot-lines { display: grid; gap: 12px; }
+.slot-lines i { height: 2px; background: radial-gradient(circle, var(--ink) 1px, transparent 1.2px) 0 0 / 7px 2px repeat-x; opacity: calc(0.2 * var(--dim)); }
+.slot-lines i:first-child { width: min(14rem, 60%); }
+.slot-lines i:last-child { width: min(26rem, 90%); }
+
+.sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .exp-text { display: grid; gap: 6px; min-width: 0; }
 .exp-title { font-family: var(--display); font-size: clamp(30px, 4.4vw, 52px); line-height: 1.04; font-weight: 600; letter-spacing: -0.014em; }
@@ -226,8 +245,6 @@ button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
 .exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out); }
 .exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; }
 .exp.open .exp-act .when-open { opacity: 1; }
-.exp-soon .exp-card { cursor: default; }
-.exp-soon .exp-act { color: var(--ink-2); font-weight: 400; }
 
 .js .exp-body { display: none; }
 .js .exp.open .exp-body, .js .exp-body.folding { display: block; }
