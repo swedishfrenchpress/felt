@@ -638,7 +638,10 @@ html:not(.js) .beat { grid-area: auto; }
   .beats { min-height: 0; }
   .beat h2 { font-size: clamp(22px, 6.2vw, 30px); }
   .beat .lede { font-size: 15px; line-height: 1.38; margin-top: 8px; }
-  .unlock-meter { margin-top: 10px; padding: 9px 11px; }
+  /* The recording under the steps already shows the unlock grid and its count.
+     The meter would make every step's text box as tall as Unlock's, leaving a
+     gap under the shorter steps and shrinking the recording. */
+  .unlock-meter { display: none; }
   .scrub-blocks { margin-top: 14px; }
   .highlight-stage {
     height: 100%;
@@ -655,12 +658,10 @@ html:not(.js) .beat { grid-area: auto; }
   }
 }
 
-/* Very short portrait phones (e.g. 320x568): keep readout, drop cell strip to protect video height */
+/* Very short portrait phones (e.g. 320x568): tighter gaps to protect the recording's height */
 @media (max-width: 860px) and (max-height: 620px) {
   .stage-grid { gap: 10px; padding-block: 6px 10px; }
   .beat-rail { margin-bottom: 10px; }
-  .unlock-strip { display: none; }
-  .unlock-readout { margin-top: 0; }
   .scrub-blocks { margin-top: 10px; }
 }
 
