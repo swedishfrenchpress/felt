@@ -14,6 +14,9 @@ struct VaultIntroView: View {
         /// opens a sheet that says the least the vault takes, what the wallet
         /// holds and what is still needed, with Receive bitcoin as its button.
         case notEnough(VaultShortfall)
+        /// The wallet holds too little, with nothing more to say: receive
+        /// bitcoin first. The Liquid SHRINCS vault's screen uses it.
+        case receive
         /// Bitcoin is on its way to the wallet: nothing to do but wait.
         case waiting(note: String)
         /// The wallet's records have not been read yet: nothing is offered.
@@ -93,6 +96,11 @@ struct VaultIntroView: View {
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
                         .accessibilityIdentifier("vault-move-in")
+                case .receive:
+                    Button("Receive bitcoin", action: onReceive)
+                        .flatSheetSecondaryButton()
+                        .opaqueInBar()
+                        .accessibilityIdentifier("vault-receive")
                 case .waiting(let note):
                     HStack(spacing: 8) {
                         ProgressView().controlSize(.small)
