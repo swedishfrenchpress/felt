@@ -8,8 +8,8 @@ import SwiftUI
 ///
 /// No entrance: Home is opened many times a day and the strip is simply
 /// there. When the next block is found it tops up and turns in its place,
-/// then moves into the chain; the oldest block leaves on the right and a new
-/// next block comes in on the left.
+/// then moves into the chain; the oldest block slides out past the right end
+/// with the chain, fading, and a new next block fades in at the left.
 struct NewestBlocksStrip: View {
     /// Newest first, as `WalletManager.recentBlocks`. Empty until the first
     /// sync answers.
@@ -37,6 +37,15 @@ private struct NewestBlocksContent: View {
     /// The items as last drawn, to tell a found block and the first blocks
     /// arriving apart from an ordinary move.
     @State private var previous: [NewestBlocks.Item] = []
+    /// Blocks that have left the strip but are still drawn while they slide
+    /// out with the chain. Kept in the list, not left to a removal
+    /// transition: a transition's offset jumped to its end on the first
+    /// frame while its fade waited, and the oldest block stood apart from
+    /// the chain.
+    @State private var leaving: [NewestBlocks.Departure] = []
+    /// A found block's words from before it was found, by block, until it turns.
+    @State private var heldWords: [String: String] = [:]
+    @State private var cleanup: Task<Void, Never>?
 
     private static let maxBlock: CGFloat = 64
     private static let gap: CGFloat = 12
@@ -44,6 +53,11 @@ private struct NewestBlocksContent: View {
     private static let apart: CGFloat = 10
     private static let labelGap: CGFloat = 8
     private static let placeholderOpacity = 0.4
+    /// When a found block turns, a little into its top-up (`BlockFace`): its
+    /// words change then, with the picture.
+    private static let turnAfter: Duration = .milliseconds(150)
+    /// By then every block leaving has slid out and faded.
+    private static let leftAfter: Duration = .milliseconds(1100)
 
     private var ids: [String] { model.items.map(\.id) }
 
@@ -57,11 +71,43 @@ private struct NewestBlocksContent: View {
         }
         .animation(reduceMotion ? FeltMotion.reducedFade : nil, value: ids)
         .frame(height: labelHeight * 2 + Self.labelGap * 2 + Self.maxBlock)
-        .onAppear { previous = model.items }
-        .onChange(of: model.items) { _, items in previous = items }
+        .onAppear {
+            previous = model.items
+            leaving = []
+            heldWords = [:]
+        }
+        .onChange(of: model.items) { _, items in record(from: previous, to: items) }
+        .onDisappear { cleanup?.cancel() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.spoken)
         .accessibilityIdentifier("home-newest-blocks")
+    }
+
+    /// One place in the strip: a block in it, or one on its way out.
+    private struct Column: Identifiable {
+        let item: NewestBlocks.Item
+        let slot: Int
+        let isLeaving: Bool
+        var id: String { item.id }
+    }
+
+    /// The blocks to draw. In the frame of a change `previous` is still the
+    /// old list, so the blocks leaving and the found block's old words come
+    /// from it; after that they come from what `record` kept.
+    private func columns(_ change: Change) -> [Column] {
+        let current = model.items.enumerated().map { index, item in
+            var item = item
+            if let words = heldWords[item.id] ?? change.heldWords[item.id] {
+                item = NewestBlocks.Item(id: item.id, kind: item.kind, top: item.top, bottom: words)
+            }
+            return Column(item: item, slot: index, isLeaving: false)
+        }
+        let staying = Set(ids)
+        let departing = (leaving + change.departing).filter { !staying.contains($0.item.id) }
+        var seen = Set<String>()
+        let gone = departing.filter { seen.insert($0.item.id).inserted }
+            .map { Column(item: $0.item, slot: $0.slot, isLeaving: true) }
+        return current + gone
     }
 
     private var strip: some View {
@@ -69,20 +115,46 @@ private struct NewestBlocksContent: View {
             // As the card's strip: blocks shrink to fit a narrow screen and
             // never grow past 64.
             let size = min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4))
-            let change = Change(from: previous, to: model.items)
+            let change = Change(from: previous, to: model.items, reduceMotion: reduceMotion)
             ZStack(alignment: .topLeading) {
-                ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
-                    column(item, size: size)
+                ForEach(columns(change)) { entry in
+                    let delay = change.delay(entry.slot)
+                    column(entry.item, size: size)
+                        // A block leaving fades sooner than it slides, so it
+                        // is gone before it reaches the edge.
+                        .opacity(entry.isLeaving ? 0 : 1)
+                        .animation(reduceMotion ? nil : FeltMotion.reflow.delay(delay), value: ids)
                         .frame(width: size + Self.gap)
-                        .offset(x: x(index, size: size, width: geometry.size.width) - Self.gap / 2)
-                        .zIndex(Double(Self.slotsZ - index))
+                        .offset(x: x(entry.slot, size: size, width: geometry.size.width) - Self.gap / 2)
+                        .zIndex(Double(Self.slotsZ - entry.slot))
                         // Keyed on the blocks, not the width: a rotation moves
-                        // them at once.
-                        .animation(reduceMotion ? nil : FeltMotion.blockSlide.delay(change.delay(index)), value: ids)
-                        .transition(transition(for: item, index: index, change: change))
+                        // them at once. One curve for every block, the ones
+                        // leaving too, so the chain moves as one.
+                        .animation(reduceMotion ? nil : FeltMotion.blockSlide.delay(delay), value: ids)
+                        .transition(transition(for: entry, change: change))
                 }
             }
             .frame(width: geometry.size.width, alignment: .topLeading)
+        }
+    }
+
+    /// Keeps what the change needs drawn after its own frame: the blocks
+    /// leaving until they are out, the found block's old words until it turns.
+    private func record(from old: [NewestBlocks.Item], to new: [NewestBlocks.Item]) {
+        let change = Change(from: old, to: new, reduceMotion: reduceMotion)
+        previous = new
+        let staying = Set(new.map(\.id))
+        leaving = (leaving + change.departing).filter { !staying.contains($0.item.id) }
+        heldWords.merge(change.heldWords) { _, newer in newer }
+        guard !leaving.isEmpty || !heldWords.isEmpty else { return }
+        cleanup?.cancel()
+        cleanup = Task { @MainActor in
+            try? await Task.sleep(for: Self.turnAfter)
+            guard !Task.isCancelled else { return }
+            heldWords = [:]
+            try? await Task.sleep(for: Self.leftAfter - Self.turnAfter)
+            guard !Task.isCancelled else { return }
+            leaving = []
         }
     }
 
@@ -135,30 +207,30 @@ private struct NewestBlocksContent: View {
             .contentTransition(.identity)
     }
 
-    private func transition(for item: NewestBlocks.Item, index: Int, change: Change) -> AnyTransition {
+    private func transition(for column: Column, change: Change) -> AnyTransition {
         guard !reduceMotion else { return .opacity }
-        if case .placeholder = item.kind {
+        // Already faded out by the time it is taken away.
+        if column.isLeaving { return .identity }
+        if case .placeholder = column.item.kind {
             // Placeholders only ever leave by being filled: they go in place.
             return .asymmetric(
                 insertion: .opacity.animation(FeltMotion.reflow),
                 removal: .opacity.animation(FeltMotion.crossFade)
             )
         }
+        // Blocks come in where they will stand: the first blocks over the
+        // placeholders, and newer blocks once the chain has made room. With
+        // several found at once the found block crosses their places, so
+        // they all wait as the new next block does, never fading in under it.
+        // No offset: a transition's offset jumps rather than moves here.
         let insertion: AnyTransition = change.filling
-            // The first blocks fill their places where they stand.
             ? .opacity.combined(with: .scale(scale: 0.96))
-                .animation(FeltMotion.reflow.delay(Double(index) * FeltMotion.blockCascade))
-            // A newer block comes in from the left, as on the card.
-            : .offset(x: -46).combined(with: .opacity).combined(with: .scale(scale: 0.9))
-                .animation(FeltMotion.blockSlide.delay(change.delay(index)))
-        // Exits are quicker than entrances, and lead the move: the oldest
-        // block makes room first. A block only leaves when newer ones come
-        // in, which is when the next block has been found, so it waits out
-        // the found block's turn too. (Its transition is fixed in the frame
-        // before the change, so it cannot read this change's hold.)
-        let removal: AnyTransition = .offset(x: 28).combined(with: .opacity).combined(with: .scale(scale: 0.9))
-            .animation(FeltMotion.reflow.delay(FeltMotion.blockFoundHold))
-        return .asymmetric(insertion: insertion, removal: removal)
+                .animation(FeltMotion.reflow.delay(Double(column.slot) * FeltMotion.blockCascade))
+            : .opacity.combined(with: .scale(scale: 0.9))
+                .animation(FeltMotion.blockSlide.delay(change.delay(0)))
+        // Blocks leave through `leaving`; this is only for a change drawn
+        // without one.
+        return .asymmetric(insertion: insertion, removal: .opacity.animation(FeltMotion.crossFade))
     }
 
     /// What kind of change the strip is drawing.
@@ -167,30 +239,37 @@ private struct NewestBlocksContent: View {
         let landing: Bool
         /// The first blocks arriving over the placeholders.
         let filling: Bool
+        /// The blocks leaving in this change, and where they go.
+        let departing: [NewestBlocks.Departure]
+        /// A found block's words from before, kept until it turns.
+        let heldWords: [String: String]
 
-        init(from old: [NewestBlocks.Item], to new: [NewestBlocks.Item]) {
+        init(from old: [NewestBlocks.Item], to new: [NewestBlocks.Item], reduceMotion: Bool) {
             if let lead = old.first, case .next = lead.kind,
                let now = new.first(where: { $0.id == lead.id }), now.kind == .mined {
                 landing = true
+                heldWords = reduceMotion ? [:] : [lead.id: lead.bottom]
             } else {
                 landing = false
+                heldWords = [:]
             }
             let wasEmpty = !old.isEmpty && old.allSatisfy { if case .placeholder = $0.kind { true } else { false } }
             filling = wasEmpty && new.contains { if case .placeholder = $0.kind { false } else { true } }
+            departing = reduceMotion ? [] : NewestBlocks.departures(from: old, to: new)
         }
 
         /// A found block turns in its place first; the chain moves after it.
         var hold: Double { landing ? FeltMotion.blockFoundHold : 0 }
 
         /// The chain moves right, so the block furthest right moves first and
-        /// each block moves into room already made: the oldest leaves, then
-        /// each newer block a moment later, the found block last of the
-        /// chain. A new next block comes in once the found block is mostly
-        /// out of its place.
-        func delay(_ index: Int) -> Double {
-            if index == 0 { return hold + 2 * FeltMotion.blockCascade + Self.nextBlockWait }
-            let fromRight = Double(NewestBlocks.slots - 1 - index)
-            return hold + fromRight * FeltMotion.blockCascade
+        /// each block moves into room already made, the found block last of
+        /// the chain. A block leaving moves with the last block in the strip,
+        /// never ahead of it: a step ahead opened a gap at the end. A new
+        /// next block comes in once the found block is mostly out of its place.
+        func delay(_ slot: Int) -> Double {
+            if slot == 0 { return delay(1) + Self.nextBlockWait }
+            let fromRight = max(0, NewestBlocks.slots - 1 - slot)
+            return hold + Double(fromRight) * FeltMotion.blockCascade
         }
 
         /// How long after the found block starts moving the new next block

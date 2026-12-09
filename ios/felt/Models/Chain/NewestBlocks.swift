@@ -73,6 +73,34 @@ struct NewestBlocks: Equatable {
         spoken = ([next] + mined).joined(separator: ". ") + "."
     }
 
+    // MARK: Blocks leaving
+
+    /// A block that has left the strip, and the place it moves to on its way out.
+    struct Departure: Equatable {
+        let item: Item
+        /// Past the last slot when the chain moves along: the block keeps the
+        /// chain's pace and spacing, as if it were one more place along.
+        /// Its own place when the chain did not simply move along.
+        let slot: Int
+    }
+
+    /// The blocks in `old` that are not in `new`, each with where it goes.
+    /// When every block that stays moves the same number of places right,
+    /// the ones leaving move that far too; otherwise they fade where they
+    /// are. Placeholders are not blocks and are left out: they fade in place.
+    static func departures(from old: [Item], to new: [Item]) -> [Departure] {
+        let newIndex = Dictionary(uniqueKeysWithValues: new.enumerated().map { ($1.id, $0) })
+        let isBlock: (Item) -> Bool = { if case .placeholder = $0.kind { false } else { true } }
+        let shifts = Set(old.enumerated().compactMap { index, item in
+            isBlock(item) ? newIndex[item.id].map { $0 - index } : nil
+        })
+        let shift = shifts.count == 1 ? max(0, shifts.first ?? 0) : 0
+        return old.enumerated().compactMap { index, item in
+            guard isBlock(item), newIndex[item.id] == nil else { return nil }
+            return Departure(item: item, slot: index + shift)
+        }
+    }
+
     // MARK: The next block
 
     /// "in ~7 min" for the first ten minutes after the newest block, then
