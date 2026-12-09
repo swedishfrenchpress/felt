@@ -378,6 +378,38 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(after.items[0].id, "h978931")
     }
 
+    func testTheOldestBlockLeavesOnePlaceAlongWithTheChain() {
+        let before = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        let found = [ChainBlock(height: 978_930, time: now)] + chain()
+        let after = NewestBlocks(blocks: found, network: .bitcoin, now: now)
+        let leaving = NewestBlocks.departures(from: before.items, to: after.items)
+        XCTAssertEqual(leaving.map(\.item.id), ["h978927"])
+        XCTAssertEqual(leaving.map(\.slot), [NewestBlocks.slots], "one place past the last slot")
+    }
+
+    func testSeveralBlocksFoundAtOnceLeaveTogetherAsFarAsTheChainMoves() {
+        let before = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        let found = (978_930...978_932).reversed().map { ChainBlock(height: UInt32($0), time: now) } + chain()
+        let after = NewestBlocks(blocks: found, network: .bitcoin, now: now)
+        let leaving = NewestBlocks.departures(from: before.items, to: after.items)
+        XCTAssertEqual(leaving.map(\.item.id), ["h978929", "h978928", "h978927"])
+        XCTAssertEqual(leaving.map(\.slot), [4, 5, 6])
+    }
+
+    func testBlocksWithNoneStayingFadeWhereTheyAre() {
+        let before = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        let far = (979_000...979_003).reversed().map { ChainBlock(height: UInt32($0), time: now) }
+        let after = NewestBlocks(blocks: far, network: .bitcoin, now: now)
+        let leaving = NewestBlocks.departures(from: before.items, to: after.items)
+        XCTAssertEqual(leaving.map(\.slot), [0, 1, 2, 3])
+    }
+
+    func testPlaceholdersNeverLeaveAsBlocks() {
+        let before = NewestBlocks(blocks: [], network: .bitcoin, now: now)
+        let after = NewestBlocks(blocks: chain(), network: .bitcoin, now: now)
+        XCTAssertTrue(NewestBlocks.departures(from: before.items, to: after.items).isEmpty)
+    }
+
     func testNoBlocksYetIsFourQuietShapes() {
         let model = NewestBlocks(blocks: [], network: .bitcoin, now: now)
         XCTAssertEqual(model.items.map(\.id), ["p0", "p1", "p2", "p3"])
