@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.Core.Shrincs
 import android.content.SharedPreferences
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.vault.ShrincsUnfold
 import kotlinx.coroutines.CancellationException
@@ -142,7 +143,59 @@ data class ShrincsVaultSnapshot(
     val isAvailable: Boolean = true,
     /** How long the sent spend's block usually takes, for the step ring: a minute, or the catalogue's made-up clock. */
     val sendWait: Double = 60.0,
-)
+    /** When bitcoin started moving into or out of the vault, while it is; null otherwise. */
+    val movingSinceMillis: Long? = null,
+) {
+    /**
+     * The vault for the Wallet tab's row (iOS `vaultRowStatus`), so the
+     * Liquid vault shows on Home as the Bitcoin one does. Null while there is
+     * nothing in it.
+     */
+    val homeRowStatus: VaultStatus?
+        get() {
+            val since = movingSinceMillis ?: 0L
+            return when (state.stage) {
+                ShrincsVaultState.Stage.Loading, ShrincsVaultState.Stage.Empty, is ShrincsVaultState.Stage.Confirmed -> null
+                ShrincsVaultState.Stage.Funding -> VaultStatus(
+                    stage = VaultStatus.Stage.MovingIn,
+                    payment = VaultStatus.Payment(
+                        id = state.utxo?.txid ?: "liquid-funding",
+                        sentAtMillis = since,
+                        fee = 0,
+                        usualWaitMillis = 20_000,
+                    ),
+                    amount = state.amountSats,
+                    fee = state.feeSats,
+                    address = state.address,
+                )
+                ShrincsVaultState.Stage.Protected -> VaultStatus(
+                    stage = VaultStatus.Stage.Protected,
+                    amount = state.amountSats,
+                    fee = state.feeSats,
+                    address = state.address,
+                )
+                is ShrincsVaultState.Stage.Signing -> VaultStatus(
+                    stage = VaultStatus.Stage.Opening(tries = 0),
+                    amount = state.amountSats,
+                    fee = state.feeSats,
+                    address = state.address,
+                )
+                is ShrincsVaultState.Stage.Confirming -> VaultStatus(
+                    stage = VaultStatus.Stage.MovingOut,
+                    payment = VaultStatus.Payment(
+                        id = state.spendTxid ?: "liquid-spend",
+                        sentAtMillis = since,
+                        fee = state.feeSats,
+                        usualWaitMillis = 60_000,
+                    ),
+                    spendId = state.spendTxid,
+                    amount = state.amountSats,
+                    fee = state.feeSats,
+                    address = state.address,
+                )
+            }
+        }
+}
 
 /**
  * The Liquid SHRINCS vault (iOS `ShrincsVaultController`), on Liquid Testnet:
@@ -173,12 +226,30 @@ class ShrincsVaultController(
     private var attachedNetwork: LiquidNetwork? = null
     private var following: Job? = null
     private var task: Job? = null
+    private var watching: Job? = null
     private var isConfiguring = false
     private var isRefreshing = false
     private val unblindedValues = HashMap<String, Long>()
 
     private fun setState(change: ShrincsVaultState.() -> ShrincsVaultState) =
-        mutable.update { it.copy(state = it.state.change()) }
+        mutable.update { snapshot ->
+            val next = snapshot.state.change()
+            snapshot.copy(state = next, movingSinceMillis = movingSince(snapshot, next.stage))
+        }
+
+    /** Kept from the moment bitcoin starts moving in or out, until it stops. */
+    private fun movingSince(snapshot: ShrincsVaultSnapshot, next: ShrincsVaultState.Stage): Long? {
+        fun kind(stage: ShrincsVaultState.Stage) = when (stage) {
+            ShrincsVaultState.Stage.Funding -> 1
+            is ShrincsVaultState.Stage.Confirming -> 2
+            else -> 0
+        }
+        return when {
+            kind(next) == 0 -> null
+            kind(next) == kind(snapshot.state.stage) && snapshot.movingSinceMillis != null -> snapshot.movingSinceMillis
+            else -> System.currentTimeMillis()
+        }
+    }
 
     private fun setStep(step: ShrincsSigningStep) = mutable.update { it.copy(signingStep = step) }
 
@@ -259,6 +330,36 @@ class ShrincsVaultController(
         } finally {
             isConfiguring = false
         }
+    }
+
+    // endregion
+
+    // region Watching the network
+
+    /** True while bitcoin is on its way into or out of the vault. */
+    val isWaitingOnNetwork: Boolean
+        get() = state.stage == ShrincsVaultState.Stage.Funding || state.stage is ShrincsVaultState.Stage.Confirming
+
+    /**
+     * Looks once now, then keeps looking while bitcoin is moving into or out
+     * of the vault, on every screen, not only the vault's. Called whenever
+     * the app comes to the foreground.
+     */
+    fun startWatching() {
+        if (!isLive || watching != null) return
+        watching = scope.launch {
+            refresh()
+            while (true) {
+                delay(WATCH_INTERVAL_MS)
+                if (isWaitingOnNetwork) refresh()
+            }
+        }
+    }
+
+    /** Stops looking while the app is in the background. */
+    fun stopWatching() {
+        watching?.cancel()
+        watching = null
     }
 
     // endregion
@@ -528,4 +629,9 @@ class ShrincsVaultController(
     }
 
     // endregion
+
+    private companion object {
+        /** How long to leave between looks while bitcoin is moving into or out of the vault. */
+        const val WATCH_INTERVAL_MS = 20_000L
+    }
 }

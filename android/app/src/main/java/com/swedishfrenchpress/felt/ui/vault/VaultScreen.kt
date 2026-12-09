@@ -234,15 +234,9 @@ private fun ShrincsVaultRoute(
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val copy = rememberCopyAction()
-    val waiting = vault.state.stage == ShrincsVaultState.Stage.Funding || vault.state.stage is ShrincsVaultState.Stage.Confirming
-    val looksOften by rememberUpdatedState(waiting)
-    LaunchedEffect(controller) {
-        controller.refresh()
-        while (true) {
-            delay(WAITING_SYNC_MS)
-            if (looksOften) controller.refresh()
-        }
-    }
+    // Fresh on the way in. While bitcoin is moving, the vault keeps looking
+    // for itself on every screen (ShrincsVaultController.startWatching).
+    LaunchedEffect(controller) { controller.refresh() }
     ShrincsVaultView(
         vault = vault,
         useBitcoinSymbol = settings.useBitcoinSymbol,
