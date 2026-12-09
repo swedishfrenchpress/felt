@@ -873,6 +873,65 @@ html:not(.js) .beat { grid-area: auto; }
 .three ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
 
 .how .asof { text-align: center; margin-top: 12px; text-wrap: balance; }
+
+/* Nerd mode quotes: a source's own words on black, its link under them. */
+.how blockquote { margin: 0; padding: 14px 18px; border-radius: 16px; background: #000; display: grid; gap: 8px; }
+.how .words blockquote p { color: var(--ink); font-size: 16px; line-height: 1.55; }
+.how blockquote p::before { content: "\201C"; }
+.how blockquote p::after { content: "\201D"; }
+.how blockquote cite { font-style: normal; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.how .words .felt-note { color: var(--ink-2); }
+.felt-note strong { color: var(--ink); font-weight: 600; }
+
+/* The SHRINCS pictures, drawn in the vault's cells. Ink only, green where
+   something signs or checks, dashed where felt has only a placeholder. */
+.sv { display: block; width: 100%; height: auto; overflow: visible; }
+.sv-fig { width: min(100%, 320px); margin-inline: auto; }
+.sv .c { fill: rgba(245, 245, 247, 0.16); transition: fill 200ms ease, opacity 200ms ease; }
+.sv.grinding .c { transition: none; }
+.sv .c.ink { fill: var(--ink); }
+.sv .c.dim { fill: rgba(245, 245, 247, 0.32); }
+.sv .c.go { fill: var(--green); }
+.sv .c.spent { fill: none; stroke: rgba(245, 245, 247, 0.5); stroke-width: 1.5; }
+.sv .c.ph { fill: none; stroke: rgba(245, 245, 247, 0.3); stroke-width: 1.2; stroke-dasharray: 3 3; }
+.sv .c.path { fill: none; stroke: var(--ink); stroke-width: 2; }
+.sv .ln { stroke: rgba(245, 245, 247, 0.26); stroke-width: 1.5; transition: stroke 200ms ease; }
+.sv .ln.go { stroke: var(--green); }
+.sv .lb { fill: var(--ink-2); font: 13px var(--sans); }
+.sv-read { min-height: 3em; text-align: center; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--ink); }
+.sv-read span { color: var(--ink-2); }
+.sh-lead { width: 100%; }
+.pair, .two-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
+.pair > div { display: grid; gap: 10px; align-content: start; }
+.pair h3 { text-align: center; }
+.two-tables .tiny { margin-top: 10px; }
+
+/* How the vaults work: two cards, then who made what. */
+.hub { display: grid; gap: clamp(16px, 2.4vw, 24px); padding-top: clamp(40px, 6vh, 64px); }
+.hub .exp-feature { width: 100%; max-width: 58rem; }
+.hub-soon { font-family: var(--sans); font-size: 15px; font-weight: 500; letter-spacing: -0.016em; color: var(--ink-2); white-space: nowrap; vertical-align: 0.4em; margin-left: 0.4em; }
+.hub-comb { display: block; width: min(100%, 260px); justify-self: center; }
+.independent { display: grid; gap: 16px; max-width: 44rem; padding-top: clamp(72px, 11vh, 120px); }
+.independent h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; margin: 0; }
+.independent p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
+.credits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; padding-top: 12px; }
+.credits h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
+.credits ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
+html:not(.js) .sv-read { display: none; }
+@media (max-width: 760px) {
+  .pair, .two-tables, .credits { grid-template-columns: minmax(0, 1fr); }
+  /* A phone wraps the longest readouts to three lines: keep room for three,
+     so nothing under a picture moves while it plays. */
+  .sv-read { min-height: 4.5em; }
+  /* The picture shrinks with the card, so its labels start larger and land
+     between 12 and 14 px on screen. */
+  .sv .lb { font-size: 14px; }
+}
+@media (max-width: 359px) { .sv .lb { font-size: 17px; } }
+@media (max-width: 560px) {
+  .hub-soon { display: block; margin: 6px 0 0; vertical-align: baseline; }
+}
+
 #nerd-off { justify-self: center; }
 
 /* Without scripts: level 72, and no switches. */
