@@ -237,24 +237,27 @@ struct VaultView: View {
                         .padding(.horizontal, 20)
                 }
 
-                // What is going on, in plain words, for whoever wants it.
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionHeader(title: "What is happening")
-                        .padding(.bottom, 18)
-                    VaultFactList(facts: VaultExplainer.facts(for: status, useBitcoinSymbol: settings.useBitcoinSymbol))
+                // What is going on, in plain words, behind the Nerd switch.
+                NerdDetails {
+                    VStack(alignment: .leading, spacing: 0) {
+                        SectionHeader(title: "What is happening")
+                            .padding(.bottom, 18)
+                        VaultFactList(facts: VaultExplainer.facts(for: status, useBitcoinSymbol: settings.useBitcoinSymbol))
+                    }
+                    .padding(.top, 32)
+                    .padding(.horizontal, 24)
+                    .accessibilityIdentifier("vault-explainer")
+
+                    if espresso == nil, let publicListURL {
+                        VaultPublicList(
+                            label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
+                            url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
+                        )
+                            .padding(.top, 28)
+                            .padding(.horizontal, 20)
+                    }
                 }
                 .padding(.top, 28)
-                .padding(.horizontal, 24)
-                .accessibilityIdentifier("vault-explainer")
-
-                if espresso == nil, let publicListURL {
-                    VaultPublicList(
-                        label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
-                        url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
-                    )
-                        .padding(.top, 28)
-                        .padding(.horizontal, 20)
-                }
             }
             .padding(.bottom, 24)
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival, value: espresso != nil)

@@ -209,10 +209,13 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             .padding(.top, 12)
             .frame(maxWidth: .infinity)
 
-            SectionHeader(title: "What to know")
-                .padding(.top, 36)
-                .padding(.bottom, 18)
-            VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
+            NerdDetails {
+                SectionHeader(title: "What to know")
+                    .padding(.top, 32)
+                    .padding(.bottom, 18)
+                VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
+            }
+            .padding(.top, 32)
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 24)
@@ -291,35 +294,27 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                 .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
             }
 
-            // The row keeps its place while a spend is signed, so nothing
-            // under the picture moves while it plays; it only cannot be tapped.
-            if isProtected || isSigning, !controller.isMainnet {
-                seedRestoreRow
-                    .disabled(isSigning)
-                    .opacity(isSigning ? 0.45 : 1)
-                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isSigning)
-                    .padding(.top, 20)
-                    .padding(.horizontal, 20)
-            }
-
             if let txid = state.spendTxid, isBroadcastOrConfirmed {
                 liquidReceiptRows(txid: txid)
                     .padding(.top, 20)
                     .padding(.horizontal, 20)
             }
 
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "Signature footprint")
-                    .padding(.bottom, 16)
-                ShrincsFootprintStrip(activePath: displayedPath, confirmed: isConfirmed)
-            }
-            .padding(.top, 28)
-            .padding(.horizontal, 24)
+            // The footprint and the plain-words explainer, behind the Nerd switch.
+            NerdDetails {
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeader(title: "Signature footprint")
+                        .padding(.bottom, 16)
+                    ShrincsFootprintStrip(activePath: displayedPath, confirmed: isConfirmed)
+                }
+                .padding(.top, 32)
 
-            VStack(alignment: .leading, spacing: 0) {
-                SectionHeader(title: "What is happening")
-                    .padding(.bottom, 18)
-                VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
+                VStack(alignment: .leading, spacing: 0) {
+                    SectionHeader(title: "What is happening")
+                        .padding(.bottom, 18)
+                    VaultFactList(facts: ShrincsVaultFacts.items(for: state.network))
+                }
+                .padding(.top, 28)
             }
             .padding(.top, 28)
             .padding(.horizontal, 24)
@@ -333,61 +328,6 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     }
 
     // MARK: - Subviews
-
-    private var seedRestoreRow: some View {
-        VStack(spacing: 0) {
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 0.5)
-            Button {
-                if !state.statefulExhausted {
-                    controller.toggleSeedRestore()
-                }
-            } label: {
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(state.statefulExhausted
-                             ? "All 190 leaves spent"
-                             : (state.stateLost ? "Seed restore, a demonstration" : "Signing path (leaf \(pictureLeaf))"))
-                            .font(.subheadline.weight(.medium))
-                            .foregroundStyle(.primary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                        Text(state.statefulExhausted
-                             ? "The stateless backup is a placeholder, so this vault can't sign again"
-                             : (state.stateLost
-                                ? "Tap to switch back to live stateful leaf \(pictureLeaf)"
-                                : "Tap to simulate restoring 12 words on a new phone"))
-                            .cashuText(.caption)
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.leading)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                    }
-                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: state.stateLost)
-                    Spacer(minLength: 8)
-                    if !state.statefulExhausted {
-                        Image(systemName: "arrow.triangle.2.circlepath")
-                            .font(.footnote.weight(.medium))
-                            .foregroundStyle(state.stateLost ? BlockstreamPalette.teal : BlockstreamPalette.blue)
-                            .rotationEffect(.degrees(state.stateLost ? 180 : 0))
-                            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: state.stateLost)
-                    }
-                }
-                .padding(.vertical, 12)
-                .padding(.horizontal, 4)
-                .frame(minHeight: 44)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(PressableButtonStyle())
-            .disabled(state.statefulExhausted)
-            .accessibilityIdentifier("shrincs-toggle-path")
-            Rectangle()
-                .fill(Color(.separator))
-                .frame(height: 0.5)
-        }
-    }
 
     private func liquidReceiptRows(txid: String) -> some View {
         VStack(spacing: 0) {
@@ -713,18 +653,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         if case .confirmed = state.stage { true } else { false }
     }
 
-    private var isSigning: Bool {
-        if case .signing = state.stage { true } else { false }
-    }
-
-    private var isProtected: Bool {
-        if case .protected = state.stage { true } else { false }
-    }
-
     /// The leaf the picture draws as the live one: the one a spend is signing
-    /// with until that spend is done with, then the next unused one. The row
-    /// under the picture names the same leaf, though a signed leaf is marked
-    /// spent at once.
+    /// with until that spend is done with, then the next unused one, though a
+    /// signed leaf is marked spent at once.
     private var pictureLeaf: Int {
         if case .stateful(let leaf) = displayedPath { leaf } else { max(state.nextLeaf, 1) }
     }

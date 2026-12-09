@@ -195,36 +195,12 @@ final class ShrincsExplorerUITests: XCTestCase {
         let runner = ExplorerRunner(app: app, config: config, runId: runId("shift"))
         func frames(_ s: ExplorerSnapshot) -> [String: CGRect] {
             var out: [String: CGRect] = [:]
-            for id in ["shrincs-stage", "shrincs-toggle-path", "shrincs-sign", "shrincs-cancel"] {
+            for id in ["shrincs-stage", "shrincs-sign", "shrincs-cancel"] {
                 if let node = s.node(id) { out[id] = node.frame }
             }
             if let picture = s.picture { out["picture"] = picture.frame }
             if let footprint = s.nodes.first(where: { $0.label == "Signature footprint" }) { out["footprint"] = footprint.frame }
-            if let row = s.node("shrincs-toggle-path") { out["row-top"] = CGRect(x: row.frame.minX, y: row.frame.minY, width: 0, height: 0) }
             return out
-        }
-        /// Taps near the top of a control, which is on screen even when the
-        /// control is taller than the space left for it.
-        func tap(_ node: ExplorerNode) {
-            app.coordinate(withNormalizedOffset: .zero)
-                .withOffset(CGVector(dx: node.frame.midX, dy: node.frame.minY + min(22, node.frame.height / 2))).tap()
-        }
-        /// Scrolls until the control's top stands in the open part of the
-        /// screen, below the bar at the top and above the one at the bottom.
-        func bringIntoView(_ id: String) -> ExplorerSnapshot {
-            var s = ExplorerSnapshot.capture(app)
-            for _ in 0..<12 {
-                guard let node = s.node(id) else { return s }
-                let top = s.viewport.minY + 100, bottom = s.viewport.maxY - 200
-                if node.frame.minY > top, node.frame.minY < bottom { return s }
-                // A short drag, the right way, so it never runs past.
-                let (from, to): (CGFloat, CGFloat) = node.frame.minY >= bottom ? (0.6, 0.45) : (0.45, 0.6)
-                app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
-                    .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: to)))
-                Thread.sleep(forTimeInterval: 0.6)
-                s = ExplorerSnapshot.capture(app)
-            }
-            return s
         }
         func compare(_ moment: String, _ a: ExplorerSnapshot, _ b: ExplorerSnapshot, keys: [String]) {
             let fa = frames(a), fb = frames(b)
@@ -243,32 +219,19 @@ final class ShrincsExplorerUITests: XCTestCase {
         }
 
         for data in ["demo", "one", "worst"] {
-            // The signing path row flips between the live leaf and the fallback:
-            // the row the finger is on stays where it is.
             runner.launchCatalogue(page: "vault-shrincs", data: data)
             Thread.sleep(forTimeInterval: 0.8)
-            var a = bringIntoView("shrincs-toggle-path")
-            if let row = a.node("shrincs-toggle-path") {
-                // Tapped where it stands: XCUITest's own tap would scroll it into view first.
-                tap(row)
-                Thread.sleep(forTimeInterval: 0.8)
-                let b = ExplorerSnapshot.capture(app)
-                // The row itself may grow with its new words; what is above it may not move.
-                compare("path toggle \(data)", a, b, keys: ["picture", "shrincs-stage", "row-top"])
-                tap(row)
-                Thread.sleep(forTimeInterval: 0.8)
-                a = ExplorerSnapshot.capture(app)
-            }
+            let a = ExplorerSnapshot.capture(app)
             // A spend is started, then stopped before it is signed.
             if a.has("shrincs-sign") {
                 app.buttons["shrincs-sign"].tap()
                 let b = ExplorerSnapshot.capture(app)
-                compare("signing \(data)", a, b, keys: ["picture", "shrincs-stage", "shrincs-toggle-path", "footprint"])
+                compare("signing \(data)", a, b, keys: ["picture", "shrincs-stage", "footprint"])
                 if b.has("shrincs-cancel") {
                     app.buttons["shrincs-cancel"].tap()
                     Thread.sleep(forTimeInterval: 0.5)
                     let c = ExplorerSnapshot.capture(app)
-                    compare("cancel \(data)", b, c, keys: ["picture", "shrincs-stage", "shrincs-toggle-path", "footprint"])
+                    compare("cancel \(data)", b, c, keys: ["picture", "shrincs-stage", "footprint"])
                 }
             }
         }

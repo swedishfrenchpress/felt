@@ -124,19 +124,6 @@ object ExplorerInvariants {
                 "data:" in action
             if (!allowed) out += Violation("SH3", "high", "Stage went backwards", "$from -> $to after $action", after.signature)
         }
-        // SH4: nothing under the picture moves when only the stage changes.
-        val pictureBefore = before.byTag("shrincs-picture")
-        val pictureAfter = after.byTag("shrincs-picture")
-        val rowBefore = before.byTag("shrincs-toggle-path")
-        val rowAfter = after.byTag("shrincs-toggle-path")
-        if (from != to && pictureBefore != null && pictureAfter != null && rowBefore != null && rowAfter != null &&
-            pictureBefore.bounds.top == pictureAfter.bounds.top
-        ) {
-            val moved = abs(rowAfter.bounds.top - rowBefore.bounds.top) / after.density
-            if (moved > 1.5f) {
-                out += Violation("SH4", "medium", "Row under the picture moved with the stage", "$from -> $to moved ${moved}dp", after.signature)
-            }
-        }
         return out
     }
 

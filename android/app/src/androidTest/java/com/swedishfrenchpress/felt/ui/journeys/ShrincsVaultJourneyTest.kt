@@ -62,7 +62,7 @@ class ShrincsVaultJourneyTest {
                     vault = vault(signedWithLeafOne, ShrincsSigningStep.Found(ShrincsUnfold.sampleChainSteps)),
                     useBitcoinSymbol = false,
                     onClose = {}, onMoveIn = {}, onSign = {}, onCancel = {}, onDone = {},
-                    onToggleRestore = {}, onCopyTransactionId = {}, onOpenLink = {},
+                    onCopyTransactionId = {}, onOpenLink = {},
                 )
             }
         }

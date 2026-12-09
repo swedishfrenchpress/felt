@@ -2013,6 +2013,30 @@ check and Espresso's check, are drawn by one component (`RailAccordion`).*
 - **The brand behind it** is the caller's: Blockstream's glow and ice, or
   Espresso's sunburst and cream.
 
+### Details for nerds
+
+*Added 2026-12-09: the user picked the Nerd switch from three directions
+prototyped side by side (Folded cards, Nerd switch, Titles).*
+
+The quantum vault screen keeps only what is needed to use the vault. Its
+longer explainers sit behind one switch, the website's Nerd mode on the phone
+(`NerdDetails`).
+
+- **What hides behind it:** What to know, What is happening, Signature
+  footprint, and See for yourself, on both vaults and in every stage. The
+  level tiles, the blocks, the move's timeline, Espresso's check and the
+  receipt rows always stay on screen.
+- **The switch:** a pill with the vault's nine cells, "Details for nerds" and
+  a small square switch. Turned on, the nine scramble and settle in the found
+  colour and the knob slides across; the sections rise in under it
+  (`FeltMotion.disclosure`) and leave with a quick fade.
+- **One setting:** it is the same for both vaults, starts off, and is kept
+  across launches.
+- **No made-up moves:** the Liquid vault's seed restore demonstration was
+  removed with it. It made "Move back to wallet" play a move that sent
+  nothing, and felt cannot sign the stateless backup it showed. A live vault
+  now only ever signs for real.
+
 ### A move's timeline
 
 *Added 2026-12-09, iOS: the user's pick (Rail) from three directions
