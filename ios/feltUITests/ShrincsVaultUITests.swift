@@ -157,7 +157,7 @@ final class ShrincsVaultUITests: XCTestCase {
         // words above it change; they must keep their height, or the row
         // jumps out from under the finger.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.frame.midX, dy: before + 22)).tap()
-        let restored = NSPredicate(format: "label BEGINSWITH %@", "Seed restored")
+        let restored = NSPredicate(format: "label BEGINSWITH %@", "Seed restore, a demonstration")
         XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: restored, object: row)], timeout: 3) == .completed, row.label)
         XCTAssertEqual(row.frame.minY, before, accuracy: 1)
     }
