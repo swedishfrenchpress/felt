@@ -108,7 +108,7 @@
         <span class="exp-lock" data-glyph="padlock" aria-hidden="true"></span>
         <span class="exp-text">
           <span class="exp-title">Quantum vault</span>
-          <span class="exp-sub">Two post-quantum vaults for your bitcoin, after designs published by Espresso Systems and Blockstream Research.</span>
+          <span class="exp-sub">Two post-quantum vaults for your bitcoin, after designs published by Espresso&nbsp;Systems and Blockstream&nbsp;Research.</span>
         </span>
         <span class="exp-act"><span class="when-shut">Open</span><span class="when-open x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></span>
       </button>
@@ -125,9 +125,9 @@
       <p class="lede doors-say">Move bitcoin into either vault, and move it back whenever you like.</p>
       <svg class="doors-pic" viewBox="0 0 978 210" role="img" aria-label="The wallet between two vaults. Bitcoin moves into one and back, then into the other and back."></svg>
       <div class="doors-row">
-        <button type="button" class="door"><span class="door-name">Bitcoin PQSB</span><span class="door-line">On Bitcoin, from a design by Espresso Systems.</span></button>
-        <ol class="doors-steps"><li>Move in</li><li>Protected</li><li>Move back</li></ol>
-        <button type="button" class="door end"><span class="door-name">Liquid SHRINCS</span><span class="door-line">On Liquid as L-BTC, from a design by Blockstream Research. Coming soon.</span></button>
+        <button type="button" class="door"><span class="door-name">Bitcoin PQSB</span><span class="door-line">On Bitcoin, from a design by Espresso&nbsp;Systems.</span></button>
+        <ol class="doors-steps"><li>Move in</li><li>Move back</li></ol>
+        <button type="button" class="door end"><span class="door-name">Liquid SHRINCS</span><span class="door-line">On Liquid as L-BTC, from a design by Blockstream&nbsp;Research. Coming soon.</span></button>
       </div>
     </div>
   </section>
@@ -178,8 +178,6 @@
 
 <footer>
   <div class="wrap foot">
-    <!-- Groups marked data-exp belong to an experiment and join the footer
-         only while its box is open. The first two never move. -->
     <nav class="groups" aria-label="Links">
       <div>
         <p class="group">felt</p>
@@ -197,28 +195,9 @@
           <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
         </ul>
       </div>
-      <div data-exp="vault">
-        <p class="group">The vault</p>
-        <ul>
-          <li><a href="/quantum-vault/pqsb#story">How it opens</a></li>
-          <li><a href="/quantum-vault/how-it-works">How the vaults work</a></li>
-          <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
-        </ul>
-      </div>
-      <div data-exp="vault">
-        <p class="group">Vault credits</p>
-        <ul>
-          <li><a href="https://espressosys.com">Espresso Systems</a></li>
-          <li>QSB by Avihu Levy</li>
-          <li>PQB from Fireblocks</li>
-          <li>Binohash by Robin Linus</li>
-          <li><a href="https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158">SHRINCS by Mikhail Kudinov and Jonas Nick</a></li>
-          <li><a href="https://github.com/BlockstreamResearch/shrincs-specification">Blockstream Research</a></li>
-        </ul>
-      </div>
     </nav>
     <div class="legal">
-      <p class="disclaimer"><strong>Experimental.</strong> felt is a self-custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.<span data-exp="vault"> Its quantum vaults follow designs published by Espresso Systems and Blockstream Research. felt is independent: not associated with, endorsed, sponsored, reviewed or approved by Espresso Systems, Blockstream, the Liquid Network or SideSwap.</span></p>
+      <p class="disclaimer"><strong>Experimental.</strong> felt is a self-custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.<span> Its quantum vaults follow designs published by Espresso Systems and Blockstream Research. felt is independent: not associated with, endorsed, sponsored, reviewed or approved by Espresso Systems, Blockstream, the Liquid Network or SideSwap.</span></p>
       <p class="fine">Unaudited. Use only an amount you could lose.</p>
     </div>
   </div>
@@ -346,7 +325,6 @@
         settle();
         exp.classList.toggle("open", open);
         toggle.setAttribute("aria-expanded", String(open));
-        if (exp.id) show(exp.id, open);
         shackle(open);
         dispatchEvent(new Event("scroll"));
         if (quiet || !body.animate) return;
@@ -397,25 +375,6 @@
       return { el: exp, body: body, set: set };
     }).filter(Boolean);
 
-    // The footer follows the open experiments: their groups take their place
-    // at once, out of view, and fade in the first time the footer is seen.
-    var foot = document.querySelector("footer"), seen = false, waiting = [];
-    function show(id, open) {
-      [].slice.call(document.querySelectorAll('[data-exp="' + id + '"]')).forEach(function (el, k) {
-        el.classList.toggle("on", open);
-        el.classList.remove("fresh");
-        if (!open) return;
-        el.style.animationDelay = still.matches ? "0ms" : [0, 60, 100, 130][Math.min(k, 3)] + "ms";
-        if (seen) el.classList.add("fresh"); else waiting.push(el);
-      });
-    }
-    if (foot && "IntersectionObserver" in window) {
-      new IntersectionObserver(function (e) {
-        seen = e[0].isIntersecting;
-        if (seen) { waiting.forEach(function (el) { if (el.classList.contains("on")) el.classList.add("fresh"); }); waiting = []; }
-      }).observe(foot);
-    }
-
     // A link into an experiment opens it at once, so the page can scroll to it.
     function owner(hash) {
       var id = hash && hash.length > 1 ? decodeURIComponent(hash.slice(1)) : "";
@@ -440,7 +399,7 @@
   // Squared f) between felt's two vaults, Bitcoin PQSB's padlock of 79 cells
   // on the left and Liquid SHRINCS's tree on the right, each on the same nine
   // by nine field. A light carries the bitcoin into one vault and back, then
-  // into the other, and the three steps under the wallet follow it. To open,
+  // into the other, and the two steps under the wallet follow it. To open,
   // PQSB's search runs over its cells until the nine that fit turn green;
   // SHRINCS's next leaf signs and its hash climbs to the key. It plays while
   // it is on screen, and pointing at a vault, or tapping it, sends the
@@ -637,7 +596,7 @@
         drawTree(held, done ? leaf + 1 : leaf, up);
       } else drawTree(0, leaf, 0);
 
-      var step = t < ARRIVE ? 0 : t < OPEN ? 1 : 2;
+      var step = t < OPEN ? 0 : 1;
       if (step !== shownStep || side !== shownSide) {
         shownStep = step; shownSide = side;
         doors.forEach(function (b, j) { b.classList.toggle("on", j === side); });
