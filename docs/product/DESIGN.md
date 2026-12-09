@@ -2625,8 +2625,8 @@ code must be).
    of 280 ms on the strong ease-out (0.23, 1, 0.32, 1) and settling on
    ease-in-out; 0.58 s for an 11-group address. At its peak a module is the
    padlock grid's cell, 58% of its pitch with corners at 28% of its side. The
-   haptic is a Core Haptics ratchet, one faint transient per group as it
-   starts to light (intensity 0.28, the last 0.5, sharpness 0.85), in place
+   haptic is a Core Haptics ratchet, one light transient per group as it
+   starts to light (intensity 0.4, the last 0.65, sharpness 0.85), in place
    of the stock success notification. Copy's word gives way to "Copied" with
    no check, the old word blurring out on `FeltMotion.labelOut` (0.16 s) and
    the new one coming into focus on `labelIn` (0.26 s, 0.06 s later). A copy

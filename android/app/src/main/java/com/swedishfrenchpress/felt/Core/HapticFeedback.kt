@@ -30,7 +30,7 @@ class WalletHapticPerformer internal constructor(
 
     /**
      * The copy reading's ratchet (`CashuMotion.CopyReading`, iOS
-     * `HapticFeedback.copyReading`): a faint low tick for each group of the
+     * `HapticFeedback.copyReading`): a light low tick for each group of the
      * address as it lights, 30 ms apart, the last one a little firmer. Where
      * the vibrator cannot compose low ticks it falls back to one light tap.
      */

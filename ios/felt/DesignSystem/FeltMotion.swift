@@ -123,9 +123,9 @@ enum FeltMotion {
         /// with corners at 28% of its side.
         static let peakCellSize = 0.58
         static let peakCornerRatio = 0.28
-        /// The ticks: faint, and the last one, the end of the address, firmer.
-        static let tickIntensity: Float = 0.28
-        static let lastTickIntensity: Float = 0.5
+        /// The ticks: light, and the last one, the end of the address, firmer.
+        static let tickIntensity: Float = 0.4
+        static let lastTickIntensity: Float = 0.65
         static let tickSharpness: Float = 0.85
 
         /// Starts fast, so the first cell moves as the first tick lands.

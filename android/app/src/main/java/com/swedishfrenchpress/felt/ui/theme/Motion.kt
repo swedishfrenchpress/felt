@@ -106,9 +106,9 @@ object CashuMotion {
         const val PEAK_CELL_SIZE = 0.58
         const val PEAK_CORNER_RATIO = 0.28
 
-        /** The ticks: faint, and the last one, the end of the address, firmer. */
-        const val TICK_INTENSITY = 0.28f
-        const val LAST_TICK_INTENSITY = 0.5f
+        /** The ticks: light, and the last one, the end of the address, firmer. */
+        const val TICK_INTENSITY = 0.4f
+        const val LAST_TICK_INTENSITY = 0.65f
 
         /** Starts fast, so the first cell moves as the first tick lands. */
         private val riseCurve = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
