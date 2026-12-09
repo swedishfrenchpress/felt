@@ -23,6 +23,10 @@ enum VaultCatalogPage: String {
     case moveIn = "vault-move-in"
     case moveOut = "vault-move-out"
     case moveOutPending = "vault-move-out-pending"
+    case shrincs = "vault-shrincs"
+    case shrincsStateless = "vault-shrincs-stateless"
+    case shrincsSigning = "vault-shrincs-signing"
+    case shrincsBlockstream = "vault-shrincs-blockstream"
 }
 
 /// Made-up vault states on a made-up chain, shared by the catalogue and the demo.
@@ -288,7 +292,162 @@ struct VaultCatalogView: View {
                 moveReceipt(VaultSamples.moveOut())
             case .moveOutPending:
                 moveReceipt(VaultSamples.moveOut(pending: true), pending: true)
+            case .shrincs:
+                ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: false))
+                    .id("shrincs-\(data)")
+            case .shrincsStateless:
+                ShrincsCatalogHost(initial: Self.shrincsState(for: data, forceStateless: true))
+                    .id("shrincs-stateless-\(data)")
+            case .shrincsSigning:
+                // A spend being signed where the vault stands, held at one
+                // step: the chains out and waiting (empty), the signer running
+                // (demo, and the fallback for worst), and signed (one, many).
+                ShrincsCatalogHost(
+                    initial: Self.shrincsSigningState(for: data),
+                    signingStep: Self.shrincsSigningStep(for: data)
+                )
+                .id("shrincs-signing-\(data)")
+            case .shrincsBlockstream:
+                ScrollView {
+                    VStack(spacing: 20) {
+                        BlockstreamCheckSection(
+                            state: .checked(Self.blockstreamCheckSample(for: data)),
+                            network: data == .worst ? .mainnet : .testnet,
+                            startsOpen: true
+                        )
+                        BlockstreamCheckSection(
+                            state: .waitingForSpend(
+                                cmr: data == .empty ? "" : ShrincsVaultState.testnetSample.cmr,
+                                prunedBytes: data == .worst ? 7_420 : 3_202,
+                                costMWU: data == .worst ? 51_451_322 : 26_388_706
+                            ),
+                            network: data == .worst ? .mainnet : .testnet,
+                            startsOpen: true
+                        )
+                        BlockstreamCheckSection(
+                            state: .unreachable(
+                                data == .worst
+                                    ? "The request timed out while connecting to blockstream.info/liquid/api/tx/61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097"
+                                    : "Offline"
+                            ),
+                            network: data == .worst ? .mainnet : .testnet,
+                            startsOpen: true
+                        )
+                    }
+                    .padding(20)
+                }
+                .navigationTitle("Blockstream's check")
+                .navigationBarTitleDisplayMode(.inline)
             }
+        }
+    }
+}
+
+private struct ShrincsCatalogHost: View {
+    @StateObject private var controller: ShrincsVaultController
+
+    init(initial: ShrincsVaultState, signingStep: ShrincsSigningStep = .preparing) {
+        _controller = StateObject(wrappedValue: ShrincsVaultController(
+            initial: initial, isLive: false, signingStep: signingStep
+        ))
+    }
+
+    var body: some View {
+        ShrincsVaultView(controller: controller)
+    }
+}
+
+private extension VaultCatalogView {
+    /// Worst-case & edge fixtures for `break-ui` testing through `felt`'s existing `CatalogData` switch.
+    static func shrincsState(for data: CatalogData, forceStateless: Bool) -> ShrincsVaultState {
+        var s = ShrincsVaultState.testnetSample
+        switch data {
+        case .demo:
+            break
+        case .worst:
+            s.amountSats = CatalogSamples.allTheBitcoin
+            s.feeSats = 530_000
+            s.nextLeaf = 191 // exhausted stateful spine -> forces stateless fallback
+            s.confirmedHeight = CatalogSamples.farTip
+        case .empty:
+            s.stage = .empty
+            s.amountSats = 0
+            s.spendTxid = nil
+        case .one:
+            s.amountSats = 10_000
+            s.nextLeaf = 1
+        case .many:
+            // Leaf 189 signed and confirmed: as in a live spend, it was marked
+            // spent as it signed, so the vault's next leaf is 190.
+            s.nextLeaf = 190
+            s.stage = .confirmed(path: .stateful(leaf: 189))
+        }
+        if forceStateless { s.stateLost = true }
+        return s
+    }
+
+    /// A vault part-way through signing a spend: the last leaf but one for
+    /// many, the fallback for worst.
+    static func shrincsSigningState(for data: CatalogData) -> ShrincsVaultState {
+        var s = ShrincsVaultState.testnetSample
+        s.spendTxid = nil
+        switch data {
+        case .worst:
+            s.amountSats = CatalogSamples.allTheBitcoin
+            s.feeSats = 530_000
+            s.nextLeaf = 191
+            s.stage = .signing(path: .statelessFallback)
+        // Signed: as in a live spend, the leaf is already marked spent, so the
+        // vault's next leaf is one past the leaf this spend is signing with.
+        case .many:
+            s.nextLeaf = 190
+            s.lastSigningMs = 12_450
+            s.stage = .signing(path: .stateful(leaf: 189))
+        case .one:
+            s.nextLeaf = 2
+            s.lastSigningMs = 38
+            s.stage = .signing(path: .stateful(leaf: 1))
+        case .demo, .empty:
+            s.stage = .signing(path: .stateful(leaf: s.nextLeaf))
+        }
+        return s
+    }
+
+    static func shrincsSigningStep(for data: CatalogData) -> ShrincsSigningStep {
+        switch data {
+        case .empty: .preparing
+        case .one, .many: .found(chainSteps: ShrincsUnfold.sampleChainSteps)
+        case .demo, .worst: .grinding
+        }
+    }
+
+    static func blockstreamCheckSample(for data: CatalogData) -> BlockstreamEsploraCheck {
+        switch data {
+        case .worst:
+            return BlockstreamEsploraCheck(
+                network: .mainnet,
+                txid: "61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097",
+                version: 2,
+                locktime: 4_178_579,
+                size: 58_420,
+                weight: 59_812,
+                discountVsize: 14_953,
+                fee: 530_000,
+                confirmed: false,
+                blockHeight: nil,
+                blockHash: nil,
+                blockTime: nil,
+                witnessLengths: [23_514, 7_420, 32, 33],
+                leafVersionHex: "0xbe",
+                witnessCMRHex: "9591888f03465b21d96f6406cd4ac2127214ae6a1fb52c88fec40766e5840f47",
+                expectedCMR: "9591888f03465b21d96f6406cd4ac2127214ae6a1fb52c88fec40766e5840f47",
+                rawJSON: BlockstreamEsploraCheck.liveTestnetSample.rawJSON,
+                costMWU: 51_451_322,
+                signingMs: 12_450,
+                leafIndex: 190
+            )
+        default:
+            return .liveTestnetSample
         }
     }
 }

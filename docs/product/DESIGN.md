@@ -1842,6 +1842,144 @@ titles cross-fade with it. It opens on the search itself (a new
   up for the push and the 1.8 s.
 - Cancelled or failed before a spend is found, the screen leaves at once.
 
+### SHRINCS vault picture
+
+*Added 2026-12-08, iOS: the user's pick (Unfold) after three rounds of
+prototypes of the Liquid vault's tree and of how it signs.* The Liquid SHRINCS
+vault says each stage in one picture, drawn on the page in the vault grid's
+cells (`ShrincsVaultPicture`). Where each cell sits and when each beat lands
+are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
+
+- **The picture:** the key at the top as one cell, the stateful comb of
+  one-time leaves on the left, and the stateless fallback on the right: two
+  rows for its two signing layers over three rows for its five FORS trees. The comb shows six of the
+  190 leaves and slides so the live one sits fourth; spent leaves are
+  outlines, later ones faint, and "1–41" and "…190" say what is out of view.
+  The branch not in use is faint. The lines joining the cells are the
+  picture's own connectors, not dividers.
+- **Ink only, until something is found or confirmed.** No Blockstream blue or
+  teal in the picture, and no glow. `theme.found` (pink, with buds and blooms
+  for cells, in the Tulip look) appears in two ways. The iPhone's own check
+  lights the path while a spend is signed and lets go as the spend is sent.
+  Liquid's confirmation lights the whole path, lines included, to stay until
+  the vault is used again.
+- **At rest** the picture is the tree alone, and nothing about signing is on
+  screen.
+  Why: the vault is opened far more often to look at it than to spend from
+  it, and a faint block of chains with three step names said nothing on those
+  visits. The user compared the two side by side.
+  <!-- 2026-12-08: the user compared the picture with and without chains at rest, then chose Unfold, which rests without them. -->
+- **Nothing is said twice, and the picture carries no labels.** No legend
+  under the tree and no row of numbered steps under the chains: the only text
+  in the picture is the two small counts beside the comb. The heading and the
+  line under the picture name what it shows. At rest the line says which leaf
+  signs next, out of 190, and what the block on the right is for ("The backup
+  on the right takes over after a restore"). The key is one cell, since the
+  words say one key. The screen's title stays "Quantum vault" and the line
+  under the amount stays the cost to move back while a spend is signed.
+  Why: the legend and the steps repeated the words under them. The leaf was
+  on screen four times at rest and "Signing" three times during a spend, and
+  a tap changed nine things at once. It now changes five, and the eye goes to
+  the leaf opening. The user compared the two side by side, still and moving.
+  <!-- 2026-12-08: the user found the screen too dense, asked whether the steps row and the legend could go, and chose the quieter version. -->
+- **A spend is signed in the picture, with no screen pushed** (Leaf unfold,
+  §6). While the spend is got ready the live leaf's 64 chains are out and still. They flicker, at the
+  secrets grid's rate, only while the signer itself runs, which on an iPhone
+  is tens of milliseconds. Then they show the signature's own 64 digits (four
+  inks, for 0 to 3), fold into the leaf, and the leaf's hash climbs the spine,
+  meets the fallback branch's hash at the key and turns it.
+- **Every cell is something SHRINCS computed.** The digits are
+  `ShrincsEngine.spend`'s `chainSteps`, never drawn for show, and the time
+  beside "Found it" is the signer's own. The spend is never held for the
+  picture: it is sent the moment it is signed, and only the screen's move to
+  Sending waits for the picture to reach the key and hold 0.9 s
+  (`ShrincsUnfold.holdAfterFound`).
+- **Cancel** stops a spend that is not yet signed, and the chains go back
+  into the leaf. Once it is signed Cancel fades from the bar, because the
+  spend has already been sent (`cancelSigning` does nothing then).
+- **Under the picture:** the stage in a heading and a line: Protected,
+  Signing, Found it, Matched key, Sending, Confirmed. Every stage's words
+  take their place at once, so the block keeps one height and nothing under
+  it moves (`FeltMotion.crossFade`, 2 pt blur while they pass). The band the
+  chains come out into stands empty at rest, so the words sit 12 pt under the
+  picture and the picture 40 pt under the line above it, which keeps the tree
+  from floating. The vault's empty screen, where nothing is signed, shows the
+  tree without that band (`ShrincsUnfold.treeHeight`).
+- **A sent spend goes step by step, with one small ring** over the heading,
+  at its top left, in the band the chains came out into (`ShrincsStepRing`).
+  A step is a Liquid block and, on mainnet, SideSwap's payout after the
+  blocks it waits for: one step on Liquid Testnet, three on mainnet. The
+  ring fills in grey on an estimate of the usual wait, never quite closing
+  on its own. When the step is done it closes and brightens; when another
+  step follows it widens and fades the way the key's ripple does, and a fresh
+  ring comes in 120 ms later. The last one turns the found colour and
+  ripples once. It carries no count. The heading names
+  the step (Sending, Confirming on Liquid, Moving to Bitcoin) and its line
+  says what is happening, a sentence to a line. The line under the amount
+  says nothing while the spend goes through, and keeps its height.
+  Why: the amount's line counted the steps, "(1/2)", in words the person did
+  not take to, and the explainer repeated it. The user compared several
+  rings and chose the single one that swaps, over a row of rings, nested
+  rings, square cells, a ring round the key and rings with a count.
+  <!-- 2026-12-08: chosen from four takes on one top-left ring; two-sentence lines break after the first sentence. -->
+- **While a sent spend waits, a light climbs its path,** from the leaf to the
+  key: a head with a fading tail, glinting each cell it passes
+  (`ShrincsUnfold.pulse`). It climbs in 1.8 s on the strong ease-in-out,
+  every 3.2 s until Liquid confirms, then every 6.8 s and paler while
+  SideSwap does its part. The drawn clock runs only during a climb.
+- **Liquid's confirmation is the payoff, at the first block.** The same light
+  climbs once in the found colour, never halfway through another climb, and
+  the path stays lit; on mainnet this happens while SideSwap is still
+  sending the bitcoin back, not after it. When it reaches the key, the key
+  ripples, the ring answers 0.3 s later, and only then do the words change.
+- **Done with, the screen says what is next:** "Back in your wallet" on
+  mainnet, Confirmed on Liquid Testnet, with which leaf Liquid checked and
+  which signs the next spend. That leaf lights in the comb.
+  Why: the wait felt long with nothing on screen to say anything was
+  happening, and confirming had no payoff. The user compared a light up the
+  path, Liquid's blocks arriving and a slow breath, chose the light, then
+  chose the comet with a ripple over cell hops and a trail, after a motion
+  review.
+  <!-- 2026-12-09: Comet and echo, with the review's fixes. -->
+- **The fallback** signs the same way in its own block: it flickers while the
+  signer runs, settles a tier darker from the trees up, and its root's hash
+  meets the stateful root's at the key. On Liquid Testnet and in the
+  catalogue this path is a demonstration and nothing is signed.
+- **Reduce Motion:** nothing travels or grows. The chains fade in where they
+  stand, flicker five times slower, and every cell of the path turns at once
+  when the spend is signed.
+- **VoiceOver** reads the picture as one element that says which leaf signs
+  next and where a spend has got to. The words under it are text.
+- The catalogue's `vault-shrincs`, `vault-shrincs-stateless` and
+  `vault-shrincs-signing` pages show each case; the last holds a spend at one
+  step, by its data (empty: getting ready, demo: the signer running, one and
+  many: signed, worst: the fallback). Prototype:
+  `dev/prototypes/shrincs-visuals` (`kinetic.html`, Unfold; the round before
+  it is `index.html`).
+- **Android** (added 2026-12-08, at the user's request to port SHRINCS and
+  audit both platforms): the same picture, words and catalogue pages
+  (`ShrincsVaultPicture.kt`, `ShrincsUnfold.kt`, pinned by
+  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. On
+  Liquid Testnet only: the choice between the two vaults is not shown on
+  Bitcoin's main network, because the iPhone's mainnet path swaps real
+  bitcoin through SideSwap and is not ported. The found colour is the app's
+  received green. The picture's two counts follow the system text size only
+  up to 1.3x, as the iPhone caps them.
+  The waiting light, Liquid's climb and ripple, the step ring
+  (`ShrincsStepRing.kt`) and the finished words came across on 2026-12-09;
+  with Liquid Testnet only there is one step, so the ring never hands over.
+- **The one-leaf rule has one exception:** a finished spend names the leaf
+  that signs the next one, as the leaf after ("Leaf 3 signs the next
+  spend"). Both explorers allow that line and nothing else.
+- **One leaf at a time.** While a spend is on screen, everything names the
+  leaf that signed it, even though the leaf is marked spent the moment it
+  signs. On Android it is marked spent before the spend is broadcast, so a
+  failed broadcast can never lead it to sign a second, different spend.
+- Why in place: the vault's own picture already holds the leaf that signs, so
+  the signature is shown where it belongs. The Bitcoin vault's search, which
+  does take seconds of the phone's cores, keeps its screen.
+  <!-- 2026-12-08: the user chose Unfold knowing it signs in place, so the pushed signing screen goes away. -->
+
 ### Empty states
 
 - **An empty state whose picture shows live data takes no title and no
@@ -2345,8 +2483,8 @@ artifact-display sheet makes it a learnable habit, not a per-screen guess.
 
 ## 6. Motion Vocabulary
 
-Ten named animations carry the entire system. New custom motion must justify
-why none of these fit before it earns its own name. All ten honor
+Eleven named animations carry the entire system. New custom motion must justify
+why none of these fit before it earns its own name. All eleven honor
 `accessibilityReduceMotion` (existing code is not yet uniformly compliant; new
 code must be).
 
@@ -2498,6 +2636,32 @@ code must be).
    (Read-through, over Dot check, Cells and Read-back). Android reads the
    same way on the same clock, its ticks a `VibrationEffect` composition of
    low ticks (one light tick where the phone has none).
+11. **Leaf unfold** *(added 2026-12-08, iOS; the SHRINCS vault picture)* —
+   when a spend is started the live leaf opens. Its 64 chains come out of it
+   to a block under the comb, nearest first, each over 0.34 s on the strong
+   ease-out with the farthest 0.11 s behind, growing from a fifth of their
+   size as they leave, and a connector drops from the leaf to the block.
+   Signed, each chain takes its digit's ink (0.2 s). Half a second later they
+   fold back the way they came, column by column, each over 0.3 s, shrinking
+   into the leaf and leaving a 14% print where they stood. The leaf turns the
+   found colour (0.22 s). Its hash, a found-colour cell, climbs the spine on
+   an ease-in-out (0.38 to 0.72 s, by how deep the leaf sits), the stateful
+   root turns, and its hash and the fallback root's travel along their
+   connectors to meet under the key (0.42 s), which turns as they arrive.
+   About two seconds from signed to matched, and one success haptic as the
+   key turns. Stopped before it is signed, the chains go back into the leaf
+   in 0.2 s. Only position, size and opacity change, on one drawn clock that
+   runs only while something moves. No bounce. Reduce Motion: no travel and
+   no growth; the chains fade in place and the path's cells turn at once.
+   Values live in `ShrincsUnfold`, pinned by `ShrincsUnfoldTests`. None of
+   the ten above fit: this is the one place a single cell is shown to be made
+   of many, and then to become part of what is above it. The unfold is the
+   fold played backwards, so the two read as one motion. The chains do grow
+   as they come out, which entrances otherwise never do (`MotionGuardTests`,
+   nothing scales in from zero): they are not arriving from nowhere, they are
+   coming out of the leaf. The user picked it (Unfold) over the chains fading
+   in where they stand, the chains always on screen, a strip showing each
+   chain's four steps, and a climb that collects each hash of the proof.
 
 *(2026-12-07: switching between Receive, the wallet and Send is left to the
 system. On iOS 26 the tab view already cross-fades the outgoing tab into the
