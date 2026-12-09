@@ -1,26 +1,45 @@
 import SwiftUI
 import UIKit
 
-/// What Espresso's public list says about a vault, as a section that opens:
-/// a second opinion that does not come from this app. On the vault screen
-/// from the moment its bitcoin moves back out, and on the receipts of the
-/// payments into and out of the vault.
+/// What Espresso's public list says about a vault, as a rail
+/// (`RailAccordion`): a second opinion that does not come from this app. On
+/// the vault screen from the moment its bitcoin moves back out, right under
+/// the block card, and on the receipts of the payments into and out of the
+/// vault.
 ///
-/// Once Espresso has checked the vault, their sunburst glows behind the
-/// section in their colours and turns, very slowly, while it is on screen
-/// (DESIGN.md, "Espresso's check"). Until then it is grey.
+/// The rail's steps: the spend in a Bitcoin block, found on Espresso's list,
+/// and checked by their tools. While it is under way the card is open; once
+/// Espresso has checked the spend it folds to one line. Espresso's sunburst
+/// glows behind it in their colours once checked, and turns very slowly while
+/// it is on screen (DESIGN.md, "Espresso's check"). Until then it is grey.
 struct EspressoCheckSection: View {
     let state: EspressoChecks.State
     var isLooking = false
+    /// On the vault screen, while the move is watched: the checks tick in as
+    /// they land and the card folds by itself once Espresso has checked it.
+    var isLive = false
     var onLookAgain: () -> Void = {}
 
-    @State private var isOpen: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var folded: Bool
+    @State private var settled: Bool
+    @State private var ticked: Int
 
-    init(state: EspressoChecks.State, isLooking: Bool = false, startsOpen: Bool = false, onLookAgain: @escaping () -> Void = {}) {
+    init(
+        state: EspressoChecks.State,
+        isLooking: Bool = false,
+        isLive: Bool = false,
+        startsOpen: Bool = false,
+        onLookAgain: @escaping () -> Void = {}
+    ) {
         self.state = state
         self.isLooking = isLooking
+        self.isLive = isLive
         self.onLookAgain = onLookAgain
-        _isOpen = State(initialValue: startsOpen)
+        let checked: EspressoCheck? = if case .checked(let check) = state { check } else { nil }
+        _settled = State(initialValue: checked != nil)
+        _folded = State(initialValue: checked != nil && !startsOpen)
+        _ticked = State(initialValue: checked?.namedChecks.count ?? 0)
     }
 
     private var check: EspressoCheck? {
@@ -29,24 +48,29 @@ struct EspressoCheckSection: View {
     }
 
     private var isChecked: Bool { check?.passed == true }
+    private var checkCount: Int { check?.namedChecks.count ?? EspressoCheck.knownChecks.count }
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
-        DisclosureGroup(isExpanded: $isOpen) {
-            content
-                .padding(.horizontal, 16)
-                .padding(.bottom, 18)
-        } label: {
-            header
-        }
-        .disclosureGroupStyle(EspressoDisclosureStyle(headerPadding: EdgeInsets(top: 14, leading: 16, bottom: 14, trailing: 16)))
-        .background {
+        RailAccordion(
+            title: "Checked by Espresso",
+            settled: settled,
+            folded: folded,
+            settledLine: summary,
+            settledPassed: check?.verdict == .passed,
+            steps: { _ in steps },
+            footnote: "From Espresso Systems' public list of vault spends, not from felt.",
+            identifier: "espresso-check",
+            onToggle: { withAnimation(foldAnimation) { folded.toggle() } }
+        ) {
             surface
-                .accessibilityHidden(true)
+        } extras: {
+            extras
         }
-        .clipShape(shape)
-        .contentShape(shape)
-        .accessibilityIdentifier("espresso-check")
+        .task(id: check != nil) { await settleWhenChecked() }
+    }
+
+    private var foldAnimation: Animation {
+        reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineFold
     }
 
     // MARK: - Surface
@@ -58,12 +82,12 @@ struct EspressoCheckSection: View {
         // the section's shape so its 250×250 frame never inflates layout or
         // accessibility hit bounds.
         return shape
-            .fill(isOpen && isChecked ? EspressoPalette.cream : Color(.quaternarySystemFill))
-            .animation(FeltMotion.espressoTint, value: isOpen)
+            .fill(!folded && isChecked ? EspressoPalette.cream : Color(.quaternarySystemFill))
+            .animation(FeltMotion.espressoTint, value: folded)
             .overlay {
                 if check == nil || check?.verdict == .passed {
                     GeometryReader { proxy in
-                        EspressoGlow(isOpen: isOpen, isChecked: isChecked)
+                        EspressoGlow(isOpen: !folded, isChecked: isChecked)
                             .position(x: proxy.size.width - 125 + 78, y: 125 - 54)
                     }
                     .allowsHitTesting(false)
@@ -71,160 +95,135 @@ struct EspressoCheckSection: View {
                 }
             }
             .clipShape(shape)
-    }
-
-    // MARK: - Header
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            switch check?.verdict {
-            case .passed?:
-                verdictMark("checkmark.circle.fill", .green)
-            case .failed?:
-                verdictMark("xmark.circle.fill", .red)
-            case .unreadable?, nil:
-                EmptyView()
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Checked by Espresso")
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(.primary)
-                Text(summary)
-                    .cashuText(.metadata)
-                    .foregroundStyle(check?.verdict == .failed ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .accessibilityElement(children: .combine)
-    }
-
-    private func verdictMark(_ symbol: String, _ color: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.title3)
-            .symbolRenderingMode(.palette)
-            .foregroundStyle(.white, color)
             .accessibilityHidden(true)
     }
 
-    /// The one line under the title, closed or open.
-    private var summary: String {
-        switch state {
-        case .waitingForBlock: return "Once its block comes"
-        case .looking: return "Looking at Espresso's list"
-        case .notListed(_, let scannedPast, let unreachable):
-            if unreachable { return "Couldn't reach Espresso's list" }
-            return scannedPast ? "Not on Espresso's list" : "Not on their list yet"
-        case .checked(let check):
-            let checks = check.namedChecks
-            let failed = checks.filter { !$0.passed }.count
-            switch check.verdict {
-            case .passed: return "Passed all \(checks.count) checks"
-            case .unreadable: return "Couldn't read Espresso's checks"
-            case .failed:
-                return failed == 0 ? "Espresso flagged this spend" : "\(failed) of \(checks.count) checks did not pass"
-            }
-        }
+    // MARK: - The steps
+
+    /// The steps, stamped by the clock where Espresso's list says when: the
+    /// spend's block, and when their list was updated with it.
+    private var steps: [RailStep] {
+        var steps = [blockStep, listStep, checksStep]
+        let moments: [(date: Date, since: Bool)?] = [
+            check?.spend.time.map { (Date(timeIntervalSince1970: $0), false) },
+            check?.list.updated.map { ($0, false) },
+            nil,
+        ]
+        for (index, stamp) in RailStamp.stamps(moments).enumerated() { steps[index].stamp = stamp }
+        return steps
     }
 
-    // MARK: - Content
-
-    @ViewBuilder
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            Text(explanation)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            if let check {
-                checkList(check.namedChecks.map { ($0.title, $0.detail, Optional($0.passed)) })
-                facts(check)
-                EspressoNerdStats(check: check)
-                source(spend: check.spend.txid)
-            } else {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("What Espresso will check")
-                        .font(.subheadline.weight(.semibold))
-                    checkList(EspressoCheck.knownChecks.map { ($0.title, nil, nil) })
-                }
-                if case .notListed = state {
-                    lookAgain
-                }
-                Text("From Espresso Systems' public list of vault spends, not from felt.")
-                    .cashuText(.metadata)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+    private var blockStep: RailStep {
+        if case .waitingForBlock = state {
+            return RailStep(id: "block", title: "In a Bitcoin block", mark: .running,
+                            line: "Waiting for its block. Espresso checks only spends in a block.",
+                            spoken: "Under way. Waiting for its block")
         }
+        let line = check?.spend.height.map { "Block \($0.formatted())" } ?? "In a block"
+        return RailStep(id: "block", title: "In a Bitcoin block", mark: .done, line: line, spoken: "Done. \(line)")
     }
 
-    private var explanation: String {
+    private var listStep: RailStep {
+        var step = RailStep(id: "list", title: "On Espresso's list", mark: .future, credit: .espresso, spoken: "To come")
         switch state {
         case .waitingForBlock:
-            return "Espresso checks a vault spend once it is in a block. Yours should be on their list a few minutes after that."
+            break
         case .looking:
-            return "felt is reading Espresso's public list of vault spends."
+            step.mark = .running
+            step.line = "Reading Espresso's list"
         case .notListed(let lookedAt, let scannedPast, let unreachable):
             if unreachable {
-                return "felt couldn't download Espresso's list. Check your connection and look again."
+                step.mark = .running
+                step.line = "Couldn't reach Espresso's list"
+            } else if scannedPast {
+                step.mark = .failed
+                step.line = "Their list read past its block without it. Their scanner may have missed it; your bitcoin is back either way."
+            } else {
+                step.mark = .running
+                let when = lookedAt.map { ", looked \($0.formatted(.relative(presentation: .named)))" } ?? ""
+                step.line = "Not on it yet. They rebuild it about once a block\(when)"
             }
-            if scannedPast {
-                return "Espresso's list has read past the block your spend is in and does not include it. Their scanner may have missed it. Your bitcoin is back in your wallet either way."
-            }
-            let when = lookedAt.map { " felt looked \($0.formatted(.relative(presentation: .named)))." } ?? ""
-            return "Their list is updated about once a block, so a spend this new may not be on it yet." + when
+            step.action = RailStep.Action(title: "Look again", identifier: "espresso-look-again", isBusy: isLooking, run: onLookAgain)
         case .checked(let check):
+            step.mark = .done
+            // When their list had it is the stamp beside this line.
+            step.line = "Found on their list"
+        }
+        step.spoken = spoken(step)
+        return step
+    }
+
+    private var checksStep: RailStep {
+        var step = RailStep(id: "checks", title: "Spend checked", mark: .future, credit: .espresso, spoken: "To come")
+        guard let check else { return step }
+        let named = check.namedChecks
+        if ticked < named.count {
+            step.mark = .running
+            step.ticks = (named.count, ticked)
+            step.line = ticked > 0 ? named[ticked - 1].title : "Reading their checks"
+        } else {
+            let failed = named.filter { !$0.passed }.count
             switch check.verdict {
             case .passed:
-                return "Espresso Systems, who designed the vault, found your spend on Bitcoin and checked it with their own tools. Every check passed."
+                step.mark = .done
+                step.line = "\(named.count) of \(named.count) checks passed"
             case .failed:
-                return "Espresso Systems, who designed the vault, found your spend on Bitcoin, and their own tools flagged it. What did not pass is marked below."
+                step.mark = .failed
+                step.line = failed == 0 ? "Espresso flagged this spend" : "\(failed) of \(named.count) checks did not pass"
             case .unreadable:
-                return "Espresso Systems list your spend, but felt can't read how they checked it. Their explorer shows it."
+                step.mark = .failed
+                step.line = "Couldn't read Espresso's checks"
             }
+        }
+        step.spoken = spoken(step)
+        return step
+    }
+
+    private func spoken(_ step: RailStep) -> String {
+        let where_ = switch step.mark {
+        case .future: "To come"
+        case .running: "Under way"
+        case .done: "Done"
+        case .failed: "Did not pass"
+        }
+        return [where_, step.line.map { "Espresso. \($0)" }].compactMap { $0 }.joined(separator: ". ")
+    }
+
+    /// The one line under the title once Espresso has checked the spend.
+    private var summary: String? {
+        guard let check else { return nil }
+        let checks = check.namedChecks
+        let failed = checks.filter { !$0.passed }.count
+        switch check.verdict {
+        case .passed: return "Passed all \(checks.count) checks"
+        case .unreadable: return "Couldn't read Espresso's checks"
+        case .failed:
+            return failed == 0 ? "Espresso flagged this spend" : "\(failed) of \(checks.count) checks did not pass"
         }
     }
 
-    private func checkList(_ rows: [(title: String, detail: String?, passed: Bool?)]) -> some View {
-        VStack(alignment: .leading, spacing: 16) {
-            ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
-                HStack(alignment: .top, spacing: 12) {
-                    checkMark(row.passed)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(row.title)
-                            .font(row.passed == nil ? .subheadline : .subheadline.weight(.medium))
-                            .foregroundStyle(row.passed == nil ? .secondary : .primary)
-                        if let detail = row.detail {
-                            Text(detail)
-                                .cashuText(.metadata)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityValue(row.passed.map { $0 ? "Passed" : "Did not pass" } ?? "Not checked yet")
-            }
-        }
-    }
+    // MARK: - Once it is checked
 
     @ViewBuilder
-    private func checkMark(_ passed: Bool?) -> some View {
-        switch passed {
-        case .some(true):
-            Image(systemName: "checkmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .green)
-                .font(.title3)
-        case .some(false):
-            Image(systemName: "xmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(.white, .red)
-                .font(.title3)
-        case .none:
-            Image(systemName: "circle")
-                .foregroundStyle(.tertiary)
-                .font(.title3)
+    private var extras: some View {
+        if let check {
+            VStack(alignment: .leading, spacing: 20) {
+                RailCheckList(items: check.namedChecks.map {
+                    RailCheckList.Item(id: $0.id, title: $0.title, detail: $0.detail, passed: $0.passed)
+                })
+                facts(check)
+                VStack(alignment: .leading, spacing: 0) {
+                    EspressoNerdStats(check: check)
+                    if let url = EspressoIndex.pageURL(txid: check.spend.txid) {
+                        RailLink(
+                            title: "Open it in Espresso's explorer",
+                            url: url,
+                            hint: "Opens Espresso's explorer in your browser. It shows them which transaction you looked up.",
+                            identifier: "espresso-explorer-link"
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -247,34 +246,29 @@ struct EspressoCheckSection: View {
         }
     }
 
-    private var lookAgain: some View {
-        HStack(spacing: 10) {
-            Button("Look again", action: onLookAgain)
-                .textLinkButton()
-                .disabled(isLooking)
-                .accessibilityIdentifier("espresso-look-again")
-            if isLooking {
-                ProgressView().controlSize(.small)
-            }
-        }
-    }
+    // MARK: - Timing
 
-    private func source(spend: String) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("From Espresso Systems' public list of vault spends, not from felt.")
-                .cashuText(.metadata)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if let url = EspressoIndex.pageURL(txid: spend) {
-                Link(destination: url) {
-                    Text("Open it in Espresso's explorer")
-                        .cashuText(.metadata)
-                        .underline()
-                        .foregroundStyle(.secondary)
-                }
-                .accessibilityHint("Opens Espresso's explorer in your browser. It shows them which transaction you looked up.")
-                .accessibilityIdentifier("espresso-explorer-link")
+    /// Espresso's checks come in one copy of their list. Watched on the vault
+    /// screen, they light one after another, a fifth of a second apart, and
+    /// the card folds a moment after; anywhere else, or under Reduce Motion,
+    /// at once.
+    private func settleWhenChecked() async {
+        guard let check, !settled else { return }
+        let count = check.namedChecks.count
+        if isLive, !reduceMotion {
+            while ticked < count {
+                try? await Task.sleep(for: ShrincsMoveTimelineCard.tickGap)
+                guard !Task.isCancelled else { return }
+                withAnimation(FeltMotion.crossFade) { ticked += 1 }
             }
+            try? await Task.sleep(for: ShrincsMoveTimelineCard.foldHold)
+            guard !Task.isCancelled else { return }
+        } else {
+            ticked = count
+        }
+        withAnimation(foldAnimation) {
+            settled = true
+            folded = true
         }
     }
 }

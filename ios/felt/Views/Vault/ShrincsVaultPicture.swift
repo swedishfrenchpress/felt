@@ -43,6 +43,9 @@ struct ShrincsVaultPicture: View {
         var progress: ShrincsSendProgress?
         /// Mainnet: a spend goes on through SideSwap back to the Bitcoin wallet.
         var swapsBack = false
+        /// The move's timeline is under the words, telling each step: the
+        /// words keep only their heading while it is there.
+        var timelineBelow = false
     }
 
     /// The leaf drawn as the live one: the next unused leaf, or the one a
@@ -486,7 +489,10 @@ struct ShrincsVaultPicture: View {
             // Both paths' lines take their place too: switching to the backup
             // path changes every line, and on a narrow screen at large text
             // the block would shrink and pull the row under it away from the
-            // finger that switched it.
+            // finger that switched it. Once the spend is sent the timeline
+            // under the words says each step, so the heading stands alone and
+            // the timeline takes the lines' room.
+            if !(caption.timelineBelow && Self.timelineStages.contains(shown)) {
             ZStack(alignment: .topLeading) {
                 ForEach([false, true], id: \.self) { backup in
                     ForEach(lines, id: \.self) { stage in
@@ -498,6 +504,8 @@ struct ShrincsVaultPicture: View {
                             .passing(shown: stage == lineShown && backup == stateless, reduceMotion: reduceMotion)
                     }
                 }
+            }
+            .transition(.opacity)
             }
         }
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: shown)
@@ -521,6 +529,9 @@ struct ShrincsVaultPicture: View {
             .offset(y: -(ShrincsStepRing.side + 12))
         }
     }
+
+    /// The stages the move's timeline tells, while it is on screen.
+    private static let timelineStages: Set<Stage> = [.sending, .confirming, .payingOut, .confirmed]
 
     /// Whether the signer's time goes under the heading rather than beside it.
     static func stacksDuration(at typeSize: DynamicTypeSize) -> Bool {

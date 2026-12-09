@@ -82,6 +82,15 @@ enum FeltMotion {
     /// A section opening or folding in place, its content fading in as it grows.
     static let disclosure: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.26)
 
+    // MARK: A move's timeline (DESIGN.md, "A move's timeline")
+
+    /// The timeline arriving under the vault's picture: its room opens as it fades up.
+    static let timelineArrival: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.42)
+    /// The timeline folding to one line once the move is done, or opening again.
+    static let timelineFold: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.38)
+    /// A finished step's stretch of rail drawing down to the next step.
+    static let railFill: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.34)
+
     // MARK: Espresso's check (DESIGN.md, "Espresso's check")
 
     /// The section taking or losing Espresso's cream tint as it opens or folds.

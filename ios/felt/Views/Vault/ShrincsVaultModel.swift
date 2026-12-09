@@ -230,6 +230,18 @@ final class ShrincsVaultController: ObservableObject {
     @Published private(set) var pegOutStatusText: String?
     /// Which step a sent spend is on, for the ring over the picture's words.
     @Published private(set) var sendProgress = ShrincsSendProgress()
+    /// The move back out under way, step by step, for the timeline under the
+    /// picture (`ShrincsMoveTimelineCard`).
+    @Published private(set) var moveTimeline: ShrincsMoveTimeline?
+    /// What is moving back out, from the moment it leaves the vault until
+    /// Done: the vault's own coin is spent at once, but the bitcoin is not
+    /// in the wallet until SideSwap pays it out.
+    @Published private(set) var movingSats: UInt64?
+    /// While a move found partway through is being picked up: the time its
+    /// already-done steps are stamped with, so they show no made-up time.
+    private var resumeStamp: Date?
+    /// Every move's timeline by its spend, kept so each receipt shows its own.
+    private var timelinesByTxid: [String: ShrincsMoveTimeline] = ShrincsVaultController.loadTimelines()
     /// True while creating a SideSwap peg-in order before handing off to the Send tab.
     @Published private(set) var isPreparingMoveIn = false
     /// Active SideSwap mainnet peg-in (`BTC → L-BTC`), persisted across restarts.
@@ -276,6 +288,21 @@ final class ShrincsVaultController: ObservableObject {
 
     /// Adapter for Home's `VaultRow` so the Liquid SHRINCS balance and stage
     /// remain visible on the Home screen just like Bitcoin PQSB.
+    /// The amount the vault screen and Home's vault row show: while bitcoin
+    /// moves back out, what is moving, not the empty vault it left.
+    var shownSats: UInt64 {
+        switch state.stage {
+        case .confirming, .confirmed:
+            if let movingSats, movingSats > 0 { return movingSats }
+            if let txid = state.spendTxid, let spend = transactions.first(where: { $0.id == txid }), spend.amount > 0 {
+                return spend.amount
+            }
+            return state.amountSats
+        default:
+            return state.amountSats
+        }
+    }
+
     var vaultRowStatus: VaultStatus? {
         switch state.stage {
         case .loading, .empty, .confirmed:
@@ -322,7 +349,7 @@ final class ShrincsVaultController: ObservableObject {
                     usualWait: isMainnet ? 120 : 60
                 ),
                 spendID: state.spendTxid,
-                amount: state.amountSats,
+                amount: shownSats,
                 fee: state.feeSats,
                 address: state.address
             )
@@ -887,8 +914,11 @@ final class ShrincsVaultController: ObservableObject {
 
     private func syncTestnetStateWhenVaultEmpty() async {
         if case .confirming(let path) = state.stage, let txid = state.spendTxid {
+            resumeTimeline(spendTxid: txid, swap: false, sentAbout: spendStartedAt ?? Date())
+            defer { resumeStamp = nil }
             if let height = try? await LiquidEsplora.confirmedHeight(txid: txid, network: .testnet) {
                 state.confirmedHeight = height
+                noteBlock(height, txid: txid)
                 state.stage = .confirmed(path: path)
             }
         } else if case .confirmed = state.stage {
@@ -905,10 +935,14 @@ final class ShrincsVaultController: ObservableObject {
         // 1) Check active peg-out (L-BTC -> BTC back to felt wallet).
         if let pegOut = activePegOut {
             let path = state.sentSpendPath
+            defer { resumeStamp = nil }
             if let spendTxid = pegOut.spendTxid {
                 state.spendTxid = spendTxid
+                resumeTimeline(spendTxid: spendTxid, swap: true, sentAbout: pegOut.createdAt)
+                if movingSats == nil, let expected = pegOut.expectedAmountSats, expected > 0 { movingSats = expected }
                 if let height = try? await LiquidEsplora.confirmedHeight(txid: spendTxid, network: .mainnet) {
                     state.confirmedHeight = height
+                    noteBlock(height, txid: spendTxid)
                 }
             }
             if let status = try? await SideSwapClient.pegStatus(orderId: pegOut.orderId, isPegIn: false),
@@ -916,6 +950,7 @@ final class ShrincsVaultController: ObservableObject {
                 if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
                     state.btcPayoutTxid = payoutTxid
                     state.btcPayoutSats = entry.payout
+                    if let spendTxid = pegOut.spendTxid { notePayout(payoutTxid, txid: spendTxid) }
                     pegOutStatusText = "Sent back to your Bitcoin wallet"
                     clearActivePegOut()
                     state.stage = .confirmed(path: path)
@@ -1014,13 +1049,17 @@ final class ShrincsVaultController: ObservableObject {
                     $0.scriptpubkey_type != "fee" && $0.scriptpubkey_address != vaultAddress
                 })?.scriptpubkey_address
 
+                // On mainnet the move is done only once SideSwap has paid the
+                // bitcoin out: until then the row stays pending, so it is
+                // plain that the money is still on its way.
+                let awaitingPayout = activePegOut?.spendTxid == tx.txid && state.btcPayoutTxid == nil
                 mapped.append(WalletTransaction(
                     id: tx.txid,
                     amount: netAmount,
                     type: .outgoing,
                     isSelfTransfer: true,
                     date: date,
-                    status: confirmed ? .completed : .pending,
+                    status: confirmed && !awaitingPayout ? .completed : .pending,
                     fee: fee,
                     address: destination,
                     confirmedHeight: tx.status.block_height,
@@ -1257,10 +1296,18 @@ final class ShrincsVaultController: ObservableObject {
                     self.state.nextLeaf = next
 
                     // 2) Broadcast real signed Elements transaction to Liquid immediately (no artificial sleep).
+                    let broadcastStartedAt = Date()
                     let broadcastTxid = try await LiquidEsplora.broadcast(rawHex: result.rawHex, network: network)
                     guard !Task.isCancelled else { return }
+                    self.startTimeline(ShrincsMoveTimeline(
+                        txid: broadcastTxid,
+                        swap: createdPegOut != nil,
+                        broadcastStartedAt: broadcastStartedAt,
+                        sentAt: Date()
+                    ))
 
                     self.state.spendTxid = broadcastTxid
+                    self.movingSats = utxo.value > fee ? utxo.value - fee : nil
                     self.state.confirmedHeight = nil
                     self.spendStartedAt = Date()
                     self.sendProgress = ShrincsSendProgress(
@@ -1285,6 +1332,7 @@ final class ShrincsVaultController: ObservableObject {
                     let shown = Date().timeIntervalSince(foundAt)
                     if shown < hold { try? await Task.sleep(for: .seconds(hold - shown)) }
                     guard !Task.isCancelled else { return }
+                    self.updateTimeline(broadcastTxid) { $0.lookupStartedAt = $0.lookupStartedAt ?? Date() }
                     self.state.stage = .confirming(path: path)
                     await self.refreshBlockstreamCheck()
                     await self.refreshRecentBlocks()
@@ -1298,10 +1346,17 @@ final class ShrincsVaultController: ObservableObject {
                         try? await Task.sleep(for: .seconds(5))
                         guard !Task.isCancelled else { return }
 
+                        // Blockstream not reached yet: ask again, so the
+                        // timeline's second step does not wait on a tap.
+                        if self.moveTimeline?.txid == broadcastTxid, self.moveTimeline?.seenAt == nil {
+                            await self.lookUpBlockstreamCheck(forTransaction: broadcastTxid, force: true)
+                        }
+
                         if self.state.confirmedHeight == nil,
                            let height = try? await LiquidEsplora.confirmedHeight(txid: broadcastTxid, network: network) {
                             self.state.confirmedHeight = height
                             self.state.utxo = nil
+                            self.noteBlock(height, txid: broadcastTxid)
                             await self.refreshBlockstreamCheck()
                             await self.refreshRecentBlocks()
                             if let rawTxs = try? await LiquidEsplora.addressTransactions(for: address, network: network) {
@@ -1323,6 +1378,7 @@ final class ShrincsVaultController: ObservableObject {
                             if let payoutTxid = entry.payoutTxid, !payoutTxid.isEmpty {
                                 self.state.btcPayoutTxid = payoutTxid
                                 self.state.btcPayoutSats = entry.payout
+                                self.notePayout(payoutTxid, txid: broadcastTxid)
                                 self.state.utxo = nil
                                 self.clearActivePegOut()
                                 self.state.stage = .confirmed(path: path)
@@ -1359,14 +1415,26 @@ final class ShrincsVaultController: ObservableObject {
 
             try? await Task.sleep(for: .seconds(ShrincsUnfold.holdAfterFound(path: path, reduceMotion: reduceMotion)))
             guard !Task.isCancelled else { return }
+            let txid = ShrincsVaultState.testnetSample.spendTxid ?? ""
+            moveTimeline = ShrincsMoveTimeline(
+                txid: txid, swap: false,
+                broadcastStartedAt: Date().addingTimeInterval(-0.4), sentAt: Date(), lookupStartedAt: Date()
+            )
             state.stage = .confirming(path: path)
-            state.spendTxid = ShrincsVaultState.testnetSample.spendTxid
-            sendProgress = ShrincsSendProgress(stepStartedAt: Date(), usualWait: 2.2)
+            state.spendTxid = txid
+            sendProgress = ShrincsSendProgress(stepStartedAt: Date(), usualWait: 3.2)
 
-            try? await Task.sleep(for: .seconds(2.2))
+            try? await Task.sleep(for: .seconds(0.9))
+            guard !Task.isCancelled else { return }
+            moveTimeline?.seenAt = Date()
+            moveTimeline?.witnessChecks = [true, true, true, true, true]
+
+            try? await Task.sleep(for: .seconds(2.3))
             guard !Task.isCancelled else { return }
             state.stage = .confirmed(path: path)
             state.confirmedHeight = (state.confirmedHeight ?? 2_738_388) + 1
+            moveTimeline?.blockAt = Date()
+            moveTimeline?.blockHeight = state.confirmedHeight
             if case .stateful(let leaf) = path {
                 state.nextLeaf = min(leaf + 1, ShrincsVaultState.maxStatefulLeaves + 1)
             }
@@ -1387,6 +1455,8 @@ final class ShrincsVaultController: ObservableObject {
     func resetAfterConfirm() {
         task?.cancel()
         signingStep = .preparing
+        moveTimeline = nil
+        movingSats = nil
         pegOutStatusText = nil
         sendProgress = ShrincsSendProgress()
         if isLive {
@@ -1459,11 +1529,141 @@ final class ShrincsVaultController: ObservableObject {
             let result = BlockstreamCheckState.checked(parsed)
             checksByTxid[spendTxid] = result
             if isLatestSpend { blockstreamCheck = result }
+            updateTimeline(spendTxid) { timeline in
+                if timeline.seenAt == nil { timeline.seenAt = Date() }
+                timeline.witnessChecks = parsed.namedChecks.dropLast().map(\.passed)
+            }
         } catch {
+            #if DEBUG
+            print("[timeline] \(Date()) blockstream lookup failed tx=\(spendTxid.prefix(10)): \(error.localizedDescription)")
+            #endif
+            // A lookup stopped because the screen asking for it went away is
+            // not Blockstream being out of reach: leave what was known.
+            if error is CancellationError || (error as? URLError)?.code == .cancelled {
+                if case .looking = checksByTxid[spendTxid] { checksByTxid[spendTxid] = nil }
+                if spendTxid == state.spendTxid, case .looking = blockstreamCheck {
+                    blockstreamCheck = .waitingForSpend(
+                        cmr: state.cmr,
+                        prunedBytes: state.lastPrunedProgramBytes ?? state.activePath.prunedProgramBytes,
+                        costMWU: state.lastCostMWU.map(Int.init) ?? state.activePath.costMWU
+                    )
+                }
+                return
+            }
             let failure = BlockstreamCheckState.unreachable(error.localizedDescription)
             checksByTxid[spendTxid] = failure
             if spendTxid == state.spendTxid { blockstreamCheck = failure }
         }
+    }
+
+    // MARK: - The move's timeline
+
+    /// The move's timeline for a receipt, if felt watched that move.
+    func timeline(forTransaction txid: String) -> ShrincsMoveTimeline? {
+        if moveTimeline?.txid == txid { return moveTimeline }
+        return timelinesByTxid[txid]
+    }
+
+    /// The newest Liquid block felt knows of, for when the next is due.
+    var lastBlockTime: Date? { recentBlocks.first?.time }
+
+    private func startTimeline(_ timeline: ShrincsMoveTimeline) {
+        moveTimeline = timeline
+        save(timeline)
+        Self.logTimeline("start", timeline)
+    }
+
+    /// Debug builds: each stamp on a move's timeline, for following a real
+    /// move from the phone's log.
+    private static func logTimeline(_ event: String, _ timeline: ShrincsMoveTimeline) {
+        #if DEBUG
+        let t0 = timeline.broadcastStartedAt
+        func at(_ date: Date?) -> String { date.map { String(format: "+%.1fs", $0.timeIntervalSince(t0)) } ?? "-" }
+        print("[timeline] \(Date()) \(event) tx=\(timeline.txid.prefix(10)) swap=\(timeline.swap) sent=\(at(timeline.sentAt)) lookup=\(at(timeline.lookupStartedAt)) seen=\(at(timeline.seenAt)) checks=\(timeline.witnessChecks.map { $0.map { $0 ? "1" : "0" }.joined() } ?? "-") block=\(at(timeline.blockAt))@\(timeline.blockHeight.map(String.init) ?? "-") sideSwap=\(at(timeline.sideSwapBlocksAt))/\(timeline.sideSwapBlocks) payout=\(at(timeline.payoutAt)) finished=\(timeline.isFinished)")
+        #endif
+    }
+
+    /// Changes the timeline of the spend `txid`, whether on screen or kept.
+    private func updateTimeline(_ txid: String, _ change: (inout ShrincsMoveTimeline) -> Void) {
+        guard var timeline = moveTimeline?.txid == txid ? moveTimeline : timelinesByTxid[txid] else { return }
+        let before = timeline
+        change(&timeline)
+        guard timeline != before else { return }
+        if moveTimeline?.txid == txid { moveTimeline = timeline }
+        save(timeline)
+        Self.logTimeline("update", timeline)
+    }
+
+    /// When a step is seen to happen: now, except while a move is being
+    /// picked up partway through, when what is found already happened.
+    private func stampNow() -> Date { resumeStamp ?? Date() }
+
+    /// Picks up the timeline of a move found partway through: the one kept
+    /// with it, or a new one marked as picked up now, filled in from what
+    /// Liquid, Blockstream and SideSwap still say. Returns whether it was new.
+    @discardableResult
+    private func resumeTimeline(spendTxid: String, swap: Bool, sentAbout: Date) -> Bool {
+        if moveTimeline?.txid == spendTxid { return false }
+        if let kept = timelinesByTxid[spendTxid] {
+            moveTimeline = kept
+            return false
+        }
+        let now = Date()
+        var timeline = ShrincsMoveTimeline(
+            txid: spendTxid, swap: swap,
+            broadcastStartedAt: min(sentAbout, now), sentAt: min(sentAbout, now), lookupStartedAt: now
+        )
+        timeline.resumedAt = now
+        startTimeline(timeline)
+        resumeStamp = now
+        Task { await self.lookUpBlockstreamCheck(forTransaction: spendTxid, force: true) }
+        return true
+    }
+
+    private func noteBlock(_ height: UInt32, txid: String) {
+        updateTimeline(txid) { timeline in
+            if timeline.blockAt == nil { timeline.blockAt = stampNow() }
+            timeline.blockHeight = height
+        }
+    }
+
+    private func notePayout(_ payoutTxid: String, txid: String) {
+        updateTimeline(txid) { timeline in
+            let now = stampNow()
+            if timeline.blockAt == nil { timeline.blockAt = now }
+            if timeline.sideSwapBlocksAt == nil { timeline.sideSwapBlocksAt = now }
+            if timeline.payoutAt == nil { timeline.payoutAt = now }
+            timeline.payoutTxid = payoutTxid
+        }
+    }
+
+    private static let timelinesKey = "shrincs.moveTimelines"
+    /// Enough for every receipt anyone scrolls back to; the oldest go first.
+    private static let keptTimelines = 100
+
+    private func save(_ timeline: ShrincsMoveTimeline) {
+        guard isLive else { return }
+        timelinesByTxid[timeline.txid] = timeline
+        if timelinesByTxid.count > Self.keptTimelines {
+            let oldest = timelinesByTxid.values.sorted { $0.broadcastStartedAt < $1.broadcastStartedAt }
+            for old in oldest.prefix(timelinesByTxid.count - Self.keptTimelines) {
+                timelinesByTxid[old.txid] = nil
+            }
+        }
+        if let data = try? JSONEncoder().encode(Array(timelinesByTxid.values)) {
+            UserDefaults.standard.set(data, forKey: Self.timelinesKey)
+        }
+    }
+
+    private static func loadTimelines() -> [String: ShrincsMoveTimeline] {
+        guard let data = UserDefaults.standard.data(forKey: timelinesKey),
+              let list = try? JSONDecoder().decode([ShrincsMoveTimeline].self, from: data) else { return [:] }
+        return Dictionary(list.map { ($0.txid, $0) }, uniquingKeysWith: { a, _ in a })
+    }
+
+    /// Catalogue pages: hold a move's timeline as it is.
+    func showTimeline(_ timeline: ShrincsMoveTimeline?) {
+        moveTimeline = timeline
     }
 
     // MARK: - SideSwap status helpers & persistence
@@ -1500,6 +1700,14 @@ final class ShrincsVaultController: ObservableObject {
             next.usualWait = next.step >= blocks ? ShrincsSendProgress.usualPayoutWait : ShrincsSendProgress.usualBlockWait
         }
         if next != sendProgress { sendProgress = next }
+        if paying, let txid = activePegOut?.spendTxid ?? state.spendTxid {
+            updateTimeline(txid) { timeline in
+                timeline.sideSwapBlocks = blocks
+                timeline.sideSwapState = entry.txState
+                if timeline.blockAt == nil { timeline.blockAt = stampNow() }
+                if timeline.sideSwapBlocksAt == nil { timeline.sideSwapBlocksAt = stampNow() }
+            }
+        }
     }
 
     private static func describePegOut(_ entry: SideSwapClient.PegTxStatus) -> String {

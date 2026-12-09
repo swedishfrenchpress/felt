@@ -194,6 +194,16 @@ struct VaultView: View {
                     .padding(.top, 28)
                     .padding(.horizontal, 20)
 
+                // Espresso's second opinion, right under the card, from the
+                // moment the bitcoin moves back out: the next thing to read
+                // after the spend's own block, not something to scroll for.
+                if let espresso {
+                    EspressoCheckSection(state: espresso, isLooking: isLookingUpEspresso, isLive: true, onLookAgain: onLookAgain)
+                        .padding(.top, 20)
+                        .padding(.horizontal, 20)
+                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
+                }
+
                 // Under everything else, so nothing above moves when these
                 // come and go: the payment while a block is waited for.
                 if let payment = status.payment {
@@ -212,11 +222,7 @@ struct VaultView: View {
                 .padding(.horizontal, 24)
                 .accessibilityIdentifier("vault-explainer")
 
-                if let espresso {
-                    EspressoCheckSection(state: espresso, isLooking: isLookingUpEspresso, onLookAgain: onLookAgain)
-                        .padding(.top, 28)
-                        .padding(.horizontal, 20)
-                } else if let publicListURL {
+                if espresso == nil, let publicListURL {
                     VaultPublicList(
                         label: VaultExplainer.publicListLabel(hasSpend: status.spendID != nil),
                         url: publicListURL, note: VaultExplainer.publicListNote(for: status.stage)
@@ -226,6 +232,7 @@ struct VaultView: View {
                 }
             }
             .padding(.bottom, 24)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival, value: espresso != nil)
         }
         .scrollBounceBehavior(.basedOnSize)
         // Named on the scroll view alone: on the whole screen it would

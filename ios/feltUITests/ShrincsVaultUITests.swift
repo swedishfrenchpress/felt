@@ -37,9 +37,16 @@ final class ShrincsVaultUITests: XCTestCase {
         // at, in the two tests below and in `ShrincsUnfoldTests`.)
         // Done comes with the words that say it is confirmed, once Liquid's
         // light has reached the key and the ring has answered it.
+        // Once the spend is sent, the move's timeline arrives under the
+        // picture and tells each step; once it is done it folds to one line.
+        let timeline = app.descendants(matching: .any)["shrincs-move-timeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 20))
         let done = app.buttons["shrincs-next"]
         XCTAssertTrue(done.waitForExistence(timeout: 30))
         XCTAssertTrue(waitForStage(app, toBeginWith: "Confirmed", timeout: 2), stage(app).label)
+        let header = app.descendants(matching: .any)["shrincs-move-timeline-header"]
+        let folded = NSPredicate(format: "label CONTAINS %@", "Passed all 6 checks")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: folded, object: header)], timeout: 5), .completed, header.label)
         XCTAssertTrue(app.navigationBars["Quantum vault"].exists)
         XCTAssertFalse(app.buttons["shrincs-cancel"].exists)
 

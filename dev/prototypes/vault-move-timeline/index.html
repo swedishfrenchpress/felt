@@ -1,0 +1,889 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: Move-out timeline</title>
+<meta name="claude:search" content="A prototype of the move-out timeline for felt's Liquid quantum vault, with three versions to flip between: Rail, Ring and Log. A phone frame shows the vault screen while a spend moves back to Bitcoin, and a card under the vault picture fills in step by step with Blockstream's checks, the Liquid block and SideSwap's payout, each with its time. A dark pill at the bottom switches versions.">
+
+<style>
+  /*
+    The Liquid vault's move back, followed step by step under the picture.
+    Decided before this round: the card arrives open under the picture as the
+    first Blockstream call goes out, it covers the whole move (SideSwap too),
+    the picture keeps only its heading, and the card folds to one line when
+    everything is done. What differs between the three: how the timeline is
+    drawn and what marks the step that is running.
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0; --bg-rgb: 255, 255, 255;
+    --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
+    --fill: rgba(116, 116, 128, 0.08); --fill2: rgba(120, 120, 128, 0.16);
+    --green: #34c759; --green-rgb: 52, 199, 89;
+    --bs-blue: rgb(0, 152, 209); --bs-teal: rgb(20, 168, 150);
+    --backdrop: #e8e8ec; --panel-ink: #1c1c1e; --note: rgba(28, 28, 30, 0.72); --cta: #ededef;
+    --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255; --bg-rgb: 0, 0, 0;
+    --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
+    --fill: rgba(118, 118, 128, 0.18); --fill2: rgba(120, 120, 128, 0.32);
+    --green: #30d158; --green-rgb: 48, 209, 88;
+    --bs-blue: rgb(0, 195, 255); --bs-teal: rgb(34, 225, 201);
+    --backdrop: #141416; --panel-ink: #f2f2f7; --note: rgba(242, 242, 247, 0.72); --cta: #1c1c1e;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--backdrop); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  body[data-still] *, body[data-still] *::before, body[data-still] *::after { transition: none !important; animation-play-state: paused !important; }
+  body[data-reset] *, body[data-reset] *::before, body[data-reset] *::after { transition: none !important; }
+
+  /* ---------- harness: notes and controls (not part of the design) ---------- */
+  .about {
+    position: fixed; left: 28px; top: 40px; width: 260px; z-index: 5;
+    font: 400 13.5px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--note);
+  }
+  .about .rec { color: var(--panel-ink); font-weight: 600; margin: 0 0 18px; }
+  .about b { display: block; color: var(--panel-ink); font-weight: 600; font-size: 17px; margin-bottom: 4px; }
+  .about .axis { color: var(--panel-ink); margin-bottom: 10px; }
+  .about p { margin: 0 0 10px; }
+  .about .fixed { margin-top: 26px; font-size: 12px; }
+  .harness {
+    position: fixed; right: 28px; top: 40px; width: 240px; z-index: 5;
+    font: 400 13px/1.35 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--note);
+  }
+  .harness .row { margin-bottom: 14px; }
+  .harness .lbl { margin-bottom: 6px; color: var(--panel-ink); font-weight: 600; }
+  .seg { display: flex; gap: 2px; padding: 2px; border-radius: 9px; background: var(--fill2); }
+  .seg button {
+    flex: 1; border: 0; padding: 6px 4px; border-radius: 7px; background: transparent; color: var(--panel-ink);
+    font: 500 12px/1 -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+  }
+  .seg button[data-on] { background: var(--bg); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+  .go {
+    width: 100%; height: 34px; border: 0; border-radius: 9px; background: var(--panel-ink); color: var(--backdrop);
+    font: 600 13px/1 -apple-system, sans-serif; cursor: pointer;
+  }
+  .check { display: flex; gap: 8px; align-items: center; color: var(--panel-ink); cursor: pointer; }
+  .about-line {
+    display: none; position: fixed; top: 10px; left: 16px; right: 16px; z-index: 5; text-align: center;
+    font: 400 13px/1.35 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--note);
+  }
+  .about-line b { color: var(--panel-ink); font-weight: 600; }
+  @media (max-width: 1080px) { .about, .harness { display: none; } .about-line { display: block; } }
+
+  /* ---------- the phone ---------- */
+  .device-wrap { position: absolute; left: 0; right: 0; top: 24px; display: flex; justify-content: center; pointer-events: none; }
+  .device-wrap > .device { pointer-events: auto; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--bg); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 40; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 39;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink);
+  }
+  .home-ind { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); width: 134px; height: 5px; border-radius: 3px; background: var(--ink); z-index: 41; }
+  .nav { position: absolute; top: 50px; left: 0; right: 0; height: 44px; z-index: 6; background: var(--bg); }
+  .nav .back { position: absolute; left: 10px; top: 0; height: 44px; width: 44px; display: grid; place-items: center; }
+  .nav .back svg { width: 12px; height: 20px; }
+  .nav-title { position: absolute; inset: 0; display: grid; place-items: center; font: 600 17px/1 -apple-system, sans-serif; }
+
+  .vault {
+    position: absolute; top: 94px; left: 0; right: 0; bottom: 0; overflow-y: auto; overflow-x: hidden;
+    scrollbar-width: none; background: var(--bg);
+  }
+  .vault::-webkit-scrollbar { display: none; }
+  .content { padding: 0 24px 150px; }
+  .hero { text-align: center; padding-top: 22px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .hero .amt { font: 600 64px/76px -apple-system, BlinkMacSystemFont, sans-serif; letter-spacing: -0.015em; }
+  .hero .unit { font: 600 32px/76px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-left: 6px; }
+  .status {
+    text-align: center; margin-top: 4px; height: 22px; font: 400 17px/22px -apple-system, sans-serif; color: var(--green);
+    font-variant-numeric: tabular-nums; white-space: nowrap; opacity: 0; transition: opacity 200ms ease-in-out 60ms;
+  }
+  .status[data-on] { opacity: 1; }
+
+  /* the vault picture, drawn in cells (context, not the subject of this round) */
+  .picture { margin-top: 32px; display: flex; justify-content: center; }
+  .picture svg { width: 300px; height: 190px; overflow: visible; }
+  .pic-line { stroke: rgba(var(--ink-rgb), 0.18); stroke-width: 1.5; fill: none; }
+  .pic-lit { stroke: var(--green); stroke-width: 2; fill: none; opacity: 0; transition: opacity 600ms ease-out; }
+  .pic-cell-lit { fill: var(--green); opacity: 0; transition: opacity 600ms ease-out; }
+  .picture[data-lit] .pic-lit, .picture[data-lit] .pic-cell-lit { opacity: 1; }
+  .pic-count { font: 500 10px -apple-system, sans-serif; fill: var(--tertiary); }
+
+  .words { margin-top: 20px; display: grid; justify-items: center; }
+  .words .stage-wrap { display: flex; align-items: center; gap: 8px; }
+  .words .ring { width: 14px; height: 14px; }
+  .words .ring circle { fill: none; stroke-width: 2; }
+  .words .ring .track { stroke: rgba(var(--ink-rgb), 0.12); }
+  .words .ring .arc { stroke: rgba(var(--ink-rgb), 0.45); stroke-linecap: round; transition: stroke 300ms ease-out; }
+  .words[data-done] .ring .arc { stroke: var(--green); }
+  .stage { display: grid; font: 600 20px/25px -apple-system, sans-serif; }
+  .stage span { grid-area: 1 / 1; transition: opacity 200ms ease-in-out, filter 200ms ease-in-out; text-align: center; white-space: nowrap; }
+  .stage span[data-off] { opacity: 0; filter: blur(2px); }
+
+  .section-h { margin: 32px 0 18px; font: 600 20px/25px -apple-system, sans-serif; }
+  .rows { display: grid; gap: 14px; margin-top: 24px; padding: 0 4px; }
+  .r { display: flex; justify-content: space-between; gap: 12px; font: 400 15px/20px -apple-system, sans-serif; font-variant-numeric: tabular-nums; }
+  .r span:first-child { color: var(--secondary); }
+  .r.plain span { color: var(--ink) !important; }
+  .facts { display: grid; gap: 24px; }
+  .fact { display: flex; gap: 14px; align-items: flex-start; }
+  .fact .mark {
+    flex: none; width: 36px; height: 36px; border-radius: 9px; background: var(--fill2); display: grid; place-items: center;
+    font: 600 13px/1 -apple-system, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  .fact .t { font: 500 17px/22px -apple-system, sans-serif; }
+  .fact .d { margin-top: 3px; font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); }
+
+  .bar {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 128px; z-index: 5; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(var(--bg-rgb), 0), var(--bg) 46%);
+  }
+  .cta {
+    position: absolute; left: 16px; right: 16px; bottom: 50px; height: 54px; border: 0; border-radius: 27px;
+    background: var(--cta); color: var(--ink); font: 600 17px/1 -apple-system, sans-serif; cursor: pointer;
+    z-index: 6; pointer-events: auto; transition: transform 180ms var(--ease-out), opacity 200ms ease-in-out 120ms;
+  }
+  .cta:active { transform: scale(0.97); transition-duration: 90ms; }
+  .cta[data-off] { opacity: 0; pointer-events: none; transition-delay: 0ms; }
+
+  /* ---------- the move card: shared by all three ---------- */
+  /* Arrives under the picture: its height opens (measured, via grid rows) while it fades up. */
+  .mv-wrap { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 420ms var(--ease-out); margin-top: 0; }
+  .mv-wrap[data-in] { grid-template-rows: 1fr; }
+  .mv-wrap > .mv-clip { min-height: 0; overflow: hidden; }
+  .mv {
+    margin-top: 24px; border-radius: 16px; background: var(--fill);
+    opacity: 0; transform: translateY(8px);
+    transition: opacity 320ms var(--ease-out) 60ms, transform 420ms var(--ease-out) 60ms;
+  }
+  .mv-wrap[data-in] .mv { opacity: 1; transform: none; }
+  .mv-head {
+    display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border: 0; background: none;
+    color: inherit; text-align: left; cursor: pointer; font: inherit;
+  }
+  .mv-head .tt { flex: 1; min-width: 0; display: grid; }
+  .mv-head .tt > div { grid-area: 1 / 1; transition: opacity 200ms ease-in-out, filter 200ms ease-in-out; }
+  .mv-head .tt > div[data-off] { opacity: 0; filter: blur(2px); }
+  .mv-head .t1 { font: 500 17px/22px -apple-system, sans-serif; }
+  .mv-head .t2 { font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .mv-head .total {
+    font: 400 15px/20px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums;
+    transition: opacity 200ms ease-in-out;
+  }
+  .mv-head .total[data-off] { opacity: 0; }
+  .mv-head .fin { width: 22px; height: 22px; flex: none; display: none; }
+  .mv[data-folded] .mv-head .fin, .mv[data-finished] .mv-head .fin { display: block; }
+  .mv-body-wrap { display: grid; grid-template-rows: 1fr; transition: grid-template-rows 380ms var(--ease-out); }
+  .mv[data-folded] .mv-body-wrap { grid-template-rows: 0fr; }
+  .mv-body-wrap > div { min-height: 0; overflow: hidden; }
+  .mv-body { padding: 2px 16px 18px; transition: opacity 240ms ease-out; }
+  .mv[data-folded] .mv-body { opacity: 0; }
+
+  .bs { display: inline-block; width: 12px; height: 12px; vertical-align: -1px; margin-right: 5px; flex: none; }
+  .bs path { fill: currentColor; }
+  .t-num { font-variant-numeric: tabular-nums; }
+  .extras { display: grid; gap: 14px; margin-top: 8px; padding-top: 14px; font: 400 15px/20px -apple-system, sans-serif; }
+  .extras div { color: var(--ink); }
+  .extras .sub { color: var(--secondary); font-size: 13px; }
+  .mv:not([data-finished]) .extras { display: none; }
+
+  /* reveal of a row's detail text change */
+  .swap { display: grid; }
+  .swap > span { grid-area: 1 / 1; transition: opacity 200ms ease-in-out, filter 200ms ease-in-out; }
+  .swap > span[data-off] { opacity: 0; filter: blur(2px); }
+
+  /* ===== 1. Rail ===== */
+  .rail .st { display: grid; grid-template-columns: 16px 1fr auto; column-gap: 12px; position: relative; padding-bottom: 16px; }
+  .rail .st:last-of-type { padding-bottom: 4px; }
+  .rail .node { position: relative; height: 22px; display: grid; place-items: center; }
+  .rail .cell { width: 10px; height: 10px; border-radius: 2.5px; background: rgba(var(--ink-rgb), 0.12); transition: background-color 260ms ease-out, transform 260ms var(--ease-out); }
+  .rail .st[data-s="done"] .cell { background: rgba(var(--ink-rgb), 0.82); }
+  .rail .st[data-s="done"][data-green] .cell { background: var(--green); }
+  .rail .st[data-s="running"] .cell { background: transparent; }
+  .rail .mini {
+    position: absolute; width: 10px; height: 10px; display: grid; grid-template-columns: 4px 4px; gap: 2px;
+    opacity: 0; transition: opacity 180ms ease-out;
+  }
+  .rail .st[data-s="running"] .mini { opacity: 1; }
+  .rail .mini i { border-radius: 1px; background: rgba(var(--ink-rgb), 0.16); animation: mini 960ms steps(1, end) infinite; }
+  .rail .mini i:nth-child(1) { animation-delay: 0ms; }
+  .rail .mini i:nth-child(2) { animation-delay: 240ms; }
+  .rail .mini i:nth-child(4) { animation-delay: 480ms; }
+  .rail .mini i:nth-child(3) { animation-delay: 720ms; }
+  @keyframes mini { 0% { background: rgba(var(--ink-rgb), 0.78); } 25% { background: rgba(var(--ink-rgb), 0.16); } }
+  body[data-rm] .rail .mini i { animation-duration: 4800ms; }
+  .rail .seg-line { position: absolute; left: 7px; top: 22px; bottom: 0; width: 2px; border-radius: 1px; background: rgba(var(--ink-rgb), 0.1); overflow: hidden; }
+  .rail .st:last-of-type .seg-line { display: none; }
+  .rail .seg-line::after {
+    content: ""; position: absolute; inset: 0; background: rgba(var(--ink-rgb), 0.55);
+    transform: scaleY(0); transform-origin: top; transition: transform 340ms var(--ease-out);
+  }
+  .rail .st[data-s="done"] .seg-line::after { transform: scaleY(1); }
+  .rail .st[data-s="done"][data-green] .seg-line::after { background: rgba(var(--green-rgb), 0.7); }
+  body[data-rm] .rail .seg-line::after { transform: none; opacity: 0; transition: opacity 200ms ease-out; }
+  body[data-rm] .rail .st[data-s="done"] .seg-line::after { opacity: 1; }
+  .rail .tt { font: 500 15px/22px -apple-system, sans-serif; color: var(--tertiary); transition: color 240ms ease-out; }
+  .rail .st:not([data-s="future"]) .tt { color: var(--ink); }
+  .rail .dd { grid-column: 2 / 4; font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); display: flex; align-items: center; min-height: 18px; }
+  .rail .st[data-s="future"] .dd { opacity: 0; }
+  .rail .tm { font: 400 15px/22px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; text-align: right; }
+  .rail .st[data-s="future"] .tm { opacity: 0; }
+  /* The five checks light five cells beside the title, in order: nothing below the row moves. */
+  .rail .ticks { display: inline-flex; gap: 3px; margin-left: 10px; vertical-align: 1px; }
+  .rail .ticks i { width: 6px; height: 6px; border-radius: 1.5px; background: rgba(var(--ink-rgb), 0.12); transition: background-color 200ms ease-out; }
+  .rail .ticks i[data-on] { background: rgba(var(--ink-rgb), 0.82); }
+  .rail .st[data-s="done"] .ticks { display: none; }
+  .rail .subs { grid-column: 2 / 4; }
+  .rail .sub { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 300ms var(--ease-out); }
+  .rail .sub[data-on] { grid-template-rows: 1fr; }
+  .rail .sub > div { min-height: 0; overflow: hidden; }
+  .rail .sub > div > div { display: flex; align-items: center; gap: 9px; padding-top: 7px; font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); opacity: 0; transition: opacity 220ms ease-out; }
+  .rail .sub[data-on] > div > div { opacity: 1; transition-delay: 60ms; }
+  .rail .sub i { width: 6px; height: 6px; border-radius: 1.5px; background: rgba(var(--ink-rgb), 0.82); flex: none; }
+
+  /* ===== 2. Ring ===== */
+  .ringv .st { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 340ms var(--ease-out); }
+  .ringv .st:not([data-s="future"]) { grid-template-rows: 1fr; }
+  .ringv .st > .in { min-height: 0; overflow: hidden; }
+  .ringv .row { display: grid; grid-template-columns: 18px 1fr auto; column-gap: 12px; padding: 7px 0; opacity: 0; transform: translateY(4px); transition: opacity 260ms var(--ease-out), transform 260ms var(--ease-out); }
+  .ringv .st:not([data-s="future"]) .row { opacity: 1; transform: none; }
+  .ringv .mk { position: relative; width: 18px; height: 22px; }
+  .ringv .mk svg { position: absolute; left: 1px; top: 3px; width: 16px; height: 16px; transition: opacity 220ms ease-out, transform 280ms var(--ease-out); }
+  .ringv .mk circle { fill: none; stroke-width: 2; }
+  .ringv .mk .track { stroke: rgba(var(--ink-rgb), 0.12); }
+  .ringv .mk .arc { stroke: rgba(var(--ink-rgb), 0.5); stroke-linecap: round; transition: stroke 260ms ease-out; }
+  .ringv .st[data-s="done"] .mk svg { opacity: 0; transform: scale(0.4); }
+  .ringv .mk .dot { position: absolute; left: 6px; top: 8px; width: 6px; height: 6px; border-radius: 3px; background: rgba(var(--ink-rgb), 0.82); opacity: 0; transform: scale(2.2); transition: opacity 220ms ease-out 140ms, transform 300ms var(--ease-out) 140ms; }
+  .ringv .st[data-s="done"] .mk .dot { opacity: 1; transform: none; }
+  .ringv .st[data-green] .mk .dot { background: var(--green); }
+  body[data-rm] .ringv .mk svg, body[data-rm] .ringv .mk .dot { transform: none !important; }
+  .ringv .tt { font: 500 15px/22px -apple-system, sans-serif; }
+  .ringv .dd { grid-column: 2 / 4; font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); display: flex; align-items: center; }
+  .ringv .tm { font: 400 15px/22px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .ringv .tm small { font-size: 13px; color: var(--tertiary); }
+  .ringv .subs { grid-column: 2 / 4; display: flex; gap: 5px; padding-top: 8px; }
+  .ringv .subs i { width: 18px; height: 6px; border-radius: 1.5px; background: rgba(var(--ink-rgb), 0.12); transition: background-color 200ms ease-out; }
+  .ringv .subs i[data-on] { background: rgba(var(--ink-rgb), 0.82); }
+
+  /* ===== 3. Log ===== */
+  .logv { font: 400 12.5px/19px ui-monospace, "SF Mono", Menlo, monospace; }
+  .logv .ln { display: grid; grid-template-columns: 52px 1fr; column-gap: 10px; padding: 2px 0; opacity: 0; transform: translateY(3px); transition: opacity 220ms var(--ease-out), transform 220ms var(--ease-out); }
+  .logv .ln[data-on] { opacity: 1; transform: none; }
+  .logv .ln[hidden] { display: none; }
+  .logv .at { color: var(--tertiary); font-variant-numeric: tabular-nums; }
+  .logv .tx { color: var(--secondary); display: block; }
+  .logv .ln[data-strong] .tx { color: var(--ink); }
+  .logv .ln[data-green] .tx { color: var(--green); }
+  .logv .ok { color: var(--ink); margin-right: 8px; }
+  .logv .cur { display: inline-block; width: 7px; height: 13px; margin-left: 6px; vertical-align: -2px; border-radius: 1px; background: rgba(var(--ink-rgb), 0.7); animation: blink 1060ms steps(1, end) infinite; }
+  .logv .ln:not([data-live]) .cur { display: none; }
+  .logv .run { color: var(--tertiary); margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .logv .ln:not([data-live]) .run { display: none; }
+  @keyframes blink { 0% { opacity: 1; } 50% { opacity: 0.15; } }
+  body[data-rm] .logv .cur { animation: none; }
+  .logv .bs { width: 11px; height: 11px; margin-right: 6px; vertical-align: -1px; }
+
+  /* ---------- picker (PICKER.md; the replay glyph is a word and the divider is a gap, per the owner's standing rules) ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-gap { width: 8px; }
+  .proto-picker-replay { padding: 0 10px; }
+</style>
+</head>
+<body>
+
+<div class="about" id="about"></div>
+<div class="about-line" id="aboutLine"></div>
+
+<div class="harness">
+  <div class="row"><div class="lbl">Network</div>
+    <div class="seg" id="segNet"><button data-v="mainnet" data-on>Liquid</button><button data-v="testnet">Liquid Testnet</button></div></div>
+  <div class="row"><div class="lbl">Speed</div>
+    <div class="seg" id="segSpeed"><button data-v="1">Real time</button><button data-v="4" data-on>4x</button><button data-v="12">12x</button></div></div>
+  <div class="row"><div class="lbl">Look</div>
+    <div class="seg" id="segMode"><button data-v="light" data-on>Light</button><button data-v="dark">Dark</button></div></div>
+  <div class="row"><label class="check"><input type="checkbox" id="rm"> Reduce Motion</label></div>
+  <div class="row"><button class="go" id="again">Send it again</button></div>
+  <p style="margin-top:18px">Times on screen are the real waits: a Liquid block about every minute, SideSwap's payout after a second block. Speed only fast-forwards them.</p>
+  <p>Tap the card's title once it has folded to open the finished timeline.</p>
+</div>
+
+<div class="device-wrap" id="wrap">
+  <div class="device">
+    <div class="island"></div>
+    <div class="statusbar"><span>9:41</span><span></span></div>
+    <div class="nav">
+      <div class="back"><svg viewBox="0 0 12 20"><path d="M10 2 2 10l8 8" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="nav-title">Quantum vault</div>
+    </div>
+    <div class="vault" id="scroller">
+      <div class="content">
+        <div class="hero"><span class="amt">52,400</span><span class="unit">sat</span></div>
+        <div class="status" id="status">51,615 sat back in your Bitcoin wallet</div>
+
+        <div class="picture" id="picture">
+          <svg viewBox="0 0 300 190">
+            <!-- key and the joins -->
+            <path class="pic-line" d="M150 22 V38 H70 M150 38 H226 V52"/>
+            <!-- stateful spine and its comb -->
+            <path class="pic-line" d="M70 38 V176"/>
+            <g id="comb"></g>
+            <!-- stateless fallback, faint -->
+            <g id="fallback" opacity="0.35"></g>
+            <!-- the lit path -->
+            <path class="pic-lit" d="M44 136 H70 V38 H150 V22"/>
+            <rect class="pic-cell-lit" x="32" y="130" width="12" height="12" rx="3"/>
+            <rect id="keyCell" x="142" y="6" width="16" height="16" rx="4" fill="currentColor"/>
+            <rect class="pic-cell-lit" x="142" y="6" width="16" height="16" rx="4"/>
+            <text class="pic-count" x="16" y="26">1–41</text>
+            <text class="pic-count" x="16" y="190">…190</text>
+          </svg>
+        </div>
+        <div class="words" id="words">
+          <div class="stage-wrap">
+            <svg class="ring" viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6"/><circle class="arc" id="picRing" cx="8" cy="8" r="6" transform="rotate(-90 8 8)"/></svg>
+            <div class="stage" id="stage"></div>
+          </div>
+        </div>
+
+        <div class="mv-wrap" id="mvWrap"><div class="mv-clip">
+          <div class="mv" id="mv">
+            <button class="mv-head" id="mvHead">
+              <svg class="fin" viewBox="0 0 22 22"><rect x="5" y="5" width="12" height="12" rx="3" fill="var(--green)"/></svg>
+              <div class="tt">
+                <div class="t1" id="mvTitleA"></div>
+                <div class="t1" id="mvTitleB" data-off></div>
+              </div>
+              <span class="total" id="mvTotal"></span>
+            </button>
+            <div class="mv-body-wrap"><div><div class="mv-body" id="mvBody"></div></div></div>
+          </div>
+        </div></div>
+
+        <div class="rows" id="receipt"></div>
+
+        <div class="section-h">What is happening</div>
+        <div class="facts">
+          <div class="fact"><div class="mark">190×</div><div><div class="t">Reusable vault address</div><div class="d">Unlike a single-use PQSB vault, one SHRINCS address supports up to 190 compact stateful spends along the shallow spine.</div></div></div>
+          <div class="fact"><div class="mark">2</div><div><div class="t">Two paths, one public key</div><div class="d">Normal spends use the shallow stateful spine. A single 32-byte key also commits to a stateless fallback subtree.</div></div></div>
+          <div class="fact"><div class="mark">L</div><div><div class="t">Automatic swap on Liquid Mainnet</div><div class="d">Moving in and out swaps BTC and L-BTC through SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated.</div></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="bar"></div>
+    <button class="cta" id="cta" data-off>Done</button>
+    <div class="home-ind"></div>
+  </div>
+</div>
+
+<nav class="proto-picker" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Rail</button>
+  <button class="proto-picker-item">Ring</button>
+  <button class="proto-picker-item">Log</button>
+  <span class="proto-picker-gap" aria-hidden="true"></span>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<script>
+/* ---------------- content ---------------- */
+const BS = '<svg class="bs" viewBox="0 0 45 45"><path class="l" d="M32.56 33.59C30.04 36.12 26.86 37.57 23.58 37.94L20.48 44.82C26.53 45.21 32.72 43.08 37.35 38.42C45.43 30.27 45.86 17.35 38.66 8.68L33.84 13.54C38.41 19.51 37.98 28.13 32.56 33.6Z"/><path class="u" d="M7.12 19.53C7.72 16.78 9.07 14.18 11.17 12.04C16.66 6.51 25.35 6.14 31.28 10.9L36.08 6.06C27.5 -1.37 14.54 -0.98 6.39 7.22C2.27 11.38 0.15 16.78 0 22.23L7.12 19.54Z"/><path class="p" d="M1.45 26.39L13.12 30.25L16.3 42.93L27.4 17.43Z"/></svg>';
+
+const TXID = 'c9ba05b2…2093661f';
+const PAYOUT = '7f3ac1d0…e09c21e4';
+const CHECKS = [
+  ['Simplicity Taproot leaf', '0xbe'],
+  ['Program commitment', 'matches this vault'],
+  ['No Taproot annex', '4 witness items'],
+  ['Pruned program', '3,202 bytes'],
+  ['SHRINCS signature', '23,498 bytes'],
+];
+
+/* Each step: who does it, its name, what it says while running and once done. */
+function stepsFor(net) {
+  const steps = [
+    { id: 'sent', by: 'felt', title: 'Sent to Liquid', run: 'Broadcasting', done: TXID },
+    { id: 'seen', by: 'bs', title: 'Seen by Blockstream', run: "Reading Blockstream's Liquid API", done: 'In the Liquid mempool' },
+    { id: 'checks', by: 'bs', title: 'Signature checked', run: 'Reading the witness', done: '5 of 5 checks passed' },
+    { id: 'block', by: 'bs', title: 'In a Liquid block', run: null, done: 'Block 3,412,880', green: true },
+  ];
+  if (net === 'mainnet') {
+    steps.push({ id: 'second', by: 'ss', title: 'A second Liquid block', run: null, done: 'Block 3,412,881, SideSwap pays out' });
+    steps.push({ id: 'payout', by: 'ss', title: 'Bitcoin sent to your wallet', run: 'SideSwap is sending it', done: 'Payout ' + PAYOUT, green: true });
+  }
+  return steps;
+}
+
+/* ---------------- the schedule, in simulated seconds ---------------- */
+// Pure function of (speed, net): every frame of every variant is drawn from t alone, so any moment can be held.
+function schedule(speed, net) {
+  const s = stepsFor(net);
+  const tick = 0.2 * speed;                 // the five checks tick in 200 ms apart, on screen
+  const at = {};
+  at.card = 0.4;
+  s[0].start = 0.0; s[0].end = 0.4;          // sent before the card arrives; the card shows it already done
+  s[1].start = 0.4; s[1].end = 1.3;
+  s[2].start = 1.3; s[2].ticks = CHECKS.map((_, i) => 1.3 + (i + 1) * tick); s[2].end = 1.3 + 6 * tick;
+  s[2].subsClose = s[2].end + 0.9 * speed;
+  s[3].start = s[2].end; s[3].end = s[3].start + 38; s[3].est = 40;
+  if (net === 'mainnet') {
+    s[4].start = s[3].end; s[4].end = s[4].start + 57; s[4].est = 60;
+    s[5].start = s[4].end; s[5].end = s[5].start + 31; s[5].est = 45;
+  }
+  at.last = s[s.length - 1].end;
+  at.fold = at.last + 1.6 * speed;
+  at.cta = at.fold + 0.3 * speed;
+  return { steps: s, at };
+}
+
+/* ---------------- formatting ---------------- */
+function dur(sec, running) {
+  if (running && sec < 60) return Math.floor(Math.max(sec, 0)) + ' s';
+  if (sec < 10) return (Math.max(sec, 0)).toFixed(1) + ' s';
+  if (sec < 60) return Math.floor(sec) + ' s';
+  const m = Math.floor(sec / 60), r = Math.floor(sec % 60);
+  return m + ' min ' + r + ' s';
+}
+function clock(sec) {
+  const m = Math.floor(sec / 60), r = sec - m * 60;
+  return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+}
+function nextBlock(left) {
+  if (left <= 6) return 'any moment now';
+  return 'in about ' + Math.ceil(left / 10) * 10 + ' s';
+}
+function runningLine(st, elapsed) {
+  if (st.id === 'block') return 'Next Liquid block ' + nextBlock(st.est - elapsed);
+  if (st.id === 'second') return 'SideSwap waits for one more, ' + nextBlock(st.est - elapsed);
+  return st.run;
+}
+function credit(st, text) {
+  if (st.by === 'bs') return BS + '<span>' + text + '</span>';
+  return '<span>' + text + '</span>';
+}
+
+/* ---------------- state ---------------- */
+const app = { net: 'mainnet', speed: 4, mode: 'light', variant: 0, t0: performance.now(), held: null, folded: false, userOpened: false, userScrolled: false };
+let sched = schedule(app.speed, app.net);
+const now = () => app.held != null ? app.held : (performance.now() - app.t0) / 1000 * app.speed;
+
+const $ = (id) => document.getElementById(id);
+function setAttr(el, name, on, value = '') {
+  if (!el) return;
+  if (on) { if (el.getAttribute(name) !== String(value)) el.setAttribute(name, value); }
+  else if (el.hasAttribute(name)) el.removeAttribute(name);
+}
+function setText(el, s) { if (el && el.textContent !== s) el.textContent = s; }
+function setHTML(el, s) { if (el && el._h !== s) { el._h = s; el.innerHTML = s; } }
+/* Text that changes cross-fades: two layers, one shows. */
+function swapEl() { return '<span class="swap"><span></span><span data-off></span></span>'; }
+function setSwap(wrap, html) {
+  if (!wrap) return;
+  const [a, b] = wrap.children;
+  const on = a.hasAttribute('data-off') ? b : a, off = on === a ? b : a;
+  if (on._h === html) return;
+  if (on._h === undefined) { on._h = html; on.innerHTML = html; return; }
+  off._h = html; off.innerHTML = html;
+  off.removeAttribute('data-off'); on.setAttribute('data-off', '');
+}
+
+/* ---------------- the variants ---------------- */
+const VARIANTS = [
+  {
+    name: 'Rail',
+    axis: 'The whole route is drawn from the start, faint, and fills in.',
+    when: "You see how far there is to go. Each finished step draws its stretch of the rail down to the next, so the timeline fills the empty part you can already see. The running step is four cells lighting in turn, in the vault's own block language.",
+    cost: 'Tallest of the three while it runs: six rows are on screen from the first second, so the lower ones sit below the fold until the screen follows them.',
+    build(steps) {
+      return '<div class="rail">' + steps.map((st, i) => `
+        <div class="st" data-i="${i}" data-s="future"${st.green ? ' data-green' : ''}>
+          <div class="node"><div class="cell"></div><div class="mini"><i></i><i></i><i></i><i></i></div><div class="seg-line"></div></div>
+          <div class="tt">${st.title}${st.id === 'checks' ? '<span class="ticks">' + CHECKS.map(() => '<i></i>').join('') + '</span>' : ''}</div>
+          <div class="tm"></div>
+          <div class="dd">${swapEl()}</div>
+          ${st.id === 'checks' ? '' : ''}
+        </div>`).join('') + '</div>';
+    },
+    update(body, steps, t) {
+      steps.forEach((st, i) => {
+        const el = body.querySelector(`.st[data-i="${i}"]`);
+        const s = t < st.start ? 'future' : t < st.end ? 'running' : 'done';
+        setAttr(el, 'data-s', true, s);
+        const tm = el.querySelector('.tm');
+        const dd = el.querySelector('.dd .swap');
+        if (s === 'running') {
+          let line = runningLine(st, t - st.start);
+          if (st.id === 'checks') { const n = st.ticks.filter(x => t >= x).length; if (n) line = CHECKS[n - 1].join(', '); }
+          setText(tm, st.id === 'checks' ? '' : dur(t - st.start, true)); setSwap(dd, credit(st, line));
+        }
+        else if (s === 'done') { setText(tm, st.id === 'checks' ? '' : dur(st.end - st.start)); setSwap(dd, credit(st, st.done)); }
+        else { setText(tm, ''); setSwap(dd, ''); }
+        if (st.id === 'checks') {
+          el.querySelectorAll('.ticks i').forEach((x, k) => setAttr(x, 'data-on', t >= st.ticks[k]));
+        }
+      });
+    },
+  },
+  {
+    name: 'Ring',
+    axis: 'Steps arrive one at a time, timed against the usual wait.',
+    when: "Only what has happened and what is happening is on screen, so the card stays short and calm. The running step wears felt's step ring, filling on an estimate of the usual wait and never closing on its own; the time beside it says how long against how long it usually takes.",
+    cost: 'You never see what is still to come, so you cannot tell how far there is to go. And it is a second ring on screen, under the one above the picture.',
+    build(steps) {
+      return '<div class="ringv">' + steps.map((st, i) => `
+        <div class="st" data-i="${i}" data-s="future"${st.green ? ' data-green' : ''}><div class="in"><div class="row">
+          <div class="mk"><svg viewBox="0 0 16 16"><circle class="track" cx="8" cy="8" r="6"/><circle class="arc" cx="8" cy="8" r="6" transform="rotate(-90 8 8)" stroke-dasharray="37.7" stroke-dashoffset="37.7"/></svg><div class="dot"></div></div>
+          <div class="tt">${st.title}</div>
+          <div class="tm"></div>
+          <div class="dd">${swapEl()}</div>
+          ${st.id === 'checks' ? `<div class="subs">${CHECKS.map(() => '<i></i>').join('')}</div>` : ''}
+        </div></div></div>`).join('') + '</div>';
+    },
+    update(body, steps, t) {
+      steps.forEach((st, i) => {
+        const el = body.querySelector(`.st[data-i="${i}"]`);
+        const s = t < st.start ? 'future' : t < st.end ? 'running' : 'done';
+        setAttr(el, 'data-s', true, s);
+        const tm = el.querySelector('.tm');
+        const dd = el.querySelector('.dd .swap');
+        const arc = el.querySelector('.arc');
+        if (s === 'running') {
+          const e = t - st.start;
+          const est = st.est || (st.end - st.start);
+          const p = st.est ? Math.min(0.92, 1 - Math.exp(-1.6 * e / est)) : Math.min(1, e / est);
+          arc.setAttribute('stroke-dashoffset', (37.7 * (1 - p)).toFixed(2));
+          setHTML(tm, st.est ? `${dur(e)} <small>of about ${st.est >= 60 ? '1 min' : st.est + ' s'}</small>` : (st.id === 'checks' ? '' : dur(e)));
+          let line = runningLine(st, e);
+          if (st.id === 'checks') line = (st.ticks.filter(x => t >= x).length) + ' of 5 checks';
+          setSwap(dd, credit(st, line));
+        } else if (s === 'done') {
+          arc.setAttribute('stroke-dashoffset', '0');
+          setHTML(tm, st.id === 'checks' ? '' : dur(st.end - st.start));
+          setSwap(dd, credit(st, st.done));
+        } else { setHTML(tm, ''); setSwap(dd, credit(st, st.run || '')); }
+        if (st.id === 'checks') el.querySelectorAll('.subs i').forEach((x, k) => setAttr(x, 'data-on', t >= st.ticks[k]));
+      });
+    },
+  },
+  {
+    name: 'Log',
+    axis: 'An append-only record, in the mono face, stamped from the moment it was sent.',
+    when: 'felt is a wallet for nerds: each event writes a line with its time since sending, like a terminal, and nothing is ever rewritten. The running line ends in a blinking block cursor with its time beside it. Every check gets its own line, with what Blockstream read.',
+    cost: "Busiest to read at a glance, and the mono face sits apart from the rest of the screen. Where the move has got to is the last line, not a picture of the route.",
+    build(steps) {
+      // One line per event: a step's start (if it takes time) and its end, and one per check.
+      const lines = [];
+      steps.forEach((st, i) => {
+        if (st.id === 'sent') { lines.push({ k: `${i}e`, step: i, kind: 'end' }); return; }
+        lines.push({ k: `${i}s`, step: i, kind: 'start' });
+        if (st.id === 'checks') CHECKS.forEach((c, j) => lines.push({ k: `${i}c${j}`, step: i, kind: 'check', j }));
+        lines.push({ k: `${i}e`, step: i, kind: 'end' });
+      });
+      this._lines = lines;
+      return '<div class="logv">' + lines.map(l => `<div class="ln" data-k="${l.k}" hidden><span class="at"></span><span class="tx"></span></div>`).join('') + '</div>';
+    },
+    update(body, steps, t) {
+      this._lines.forEach(l => {
+        const st = steps[l.step];
+        const el = body.querySelector(`.ln[data-k="${l.k}"]`);
+        let at, html = '', live = false, strong = false, green = false;
+        if (l.kind === 'start') {
+          at = st.start;
+          live = t >= st.start && t < st.end && st.id !== 'checks';
+          const e = t - st.start;
+          html = credit(st, st.id === 'checks' ? 'Checking the signature' : (live ? runningLine(st, e) : (st.id === 'block' ? 'Waiting for a Liquid block' : st.id === 'second' ? 'SideSwap waits for a second block' : st.run)))
+            + '<span class="cur"></span><span class="run">' + (live ? dur(e) : '') + '</span>';
+        } else if (l.kind === 'check') {
+          at = st.ticks[l.j];
+          html = credit(st, `<span class="ok">ok</span>${CHECKS[l.j][0]}, ${CHECKS[l.j][1]}`);
+        } else {
+          at = st.end; strong = true; green = !!st.green;
+          html = credit(st, (st.id === 'sent' ? 'Sent to Liquid, ' : st.title + ', ') + (st.id === 'sent' ? TXID : st.done.replace('5 of 5 checks passed', '5 of 5')) + (st.id === 'sent' || st.id === 'checks' ? '' : ` (${dur(st.end - st.start)})`));
+        }
+        const show = t >= at;
+        el.hidden = !show;
+        if (show && !el.hasAttribute('data-on')) requestAnimationFrame(() => el.setAttribute('data-on', ''));
+        if (app.held != null && show) el.setAttribute('data-on', '');
+        setText(el.querySelector('.at'), clock(Math.max(0, at)));
+        setHTML(el.querySelector('.tx'), html);
+        setAttr(el, 'data-live', live); setAttr(el, 'data-strong', strong); setAttr(el, 'data-green', green);
+      });
+    },
+  },
+];
+
+/* ---------------- the screen ---------------- */
+function buildPicture() {
+  let comb = '';
+  for (let i = 0; i < 6; i++) {
+    const y = 46 + i * 22 + (i >= 4 ? 0 : 0);
+    const cy = 46 + i * 22;
+    const spent = i < 3, live = i === 4 - 0 && false;
+    const idx = i;
+    let attrs;
+    if (idx < 3) attrs = `fill="none" stroke="rgba(var(--ink-rgb),0.45)" stroke-width="1.5"`;          // spent: outlines
+    else if (idx === 3) attrs = `fill="currentColor"`;                                                  // the leaf that signed
+    else attrs = `fill="rgba(var(--ink-rgb),0.18)"`;                                                    // later: faint
+    comb += `<path class="pic-line" d="M44 ${cy + 6} H70"/><rect x="32" y="${cy}" width="12" height="12" rx="3" ${attrs}/>`;
+  }
+  $('comb').innerHTML = comb;
+  let fb = '';
+  for (let r = 0; r < 2; r++) for (let c = 0; c < 8; c++) fb += `<rect x="${186 + c * 11}" y="${58 + r * 13}" width="9" height="9" rx="2" fill="currentColor"/>`;
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 10; c++) fb += `<rect x="${182 + c * 9.6}" y="${96 + r * 10}" width="7" height="7" rx="1.5" fill="currentColor"/>`;
+  $('fallback').innerHTML = fb;
+}
+
+const STAGES = ['Sending', 'Confirming on Liquid', 'Moving to Bitcoin', 'Back in your wallet', 'Confirmed'];
+function buildStage() {
+  $('stage').innerHTML = STAGES.map((s, i) => `<span data-k="${i}" data-off>${s}</span>`).join('');
+}
+function stageFor(t) {
+  const s = sched.steps;
+  if (app.net === 'testnet') return t >= sched.at.last ? 4 : 0;
+  if (t >= sched.at.last) return 3;
+  if (t >= s[5].start) return 2;
+  if (t >= s[4].start) return 1;
+  return 0;
+}
+
+function receiptFor(t) {
+  const s = sched.steps;
+  const blockDone = t >= s[3].end;
+  const rows = [
+    ['Path', 'Stateful leaf 4'],
+    ['Liquid block', blockDone ? '3,412,880' : 'Pending'],
+    ['Network fee', '785 sat'],
+    ['Transaction ID', TXID],
+  ];
+  if (app.net === 'mainnet' && t >= sched.at.last) rows.push(['Bitcoin payout', PAYOUT]);
+  let html = rows.map(r => `<div class="r"><span>${r[0]}</span><span>${r[1]}</span></div>`).join('');
+  html += '<div class="r plain"><span>View transaction in block explorer</span></div>';
+  return html;
+}
+
+let body, V;
+function mount() {
+  V = VARIANTS[app.variant];
+  sched = schedule(app.speed, app.net);
+  app.t0 = performance.now();
+  app.folded = false; app.userOpened = false; app.userScrolled = false;
+  document.body.setAttribute('data-reset', '');
+  $('mvWrap').removeAttribute('data-in');
+  $('mv').removeAttribute('data-folded'); $('mv').removeAttribute('data-finished');
+  $('mvBody').innerHTML = V.build(sched.steps) + `
+    <div class="extras">
+      <div>Statistics for nerds</div>
+      <div>Copy Blockstream's transaction JSON</div>
+      <div>Open it in Blockstream's explorer</div>
+    </div>`;
+  body = $('mvBody');
+  $('mvTitleA').textContent = ''; $('mvTitleA')._h = undefined;
+  $('scroller').scrollTop = 0;
+  buildStage();
+  renderAbout();
+  frame(true);
+  void document.body.offsetHeight;
+  requestAnimationFrame(() => document.body.removeAttribute('data-reset'));
+}
+
+function frame(force) {
+  const t = now();
+  const s = sched.steps, at = sched.at;
+
+  // the picture and its words
+  setAttr($('picture'), 'data-lit', t >= s[3].end);
+  const k = stageFor(t);
+  $('stage').querySelectorAll('span').forEach(sp => setAttr(sp, 'data-off', +sp.dataset.k !== k));
+  const ringP = (() => {
+    const run = s.find(st => t >= st.start && t < st.end && st.est);
+    if (t >= at.last) return 1;
+    if (!run) return 0.08;
+    return Math.min(0.92, 1 - Math.exp(-1.6 * (t - run.start) / run.est));
+  })();
+  $('picRing').setAttribute('stroke-dasharray', '37.7');
+  $('picRing').setAttribute('stroke-dashoffset', (37.7 * (1 - ringP)).toFixed(2));
+  setAttr($('words'), 'data-done', t >= at.last);
+  setAttr($('status'), 'data-on', t >= at.cta);
+  $('status').textContent = app.net === 'mainnet' ? '51,615 sat back in your Bitcoin wallet' : '51,615 sat back on Liquid Testnet';
+
+  // the card
+  setAttr($('mvWrap'), 'data-in', t >= at.card);
+  const finished = t >= at.fold;
+  setAttr($('mv'), 'data-finished', finished);
+  if (finished && !app.folded && !app.userOpened) { app.folded = true; }
+  setAttr($('mv'), 'data-folded', app.folded);
+  const titleRun = app.net === 'mainnet' ? 'Moving back to Bitcoin' : 'Moving back on Liquid Testnet';
+  const titleDone = app.net === 'mainnet' ? 'Moved back to Bitcoin' : 'Moved back on Liquid Testnet';
+  const total = Math.min(t, at.last);
+  const headA = $('mvTitleA'), headB = $('mvTitleB');
+  const headHTML = finished
+    ? `${titleDone}<div class="t2">Passed all 6 checks, ${dur(at.last)}</div>`
+    : titleRun;
+  // cross-fade between the running title and the folded one
+  const on = headA.hasAttribute('data-off') ? headB : headA, off = on === headA ? headB : headA;
+  if (on._h !== headHTML) {
+    if (on._h === undefined || force) { on._h = headHTML; on.innerHTML = headHTML; }
+    else { off._h = headHTML; off.innerHTML = headHTML; off.removeAttribute('data-off'); on.setAttribute('data-off', ''); }
+  }
+  setText($('mvTotal'), t >= at.card ? dur(total, true) : '');
+  setAttr($('mvTotal'), 'data-off', finished);
+
+  V.update(body, s, t);
+  setHTML($('receipt'), receiptFor(t));
+  setAttr($('cta'), 'data-off', t < at.cta);
+  follow(t);
+}
+
+/* Keep the running step in view, until the person scrolls for themselves. */
+let lastFollowKey = '';
+function follow(t) {
+  if (app.userScrolled || app.held != null) return;
+  const s = sched.steps;
+  const i = s.findIndex(st => t >= st.start && t < st.end);
+  const key = i + ':' + app.variant;
+  if (i < 0 || key === lastFollowKey) return;
+  lastFollowKey = key;
+  setTimeout(() => {
+    const sc = $('scroller');
+    const el = body.querySelector(`.st[data-i="${i}"]`) || body.querySelector('.ln[data-on]:last-of-type') || body.lastElementChild;
+    if (!el) return;
+    const r = el.getBoundingClientRect(), sr = sc.getBoundingClientRect();
+    const scale = sr.height / sc.clientHeight;
+    const bottomRoom = 128 * scale;
+    const overflow = r.bottom + 40 * scale - (sr.bottom - bottomRoom);
+    if (overflow > 0) { programmatic = true; sc.scrollBy({ top: overflow / scale, behavior: document.body.dataset.rm != null ? 'auto' : 'smooth' }); setTimeout(() => programmatic = false, 700); }
+  }, 360);
+}
+let programmatic = false;
+['wheel', 'touchmove'].forEach(ev => $('scroller').addEventListener(ev, () => { if (!programmatic) app.userScrolled = true; }, { passive: true }));
+
+$('mvHead').addEventListener('click', () => {
+  if (now() < sched.at.fold) return;
+  app.folded = !app.folded; app.userOpened = !app.folded;
+  frame();
+});
+
+function loop() { if (app.held == null) frame(); requestAnimationFrame(loop); }
+
+/* ---------------- notes ---------------- */
+function renderAbout() {
+  const v = VARIANTS[app.variant];
+  $('about').innerHTML = `
+    <p class="rec">Recommended: Rail. It is the one that fills in the empty part of the timeline, which is what you asked for.</p>
+    <b>${app.variant + 1}. ${v.name}</b>
+    <div class="axis">${v.axis}</div>
+    <p>${v.when}</p>
+    <p>${v.cost}</p>
+    <p class="fixed">The same in all three: the card arrives open under the picture as the first Blockstream call goes out, Blockstream's mark credits the steps it checks and the words name SideSwap's, the picture keeps only its heading, and the card folds to one line once the bitcoin is back.</p>`;
+  $('aboutLine').innerHTML = `<b>${v.name}.</b> ${v.axis}`;
+}
+
+/* ---------------- harness controls ---------------- */
+function seg(id, fn) {
+  const el = $(id);
+  el.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+    el.querySelectorAll('button').forEach(x => x.toggleAttribute('data-on', x === b));
+    fn(b.dataset.v);
+  }));
+}
+seg('segNet', v => { app.net = v; mount(); });
+seg('segSpeed', v => { app.speed = +v; mount(); });
+seg('segMode', v => { app.mode = v; document.body.dataset.mode = v; });
+$('rm').addEventListener('change', e => { if (e.target.checked) document.body.dataset.rm = ''; else delete document.body.dataset.rm; });
+$('again').addEventListener('click', () => mount());
+
+/* for stills: hold the clock at a simulated second */
+window.__seek = (t, opts = {}) => {
+  if (opts.net && opts.net !== app.net) { app.net = opts.net; }
+  if (opts.variant != null) app.variant = opts.variant;
+  if (opts.mode) { app.mode = opts.mode; document.body.dataset.mode = opts.mode; }
+  app.held = null; mount();
+  document.body.dataset.still = '';
+  app.held = t; frame(); frame();
+  if (opts.open) { app.folded = false; app.userOpened = true; frame(); }
+  if (opts.scroll != null) $('scroller').scrollTop = opts.scroll;
+  return 1;
+};
+
+/* ---------------- device fit ---------------- */
+const wrap = $('wrap');
+function fitDevice() {
+  const line = innerWidth <= 1080 ? 44 : 0;
+  const s = Math.min(1, (innerHeight - 110 - line) / (852 + 24), (innerWidth - 40) / (393 + 24));
+  // zoom, not a scale transform: text is laid out again at the new size and stays sharp.
+  wrap.querySelector('.device').style.zoom = s;
+  wrap.style.top = `${16 + 12 * s + line}px`;
+}
+fitDevice(); addEventListener('resize', fitDevice);
+buildPicture();
+
+/* ---------------- picker wiring (PICKER.md) ---------------- */
+const picker = document.querySelector('.proto-picker');
+const highlight = picker.querySelector('.proto-picker-highlight');
+const items = [...picker.querySelectorAll('.proto-picker-item:not(.proto-picker-replay)')];
+const replay = picker.querySelector('.proto-picker-replay');
+let current = 0;
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function setActive(i) {
+  if (i < 0 || i >= VARIANTS.length) return;
+  current = i; app.variant = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url);
+  requestAnimationFrame(() => mount());
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount());
+addEventListener('resize', moveHighlight);
+document.addEventListener('keydown', (e) => {
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= VARIANTS.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % VARIANTS.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + VARIANTS.length) % VARIANTS.length);
+  else if (e.key === 'r' || e.key === 'R') mount();
+});
+const requested = parseInt(new URLSearchParams(location.search).get('v'), 10);
+setActive(requested >= 1 && requested <= VARIANTS.length ? requested - 1 : 0);
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
