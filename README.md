@@ -247,6 +247,9 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 [MIT](LICENSE)
 
+The felt name, logo and app icons are not covered by the MIT License. Forks
+need a different name and icon. See [TRADEMARK.md](TRADEMARK.md).
+
 The vault's design and paper are Espresso Systems'. Since 7 December 2026 their
 implementation and Lean proofs are MIT licensed; their paper and explorer are
 not. felt contains none of their code.
