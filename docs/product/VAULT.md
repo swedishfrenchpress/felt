@@ -85,7 +85,10 @@ presenting the vault as theirs (below).
   new one for the next time, by itself.
 - **Moving back costs more.** The vault's spend is about 1,060 vB, seven times
   an ordinary payment: about 2,120 sat at 2 sat/vB. felt never pays less than
-  2 sat/vB for it, because the fee cannot be raised afterwards.
+  2 sat/vB for it, because the fee cannot be raised afterwards. The fee is
+  decided at the tap from the going fees the vault screen's estimate came
+  from, while those are no more than ten minutes old; older, the server is
+  asked again. Until the search starts, the button shows it is working.
 - **The least it takes is 10,000 sat,** so that what comes back is worth the
   fee. When fees are high the least rises with them: three times the estimated
   fee of moving back.

@@ -151,6 +151,7 @@ fun VaultScreen(
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
             search = vault.search,
+            isPreparingMoveBack = vault.isPreparingMoveBack,
             blocks = walletState.recentBlocks,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.

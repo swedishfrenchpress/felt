@@ -1813,6 +1813,10 @@ Reduce Motion), titled "Opening the vault" (`VaultSearchView`). The vault
 under it moves a third of the way out with the same spring, and the two
 titles cross-fade with it. It opens on the search itself (a new
 `VaultSearchBoard.id`), so even a search over in a few milliseconds shows.
+The tap itself is answered at once: deciding the fee may wait on the server,
+and until the search starts the button's label gives way to the CTA spinner
+(`LoadingButtonLabel` on iOS, `PrimaryButton(loading)` on Android), so the
+button never sits unchanged after a tap.
 
 - At the top, the vault's 79 secrets flickering (`SecretsGrid`, 120 pt).
 - "Nine of 79." in the ink, then what the phone is doing in secondary ink,

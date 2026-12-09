@@ -83,8 +83,17 @@ class VaultManagerTest {
         // Only the search runs on threads of its own: everything else
         // happens where it is asked for, so a test reads what it just caused.
         workContext = Dispatchers.Unconfined,
-        nowMillis = { NOW },
+        nowMillis = { now },
     ).also { it.start() }
+
+    /** The vault's clock, which a test moves on with [theFeesOnScreenGrowOld]. */
+    @Volatile
+    private var now = NOW
+
+    /** Time passes until the fees the vault last loaded are too old to pay by. */
+    private fun theFeesOnScreenGrowOld() {
+        now += VaultManager.RATES_MAX_AGE_MS + 1
+    }
 
     /** A wallet with [sats] in it, confirmed, and fees of [fastSatPerVb] at the fast speed. */
     private suspend fun fundedWallet(sats: Long = 200_000L, fastSatPerVb: Double = 2.0) {
@@ -406,7 +415,7 @@ class VaultManagerTest {
             level = VaultLevel.LEVEL_64,
             scope = scope,
             workContext = Dispatchers.Unconfined,
-            nowMillis = { NOW },
+            nowMillis = { now },
             espresso = espresso,
         ).also { it.start() }
         val funding = protectedVault(vault)
@@ -440,7 +449,7 @@ class VaultManagerTest {
             level = VaultLevel.LEVEL_64,
             scope = scope,
             workContext = Dispatchers.Unconfined,
-            nowMillis = { NOW },
+            nowMillis = { now },
             espresso = fresh,
         ).refresh()
         val found = fresh.snapshot.value.vaults.single()
@@ -768,6 +777,7 @@ class VaultManagerTest {
         val vault = manager()
         protectedVault(vault)
 
+        theFeesOnScreenGrowOld()
         engine.feeRates = null
         val failed = vault.moveBackAndWait()
 
@@ -791,6 +801,7 @@ class VaultManagerTest {
         val vault = manager()
         protectedVault(vault, sats = 10_000L)
 
+        theFeesOnScreenGrowOld()
         fees(fastSatPerVb = 20.0)
         val refused = vault.moveBackAndWait()
 
@@ -799,11 +810,96 @@ class VaultManagerTest {
         assertTrue("nothing was kept: ${store.writes}", store.writes.isEmpty())
         assertTrue(engine.rawBroadcasts.isEmpty())
 
+        theFeesOnScreenGrowOld()
         fees(fastSatPerVb = 2.0)
         val sent = vault.moveBackAndWait()
 
         assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
         assertEquals(expectedFee(vaultOfTheWords(0), 2.0), store.record?.fee)
+    }
+
+    /**
+     * The tap is answered at once. Deciding the fee may wait on the server
+     * before the search has a screen to show, and until then the button says
+     * it is working instead of sitting there as if nothing was pressed.
+     */
+    @Test
+    fun movingBackSaysItIsWorkingUntilTheSearchStarts() = runBlocking<Unit> {
+        // Level 80: a search that does not end by itself, so stopping it is certain.
+        fundedWallet()
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+        assertFalse(vault.state.value.isPreparingMoveBack)
+
+        theFeesOnScreenGrowOld()
+        engine.holdServerAnswers()
+        vault.moveBack()
+
+        assertTrue("said while the server is waited for", vault.state.value.isPreparingMoveBack)
+        assertEquals(VaultStatus.Stage.Protected, vault.state.value.status?.stage)
+        assertNull(vault.state.value.search)
+
+        engine.releaseServerAnswers()
+        val opening = vault.await("the search") { it.status?.stage is VaultStatus.Stage.Opening }
+        assertFalse("the search has its own screen", opening.isPreparingMoveBack)
+
+        vault.cancelSearch()
+        val stopped = vault.await("the vault as it was") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertFalse(stopped.isPreparingMoveBack)
+    }
+
+    @Test
+    fun anAttemptThatFailsStopsSayingItIsWorking() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        theFeesOnScreenGrowOld()
+        engine.feeRates = null
+        val failed = vault.moveBackAndWait()
+
+        assertNotNull(failed.errorMessage)
+        assertFalse(vault.state.value.isPreparingMoveBack)
+    }
+
+    /**
+     * The fees the screen's estimate came from are what moving back pays
+     * while they are recent: the tap does not ask the server again, and the
+     * fee is the one that was shown.
+     */
+    @Test
+    fun movingBackPaysTheFeeTheScreenShowed() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager()
+        protectedVault(vault)
+        val shown = checkNotNull(vault.state.value.status?.fee)
+        assertEquals(expectedFee(vaultOfTheWords(0), 3.0), shown)
+
+        // The server's fees have moved since, but the ones on screen are recent.
+        fees(fastSatPerVb = 9.0)
+        val sent = vault.moveBackAndWait()
+
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertEquals(shown, store.record?.fee)
+    }
+
+    /** Fees too old to pay by are asked for again, on screen and at the tap. */
+    @Test
+    fun feesTooOldToPayByAreAskedForAgain() = runBlocking<Unit> {
+        fundedWallet(fastSatPerVb = 3.0)
+        val vault = manager()
+        protectedVault(vault)
+
+        theFeesOnScreenGrowOld()
+        fees(fastSatPerVb = 9.0)
+        vault.refresh()
+        val fee = expectedFee(vaultOfTheWords(0), 9.0)
+        assertEquals("the screen's estimate follows", fee, vault.state.value.status?.fee)
+
+        val sent = vault.moveBackAndWait()
+
+        assertEquals(VaultStatus.Stage.MovingOut, sent.status?.stage)
+        assertEquals(fee, store.record?.fee)
     }
 
     @Test
