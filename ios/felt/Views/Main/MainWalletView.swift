@@ -25,6 +25,7 @@ struct MainWalletView: View {
     @State private var showsScanner = false
     @State private var showsVault = false
     @ObservedObject private var vault = VaultManager.shared
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @State private var selectedTransaction: WalletTransaction?
     @State private var isSheetDismissing = false
     @State private var topInsetHeight: CGFloat = 0
@@ -76,6 +77,7 @@ struct MainWalletView: View {
             .scrollEdgeFade(top: topInsetHeight, underTabBar: true)
             .refreshable {
                 await walletManager.refresh()
+                await shrincs.refresh()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 fixedTopSection
@@ -128,6 +130,7 @@ struct MainWalletView: View {
             .task {
                 vault.attach(to: walletManager)
                 await vault.refresh()
+                await shrincs.attach(to: walletManager)
             }
             // The scanner closes itself on a good read; what it read goes to
             // the Send tab only once this sheet is gone.
@@ -426,7 +429,7 @@ struct MainWalletView: View {
             if walletManager.isRuntimeReady {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("Vault")
-                    VaultRow(status: vault.status) {
+                    VaultRow(status: vault.status ?? shrincs.vaultRowStatus) {
                         HapticFeedback.selection()
                         showsVault = true
                     }
@@ -526,12 +529,22 @@ struct MainWalletView: View {
 
     // MARK: - Recent payments
 
+    /// On-chain Bitcoin transactions merged with live Liquid SHRINCS vault activity.
+    private var combinedTransactions: [WalletTransaction] {
+        var seen = Set<String>()
+        var merged: [WalletTransaction] = []
+        for tx in walletManager.transactions + shrincs.transactions where seen.insert(tx.id).inserted {
+            merged.append(tx)
+        }
+        return merged.sorted { $0.date > $1.date }
+    }
+
     /// The rows home shows: the held set while a beat is pending, each row
     /// rendered from the wallet's current copy of it.
     private var recentItems: [WalletTransaction] {
         guard let shown = arrival.shown else { return liveRecentItems }
         let live = Dictionary(
-            walletManager.transactions.map { ($0.id, $0) },
+            combinedTransactions.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         return shown.rows.compactMap { live[$0.id] ?? arrival.cachedRow(id: $0.id) }
@@ -539,7 +552,7 @@ struct MainWalletView: View {
 
     private var liveRecentItems: [WalletTransaction] {
         HomeActivity.recentTransactions(
-            from: walletManager.transactions,
+            from: combinedTransactions,
             limit: recentRowCap
         )
     }

@@ -1,3 +1,4 @@
+import ShrincsKit
 import SwiftUI
 
 /// A transaction's receipt: status, amount, network fee (for a payment this
@@ -17,6 +18,7 @@ struct TransactionDetailView: View {
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var espresso = EspressoChecks.shared
     @ObservedObject private var vault = VaultManager.shared
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var contentHeight: CGFloat = 0
@@ -29,10 +31,17 @@ struct TransactionDetailView: View {
         self.seed = transaction
     }
 
-    /// Live row from the wallet when present; falls back to the open-time seed.
+    /// Live row from the wallet (or the Liquid SHRINCS vault) when present;
+    /// falls back to the open-time seed.
     private var transaction: WalletTransaction {
         let id = shownID ?? seed.id
-        return walletManager.transactions.first { $0.id == id } ?? seed
+        return walletManager.transactions.first { $0.id == id }
+            ?? shrincs.transactions.first { $0.id == id }
+            ?? seed
+    }
+
+    private var isShrincsTransaction: Bool {
+        shrincs.isShrincsTransaction(transaction.id)
     }
 
     private var vaultMove: VaultMove? { vault.move(for: transaction) }
@@ -77,9 +86,16 @@ struct TransactionDetailView: View {
                 try? await Task.sleep(for: .seconds(EspressoChecks.interval))
             }
         }
+        .task(id: "blockstream.\(shown.id)") {
+            guard isShrincsTransaction else { return }
+            await shrincs.refreshRecentBlocks()
+            if shrincs.blockstreamSpendTxid(forTransaction: shown.id) != nil {
+                await shrincs.lookUpBlockstreamCheck(forTransaction: shown.id)
+            }
+        }
         .task(id: shown.id) {
             let transaction = transaction
-            guard transaction.isUnsettled, transaction.type == .outgoing else { return }
+            guard !isShrincsTransaction, transaction.isUnsettled, transaction.type == .outgoing else { return }
             expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee, sentAt: transaction.date)
         }
     }
@@ -111,7 +127,10 @@ struct TransactionDetailView: View {
             // waiting beside the newest blocks, landing in place when its
             // block comes, and settled, its green block alone, once its block
             // has left the strip.
-            BlockConfirmationCard(story: story, blocks: walletManager.recentBlocks)
+            BlockConfirmationCard(
+                story: story,
+                blocks: isShrincsTransaction ? shrincs.recentBlocks : walletManager.recentBlocks
+            )
                 .accessibilityIdentifier(transaction.isUnsettled ? "transaction-detail-pending" : "transaction-detail-status")
 
             // Detail rows on canvas, led by Status + Date. Type is omitted:
@@ -135,7 +154,7 @@ struct TransactionDetailView: View {
 
     @ViewBuilder
     private var explorerLink: some View {
-        if let explorerURL = walletManager.network.transactionExplorerURL(txid: transaction.id) {
+        if let explorerURL {
             PaymentExplorerLink(
                 label: "View transaction in block explorer",
                 url: explorerURL,
@@ -145,7 +164,8 @@ struct TransactionDetailView: View {
         }
     }
 
-    /// A vault's payments: what Espresso's own list says about the vault,
+    /// A vault's payments: what Espresso's own list (Bitcoin PQSB) or
+    /// Blockstream's Liquid Esplora (Liquid SHRINCS) says about the vault,
     /// once its bitcoin is moving back out.
     @ViewBuilder
     private var espressoSection: some View {
@@ -155,7 +175,27 @@ struct TransactionDetailView: View {
                 isLooking: espresso.isLooking,
                 onLookAgain: { Task { await espresso.lookUp(force: true) } }
             )
+        } else if let blockstreamState {
+            BlockstreamCheckSection(
+                state: blockstreamState,
+                network: shrincs.state.network,
+                isLooking: shrincs.isLookingUpBlockstream,
+                onLookAgain: {
+                    Task { await shrincs.lookUpBlockstreamCheck(forTransaction: transaction.id, force: true) }
+                }
+            )
         }
+    }
+
+    private var explorerURL: URL? {
+        if isShrincsTransaction {
+            return shrincs.state.network.explorerTransactionURL(txid: transaction.id)
+        }
+        return walletManager.network.transactionExplorerURL(txid: transaction.id)
+    }
+
+    private var blockstreamState: BlockstreamCheckState? {
+        shrincs.blockstreamState(forTransaction: transaction.id)
     }
 
     private func copyRow(_ label: String, value: String, copyValue: String) -> some View {

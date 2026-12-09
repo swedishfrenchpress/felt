@@ -4,6 +4,7 @@ import SwiftUI
 struct HistoryView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
+    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum FilterMode: String, CaseIterable, Identifiable {
@@ -60,7 +61,7 @@ struct HistoryView: View {
         if hasBuiltCache {
             return (cachedSections, cachedFiltered.count, cachedFirstId)
         }
-        let initialFiltered = computeFiltered(walletManager.transactions)
+        let initialFiltered = computeFiltered(allTransactions)
         let initialVisible = Array(initialFiltered.prefix(visibleCount))
         return (sectionsWithOffsets(for: initialVisible), initialFiltered.count, initialVisible.first?.id)
     }
@@ -158,9 +159,14 @@ struct HistoryView: View {
                 // Opening History asks the server once, so a payment that just
                 // confirmed shows without a pull.
                 await walletManager.sync()
+                await shrincs.attach(to: walletManager)
             }
-            .onChange(of: walletManager.transactions) { _, transactions in
-                visibleCount = min(visibleCount, max(pageStep, transactions.count))
+            .onChange(of: walletManager.transactions) { _, _ in
+                visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
+                rebuildFiltered()
+            }
+            .onChange(of: shrincs.transactions) { _, _ in
+                visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
                 rebuildFiltered()
             }
         .bottomSheetBackdropHost()
@@ -230,6 +236,7 @@ struct HistoryView: View {
             )
             .refreshable {
                 await walletManager.refresh()
+                await shrincs.refresh()
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId {
@@ -269,7 +276,7 @@ struct HistoryView: View {
     }
 
     private func rebuildFiltered(seedTimeline: Bool = false) {
-        let txs = walletManager.transactions
+        let txs = allTransactions
         let ids = txs.map(\.id)
         if seedTimeline {
             lastTimelineIds = ids
@@ -371,6 +378,18 @@ struct HistoryView: View {
         if !thisMonth.isEmpty { groups.append(.init(title: "This Month", items: thisMonth)) }
         if !earlier.isEmpty   { groups.append(.init(title: "Earlier",    items: earlier)) }
         return groups
+    }
+
+    // MARK: - Computed Properties
+
+    /// On-chain Bitcoin transactions merged with live Liquid SHRINCS vault activity.
+    private var allTransactions: [WalletTransaction] {
+        var seen = Set<String>()
+        var merged: [WalletTransaction] = []
+        for tx in walletManager.transactions + shrincs.transactions where seen.insert(tx.id).inserted {
+            merged.append(tx)
+        }
+        return merged.sorted { $0.date > $1.date }
     }
 
     // MARK: - Empty State
