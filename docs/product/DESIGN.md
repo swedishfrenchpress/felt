@@ -1984,6 +1984,113 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
   does take seconds of the phone's cores, keeps its screen.
   <!-- 2026-12-08: the user chose Unfold knowing it signs in place, so the pushed signing screen goes away. -->
 
+### Rail accordions
+
+*Added 2026-12-09, iOS: the user asked for the move's timeline to be the
+default style for felt's explainer accordions, so the two there are, Blockstream's
+check and Espresso's check, are drawn by one component (`RailAccordion`).*
+
+- **The shape:** a soft filled card whose title row opens and folds it, and
+  under it a rail of steps drawn whole from the start: a faint cell for a step
+  to come, four small cells lighting in turn for the one under way, a solid
+  cell once done (the found colour for the step that confirms the thing, red
+  for one that did not pass), and a stretch of rail filling down to the next.
+- **When open:** while the thing is under way the card is open and fills in;
+  once settled it folds to its title and one line, and a tap opens it again,
+  with what else there is to read under the rail (the checks in plain words,
+  Statistics for nerds, the explorer link in plain text).
+- **Times, stacked:** a step's duration on the right of its title, and under
+  it, small and in the lightest grey, when it happened by the clock, to the
+  second: when it landed, or "since" when a running one began. The first
+  stamp carries the date when it was not today ("6 Dec at 17:22:00"). A step
+  to come, or one not seen happening, has neither. The user picked this
+  (Stacked) over a column of times left of the rail (Gutter) and offsets from
+  one start time (Offsets), from `dev/prototypes/vault-move-timeline/stamps.html`.
+- **No icons in circles:** a list of checks under the rail is small cells
+  and plain words (`RailCheckList`).
+- **The brand behind it** is the caller's: Blockstream's glow and ice, or
+  Espresso's sunburst and cream.
+
+### A move's timeline
+
+*Added 2026-12-09, iOS: the user's pick (Rail) from three directions
+prototyped side by side (Rail, Ring, Log), in `dev/prototypes/vault-move-timeline`.*
+When the Liquid vault's bitcoin moves back out, the move is told step by step
+in one card right under the picture's heading (`ShrincsMoveTimelineCard`, its
+times in `ShrincsMoveTimeline`). It took the place of the "Checked by
+Blockstream" section, which sat under "What is happening" and had to be
+scrolled for while the move was happening.
+
+- **When:** it arrives as felt first asks Blockstream about the spend, the
+  moment the screen moves to Sending, already open, its room opening as it
+  fades up (`FeltMotion.timelineArrival`). The picture's words keep only their
+  heading while it is there, and the timeline takes the line's room.
+- **The steps,** each a real event, never drawn for show: Sent to Liquid (how
+  long the broadcast took), Seen by Blockstream (until Blockstream's first
+  answer; asked again every 5 seconds if it could not be reached), Signature
+  checked, In a Liquid block, and on mainnet SideSwap's further blocks and
+  Bitcoin sent to your wallet. Blockstream's steps carry its mark in the
+  line's own grey, never its blue and teal. The card keeps Blockstream's
+  name, "Checked by Blockstream", and its glow (see below); SideSwap's two
+  steps are marked with an asterisk, and a note under the rail says they are
+  SideSwap's: Blockstream checks the spend on Liquid, SideSwap swaps it back.
+- **The glow:** the section's own (`BlockstreamGlow`), behind the card's top
+  right: grey until Blockstream has the spend, its blue and teal after,
+  brightest open and once every check has passed; the fill takes
+  Blockstream's ice while it is open. No glow on a check that did not pass.
+  The user asked to keep it: the header with its glow is what they liked
+  about the section the timeline replaced.
+- **The rail:** the whole route is drawn from the start, faint, and fills in.
+  A step still to come is a faint cell with a grey title and an empty line
+  that keeps its height, so the rail's pitch never changes. The step under way
+  is four small cells lighting in turn, a quarter of a second apart (five
+  times slower under Reduce Motion): the vault's cell language, not a
+  spinner. A finished step is a solid cell and draws its stretch of rail down
+  to the next (`FeltMotion.railFill`); Liquid's block and the payout light the
+  found colour.
+- **Times:** the step under way counts whole seconds; a finished step keeps
+  how long it took, so the finished card reads like a receipt. The block step
+  says when the next Liquid block is due from the newest one ("in about
+  30 s", to the ten seconds), and "any moment now" around the minute.
+- **The checks:** Blockstream's five witness checks come from one answer, so
+  they land together; on screen five small cells beside "Signature checked"
+  light 200 ms apart and the line names each as it lands. They carry no time.
+  Nothing under the row moves while they do. A check that did not pass is red.
+- **Done:** 1.6 s after the last step the card folds to one line
+  (`FeltMotion.timelineFold`): a found-colour cell, "Checked by Blockstream"
+  and "Passed all 6 checks, 2 min 12 s". A tap opens the finished timeline, Statistics for nerds and
+  the explorer link, in plain text.
+- **Receipts:** each move's timeline is kept with its spend, so the spend's
+  receipt in History shows the same card, folded. A move felt did not watch,
+  and the payment into the vault, show the same rail built from Blockstream's
+  record, with no times ("Read from Blockstream's Liquid API").
+- **Picked up partway:** a move found under way (after a restart, or sent
+  from another build) gets its timeline from what Liquid, Blockstream and
+  SideSwap still say. Steps that were done before felt saw them show no time,
+  and the card shows no total.
+- **SideSwap's step says whose wait it is:** "Waiting for SideSwap, which is
+  processing the payout" when SideSwap says Processing, never a promised
+  time. A payout once took over an hour.
+- **Where the money is:** from the moment the vault's coin is spent until
+  Done, the vault screen's amount and Home's vault row show what is moving,
+  not the empty vault, and the line under the amount says "On its way to
+  your Bitcoin wallet". On mainnet the spend's activity row stays Pending
+  until SideSwap pays out. The user found an empty vault and a finished row
+  confusing while the bitcoin was still with SideSwap.
+- **VoiceOver** reads each step as one element: its name, then where it is
+  (to come, under way for so long, done in so long) and its line.
+- The catalogue's `vault-shrincs-timeline` page shows a move running and one
+  finished, and for worst, Blockstream not reached and a check that did not
+  pass.
+- **Android** (added 2026-12-09, with the iOS version): the same card, rail,
+  words, glow and catalogue page (`ShrincsMoveTimelineCard.kt`,
+  `ShrincsMoveTimeline.kt`, Blockstream's checks read in
+  `BlockstreamEsploraCheck.kt`), with the stacked clock times (`RailStamp.kt`),
+  a move picked up partway, and the amount kept while it moves out. Liquid
+  Testnet only, so four steps and no SideSwap note. Not yet there: Statistics
+  for nerds in the opened card, the timeline on the spend's receipt, and a
+  shared rail component, since Android's Espresso check is not a rail.
+
 ### Empty states
 
 - **An empty state whose picture shows live data takes no title and no
@@ -2056,8 +2163,16 @@ come from this app. The user picked its look ("Current", a slowly turning glow
 of Espresso's sunburst) from five prototyped side by side, over four calmer
 refinements, after a review that argued against the endless turn.
 
+- **Drawn as a rail** (see Rail accordions, *amended 2026-12-09*): In a
+  Bitcoin block, On Espresso's list (with Look again while it is not there
+  yet), Spend checked (seven cells lighting as the checks land). Open while
+  under way, folded to "Checked by Espresso, Passed all 7 checks" once
+  checked. Stamped with the spend's block time and when their list had it.
 - **Where:** on the vault screen from the moment the bitcoin moves back out
-  (Moving out, Back in your wallet), in place of the "See for yourself" link,
+  (Moving out, Back in your wallet), right under the block card and in place
+  of the "See for yourself" link (*amended 2026-12-09: it sat under "What is
+  happening", where it had to be scrolled for at the moment it mattered; it
+  now arrives under the card, its room opening as it fades up*),
   and on the receipts of both of the vault's payments: the spend out from the
   moment it is sent, the payment in only once Espresso has checked the vault.
   Never while the bitcoin is moving in or protected: a vault's lock is written

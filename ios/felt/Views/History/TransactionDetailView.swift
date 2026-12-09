@@ -175,10 +175,23 @@ struct TransactionDetailView: View {
                 isLooking: espresso.isLooking,
                 onLookAgain: { Task { await espresso.lookUp(force: true) } }
             )
+        } else if let timeline = shrincs.timeline(forTransaction: transaction.id) {
+            // A move felt watched: the same timeline it showed, folded, with
+            // each step's time.
+            ShrincsMoveTimelineCard(
+                timeline: timeline,
+                check: blockstreamCheck(blockstreamState),
+                isLive: false
+            )
         } else if let blockstreamState {
-            BlockstreamCheckSection(
-                state: blockstreamState,
-                network: shrincs.state.network,
+            // A move felt did not watch, or the payment into the vault: the
+            // same rail, built from Blockstream's record, with no times.
+            let check = blockstreamCheck(blockstreamState)
+            ShrincsMoveTimelineCard(
+                timeline: .record(txid: check?.txid ?? transaction.id, state: blockstreamState, network: shrincs.state.network),
+                check: check,
+                blockstreamUnreachable: { if case .unreachable = blockstreamState { true } else { false } }(),
+                isLive: false,
                 isLooking: shrincs.isLookingUpBlockstream,
                 onLookAgain: {
                     Task { await shrincs.lookUpBlockstreamCheck(forTransaction: transaction.id, force: true) }
@@ -192,6 +205,11 @@ struct TransactionDetailView: View {
             return shrincs.state.network.explorerTransactionURL(txid: transaction.id)
         }
         return walletManager.network.transactionExplorerURL(txid: transaction.id)
+    }
+
+    private func blockstreamCheck(_ state: BlockstreamCheckState?) -> BlockstreamEsploraCheck? {
+        if case .checked(let check) = state { return check }
+        return nil
     }
 
     private var blockstreamState: BlockstreamCheckState? {

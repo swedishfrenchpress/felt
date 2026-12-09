@@ -37,9 +37,16 @@ final class ShrincsVaultUITests: XCTestCase {
         // at, in the two tests below and in `ShrincsUnfoldTests`.)
         // Done comes with the words that say it is confirmed, once Liquid's
         // light has reached the key and the ring has answered it.
+        // Once the spend is sent, the move's timeline arrives under the
+        // picture and tells each step; once it is done it folds to one line.
+        let timeline = app.descendants(matching: .any)["shrincs-move-timeline"]
+        XCTAssertTrue(timeline.waitForExistence(timeout: 20))
         let done = app.buttons["shrincs-next"]
         XCTAssertTrue(done.waitForExistence(timeout: 30))
         XCTAssertTrue(waitForStage(app, toBeginWith: "Confirmed", timeout: 2), stage(app).label)
+        let header = app.descendants(matching: .any)["shrincs-move-timeline-header"]
+        let folded = NSPredicate(format: "label CONTAINS %@", "Passed all 6 checks")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: folded, object: header)], timeout: 5), .completed, header.label)
         XCTAssertTrue(app.navigationBars["Quantum vault"].exists)
         XCTAssertFalse(app.buttons["shrincs-cancel"].exists)
 
@@ -150,7 +157,7 @@ final class ShrincsVaultUITests: XCTestCase {
         // words above it change; they must keep their height, or the row
         // jumps out from under the finger.
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: row.frame.midX, dy: before + 22)).tap()
-        let restored = NSPredicate(format: "label BEGINSWITH %@", "Seed restored")
+        let restored = NSPredicate(format: "label BEGINSWITH %@", "Seed restore, a demonstration")
         XCTAssertTrue(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: restored, object: row)], timeout: 3) == .completed, row.label)
         XCTAssertEqual(row.frame.minY, before, accuracy: 1)
     }

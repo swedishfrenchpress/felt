@@ -1,3 +1,4 @@
+import ShrincsKit
 import SwiftUI
 import VaultKit
 
@@ -29,6 +30,9 @@ enum VaultCatalogPage: String {
     case shrincsStateless = "vault-shrincs-stateless"
     case shrincsSigning = "vault-shrincs-signing"
     case shrincsBlockstream = "vault-shrincs-blockstream"
+    /// The move back out, step by step: running, finished and folded, and the
+    /// worst (a check that did not pass, Blockstream not reached).
+    case shrincsTimeline = "vault-shrincs-timeline"
 }
 
 /// Made-up vault states on a made-up chain, shared by the catalogue and the demo.
@@ -321,34 +325,41 @@ struct VaultCatalogView: View {
                 .id("shrincs-signing-\(data)")
             case .shrincsBlockstream:
                 ScrollView {
+                    // A receipt's check, built from Blockstream's record:
+                    // checked, still being read, and not reached.
                     VStack(spacing: 20) {
-                        BlockstreamCheckSection(
-                            state: .checked(Self.blockstreamCheckSample(for: data)),
-                            network: data == .worst ? .mainnet : .testnet,
-                            startsOpen: true
-                        )
-                        BlockstreamCheckSection(
-                            state: .waitingForSpend(
-                                cmr: data == .empty ? "" : ShrincsVaultState.testnetSample.cmr,
-                                prunedBytes: data == .worst ? 7_420 : 3_202,
-                                costMWU: data == .worst ? 51_451_322 : 26_388_706
-                            ),
-                            network: data == .worst ? .mainnet : .testnet,
-                            startsOpen: true
-                        )
-                        BlockstreamCheckSection(
-                            state: .unreachable(
-                                data == .worst
-                                    ? "The request timed out while connecting to blockstream.info/liquid/api/tx/61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097"
-                                    : "Offline"
-                            ),
-                            network: data == .worst ? .mainnet : .testnet,
-                            startsOpen: true
-                        )
+                        let check = Self.blockstreamCheckSample(for: data)
+                        let network: LiquidNetwork = data == .worst ? .mainnet : .testnet
+                        ForEach(Array(Self.receiptChecks(check, data: data).enumerated()), id: \.offset) { _, state in
+                            ShrincsMoveTimelineCard(
+                                timeline: .record(txid: check.txid, state: state, network: network),
+                                check: { if case .checked(let c) = state { c } else { nil } }(),
+                                blockstreamUnreachable: { if case .unreachable = state { true } else { false } }(),
+                                isLive: false,
+                                onLookAgain: {}
+                            )
+                        }
                     }
                     .padding(20)
                 }
                 .navigationTitle("Blockstream's check")
+                .navigationBarTitleDisplayMode(.inline)
+            case .shrincsTimeline:
+                ScrollView {
+                    VStack(spacing: 20) {
+                        ForEach(Array(Self.timelineSamples(for: data).enumerated()), id: \.offset) { _, sample in
+                            ShrincsMoveTimelineCard(
+                                timeline: sample.timeline,
+                                check: sample.timeline.seenAt == nil ? nil : Self.blockstreamCheckSample(for: data),
+                                blockstreamUnreachable: sample.unreachable,
+                                lastBlock: Date().addingTimeInterval(-25),
+                                isLive: sample.live
+                            )
+                        }
+                    }
+                    .padding(20)
+                }
+                .navigationTitle("Moving out")
                 .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -431,6 +442,40 @@ private extension VaultCatalogView {
         case .one, .many: .found(chainSteps: ShrincsUnfold.sampleChainSteps)
         case .demo, .worst: .grinding
         }
+    }
+
+    /// Timelines for the catalogue: one running and one finished for the data
+    /// asked for, and for worst, Blockstream not reached and a failed check.
+    static func timelineSamples(for data: CatalogData) -> [(timeline: ShrincsMoveTimeline, live: Bool, unreachable: Bool)] {
+        let swap = data != .one
+        var running = ShrincsMoveTimeline.sample(swap: swap, finished: false)
+        var finished = ShrincsMoveTimeline.sample(swap: swap)
+        switch data {
+        case .empty:
+            running.seenAt = nil
+            running.witnessChecks = nil
+            return [(running, true, false)]
+        case .worst:
+            var unreached = running
+            unreached.seenAt = nil
+            unreached.witnessChecks = nil
+            finished.witnessChecks = [true, false, true, true, true]
+            finished.sideSwapBlocks = 5
+            return [(unreached, true, true), (running, true, false), (finished, false, false)]
+        case .many:
+            finished.sideSwapBlocks = 3
+            return [(running, true, false), (finished, false, false)]
+        default:
+            return [(running, true, false), (finished, false, false)]
+        }
+    }
+
+    /// Blockstream's check on a receipt, in each state it can be in.
+    static func receiptChecks(_ check: BlockstreamEsploraCheck, data: CatalogData) -> [BlockstreamCheckState] {
+        let unreachable = data == .worst
+            ? "The request timed out while connecting to blockstream.info/liquid/api/tx/61c82cfcdcd2e506b15545da76f3cb8b635bc9283415fb8f8b6e1310fe633097"
+            : "Offline"
+        return data == .empty ? [.looking] : [.checked(check), .looking, .unreachable(unreachable)]
     }
 
     static func blockstreamCheckSample(for data: CatalogData) -> BlockstreamEsploraCheck {

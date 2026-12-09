@@ -159,6 +159,17 @@ object CashuMotion {
      */
     const val DisclosureMs = 260
 
+    // A move's timeline (DESIGN.md, "A move's timeline"), the iOS roles of the same names.
+
+    /** The timeline arriving under the vault's picture: its room opens as it fades up, on [StrongEaseOut]. */
+    const val TimelineArrivalMs = 420
+
+    /** The timeline folding to one line once the move is done, or opening again, on [StrongEaseOut]. */
+    const val TimelineFoldMs = 380
+
+    /** A finished step's stretch of rail drawing down to the next step, on [StrongEaseOut]. */
+    const val RailFillMs = 340
+
     // Espresso's check (DESIGN.md, "Espresso's check"), the iOS roles of the same names.
 
     /** The section taking or losing Espresso's cream tint as it opens or folds, on [EaseOut]. */

@@ -1,7 +1,11 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import androidx.compose.runtime.collectAsState
+import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsPath
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
@@ -79,7 +83,13 @@ enum class VaultCatalogPage(val id: String) {
     ShrincsStateless("vault-shrincs-stateless"),
 
     /** The Liquid vault held part-way through a spend, at the step its data names. */
-    ShrincsSigning("vault-shrincs-signing");
+    ShrincsSigning("vault-shrincs-signing"),
+
+    /**
+     * The move back out, step by step: running, finished and folded, and the
+     * worst (a check that did not pass, Blockstream not reached).
+     */
+    ShrincsTimeline("vault-shrincs-timeline");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -285,6 +295,28 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
             useBitcoinSymbol = useBitcoinSymbol,
             onClose = onClose,
         )
+        VaultCatalogPage.ShrincsTimeline -> {
+            val samples = remember(data) { ShrincsSamples.timelines(data) }
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background)
+                    .statusBarsPadding()
+                    .verticalScroll(rememberScrollState())
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                samples.forEach { sample ->
+                    ShrincsMoveTimelineCard(
+                        timeline = sample.timeline,
+                        check = if (sample.timeline.seenAt == null) null else ShrincsSamples.check(data),
+                        blockstreamUnreachable = sample.unreachable,
+                        lastBlockMillis = now - 25_000,
+                        isLive = sample.live,
+                    )
+                }
+            }
+        }
     }
 }
 
@@ -321,6 +353,33 @@ internal object ShrincsSamples {
             SampleActivity.One -> sample.copy(lastSigningMs = 38, stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
             SampleActivity.Demo, SampleActivity.Empty -> sample.copy(stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
         }
+    }
+
+    class TimelineSample(val timeline: ShrincsMoveTimeline, val live: Boolean, val unreachable: Boolean = false)
+
+    /**
+     * Timelines for the catalogue: one running and one finished for the data
+     * asked for, and for worst, Blockstream not reached and a failed check.
+     */
+    fun timelines(data: SampleActivity): List<TimelineSample> {
+        val running = ShrincsMoveTimeline.sample(finished = false)
+        val finished = ShrincsMoveTimeline.sample()
+        val unseen = running.copy(seenAt = null, witnessChecks = null)
+        return when (data) {
+            SampleActivity.Empty -> listOf(TimelineSample(unseen, live = true))
+            SampleActivity.Worst -> listOf(
+                TimelineSample(unseen, live = true, unreachable = true),
+                TimelineSample(running, live = true),
+                TimelineSample(finished.copy(witnessChecks = listOf(true, false, true, true, true)), live = false),
+            )
+            else -> listOf(TimelineSample(running, live = true), TimelineSample(finished, live = false))
+        }
+    }
+
+    /** Blockstream's answer for the catalogue: the real testnet spend, or one whose CMR does not match. */
+    fun check(data: SampleActivity): BlockstreamEsploraCheck {
+        val sample = BlockstreamEsploraCheck.liveTestnetSample
+        return if (data == SampleActivity.Worst) sample.copy(witnessCmrHex = "00".repeat(32)) else sample
     }
 
     fun signingStep(data: SampleActivity): ShrincsSigningStep = when (data) {

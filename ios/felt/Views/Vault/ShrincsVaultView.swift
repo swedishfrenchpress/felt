@@ -5,8 +5,8 @@ import SwiftUI
 /// and `VaultView`:
 /// - Empty: tree visual on top, title + one line, "What to know", single bottom CTA.
 /// - Active: hero amount, one line, the vault's picture and the words under
-///   it, spend rows & "Checked by Blockstream" (only once a spend exists),
-///   "What is happening", and one single bottom CTA.
+///   it, the move's timeline under them (only once a spend is sent), spend
+///   rows, "What is happening", and one single bottom CTA.
 ///
 /// A spend is signed in place: the picture's live leaf opens into its 64 hash
 /// chains and folds back (`ShrincsVaultPicture`). No screen is pushed, and the
@@ -202,11 +202,13 @@ struct ShrincsVaultView<TopAccessory: View>: View {
     private var activeBody: some View {
         VStack(spacing: 0) {
             if state.amountSats > 0 || state.stage != .funding {
+                // While it moves back out, the amount on its way, not the
+                // empty vault it left: the bitcoin is not anywhere else yet.
                 AmountLockup(
-                    parts: AmountFormatter.satsParts(state.amountSats, useBitcoinSymbol: settings.useBitcoinSymbol),
+                    parts: AmountFormatter.satsParts(controller.shownSats, useBitcoinSymbol: settings.useBitcoinSymbol),
                     role: .amountHero
                 )
-                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.valueRoll, value: state.amountSats)
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.valueRoll, value: controller.shownSats)
                 .padding(.top, HeroAmountMetrics.topInset)
                 .padding(.horizontal, HeroAmountMetrics.sideInset)
             } else {
@@ -243,12 +245,28 @@ struct ShrincsVaultView<TopAccessory: View>: View {
                     movingIn: state.stage == .funding,
                     signingMs: state.lastSigningMs,
                     progress: controller.sendProgress,
-                    swapsBack: controller.isMainnet
+                    swapsBack: controller.isMainnet,
+                    timelineBelow: timeline != nil
                 ),
                 onAnswered: { liquidAnswered = $0 }
             )
             .padding(.top, 40)
             .padding(.horizontal, 24)
+
+            // The move, step by step, right under the picture's heading: it
+            // arrives open as felt first asks Blockstream about the spend,
+            // and folds to one line once the move is done.
+            if let timeline {
+                ShrincsMoveTimelineCard(
+                    timeline: timeline,
+                    check: blockstreamCheck,
+                    blockstreamUnreachable: blockstreamUnreachable,
+                    lastBlock: controller.lastBlockTime
+                )
+                .padding(.top, 20)
+                .padding(.horizontal, 20)
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
+            }
 
             // The row keeps its place while a spend is signed, so nothing
             // under the picture moves while it plays; it only cannot be tapped.
@@ -283,20 +301,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             .padding(.top, 28)
             .padding(.horizontal, 24)
 
-            // Checked by Blockstream appears only once a SHRINCS spend has been
-            // broadcast or confirmed — exact sibling of `EspressoCheckSection`.
-            if isBroadcastOrConfirmed, state.spendTxid != nil {
-                BlockstreamCheckSection(
-                    state: controller.blockstreamCheck,
-                    network: state.network,
-                    isLooking: controller.isLookingUpBlockstream,
-                    onLookAgain: { Task { await controller.refreshBlockstreamCheck() } }
-                )
-                .padding(.top, 28)
-                .padding(.horizontal, 20)
-                .transition(.opacity)
-            }
         }
+        // The timeline's arrival opens its room as it fades up.
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival, value: timeline != nil)
         .padding(.bottom, 24)
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
@@ -572,6 +579,24 @@ struct ShrincsVaultView<TopAccessory: View>: View {
         }
     }
 
+    /// The move's timeline, once the spend is sent and felt has asked
+    /// Blockstream about it, until Done.
+    private var timeline: ShrincsMoveTimeline? {
+        guard isBroadcastOrConfirmed, let timeline = controller.moveTimeline,
+              timeline.txid == state.spendTxid, timeline.lookupStartedAt != nil else { return nil }
+        return timeline
+    }
+
+    private var blockstreamCheck: BlockstreamEsploraCheck? {
+        if case .checked(let check) = controller.blockstreamCheck, check.txid == state.spendTxid { return check }
+        return nil
+    }
+
+    private var blockstreamUnreachable: Bool {
+        if case .unreachable = controller.blockstreamCheck { return true }
+        return false
+    }
+
     private var isBroadcastOrConfirmed: Bool {
         switch state.stage {
         case .confirming, .confirmed: true
@@ -599,9 +624,9 @@ struct ShrincsVaultView<TopAccessory: View>: View {
             // words say which leaf, and that it is signing.
             "\(sats(state.feeSats)) to move back"
         case .confirming:
-            // The ring and the words under the picture say where the spend
-            // has got. The line keeps its height, so nothing under it moves.
-            Self.heldLine
+            // Where the amount above is: on its way. The timeline under the
+            // picture says which step it is at.
+            controller.isMainnet ? "On its way to your Bitcoin wallet" : "On its way out of the vault"
         case .confirmed where !liquidAnswered:
             // Said with the picture's words, once its ring has answered the key.
             Self.heldLine
