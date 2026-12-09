@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.home
 
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -91,6 +92,7 @@ internal const val SERVER_NOTICE_SPOKEN = "Couldn't reach the server. Your balan
 fun HomeScreen(
     walletManager: WalletManager,
     vaultManager: VaultManager,
+    shrincsVault: ShrincsVaultController?,
     settingsManager: SettingsManager,
     priceService: PriceService,
     onOpenHistory: () -> Unit,
@@ -105,6 +107,10 @@ fun HomeScreen(
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
     val vaultState by vaultManager.state.collectAsState()
+    val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
+    // The Bitcoin vault first; the Liquid one when it holds or moves bitcoin
+    // (as on the iPhone).
+    val shownVault = vaultState.status ?: shrincs?.homeRowStatus
     val formatter = remember { AmountFormatter() }
     val haptics = rememberWalletHaptics()
     val scope = rememberCoroutineScope()
@@ -136,8 +142,8 @@ fun HomeScreen(
             ) {
                 SectionHeader(text = "Vault")
                 VaultRow(
-                    status = vaultState.status,
-                    amount = vaultState.status?.let { formatter.formatWalletSats(it.amount, settings.useBitcoinSymbol) },
+                    status = shownVault,
+                    amount = shownVault?.let { formatter.formatWalletSats(it.amount, settings.useBitcoinSymbol) },
                     amountHidden = settings.hideBalances,
                     onClick = {
                         if (vaultReady) {
@@ -199,6 +205,7 @@ fun HomeScreen(
                 scope.launch {
                     try {
                         walletManager.refresh()
+                        shrincsVault?.refresh()
                     } finally {
                         refreshing = false
                     }

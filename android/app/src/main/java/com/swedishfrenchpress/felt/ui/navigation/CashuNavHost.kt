@@ -243,6 +243,7 @@ private fun NavGraphBuilder.tabDestinations(
         HomeScreen(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
+            shrincsVault = container.shrincsVault,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
