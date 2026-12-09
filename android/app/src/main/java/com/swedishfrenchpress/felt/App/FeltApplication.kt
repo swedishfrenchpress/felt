@@ -40,7 +40,11 @@ open class FeltApplication : Application() {
         // state. Construct it away from the main thread so
         // Application.onCreate can return immediately and Android can draw
         // the first frame.
-        startupScope.launch { publishContainer(createContainer()) }
+        startupScope.launch {
+            val container = createContainer()
+            publishContainer(container)
+            container.vaultMoveNotifier.start()
+        }
     }
 
     protected open val createContainerAutomatically: Boolean = true

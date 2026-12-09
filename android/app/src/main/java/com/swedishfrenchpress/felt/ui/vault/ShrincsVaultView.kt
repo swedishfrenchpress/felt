@@ -38,6 +38,13 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -102,12 +109,21 @@ fun ShrincsVaultView(
     onMoveIn: () -> Unit,
     onSign: (reduceMotion: Boolean) -> Unit,
     onCancel: () -> Unit,
+    /**
+     * Finishes a confirmed move: the vault goes back to empty. Called when the
+     * screen is left on a confirmed move (there is no Done to tap), and by
+     * Back to Home where there is nowhere to go back to.
+     */
     onDone: () -> Unit,
     onToggleRestore: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
     /** Blockstream could not be reached: ask it again now. */
     onLookAgain: () -> Unit = {},
+    /** The finish's Back to Home: leaves the screen. Null where there is nowhere to go (the catalogue): the finish ends in place. */
+    onBackToHome: (() -> Unit)? = null,
+    /** The finish appeared with something still on its way: ask to be allowed to say when it lands. */
+    onAskToNotify: () -> Unit = {},
     /** Above the content, under the bar: the choice between the two vaults. */
     topAccessory: (@Composable () -> Unit)? = null,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -120,17 +136,56 @@ fun ShrincsVaultView(
     val isEmpty = stage == ShrincsVaultState.Stage.Loading || stage == ShrincsVaultState.Stage.Empty
     val isSigning = stage is ShrincsVaultState.Stage.Signing
     val found = vault.signingStep.isFound
-    // The picture's words have said Liquid confirmed: the line under the amount and Done follow them.
+    // The picture's words have said Liquid confirmed: the line under the amount and the finish follow them.
     var answered by remember { mutableStateOf(true) }
 
+    // The move's finish (VaultMoveFinish). Bitcoin seen moving in while this
+    // screen is open keeps its finish once it locks, until the screen is left.
+    var heldMoveIn by remember { mutableStateOf(stage == ShrincsVaultState.Stage.Funding) }
+    LaunchedEffect(stage) { if (stage == ShrincsVaultState.Stage.Funding) heldMoveIn = true }
+    val finishReached = ShrincsFinish.reached(stage, answered, heldMoveIn)
+    val appearedAt = remember { System.currentTimeMillis() }
+    // Opened on a finished move, the finish shows at once.
+    var finishShown by remember { mutableStateOf(finishReached) }
+    var askedToNotify by remember { mutableStateOf(false) }
+    val latestStage by rememberUpdatedState(stage)
+    LaunchedEffect(finishReached) {
+        if (!finishReached) {
+            finishShown = false
+            return@LaunchedEffect
+        }
+        // Reached while watching: a moment later, once the picture has played the moment.
+        if (!finishShown && System.currentTimeMillis() - appearedAt > ShrincsFinish.OPENED_ON_IT_MS) {
+            delay(ShrincsFinish.AFTER_THE_MOMENT_MS)
+        }
+        finishShown = true
+        if (!askedToNotify && ShrincsFinish.stillOnItsWay(latestStage)) {
+            askedToNotify = true
+            onAskToNotify()
+        }
+    }
+    // A finished move resets once its screen is left: there is no Done to
+    // tap, and the vault never sits on an old move.
+    val latestOnDone by rememberUpdatedState(onDone)
+    DisposableEffect(Unit) {
+        onDispose { if (latestStage is ShrincsVaultState.Stage.Confirmed) latestOnDone() }
+    }
+    val haptics = rememberWalletHaptics()
+    val density = LocalDensity.current
+
     // One button at most, or a word while there is nothing to tap.
-    val actionKey = when (stage) {
-        ShrincsVaultState.Stage.Loading -> "loading"
-        ShrincsVaultState.Stage.Empty -> "move-in"
-        ShrincsVaultState.Stage.Funding, is ShrincsVaultState.Stage.Confirming -> "none"
-        ShrincsVaultState.Stage.Protected -> "sign"
-        is ShrincsVaultState.Stage.Signing -> if (found) "none" else "cancel"
-        is ShrincsVaultState.Stage.Confirmed -> if (answered) "done" else "none"
+    val actionKey = if (finishShown) {
+        "back"
+    } else {
+        when (stage) {
+            ShrincsVaultState.Stage.Loading -> "loading"
+            ShrincsVaultState.Stage.Empty -> "move-in"
+            ShrincsVaultState.Stage.Funding, is ShrincsVaultState.Stage.Confirming -> "none"
+            ShrincsVaultState.Stage.Protected -> "sign"
+            is ShrincsVaultState.Stage.Signing -> if (found) "none" else "cancel"
+            // The finish brings Back to Home a moment after the picture has said Liquid confirmed.
+            is ShrincsVaultState.Stage.Confirmed -> "none"
+        }
     }
     val notice = vault.errorMessage
 
@@ -140,8 +195,8 @@ fun ShrincsVaultView(
         onClose = onClose,
         contentPadding = contentPadding,
         topAccessory = topAccessory,
-        // Kept through a spend, empty while there is nothing to tap, so Done
-        // fades in after the words rather than the bar arriving with it.
+        // Kept through a spend, empty while there is nothing to tap, so Back
+        // to Home fades in after the words rather than the bar arriving with it.
         bottomBar = if (actionKey == "none" && notice == null &&
             stage !is ShrincsVaultState.Stage.Signing && stage !is ShrincsVaultState.Stage.Confirming && stage !is ShrincsVaultState.Stage.Confirmed
         ) {
@@ -153,9 +208,9 @@ fun ShrincsVaultView(
                 }
                 AnimatedContent(
                     targetState = actionKey,
-                    // Done comes last, just after the words and the line under the amount.
+                    // Back to Home comes last, just after the finish.
                     transitionSpec = {
-                        if (targetState == "done" && !reduceMotion) {
+                        if (targetState == "back" && !reduceMotion) {
                             fadeIn(tween(200, delayMillis = 120, easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f))) togetherWith fadeOut(quietSpec())
                         } else {
                             quietFade()
@@ -174,17 +229,49 @@ fun ShrincsVaultView(
                         "move-in" -> PrimaryButton("Move bitcoin in", onMoveIn, Modifier.testTag(ShrincsTags.MOVE_IN))
                         "sign" -> PrimaryButton("Move back to wallet", { onSign(reduceMotion) }, Modifier.testTag(ShrincsTags.SIGN))
                         "cancel" -> PrimaryButton("Cancel", onCancel, Modifier.testTag(ShrincsTags.CANCEL))
-                        "done" -> PrimaryButton("Done", onDone, Modifier.testTag(ShrincsTags.DONE))
+                        "back" -> PrimaryButton(
+                            "Back to Home",
+                            {
+                                haptics.perform(WalletHaptic.Selection)
+                                val leave = onBackToHome
+                                if (leave != null) {
+                                    leave()
+                                } else {
+                                    // Nowhere to go back to (the catalogue): finish here.
+                                    if (stage is ShrincsVaultState.Stage.Confirmed) onDone()
+                                    heldMoveIn = false
+                                    finishShown = false
+                                }
+                            },
+                            Modifier.testTag(ShrincsTags.DONE),
+                        )
                         else -> Spacer(Modifier.fillMaxWidth())
                     }
                 }
             }
         },
     ) {
-        if (isEmpty) {
-            EmptyBody(state)
-        } else {
-            ActiveBody(
+        AnimatedContent(
+            targetState = finishShown,
+            // The finish fades up 6 dp on the timeline's arrival; leaving it, a plain fade.
+            transitionSpec = {
+                val arrival = tween<Float>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
+                if (targetState && !reduceMotion) {
+                    (fadeIn(arrival) + slideInVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)) { with(density) { 6.dp.roundToPx() } }) togetherWith
+                        fadeOut(arrival)
+                } else {
+                    fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
+                }
+            },
+            label = "shrincs-finish",
+        ) { shown ->
+            Column(Modifier.fillMaxWidth()) {
+                if (shown) {
+                    FinishBody(vault = vault, sats = sats)
+                } else if (isEmpty) {
+                    EmptyBody(state)
+                } else {
+                    ActiveBody(
                 vault = vault,
                 sats = sats,
                 formatter = formatter,
@@ -194,11 +281,45 @@ fun ShrincsVaultView(
                 onAnswered = { answered = it },
                 onToggleRestore = onToggleRestore,
                 onCopyTransactionId = onCopyTransactionId,
-                onOpenLink = onOpenLink,
-                onLookAgain = onLookAgain,
-            )
+                        onOpenLink = onOpenLink,
+                        onLookAgain = onLookAgain,
+                    )
+                }
+            }
         }
     }
+}
+
+/** The move's finish: the padlock, Move complete, the amount and one line, and for a move out Blockstream's card. */
+@Composable
+private fun FinishBody(vault: ShrincsVaultSnapshot, sats: (Long) -> String) {
+    val state = vault.state
+    val stage = state.stage
+    val timeline = shownTimeline(vault).takeIf { ShrincsFinish.movingOut(stage) }
+    VaultMoveFinish(
+        movingOut = ShrincsFinish.movingOut(stage),
+        landed = ShrincsFinish.landed(stage),
+        words = ShrincsFinish.words(state, sats),
+        below = timeline?.let { shown ->
+            {
+                ShrincsMoveTimelineCard(
+                    timeline = shown,
+                    check = vault.blockstreamCheck?.takeIf { it.txid == shown.txid },
+                    blockstreamUnreachable = vault.blockstreamUnreachable,
+                    lastBlockMillis = vault.lastBlockMillis,
+                    network = state.network,
+                    isLooking = vault.isLookingUpBlockstream,
+                )
+            }
+        },
+    )
+}
+
+/** The move's timeline, once the spend is sent and felt has asked Blockstream about it, until the move is finished with. */
+private fun shownTimeline(vault: ShrincsVaultSnapshot): ShrincsMoveTimeline? {
+    val state = vault.state
+    val sent = state.stage is ShrincsVaultState.Stage.Confirming || state.stage is ShrincsVaultState.Stage.Confirmed
+    return vault.moveTimeline?.takeIf { sent && it.txid == state.spendTxid && it.lookupStartedAt != null }
 }
 
 @Composable

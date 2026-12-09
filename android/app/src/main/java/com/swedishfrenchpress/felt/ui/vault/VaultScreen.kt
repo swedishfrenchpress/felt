@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.ui.vault
 
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import com.swedishfrenchpress.felt.Core.Vault.rememberVaultNotificationAsk
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -234,6 +235,7 @@ private fun ShrincsVaultRoute(
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val copy = rememberCopyAction()
+    val askToNotify = rememberVaultNotificationAsk()
     // Fresh on the way in. While bitcoin is moving, the vault keeps looking
     // for itself on every screen (ShrincsVaultController.startWatching).
     LaunchedEffect(controller) { controller.refresh() }
@@ -244,10 +246,10 @@ private fun ShrincsVaultRoute(
         onMoveIn = controller::fundFromFaucet,
         onSign = controller::signAndMoveBack,
         onCancel = controller::cancelSigning,
-        onDone = {
-            controller.resetAfterConfirm()
-            onClose()
-        },
+        // The finish's Back to Home leaves; a confirmed move resets once the screen is left.
+        onDone = controller::resetAfterConfirm,
+        onBackToHome = onClose,
+        onAskToNotify = askToNotify,
         onToggleRestore = controller::toggleSeedRestore,
         onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
