@@ -190,63 +190,117 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   .hero h1 { font-size: 38px; }
 }
 
-/* ── Experiments: each one a closed box that opens to reveal its story */
+/* ── Experiments: an index of names. Each one opens like an accordion to
+   show its story, which ends with a card to the experiment's own page. */
 
-.exp-intro { display: grid; justify-items: center; text-align: center; padding-block: clamp(120px, 17vh, 184px) clamp(36px, 5vh, 52px); }
-.exp-head { display: grid; justify-items: center; }
-.exp + .exp .exp-head { padding-top: 12px; }
+.exp-intro { display: grid; justify-items: center; text-align: center; padding-block: clamp(120px, 17vh, 184px) clamp(28px, 4vh, 44px); }
 .exp-intro .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; }
+.exp-head > .exp-card { max-width: 58rem; margin-inline: auto; }
 
 .exp-card {
-  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(18px, 3vw, 32px);
-  width: 100%; max-width: 46rem; padding: clamp(18px, 3vw, 28px);
-  border: 0; border-radius: 28px; background: #101012; color: var(--ink);
+  display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: clamp(18px, 3vw, 36px);
+  width: 100%; padding: 22px 0; border: 0; background: none; color: var(--ink);
   font: inherit; text-align: left; cursor: pointer;
-  transition: background-color 200ms ease, transform 160ms var(--ease-out);
+  transition: opacity 240ms ease;
 }
-@media (hover: hover) and (pointer: fine) { .exp-card:hover { background: #161619; } }
-.exp-card:active { transform: scale(0.99); }
-.exp-card:focus-visible { border-radius: 28px; outline-offset: 4px; }
+button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
+/* Pointing at one name quiets the others. */
+@media (hover: hover) and (pointer: fine) {
+  .experiments:has(button.exp-card:hover) .exp-card:not(:hover) { opacity: 0.42; }
+}
 
-.exp-lock { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 2px; width: clamp(58px, 7vw, 72px); aspect-ratio: 1; }
+.exp-lock { display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr); gap: 2px; width: clamp(52px, 6vw, 64px); aspect-ratio: 1; }
 .exp-lock i { border-radius: 28%; background: var(--ink); opacity: 0.16; transition: opacity 260ms var(--ease-out); }
 .exp-lock i.body { opacity: 0.9; }
 .exp-lock i.shackle { opacity: 0.9; }
 .exp.open .exp-lock i.shackle { opacity: 1; }
+/* An experiment without its own picture yet. */
+.exp-square { width: clamp(52px, 6vw, 64px); aspect-ratio: 1; border-radius: 22%; background: #2c2c2e; }
 
-.exp-text { display: grid; gap: 4px; min-width: 0; }
-.exp-title { font-family: var(--display); font-size: clamp(22px, 2.4vw, 28px); line-height: 1.15; font-weight: 600; letter-spacing: -0.006em; }
-.exp-sub { font-size: 15px; line-height: 1.45; letter-spacing: -0.012em; color: var(--ink-2); text-wrap: pretty; }
+.exp-text { display: grid; gap: 6px; min-width: 0; }
+.exp-title { font-family: var(--display); font-size: clamp(30px, 4.4vw, 52px); line-height: 1.04; font-weight: 600; letter-spacing: -0.014em; }
+.exp-sub { max-width: 36em; font-size: 16px; line-height: 1.45; letter-spacing: -0.012em; color: var(--ink-2); text-wrap: pretty; }
 /* Both labels share one cell, so the column is as wide as the wider one and
    the text beside it never re-wraps when the label changes. */
-.exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; }
+.exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; white-space: nowrap; }
 .exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out); }
 .exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; }
 .exp.open .exp-act .when-open { opacity: 1; }
+.exp-soon .exp-card { cursor: default; }
+.exp-soon .exp-act { color: var(--ink-2); font-weight: 400; }
 
 .js .exp-body { display: none; }
-.js .exp.open .exp-body { display: block; }
+.js .exp.open .exp-body, .js .exp-body.folding { display: block; }
+.exp-body.folding { overflow: hidden; }
 html:not(.js) .exp-act, html:not(.js) .exp-end { display: none; }
 html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 
-.exp-end { display: grid; justify-items: center; padding-top: clamp(56px, 8vh, 88px); }
-.exp-close {
-  min-height: 44px; padding: 0 20px; border: 0; border-radius: 999px;
-  background: rgba(118, 118, 128, 0.24); color: var(--ink);
-  font: 600 15px/1 var(--sans); letter-spacing: -0.016em; cursor: pointer;
+/* The card to the experiment's own page, after its story. */
+.exp-more { padding-top: clamp(40px, 6vh, 64px); }
+.exp-feature {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: clamp(24px, 5vw, 64px); align-items: center;
+  max-width: 58rem; margin-inline: auto; padding: clamp(24px, 4vw, 48px);
+  border-radius: 32px; background: #101012; color: var(--ink); text-decoration: none;
   transition: background-color 200ms ease, transform 160ms var(--ease-out);
 }
-@media (hover: hover) and (pointer: fine) { .exp-close:hover { background: rgba(118, 118, 128, 0.34); } }
+@media (hover: hover) and (pointer: fine) { .exp-feature:hover { background: #141417; } }
+.exp-feature:active { transform: scale(0.99); }
+.exp-feature:focus-visible { border-radius: 32px; outline-offset: 4px; }
+.exp-feature-text { display: grid; justify-items: start; }
+.exp-feature-title { font-family: var(--display); font-size: clamp(28px, 3.4vw, 40px); line-height: 1.08; font-weight: 600; letter-spacing: -0.012em; text-wrap: balance; }
+.exp-feature-sub { margin-top: 12px; max-width: 26em; color: var(--ink-2); text-wrap: pretty; }
+.exp-feature-go { margin-top: 22px; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; }
+.exp-cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
+.exp-cells i { aspect-ratio: 1; border-radius: 26%; background: var(--ink); opacity: 0.14; transition: opacity 220ms var(--ease-out), background-color 220ms var(--ease-out); }
+.exp-cells i.fit { opacity: 1; background: var(--green); }
+
+.exp-end { display: grid; justify-items: center; padding-top: clamp(40px, 6vh, 64px); }
+/* An X drawn in felt's cells: five by five, the two diagonals lit. */
+.x-cells { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; width: 21px; aspect-ratio: 1; }
+.x-cells i { border-radius: 28%; background: var(--ink); opacity: 0; }
+.x-cells i.on { opacity: 1; }
+.exp-act > .x-cells { align-self: center; justify-self: end; }
+
+/* Under the story, closing is the X alone, on a 44 point target. */
+.exp-close {
+  display: grid; place-items: center; width: 44px; height: 44px; padding: 0; border: 0; border-radius: 12px;
+  background: none; color: var(--ink); cursor: pointer;
+  opacity: 0.7;
+  transition: opacity 160ms ease, transform 160ms var(--ease-out);
+}
+.exp-close .x-cells { width: 26px; }
+@media (hover: hover) and (pointer: fine) { .exp-close:hover { opacity: 1; } }
 .exp-close:active { transform: scale(0.97); }
 
+/* The button back on How the vault works keeps its pill. */
+.how-back .exp-close {
+  display: inline-flex; width: auto; height: auto; min-height: 44px; padding: 0 20px; border-radius: 999px;
+  background: rgba(118, 118, 128, 0.24); opacity: 1; text-decoration: none;
+  font: 600 15px/1 var(--sans); letter-spacing: -0.016em;
+  transition: background-color 200ms ease, transform 160ms var(--ease-out);
+}
+@media (hover: hover) and (pointer: fine) { .how-back .exp-close:hover { background: rgba(118, 118, 128, 0.34); } }
+.how-back .exp-close:active { transform: scale(0.97); }
+
+@media (max-width: 760px) {
+  .exp-feature { grid-template-columns: minmax(0, 1fr); }
+  .exp-cells { max-width: 320px; }
+}
 @media (max-width: 560px) {
   .exp-card { grid-template-columns: auto minmax(0, 1fr); align-items: start; }
   .exp-act { grid-column: 2; }
+  .exp-act > .x-cells { justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .exp-card, .exp-close { transition: none; }
-  .exp-card:active, .exp-close:active { transform: none; }
+  .exp-card, .exp-close, .exp-feature { transition: none; }
+  .exp-close:active, .exp-feature:active { transform: none; }
 }
+
+/* ── How the vault works, on its own page: the title is the page's hero, so
+   the Tulip theme shows it alone, and the section follows without its own. */
+.page-how .hero { padding-top: clamp(64px, 11vh, 120px); }
+.page-how .how { padding-top: clamp(20px, 3vh, 32px); }
+.how-back { display: grid; justify-items: center; padding-top: clamp(72px, 11vh, 120px); }
 
 /* ── 4-beat scroll-scrubbed story stage */
 
@@ -254,15 +308,9 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
   position: relative;
   margin-top: clamp(24px, 4vh, 48px);
 }
-.js .story {
-  height: 460vh;
-  height: 460svh;
-}
+/* The story is an ordinary section, as tall as what is on it: it plays by
+   itself and never holds the page's scroll. */
 .js .story .pin {
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  height: 100svh;
   display: grid;
   align-items: center;
 }
@@ -607,16 +655,9 @@ html:not(.js) .beats { display: grid; gap: 36px; }
 html:not(.js) .beat { grid-area: auto; }
 
 @media (max-width: 860px) {
-  .js .story .pin {
-    top: var(--bar);
-    height: calc(100vh - var(--bar));
-    height: calc(100svh - var(--bar));
-    align-items: stretch;
-  }
   .stage-grid {
-    height: 100%;
     grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-rows: auto auto;
     align-items: center;
     gap: 14px;
     padding-top: 10px;
@@ -644,17 +685,13 @@ html:not(.js) .beat { grid-area: auto; }
   .unlock-meter { display: none; }
   .scrub-blocks { margin-top: 14px; }
   .highlight-stage {
-    height: 100%;
-    min-height: 0;
     width: 100%;
     display: grid;
     place-items: center;
   }
   .highlight-frame {
-    height: 100%;
-    width: auto;
-    max-width: min(360px, 86vw);
-    max-height: 360px;
+    width: min(360px, 86vw);
+    height: auto;
   }
 }
 
@@ -695,9 +732,9 @@ html:not(.js) .beat { grid-area: auto; }
    lock in Espresso's terms. */
 
 .how { padding-block: clamp(112px, 16vh, 180px) 0; }
-.how p, .how h3, .how h4 { margin: 0; text-wrap: pretty; }
-.how h3 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; letter-spacing: -0.006em; text-wrap: balance; }
-.how h4 { font-size: 19px; line-height: 1.25; font-weight: 600; }
+.how p, .how h2, .how h3 { margin: 0; text-wrap: pretty; }
+.how h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; letter-spacing: -0.006em; text-wrap: balance; }
+.how h3 { font-size: 19px; line-height: 1.25; font-weight: 600; }
 .how .tiny { font-size: 13px; line-height: 1.5; letter-spacing: -0.008em; color: var(--ink-2); }
 .how .fig { font-family: var(--display); font-size: clamp(28px, 3.2vw, 38px); line-height: 1.15; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ink); }
 .how .fig small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.022em; color: var(--ink-2); }
@@ -746,7 +783,7 @@ html:not(.js) .beat { grid-area: auto; }
 .clip video { width: 100%; height: auto; aspect-ratio: 690 / 1080; }
 .readout { display: grid; gap: 30px; min-width: 0; }
 .readout p { color: var(--ink-2); }
-.readout h3 + p { margin-top: 0.6em; }
+.readout h2 + p { margin-top: 0.6em; }
 .pairfig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .pairfig > div { display: grid; align-content: start; gap: 2px; }
 .times { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
@@ -755,7 +792,7 @@ html:not(.js) .beat { grid-area: auto; }
 .g256 i.on { opacity: 0.9; }
 .simple .recorded { max-width: 44rem; margin-top: 14px; text-align: center; text-wrap: balance; }
 .simple .under { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 96px); align-items: center; padding-top: clamp(64px, 10vh, 104px); }
-.simple .under h3 { color: var(--ink); }
+.simple .under h2 { color: var(--ink); }
 .facts { display: grid; gap: clamp(36px, 5vh, 52px); }
 .how .prose { max-width: 36rem; display: grid; gap: 1.1em; color: var(--ink-2); }
 
@@ -784,7 +821,7 @@ html:not(.js) .beat { grid-area: auto; }
 .chap .words { display: grid; gap: 14px; align-content: start; min-width: 0; }
 .chap .words p { color: var(--ink-2); font-size: 16px; line-height: 1.55; }
 .chap.wide .words { max-width: 46rem; }
-.chap .words h4 { margin-top: 8px; }
+.chap .words h3 { margin-top: 8px; }
 .chap .show { display: grid; gap: 16px; align-content: center; min-width: 0; }
 .chap .words .src { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; font-size: 13px; }
 .how code, .how pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.86em; letter-spacing: -0.01em; }
