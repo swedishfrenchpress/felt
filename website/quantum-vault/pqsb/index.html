@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
-<link rel="stylesheet" href="/styles.css?v=73">
+<link rel="stylesheet" href="/styles.css?v=74">
 <script>document.documentElement.classList.add("js");</script>
 </head>
 <body class="page-how">
@@ -59,6 +59,99 @@
   <section class="wrap hero">
     <h1>Bitcoin PQSB</h1>
     <p class="lede">felt's first quantum vault, on Bitcoin today.</p>
+  </section>
+
+  <!-- The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
+       plays by itself while on screen, and the tabs start any step. -->
+  <section class="story" id="story" aria-label="How the Bitcoin PQSB vault works, step by step">
+    <div class="pin">
+      <div class="wrap stage-grid">
+        <div class="story-copy">
+          <nav class="beat-rail" aria-label="Vault steps">
+            <button type="button" class="beat-pill active" data-beat="0" aria-current="step"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Deposit</span></button>
+            <button type="button" class="beat-pill" data-beat="1"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Sealed</span></button>
+            <button type="button" class="beat-pill" data-beat="2"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Unlock</span></button>
+            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Settled</span></button>
+          </nav>
+
+          <div class="beats">
+            <article class="beat on" data-beat="0">
+              <h2>Move bitcoin into the vault.</h2>
+              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault. It settles on Bitcoin in one block, under the same seed phrase.</p>
+            </article>
+
+            <article class="beat" data-beat="1">
+              <h2>Locked by 79 hashes, not just a key.</h2>
+              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today, with no soft fork required.</p>
+            </article>
+
+            <article class="beat" data-beat="2">
+              <h2>Your phone finds the 9 secrets that fit.</h2>
+              <p class="lede">To open the vault, your phone hashes millions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
+              <div class="unlock-meter" id="unlock-meter" aria-hidden="true">
+                <div class="unlock-strip" id="unlock-strip"></div>
+                <div class="unlock-readout">
+                  <span class="unlock-tries" id="unlock-tries">0 tries</span>
+                  <span class="unlock-status" id="unlock-status">Searching 79 secrets</span>
+                </div>
+              </div>
+            </article>
+
+            <article class="beat" data-beat="3">
+              <h2>Back in your wallet, one block later.</h2>
+              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance, and the used vault retires.</p>
+            </article>
+          </div>
+
+          <div class="scrub-blocks" id="scrub-blocks" role="group" aria-label="Vault steps progress">
+            <button type="button" class="scrub-block active" data-beat="0" aria-label="Deposit" aria-current="step">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><span class="scrub-block-dot"></span></span>
+              <span class="scrub-block-label">Deposit</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="1" aria-label="Sealed">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="11" viewBox="0 0 10 11" fill="none" aria-hidden="true"><path d="M2.6 4.8V3.4a2.4 2.4 0 1 1 4.8 0v1.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><rect x="1.6" y="4.8" width="6.8" height="5.2" rx="1.6" fill="currentColor"/></svg></span>
+              <span class="scrub-block-label">Sealed</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="2" aria-label="Unlock">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x=".5" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y=".5" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="7.2" width="2.3" height="2.3" rx=".7"/></svg></span>
+              <span class="scrub-block-label">Unlock</span>
+            </button>
+            <span class="scrub-block-link" aria-hidden="true"></span>
+            <button type="button" class="scrub-block" data-beat="3" aria-label="Settled">
+              <span class="scrub-block-fill" aria-hidden="true"></span>
+              <span class="scrub-block-edge" aria-hidden="true"></span>
+              <span class="scrub-block-glyph" aria-hidden="true"><svg width="11" height="10" viewBox="0 0 11 10" fill="none" aria-hidden="true"><path d="M2 5.4 4.4 7.8 9.2 2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
+              <span class="scrub-block-label">Settled</span>
+            </button>
+          </div>
+        </div>
+
+        <figure class="highlight-stage" aria-live="polite">
+          <div class="highlight-frame">
+            <video class="on" muted playsinline preload="auto" poster="/media/vault-deposit.jpg" width="720" height="720" aria-label="felt depositing 21,000 sat into the quantum vault and waiting for a block">
+              <source src="/media/vault-deposit.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="/media/vault-seal.jpg" width="720" height="720" aria-label="The vault block confirming through four blocks and morphing into the 79-cell padlock grid">
+              <source src="/media/vault-seal.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="/media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching millions of tries until nine cells light green">
+              <source src="/media/vault-unlock.mp4" type="video/mp4">
+            </video>
+            <video muted playsinline preload="auto" poster="/media/vault-out.jpg" width="720" height="720" aria-label="The unlocked bitcoin confirming in a green block and settling back into the wallet">
+              <source src="/media/vault-out.mp4" type="video/mp4">
+            </video>
+          </div>
+        </figure>
+      </div>
+    </div>
   </section>
 
   <section class="wrap how" id="how">
@@ -342,7 +435,7 @@ OP_CHECKSIGVERIFY</code></pre>
       <div>
         <p class="group">The vault</p>
         <ul>
-          <li><a href="/#story">How it opens</a></li>
+          <li><a href="#story">How it opens</a></li>
           <li><a href="/quantum-vault/how-it-works">Both quantum vaults</a></li>
           <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
         </ul>
@@ -501,6 +594,273 @@ OP_CHECKSIGVERIFY</code></pre>
     }
     addEventListener("hashchange", fromHash);
     fromHash();
+  })();
+
+  // The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
+  // plays by itself while it is on screen, with no hold on the page's scroll:
+  // each step's recording plays through, then the next step starts, and the
+  // story stops on the last. The tabs above, and the blocks under the
+  // recording, start any step; dragging inside the current block moves
+  // through its recording. Off screen, or in a hidden tab, it pauses and
+  // picks up where it was. With Reduce Motion nothing plays: each step shows
+  // its still and its finished state, and the tabs move between them.
+  (function () {
+    var sec = document.getElementById("story");
+    if (!sec) return;
+    var beats = [].slice.call(sec.querySelectorAll(".beat"));
+    var pills = [].slice.call(sec.querySelectorAll(".beat-pill"));
+    var vids = [].slice.call(sec.querySelectorAll("video"));
+    var scrubBlocks = [].slice.call(sec.querySelectorAll(".scrub-block"));
+    var scrubLinks = [].slice.call(sec.querySelectorAll(".scrub-block-link"));
+    var scrubFills = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-fill"); });
+    var scrubEdges = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-edge"); });
+    var unlockStrip = document.getElementById("unlock-strip");
+    var unlockTries = document.getElementById("unlock-tries");
+    var unlockStatus = document.getElementById("unlock-status");
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var FALLBACK = 9; // seconds a step lasts if its recording cannot play
+
+    // A 3 by 3 meter in each tab, whose cells light as its step plays.
+    var pillCells = [], pillOrder = [];
+    var seed = 31; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+    pills.forEach(function (btn) {
+      var box = btn.querySelector(".beat-cells");
+      var cells = [], ord = [];
+      for (var i = 0; i < 9; i++) {
+        var el = document.createElement("i");
+        box.appendChild(el);
+        cells.push(el);
+        ord.push(i);
+      }
+      for (i = 8; i > 0; i--) {
+        var j = Math.floor(rand() * (i + 1)), tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
+      }
+      pillCells.push(cells);
+      pillOrder.push(ord);
+    });
+
+    // The 79-cell strip for Unlock: the search, then the nine that fit.
+    var uCells = [];
+    var U_WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
+    var U_WIN_SET = {};
+    U_WINNERS.forEach(function (idx) { U_WIN_SET[idx] = true; });
+    if (unlockStrip) {
+      for (var u = 0; u < 79; u++) {
+        var uc = document.createElement("i");
+        unlockStrip.appendChild(uc);
+        uCells.push(uc);
+      }
+    }
+    var lastUnlockKey = "";
+    function updateUnlockTelemetry(localP) {
+      if (!uCells.length || !unlockTries || !unlockStatus) return;
+      var foundAt = 0.80;
+      if (localP >= foundAt) {
+        var foundP = Math.min(1, (localP - foundAt) / 0.14);
+        var litWinners = Math.ceil(foundP * U_WINNERS.length);
+        var key = "F:" + litWinners;
+        if (key === lastUnlockKey) return;
+        lastUnlockKey = key;
+        uCells.forEach(function (c, i) {
+          var isWin = Boolean(U_WIN_SET[i] && U_WINNERS.indexOf(i) < litWinners);
+          c.classList.toggle("hit", isWin);
+          c.style.opacity = isWin ? "1" : "0.14";
+        });
+        unlockTries.textContent = "14.5M tries";
+        unlockStatus.textContent = "9 of 79 found";
+        unlockStatus.classList.add("found");
+      } else {
+        var searchP = Math.max(0, Math.min(1, localP / foundAt));
+        var stepKey = Math.floor(searchP * 60);
+        var skey = "S:" + stepKey;
+        if (skey === lastUnlockKey) return;
+        lastUnlockKey = skey;
+        var tries = Math.round(searchP * 14500000);
+        uCells.forEach(function (c, i) {
+          c.classList.remove("hit");
+          var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
+          var active = (h % 13) === 0;
+          c.style.opacity = searchP <= 0.01 ? "0.16" : (active ? "0.88" : "0.16");
+        });
+        unlockTries.textContent = tries >= 1000000
+          ? (tries / 1000000).toFixed(1) + "M tries"
+          : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries"));
+        unlockStatus.textContent = "Searching 79 secrets";
+        unlockStatus.classList.remove("found");
+      }
+    }
+
+    // Draw step b at progress p (0 to 1): the text, the recording shown, the
+    // tabs, the blocks and the strip. Earlier steps are full, later ones empty.
+    var shown = -1, lastPillState = ["", "", "", ""];
+    function show(b, p) {
+      if (b !== shown) {
+        shown = b;
+        beats.forEach(function (el, j) { el.classList.toggle("on", j === b); el.classList.toggle("past", j < b); });
+        vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
+        [pills, scrubBlocks].forEach(function (set) {
+          set.forEach(function (btn, j) {
+            btn.classList.toggle("active", j === b);
+            btn.classList.toggle("past", j < b);
+            if (j === b) btn.setAttribute("aria-current", "step"); else btn.removeAttribute("aria-current");
+          });
+        });
+        scrubLinks.forEach(function (lk, j) { lk.classList.toggle("done", j < b); });
+        // Move only the row of tabs, never the page.
+        var rail = sec.querySelector(".beat-rail");
+        if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b]) {
+          var row = rail.getBoundingClientRect(), pill = pills[b].getBoundingClientRect();
+          var dx = pill.left < row.left ? pill.left - row.left : pill.right > row.right ? pill.right - row.right : 0;
+          if (dx) rail.scrollBy({ left: dx, behavior: still.matches ? "auto" : "smooth" });
+        }
+      }
+      scrubBlocks.forEach(function (btn, j) {
+        var bp = j < b ? 1 : j > b ? 0 : p;
+        if (scrubFills[j]) scrubFills[j].style.transform = "scaleX(" + bp.toFixed(4) + ")";
+        if (scrubEdges[j]) scrubEdges[j].style.transform = "translateX(" + Math.max(0, Math.min(123, bp * 123)).toFixed(2) + "px)";
+      });
+      pills.forEach(function (_, j) {
+        var bp = j < b ? 1 : j > b ? 0 : p;
+        var litCount = Math.round(bp * 9);
+        var greenDone = j === 3 && bp >= 0.60;
+        var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
+        if (pKey === lastPillState[j]) return;
+        lastPillState[j] = pKey;
+        pillOrder[j].forEach(function (cellIdx, k) {
+          var c = pillCells[j][cellIdx];
+          var isOn = k < litCount;
+          c.classList.toggle("hit", isOn && greenDone);
+          c.style.opacity = isOn ? (j < b ? "0.75" : "1") : "0.18";
+        });
+      });
+      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : p);
+    }
+
+    // Playback. `at` is the current step, `done` once the last has played.
+    // A step whose recording will not play (Low Power Mode, say) runs on a
+    // clock instead, over its still.
+    var at = -1, playing = false, done = false, onScreen = false, raf = 0, dragging = false, clock = null;
+    function progress() {
+      if (clock) return Math.min(1, (clock.base + (playing ? (performance.now() - clock.from) / 1000 : 0)) / FALLBACK);
+      var v = vids[at];
+      return v && isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.currentTime / v.duration) : 0;
+    }
+    function frame() {
+      raf = 0;
+      if (at < 0) return;
+      var p = progress();
+      show(at, p);
+      if (clock && playing && p >= 1) { finish(); return; }
+      if (playing) raf = requestAnimationFrame(frame);
+    }
+    function finish() {
+      if (dragging) return;
+      if (at < beats.length - 1) { go(at + 1); return; }
+      playing = false; done = true; clock = null;
+      show(at, 1);
+    }
+    function start() {
+      if (at < 0 || done || dragging || still.matches || !onScreen || document.hidden) return;
+      playing = true;
+      if (clock) clock.from = performance.now();
+      else {
+        var v = vids[at], step = at;
+        var pr;
+        try { pr = v.play(); } catch (e) { pr = null; useClock(step); }
+        if (pr && pr.catch) pr.catch(function () { if (at === step && playing) useClock(step); });
+      }
+      if (!raf) raf = requestAnimationFrame(frame);
+    }
+    function useClock(step) {
+      var v = vids[step];
+      clock = { base: v && v.duration ? (v.currentTime / v.duration) * FALLBACK : 0, from: performance.now() };
+    }
+    function pause() {
+      if (clock && playing) { clock.base += (performance.now() - clock.from) / 1000; }
+      playing = false;
+      if (at >= 0 && vids[at] && !vids[at].paused) vids[at].pause();
+    }
+    // Start step b from its beginning.
+    function go(b) {
+      pause();
+      at = b; done = false; clock = null;
+      vids.forEach(function (v, j) { if (j !== b && !v.paused) v.pause(); });
+      if (still.matches) { show(b, 1); return; }
+      try { vids[b].currentTime = 0; } catch (e) {}
+      show(b, 0);
+      start();
+    }
+    function seek(b, p) {
+      if (clock) clock.base = p * FALLBACK;
+      else { var v = vids[b]; if (isFinite(v.duration)) { try { v.currentTime = p * v.duration; } catch (e) {} } }
+      show(b, p);
+    }
+
+    vids.forEach(function (v, idx) {
+      v.muted = true;
+      v.playsInline = true;
+      v.addEventListener("ended", function () { if (idx === at && playing) finish(); });
+    });
+
+    pills.forEach(function (btn, idx) {
+      btn.addEventListener("click", function () { go(idx); });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
+          pills[next].focus();
+          go(next);
+        }
+      });
+    });
+
+    // A block starts its step; pressing and dragging inside the current one
+    // moves through its recording, which plays on when it is let go.
+    scrubBlocks.forEach(function (btn, idx) {
+      function at_(e) { var r = btn.getBoundingClientRect(); return r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0; }
+      btn.addEventListener("pointerdown", function (e) {
+        if (e.button !== 0 && e.pointerType === "mouse") return;
+        if (idx !== at || still.matches) return;
+        dragging = true;
+        pause();
+        seek(idx, at_(e));
+        if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
+      });
+      btn.addEventListener("pointermove", function (e) { if (dragging) seek(idx, at_(e)); });
+      function release(e) {
+        if (!dragging) return;
+        dragging = false;
+        if (btn.releasePointerCapture) { try { btn.releasePointerCapture(e.pointerId); } catch (err) {} }
+        done = false;
+        start();
+      }
+      btn.addEventListener("pointerup", release);
+      btn.addEventListener("pointercancel", release);
+      btn.addEventListener("click", function () { if (idx !== at || still.matches) go(idx); });
+      btn.addEventListener("keydown", function (e) {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
+          scrubBlocks[next].focus();
+          go(next);
+        }
+      });
+    });
+
+    document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); else start(); });
+
+    // It plays while a good part of it is on screen; the first time, from the start.
+    show(0, still.matches ? 1 : 0);
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (entries) {
+        onScreen = entries[0].isIntersecting;
+        if (!onScreen) { pause(); return; }
+        if (at < 0) go(0); else start();
+      }, { threshold: 0.35 }).observe(sec);
+    } else {
+      onScreen = true;
+      go(0);
+    }
   })();
 </script>
 <script src="/tulip.js?v=1"></script>

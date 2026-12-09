@@ -270,6 +270,12 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 .exp-cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .exp-cells i { aspect-ratio: 1; border-radius: 26%; background: var(--ink); opacity: 0.14; transition: opacity 220ms var(--ease-out), background-color 220ms var(--ease-out); }
 .exp-cells i.fit { opacity: 1; background: var(--green); }
+/* The card in words only, where the story above it has already shown what
+   the card would picture. */
+.exp-feature.slim { grid-template-columns: minmax(0, 1fr) auto; padding: clamp(22px, 3vw, 32px) clamp(24px, 4vw, 40px); }
+.exp-feature.slim .exp-feature-title { font-size: clamp(22px, 2.4vw, 28px); }
+.exp-feature.slim .exp-feature-sub { margin-top: 6px; max-width: 30em; }
+.exp-feature.slim .exp-feature-go { margin-top: 0; white-space: nowrap; }
 
 .exp-end { display: grid; justify-items: center; padding-top: clamp(40px, 6vh, 64px); }
 /* An X drawn in felt's cells: five by five, the two diagonals lit. */
@@ -300,7 +306,8 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 .how-back .exp-close:active { transform: scale(0.97); }
 
 @media (max-width: 760px) {
-  .exp-feature { grid-template-columns: minmax(0, 1fr); }
+  .exp-feature, .exp-feature.slim { grid-template-columns: minmax(0, 1fr); }
+  .exp-feature.slim .exp-feature-go { margin-top: 16px; }
   .exp-cells { max-width: 320px; }
 }
 @media (max-width: 560px) {
@@ -317,7 +324,53 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
    the Tulip theme shows it alone, and the section follows without its own. */
 .page-how .hero { padding-top: clamp(64px, 11vh, 120px); }
 .page-how .how { padding-top: clamp(20px, 3vh, 32px); }
+/* On the Bitcoin PQSB page the vault's four-step story comes between them. */
+.page-how .story + .how { padding-top: clamp(72px, 11vh, 120px); }
 .how-back { display: grid; justify-items: center; padding-top: clamp(72px, 11vh, 120px); }
+
+/* ── The quantum vault's story on the home page: the wallet between felt's
+   two vaults, drawn in cells by the page's script. An empty cell is fainter
+   here (0.085) than the site's other cells, so the Liquid vault's tree and
+   its connectors stand clear of the field behind them. The script draws
+   with the same value. */
+.doors { margin-top: clamp(24px, 4vh, 48px); }
+.doors-in { max-width: 58rem; margin-inline: auto; }
+.doors-say { max-width: 24em; margin: 0 0 clamp(24px, 4vw, 40px); }
+.doors-pic { display: block; width: 100%; height: auto; overflow: visible; }
+.doors-pic .pc { fill: var(--ink); opacity: 0.085; transition: fill 300ms ease; }
+.doors-pic .pc.go { fill: var(--green); }
+/* A spent leaf is an outline, and the stateless half is in dashes. */
+.doors-pic .pc.spent { fill: none; stroke: var(--ink); stroke-width: 1.5px; }
+.doors-pic .pc.ph { fill: none; stroke: var(--ink); stroke-width: 1.2px; stroke-dasharray: 3 3; }
+.doors-pic .ln { stroke: var(--ink); stroke-opacity: 0.26; stroke-width: 1.5px; transition: stroke 200ms ease, stroke-opacity 200ms ease; }
+.doors-pic .ln.go { stroke: var(--green); stroke-opacity: 1; }
+.doors-pic .hit { fill: transparent; cursor: pointer; }
+/* Under the picture: each vault's name under its place, and the three steps
+   under the wallet. The vault the bitcoin is going to is the brighter one. */
+.doors-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(8px, 2vw, 24px); align-items: start; margin-top: clamp(16px, 2.4vw, 28px); }
+.door {
+  display: grid; gap: 4px; align-content: start; justify-items: start; padding: 0; border: 0; background: none; color: var(--ink);
+  font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer;
+  opacity: 0.6;
+  transition: opacity 200ms ease, transform 160ms var(--ease-out);
+}
+.door.end { justify-items: end; text-align: right; }
+.door.on, .doors.is-still .door { opacity: 1; }
+.door:active { transform: scale(0.99); }
+.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
+.door-name { font-family: var(--display); font-size: clamp(17px, 2.6vw, 30px); line-height: 1.1; font-weight: 600; letter-spacing: -0.012em; }
+.door-line { max-width: 15em; font-size: clamp(13px, 1.6vw, 17px); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
+.doors-steps { list-style: none; display: grid; gap: 6px; justify-items: center; margin: 0; padding: 0; font-size: clamp(13px, 1.6vw, 17px); font-weight: 600; line-height: 1.3; white-space: nowrap; }
+.doors-steps li { opacity: 0.34; transition: opacity 200ms ease; }
+.doors-steps li.on, .doors.is-still .doors-steps li { opacity: 1; }
+/* Without scripts there is no picture: the words stand as they are. */
+html:not(.js) .doors-pic { display: none; }
+html:not(.js) .door, html:not(.js) .doors-steps li { opacity: 1; }
+html:not(.js) .door { cursor: default; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .door, .doors-steps li { transition: none; }
+  .door:active { transform: none; }
+}
 
 /* ── 4-beat scroll-scrubbed story stage */
 
@@ -926,7 +979,6 @@ html:not(.js) .beat { grid-area: auto; }
 /* How the vaults work: two cards, then who made what. */
 .hub { display: grid; gap: clamp(16px, 2.4vw, 24px); padding-top: clamp(40px, 6vh, 64px); }
 .hub .exp-feature { width: 100%; max-width: 58rem; }
-.hub-soon { font-family: var(--sans); font-size: 15px; font-weight: 500; letter-spacing: -0.016em; color: var(--ink-2); white-space: nowrap; vertical-align: 0.4em; margin-left: 0.4em; }
 .hub-comb { display: block; width: min(100%, 260px); justify-self: center; }
 .independent { display: grid; gap: 16px; max-width: 44rem; padding-top: clamp(72px, 11vh, 120px); }
 .independent h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; margin: 0; }
@@ -945,9 +997,6 @@ html:not(.js) .sv-read { display: none; }
   .sv .lb { font-size: 14px; }
 }
 @media (max-width: 359px) { .sv .lb { font-size: 17px; } }
-@media (max-width: 560px) {
-  .hub-soon { display: block; margin: 6px 0 0; vertical-align: baseline; }
-}
 
 #nerd-off { justify-self: center; }
 

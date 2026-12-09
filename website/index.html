@@ -29,12 +29,13 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="styles.css?v=73">
+<link rel="stylesheet" href="styles.css?v=74">
 <script>
-  // How the vault works has its own page now. Links to its old place on this
-  // page (#how, #nerd and the parts of Nerd mode) go there.
+  // How the vault works has its own page now, and so has the vault's four-step
+  // story. Links to their old places on this page (#how, #nerd, the parts of
+  // Nerd mode and #story) go there.
   (function () {
-    var ids = ["how", "nerd", "nerd-toggle", "simple", "g256", "deep", "pool", "draw", "bits", "nerd-off"];
+    var ids = ["how", "nerd", "nerd-toggle", "simple", "g256", "deep", "pool", "draw", "bits", "nerd-off", "story"];
     var id = location.hash.slice(1);
     if (ids.indexOf(id) >= 0) location.replace("/quantum-vault/pqsb#" + id);
   })();
@@ -107,116 +108,39 @@
         <span class="exp-lock" data-glyph="padlock" aria-hidden="true"></span>
         <span class="exp-text">
           <span class="exp-title">Quantum vault</span>
-          <span class="exp-sub">Bitcoin guarded by 79 hash-locked secrets as well as a key, on Bitcoin as it is today. After a design published by Espresso Systems.</span>
+          <span class="exp-sub">Two post-quantum vaults for your bitcoin, after designs published by Espresso Systems and Blockstream Research.</span>
         </span>
         <span class="exp-act"><span class="when-shut">Open</span><span class="when-open x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></span>
       </button>
     </div>
 
     <div class="exp-body" id="vault-body">
-  <!-- The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
-       plays by itself while on screen, and the tabs start any step. -->
-  <section class="story" id="story" aria-label="How the quantum vault works, step by step">
-    <div class="pin">
-      <div class="wrap stage-grid">
-        <div class="story-copy">
-          <nav class="beat-rail" aria-label="Vault steps">
-            <button type="button" class="beat-pill active" data-beat="0" aria-current="step"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Deposit</span></button>
-            <button type="button" class="beat-pill" data-beat="1"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Sealed</span></button>
-            <button type="button" class="beat-pill" data-beat="2"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Unlock</span></button>
-            <button type="button" class="beat-pill" data-beat="3"><span class="beat-cells" aria-hidden="true"></span><span class="beat-name">Settled</span></button>
-          </nav>
-
-          <div class="beats">
-            <article class="beat on" data-beat="0">
-              <h2>Move bitcoin into the vault.</h2>
-              <p class="lede">Start with an ordinary Bitcoin wallet. Pick an amount and send it into your vault. It settles on Bitcoin in one block, under the same seed phrase.</p>
-            </article>
-
-            <article class="beat" data-beat="1">
-              <h2>Locked by 79 hashes, not just a key.</h2>
-              <p class="lede">Spending ordinary bitcoin exposes a public key. Once your deposit confirms, the vault seals it behind 79 hash-locked secrets on Bitcoin today, with no soft fork required.</p>
-            </article>
-
-            <article class="beat" data-beat="2">
-              <h2>Your phone finds the 9 secrets that fit.</h2>
-              <p class="lede">To open the vault, your phone hashes millions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
-              <div class="unlock-meter" id="unlock-meter" aria-hidden="true">
-                <div class="unlock-strip" id="unlock-strip"></div>
-                <div class="unlock-readout">
-                  <span class="unlock-tries" id="unlock-tries">0 tries</span>
-                  <span class="unlock-status" id="unlock-status">Searching 79 secrets</span>
-                </div>
-              </div>
-            </article>
-
-            <article class="beat" data-beat="3">
-              <h2>Back in your wallet, one block later.</h2>
-              <p class="lede">As soon as the 9 secrets lock in, felt broadcasts the spend. One block later the bitcoin returns to your spendable balance, and the used vault retires.</p>
-            </article>
-          </div>
-
-          <div class="scrub-blocks" id="scrub-blocks" role="group" aria-label="Vault steps progress">
-            <button type="button" class="scrub-block active" data-beat="0" aria-label="Deposit" aria-current="step">
-              <span class="scrub-block-fill" aria-hidden="true"></span>
-              <span class="scrub-block-edge" aria-hidden="true"></span>
-              <span class="scrub-block-glyph" aria-hidden="true"><span class="scrub-block-dot"></span></span>
-              <span class="scrub-block-label">Deposit</span>
-            </button>
-            <span class="scrub-block-link" aria-hidden="true"></span>
-            <button type="button" class="scrub-block" data-beat="1" aria-label="Sealed">
-              <span class="scrub-block-fill" aria-hidden="true"></span>
-              <span class="scrub-block-edge" aria-hidden="true"></span>
-              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="11" viewBox="0 0 10 11" fill="none" aria-hidden="true"><path d="M2.6 4.8V3.4a2.4 2.4 0 1 1 4.8 0v1.4" stroke="currentColor" stroke-width="1.25" stroke-linecap="round"/><rect x="1.6" y="4.8" width="6.8" height="5.2" rx="1.6" fill="currentColor"/></svg></span>
-              <span class="scrub-block-label">Sealed</span>
-            </button>
-            <span class="scrub-block-link" aria-hidden="true"></span>
-            <button type="button" class="scrub-block" data-beat="2" aria-label="Unlock">
-              <span class="scrub-block-fill" aria-hidden="true"></span>
-              <span class="scrub-block-edge" aria-hidden="true"></span>
-              <span class="scrub-block-glyph" aria-hidden="true"><svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" aria-hidden="true"><rect x=".5" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y=".5" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y=".5" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="3.85" width="2.3" height="2.3" rx=".7"/><rect x=".5" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="3.85" y="7.2" width="2.3" height="2.3" rx=".7"/><rect x="7.2" y="7.2" width="2.3" height="2.3" rx=".7"/></svg></span>
-              <span class="scrub-block-label">Unlock</span>
-            </button>
-            <span class="scrub-block-link" aria-hidden="true"></span>
-            <button type="button" class="scrub-block" data-beat="3" aria-label="Settled">
-              <span class="scrub-block-fill" aria-hidden="true"></span>
-              <span class="scrub-block-edge" aria-hidden="true"></span>
-              <span class="scrub-block-glyph" aria-hidden="true"><svg width="11" height="10" viewBox="0 0 11 10" fill="none" aria-hidden="true"><path d="M2 5.4 4.4 7.8 9.2 2.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
-              <span class="scrub-block-label">Settled</span>
-            </button>
-          </div>
-        </div>
-
-        <figure class="highlight-stage" aria-live="polite">
-          <div class="highlight-frame">
-            <video class="on" muted playsinline preload="auto" poster="media/vault-deposit.jpg" width="720" height="720" aria-label="felt depositing 21,000 sat into the quantum vault and waiting for a block">
-              <source src="media/vault-deposit.mp4" type="video/mp4">
-            </video>
-            <video muted playsinline preload="auto" poster="media/vault-seal.jpg" width="720" height="720" aria-label="The vault block confirming through four blocks and morphing into the 79-cell padlock grid">
-              <source src="media/vault-seal.mp4" type="video/mp4">
-            </video>
-            <video muted playsinline preload="auto" poster="media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching millions of tries until nine cells light green">
-              <source src="media/vault-unlock.mp4" type="video/mp4">
-            </video>
-            <video muted playsinline preload="auto" poster="media/vault-out.jpg" width="720" height="720" aria-label="The unlocked bitcoin confirming in a green block and settling back into the wallet">
-              <source src="media/vault-out.mp4" type="video/mp4">
-            </video>
-          </div>
-        </figure>
+  <!-- The vault's story in one picture: the wallet between felt's two
+       quantum vaults. Bitcoin moves into one and back, then into the other
+       and back. The page's script draws it in cells; it plays by itself
+       while on screen, and pointing at a vault, or tapping it, sends the
+       bitcoin that way. -->
+  <section class="wrap doors" id="doors" aria-label="How the quantum vaults work, in one picture">
+    <div class="doors-in">
+      <p class="lede doors-say">Move bitcoin into either vault, and move it back whenever you like.</p>
+      <svg class="doors-pic" viewBox="0 0 978 210" role="img" aria-label="The wallet between two vaults. Bitcoin moves into one and back, then into the other and back."></svg>
+      <div class="doors-row">
+        <button type="button" class="door"><span class="door-name">Bitcoin PQSB</span><span class="door-line">On Bitcoin, from a design by Espresso Systems.</span></button>
+        <ol class="doors-steps"><li>Move in</li><li>Protected</li><li>Move back</li></ol>
+        <button type="button" class="door end"><span class="door-name">Liquid SHRINCS</span><span class="door-line">On Liquid as L-BTC, from a design by Blockstream Research.</span></button>
       </div>
     </div>
   </section>
 
-      <!-- Onward to the vault's own page. With a pointer over the card, the
-           nine of its 79 secrets that fit a spend light up one by one. -->
+      <!-- Onward to the vaults' own pages. The picture above has shown both
+           vaults, so this card is words only. -->
       <div class="wrap exp-more">
-        <a class="exp-feature" href="/quantum-vault/how-it-works">
+        <a class="exp-feature slim" href="/quantum-vault/how-it-works">
           <span class="exp-feature-text">
             <span class="exp-feature-title">How the vaults work</span>
-            <span class="exp-feature-sub">felt has two quantum vaults: Bitcoin PQSB, from Espresso Systems, and Liquid SHRINCS, from Blockstream Research, coming soon. See how each works, then switch on Nerd mode.</span>
-            <span class="exp-feature-go">Read how they work</span>
+            <span class="exp-feature-sub">What each lock is made of, and what it takes to open it.</span>
           </span>
-          <span class="exp-cells" aria-hidden="true"></span>
+          <span class="exp-feature-go">Read how they work</span>
         </a>
       </div>
 
@@ -276,7 +200,7 @@
       <div data-exp="vault">
         <p class="group">The vault</p>
         <ul>
-          <li><a href="#story">How it opens</a></li>
+          <li><a href="/quantum-vault/pqsb#story">How it opens</a></li>
           <li><a href="/quantum-vault/how-it-works">How the vaults work</a></li>
           <li><a href="https://github.com/EspressoSystems/PQSB/tree/main/Paper">The design</a></li>
         </ul>
@@ -438,7 +362,7 @@
             return;
           }
           var DELAYS = [60, 110, 150];
-          [].slice.call(body.querySelectorAll(".beat-rail, .beat.on, .highlight-stage")).forEach(function (el, k) {
+          [].slice.call(body.querySelectorAll(".doors-say, .doors-pic, .doors-row")).forEach(function (el, k) {
             el.animate([{ opacity: 0, transform: "translateY(14px)" }, { opacity: 1, transform: "none" }],
               { duration: 300, delay: DELAYS[Math.min(k, 2)], easing: EASE, fill: "backwards" });
           });
@@ -512,302 +436,255 @@
     }
   })();
 
-  // The card to How the vault works: 79 cells, and the nine of them that fit
-  // a spend light up one by one, while a pointer is over the card. Without
-  // one, they light once when the card comes into view. Reduce Motion lights
-  // them all together.
+  // The quantum vault's story in one picture, drawn in cells: the wallet (the
+  // Squared f) between felt's two vaults, Bitcoin PQSB's padlock of 79 cells
+  // on the left and Liquid SHRINCS's tree on the right, each on the same nine
+  // by nine field. A light carries the bitcoin into one vault and back, then
+  // into the other, and the three steps under the wallet follow it. To open,
+  // PQSB's search runs over its cells until the nine that fit turn green;
+  // SHRINCS's next leaf signs and its hash climbs to the key. It plays while
+  // it is on screen, and pointing at a vault, or tapping it, sends the
+  // bitcoin that way. With Reduce Motion nothing travels: both vaults stand
+  // protected, and choosing one shows it opened.
   (function () {
-    var card = document.querySelector(".exp-feature");
-    var grid = card && card.querySelector(".exp-cells");
-    if (!grid) return;
+    var box = document.querySelector(".doors"), svg = box && box.querySelector(".doors-pic");
+    if (!svg) return;
+    var NS = "http://www.w3.org/2000/svg";
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var FIT = [4, 15, 22, 31, 44, 52, 60, 68, 74], cells = [], timers = [];
-    for (var i = 0; i < 79; i++) { var c = document.createElement("i"); grid.appendChild(c); cells.push(c); }
-    function light(on) {
-      timers.forEach(clearTimeout); timers = [];
-      FIT.forEach(function (n, k) {
-        if (!on || still.matches) { cells[n].classList.toggle("fit", on); return; }
-        timers.push(setTimeout(function () { cells[n].classList.add("fit"); }, k * 70));
-      });
+    var doors = [].slice.call(box.querySelectorAll(".door"));
+    var steps = [].slice.call(box.querySelectorAll(".doors-steps li"));
+
+    // Cell opacities: an empty cell of the field, a glyph with no bitcoin in
+    // it, and a glyph lit. The stylesheet draws an empty cell at the same
+    // 0.085, fainter than the site's other cells, so the tree's connectors
+    // stand clear of the field behind them.
+    var EMPTY = 0.085, GHOST = 0.36, LIT = 0.94;
+    var PITCH = 24, SIDE = 18, RIGHT = 32 * PITCH;
+    // The Squared f, and the padlock as the experiment's row draws it.
+    var F = { 1: [3, 4, 5, 6], 2: [3, 6], 3: [2, 3, 4], 4: [3], 5: [3], 6: [3], 7: [3] };
+    var BODY = { 4: [1, 2, 3, 4, 5, 6, 7], 5: [1, 2, 3, 5, 6, 7], 6: [1, 2, 3, 5, 6, 7], 7: [1, 2, 3, 4, 5, 6, 7] };
+    var SHUT = { 1: [3, 4, 5], 2: [2, 6], 3: [2, 6] };
+    var LIFTED = { 0: [3, 4, 5], 1: [2, 6], 2: [2], 3: [2] };
+    // The nine of the 79 that fit, as on How the vaults work.
+    var FIT = [4, 15, 22, 31, 44, 52, 60, 68, 74];
+    // One trip, in seconds: the light leaves the wallet and arrives in the
+    // vault, the vault opens (the nine are found, or a leaf signs), the light
+    // returns and is home, and the picture resets for the other vault.
+    var TRIP = 6.2, LEAVE = 0.2, ARRIVE = 1.2, OPEN = 2.8, FOUND = 3.4, RETURN = 4, HOME = 5, RESET = 5.6;
+
+    function make(tag, attrs) {
+      var n = document.createElementNS(NS, tag);
+      for (var k in attrs) n.setAttribute(k, attrs[k]);
+      svg.appendChild(n);
+      return n;
     }
-    if (window.matchMedia("(hover: hover) and (pointer: fine)").matches) {
-      card.addEventListener("pointerenter", function () { light(true); });
-      card.addEventListener("pointerleave", function () { light(false); });
-      card.addEventListener("focus", function () { light(true); });
-      card.addEventListener("blur", function () { light(false); });
-    } else if ("IntersectionObserver" in window) {
-      var seen = new IntersectionObserver(function (e) {
-        if (e[0].isIntersecting) { light(true); seen.disconnect(); }
-      }, { threshold: 0.6 });
-      seen.observe(grid);
-    } else light(true);
-  })();
-
-  // The vault's story in four steps: Deposit, Sealed, Unlock, Settled. It
-  // plays by itself while it is on screen, with no hold on the page's scroll:
-  // each step's recording plays through, then the next step starts, and the
-  // story stops on the last. The tabs above, and the blocks under the
-  // recording, start any step; dragging inside the current block moves
-  // through its recording. Off screen, or in a hidden tab, it pauses and
-  // picks up where it was. With Reduce Motion nothing plays: each step shows
-  // its still and its finished state, and the tabs move between them.
-  (function () {
-    var sec = document.getElementById("story");
-    if (!sec) return;
-    var beats = [].slice.call(sec.querySelectorAll(".beat"));
-    var pills = [].slice.call(sec.querySelectorAll(".beat-pill"));
-    var vids = [].slice.call(sec.querySelectorAll("video"));
-    var scrubBlocks = [].slice.call(sec.querySelectorAll(".scrub-block"));
-    var scrubLinks = [].slice.call(sec.querySelectorAll(".scrub-block-link"));
-    var scrubFills = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-fill"); });
-    var scrubEdges = scrubBlocks.map(function (b) { return b.querySelector(".scrub-block-edge"); });
-    var unlockStrip = document.getElementById("unlock-strip");
-    var unlockTries = document.getElementById("unlock-tries");
-    var unlockStatus = document.getElementById("unlock-status");
-    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var FALLBACK = 9; // seconds a step lasts if its recording cannot play
-
-    // A 3 by 3 meter in each tab, whose cells light as its step plays.
-    var pillCells = [], pillOrder = [];
-    var seed = 31; function rand() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
-    pills.forEach(function (btn) {
-      var box = btn.querySelector(".beat-cells");
-      var cells = [], ord = [];
-      for (var i = 0; i < 9; i++) {
-        var el = document.createElement("i");
-        box.appendChild(el);
-        cells.push(el);
-        ord.push(i);
-      }
-      for (i = 8; i > 0; i--) {
-        var j = Math.floor(rand() * (i + 1)), tmp = ord[i]; ord[i] = ord[j]; ord[j] = tmp;
-      }
-      pillCells.push(cells);
-      pillOrder.push(ord);
-    });
-
-    // The 79-cell strip for Unlock: the search, then the nine that fit.
-    var uCells = [];
-    var U_WINNERS = [4, 15, 22, 31, 44, 52, 60, 68, 74];
-    var U_WIN_SET = {};
-    U_WINNERS.forEach(function (idx) { U_WIN_SET[idx] = true; });
-    if (unlockStrip) {
-      for (var u = 0; u < 79; u++) {
-        var uc = document.createElement("i");
-        unlockStrip.appendChild(uc);
-        uCells.push(uc);
-      }
+    function clamp(x) { return Math.max(0, Math.min(1, x)); }
+    // 0 before t0, 1 after t0 + d, easing out between.
+    function ramp(t, t0, d) { var x = clamp((t - t0) / d); return 1 - Math.pow(1 - x, 3); }
+    function inOut(x) { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; }
+    function mix(a, b, k) { return a + (b - a) * k; }
+    function has(map, r, c) { return (map[r] || []).indexOf(c) >= 0; }
+    function set(n, o) {
+      o = Math.round(o * 1000) / 1000;
+      if (n._o !== o) { n._o = o; n.style.opacity = o; }
     }
-    var lastUnlockKey = "";
-    function updateUnlockTelemetry(localP) {
-      if (!uCells.length || !unlockTries || !unlockStatus) return;
-      var foundAt = 0.80;
-      if (localP >= foundAt) {
-        var foundP = Math.min(1, (localP - foundAt) / 0.14);
-        var litWinners = Math.ceil(foundP * U_WINNERS.length);
-        var key = "F:" + litWinners;
-        if (key === lastUnlockKey) return;
-        lastUnlockKey = key;
-        uCells.forEach(function (c, i) {
-          var isWin = Boolean(U_WIN_SET[i] && U_WINNERS.indexOf(i) < litWinners);
-          c.classList.toggle("hit", isWin);
-          c.style.opacity = isWin ? "1" : "0.14";
-        });
-        unlockTries.textContent = "14.5M tries";
-        unlockStatus.textContent = "9 of 79 found";
-        unlockStatus.classList.add("found");
-      } else {
-        var searchP = Math.max(0, Math.min(1, localP / foundAt));
-        var stepKey = Math.floor(searchP * 60);
-        var skey = "S:" + stepKey;
-        if (skey === lastUnlockKey) return;
-        lastUnlockKey = skey;
-        var tries = Math.round(searchP * 14500000);
-        uCells.forEach(function (c, i) {
-          c.classList.remove("hit");
-          var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
-          var active = (h % 13) === 0;
-          c.style.opacity = searchP <= 0.01 ? "0.16" : (active ? "0.88" : "0.16");
-        });
-        unlockTries.textContent = tries >= 1000000
-          ? (tries / 1000000).toFixed(1) + "M tries"
-          : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries"));
-        unlockStatus.textContent = "Searching 79 secrets";
-        unlockStatus.classList.remove("found");
-      }
+    function cell(x, y, cls) {
+      return make("rect", { x: x, y: y, width: SIDE, height: SIDE, rx: 4.86, "class": cls || "pc" });
     }
-
-    // Draw step b at progress p (0 to 1): the text, the recording shown, the
-    // tabs, the blocks and the strip. Earlier steps are full, later ones empty.
-    var shown = -1, lastPillState = ["", "", "", ""];
-    function show(b, p) {
-      if (b !== shown) {
-        shown = b;
-        beats.forEach(function (el, j) { el.classList.toggle("on", j === b); el.classList.toggle("past", j < b); });
-        vids.forEach(function (v, j) { v.classList.toggle("on", j === b); });
-        [pills, scrubBlocks].forEach(function (set) {
-          set.forEach(function (btn, j) {
-            btn.classList.toggle("active", j === b);
-            btn.classList.toggle("past", j < b);
-            if (j === b) btn.setAttribute("aria-current", "step"); else btn.removeAttribute("aria-current");
-          });
-        });
-        scrubLinks.forEach(function (lk, j) { lk.classList.toggle("done", j < b); });
-        // Move only the row of tabs, never the page.
-        var rail = sec.querySelector(".beat-rail");
-        if (rail && rail.scrollWidth > rail.clientWidth + 2 && pills[b]) {
-          var row = rail.getBoundingClientRect(), pill = pills[b].getBoundingClientRect();
-          var dx = pill.left < row.left ? pill.left - row.left : pill.right > row.right ? pill.right - row.right : 0;
-          if (dx) rail.scrollBy({ left: dx, behavior: still.matches ? "auto" : "smooth" });
+    // A grid of cells whose first cell is at column `col`, row `row`.
+    // `skip(r, c)` leaves a place empty.
+    function grid(col, row, cols, rows, skip) {
+      var cells = [], list = [];
+      for (var r = 0; r < rows; r++) {
+        cells[r] = [];
+        for (var c = 0; c < cols; c++) {
+          if (skip && skip(r, c)) { cells[r][c] = null; continue; }
+          var n = cell((col + c) * PITCH, (row + r) * PITCH);
+          n._r = r; n._c = c;
+          cells[r][c] = n; list.push(n);
         }
       }
-      scrubBlocks.forEach(function (btn, j) {
-        var bp = j < b ? 1 : j > b ? 0 : p;
-        if (scrubFills[j]) scrubFills[j].style.transform = "scaleX(" + bp.toFixed(4) + ")";
-        if (scrubEdges[j]) scrubEdges[j].style.transform = "translateX(" + Math.max(0, Math.min(123, bp * 123)).toFixed(2) + "px)";
-      });
-      pills.forEach(function (_, j) {
-        var bp = j < b ? 1 : j > b ? 0 : p;
-        var litCount = Math.round(bp * 9);
-        var greenDone = j === 3 && bp >= 0.60;
-        var pKey = litCount + ":" + (greenDone ? 1 : 0) + ":" + (j < b ? 1 : 0);
-        if (pKey === lastPillState[j]) return;
-        lastPillState[j] = pKey;
-        pillOrder[j].forEach(function (cellIdx, k) {
-          var c = pillCells[j][cellIdx];
-          var isOn = k < litCount;
-          c.classList.toggle("hit", isOn && greenDone);
-          c.style.opacity = isOn ? (j < b ? "0.75" : "1") : "0.18";
-        });
-      });
-      updateUnlockTelemetry(b < 2 ? 0 : b > 2 ? 1 : p);
+      return { cells: cells, list: list };
     }
 
-    // Playback. `at` is the current step, `done` once the last has played.
-    // A step whose recording will not play (Low Power Mode, say) runs on a
-    // clock instead, over its still.
-    var at = -1, playing = false, done = false, onScreen = false, raf = 0, dragging = false, clock = null;
-    function progress() {
-      if (clock) return Math.min(1, (clock.base + (playing ? (performance.now() - clock.from) / 1000 : 0)) / FALLBACK);
-      var v = vids[at];
-      return v && isFinite(v.duration) && v.duration > 0 ? Math.min(1, v.currentTime / v.duration) : 0;
+    // Left to right: the Bitcoin vault's 79 cells, a track, the wallet, a
+    // track, and the Liquid vault's field.
+    var lock = grid(0, 0, 9, 9, function (r, c) { return r === 8 && (c === 0 || c === 8); });
+    var trackL = grid(9, 4, 7, 1), wallet = grid(16, 0, 9, 9), trackR = grid(25, 4, 7, 1);
+
+    // The Liquid vault: the key over its tree of one-time leaves, as its own
+    // page draws it, with the key, the spine and four of the leaves each on a
+    // cell of the field. The block in dashes is the stateless half, for which
+    // felt has only a placeholder.
+    var KEY = [0, 4], ROOT = [1, 6], SPINE = [[1, 2], [3, 2], [5, 2], [7, 2]], LEAVES = [[2, 0], [4, 0], [6, 0], [8, 0]];
+    var places = [KEY, ROOT].concat(SPINE, LEAVES);
+    grid(32, 0, 9, 9, function (r, c) {
+      return (r >= 3 && r <= 5 && c >= 5 && c <= 7) || places.some(function (q) { return q[0] === r && q[1] === c; });
+    });
+    function mid(q) { return [RIGHT + q[1] * PITCH + SIDE / 2, q[0] * PITCH + SIDE / 2]; }
+    // A connector from cell to cell, stopping short of each cell's edge.
+    function line(a, b) {
+      var A = mid(a), B = mid(b), dx = B[0] - A[0], dy = B[1] - A[1], len = Math.sqrt(dx * dx + dy * dy);
+      var off = (SIDE / 2 + 3) / Math.max(Math.abs(dx / len), Math.abs(dy / len));
+      return make("line", { x1: A[0] + dx / len * off, y1: A[1] + dy / len * off, x2: B[0] - dx / len * off, y2: B[1] - dy / len * off, "class": "ln" });
     }
-    function frame() {
+    function node(q, cls) { return cell(RIGHT + q[1] * PITCH, q[0] * PITCH, cls); }
+    var keyLine = line(KEY, SPINE[0]);
+    line(KEY, ROOT); line(ROOT, [3, 6]);
+    var spineLines = [0, 1, 2].map(function (i) { return line(SPINE[i], SPINE[i + 1]); });
+    var leafLines = [0, 1, 2, 3].map(function (i) { return line(SPINE[i], LEAVES[i]); });
+    for (var r = 3; r <= 5; r++) for (var c = 5; c <= 7; c++) set(node([r, c], "pc ph"), 0.3);
+    var key = node(KEY), root = node(ROOT);
+    var spine = SPINE.map(function (q) { return node(q); }), leaves = LEAVES.map(function (q) { return node(q); });
+    var tree = [key].concat(spine, leaves, leafLines, spineLines, [keyLine]);
+    set(root, 0.32);
+    // Leaf k's way up to the key, one part at a time.
+    function way(k) {
+      var parts = [leaves[k], leafLines[k], spine[k]];
+      for (var j = k - 1; j >= 0; j--) parts.push(spineLines[j], spine[j]);
+      parts.push(keyLine, key);
+      return parts;
+    }
+    // `held` lights the key, leaves before `leaf` are spent, and the first
+    // `up` parts of that leaf's way are green.
+    function drawTree(held, leaf, up) {
+      var green = leaf < 4 ? way(leaf).slice(0, up) : [];
+      tree.forEach(function (n) { n.classList.toggle("go", green.indexOf(n) >= 0); });
+      set(key, green.indexOf(key) >= 0 ? 1 : mix(0.45, LIT, held));
+      spine.forEach(function (n) { set(n, green.indexOf(n) >= 0 ? 1 : 0.32); });
+      leaves.forEach(function (n, j) {
+        var spent = j < leaf;
+        n.classList.toggle("spent", spent);
+        set(n, green.indexOf(n) >= 0 ? 1 : spent ? 0.5 : mix(0.45, 0.62, held));
+      });
+    }
+
+    // Over each vault, a place to point at or tap.
+    var targets = doors.concat([
+      make("rect", { x: 0, y: 0, width: 210, height: 210, "class": "hit" }),
+      make("rect", { x: RIGHT, y: 0, width: 210, height: 210, "class": "hit" })
+    ]);
+
+    // The light's way out of the f's stem along the middle row, to the left
+    // into the padlock's body and to the right up to the tree.
+    var row = wallet.cells[4];
+    var outL = row.slice(0, 4).reverse().concat(trackL.list.slice().reverse(), lock.cells[4].slice(4).reverse());
+    var outR = row.slice(3).concat(trackR.list);
+    var ways = [{ out: outL, back: outL.slice().reverse() }, { out: outR, back: outR.slice().reverse() }];
+    var lit = wallet.list.concat(trackL.list, trackR.list, lock.list), track = trackL.list.concat(trackR.list);
+    var letter = wallet.list.filter(function (n) { return has(F, n._r, n._c); });
+
+    // A light along a path of cells: a head with a fading tail. `head` is the
+    // head's place in the path, `gain` fades the whole light.
+    function comet(path, head, gain) {
+      for (var i = 0; i < path.length; i++) {
+        var d = head - i, b = d < 0 ? clamp(1 + d) : clamp(1 - d / 5);
+        path[i]._x = Math.max(path[i]._x || 0, b * gain * 0.98);
+      }
+    }
+    function drawWallet(level) {
+      var on = mix(GHOST, LIT, level);
+      wallet.list.forEach(function (n) { set(n, Math.max(has(F, n._r, n._c) ? on : EMPTY, n._x || 0)); });
+    }
+    // The Bitcoin vault. `level` 0 (empty) to 1 (lit), `shut` 0 (shackle
+    // lifted) to 1 (down), `field` 0 (the padlock) to 1 (the search's field),
+    // whose cells flicker at `step` until `found` of the nine that fit have
+    // turned green.
+    function drawLock(level, shut, field, step, found) {
+      var on = mix(GHOST, LIT, level);
+      lock.list.forEach(function (n, i) {
+        var o = EMPTY;
+        if (has(BODY, n._r, n._c)) o = on;
+        else {
+          var w = (has(SHUT, n._r, n._c) ? shut : 0) + (has(LIFTED, n._r, n._c) ? 1 - shut : 0);
+          if (w > 0) o = mix(EMPTY, on, Math.min(1, w));
+        }
+        var fit = FIT.indexOf(i), hit = fit >= 0 && fit < found;
+        var flick = ((((i * 2654435761) ^ (step * 2246822519)) >>> 0) % 5) === 0;
+        o = mix(o, found > 0 ? (hit ? 1 : 0.2) : (flick ? 0.9 : 0.22), field);
+        set(n, Math.max(o, n._x || 0));
+        hit = hit && field > 0.5;
+        if (n._hit !== hit) { n._hit = hit; n.classList.toggle("go", hit); }
+      });
+    }
+
+    var shownStep = -1, shownSide = -1, wasGreen = null;
+    function draw(time) {
+      var n = Math.floor(time / TRIP), side = n % 2, t = time - n * TRIP;
+      var path = ways[side], last = path.out.length - 1;
+      lit.forEach(function (c) { c._x = 0; });
+      if (t >= LEAVE && t < ARRIVE + 0.4) comet(path.out, inOut((t - LEAVE) / (ARRIVE - LEAVE)) * last, 1 - ramp(t, ARRIVE, 0.35));
+      if (t >= RETURN && t < HOME + 0.4) comet(path.back, inOut((t - RETURN) / (HOME - RETURN)) * last, 1 - ramp(t, HOME, 0.35));
+      // Brightness follows the bitcoin: the wallet, then the vault, then the
+      // wallet again, which turns the app's received green as it lands.
+      var held = ramp(t, ARRIVE - 0.05, 0.3) * (1 - ramp(t, RESET, 0.4));
+      drawWallet(Math.max(1 - ramp(t, LEAVE + 0.1, 0.5), ramp(t, HOME - 0.05, 0.3)));
+      var green = t >= HOME - 0.05 && t < HOME + 0.7;
+      if (green !== wasGreen) { wasGreen = green; letter.forEach(function (c) { c.classList.toggle("go", green); }); }
+      track.forEach(function (c) { set(c, Math.max(EMPTY, c._x || 0)); });
+
+      if (side === 0) {
+        drawLock(held, ramp(t, ARRIVE + 0.05, 0.16) * (1 - ramp(t, OPEN, 0.16)),
+          ramp(t, OPEN + 0.05, 0.2) * (1 - ramp(t, RESET, 0.4)),
+          Math.floor((t - OPEN) * 16), t < FOUND ? 0 : Math.min(9, Math.floor((t - FOUND) / 0.05) + 1));
+      } else drawLock(0, 0, 0, 0, 0);
+
+      // Each spend of the Liquid vault signs with the next leaf.
+      var leaf = Math.floor(n / 2) % 4;
+      if (side === 1) {
+        var done = t >= RESET;
+        var up = t < OPEN + 0.1 || done ? 0 : Math.min(way(leaf).length, Math.floor((t - OPEN - 0.1) / 0.09) + 1);
+        drawTree(held, done ? leaf + 1 : leaf, up);
+      } else drawTree(0, leaf, 0);
+
+      var step = t < ARRIVE ? 0 : t < OPEN ? 1 : 2;
+      if (step !== shownStep || side !== shownSide) {
+        shownStep = step; shownSide = side;
+        doors.forEach(function (b, j) { b.classList.toggle("on", j === side); });
+        steps.forEach(function (li, j) { li.classList.toggle("on", j === step); });
+      }
+    }
+
+    if (still.matches) {
+      box.classList.add("is-still");
+      var rest = function (opened) {
+        drawWallet(1);
+        drawLock(1, 1, opened === 0 ? 1 : 0, 0, opened === 0 ? 9 : 0);
+        drawTree(1, 0, opened === 1 ? way(0).length : 0);
+      };
+      rest(-1);
+      targets.forEach(function (b, i) { b.addEventListener("click", function () { rest(i % 2); }); });
+      return;
+    }
+
+    // The clock runs only while the picture is on screen and the tab is
+    // showing, and picks up where it was.
+    var time = 0, last = 0, raf = 0, onScreen = false;
+    function frame(now) {
       raf = 0;
-      if (at < 0) return;
-      var p = progress();
-      show(at, p);
-      if (clock && playing && p >= 1) { finish(); return; }
-      if (playing) raf = requestAnimationFrame(frame);
+      time += Math.min(0.1, (now - last) / 1000); last = now;
+      draw(time);
+      if (onScreen && !document.hidden) raf = requestAnimationFrame(frame);
     }
-    function finish() {
-      if (dragging) return;
-      if (at < beats.length - 1) { go(at + 1); return; }
-      playing = false; done = true; clock = null;
-      show(at, 1);
+    function run() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
+    // Send the bitcoin to one vault: at once if it is on its way to the
+    // other, and from the start again only when asked to.
+    function send(side, again) {
+      var n = Math.floor(time / TRIP);
+      if (n % 2 === side && !again) return;
+      time = (n % 2 === side ? n : n + 1) * TRIP;
+      run();
     }
-    function start() {
-      if (at < 0 || done || dragging || still.matches || !onScreen || document.hidden) return;
-      playing = true;
-      if (clock) clock.from = performance.now();
-      else {
-        var v = vids[at], step = at;
-        var pr;
-        try { pr = v.play(); } catch (e) { pr = null; useClock(step); }
-        if (pr && pr.catch) pr.catch(function () { if (at === step && playing) useClock(step); });
-      }
-      if (!raf) raf = requestAnimationFrame(frame);
-    }
-    function useClock(step) {
-      var v = vids[step];
-      clock = { base: v && v.duration ? (v.currentTime / v.duration) * FALLBACK : 0, from: performance.now() };
-    }
-    function pause() {
-      if (clock && playing) { clock.base += (performance.now() - clock.from) / 1000; }
-      playing = false;
-      if (at >= 0 && vids[at] && !vids[at].paused) vids[at].pause();
-    }
-    // Start step b from its beginning.
-    function go(b) {
-      pause();
-      at = b; done = false; clock = null;
-      vids.forEach(function (v, j) { if (j !== b && !v.paused) v.pause(); });
-      if (still.matches) { show(b, 1); return; }
-      try { vids[b].currentTime = 0; } catch (e) {}
-      show(b, 0);
-      start();
-    }
-    function seek(b, p) {
-      if (clock) clock.base = p * FALLBACK;
-      else { var v = vids[b]; if (isFinite(v.duration)) { try { v.currentTime = p * v.duration; } catch (e) {} } }
-      show(b, p);
-    }
-
-    vids.forEach(function (v, idx) {
-      v.muted = true;
-      v.playsInline = true;
-      v.addEventListener("ended", function () { if (idx === at && playing) finish(); });
+    var fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+    targets.forEach(function (b, i) {
+      b.addEventListener("click", function () { send(i % 2, true); });
+      if (fine) b.addEventListener("pointerenter", function () { send(i % 2, false); });
     });
-
-    pills.forEach(function (btn, idx) {
-      btn.addEventListener("click", function () { go(idx); });
-      btn.addEventListener("keydown", function (e) {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          e.preventDefault();
-          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
-          pills[next].focus();
-          go(next);
-        }
-      });
-    });
-
-    // A block starts its step; pressing and dragging inside the current one
-    // moves through its recording, which plays on when it is let go.
-    scrubBlocks.forEach(function (btn, idx) {
-      function at_(e) { var r = btn.getBoundingClientRect(); return r.width > 0 ? Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) : 0; }
-      btn.addEventListener("pointerdown", function (e) {
-        if (e.button !== 0 && e.pointerType === "mouse") return;
-        if (idx !== at || still.matches) return;
-        dragging = true;
-        pause();
-        seek(idx, at_(e));
-        if (btn.setPointerCapture) btn.setPointerCapture(e.pointerId);
-      });
-      btn.addEventListener("pointermove", function (e) { if (dragging) seek(idx, at_(e)); });
-      function release(e) {
-        if (!dragging) return;
-        dragging = false;
-        if (btn.releasePointerCapture) { try { btn.releasePointerCapture(e.pointerId); } catch (err) {} }
-        done = false;
-        start();
-      }
-      btn.addEventListener("pointerup", release);
-      btn.addEventListener("pointercancel", release);
-      btn.addEventListener("click", function () { if (idx !== at || still.matches) go(idx); });
-      btn.addEventListener("keydown", function (e) {
-        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
-          e.preventDefault();
-          var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
-          scrubBlocks[next].focus();
-          go(next);
-        }
-      });
-    });
-
-    document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); else start(); });
-
-    // It plays while a good part of it is on screen; the first time, from the start.
-    show(0, still.matches ? 1 : 0);
+    document.addEventListener("visibilitychange", function () { if (!document.hidden && onScreen) run(); });
+    draw(0);
     if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (entries) {
-        onScreen = entries[0].isIntersecting;
-        if (!onScreen) { pause(); return; }
-        if (at < 0) go(0); else start();
-      }, { threshold: 0.35 }).observe(sec);
-    } else {
-      onScreen = true;
-      go(0);
-    }
+      new IntersectionObserver(function (e) { onScreen = e[0].isIntersecting; if (onScreen) run(); }, { threshold: 0.15 }).observe(svg);
+    } else { onScreen = true; run(); }
   })();
 
   // Under the closing call to action, felt's name drawn in the vault's cells.
