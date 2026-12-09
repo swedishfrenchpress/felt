@@ -63,16 +63,19 @@ struct VaultIntroView: View {
                 VaultLevelPairPicker(selectedLevel: selectedLevel, onSelect: onSelectLevel)
                     .padding(.top, 24)
 
-                SectionHeader(title: "What to know")
-                    .padding(.top, 28)
-                    .padding(.bottom, 18)
-                VaultIntroFactList(selectedLevel: selectedLevel)
-
-                if let publicListURL {
-                    VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: nil))
+                NerdDetails {
+                    SectionHeader(title: "What to know")
                         .padding(.top, 32)
-                        .padding(.horizontal, -4)
+                        .padding(.bottom, 18)
+                    VaultIntroFactList(selectedLevel: selectedLevel)
+
+                    if let publicListURL {
+                        VaultPublicList(url: publicListURL, note: VaultExplainer.publicListNote(for: nil))
+                            .padding(.top, 32)
+                            .padding(.horizontal, -4)
+                    }
                 }
+                .padding(.top, 28)
             }
             .padding(.horizontal, 24)
             .padding(.bottom, 24)

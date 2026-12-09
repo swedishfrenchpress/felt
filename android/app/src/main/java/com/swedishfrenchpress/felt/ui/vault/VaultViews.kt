@@ -256,18 +256,21 @@ fun VaultIntroView(
             modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
         )
         Spacer(Modifier.height(CashuTheme.spacing.page))
-        SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
-        VaultIntroFactList(
-            selectedLevel = selectedLevel,
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-        )
-        if (publicListUrl != null) {
-            VaultPublicList(
-                label = VaultExplainer.publicListLabel(hasSpend = false),
-                note = VaultExplainer.publicListNote(stage = null),
-                onClick = { onOpenLink(publicListUrl) },
-                modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+        NerdDetails {
+            Spacer(Modifier.height(32.dp))
+            SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
+            VaultIntroFactList(
+                selectedLevel = selectedLevel,
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
             )
+            if (publicListUrl != null) {
+                VaultPublicList(
+                    label = VaultExplainer.publicListLabel(hasSpend = false),
+                    note = VaultExplainer.publicListNote(stage = null),
+                    onClick = { onOpenLink(publicListUrl) },
+                    modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                )
+            }
         }
     }
 }
@@ -568,30 +571,32 @@ fun VaultView(
             )
         }
 
-        // What is going on, in plain words, for whoever wants it.
-        Column(
-            modifier = Modifier
-                .padding(top = CashuTheme.spacing.default)
-                .testTag(UiTestTags.VaultExplainer),
-        ) {
-            // iOS `VaultView`: 28 above the header (12 here and 16 in it), 18 under it, 24 in.
-            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
-            VaultFactList(
-                facts = VaultExplainer.facts(status, sats),
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-            )
+        if (espressoCheck != null) {
+            // Espresso's check, outside the Nerd switch: the next thing to read after the spend's block.
+            Box(Modifier.padding(top = 28.dp).padding(horizontal = CashuTheme.spacing.loose)) { espressoCheck() }
         }
 
-        if (espressoCheck != null) {
-            // Espresso's check goes here, in place of the link to their list.
-            Box(Modifier.padding(top = 28.dp).padding(horizontal = CashuTheme.spacing.loose)) { espressoCheck() }
-        } else if (publicListUrl != null) {
-            VaultPublicList(
-                label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
-                note = VaultExplainer.publicListNote(stage),
-                onClick = { onOpenLink(publicListUrl) },
-                modifier = Modifier.padding(top = CashuTheme.spacing.snug),
-            )
+        // What is going on, in plain words, behind the Nerd switch.
+        NerdDetails(Modifier.padding(top = 28.dp)) {
+            Column(
+                modifier = Modifier
+                    .padding(top = 16.dp)
+                    .testTag(UiTestTags.VaultExplainer),
+            ) {
+                SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
+                VaultFactList(
+                    facts = VaultExplainer.facts(status, sats),
+                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
+                )
+            }
+            if (espressoCheck == null && publicListUrl != null) {
+                VaultPublicList(
+                    label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
+                    note = VaultExplainer.publicListNote(stage),
+                    onClick = { onOpenLink(publicListUrl) },
+                    modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                )
+            }
         }
     }
 }

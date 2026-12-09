@@ -89,7 +89,6 @@ object ShrincsTags {
     const val CANCEL = "shrincs-cancel"
     const val DONE = "shrincs-next"
     const val NOTICE = "shrincs-notice"
-    const val TOGGLE_PATH = "shrincs-toggle-path"
     const val LINE = "shrincs-line"
     const val TRANSACTION_ID = "shrincs-transaction-id"
 }
@@ -115,7 +114,6 @@ fun ShrincsVaultView(
      * Back to Home where there is nowhere to go back to.
      */
     onDone: () -> Unit,
-    onToggleRestore: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
     /** Blockstream could not be reached: ask it again now. */
@@ -279,7 +277,6 @@ fun ShrincsVaultView(
                 isSigning = isSigning,
                 answered = answered,
                 onAnswered = { answered = it },
-                onToggleRestore = onToggleRestore,
                 onCopyTransactionId = onCopyTransactionId,
                         onOpenLink = onOpenLink,
                         onLookAgain = onLookAgain,
@@ -352,9 +349,12 @@ private fun EmptyBody(state: ShrincsVaultState) {
             )
         }
     }
-    Spacer(Modifier.height(36.dp))
-    SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
-    VaultFactList(facts = shrincsFacts(state), modifier = Modifier.padding(horizontal = CashuTheme.spacing.section))
+    Spacer(Modifier.height(32.dp))
+    NerdDetails {
+        Spacer(Modifier.height(32.dp))
+        SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
+        VaultFactList(facts = shrincsFacts(state), modifier = Modifier.padding(horizontal = CashuTheme.spacing.section))
+    }
 }
 
 @Composable
@@ -366,7 +366,6 @@ private fun ActiveBody(
     isSigning: Boolean,
     answered: Boolean,
     onAnswered: (Boolean) -> Unit,
-    onToggleRestore: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
     onLookAgain: () -> Unit,
@@ -497,20 +496,6 @@ private fun ActiveBody(
         }
     }
 
-    // The row keeps its place while a spend is signed, so nothing under the
-    // picture moves while it plays; it only cannot be tapped.
-    if (stage == ShrincsVaultState.Stage.Protected || isSigning) {
-        SeedRestoreRow(
-            state = state,
-            // A live spend marks its leaf spent as soon as it signs; until the
-            // spend is done with, the row names the leaf the picture is signing with.
-            leaf = leaf,
-            enabled = !isSigning,
-            onToggle = onToggleRestore,
-            modifier = Modifier.padding(top = 20.dp).padding(horizontal = 20.dp),
-        )
-    }
-
     val txid = state.spendTxid
     if (txid != null && isBroadcastOrConfirmed) {
         Column(Modifier.padding(top = 20.dp).fillMaxWidth()) {
@@ -539,88 +524,27 @@ private fun ActiveBody(
         }
     }
 
-    Column(Modifier.padding(top = 28.dp).fillMaxWidth()) {
-        SectionHeader(
-            text = "Signature footprint",
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp),
-        )
-        ShrincsFootprintStrip(
-            activePath = displayedPath,
-            confirmed = isConfirmed,
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-        )
-    }
-
-    Column(Modifier.padding(top = 28.dp).fillMaxWidth()) {
-        SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
-        VaultFactList(facts = shrincsFacts(state), modifier = Modifier.padding(horizontal = CashuTheme.spacing.section))
-    }
-}
-
-/**
- * Testnet and the catalogue: pretend the words were restored on a new phone,
- * which leaves only the stateless fallback, or switch back.
- */
-@Composable
-private fun SeedRestoreRow(state: ShrincsVaultState, leaf: Int, enabled: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
-    val reduceMotion = rememberReducedMotion()
-    val turn by animateFloatAsState(
-        targetValue = if (state.stateLost) 180f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.smooth(0.35),
-        label = "restore-turn",
-    )
-    val dim by animateFloatAsState(
-        targetValue = if (enabled) 1f else 0.45f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
-        label = "restore-dim",
-    )
-    val exhausted = state.statefulExhausted
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .alpha(dim)
-            .heightIn(min = 48.dp)
-            .clickable(enabled = enabled && !exhausted, role = Role.Button, onClick = onToggle)
-            .padding(vertical = 12.dp, horizontal = 4.dp)
-            .testTag(ShrincsTags.TOGGLE_PATH),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = when {
-                    exhausted -> "All 190 leaves spent"
-                    state.stateLost -> "Seed restore, a demonstration"
-                    else -> "Signing path (leaf $leaf)"
-                },
-                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = MaterialTheme.colorScheme.onSurface,
+    // The footprint and the plain-words explainer, behind the Nerd switch.
+    NerdDetails(Modifier.padding(top = 28.dp)) {
+        Column(Modifier.padding(top = 32.dp).fillMaxWidth()) {
+            SectionHeader(
+                text = "Signature footprint",
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(start = 24.dp, end = 24.dp, bottom = 16.dp),
             )
-            Text(
-                text = when {
-                    exhausted -> "The stateless backup is a placeholder, so this vault can't sign again"
-                    state.stateLost -> "Tap to switch back to live stateful leaf $leaf"
-                    else -> "Tap to simulate restoring 12 words on a new phone"
-                },
-                style = CashuTheme.type.metadata,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            ShrincsFootprintStrip(
+                activePath = displayedPath,
+                confirmed = isConfirmed,
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
             )
         }
-        if (!exhausted) {
-            Spacer(Modifier.width(8.dp))
-            Icon(
-                imageVector = Icons.Outlined.Sync,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp).rotate(turn),
-            )
+
+        Column(Modifier.padding(top = 28.dp).fillMaxWidth()) {
+            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
+            VaultFactList(facts = shrincsFacts(state), modifier = Modifier.padding(horizontal = CashuTheme.spacing.section))
         }
     }
 }
 
-/**
- * How big each signature is, in the vault's cells: SHRINCS stateful, the
- * Bitcoin vault's whole transaction, and the SHRINCS fallback.
- */
 @Composable
 private fun ShrincsFootprintStrip(activePath: ShrincsPath, confirmed: Boolean, modifier: Modifier = Modifier) {
     val stateful = if (activePath.isStateless) ShrincsPath.Stateful(1) else activePath

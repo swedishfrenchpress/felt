@@ -522,12 +522,6 @@ class ShrincsVaultController(
         }
     }
 
-    /** Testnet and the catalogue: pretend the words were restored on a new phone, or switch back. */
-    fun toggleSeedRestore() {
-        if (state.stage != ShrincsVaultState.Stage.Protected || state.statefulExhausted) return
-        setState { copy(stateLost = !stateLost) }
-    }
-
     // endregion
 
     // region Moving bitcoin back
@@ -540,6 +534,18 @@ class ShrincsVaultController(
         if (state.stage != ShrincsVaultState.Stage.Protected) return
         val path = state.activePath
         setError(null)
+        // A live vault only ever signs for real. felt's stateless branch is a
+        // placeholder, so once the 190 leaves are spent there is nothing to sign with.
+        if (isLive) {
+            if (path.isStateless) {
+                setError("All 190 stateful leaves have been spent. Stateless proving is not yet enabled.")
+                return
+            }
+            if (seed == null || state.utxo == null) {
+                setError("No spendable Liquid UTXO found in vault.")
+                return
+            }
+        }
         task?.cancel()
         setStep(ShrincsSigningStep.Preparing)
         setState { copy(stage = ShrincsVaultState.Stage.Signing(path)) }
@@ -626,7 +632,7 @@ class ShrincsVaultController(
             return
         }
 
-        // The catalogue, and the testnet fallback's demonstration: nothing is
+        // The catalogue only (a live vault never reaches this): nothing is
         // signed; the steps pass on a made-up clock.
         task = scope.launch {
             delay(if (reduceMotion) 200 else 450)

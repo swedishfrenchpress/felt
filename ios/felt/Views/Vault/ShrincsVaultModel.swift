@@ -1196,12 +1196,6 @@ final class ShrincsVaultController: ObservableObject {
         }
     }
 
-    func toggleSeedRestore() {
-        guard !isMainnet, case .protected = state.stage else { return }
-        state.stateLost.toggle()
-        HapticFeedback.selection()
-    }
-
     // MARK: - Moving bitcoin back to wallet
 
     /// Sign on-device with `ShrincsKit` (BitMachine-verified) and broadcast live.
@@ -1212,15 +1206,20 @@ final class ShrincsVaultController: ObservableObject {
         let path = state.activePath
         errorMessage = nil
 
-        if isLive, isMainnet {
+        // A live vault only ever signs for real. felt's stateless branch is a
+        // placeholder, so once the 190 leaves are spent there is nothing to sign with.
+        if isLive {
             guard !path.isStateless else {
-                errorMessage = "All 190 stateful leaves have been spent. Stateless mainnet proving is not yet enabled."
+                errorMessage = "All 190 stateful leaves have been spent. Stateless proving is not yet enabled."
                 return
             }
-            guard let utxo = state.utxo else {
+            guard seed != nil, state.utxo != nil else {
                 errorMessage = "No spendable Liquid UTXO found in vault."
                 return
             }
+        }
+
+        if isLive, isMainnet, let utxo = state.utxo {
             guard utxo.value > state.feeSats, (utxo.value - state.feeSats) >= Self.mainnetMinimumPegOutSats else {
                 errorMessage = "Vault balance (\(utxo.value.formatted()) sat) is below SideSwap's \(Self.mainnetMinimumPegOutSats.formatted()) sat peg-out minimum after fees."
                 return
@@ -1418,7 +1417,7 @@ final class ShrincsVaultController: ObservableObject {
             return
         }
 
-        // Offline catalog preview or testnet stateless fallback UI demonstration.
+        // Offline catalog preview only: a live vault never reaches this.
         // Nothing is signed here: the steps pass on a made-up clock, with the
         // digits of a real signature made elsewhere.
         task = Task { [weak self] in

@@ -407,7 +407,6 @@ private fun ShrincsCatalogHost(
         onSign = controller::signAndMoveBack,
         onCancel = controller::cancelSigning,
         onDone = controller::resetAfterConfirm,
-        onToggleRestore = controller::toggleSeedRestore,
         onCopyTransactionId = {},
         onOpenLink = {},
     )

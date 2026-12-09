@@ -27,7 +27,7 @@ enum ExplorerProperties {
 
     /// Controls the vault means to be tapped. Each must reach VoiceOver as one.
     static let tappable = [
-        "shrincs-sign", "shrincs-cancel", "shrincs-next", "shrincs-toggle-path", "shrincs-move-in",
+        "shrincs-sign", "shrincs-cancel", "shrincs-next", "shrincs-move-in",
         "shrincs-receive", "shrincs-direct-deposit", "shrincs-copy-direct-address",
     ]
 
@@ -205,8 +205,8 @@ enum ExplorerProperties {
                              details: "after \(action)", signature: after.signature))
         }
 
-        // SH4 and SH8: while a spend is got ready and signed, the words keep
-        // one height and nothing under the picture moves.
+        // SH8: while a spend is got ready and signed, the words under the
+        // picture keep one height.
         if !freshStart, stillStages.contains(from), stillStages.contains(to),
            let pictureBefore = before.picture, let pictureAfter = after.picture,
            abs(pictureBefore.frame.minY - pictureAfter.frame.minY) < 0.5 {
@@ -214,11 +214,6 @@ enum ExplorerProperties {
                abs(wordsBefore.frame.height - wordsAfter.frame.height) > 1 {
                 out.append(.init(property: "SH8", severity: "medium", summary: "Words under the picture changed height \(from) to \(to)",
                                  details: "\(Int(wordsBefore.frame.height))pt to \(Int(wordsAfter.frame.height))pt", signature: after.signature))
-            }
-            if let rowBefore = before.node("shrincs-toggle-path"), let rowAfter = after.node("shrincs-toggle-path"),
-               abs(rowBefore.frame.minY - rowAfter.frame.minY) > 1 {
-                out.append(.init(property: "SH4", severity: "medium", summary: "Row under the picture moved \(from) to \(to)",
-                                 details: "moved \(Int(rowAfter.frame.minY - rowBefore.frame.minY))pt", signature: after.signature))
             }
         }
         return out
