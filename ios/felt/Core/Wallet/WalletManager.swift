@@ -331,7 +331,17 @@ final class WalletManager: ObservableObject {
         }
         let session = walletSession
         // A restore's own scan falls back to the backup server like any other.
-        let snapshot = try await askServer(scanning: true, session: session)
+        let snapshot: WalletSnapshot
+        do {
+            snapshot = try await askServer(scanning: true, session: session)
+        } catch WalletError.serverUnreachable where walletSession == session {
+            // A server that stalls for a moment should not end a restore:
+            // the scan is tried once more, quietly, before anything is said.
+            AppLogger.network.notice("[scan] trying the restore's scan once more")
+            try await Task.sleep(for: Self.scanRetryPause)
+            guard walletSession == session else { throw WalletError.notInitialized }
+            snapshot = try await askServer(scanning: true, session: session)
+        }
         guard walletSession == session else { throw WalletError.notInitialized }
         needsFullScan = false
         isServerUnreachable = false
@@ -416,9 +426,12 @@ final class WalletManager: ObservableObject {
     /// is not the wallet's.
     private func askServer(scanning: Bool, session: Int) async throws -> WalletSnapshot {
         let own = serverURL
+        let asked = standInServer ?? own
+        let started = Date()
         do {
             return try await scanning ? engine.fullScan() : engine.sync()
         } catch WalletError.serverUnreachable {
+            logServerFailure(asked, scanning: scanning, since: started)
             guard walletSession == session, serverURL == own, let other = otherServer() else {
                 throw WalletError.serverUnreachable
             }
@@ -432,8 +445,29 @@ final class WalletManager: ObservableObject {
             }
             standInServer = WalletEngine.normalizedServerURL(other) == WalletEngine.normalizedServerURL(serverURL)
                 ? nil : other
-            return try await scanning ? engine.fullScan() : engine.sync()
+            let retried = Date()
+            do {
+                return try await scanning ? engine.fullScan() : engine.sync()
+            } catch WalletError.serverUnreachable {
+                logServerFailure(other, scanning: scanning, since: retried)
+                throw WalletError.serverUnreachable
+            }
         }
+    }
+
+    /// How long a restore's scan waits before it is tried once more.
+    static var scanRetryPause: Duration = .seconds(2)
+
+    /// Which server failed, at what, and after how long: a request that timed
+    /// out takes the full 30 seconds, a refused one fails at once. A public
+    /// server is named; one the person chose for themselves never is.
+    private func logServerFailure(_ server: String, scanning: Bool, since started: Date) {
+        let seconds = Int(Date().timeIntervalSince(started).rounded())
+        let normalized = WalletEngine.normalizedServerURL(server)
+        let name = network.publicServers
+            .first { WalletEngine.normalizedServerURL($0.url) == normalized }?.name ?? "own server"
+        let message = "[server] \(name) (\(network.rawValue)) failed a \(scanning ? "full scan" : "sync") after \(seconds) s"
+        AppLogger.network.error("\(message, privacy: .public)")
     }
 
     /// The server to try after the one in use failed: the stand-in when the

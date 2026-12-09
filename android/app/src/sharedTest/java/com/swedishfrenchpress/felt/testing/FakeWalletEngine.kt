@@ -43,6 +43,9 @@ class FakeWalletEngine(
     /** False makes every call that needs the server fail, as offline does. */
     var serverReachable = true
 
+    /** How many requests in a row go unanswered before the server answers again. */
+    var unansweredRequests = 0
+
     /** Servers that do not answer, while the others do. */
     val deadServers = mutableSetOf<String>()
 
@@ -187,6 +190,10 @@ class FakeWalletEngine(
         }
         if (asked != generation) throw WalletClosedException()
         if (!serverReachable || server in deadServers) throw IOException("Esplora: connection refused")
+        if (unansweredRequests > 0) {
+            unansweredRequests -= 1
+            throw IOException("Esplora: the timeout of the request was reached")
+        }
     }
 
     override suspend fun deleteStoredWallets() {

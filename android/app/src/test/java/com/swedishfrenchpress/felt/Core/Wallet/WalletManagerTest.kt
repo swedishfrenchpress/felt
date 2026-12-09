@@ -66,6 +66,7 @@ class WalletManagerTest {
         syncsAutomatically = false,
         allowsDebugLaunch = true,
         nowMillis = { 1_800_000_000_000L },
+        pauseBeforeScanRetry = {},
         scope = scope,
     )
 
@@ -159,6 +160,20 @@ class WalletManagerTest {
         wallet.sync()
         assertEquals(1, engine.fullScanCount)
         assertEquals(1, engine.syncCount)
+    }
+
+    @Test
+    fun aRestoresScanIsTriedOnceMoreWhenItsServerStalls() = runBlocking {
+        val wallet = manager()
+        wallet.initialize()
+        wallet.initializeRestoredWallet(FakeWalletEngine.TEST_MNEMONIC)
+        engine.balanceSats = 75_000
+        // The first scan's request goes unanswered; the second is answered.
+        engine.unansweredRequests = 1
+        wallet.scanRestoredWallet()
+        assertEquals(1, engine.fullScanCount)
+        assertEquals(75_000L, wallet.state.value.balance)
+        assertFalse(BitcoinNetwork.Bitcoin.id in cache.pendingFullScanNetworks)
     }
 
     @Test

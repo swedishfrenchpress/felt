@@ -24,6 +24,7 @@ final class FakeEsploraServer {
     private let state = NSCondition()
     private var isHolding: Bool
     private var hangsUpOnRelease = false
+    private var dropsLeft = 0
     private var isStopped = false
     private var broadcastAnswer = BroadcastAnswer.accept
     private var feeEstimatesAnswer: (status: String, body: String) = ("200 OK", "{}")
@@ -106,6 +107,14 @@ final class FakeEsploraServer {
         hangsUpOnRelease = true
         isHolding = false
         state.broadcast()
+        state.unlock()
+    }
+
+    /// Drops the next `count` requests without an answer, as a server that
+    /// stalls for a moment does, then answers as before.
+    func drop(next count: Int) {
+        state.lock()
+        dropsLeft = count
         state.unlock()
     }
 
@@ -211,7 +220,9 @@ final class FakeEsploraServer {
         received.append(request)
         wasReceived = true
         while isHolding { state.wait() }
-        let hangsUp = hangsUpOnRelease
+        let dropped = dropsLeft > 0
+        if dropped { dropsLeft -= 1 }
+        let hangsUp = hangsUpOnRelease || dropped
         let broadcastAnswer = broadcastAnswer
         state.unlock()
         guard !hangsUp else { return }
