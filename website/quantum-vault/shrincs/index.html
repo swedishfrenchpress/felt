@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How Liquid SHRINCS works: felt</title>
+<script>
+  window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
+</script>
+<script defer src="/_vercel/insights/script.js"></script>
+<meta name="description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, coming soon, with a Nerd mode in its authors' own words.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#f5f5f7">
+<link rel="canonical" href="https://feltwallet.com/quantum-vault/shrincs">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="felt">
+<meta property="og:url" content="https://feltwallet.com/quantum-vault/shrincs">
+<meta property="og:title" content="How Liquid SHRINCS works: felt">
+<meta property="og:description" content="How felt's Liquid SHRINCS vault works: 190 one-time hash-based leaves checked by Simplicity on Liquid, coming soon, with a Nerd mode in its authors' own words.">
+<meta property="og:image" content="https://feltwallet.com/img/og.png?v=4">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="How Liquid SHRINCS works: felt">
+<meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
+<link rel="icon" href="/img/favicon.png" type="image/png">
+<link rel="apple-touch-icon" href="/img/icon.png">
+<link rel="stylesheet" href="/styles.css?v=70">
+<script>document.documentElement.classList.add("js");</script>
+</head>
+<body class="page-how">
+
+<!-- The Tulip theme's film: archive footage of a tulip field, fixed behind the
+     page. Neither it nor its still is fetched until the tulip is reached for. -->
+<div class="tulip-film" id="tulip-film" aria-hidden="true">
+  <video muted loop playsinline preload="none" width="640" height="476" data-poster="/media/tulip-field.jpg"><source src="/media/tulip-field.mp4" type="video/mp4"></video>
+</div>
+
+<!-- felt's icon, the Squared f, drawn once and used in the bar and masthead. -->
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="felt-icon" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></symbol></svg>
+
+<header class="top" id="top">
+  <p class="notice"><strong>Experimental.</strong> A wallet for nerds, not recommended for secure storage.</p>
+  <div class="wrap bar">
+    <nav class="side" aria-label="Sections">
+      <a href="/#quantum-vault">Quantum vault</a>
+    </nav>
+    <a class="home" href="/" aria-label="felt, home"><svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg></a>
+    <nav class="side end" aria-label="More">
+      <a class="wide" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a>
+      <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- The page's title. With the Tulip theme on, it is all that shows. -->
+  <section class="wrap hero">
+    <h1>Liquid SHRINCS</h1>
+    <p class="lede">felt's second quantum vault. Coming soon.</p>
+  </section>
+
+  <section class="wrap how" id="how">
+    <div class="how-head">
+      <p class="say-simple">A vault on the Liquid Network, locked by SHRINCS: one-time signatures built only from hashes, checked by a Simplicity contract. Each spend signs with the next of its 190 one-time leaves.</p>
+      <p class="say-deep">The same vault in its authors' own words. Every sentence in quotation marks is copied from the source linked under it. felt uses the SHRINCS-L parameters from Blockstream Research's specification.</p>
+      <button type="button" class="nerd" id="nerd-toggle" aria-pressed="false" aria-controls="deep">
+        <span class="nerd-nine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
+        <span>Nerd mode</span>
+        <span class="nerd-track" aria-hidden="true"><span></span></span>
+      </button>
+    </div>
+
+    <div class="simple" id="simple">
+      <article class="vcard chap sh-lead">
+        <div class="words">
+          <h2>Every spend signs with a fresh leaf.</h2>
+          <p>The vault's key is a hash of a tree of 190 one-time signatures. The first spend signs with leaf 1, the next with leaf 2, and so on. Each leaf sits one step deeper in the tree, so each spend's signature carries a path 16 bytes longer than the last.</p>
+          <p>A one-time signature is safe only once. felt marks a leaf as used the moment it signs, before the spend is sent.</p>
+        </div>
+        <div class="show">
+          <div class="sv-fig" id="tree-simple" role="img" aria-label="The vault's key over a tree of one-time leaves. One leaf at a time turns green and its hash climbs to the key."></div>
+          <p class="sv-read" id="tree-simple-read" aria-hidden="true"></p>
+        </div>
+      </article>
+      <div class="under">
+        <div class="prose">
+          <h2>On Liquid, not Bitcoin.</h2>
+          <p>Liquid can run a contract that checks these signatures today, with no change to Bitcoin. Bitcoin moves into and out of the vault through SideSwap, and is held on Liquid as L-BTC. The signature that guards the vault is post-quantum. Liquid's peg is held by a federation, and the vault does not change that.</p>
+          <h2>190 spends, and no backup yet.</h2>
+          <p>SHRINCS is designed with a second, stateless half that takes over after a restore or once the leaves run out. felt's vault does not have it yet. It signs with its 190 leaves and no more, and after a restore it counts the vault's spends on Liquid to find the next leaf.</p>
+        </div>
+        <div class="facts">
+          <dl class="numbers big">
+            <div><dt>One-time leaves</dt><dd>190</dd></div>
+            <div><dt>Bytes added each spend</dt><dd>16</dd></div>
+          </dl>
+          <dl class="numbers">
+            <div><dt>Signature at the first leaf</dt><dd>1,092 <small>bytes</small></dd></div>
+            <div><dt>Hashes to check it</dt><dd>55</dd></div>
+          </dl>
+        </div>
+      </div>
+    </div>
+
+    <div class="deep" id="deep">
+      <article class="vcard chap">
+        <div class="words">
+          <h2>A right-skewed tree of one-time signatures.</h2>
+          <blockquote><p>By using a straightforward combination of a stateless hash-based scheme (such as a variant of SPHINCS+) and an unbalanced XMSS tree of one-time signatures (stateful), we obtain a scheme that we call SHRINCS.</p><cite>Jonas Nick, <a href="https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158">SHRINCS: 324-byte stateful post-quantum signatures with static backups</a></cite></blockquote>
+          <blockquote><p>The root public key is a hashed concatenation of (PK.sf, PK.sl), which is being converted to the Bitcoin address.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/3-overview.tex">SHRINCS specification, section 3</a></cite></blockquote>
+          <blockquote><p>UXMSS is right-skewed, which makes the first stateful signature (q = 1) the cheapest from the verification and size perspective and adds 16 bytes and one additional hash operation for each next stateful signature, up to q = hsf.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/3-overview.tex">SHRINCS specification, section 3</a></cite></blockquote>
+          <p class="eq">SHRINCS-L.size = 16 + 32 + 4 + 64*16 + q*16 = 1076 + 16q</p>
+          <blockquote><p>When the state is lost, corrupted, or exhausted, SHRINCS falls back to a SPHINCS+-based stateless signature (SHRINCS-B/B32/L: 2568/3680/4104 bytes).</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/1-motivation.tex">SHRINCS specification, section 1.1</a></cite></blockquote>
+          <p class="felt-note"><strong>felt's vault has no stateless half yet.</strong> It uses SHRINCS-L, with 190 leaves (hsf = 189), and its PK.sl is a placeholder, so only the stateful tree can sign.</p>
+        </div>
+        <div class="show">
+          <div class="sv-fig" id="tree-deep" role="img" aria-label="The key over the stateful tree and the stateless half. A leaf signs, its authentication path is outlined, and its hash climbs to the key."></div>
+          <p class="sv-read" id="tree-deep-read" aria-hidden="true"></p>
+          <p class="tiny">The leaf that signs turns green. The nodes outlined in white are its authentication path, PK.sl among them. The dashed block is the stateless half, a placeholder in felt.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap">
+        <div class="words">
+          <h2>Each leaf is a WOTS+C signature of 64 chains.</h2>
+          <blockquote><p>In WOTS+C, instead of calculating a checksum for a fixed message digest, the signer modifies the message digest until it possesses a specific, pre-determined checksum property.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/6-wots%2Bc.tex">SHRINCS specification, section 6</a></cite></blockquote>
+          <blockquote><p>Increasing S_wn increases grinding cost but reduces the verification complexity to (S_t - S_wn) hashes.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/6-wots%2Bc.tex">SHRINCS specification, section 6.1</a></cite></blockquote>
+          <p class="eq">w = 4, l = 64, S_wn = 140, S_t &minus; S_wn = 3*64 &minus; 140 = 52</p>
+          <blockquote><p>E[iterations] ≈ 4.1m iterations</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/a-grinding-complexity.tex">SHRINCS specification, appendix A, SHRINCS-L</a></cite></blockquote>
+        </div>
+        <div class="show">
+          <div class="sv-fig" id="chains" role="img" aria-label="64 chains of four cells. The signer grinds a counter until the digits sum to 140, then each chain climbs to its public end: 52 hashes in all."></div>
+          <p class="sv-read" id="chains-read" aria-hidden="true"></p>
+          <p class="tiny">Sixteen columns and four rows of chains, each four cells tall: the secret at the bottom, the public end at the top. The digits are a random draw that sums to 140, not a real signature.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words">
+          <h2>Restoring from a seed.</h2>
+          <blockquote><p>When the state is known to be corrupted or lost, for example when a static seed backup has been restored, the signing device only uses stateless signatures.</p><cite>Jonas Nick, <a href="https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158">SHRINCS: 324-byte stateful post-quantum signatures with static backups</a></cite></blockquote>
+          <blockquote><p>since the signing state (which q values have been used) cannot be recovered from the seed alone, the stateful path is disabled by setting valid=false.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/10-shrincs.tex">SHRINCS specification, section 10.2</a></cite></blockquote>
+          <p class="felt-note"><strong>felt departs from this.</strong> Its vault has no stateless half to fall back to, so after a restore it counts the vault's spends on Liquid and signs with the next leaf. A leaf signed on another phone and not yet seen on Liquid would be signed twice.</p>
+        </div>
+        <div class="pair">
+          <div><h3>The specification</h3><div class="sv-fig" id="restore-spec" role="img" aria-label="After a restore the stateful tree is switched off and the stateless half signs."></div><p class="sv-read" id="restore-spec-read" aria-hidden="true"></p></div>
+          <div><h3>felt</h3><div class="sv-fig" id="restore-felt" role="img" aria-label="After a restore felt counts three spends on Liquid and signs with leaf 4."></div><p class="sv-read" id="restore-felt-read" aria-hidden="true"></p></div>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words">
+          <h2>SHRINCS-L, for Liquid.</h2>
+          <blockquote><p>SHRINCS-L (Liquid-optimized): Minimizes verification cost at the cost of larger signatures.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/1-motivation.tex">SHRINCS specification, section 1.1</a></cite></blockquote>
+        </div>
+        <div class="two-tables">
+          <div class="scroll" tabindex="0" role="region" aria-label="SHRINCS-L parameters">
+            <table class="plain">
+              <thead><tr><th>Parameter</th><th class="n">SHRINCS-L</th><th>Description</th></tr></thead>
+              <tbody>
+                <tr><td><code>H</code></td><td class="n">SHA-256</td><td>Hash function</td></tr>
+                <tr><td><code>n</code></td><td class="n">16</td><td>Security parameter (bytes)</td></tr>
+                <tr><td><code>w</code></td><td class="n">4</td><td>Winternitz parameter</td></tr>
+                <tr><td><code>l</code></td><td class="n">64</td><td>The number of WOTS+C chains</td></tr>
+                <tr><td><code>S_wn</code></td><td class="n">140</td><td>Target sum for WOTS+C</td></tr>
+                <tr><td><code>hsf</code></td><td class="n">189</td><td>Maximum stateful tree height</td></tr>
+                <tr><td><code>c</code></td><td class="n">4</td><td>Counter size for WOTS+C grinding (bytes)</td></tr>
+                <tr><td><code>R_SIZE</code></td><td class="n">32</td><td>The size (bytes) of the randomness in the signature</td></tr>
+              </tbody>
+            </table>
+            <p class="tiny"><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/4-params.tex">SHRINCS specification, section 4</a></p>
+          </div>
+          <div class="scroll" tabindex="0" role="region" aria-label="SHRINCS-L signature sizes">
+            <table class="plain">
+              <thead><tr><th>State</th><th class="n">Signature size</th></tr></thead>
+              <tbody>
+                <tr class="ours"><td>q = 1</td><td class="n">1 092 bytes</td></tr>
+                <tr><td>q = 10</td><td class="n">1 236 bytes</td></tr>
+                <tr><td>q = 100</td><td class="n">2 676 bytes</td></tr>
+                <tr><td>q = 190</td><td class="n">4 100 bytes</td></tr>
+                <tr><td>stateless</td><td class="n">4 104 bytes</td></tr>
+              </tbody>
+            </table>
+            <p class="tiny"><a href="https://github.com/BlockstreamResearch/shrincs-cpp/blob/main/cpb.md">shrincs-cpp, verification benchmarks</a>. felt signs at q = 1 to 190; it cannot make the stateless one.</p>
+          </div>
+        </div>
+        <div class="words">
+          <p class="felt-note"><strong>felt's lock is its own.</strong> It is a Simplicity contract and a Rust signer written by felt from the specification, not Blockstream Research's verifier or library.</p>
+        </div>
+      </article>
+
+      <article class="vcard chap wide">
+        <div class="words">
+          <h2>What is established, and what is not.</h2>
+          <blockquote><p>This project is a work in progress and is provided as-is for research, learning, and experimentation. It is not production-ready and has not undergone a formal security audit, code review, or verification process.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-cpp">shrincs-cpp</a>, Blockstream Research</cite></blockquote>
+          <blockquote><p>Two devices signing with the same q value would reuse a one-time signature, which leads to key compromise.</p><cite><a href="https://github.com/BlockstreamResearch/shrincs-specification/blob/85e7794/shrincs_spec/content/1-motivation.tex">SHRINCS specification, section 1.2</a></cite></blockquote>
+          <blockquote><p>The main downside of SHRINCS remains that security requires secure state management.</p><cite>Jonas Nick, <a href="https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158">SHRINCS: 324-byte stateful post-quantum signatures with static backups</a></cite></blockquote>
+          <p class="felt-note"><strong>felt has not been audited either.</strong> Use the vault from one phone at a time, and only with an amount you could lose.</p>
+        </div>
+      </article>
+
+      <p class="tiny asof">Taken from Blockstream Research's <a href="https://github.com/BlockstreamResearch/shrincs-specification/tree/85e7794">SHRINCS specification</a> and <a href="https://github.com/BlockstreamResearch/shrincs-cpp">shrincs-cpp</a> (both CC0), Mikhail Kudinov and Jonas Nick's <a href="https://eprint.iacr.org/2025/2203">Hash-based Signature Schemes for Bitcoin</a>, and Jonas Nick's Delving Bitcoin post, as they stood on 9 December 2026.</p>
+      <button type="button" class="vbtn" id="nerd-off">Back to the simple version</button>
+    </div>
+  </section>
+
+  <section class="wrap independent">
+    <h2>felt is independent.</h2>
+    <p>It is not associated with, endorsed, sponsored, reviewed or approved by Blockstream, the Liquid Network, SideSwap or Espresso Systems. felt is an open-source proof of concept under the MIT licence, made for Bitcoin hobbyists from designs these teams published. Its code is felt's own, and any mistake in it is felt's.</p>
+  </section>
+
+  <div class="wrap how-back">
+    <a class="exp-close" href="/quantum-vault/how-it-works">Both quantum vaults</a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <nav class="groups" aria-label="Links">
+      <div>
+        <p class="group">felt</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">Source on GitHub</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/blob/main/LICENSE">MIT licence</a></li>
+          <li><a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">Get it</p>
+        <ul>
+          <li><a href="https://github.com/swedishfrenchpress/felt">GitHub</a></li>
+          <li><a href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer">TestFlight</a></li>
+          <li><a href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer">Android APK</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">The vault</p>
+        <ul>
+          <li><a href="/quantum-vault/how-it-works">Both quantum vaults</a></li>
+          <li><a href="https://github.com/BlockstreamResearch/shrincs-specification">The specification</a></li>
+          <li><a href="https://eprint.iacr.org/2025/2203">The paper</a></li>
+        </ul>
+      </div>
+      <div>
+        <p class="group">Vault credits</p>
+        <ul>
+          <li><a href="https://delvingbitcoin.org/t/shrincs-324-byte-stateful-post-quantum-signatures-with-static-backups/2158">SHRINCS by Mikhail Kudinov and Jonas Nick</a></li>
+          <li><a href="https://github.com/BlockstreamResearch/shrincs-specification">Blockstream Research</a></li>
+          <li><a href="https://github.com/BlockstreamResearch/simplicity">Simplicity</a></li>
+          <li><a href="https://liquid.net">Liquid Network</a></li>
+          <li><a href="https://sideswap.io">SideSwap</a></li>
+        </ul>
+      </div>
+    </nav>
+    <div class="legal">
+      <p class="disclaimer"><strong>Experimental.</strong> felt is a self-custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.<span> Its quantum vaults follow designs published by Espresso Systems and Blockstream Research. felt is independent: not associated with, endorsed, sponsored, reviewed or approved by Espresso Systems, Blockstream, the Liquid Network or SideSwap.</span></p>
+      <p class="fine">Unaudited. Use only an amount you could lose.</p>
+    </div>
+  </div>
+</footer>
+
+<!-- The Tulip theme's switch: a tulip fixed in the bottom left corner of the
+     screen. An empty bud while the theme is off, a filled bloom while it is on. -->
+<button type="button" class="tulip-toggle" id="tulip-toggle" aria-pressed="false" aria-label="Tulip theme">
+  <svg viewBox="6 2 52 62" width="21" height="25" aria-hidden="true" focusable="false">
+    <defs><linearGradient id="tulip-mid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f59ac0"/><stop offset="1" stop-color="#e0568b"/></linearGradient></defs>
+    <path class="t-stem" d="M32 45V62"/>
+    <path class="t-leaf" d="M32 61C25 59 20 53 20 46C26 48 31 53 32 61Z"/>
+    <path class="t-fill" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <path class="t-bud" d="M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z"/>
+    <g class="t-bloom">
+      <path class="t-side t-l" d="M32 46C20 46 12 36 11 16C20 20 28 30 32 46Z"/>
+      <path class="t-side t-r" d="M32 46C44 46 52 36 53 16C44 20 36 30 32 46Z"/>
+      <path class="t-mid" d="M24 44C22 30 26 16 32 7C38 16 42 30 40 44Z"/>
+    </g>
+  </svg>
+</button>
+
+<script>
+  // The sticky header's height, banner included, for the pinned story below it.
+  (function () {
+    var top = document.getElementById("top");
+    if (!top) return;
+    function set() { document.documentElement.style.setProperty("--bar", top.offsetHeight + "px"); }
+    set();
+    addEventListener("resize", set);
+  })();
+
+  // The SHRINCS vault: Nerd mode, and its pictures drawn in the vault's cells.
+  // Every number shown is the specification's: 1076 + 16q bytes and 54 + q
+  // hashes at leaf q, 64 chains of w = 4 summing to 140, 52 hashes to climb.
+  (function () {
+    var how = document.getElementById("how"), nerd = document.getElementById("nerd-toggle");
+    if (!how || !nerd) return;
+    var NS = "http://www.w3.org/2000/svg";
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    function fmt(n) { return n.toLocaleString("en-US"); }
+    function wait(ms) { return new Promise(function (r) { setTimeout(r, still ? 0 : ms); }); }
+    function svg(host, w, h) {
+      var s = document.createElementNS(NS, "svg");
+      s.setAttribute("viewBox", "0 0 " + w + " " + h); s.setAttribute("class", "sv");
+      s.setAttribute("aria-hidden", "true"); host.appendChild(s); return s;
+    }
+    function el(s, tag, a) { var e = document.createElementNS(NS, tag); for (var k in a) e.setAttribute(k, a[k]); s.appendChild(e); return e; }
+    function cell(s, p, z, cls) { return el(s, "rect", { x: p[0] - z / 2, y: p[1] - z / 2, width: z, height: z, rx: z * 0.28, "class": "c " + (cls || "") }); }
+    function line(s, a, b) { return el(s, "line", { x1: a[0], y1: a[1], x2: b[0], y2: b[1], "class": "ln" }); }
+    function label(s, x, y, t, anchor) { var e = el(s, "text", { x: x, y: y, "class": "lb", "text-anchor": anchor || "start" }); e.textContent = t; return e; }
+    function set(c, cls) { c.setAttribute("class", "c " + cls); }
+    // Each picture starts the first time it is on screen, then loops.
+    function whenSeen(host, run) {
+      if (!("IntersectionObserver" in window)) { run(); return; }
+      var io = new IntersectionObserver(function (e) { if (e[0].isIntersecting) { io.disconnect(); run(); } }, { threshold: 0.3 });
+      io.observe(host);
+    }
+    function loop(step) { (function go() { step().then(go); })(); }
+
+    // The key, the stateful comb (spine S0 to S5, leaves 1 to 6) and the
+    // stateless half, dashed: in felt it is a placeholder.
+    function comb(s, top, n, step) {
+      var P = { K: [160, top], S: [], L: [], SL: [232, top + 44] };
+      for (var i = 0; i < n; i++) { P.S.push([120, top + 44 + i * step]); P.L.push([78, top + 44 + i * step + step / 2]); }
+      var ln = { k0: line(s, P.K, P.S[0]), kl: line(s, P.K, P.SL) };
+      for (i = 0; i < n; i++) { ln["l" + i] = line(s, P.S[i], P.L[i]); if (i < n - 1) ln["s" + i] = line(s, P.S[i], P.S[i + 1]); }
+      var bx = P.SL[0], by = P.SL[1] + 26, blk = [];
+      line(s, P.SL, [bx, by - 8]);
+      [[4, 0], [4, 1], [5, 2], [5, 3], [5, 4]].forEach(function (r) {
+        for (var c = 0; c < r[0]; c++) blk.push(cell(s, [bx + (c - (r[0] - 1) / 2) * 14, by + r[1] * 14], 10, "ph"));
+      });
+      return {
+        P: P, ln: ln, blk: blk, by: by,
+        K: cell(s, P.K, 22, "ink"), SL: cell(s, P.SL, 18, "dim"),
+        S: P.S.map(function (p) { return cell(s, p, 18, "dim"); }),
+        L: P.L.map(function (p) { return cell(s, p, 18, ""); })
+      };
+    }
+
+    function tree(host, read, simple) {
+      var s = svg(host, 300, 290), t = comb(s, 18, 6, 34);
+      label(s, t.P.K[0] + 18, t.P.K[1] + 4, "key");
+      label(s, t.P.S[5][0], t.P.S[5][1] + 34, "to leaf 190", "middle");
+      label(s, t.P.SL[0], t.by + 5 * 14 + 8, simple ? "backup, not built yet" : "PK.sl, a placeholder", "middle");
+      function show(q) {
+        if (simple) { read.innerHTML = "Leaf " + q + " of 190 signs<br><span>its signature is " + fmt(1076 + 16 * q) + " bytes</span>"; return; }
+        read.innerHTML = "Leaf " + q + " of 190 signs<br><span>a path of " + q + (q === 1 ? " node, " : " nodes, ") + fmt(1076 + 16 * q) + " bytes, " + (54 + q) + " hashes to check</span>";
+      }
+      function sign(q) {
+        var path = [t.S[q]].concat(t.L.slice(0, q - 1), [t.SL]);
+        show(q); set(t.L[q - 1], "go");
+        return wait(500).then(function () {
+          path.forEach(function (c) { c.classList.add("path"); });
+          return wait(650);
+        }).then(function () {
+          t.ln["l" + (q - 1)].classList.add("go");
+          var p = Promise.resolve();
+          for (var i = q - 1; i >= 0; i--) (function (i) {
+            p = p.then(function () { set(t.S[i], "go"); if (i > 0) t.ln["s" + (i - 1)].classList.add("go"); return wait(150); });
+          })(i);
+          return p;
+        }).then(function () {
+          t.ln.k0.classList.add("go"); set(t.K, "go");
+          return wait(1200);
+        }).then(function () {
+          path.forEach(function (c) { c.classList.remove("path"); });
+          for (var k in t.ln) t.ln[k].classList.remove("go");
+          t.S.forEach(function (c) { set(c, "dim"); }); set(t.K, "ink"); set(t.L[q - 1], "spent");
+          return wait(450);
+        });
+      }
+      if (still) { set(t.L[0], "spent"); set(t.L[1], "go"); show(2); return; }
+      whenSeen(host, function () {
+        loop(function () {
+          var p = Promise.resolve();
+          [1, 2, 3, 4, 5].forEach(function (q) { p = p.then(function () { return sign(q); }); });
+          return p.then(function () { return wait(600); }).then(function () { t.L.forEach(function (c) { set(c, ""); }); });
+        });
+      });
+    }
+
+    // WOTS+C: 64 chains of four positions. Grind until the digits sum to 140,
+    // then each chain climbs from the signature to its public end.
+    function digits() {
+      var d = [], sum = 0, i;
+      for (i = 0; i < 64; i++) { d.push(Math.floor(Math.random() * 4)); sum += d[i]; }
+      while (sum !== 140) {
+        i = Math.floor(Math.random() * 64);
+        if (sum < 140 && d[i] < 3) { d[i]++; sum++; } else if (sum > 140 && d[i] > 0) { d[i]--; sum--; }
+      }
+      return d;
+    }
+    function chains(host, read) {
+      var s = svg(host, 292, 292), C = [];
+      for (var i = 0; i < 64; i++) {
+        var col = i % 16, g = Math.floor(i / 16), ch = [];
+        for (var p = 0; p < 4; p++) ch.push(cell(s, [10 + col * 18, 10 + g * 76 + (3 - p) * 15.5], 12, ""));
+        C.push(ch);
+      }
+      function paint(d, cls) { C.forEach(function (ch, i) { ch.forEach(function (c, p) { set(c, p === d[i] ? cls : ""); }); }); }
+      function climb(d) { C.forEach(function (ch, i) { for (var p = d[i] + 1; p < 4; p++) set(ch[p], "go"); }); }
+      if (still) { var d0 = digits(); paint(d0, "ink"); climb(d0); read.innerHTML = "52 hashes to the leaf's key<br><span>the 64 digits sum to 140</span>"; return; }
+      function run() {
+        var t0 = performance.now(), dur = 1700;
+        function grind() {
+          var k = (performance.now() - t0) / dur;
+          if (k >= 1) return Promise.resolve();
+          var d = [], sum = 0;
+          for (var i = 0; i < 64; i++) { d.push(Math.floor(Math.random() * 4)); sum += d[i]; }
+          paint(d, "dim");
+          read.innerHTML = "Grinding: " + fmt(Math.round(4.1e6 * k * k)) + " tries<br><span>this digest sums to " + sum + ", not 140</span>";
+          return wait(70).then(grind);
+        }
+        var d;
+        return grind().then(function () {
+          d = digits(); paint(d, "ink");
+          read.innerHTML = "Found after about 4.1 million tries<br><span>the 64 digits sum to 140</span>";
+          return wait(1300);
+        }).then(function () {
+          var n = 0, p = Promise.resolve();
+          [1, 2, 3].forEach(function (step) {
+            p = p.then(function () {
+              C.forEach(function (ch, i) { if (d[i] + step <= 3) { set(ch[d[i] + step], "go"); n++; } });
+              read.innerHTML = "Checking: " + n + " hashes<br><span>each chain climbs to its public end</span>";
+              return wait(520);
+            });
+          });
+          return p;
+        }).then(function () {
+          read.innerHTML = "52 hashes to the leaf's key<br><span>192 steps in all, less the 140 the signature already took</span>";
+          return wait(2200);
+        });
+      }
+      whenSeen(host, function () { loop(run); });
+    }
+
+    // After a restore: the specification's stateless path beside felt's count.
+    function restore(host, read, felt) {
+      var s = svg(host, 300, 240), t = comb(s, 16, 5, 34);
+      label(s, t.P.SL[0], t.by + 5 * 14 + 8, felt ? "PK.sl, a placeholder" : "PK.sl, stateless", "middle");
+      if (!felt) t.blk.forEach(function (c) { set(c, "dim"); });
+      function reset() {
+        t.L.forEach(function (c) { set(c, ""); c.style.opacity = ""; });
+        t.S.forEach(function (c) { set(c, "dim"); c.style.opacity = ""; });
+        t.blk.forEach(function (c) { set(c, felt ? "ph" : "dim"); });
+        set(t.K, "ink"); set(t.SL, "dim");
+      }
+      if (still) {
+        if (felt) { [0, 1, 2].forEach(function (i) { set(t.L[i], "spent"); }); set(t.L[3], "go"); read.innerHTML = "Leaf 4 signs<br><span>after counting three spends on Liquid</span>"; }
+        else { t.blk.forEach(function (c) { set(c, "go"); }); read.innerHTML = "A stateless signature<br><span>4,104 bytes</span>"; }
+        return;
+      }
+      function run() {
+        reset();
+        read.innerHTML = "Restored from the seed<br><span>" + (felt ? "the phone does not know which leaves were used" : "the state is lost") + "</span>";
+        var p = wait(1500);
+        if (!felt) {
+          return p.then(function () {
+            t.L.concat(t.S).forEach(function (c) { c.style.opacity = 0.25; });
+            read.innerHTML = "The stateful tree is off<br><span>valid=false, so no leaf signs again</span>";
+            return wait(1300);
+          }).then(function () {
+            var q = Promise.resolve();
+            t.blk.slice().reverse().forEach(function (c) { q = q.then(function () { set(c, "go"); return wait(45); }); });
+            return q;
+          }).then(function () {
+            set(t.SL, "go"); return wait(250);
+          }).then(function () {
+            set(t.K, "go"); read.innerHTML = "A stateless signature<br><span>4,104 bytes, 234 hashes to check</span>";
+            return wait(2600);
+          });
+        }
+        [0, 1, 2].forEach(function (i) {
+          p = p.then(function () { set(t.L[i], "spent"); read.innerHTML = "Counting spends on Liquid: " + (i + 1) + "<br><span>leaves 1 to " + (i + 1) + " are used</span>"; return wait(600); });
+        });
+        return p.then(function () {
+          set(t.L[3], "go"); return wait(400);
+        }).then(function () {
+          var q = Promise.resolve();
+          [3, 2, 1, 0].forEach(function (i) { q = q.then(function () { set(t.S[i], "go"); return wait(150); }); });
+          return q;
+        }).then(function () {
+          set(t.K, "go"); read.innerHTML = "Leaf 4 signs<br><span>1,140 bytes; the stateless half cannot sign</span>";
+          return wait(2600);
+        });
+      }
+      whenSeen(host, function () { loop(run); });
+    }
+
+    function $(id) { return document.getElementById(id); }
+    tree($("tree-simple"), $("tree-simple-read"), true);
+    tree($("tree-deep"), $("tree-deep-read"));
+    chains($("chains"), $("chains-read"));
+    restore($("restore-spec"), $("restore-spec-read"), false);
+    restore($("restore-felt"), $("restore-felt-read"), true);
+
+    // Nerd mode, as on the PQSB page: the nine scramble, then settle.
+    var nine = [].slice.call(nerd.querySelectorAll(".nerd-nine i"));
+    function setDeep(on, remember) {
+      how.classList.toggle("is-deep", on);
+      nerd.setAttribute("aria-pressed", String(on));
+      if (on && !still) {
+        nine.forEach(function (x) {
+          if (x.animate) x.animate(
+            [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
+            { duration: 420, delay: Math.random() * 120, fill: "backwards" });
+        });
+        var deep = $("deep");
+        if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+      }
+      if (remember) { try { history.replaceState(null, "", on ? "#nerd" : "#how"); } catch (e) {} }
+    }
+    nerd.addEventListener("click", function () { setDeep(nerd.getAttribute("aria-pressed") !== "true", true); });
+    $("nerd-off").addEventListener("click", function () {
+      setDeep(false, true);
+      how.scrollIntoView();
+      nerd.focus({ preventScroll: true });
+    });
+    function fromHash() {
+      if (location.hash !== "#nerd") return;
+      setDeep(true, false);
+      requestAnimationFrame(function () { how.scrollIntoView(); });
+    }
+    addEventListener("hashchange", fromHash);
+    fromHash();
+  })();
+</script>
+<script src="/tulip.js?v=1"></script>
+</body>
+</html>
