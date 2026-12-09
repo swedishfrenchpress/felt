@@ -10,10 +10,15 @@ is shown with recordings from the app. No build step.
   then the independence note and who made what. Links to the parts of the
   PQSB explainer that used to live here (`#nerd` and the rest) forward to
   `/quantum-vault/pqsb` before anything draws.
-- `quantum-vault/pqsb/index.html`: Bitcoin PQSB, from Espresso Systems.
+- `quantum-vault/pqsb/index.html`: Bitcoin PQSB, from Espresso Systems. Under
+  its title is the vault's story in four steps (Deposit, Sealed, Unlock,
+  Settled), at `#story`: they play by themselves while on screen, one
+  recording of the app after another, and stop on the last; the tabs above
+  start any step. It never holds the page's scroll. The story was on the home
+  page until felt had a second vault; `/#story` forwards here.
 - `quantum-vault/shrincs/index.html`: Liquid SHRINCS, from Blockstream
-  Research, marked coming soon. Its pictures are drawn in the vault's cells
-  by the page's own script.
+  Research. Its pictures are drawn in the vault's cells by the page's own
+  script.
 - The three vault pages share the home page's bar, footer and Tulip theme;
   with the theme on, a title is all that shows. Their paths are absolute
   (`/styles.css`, `/media/`). Each ends with the same independence note:
@@ -37,8 +42,8 @@ is shown with recordings from the app. No build step.
   in the iPhone Simulator on a Mac: the first half second of level 72 is played
   four times slower, and level 80 is cut short. The page says so under them.
 - Each vault page has a Nerd mode (also at `#nerd`). The home page's old
-  links into it (`#how`, `#nerd` and the parts of Nerd mode) forward to the
-  PQSB page before anything draws.
+  links into it (`#how`, `#nerd` and the parts of Nerd mode), and `#story`,
+  forward to the PQSB page before anything draws.
   - PQSB: every statement comes from Espresso's paper and repository at commit
     `4fac166`, linked beside each part. Their paper is not openly licensed, so
     quote it only in short passages, and ask Espresso before quoting more.
@@ -53,10 +58,24 @@ is shown with recordings from the app. No build step.
   accordion, as many at once as you like, to show only its story, which ends
   with a card to the experiment's own page where it is explained in depth.
   Every experiment follows that pattern. The quantum vault is the first: its
-  story is four steps (Deposit, Sealed, Unlock, Settled) that play by
-  themselves while on screen, one recording after another, and stop on the
-  last; the tabs above start any step. It never holds the page's scroll.
-  Its card leads to How the vault works.
+  story is one picture of what both vaults have in common, drawn in cells by
+  the page's script. The wallet (the Squared f) stands between Bitcoin PQSB's
+  padlock of 79 cells and Liquid SHRINCS's tree, each on the same nine by
+  nine field. A light carries the bitcoin into one vault and back, then into
+  the other, and three words under the wallet follow it: Move in, Protected,
+  Move back, the app's own. PQSB opens when its search finds the nine cells
+  that fit; SHRINCS when the next leaf signs and its hash climbs to the key.
+  Pointing at a vault, or tapping it, sends the bitcoin that way. It plays
+  only while on screen and never holds the page's scroll; with Reduce Motion
+  nothing travels, both vaults stand protected, and choosing one shows it
+  opened.
+  - An empty cell of this picture is drawn at 0.085, fainter than the site's
+    other cells (0.14 to 0.16), so the tree's connectors stand clear of the
+    field. The stylesheet and the script hold the same number.
+  - The words under the picture name each vault's network and design, and
+    say once that the Liquid vault holds L-BTC. The swap and the peg are for
+    the Liquid SHRINCS page.
+  - Its card, in words only, leads to How the vaults work.
   `#quantum-vault`, or a link to anything inside it, opens it. Under it the
   index goes on in three empty rows drawn in dots, each fainter than the
   last, to say more experiments are coming; the next one takes the first
