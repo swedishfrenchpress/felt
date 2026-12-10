@@ -90,6 +90,10 @@ fun AmountFlipDisplay(
     // Holds the secondary line's height when there is no price to show, so a
     // note appearing never moves the amount. For screens that pass [note].
     holdsNoteLine: Boolean = false,
+    // The gap under a live entry, kept by a screen whose amount stays where
+    // it was typed after the keypad has gone (Send's review and result), so
+    // the line under the amount does not step up when the entry ends.
+    entryMetrics: Boolean = entryRaw != null,
 ) {
     val haptics = LocalHapticFeedback.current
     val formatter = remember { AmountFormatter() }
@@ -150,7 +154,7 @@ fun AmountFlipDisplay(
     // Compensate here so the visible conversion gap matches, without
     // changing the hero's metrics or the smaller receipt amount pairs.
     val lineGap = Arrangement.spacedBy(
-        if (entryRaw != null) CashuTheme.spacing.default else CashuTheme.spacing.micro,
+        if (entryMetrics) CashuTheme.spacing.default else CashuTheme.spacing.micro,
     )
     // Set after the first frame. The conversion line composed after it (back
     // from under a note, or a price arriving) fades in rather than popping.

@@ -18,10 +18,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.ui.setCashuContent
-import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
-import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
-import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
-import com.swedishfrenchpress.felt.ui.send.FeeSpeedSheet
 import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -41,57 +37,51 @@ class SheetMotionComposeTest {
     // Exercise real interpolation even when the test device disables animations.
     @get:Rule val compose = createComposeRule(effectContext = durationScale)
 
-    private val preparations: Map<FeeSpeed, SendPreparation> = FeeSpeed.entries.associateWith { speed ->
-        SendPreparation.Ready(
-            PreparedSend(
-                id = speed.ordinal.toLong(),
-                address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu",
-                amountSats = 2_500,
-                feeSats = 100L * (FeeSpeed.entries.size - speed.ordinal),
-            ),
+    /** A picker sheet whose rows close it before their choice is acted on, as every picker in the app does. */
+    @androidx.compose.runtime.Composable
+    private fun Picker(onSelect: (String) -> Unit) {
+        val sheetState = rememberBottomSheetState(
+            initialValue = SheetValue.Hidden,
+            enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
+        val dismiss = rememberSheetDismissAction(sheetState)
+        CashuModalBottomSheet(
+            sheetState = sheetState,
+            onDismissRequest = {},
+            sheetGesturesEnabled = !dismiss.isDismissing,
+        ) {
+            androidx.compose.foundation.layout.Column {
+                listOf("Bitcoin", "Signet").forEach { choice ->
+                    PrimaryButton(text = choice, onClick = { dismiss { onSelect(choice) } })
+                }
+            }
+        }
     }
 
     @Test
-    fun feeSpeedSelectionWaitsForDismissalAndRepeatedTapsSelectOnlyOnce() {
-        val selected = mutableListOf<FeeSpeed>()
-        compose.setCashuContent {
-            FeeSpeedSheet(
-                preparations = preparations,
-                selected = FeeSpeed.Normal,
-                formatFee = { "$it sat" },
-                onSelect = { selected += it },
-                onDismiss = {},
-            )
-        }
+    fun aChoiceWaitsForDismissalAndRepeatedTapsChooseOnlyOnce() {
+        val selected = mutableListOf<String>()
+        compose.setCashuContent { Picker { selected += it } }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
 
-        compose.onNodeWithText("Fast").performClick()
-        compose.onNodeWithText("Slow").performClick()
+        compose.onNodeWithText("Bitcoin").performClick()
+        compose.onNodeWithText("Signet").performClick()
         compose.mainClock.advanceTimeBy(32)
         compose.runOnIdle { assertTrue(selected.isEmpty()) }
 
         compose.mainClock.advanceTimeBy(2_000)
-        compose.runOnIdle { assertEquals(listOf(FeeSpeed.Fast), selected) }
+        compose.runOnIdle { assertEquals(listOf("Bitcoin"), selected) }
     }
 
     @Test
-    fun disabledAnimationsStillDeliverTheSelection() {
+    fun disabledAnimationsStillDeliverTheChoice() {
         durationScale.scaleFactor = 0f
-        val selected = mutableListOf<FeeSpeed>()
-        compose.setCashuContent {
-            FeeSpeedSheet(
-                preparations = preparations,
-                selected = FeeSpeed.Normal,
-                formatFee = { "$it sat" },
-                onSelect = { selected += it },
-                onDismiss = {},
-            )
-        }
-        compose.onNodeWithText("Fast").performClick()
+        val selected = mutableListOf<String>()
+        compose.setCashuContent { Picker { selected += it } }
+        compose.onNodeWithText("Bitcoin").performClick()
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(listOf(FeeSpeed.Fast), selected) }
+        compose.runOnIdle { assertEquals(listOf("Bitcoin"), selected) }
     }
 
     @Test
@@ -143,22 +133,24 @@ class SheetMotionComposeTest {
     }
 
     @Test
-    fun lockedPaymentSheetRejectsProgrammaticDismissal() {
+    fun theAddressSheetSaysItIsGoneOnlyOnceItHasLeft() {
         var dismissals = 0
         compose.setCashuContent {
             WalletFlowSheetHost(
                 visible = true,
-                dismissLocked = true,
                 onBackdropVisibilityChanged = {},
                 onDismissed = { dismissals++ },
                 snackbarHostState = remember { SnackbarHostState() },
             ) { close ->
-                PrimaryButton(text = "Close payment", onClick = close)
+                PrimaryButton(text = "Close", onClick = close)
             }
         }
-        compose.onNodeWithText("Close payment").performClick()
         compose.waitForIdle()
-        compose.runOnIdle { assertEquals(0, dismissals) }
-        compose.onNodeWithText("Close payment").assertExists()
+        compose.mainClock.autoAdvance = false
+        compose.onNodeWithText("Close").performClick()
+        compose.mainClock.advanceTimeBy(32)
+        compose.runOnIdle { assertEquals("the page under it must not change while it leaves", 0, dismissals) }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.runOnIdle { assertEquals(1, dismissals) }
     }
 }

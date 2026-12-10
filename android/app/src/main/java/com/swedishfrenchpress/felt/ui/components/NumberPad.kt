@@ -68,10 +68,13 @@ fun NumberPad(
     onAmountChange: (String) -> Unit,
     modifier: Modifier = Modifier,
     decimals: Int = 0,
+    /** Delete pressed with nothing typed, for a screen whose amount came from elsewhere (Send's Max). */
+    onDeleteWhenEmpty: (() -> Unit)? = null,
 ) {
     val latestAmount = rememberUpdatedState(amount)
     val latestOnAmountChange = rememberUpdatedState(onAmountChange)
     val latestDecimals = rememberUpdatedState(decimals)
+    val latestOnDeleteWhenEmpty = rememberUpdatedState(onDeleteWhenEmpty)
     // Labelled with the locale's separator; the raw string stays canonical.
     val separatorKey = remember(decimals) {
         if (decimals > 0) AmountFormatter.decimalSeparator() else ""
@@ -96,6 +99,9 @@ fun NumberPad(
             val current = latestAmount.value
             if (current.isNotEmpty()) {
                 latestOnAmountChange.value(UnitAmountEntry.backspace(current))
+            } else {
+                latestOnDeleteWhenEmpty.value?.invoke()
+                Unit
             }
         }
     }

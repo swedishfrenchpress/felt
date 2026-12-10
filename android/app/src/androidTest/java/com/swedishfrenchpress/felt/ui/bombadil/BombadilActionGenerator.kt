@@ -26,8 +26,7 @@ class BombadilActionGenerator(
         "View transaction in block explorer",
         "block explorer",
         "Share",
-        "Scan QR",
-        "Scan",
+        "Camera access",
         "Delete wallet",
         "Delete",
         "Check Espresso",
@@ -37,9 +36,6 @@ class BombadilActionGenerator(
     )
 
     private val excludedTags = setOf(
-        UiTestTags.WalletScan,
-        UiTestTags.SendScan,
-        UiTestTags.SendToScan,
         UiTestTags.VaultExplorer,
         UiTestTags.VaultPublicList,
         UiTestTags.SettingsNetwork, // Stay on regtest during the real-BDK regtest exploration
@@ -127,7 +123,8 @@ class BombadilActionGenerator(
                 node.testTag == UiTestTags.SettingsServer ||
                 node.testTag == UiTestTags.SendContinue ||
                 node.testTag == UiTestTags.SendMax ||
-                node.testTag == UiTestTags.SendNetworkFee
+                node.testTag == UiTestTags.SendEnterAddress ||
+                node.testTag == UiTestTags.SendBack
             ) {
                 weight *= 1.8
             }

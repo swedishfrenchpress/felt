@@ -6,9 +6,10 @@ package com.swedishfrenchpress.felt.ui.navigation
  * The three tab routes are bare strings used as `NavController` destinations
  * and tab keys. History, the vault and Settings are pushed over the Wallet tab.
  *
- * The Send sheet and the scanner are intentionally NOT routes: the sheet is a
- * modal bottom sheet (`ui.shell.WalletFlowSheetHost`) and the camera is a
- * shell overlay (`ui.shell.CashuApp`).
+ * A payment's steps are intentionally NOT routes: they are one page, the Send
+ * tab, with Back between them (`ui.send.SendFlow`). The scanner is that tab's
+ * block, and the field for typing an address is a modal bottom sheet over it
+ * (`ui.shell.WalletFlowSheetHost`).
  */
 object Routes {
     // Tabs

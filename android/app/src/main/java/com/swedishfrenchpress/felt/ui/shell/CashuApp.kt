@@ -1,5 +1,7 @@
 package com.swedishfrenchpress.felt.ui.shell
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
 import com.swedishfrenchpress.felt.Core.DebugLaunch
@@ -10,21 +12,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
 import android.app.UiModeManager
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.ReportDrawnWhen
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.VisibilityThreshold
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,12 +38,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -61,7 +53,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -82,10 +73,8 @@ import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequest
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParse
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParser
-import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.Views.Components.ScannerView
 import com.swedishfrenchpress.felt.ui.components.ConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.ConfirmationToastHost
 import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
@@ -107,9 +96,9 @@ import com.swedishfrenchpress.felt.ui.onboarding.OnboardingScreen
 import com.swedishfrenchpress.felt.ui.security.AppLockGate
 import com.swedishfrenchpress.felt.ui.security.PrivacyCover
 import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
-import com.swedishfrenchpress.felt.ui.send.SendFlowState
-import com.swedishfrenchpress.felt.ui.send.SendSheet
-import com.swedishfrenchpress.felt.ui.send.SendSheetStep
+import com.swedishfrenchpress.felt.ui.send.EnterAddressSheet
+import com.swedishfrenchpress.felt.ui.send.SendFlow
+import com.swedishfrenchpress.felt.ui.send.asSendWallet
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -125,8 +114,9 @@ import com.swedishfrenchpress.felt.ui.vault.VaultCatalogPage
  *   - `needsOnboarding`: full-screen onboarding (no bottom bar)
  *   - otherwise: the three-tab `WalletScaffold` over a `NavHost`
  *
- * The scanner is a full-screen overlay driven by shell state; the Send flow
- * is a native modal bottom sheet hosted by [WalletFlowSheetHost].
+ * A payment is put together on the Send tab, whose block is the one scanner;
+ * the shell holds it ([SendFlow]) and hosts the one sheet that opens over
+ * that page, for typing an address ([WalletFlowSheetHost]).
  */
 @Composable
 fun CashuApp(
@@ -324,9 +314,9 @@ private fun CashuAppContent(container: AppContainer) {
                 AppGate.Shell -> AuthenticatedShell(container = container)
             }
         }
-        // Covers pushed nav destinations and the base shell; the Send sheet
-        // mounts its own host since ModalBottomSheet renders in a separate
-        // Android Window this one can't reach.
+        // Covers pushed nav destinations and the base shell; the address
+        // sheet mounts its own host since ModalBottomSheet renders in a
+        // separate Android Window this one can't reach.
         SnackbarHost(
             hostState = container.snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
@@ -344,17 +334,17 @@ private fun AuthenticatedShell(container: AppContainer) {
     val navController = rememberNavController()
     val walletState by container.walletManager.state.collectAsState()
     val settings by container.settingsManager.state.collectAsState()
-    val isRuntimeReadyRef by rememberUpdatedState(walletState.isRuntimeReady)
-    val networkRef by rememberUpdatedState(walletState.network)
     val scope = rememberCoroutineScope()
-    var scannerTarget by remember { mutableStateOf<ScannerTarget?>(null) }
-    // The payment being put together, and the sheet that reviews it.
-    val sendFlow = remember { SendFlowState() }
-    var sendSheetStep by remember { mutableStateOf<SendSheetStep?>(null) }
-    var flowDismissLocked by remember { mutableStateOf(false) }
+    // The payment being put together. It lives here, above the Send tab, so
+    // it outlives a visit to another tab and can be handed an address from
+    // outside (a `bitcoin:` link, the vault's move in).
+    val sendFlow = remember { SendFlow(scope = scope, wallet = container.walletManager.asSendWallet()) }
+    // The one thing that opens over the Send page: the field for typing an address.
+    var enterAddressOpen by remember { mutableStateOf(false) }
+    // An address accepted in that sheet, taken once the sheet has closed.
+    var typedRequest by remember { mutableStateOf<BitcoinRequest?>(null) }
     var isFlowBackdropVisible by remember { mutableStateOf(false) }
     var isUpdateBackdropVisible by remember { mutableStateOf(false) }
-    val flowHandoff = remember { WalletFlowHandoffCoordinator() }
     val reducedMotion = rememberReducedMotion()
     val backdropActive = isFlowBackdropVisible || isUpdateBackdropVisible
     val sheetBackdropBlur = animateDpAsState(
@@ -368,36 +358,27 @@ private fun AuthenticatedShell(container: AppContainer) {
         label = "wallet-sheet-backdrop-blur",
     )
 
-    // A fresh sheet starts unlocked, whatever the last one left behind.
-    LaunchedEffect(sendSheetStep) {
-        flowDismissLocked = false
-        isFlowBackdropVisible = sendSheetStep != null
-    }
+    LaunchedEffect(enterAddressOpen) { isFlowBackdropVisible = enterAddressOpen }
     LaunchedEffect(walletState.isRuntimeReady) {
-        if (!walletState.isRuntimeReady) sendSheetStep = null
+        if (!walletState.isRuntimeReady) {
+            enterAddressOpen = false
+            sendFlow.leaveReview()
+        }
     }
     // Another network's address and amount mean nothing on this one.
-    LaunchedEffect(walletState.network) { sendFlow.clear() }
-
-    /** Opens the Send sheet on the review when the address is known, else on Send to. */
-    val openSendSheet: () -> Unit = {
-        if (isRuntimeReadyRef && sendFlow.review != null) {
-            sendSheetStep = if (sendFlow.recipient != null) SendSheetStep.Review else SendSheetStep.SendTo
-        }
-    }
+    LaunchedEffect(walletState.network) { sendFlow.reset() }
 
     /**
-     * A request that reached the app from outside the Send tab's own field:
-     * the scanner or a `bitcoin:` link. Its address is pinned on the Send
-     * tab; when it names an amount as well, the review opens directly.
+     * A destination that reached the app from outside the Send tab: a
+     * `bitcoin:` link, or the vault's move in. The Send tab takes it without
+     * the beat a read address is held for; when it names an amount as well,
+     * the next page is the review.
      */
     val acceptRequest: (BitcoinRequest) -> Unit = { request ->
-        sendFlow.accept(request)
+        // A payment that has gone is done with: the new one starts clean.
+        if (sendFlow.hasCommitted && sendFlow.step != SendFlow.Step.Sending) sendFlow.reset()
+        sendFlow.take(request, holding = false)
         navController.navigateToTab(TopTab.Send)
-        request.amountSats?.let { amount ->
-            sendFlow.review = SendAmount.Exact(amount)
-            openSendSheet()
-        }
     }
 
     val pendingDeepLink by container.navigationManager.pendingDeepLink.collectAsState()
@@ -439,49 +420,54 @@ private fun AuthenticatedShell(container: AppContainer) {
         }
     }
     var receiptSheetOpen by remember { mutableStateOf(false) }
+    val locked = appLockState.isLocked || appLockState.isObscured
     val showUpdateSheet = updateState.promptVisible &&
         shellIsIdleForInterrupt(
             isRuntimeReady = walletState.isRuntimeReady,
-            flowActive = sendSheetStep != null,
-            scannerVisible = scannerTarget != null,
-            locked = appLockState.isLocked || appLockState.isObscured,
+            // An update is not offered over a payment being put together.
+            flowActive = sendFlow.step != SendFlow.Step.Landing || enterAddressOpen,
+            locked = locked,
         ) &&
         !receiptSheetOpen
     LaunchedEffect(showUpdateSheet) {
         if (!showUpdateSheet) isUpdateBackdropVisible = false
     }
     val homeBackStack by navController.currentBackStackEntryAsState()
+    val currentRoute = homeBackStack?.destination?.route
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val homePresence = when {
-        homeBackStack?.destination?.route == Routes.HISTORY -> HomePresence.SeenElsewhere
-        homeBackStack?.destination?.route != Routes.HOME ||
-            sendSheetStep != null ||
-            scannerTarget != null ||
+        currentRoute == Routes.HISTORY -> HomePresence.SeenElsewhere
+        currentRoute != Routes.HOME ||
             receiptSheetOpen ||
             showUpdateSheet ||
-            appLockState.isLocked ||
-            appLockState.isObscured ||
+            locked ||
             !lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> HomePresence.Covered
         else -> HomePresence.OnScreen
     }
     LaunchedEffect(homePresence) { homeArrival.setPresence(homePresence) }
 
+    // Leaving a finished payment is Done: the tab is clear for the next one.
+    LaunchedEffect(currentRoute) {
+        val finished = sendFlow.step == SendFlow.Step.Sent || sendFlow.step == SendFlow.Step.Unconfirmed
+        if (currentRoute != null && currentRoute != Routes.SEND && finished) sendFlow.reset()
+    }
+
+    val sendStep = sendFlow.step
     LaunchedEffect(
         pendingDeepLink,
         walletState.isRuntimeReady,
-        sendSheetStep,
-        scannerTarget,
+        sendStep,
+        enterAddressOpen,
         appLockState.isLocked,
     ) {
         val deepLink = pendingDeepLink ?: return@LaunchedEffect
-        // A payment link stays pending until the shell is idle (an unprompted
-        // surface must never stack on, or replace, a story in progress) and
-        // the wallet is open. The keys above re-run this effect when the user
-        // finishes or dismisses whatever is open.
+        // A payment link stays pending while a payment is going out or an
+        // address is being typed, and until the wallet is open. The keys
+        // above re-run this effect when that is over. A payment still being
+        // put together gives way to the link, as it does to a scan.
         val idle = shellIsIdleForInterrupt(
             isRuntimeReady = walletState.isRuntimeReady,
-            flowActive = sendSheetStep != null,
-            scannerVisible = scannerTarget != null,
+            flowActive = sendStep == SendFlow.Step.Sending || enterAddressOpen,
             locked = appLockState.isLocked,
         )
         if (!idle) return@LaunchedEffect
@@ -494,26 +480,6 @@ private fun AuthenticatedShell(container: AppContainer) {
         }
     }
 
-    val activeScannerTarget = scannerTarget
-    // One id per scanner opening. The scanner overlay's exit animation keeps the
-    // composable alive briefly, so a fast reopen can reuse that composition —
-    // the id keys its one-shot scan state back to fresh.
-    var scannerSessionId by remember { mutableStateOf(0) }
-    LaunchedEffect(activeScannerTarget) {
-        if (activeScannerTarget != null) scannerSessionId += 1
-    }
-    // The shell stays mounted; the camera animates over it (slide-up + fade)
-    // instead of replacing it with a one-frame cut.
-    var lastScannerTarget by remember { mutableStateOf(ScannerTarget.Wallet) }
-    if (activeScannerTarget != null) lastScannerTarget = activeScannerTarget
-
-    // Closing a scan that the Send to face asked for returns to that face.
-    val closeScanner: () -> Unit = {
-        val target = scannerTarget
-        scannerTarget = null
-        if (target == ScannerTarget.SendSheet) openSendSheet()
-    }
-
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -522,8 +488,24 @@ private fun AuthenticatedShell(container: AppContainer) {
         WalletScaffold(
             container = container,
             sendFlow = sendFlow,
-            onScan = { if (isRuntimeReadyRef) scannerTarget = ScannerTarget.Wallet },
-            onSendContinue = openSendSheet,
+            // The camera rests under anything that covers the Send tab, and
+            // while a typed address is on its way from the sheet as it closes.
+            sendIsCovered = enterAddressOpen || typedRequest != null || locked || showUpdateSheet,
+            // There is one scanner, the Send tab's block, so the Wallet tab's
+            // scan button goes there.
+            onScan = { navController.navigateToTab(TopTab.Send) },
+            onEnterAddress = { if (walletState.isRuntimeReady) enterAddressOpen = true },
+            onSendFinished = { showsHistory ->
+                // A payment into the vault returns to the vault, which now
+                // shows it moving in. The tab clears as it is left.
+                val paidTheVault = sendFlow.destination?.address
+                    ?.let(container.vaultManager.state.value::isVault) == true
+                navController.navigateToTab(TopTab.Home)
+                when {
+                    showsHistory -> navController.navigate(Routes.HISTORY) { launchSingleTop = true }
+                    paidTheVault -> navController.navigate(Routes.VAULT) { launchSingleTop = true }
+                }
+            },
             // Moving in is an ordinary payment to the vault's address, so it
             // uses the Send tab: the amount, the review and the fee are the
             // ones the wallet already has.
@@ -544,93 +526,27 @@ private fun AuthenticatedShell(container: AppContainer) {
                     }
                 },
         )
-        AnimatedVisibility(
-            visible = activeScannerTarget != null,
-            modifier = Modifier.testTag(UiTestTags.ScannerRoot),
-            enter = overlayEnter,
-            exit = overlayExit,
-        ) {
-            ScannerView(
-                onClose = closeScanner,
-                // Only a Bitcoin address or a `bitcoin:` request for this
-                // wallet's network ends the scan; anything else is said
-                // under the viewfinder and the camera keeps looking.
-                rejection = { code -> BitcoinRequestParser.parse(code, networkRef).message },
-                useDeterministicPermission =
-                    container.runtimePolicy.useDeterministicCameraPermission,
-                sessionId = scannerSessionId,
-                onScanned = { code ->
-                    scannerTarget = null
-                    val parsed = BitcoinRequestParser.parse(code, networkRef)
-                    if (parsed is BitcoinRequestParse.Valid) {
-                        when (lastScannerTarget) {
-                            ScannerTarget.Wallet -> acceptRequest(parsed.request)
-                            // The amount was entered before the sheet opened,
-                            // so the scan lands on the review.
-                            ScannerTarget.SendSheet -> {
-                                sendFlow.accept(parsed.request)
-                                parsed.request.amountSats?.let { sendFlow.review = SendAmount.Exact(it) }
-                                openSendSheet()
-                            }
-                        }
-                    }
-                },
-            )
-        }
-        // System back (including predictive back) must close the scanner
-        // instead of popping the NavHost, or exiting the app, underneath it.
-        // Declared after WalletScaffold so this callback registers last and
-        // takes precedence while the scanner is up. Modal sheets live in
-        // their own windows and handle back themselves.
-        BackHandler(
-            enabled = !appLockState.isLocked && !appLockState.isObscured && activeScannerTarget != null,
-            onBack = closeScanner,
-        )
     }
 
     WalletFlowSheetHost(
         // The effect above clears stale state; this synchronous gate also
         // prevents a sheet from mounting for a frame if readiness drops.
-        visible = sendSheetStep != null && walletState.isRuntimeReady,
-        dismissLocked = flowDismissLocked,
+        visible = enterAddressOpen && walletState.isRuntimeReady,
         onBackdropVisibilityChanged = { isFlowBackdropVisible = it },
         onDismissed = {
-            sendSheetStep = null
-            flowHandoff.completeDismissal { destination ->
-                when (destination) {
-                    FlowHandoffDestination.Scanner -> scannerTarget = ScannerTarget.SendSheet
-                    FlowHandoffDestination.Wallet -> {
-                        // A payment into the vault returns to the vault, which
-                        // now shows it moving in.
-                        val paidTheVault = sendFlow.recipient?.let(container.vaultManager.state.value::isVault) == true
-                        sendFlow.clear()
-                        navController.navigateToTab(TopTab.Home)
-                        if (paidTheVault) navController.navigate(Routes.VAULT) { launchSingleTop = true }
-                    }
-                    FlowHandoffDestination.History -> {
-                        sendFlow.clear()
-                        navController.navigateToTab(TopTab.Home)
-                        navController.navigate(Routes.HISTORY) { launchSingleTop = true }
-                    }
-                }
-            }
+            enterAddressOpen = false
+            // The sheet is gone, so the address it gave can be read on the page.
+            typedRequest?.let { sendFlow.take(it, holding = true) }
+            typedRequest = null
         },
         snackbarHostState = container.snackbarHostState,
     ) { close ->
-        SendSheet(
-            walletManager = container.walletManager,
-            vaultManager = container.vaultManager,
-            settingsManager = container.settingsManager,
-            priceService = container.priceService,
-            flow = sendFlow,
-            initialStep = sendSheetStep ?: SendSheetStep.SendTo,
-            onClose = close,
-            // The camera renders in the activity window, underneath this
-            // sheet's dialog window, so the sheet steps aside first.
-            onScan = { flowHandoff.request(FlowHandoffDestination.Scanner, close) },
-            onDismissLockChanged = { flowDismissLocked = it },
-            onFinished = { flowHandoff.request(FlowHandoffDestination.Wallet, close) },
-            onViewHistory = { flowHandoff.request(FlowHandoffDestination.History, close) },
+        EnterAddressSheet(
+            network = walletState.network,
+            onAccept = { request ->
+                typedRequest = request
+                close()
+            },
         )
     }
 
@@ -655,14 +571,6 @@ private const val LOADING_SHOW_DELAY_MS = 400L
 
 // Long enough for TalkBack to pick up the live region before it clears.
 private const val RECEIPT_ANNOUNCEMENT_CLEAR_MS = 2_000L
-
-// Camera-surface overlay motion: slide up over the shell, slide back down on close.
-private val overlayEnter = slideInVertically(
-    spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
-) { it / 5 } + fadeIn(quietSpec())
-private val overlayExit = slideOutVertically(
-    spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntOffset.VisibilityThreshold),
-) { it / 5 } + fadeOut(quietSpec())
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -701,13 +609,4 @@ private fun LoadingScreen() {
             )
         }
     }
-}
-
-/** Who asked for the scanner, which decides where its result goes. */
-internal enum class ScannerTarget {
-    /** The Wallet tab or the Send tab: the result lands on the Send tab. */
-    Wallet,
-
-    /** "Scan QR code" on the Send to face: the result returns to the sheet. */
-    SendSheet,
 }

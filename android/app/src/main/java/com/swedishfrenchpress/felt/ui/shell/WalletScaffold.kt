@@ -49,7 +49,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
-import com.swedishfrenchpress.felt.ui.send.SendFlowState
+import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.navigation.CashuNavHost
 import com.swedishfrenchpress.felt.ui.navigation.Routes
@@ -60,9 +60,11 @@ import com.swedishfrenchpress.felt.ui.theme.quietSpec
 @Composable
 internal fun WalletScaffold(
     container: AppContainer,
-    sendFlow: SendFlowState,
+    sendFlow: SendFlow,
+    sendIsCovered: Boolean,
     onScan: () -> Unit,
-    onSendContinue: () -> Unit,
+    onEnterAddress: () -> Unit,
+    onSendFinished: (showsHistory: Boolean) -> Unit,
     onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
     onReceiptSheetChanged: (Boolean) -> Unit,
@@ -109,8 +111,10 @@ internal fun WalletScaffold(
             container = container,
             contentPadding = padding,
             sendFlow = sendFlow,
+            sendIsCovered = sendIsCovered,
             onScan = onScan,
-            onSendContinue = onSendContinue,
+            onEnterAddress = onEnterAddress,
+            onSendFinished = onSendFinished,
             onMoveIntoVault = onMoveIntoVault,
             homeArrival = homeArrival,
             onReceiptSheetChanged = onReceiptSheetChanged,

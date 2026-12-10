@@ -9,7 +9,6 @@ package com.swedishfrenchpress.felt.ui.testing
  */
 object UiTestTags {
     const val AppRoot = "felt.app"
-    const val ScannerRoot = "felt.scanner"
 
     const val OnboardingRoot = "felt.onboarding"
     const val CreateWallet = "felt.onboarding.create"
@@ -61,17 +60,26 @@ object UiTestTags {
     const val ReceivePayment = "felt.receive.payment"
 
     const val SendScreen = "felt.screen.send"
-    const val SendScan = "felt.send.scan"
+    const val SendWindow = "felt.send.window"
+    const val SendHint = "felt.send.hint"
+    const val SendRefusal = "felt.send.refusal"
+    const val SendPaste = "felt.send.paste"
+    const val SendEnterAddress = "felt.send.enter-address"
+    const val SendBack = "felt.send.back"
     const val SendRecipient = "felt.send.recipient"
+    const val SendAmount = "felt.send.amount"
     const val SendMax = "felt.send.max"
     const val SendContinue = "felt.send.continue"
     const val SendEmptyState = "felt.send.empty-state"
-    const val SendToScan = "felt.send.to-scan"
     const val SendSheet = "felt.sheet.send"
     const val SendDestination = "felt.send.destination"
-    const val SendNetworkFee = "felt.send.network-fee"
     const val SendFeeSpeeds = "felt.send.fee-speeds"
+    const val SendFeesRetry = "felt.send.fees.retry"
     const val SendPaymentSubmit = "felt.send.payment.submit"
+    const val SendStatus = "felt.send.status"
+    const val SendDone = "felt.send.done"
+    const val SendViewHistory = "felt.send.view-history"
+    const val SendRetry = "felt.send.retry"
 
     const val HistoryScreen = "felt.screen.history"
     const val HistorySearch = "felt.history.search"
@@ -97,6 +105,9 @@ object UiTestTags {
 
     /** A bottom-bar tab, by its route: `felt.tab.receive`, `felt.tab.home`, `felt.tab.send`. */
     fun tab(route: String): String = "felt.tab.$route"
+
+    /** One of the review's three speeds, by its name: `felt.send.fee-speed.fast`. */
+    fun sendFeeSpeed(name: String): String = "felt.send.fee-speed.${name.lowercase()}"
 
     fun seedSuggestion(index: Int): String = "felt.restore.seed.suggestion.$index"
 

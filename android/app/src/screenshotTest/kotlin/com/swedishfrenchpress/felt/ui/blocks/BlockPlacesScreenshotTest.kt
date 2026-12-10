@@ -24,14 +24,14 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
-import com.swedishfrenchpress.felt.ui.components.SentPayment
 import com.swedishfrenchpress.felt.ui.history.TransactionReceiptContent
 import com.swedishfrenchpress.felt.ui.history.transactionReceiptAmountDisplay
 import com.swedishfrenchpress.felt.ui.home.NewestBlocksStrip
 import com.swedishfrenchpress.felt.ui.receive.ReceivePaymentFace
 import com.swedishfrenchpress.felt.ui.receive.receiveStory
+import com.swedishfrenchpress.felt.ui.send.SendFactsLine
+import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
+import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 import com.swedishfrenchpress.felt.ui.vault.VaultSamples
@@ -190,42 +190,38 @@ fun receiveReceivedScreenshot() {
 
 @Composable
 private fun Sent(landedHeight: Long?, sentMinutesAgo: Long = 4) {
-    PaymentStatusScreen(
-        phase = PaymentStatusPhase.Success,
-        title = "Bitcoin sent",
-        successAmount = "25,000 sat",
-        onDone = {},
-        sent = SentPayment(
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        SendStatusBlock(
+            phase = SendStatusPhase.Sent,
             sentAtMillis = NOW - sentMinutesAgo * MINUTE,
             expectedWaitMillis = 10 * MINUTE,
             landedHeight = landedHeight,
-            recipient = TransactionDisplay.middleTruncated(ADDRESS),
-            facts = listOf("Network fee" to "705 sat", "Total" to "25,705 sat"),
             nowMillis = NOW,
-        ),
-    )
+        )
+        SendFactsLine(fee = "705 sat", total = "25,705 sat", modifier = Modifier.padding(top = 32.dp))
+    }
 }
 
 @PreviewTest
-@Preview(name = "send-sent", widthDp = 390, heightDp = 860, showBackground = true)
-@Preview(name = "send-sent-dark", widthDp = 390, heightDp = 861, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "send-sent", widthDp = 390, heightDp = 320, showBackground = true)
+@Preview(name = "send-sent-dark", widthDp = 390, heightDp = 321, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun sendSentScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = null) }
+    Frame { Sent(landedHeight = null) }
 }
 
 @PreviewTest
-@Preview(name = "send-sent-late", widthDp = 390, heightDp = 862, showBackground = true)
+@Preview(name = "send-sent-late", widthDp = 390, heightDp = 322, showBackground = true)
 @Composable
 fun sendSentLateScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = null, sentMinutesAgo = 26) }
+    Frame { Sent(landedHeight = null, sentMinutesAgo = 26) }
 }
 
 @PreviewTest
-@Preview(name = "send-landed", widthDp = 390, heightDp = 863, showBackground = true)
+@Preview(name = "send-landed", widthDp = 390, heightDp = 323, showBackground = true)
 @Composable
 fun sendLandedScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = 978_930L) }
+    Frame { Sent(landedHeight = 978_930L) }
 }
 
 // endregion

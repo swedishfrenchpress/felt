@@ -17,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -42,36 +41,28 @@ class PaymentSheetSurfaceComposeTest {
         compose.setCashuContent(darkTheme = dark) {
             WalletFlowSheetHost(
                 visible = true,
-                dismissLocked = false,
                 onBackdropVisibilityChanged = {},
                 onDismissed = { dismissals++ },
                 snackbarHostState = remember { SnackbarHostState() },
             ) { close ->
                 if (compact.value) {
                     Column(Modifier.fillMaxWidth().height(300.dp).testTag("payment-surface-probe")) {
-                        SheetHeader(title = "Send")
-                        Text("To")
-                        Text("Amount")
+                        SheetHeader(title = "Send to")
+                        Text("Bitcoin address")
                         PrimaryButton("Continue", onClick = { compact.value = false })
                     }
                 } else {
-                    PaymentStatusScreen(
-                        modifier = Modifier.testTag("payment-surface-probe"),
-                        phase = PaymentStatusPhase.Success,
-                        title = "Bitcoin sent",
-                        successAmount = "27,237 sat",
-                        rows = {
-                            InspectorRow("To", "bc1qcr8t…306fyu")
-                            InspectorRow("Network fee", "282 sat")
-                        },
-                        onDone = close,
-                    )
+                    Column(Modifier.fillMaxWidth().height(500.dp).testTag("payment-surface-probe")) {
+                        SheetHeader(title = "Send to")
+                        InlineNotice(text = "Not a Bitcoin address", severity = NoticeSeverity.Caution)
+                        PrimaryButton("Done", onClick = close)
+                    }
                 }
             }
         }
         capture("compact-${if (dark) "dark" else "light"}")
         compose.onNodeWithText("Continue").performClick()
-        compose.onNodeWithContentDescription("Amount: 27,237 sat", useUnmergedTree = true).assertIsDisplayed()
+        compose.onNodeWithText("Not a Bitcoin address", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("Done").assertIsDisplayed()
         compose.runOnIdle { assertEquals(0, dismissals) }
         capture("success-${if (dark) "dark" else "light"}")

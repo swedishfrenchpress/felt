@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core
 
+import kotlinx.coroutines.plus
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -21,7 +22,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,7 +32,6 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
-import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
@@ -653,21 +652,6 @@ class WalletManager(
 
     suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation> =
         engine.prepareSend(draft, rates)
-
-    /**
-     * What Max would send to [address] at the normal speed: everything
-     * spendable, less that transaction's fee. Null when it cannot be worked
-     * out now (no fee estimates, or nothing to send).
-     */
-    suspend fun maxSendAmount(address: String?): Long? {
-        // Made-up coins cannot be built into a transaction: the whole
-        // made-up balance stands.
-        if (showsSampleActivity) return null
-        val target = address ?: mutableState.value.receiveAddress?.address ?: return null
-        val rates = feeRates() ?: return null
-        val preparation = engine.prepareSend(SendDraft(target, SendAmount.Max), rates)[FeeSpeed.Default]
-        return (preparation as? SendPreparation.Ready)?.prepared?.amountSats
-    }
 
     /**
      * Signs and broadcasts once. A payment that went out is in the balance

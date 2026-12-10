@@ -12,7 +12,6 @@ import com.swedishfrenchpress.felt.test.fixtures.LaunchedFixture
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -67,19 +66,16 @@ class NothingMovesJourneyTest {
     }
 
     @Test
-    fun aRefusedAddressDoesNotMoveTheFieldOrScan() {
+    fun aRefusedAddressDoesNotMoveTheField() {
         launch()
         robot.tapTab(Routes.SEND)
-            .tapKeys("2500")
-            .tapTag(UiTestTags.SendContinue)
+            .tapTag(UiTestTags.SendEnterAddress)
             .typeIntoTag(UiTestTags.SendDestination, "hello")
         val field = robot.boundsOfTag(UiTestTags.SendDestination)
-        val scan = robot.boundsOfTag(UiTestTags.SendToScan)
 
         compose.onNodeWithTag(UiTestTags.SendDestination, useUnmergedTree = true).performImeAction()
         robot.awaitText("Not a Bitcoin address")
         assertEquals(field, robot.boundsOfTag(UiTestTags.SendDestination))
-        assertEquals(scan, robot.boundsOfTag(UiTestTags.SendToScan))
     }
 
     @Test
@@ -99,23 +95,42 @@ class NothingMovesJourneyTest {
         assertEquals(useDefault, robot.boundsOfTag(UiTestTags.ServerUseDefault))
     }
 
+    /**
+     * Max changes its words once the fee is known, and fills with ink; the
+     * recipient, the amount and the keypad hold their places through it.
+     */
     @Test
-    fun usingMaxDoesNotMoveTheAvailableBalance() {
+    fun maxMovesNeitherTheAmountNorTheKeypad() {
         launch()
-        robot.tapTab(Routes.SEND).awaitTag(UiTestTags.SendScreen)
-        val balance = robot.boundsOfText("available", substring = true)
-        val max = robot.boundsOfText("Max")
+        robot.tapTab(Routes.SEND).enterAddress(AppTestFixture.RecipientAddress)
+        val recipient = robot.boundsOfTag(UiTestTags.SendRecipient)
+        val amount = robot.boundsOfTag(UiTestTags.SendAmount)
+        val key = robot.boundsOfDescription("5")
 
-        robot.tapTag(UiTestTags.SendMax).awaitText("Using Max")
-        assertEquals(balance, robot.boundsOfText("available", substring = true))
-        // The longer label starts where the short one did and runs on to the right.
-        val usingMax = robot.boundsOfText("Using Max")
-        assertEquals(max.left, usingMax.left, 1f)
-        assertEquals(max.top, usingMax.top, 1f)
-        assertTrue(usingMax.right > max.right)
+        robot.tapTag(UiTestTags.SendMax).awaitState(UiTestTags.SendMax, "fee")
+        assertEquals(recipient, robot.boundsOfTag(UiTestTags.SendRecipient))
+        assertEquals(amount, robot.boundsOfTag(UiTestTags.SendAmount))
+        assertEquals(key, robot.boundsOfDescription("5"))
 
-        robot.tapKeys("1").awaitText("Max")
-        assertEquals(balance, robot.boundsOfText("available", substring = true))
-        assertEquals(max, robot.boundsOfText("Max"))
+        // Off again: the amount is cleared, and still nothing has moved.
+        robot.tapTag(UiTestTags.SendMax).awaitState(UiTestTags.SendMax, "fee", present = false)
+        robot.awaitDescription("Send amount: 0 sats")
+        assertEquals(amount, robot.boundsOfTag(UiTestTags.SendAmount))
+        assertEquals(key, robot.boundsOfDescription("5"))
+    }
+
+    /** The speeds take the keypad's place; the recipient and the amount stay where they were. */
+    @Test
+    fun theReviewMovesNeitherTheRecipientNorTheAmount() {
+        launch()
+        robot.tapTab(Routes.SEND).enterAddress(AppTestFixture.RecipientAddress).tapKeys("2500")
+        val recipient = robot.boundsOfTag(UiTestTags.SendRecipient)
+        val amount = robot.boundsOfTag(UiTestTags.SendAmount)
+        val button = robot.boundsOfTag(UiTestTags.SendContinue)
+
+        robot.tapTag(UiTestTags.SendContinue).awaitTag(UiTestTags.SendFeeSpeeds)
+        assertEquals(recipient, robot.boundsOfTag(UiTestTags.SendRecipient))
+        assertEquals(amount, robot.boundsOfTag(UiTestTags.SendAmount))
+        assertEquals("Send stands where Continue stood", button, robot.boundsOfTag(UiTestTags.SendPaymentSubmit))
     }
 }

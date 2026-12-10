@@ -226,19 +226,21 @@ class BombadilExplorerTest {
         robot.tapTab(Routes.SEND).awaitTag(UiTestTags.SendScreen)
         prev = checkpoint("send_screen", prev)
         if (container.walletManager.state.value.balance >= 15_000L) {
+            // The address first, typed in its sheet; the page turns once it is read.
+            robot.tapTag(UiTestTags.SendEnterAddress)
+            prev = checkpoint("send_enter_address", prev)
+            robot.typeIntoTag(UiTestTags.SendDestination, selfAddr)
+            compose.onNodeWithTag(UiTestTags.SendDestination, useUnmergedTree = true).performImeAction()
+            robot.awaitTag(UiTestTags.SendContinue, timeoutMillis = 20_000)
+            prev = checkpoint("send_amount", prev)
             robot.tapKeys("5000")
             prev = checkpoint("send_entered_5000", prev)
             robot.tapTag(UiTestTags.SendContinue)
-            prev = checkpoint("send_sheet_destination", prev)
-            robot.typeIntoTag(UiTestTags.SendDestination, selfAddr)
-            compose.onNodeWithTag(UiTestTags.SendDestination, useUnmergedTree = true).performImeAction()
-            robot.awaitTag(UiTestTags.SendNetworkFee, timeoutMillis = 20_000)
+            robot.awaitEnabledTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 20_000)
             prev = checkpoint("send_review_fee_loaded", prev)
 
-            // Test fee speed sheet open/select/close
-            robot.tapTag(UiTestTags.SendNetworkFee).awaitTag(UiTestTags.SendFeeSpeeds)
-            prev = checkpoint("send_fee_speed_sheet", prev)
-            robot.tapText("Fast")
+            // The speeds are chosen in place.
+            robot.tapTag(UiTestTags.sendFeeSpeed("Fast"))
             compose.waitForIdle()
             prev = checkpoint("send_fee_speed_fast_selected", prev)
 
@@ -247,7 +249,8 @@ class BombadilExplorerTest {
             compose.waitForIdle()
             prev = checkpoint("send_after_recreate", prev)
 
-            // Return cleanly to Wallet
+            // Back one step at a time, to the window, then return cleanly to Wallet.
+            uiDevice.pressBack()
             uiDevice.pressBack()
             compose.waitForIdle()
             robot.tapTab(Routes.HOME).awaitTag(UiTestTags.WalletScreen)
@@ -282,13 +285,13 @@ class BombadilExplorerTest {
             if (container.walletManager.state.value.balance >= 25_000L) {
                 robot.tapKeys("15000")
                 robot.tapTag(UiTestTags.SendContinue)
-                robot.awaitTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 20_000)
+                robot.awaitEnabledTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 20_000)
                 prev = checkpoint("vault_move_in_review", prev)
                 robot.tapTag(UiTestTags.SendPaymentSubmit)
                 robot.awaitText("Bitcoin sent", timeoutMillis = 30_000)
                 prev = checkpoint("vault_move_in_sent", prev)
                 saveScreenshot("real_vault_move_in_sent.png")
-                // Dismiss the sent sheet via Done; use a direct wait rather than
+                // Done clears the tab and returns to the vault; use a direct wait rather than
                 // Espresso idle because CheckGrid/SpinnerRing run live animations at 1.0x.
                 val doneNode = compose.onAllNodes(
                     androidx.compose.ui.test.hasText("Done") and androidx.compose.ui.test.hasClickAction(),
@@ -541,6 +544,11 @@ class BombadilExplorerTest {
     }
 
     private fun launchMainActivity(application: UiTestApplication) {
+        // The Send tab's block is the camera, and it asks for access the
+        // first time it is shown. Granted here, no system dialog stands over
+        // the app mid-run.
+        InstrumentationRegistry.getInstrumentation().uiAutomation
+            .grantRuntimePermission(application.packageName, android.Manifest.permission.CAMERA)
         val intent = Intent(application, MainActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }

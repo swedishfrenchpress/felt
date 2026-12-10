@@ -147,7 +147,7 @@ class VaultRegtestJourneyTest {
             .also { awaitShown("Quantum vault") }
             .tapKeys("20000")
             .tapTag(UiTestTags.SendContinue)
-            .awaitTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 30_000)
+            .awaitEnabledTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 30_000)
             .also { awaitShown("Quantum vault") }
             .tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Bitcoin sent", timeoutMillis = 60_000)
@@ -216,7 +216,7 @@ class VaultRegtestJourneyTest {
             .also { awaitShown("Quantum vault") }
             .tapKeys("15000")
             .tapTag(UiTestTags.SendContinue)
-            .awaitTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 30_000)
+            .awaitEnabledTag(UiTestTags.SendPaymentSubmit, timeoutMillis = 30_000)
             .tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Bitcoin sent", timeoutMillis = 60_000)
             .tapText("Done")

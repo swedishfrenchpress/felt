@@ -1,7 +1,9 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** BIP21 as PRODUCT.md's wallet rules state it. */
@@ -55,8 +57,9 @@ class BitcoinRequestParserTest {
             BitcoinRequest(address, 100_000L),
             valid("bitcoin:$address?amount=0.001&lightning=lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqf"),
         )
-        // With nothing on chain to pay, it is not a Bitcoin address.
-        assertEquals(BitcoinRequestParse.NotBitcoin, parse("bitcoin:?lightning=lnbc1pvjluezpp5qqqsyqcyq5rq"))
+        // With nothing on chain to pay, it is a Lightning invoice, and said to be one.
+        assertEquals(BitcoinRequestParse.Lightning, parse("bitcoin:?lightning=lnbc1pvjluezpp5qqqsyqcyq5rq"))
+        assertEquals(BitcoinRequestParse.NotBitcoin, parse("bitcoin:?label=nothing"))
     }
 
     @Test
@@ -77,25 +80,90 @@ class BitcoinRequestParserTest {
 
     @Test
     fun anAddressForAnotherNetworkIsRejected() {
-        assertEquals(BitcoinRequestParse.WrongNetwork, parse(signetAddress))
-        assertEquals(BitcoinRequestParse.WrongNetwork, parse("bitcoin:$signetAddress?amount=0.001"))
-        assertEquals(BitcoinRequestParse.WrongNetwork, parse(address, BitcoinNetwork.Signet))
-        assertEquals(BitcoinRequestParse.WrongNetwork, parse(address, BitcoinNetwork.Regtest))
-        assertEquals(BitcoinRequestParse.WrongNetwork, parse(signetAddress, BitcoinNetwork.Regtest))
+        assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin), parse(signetAddress))
+        assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin), parse("bitcoin:$signetAddress?amount=0.001"))
+        assertEquals(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Signet), parse(address, BitcoinNetwork.Signet))
+        assertEquals(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Regtest), parse(address, BitcoinNetwork.Regtest))
+        assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Regtest), parse(signetAddress, BitcoinNetwork.Regtest))
         assertEquals(BitcoinRequest(signetAddress), valid(signetAddress, BitcoinNetwork.Signet))
-        assertEquals("This address is for a different Bitcoin network", parse(signetAddress).message)
+        // The older spellings tell their network by their first character.
+        assertEquals(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Signet), parse("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", BitcoinNetwork.Signet))
+        assertEquals(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Signet), parse("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy", BitcoinNetwork.Signet))
+        assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin), parse("mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn"))
     }
+
+    /** Another network's address is refused before a request's parameters are looked at. */
+    @Test
+    fun anotherNetworksRequestIsNamedForItsNetwork() {
+        assertEquals(wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin), parse("bitcoin:$signetAddress?req-x=1"))
+    }
+
+    /**
+     * A Lightning invoice is a real way to be paid, so it is named, not
+     * called junk. A Lightning address is spelled as an email address is, so
+     * it is left as not an address.
+     */
+    @Test
+    fun aLightningInvoiceIsNamed() {
+        val lightning = listOf(
+            "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
+            "LNBC2500U1PVJLUEZPP5QQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQYPQ",
+            "lntb20m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
+            "lightning:lnbc2500u1pvjluez",
+            "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns",
+        )
+        lightning.forEach { assertEquals(it, BitcoinRequestParse.Lightning, parse(it)) }
+        assertEquals("four letters are not an invoice", BitcoinRequestParse.NotBitcoin, parse("lnbc"))
+        assertEquals(BitcoinRequestParse.NotBitcoin, parse("satoshi@example.com"))
+        assertTrue(BitcoinRequestParse.Lightning.isFinishedEntry)
+        assertTrue(wrong(AddressNetwork.Mainnet, BitcoinNetwork.Signet).isFinishedEntry)
+        assertFalse(BitcoinRequestParse.NotBitcoin.isFinishedEntry)
+    }
+
+    /** The words in `docs/product/copy-guidance.md`, Refusals say what they were given. */
+    @Test
+    fun theRefusalsAreTheSpecifiedWords() {
+        assertEquals("Not a Bitcoin address", BitcoinRequestParse.NotBitcoin.message)
+        assertEquals(
+            "This is for Lightning. felt sends to Bitcoin addresses only.",
+            BitcoinRequestParse.Lightning.message,
+        )
+        assertEquals(
+            "This address is for Bitcoin mainnet. This wallet is on Signet.",
+            wrong(AddressNetwork.Mainnet, BitcoinNetwork.Signet).message,
+        )
+        assertEquals(
+            "This address is for a test network. This wallet is on Bitcoin mainnet.",
+            wrong(AddressNetwork.Test, BitcoinNetwork.Bitcoin).message,
+        )
+        assertEquals(
+            "This address is for Regtest. This wallet is on Signet.",
+            wrong(AddressNetwork.Regtest, BitcoinNetwork.Signet).message,
+        )
+        assertEquals(
+            "This address is for a different Bitcoin network",
+            wrong(null, BitcoinNetwork.Bitcoin).message,
+        )
+        // What a scan of a real signet address says on a Bitcoin wallet.
+        assertEquals(
+            "This address is for a test network. This wallet is on Bitcoin mainnet.",
+            parse(signetAddress).message,
+        )
+    }
+
+    private fun wrong(address: AddressNetwork?, wallet: BitcoinNetwork) =
+        BitcoinRequestParse.WrongNetwork(address = address, wallet = wallet)
 
     @Test
     fun anythingElseIsNotABitcoinAddress() {
         val others = listOf(
             "",
             "hello",
-            "lnbc1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
             "cashuAeyJ0b2tlbiI6W3sibWludCI6Imh0dHBzOi8v",
             "https://example.com/?amount=1",
-            "lightning:$address",
             "user@example.com",
+            // One character off: the checksum no longer holds.
+            "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyv",
             "bitcoin:",
             "bitcoin:notanaddress?amount=1",
         )

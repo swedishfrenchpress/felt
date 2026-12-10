@@ -498,10 +498,6 @@ class WalletManagerTest {
         val fast = (prepared.getValue(FeeSpeed.Fast) as SendPreparation.Ready).prepared
         val slow = (prepared.getValue(FeeSpeed.Slow) as SendPreparation.Ready).prepared
         assertTrue(fast.amountSats < slow.amountSats)
-
-        val normal = (prepared.getValue(FeeSpeed.Normal) as SendPreparation.Ready).prepared
-        assertEquals(normal.amountSats, wallet.maxSendAmount(theirs))
-        assertEquals("with no address yet, our own stands in", normal.amountSats, wallet.maxSendAmount(null))
     }
 
     @Test
@@ -527,7 +523,6 @@ class WalletManagerTest {
         assertNull(wallet.feeRates())
         engine.serverReachable = false
         assertNull(wallet.feeRates())
-        assertNull(wallet.maxSendAmount(theirs))
     }
 
     @Test

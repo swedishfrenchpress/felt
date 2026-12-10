@@ -1,9 +1,11 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
@@ -129,10 +131,11 @@ class MainActivityJourneyTest {
             .awaitText("Share")
             .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendScreen)
-            // Nothing to spend: the empty block stands where the keypad would,
-            // with nothing to continue with.
+            // Nothing to spend: the empty block stands in for the window, and
+            // with nothing to send no address is asked for.
             .awaitTag(UiTestTags.SendEmptyState)
         compose.onAllNodesWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithTag(UiTestTags.SendEnterAddress, useUnmergedTree = true).assertCountEquals(0)
         robot.tapTab(Routes.HOME)
             .awaitTag(UiTestTags.WalletScreen)
             .tapTab(Routes.SEND)
@@ -185,30 +188,39 @@ class MainActivityJourneyTest {
     }
 
     @Test
-    fun bitcoinLinkWithoutAmountPinsItsAddressOnTheSendTab() {
+    fun bitcoinLinkWithoutAmountTurnsTheSendTabToTheAmount() {
         launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:${AppTestFixture.RecipientAddress}")
 
         robot.awaitTag(UiTestTags.SendScreen)
-            .awaitTag(UiTestTags.SendRecipient)
+            // Handed in from outside, the address is not held: the page is
+            // the amount at once, with nothing over it.
+            .awaitTag(UiTestTags.SendContinue)
             .awaitDescription("Recipient ${AppTestFixture.RecipientAddress}")
-            // The address is set; what is missing is the amount.
             .assertTagDoesNotExist(UiTestTags.SendSheet)
-            .tapDescription("Remove address")
+        // The recipient is read, not pressed: Back is the one way back.
+        compose.onNodeWithTag(UiTestTags.SendRecipient, useUnmergedTree = true).assert(hasNoClickAction())
+        robot.tapTag(UiTestTags.SendBack)
+            .awaitTag(UiTestTags.SendEnterAddress)
             .assertTagDoesNotExist(UiTestTags.SendRecipient)
     }
 
     @Test
-    fun bitcoinLinkWithAnAmountOpensTheReview() {
+    fun bitcoinLinkWithAnAmountTurnsTheSendTabToTheReview() {
         launch(
             FixtureMode.FundedWithHistory,
             deepLink = "bitcoin:${AppTestFixture.RecipientAddress}?amount=0.00012",
         )
 
-        robot.awaitTag(UiTestTags.SendSheet)
-            .awaitTag(UiTestTags.SendPaymentSubmit)
+        robot.awaitTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Send ₿12,000")
-            .awaitText("Network fee")
-            .awaitText("Total")
+            .awaitTag(UiTestTags.SendFeeSpeeds)
+            // The review shows what is still to decide: no total, no fee row.
+            .assertTextDoesNotExist("Total")
+            .assertTagDoesNotExist(UiTestTags.SendSheet)
+            // Back from it is the keypad, with the link's amount on it.
+            .tapTag(UiTestTags.SendBack)
+            .awaitTag(UiTestTags.SendContinue)
+            .awaitDescription("Send amount: 12,000 sats")
     }
 
     @Test
@@ -216,32 +228,23 @@ class MainActivityJourneyTest {
         val signetAddress = FakeAddresses.receive(BitcoinNetwork.Signet, 7)
         launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:$signetAddress")
 
-        robot.awaitText("This address is for a different Bitcoin network")
+        robot.awaitText("This address is for a test network. This wallet is on Bitcoin mainnet.")
             .assertTagDoesNotExist(UiTestTags.SendSheet)
             .assertTagDoesNotExist(UiTestTags.SendRecipient)
     }
 
+    /** There is one scanner, the Send tab's block: Scan on the Wallet tab goes there. */
     @Test
-    fun scannerCanCloseAfterCameraPermissionDenyAndAllow() {
-        launch(FixtureMode.Seeded)
+    fun walletScanGoesToTheSendTabsBlock() {
+        launch(FixtureMode.FundedWithHistory)
 
         robot.awaitTag(UiTestTags.WalletScreen)
             .tapTag(UiTestTags.WalletScan)
-            .awaitTag(UiTestTags.ScannerRoot)
-            .awaitText("Scan QR Code")
-            .awaitText("Camera Access Needed")
-            .awaitDescription("Close")
-            .tapDescription("Close")
-            .awaitTag(UiTestTags.WalletScreen)
-            .tapTag(UiTestTags.WalletScan)
-            .awaitTag(UiTestTags.ScannerRoot)
-            .awaitText("Scan QR Code")
-            .awaitText("Camera Access Needed")
-            .tapText("Allow Camera")
-            .awaitText("Camera Ready")
-            .awaitDescription("Close")
-            .tapDescription("Close")
-            .awaitTag(UiTestTags.WalletScreen)
+            .awaitTag(UiTestTags.SendScreen)
+            .awaitTag(UiTestTags.SendWindow)
+            .awaitTag(UiTestTags.SendPaste)
+            .awaitTag(UiTestTags.SendEnterAddress)
+            .awaitText("Scan a code or paste an address")
     }
 
     @Test
