@@ -31,9 +31,18 @@ struct NumberPadAmountInput: View {
         decimals > 0 ? AmountFormatter.decimalSeparator : ""
     }
 
-    init(amountString: Binding<String>, unit: AmountDisplayPrimary = .sats) {
+    /// Delete pressed with nothing typed. The owner may still have something
+    /// to clear that the keys did not enter (Send's Max).
+    private let onDeleteWhenEmpty: (() -> Void)?
+
+    init(
+        amountString: Binding<String>,
+        unit: AmountDisplayPrimary = .sats,
+        onDeleteWhenEmpty: (() -> Void)? = nil
+    ) {
         self._amountString = amountString
         self.unit = unit
+        self.onDeleteWhenEmpty = onDeleteWhenEmpty
     }
 
     @ScaledMetric(relativeTo: .title) private var keyHeight: CGFloat = 64
@@ -113,6 +122,10 @@ struct NumberPadAmountInput: View {
     }
 
     private func backspace() {
+        guard !amountString.isEmpty else {
+            onDeleteWhenEmpty?()
+            return
+        }
         apply(AmountFormatter.entryBackspaceUnit(amountString))
     }
 

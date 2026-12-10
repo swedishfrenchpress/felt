@@ -81,7 +81,8 @@ final class BitcoinRequestParserTests: XCTestCase {
     }
 
     func testRequestWithOnlyALightningInvoiceHasNothingToPay() {
-        XCTAssertEqual(parse("bitcoin:?lightning=lnbc100u1pexampleinvoice"), .failure(.notBitcoinAddress))
+        XCTAssertEqual(parse("bitcoin:?lightning=lnbc100u1pexampleinvoice"), .failure(.lightning))
+        XCTAssertEqual(parse("bitcoin:?label=nothing"), .failure(.notBitcoinAddress))
     }
 
     func testUnknownRequiredParameterIsRejected() {
@@ -107,9 +108,16 @@ final class BitcoinRequestParserTests: XCTestCase {
     }
 
     func testAddressForAnotherNetworkIsRejected() {
-        XCTAssertEqual(parse(signetAddress, network: .bitcoin), .failure(.wrongNetwork))
-        XCTAssertEqual(parse(mainnetAddress, network: .signet), .failure(.wrongNetwork))
-        XCTAssertEqual(parse("bitcoin:\(mainnetAddress)?amount=0.1", network: .regtest), .failure(.wrongNetwork))
+        XCTAssertEqual(
+            parse(signetAddress, network: .bitcoin), .failure(.wrongNetwork(address: .test, wallet: .bitcoin))
+        )
+        XCTAssertEqual(
+            parse(mainnetAddress, network: .signet), .failure(.wrongNetwork(address: .mainnet, wallet: .signet))
+        )
+        XCTAssertEqual(
+            parse("bitcoin:\(mainnetAddress)?amount=0.1", network: .regtest),
+            .failure(.wrongNetwork(address: .mainnet, wallet: .regtest))
+        )
         XCTAssertEqual(
             parse(signetAddress, network: .signet),
             .success(BitcoinRequest(address: signetAddress, amountSats: nil))
@@ -120,8 +128,6 @@ final class BitcoinRequestParserTests: XCTestCase {
         let junk = [
             "",
             "hello",
-            "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
-            "lightning:lnbc2500u1pvjluez",
             "cashuAeyJ0b2tlbiI6W3sicHJvb2ZzIjpbXX1dfQ",
             "https://mempool.space",
             "satoshi@example.com",
@@ -133,12 +139,60 @@ final class BitcoinRequestParserTests: XCTestCase {
         }
     }
 
+    /// A Lightning invoice is a real way to be paid, so it is named, not
+    /// called junk. A Lightning address is spelled as an email address is,
+    /// so it is left as not an address.
+    func testALightningInvoiceIsNamed() {
+        let lightning = [
+            "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
+            "LNBC2500U1PVJLUEZPP5QQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQQQSYQCYQ5RQWZQFQYPQ",
+            "lntb20m1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
+            "lightning:lnbc2500u1pvjluez",
+            "lnurl1dp68gurn8ghj7um9wfmxjcm99e3k7mf0v9cxj0m385ekvcenxc6r2c35xvukxefcv5mkvv34x5ekzd3ev56nyd3hxqurzepexejxxepnxscrvwfnv9nxzcn9xq6xyefhvgcxxcmyxymnserxfq5fns",
+        ]
+        for text in lightning {
+            XCTAssertEqual(parse(text), .failure(.lightning), text)
+        }
+        XCTAssertEqual(parse("lnbc"), .failure(.notBitcoinAddress), "four letters are not an invoice")
+        XCTAssertTrue(BitcoinRequestError.lightning.isFinishedEntry)
+        XCTAssertFalse(BitcoinRequestError.notBitcoinAddress.isFinishedEntry)
+    }
+
     func testMessagesAreTheSpecifiedWords() {
         XCTAssertEqual(BitcoinRequestError.notBitcoinAddress.message, "Not a Bitcoin address")
         XCTAssertEqual(
-            BitcoinRequestError.wrongNetwork.message,
+            BitcoinRequestError.lightning.message,
+            "This is for Lightning. felt sends to Bitcoin addresses only."
+        )
+        XCTAssertEqual(
+            BitcoinRequestError.wrongNetwork(address: .mainnet, wallet: .signet).message,
+            "This address is for Bitcoin mainnet. This wallet is on Signet."
+        )
+        XCTAssertEqual(
+            BitcoinRequestError.wrongNetwork(address: .test, wallet: .bitcoin).message,
+            "This address is for a test network. This wallet is on Bitcoin mainnet."
+        )
+        XCTAssertEqual(
+            BitcoinRequestError.wrongNetwork(address: nil, wallet: .bitcoin).message,
             "This address is for a different Bitcoin network"
         )
+    }
+
+    func testAnAddressTellsItsNetworkByHowItStarts() {
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: mainnetAddress), .mainnet)
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: signetAddress), .test)
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: "bcrt1qsw0egy36whuqnwun6nxmfsjy6k7yxsdhwndxvjn"), .regtest)
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"), .mainnet)
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: "3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), .mainnet)
+        XCTAssertEqual(BitcoinRequestParser.addressNetwork(of: "mipcBbFg9gMiCh81Kj8tqqdgoZub1ZJRfn"), .test)
+    }
+
+    /// A refusal that says more stays up longer, within limits.
+    func testALongerRefusalStaysLonger() {
+        XCTAssertEqual(SendFlow.refusalHold(for: BitcoinRequestError.notBitcoinAddress.message), .seconds(2))
+        let long = SendFlow.refusalHold(for: BitcoinRequestError.wrongNetwork(address: .mainnet, wallet: .signet).message)
+        XCTAssertGreaterThan(long, .seconds(3))
+        XCTAssertLessThanOrEqual(SendFlow.refusalHold(for: String(repeating: "a", count: 400)), .seconds(5))
     }
 
     func testAmountConversion() {

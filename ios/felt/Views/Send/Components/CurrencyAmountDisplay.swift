@@ -34,6 +34,9 @@ struct CurrencyAmountDisplay: View {
     /// candidates it is not showing still see the note change, so each would
     /// announce it.
     var announcesNote: Bool = true
+    /// Where the pair sits in its width: centred, or on the leading edge when
+    /// it shares a margin with what is above it (the Send tab's recipient).
+    var alignment: HorizontalAlignment = .center
 
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var settings = SettingsManager.shared
@@ -96,7 +99,7 @@ struct CurrencyAmountDisplay: View {
     }
 
     var body: some View {
-        VStack(spacing: AmountPairMetrics.spacing) {
+        VStack(alignment: alignment, spacing: AmountPairMetrics.spacing) {
             Group {
                 if fiatAvailable {
                     Button(action: flip) {
@@ -117,7 +120,7 @@ struct CurrencyAmountDisplay: View {
             // two lines trade places without overlapping, so the amount holds
             // still.
             if let note {
-                AmountNoteLine(note: note, announces: announcesNote)
+                AmountNoteLine(note: note, announces: announcesNote, alignment: alignment)
                     .transition(.asymmetric(insertion: .opacity, removal: .identity))
             } else if holdsNoteLine && !fiatAvailable {
                 AmountNoteLine.placeholder
@@ -126,13 +129,14 @@ struct CurrencyAmountDisplay: View {
     }
 
     private var amountPair: some View {
-        VStack(spacing: AmountPairMetrics.spacing) {
+        VStack(alignment: alignment, spacing: AmountPairMetrics.spacing) {
             AmountLockup(
                 parts: primaryParts,
                 role: role,
                 value: primaryNumericValue,
                 isDimmed: isDimmed,
-                isEntry: entryRaw != nil
+                isEntry: entryRaw != nil,
+                alignment: alignment
             )
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: isDimmed)
 
@@ -148,8 +152,9 @@ struct CurrencyAmountDisplay: View {
                     // which would otherwise lift the line limit.
                     .lineLimit(1)
                     .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 1)
-                    .cashuText(.bodyEmphasis)
-                    .monospacedDigit()
+                    // Regular weight: it is already the dimmer ink, and
+                    // semibold on top of that said two things at once.
+                    .cashuText(.body)
                     // Where it can scale, the conversion cross-fades instead of
                     // rolling: mid-roll the digits report a tiny width and the
                     // scale factor shrinks the line toward its floor and back.
@@ -189,15 +194,17 @@ struct AmountNote: Equatable {
 struct AmountNoteLine: View {
     let note: AmountNote
     var announces = true
+    var alignment: HorizontalAlignment = .center
 
     var body: some View {
         Text(note.text)
             .cashuText(.body)
             .foregroundStyle(note.severity.noteForeground)
-            .multilineTextAlignment(.center)
+            .multilineTextAlignment(alignment == .leading ? .leading : .center)
             .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal)
+            .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
+            // On the leading edge the caller's own margin is the line's.
+            .padding(.horizontal, alignment == .leading ? 0 : 16)
             .accessibilityLabel(note.spoken ?? note.text)
             .onChange(of: note, initial: true) { _, note in
                 guard announces else { return }

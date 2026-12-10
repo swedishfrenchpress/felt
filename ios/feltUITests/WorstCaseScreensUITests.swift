@@ -60,8 +60,9 @@ final class WorstCaseScreensUITests: UITestBase {
         saveScreenshot("\(tag)-4-receive")
 
         tapTab("Send")
-        _ = app.buttons["send-continue"].waitForExistence(timeout: 10)
+        _ = app.buttons["send-enter-address"].waitForExistence(timeout: 10)
         saveScreenshot("\(tag)-5-send")
+        if app.buttons["send-enter-address"].exists { enterSendAddress() }
         let max = app.buttons["send-max"]
         if max.exists, max.isHittable {
             max.tap()

@@ -171,10 +171,14 @@ final class BombadilExplorerUITests: UITestBase {
             _ = app.buttons["receive-address"].waitForExistence(timeout: 10)
             totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "receive"))
 
-            // Check Send tab + Using Max
+            // Check Send tab: the window, then the amount with Max on
             tapTab("Send")
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
             totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "send"))
+            if app.buttons["send-enter-address"].exists {
+                enterSendAddress()
+                totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "send_amount"))
+            }
             let maxBtn = app.buttons["send-max"]
             if maxBtn.exists && maxBtn.isHittable {
                 maxBtn.tap()
@@ -341,56 +345,41 @@ final class BombadilExplorerUITests: UITestBase {
         let runner = BombadilRunner(app: app, runId: "p9_\(deviceTag)_\(sample)_\(textSize)", seed: 9, profile: .sampleActivity)
         var violations: [BombadilViolation] = []
 
-        // Check 9A: Hero balance Y position matches between Wallet tab and Send tab
-        let walletBalance = app.buttons["wallet-balance"]
-        XCTAssertTrue(walletBalance.waitForExistence(timeout: 10))
-        let walletHeroMinY = walletBalance.frame.minY
-
+        // Check 9A: the Send amount holds its place when Continue trades the keypad for the review
         tapTab("Send")
+        enterSendAddress()
         let sendAmount = screen("send-amount")
         XCTAssertTrue(sendAmount.waitForExistence(timeout: 10))
-        let sendHeroMinY = sendAmount.frame.minY
-        let heroDelta = abs(walletHeroMinY - sendHeroMinY)
-        print("P9_CHECK heroMinY wallet=\(walletHeroMinY) send=\(sendHeroMinY) delta=\(heroDelta)")
-        if heroDelta > 6.0 {
-            let shot = runner.saveScreenshot(name: "p9_hero_shift_send")
-            violations.append(BombadilViolation(
-                property: "P9",
-                severity: "error",
-                summary: "Hero amount Y shifted by \(String(format: "%.1f", heroDelta))pt between Wallet and Send",
-                details: "walletMinY=\(walletHeroMinY) sendMinY=\(sendHeroMinY) screenshot=\(shot)",
-                screenSignature: "P9:WalletVsSend"
-            ))
-        }
+        let continueBtn = app.buttons["send-continue"]
 
-        // Check 9B: Send "Max" -> "Using Max" does not shift available balance or clip horizontally
-        let avail = app.staticTexts["send-available-balance"]
+        // Check 9B: turning Max on does not move the amount or the keypad
         let maxBtn = app.buttons["send-max"]
-        if avail.waitForExistence(timeout: 5) && maxBtn.waitForExistence(timeout: 5) {
-            let beforeAvailFrame = avail.frame
-            let beforeMaxFrame = maxBtn.frame
+        let firstKey = app.buttons["1"]
+        if maxBtn.waitForExistence(timeout: 5) && firstKey.exists {
+            let beforeAmountY = sendAmount.frame.minY
+            let beforeKeyY = firstKey.frame.minY
             maxBtn.tap()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.35))
-            let afterAvailFrame = avail.frame
-            let afterMaxFrame = maxBtn.frame
-            let availShiftX = abs(beforeAvailFrame.minX - afterAvailFrame.minX)
-            let availShiftY = abs(beforeAvailFrame.minY - afterAvailFrame.minY)
-            print("P9_CHECK maxShift availDelta=(\(availShiftX),\(availShiftY)) maxBefore=\(beforeMaxFrame) maxAfter=\(afterMaxFrame)")
-            if availShiftX > 2.0 || availShiftY > 2.0 {
+            let amountShift = abs(beforeAmountY - sendAmount.frame.minY)
+            let keyShift = abs(beforeKeyY - firstKey.frame.minY)
+            print("P9_CHECK maxShift amountDeltaY=\(amountShift) keyDeltaY=\(keyShift) max=\(maxBtn.frame)")
+            if amountShift > 2.0 || keyShift > 2.0 {
                 let shot = runner.saveScreenshot(name: "p9_max_shift")
                 violations.append(BombadilViolation(
                     property: "P9",
                     severity: "error",
-                    summary: "Available balance shifted when tapping Max (dx=\(String(format: "%.1f", availShiftX)), dy=\(String(format: "%.1f", availShiftY)))",
-                    details: "before=\(beforeAvailFrame) after=\(afterAvailFrame) screenshot=\(shot)",
+                    summary: "The amount or the keypad moved when Max was turned on (amount dy=\(String(format: "%.1f", amountShift)), keypad dy=\(String(format: "%.1f", keyShift)))",
+                    details: "screenshot=\(shot)",
                     screenSignature: "P9:SendMax"
                 ))
             }
             violations.append(contentsOf: runner.auditCurrentScreen(tag: "p9_after_max", alwaysSaveScreenshot: true))
+            // Off again: the amount is cleared.
+            maxBtn.tap()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
         }
 
         // Check 9C: Send exceeding balance note ("Not enough bitcoin") does not move Send keypad/Continue
-        let continueBtn = app.buttons["send-continue"]
         if continueBtn.exists {
             let beforeContinueY = continueBtn.frame.minY
             for key in ["9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9", "9"] {
@@ -418,38 +407,62 @@ final class BombadilExplorerUITests: UITestBase {
             }
         }
 
-        // Check 9D: Send-to error line ("Not a Bitcoin address") doesn't shift address field or Scan button
+        // Check 9A, measured: the amount is where it was once the review is up
         if app.buttons["2"].exists {
             app.buttons["2"].tap()
             app.buttons["1"].tap()
             app.buttons["0"].tap()
             app.buttons["0"].tap()
+            let amountY = sendAmount.frame.minY
             if continueBtn.isEnabled {
                 continueBtn.tap()
-                let field = app.textFields["send-to-field"]
-                let scan = app.buttons["send-to-scan"]
-                if field.waitForExistence(timeout: 5) && scan.waitForExistence(timeout: 5) {
-                    let beforeFieldY = field.frame.minY
-                    let beforeScanY = scan.frame.minY
-                    focusTextField(field)
-                    field.typeText("lnbc1invalid\n")
-                    _ = app.staticTexts["Not a Bitcoin address"].waitForExistence(timeout: 5)
-                    let afterFieldY = field.frame.minY
-                    let afterScanY = scan.frame.minY
-                    print("P9_CHECK sendToError fieldDeltaY=\(abs(beforeFieldY - afterFieldY)) scanDeltaY=\(abs(beforeScanY - afterScanY))")
-                    if abs(beforeFieldY - afterFieldY) > 2.0 || abs(beforeScanY - afterScanY) > 2.0 {
-                        let shot = runner.saveScreenshot(name: "p9_sendto_error_shift")
-                        violations.append(BombadilViolation(
-                            property: "P9",
-                            severity: "error",
-                            summary: "Send-to field or scan button moved when error notice appeared",
-                            details: "fieldY \(beforeFieldY)->\(afterFieldY), scanY \(beforeScanY)->\(afterScanY) screenshot=\(shot)",
-                            screenSignature: "P9:SendToError"
-                        ))
-                    }
-                    violations.append(contentsOf: runner.auditCurrentScreen(tag: "p9_sendto_error", alwaysSaveScreenshot: true))
-                    app.swipeDown(velocity: .fast)
+                _ = app.navigationBars["Review"].waitForExistence(timeout: 5)
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
+                let heroDelta = abs(amountY - sendAmount.frame.minY)
+                print("P9_CHECK reviewAmountDeltaY=\(heroDelta)")
+                if heroDelta > 2.0 {
+                    let shot = runner.saveScreenshot(name: "p9_review_amount_shift")
+                    violations.append(BombadilViolation(
+                        property: "P9",
+                        severity: "error",
+                        summary: "The amount moved by \(String(format: "%.1f", heroDelta))pt between the keypad and the review",
+                        details: "screenshot=\(shot)",
+                        screenSignature: "P9:SendReview"
+                    ))
                 }
+                violations.append(contentsOf: runner.auditCurrentScreen(tag: "p9_send_review", alwaysSaveScreenshot: true))
+                // Back to the keypad, then to the window.
+                let back = app.buttons["send-back"]
+                if back.exists { back.tap() }
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
+                if back.exists { back.tap() }
+            }
+        }
+
+        // Check 9D: the typed-address error line ("Not a Bitcoin address") doesn't shift the address field
+        let enterAddress = app.buttons["send-enter-address"]
+        if enterAddress.waitForExistence(timeout: 5) {
+            enterAddress.tap()
+            let field = app.textFields["send-to-field"]
+            if field.waitForExistence(timeout: 5) {
+                let beforeFieldY = field.frame.minY
+                focusTextField(field)
+                field.typeText("lnbc1invalid\n")
+                _ = app.staticTexts["Not a Bitcoin address"].waitForExistence(timeout: 5)
+                let afterFieldY = field.frame.minY
+                print("P9_CHECK sendToError fieldDeltaY=\(abs(beforeFieldY - afterFieldY))")
+                if abs(beforeFieldY - afterFieldY) > 2.0 {
+                    let shot = runner.saveScreenshot(name: "p9_sendto_error_shift")
+                    violations.append(BombadilViolation(
+                        property: "P9",
+                        severity: "error",
+                        summary: "The address field moved when the error notice appeared",
+                        details: "fieldY \(beforeFieldY)->\(afterFieldY) screenshot=\(shot)",
+                        screenSignature: "P9:SendToError"
+                    ))
+                }
+                violations.append(contentsOf: runner.auditCurrentScreen(tag: "p9_sendto_error", alwaysSaveScreenshot: true))
+                app.swipeDown(velocity: .fast)
             }
         }
 

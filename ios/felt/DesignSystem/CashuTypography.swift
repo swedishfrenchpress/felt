@@ -92,7 +92,9 @@ struct CashuTracking {
     var body: CGFloat = 0
 
     static let sfPro = CashuTracking(
-        amountHero: -0.015,
+        // Tighter than the smaller rungs: at 64 pt semibold the looser value
+        // let the comma open a break in the middle of the number.
+        amountHero: -0.025,
         amountConfirm: -0.010,
         amountCompact: -0.005,
         amountRow: 0,

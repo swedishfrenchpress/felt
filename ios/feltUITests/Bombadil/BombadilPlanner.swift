@@ -151,6 +151,7 @@ final class BombadilPlanner {
                 node.identifier == "wallet-view-all" ||
                 node.identifier == "wallet-vault-row" ||
                 node.identifier == "send-continue" ||
+                node.identifier == "send-enter-address" ||
                 node.identifier == "send-max" ||
                 node.identifier == "send-review-fee" ||
                 node.identifier == "settings-theme" ||

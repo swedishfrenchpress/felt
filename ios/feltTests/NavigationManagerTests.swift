@@ -1,8 +1,7 @@
 import XCTest
 @testable import felt
 
-/// Where a scan or a link takes the app: a Bitcoin address or `bitcoin:`
-/// request goes to the Send tab, and anything else is refused in place.
+/// Where the scan button and a link take the app: both lead to the Send tab.
 @MainActor
 final class NavigationManagerTests: XCTestCase {
     private let address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
@@ -12,54 +11,13 @@ final class NavigationManagerTests: XCTestCase {
         XCTAssertEqual(AppTab.allCases, [.receive, .wallet, .send])
     }
 
-    func testScannedAddressGoesToSendOnceTheScannerHasClosed() {
+    func testTheWalletsScanButtonOpensTheSendTab() {
         let nav = NavigationManager()
-        XCTAssertEqual(nav.handleScannedPayload(address, network: .bitcoin), .accept)
-
-        // Nothing moves while the scanner is still on screen.
-        XCTAssertEqual(nav.selectedTab, .wallet)
-        XCTAssertNil(nav.incomingRequest)
-
-        nav.scannerDidDismiss()
-        XCTAssertEqual(nav.selectedTab, .send)
-        XCTAssertEqual(nav.consumeIncomingRequest(), BitcoinRequest(address: address, amountSats: nil))
-        XCTAssertNil(nav.incomingRequest, "A handed-over request is taken once")
-    }
-
-    func testScannedRequestCarriesItsAmount() {
-        let nav = NavigationManager()
-        XCTAssertEqual(
-            nav.handleScannedPayload("bitcoin:\(address)?amount=0.00021", network: .bitcoin),
-            .accept
-        )
-        nav.scannerDidDismiss()
-        XCTAssertEqual(nav.consumeIncomingRequest(), BitcoinRequest(address: address, amountSats: 21_000))
-    }
-
-    func testAnythingElseIsRefusedWithoutLeavingTheScanner() {
-        let nav = NavigationManager()
-        for payload in [
-            "lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq",
-            "cashuAeyJ0b2tlbiI6W3sicHJvb2ZzIjpbXX1dfQ",
-            "https://mempool.space",
-        ] {
-            XCTAssertEqual(
-                nav.handleScannedPayload(payload, network: .bitcoin),
-                .reject(message: "Not a Bitcoin address"),
-                payload
-            )
-        }
-        nav.scannerDidDismiss()
-        XCTAssertEqual(nav.selectedTab, .wallet)
-        XCTAssertNil(nav.incomingRequest)
-    }
-
-    func testAddressForAnotherNetworkIsRefused() {
-        let nav = NavigationManager()
-        XCTAssertEqual(
-            nav.handleScannedPayload(address, network: .signet),
-            .reject(message: "This address is for a different Bitcoin network")
-        )
+        nav.showsHistory = true
+        nav.openScanner()
+        XCTAssertEqual(nav.selectedTab, .send, "The Send tab's block is the one scanner")
+        XCTAssertFalse(nav.showsHistory)
+        XCTAssertNil(nav.incomingRequest, "Nothing has been read yet")
     }
 
     func testBitcoinLinkWaitsUntilItIsDelivered() throws {

@@ -54,11 +54,11 @@ final class MotionGuardTests: XCTestCase {
     /// **Ban.** Nothing eases in.
     ///
     /// An ease-in curve starts slowly, which delays the exact moment the user is
-    /// watching. The one exception is the 90 ms outgoing half of the staged
-    /// fade-through in `SharedAxis`, where the face is gone before the curve
-    /// can be read.
-    func testNothingEasesInOutsideSharedAxis() throws {
-        let allowed: Set<String> = ["Views/Components/SurfaceModifiers.swift"]
+    /// watching. The allowlist is empty and must stay that way: its one entry,
+    /// the outgoing half of the staged fade-through in `SharedAxis`, eases out
+    /// now too.
+    func testNothingEasesIn() throws {
+        let allowed: Set<String> = []
         let offenders = Set(
             try sources()
                 .filter { occurrences(of: #"\.easeIn\("#, in: $0.code) > 0 }

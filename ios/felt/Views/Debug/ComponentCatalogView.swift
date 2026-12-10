@@ -6,7 +6,7 @@ import SwiftUI
 /// compiled out of Release entirely.
 ///
 /// Pages: `matrix`, `history-rows`, `receipt-received`, `receipt-receiving`,
-/// `receipt-sent`, `receive-pending`, `receive-received`, `send-to`, `send-review`,
+/// `receipt-sent`, `receive-pending`, `receive-received`, `send-to`, `send-amount`, `send-review`,
 /// `send-insufficient`, `send-fees-unavailable`, `send-sending`, `send-sent`,
 /// `send-landing`, `send-landed`, `history`,
 /// `send-failed`, `send-unconfirmed`, `fee-speeds`, `empty-wallet`,
@@ -28,7 +28,7 @@ struct ComponentCatalogView: View {
         case settings
         case receipt(CatalogSamples.ReceiptKind)
         case receivePayment(received: Bool)
-        case send(SendSheet.Preview)
+        case send(SendView.Preview)
         case feeSpeeds
         case empty(CatalogSamples.EmptyKind)
         case wrapField(strength: Double)
@@ -54,6 +54,7 @@ struct ComponentCatalogView: View {
             case "receive-pending": self = .receivePayment(received: false)
             case "receive-received": self = .receivePayment(received: true)
             case "send-to": self = .send(.sendTo)
+            case "send-amount": self = .send(.amount)
             case "send-review": self = .send(.review)
             case "send-insufficient": self = .send(.insufficient)
             case "send-fees-unavailable": self = .send(.feesUnavailable)
@@ -165,22 +166,25 @@ struct ComponentCatalogView: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .id(data)
         case .send(let preview):
-            Color.clear
-                .sheet(isPresented: .constant(true)) {
-                    SendSheet(preview: preview, data: data)
-                        .environmentObject(walletManager)
-                        .id(data)
-                }
+            SendView(preview: preview, data: data)
+                .environmentObject(walletManager)
+                .environmentObject(NavigationManager(selectedTab: .send))
+                .id(data)
+                // A wallet with something in it, so the page is not all refusals.
+                .task(id: data) { walletManager.showActivityForPreview(CatalogSamples.snapshot(for: data.sample)) }
         case .feeSpeeds:
-            Color.clear
-                .sheet(isPresented: .constant(true)) {
-                    FeeSpeedPickerSheet(
-                        selected: .normal,
-                        fees: CatalogSamples.send(data).fees,
-                        onSelect: { _ in }
-                    )
-                    .id(data)
-                }
+            VStack {
+                Spacer()
+                FeeSpeedTiles(
+                    selected: .normal,
+                    fees: CatalogSamples.send(data).fees,
+                    isLoading: false,
+                    onSelect: { _ in }
+                )
+                .padding(.horizontal)
+                .padding(.bottom, 16)
+            }
+            .id(data)
         }
     }
 
@@ -527,7 +531,7 @@ enum CatalogSamples {
         case .worst:
             (
                 "Couldn't reach the device's secure storage. Unlock your device and try again.",
-                BitcoinRequestError.wrongNetwork.message,
+                BitcoinRequestError.wrongNetwork(address: .mainnet, wallet: .signet).message,
                 WalletError.serverUnreachable.userFacingWalletMessage
             )
         default:

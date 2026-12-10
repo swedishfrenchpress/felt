@@ -59,6 +59,28 @@ Platform-specific capabilities remain intentionally outside parity, including iC
 
 - [x] **[P2 · Converge] Remove platform names from payment warnings.** Android says “supported on Android” and “Android can pay…” while iOS says “this wallet.” **Done when:** shared limitations and fallback messages use product language and equivalent terminology on both platforms.
 
+### Send, from the address (iOS first, 2026-12-10)
+
+iOS rebuilt the Send tab so that the address comes first and the whole payment is one page (PRODUCT.md, Send tab; DESIGN.md §5, The Send tab; pull request 117). Android still has the flow from before. Everything below is open on Android.
+
+- [ ] **P1, iOS to Android: Send starts from the address.** iOS opens Send on the glass block with the camera live in its face, with Paste and Enter address under it, and an address is scanned, pasted or typed before any amount is asked for (`SendView`, `SendFlow`, `SendWindow`). Android still opens on the keypad and asks for the address in the Send to sheet (`SendScreen.kt`, `SendSheet.kt`). **Done when:** Android's Send asks for the address first, by scan, paste or typing, and never asks for an amount before it has one (PRODUCT.md, principle 7).
+
+- [ ] **P1, iOS to Android: The payment is one page, with Back.** On iOS a read address is held for half a second (a tap turns the page sooner), then the recipient stands at the top of the page, whole, and the amount, the review and the result follow on that page. Back goes one step at a time and the amount is kept when the recipient changes. Nothing opens over the page except the field for typing an address. Android shows the review and the result in a sheet over the Send tab. **Done when:** Android never shows a screen and at once covers it with a sheet (DESIGN.md, The One-Next-Screen Rule), Back goes one step at a time, and a typed amount survives a change of recipient.
+
+- [ ] **P1, iOS to Android: The review has no total, and the fee speeds are chosen in place.** iOS shows the three speeds where the keypad stood, each with how long it takes and its fee as an amount, and no Total or balance line (PRODUCT.md, principle 8; DESIGN.md, The Tiles-For-Choices Rule). Android has a fee row that opens `FeeSpeedSheet.kt`, and a Total line. **Done when:** Android's review shows who is paid, the amount and the three speeds, with no total and no balance, and the fee and total show on the result.
+
+- [ ] **P1, iOS to Android: Max is a switch.** On iOS Max is a small capsule under the amount. On, the amount is everything spendable less the fee at the chosen speed, and the capsule names that fee. A second tap or Delete turns it off and clears the amount, and a digit pressed while it is on starts a new amount (DESIGN.md, The Max Capsule Exception). Android's Max turns to "Using Max" beside the available line. **Done when:** Android's Max can be turned off again, shows the amount less the fee, names the fee, and a digit pressed while it is on is the whole new amount.
+
+- [ ] **P1, iOS to Android: A refusal says what it was given.** iOS names a Lightning invoice as one, and names both networks when an address is for another network; a longer refusal stays up longer (`copy-guidance.md`, Refusals say what they were given). Android has only "Not a Bitcoin address" and "This address is for a different Bitcoin network" (`BitcoinRequest.kt`). **Done when:** Android says the three lines in `copy-guidance.md` and its parser tests pin them.
+
+- [ ] **P1, iOS to Android: A sent payment is marked at once.** On iOS the sent screen draws its check in ink the moment the payment is sent, and the check takes its colour when the block is found (PRODUCT.md, principle 4). On Android the grid shows no check until the block is found. **Done when:** Android marks a sent payment at once and keeps colour for confirmed.
+
+- [ ] **P2, iOS to Android: There is one scanner.** On iOS the Wallet tab's scan button goes to the Send tab, whose block is the scanner, and the full screen scanner is removed (DESIGN.md, The One-Interface Rule). Android has the full screen scanner (`ScannerView.kt`) and the scan block beside the address field (`ScanBlockButton.kt`). **Done when:** every way to scan on Android leads to one scanner.
+
+- [ ] **P2, iOS to Android: The recipient is read, not pressed.** iOS shows the recipient's mark with the whole address in groups of four, and it is not a button: Back is the only way back (DESIGN.md, The Back-Only Rule). **Done when:** Android shows the whole address while the amount is entered and reviewed, and a touch on it does nothing.
+
+Outside parity by this checklist's own terms, and so left to the Android design charter: how the big amounts are set (figures, the bitcoin sign, tracking, the amount on the left margin on Send), and the curve of the fade between two faces of a screen. Both changed on iOS in the same pull request.
+
 ### Send — ecash and locked ecash
 
 - [x] **[P1 · iOS → Android] Support fiat-primary entry when creating ecash.** iOS allows sat-denominated ecash to be entered in the preferred fiat unit; Android’s ecash keypad always uses sats. **Done when:** Android entry, validation, Send Max, and the generated amount honor the saved primary unit.

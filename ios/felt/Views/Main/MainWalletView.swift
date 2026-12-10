@@ -22,7 +22,6 @@ struct MainWalletView: View {
     @State private var isRootOnScreen = false
     /// True from opening a transaction's sheet until it has finished leaving.
     @State private var isDetailSheetUp = false
-    @State private var showsScanner = false
     @State private var showsVault = false
     @ObservedObject private var vault = VaultManager.shared
     @ObservedObject private var shrincs = ShrincsVaultController.shared
@@ -52,7 +51,7 @@ struct MainWalletView: View {
     private let convertedAmountBottomPadding: CGFloat = 2
 
     private var isBottomSheetPresented: Bool {
-        showsScanner || selectedTransaction != nil
+        selectedTransaction != nil
     }
 
     /// The balance as home shows it: held while something covers home, then
@@ -111,14 +110,16 @@ struct MainWalletView: View {
                 .withoutSharedBackground()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
-                        showsScanner = true
+                        // The Send tab's block is the scanner.
+                        HapticFeedback.selection()
+                        navigationManager.openScanner()
                     } label: {
                         Image(systemName: "viewfinder")
                             .font(.body.weight(.semibold))
                             .toolbarIconTapTarget()
                     }
                     .accessibilityLabel("Scan QR Code")
-                    .accessibilityHint("Opens the QR scanner")
+                    .accessibilityHint("Opens Send, where the camera reads a code")
                     .accessibilityIdentifier("wallet-scan-button")
                 }
                 .withoutSharedBackground()
@@ -135,21 +136,6 @@ struct MainWalletView: View {
                 vault.attach(to: walletManager)
                 await vault.refresh()
                 await shrincs.attach(to: walletManager)
-            }
-            // The scanner closes itself on a good read; what it read goes to
-            // the Send tab only once this sheet is gone.
-            .sheet(
-                isPresented: $showsScanner,
-                onDismiss: { navigationManager.scannerDidDismiss() }
-            ) {
-                ScannerWrapperView(
-                    onIntake: { payload in
-                        navigationManager.handleScannedPayload(payload, network: walletManager.network)
-                    }
-                )
-                .presentationDetents([.large])
-                .canvasSheetBackground()
-                .observeBottomSheetDismissal { isSheetDismissing = $0 }
             }
             .sheet(item: $selectedTransaction, onDismiss: { isDetailSheetUp = false }) { transaction in
                 TransactionDetailView(transaction: transaction)

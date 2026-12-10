@@ -90,36 +90,41 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("41-receipt-received")
     }
 
-    /// Send with a balance: the keypad, not enough, an amount, Send to, and
-    /// the review.
+    /// Send with a balance: the window, an address typed, the amount, not
+    /// enough, Max, and the review.
     private func sendJourney() {
-        XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["send-enter-address"].waitForExistence(timeout: 10))
         saveScreenshot("30-send")
-        for key in ["9", "9", "9", "9", "9", "9", "9"] { tapWhenReady(app.buttons[key]) }
-        saveScreenshot("31-send-not-enough")
-        for _ in 0..<7 { app.buttons["Delete"].tap() }
-        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        saveScreenshot("32-send-amount")
-        tapWhenReady(app.buttons["send-continue"])
+        tapWhenReady(app.buttons["send-enter-address"])
         XCTAssertTrue(app.navigationBars["Send to"].waitForExistence(timeout: 5))
         let field = app.textFields["send-to-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         focusTextField(field)
-        saveScreenshot("33-send-to")
+        saveScreenshot("31-send-to")
         field.typeText("lnbc1notanaddress\n")
         XCTAssertTrue(app.staticTexts["Not a Bitcoin address"].waitForExistence(timeout: 5))
-        saveScreenshot("34-send-to-not-an-address")
+        saveScreenshot("32-send-to-not-an-address")
         let typed = field.value as? String ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count))
         field.typeText("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
+        XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 10))
+        saveScreenshot("33-send-amount-empty")
+        for key in ["9", "9", "9", "9", "9", "9", "9"] { tapWhenReady(app.buttons[key]) }
+        saveScreenshot("34-send-not-enough")
+        for _ in 0..<7 { app.buttons["Delete"].tap() }
+        tapWhenReady(app.buttons["send-max"])
+        saveScreenshot("35-send-max")
+        tapWhenReady(app.buttons["send-max"])
+        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
+        saveScreenshot("36-send-amount")
+        tapWhenReady(app.buttons["send-continue"])
         XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.staticTexts["Couldn't load network fees"].waitForExistence(timeout: 30))
-        saveScreenshot("35-send-review-fees-unavailable")
-        // Swipe the sheet away; the To row stays pinned on the tab.
-        app.buttons["Sheet Grabber"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-        XCTAssertTrue(app.buttons["send-to-row"].waitForExistence(timeout: 10))
-        saveScreenshot("36-send-with-recipient")
+        saveScreenshot("37-send-review-fees-unavailable")
+        // Back twice: the keypad, then the window.
+        tapWhenReady(app.buttons["send-back"])
+        tapWhenReady(app.buttons["send-back"])
+        XCTAssertTrue(app.buttons["send-enter-address"].waitForExistence(timeout: 10))
     }
 
     func testSettingsScreens() {

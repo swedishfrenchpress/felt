@@ -452,8 +452,8 @@ enum SharedAxis {
         // read as a double exposure. The travel keeps the full duration, so the
         // motion stays continuous underneath the swap.
         let travel = Animation.smooth(duration: 0.3)
-        let out = Animation.easeIn(duration: outgoingFade)
-        let incoming = Animation.easeOut(duration: incomingFade).delay(outgoingFade)
+        let out = stagedOut
+        let incoming = stagedIn.delay(outgoingFade)
         return .asymmetric(
             insertion: .offset(x: forward ? slide : -slide).animation(travel)
                 .combined(with: .opacity.animation(incoming)),
@@ -473,8 +473,17 @@ enum SharedAxis {
     /// ever leaves that way. A transition chosen at run time sticks to the view
     /// from when it appeared, so one that appeared without a fade leaves
     /// without one unless its leaving half is fixed.
-    static let fadeThroughIn: AnyTransition = .opacity.animation(.easeOut(duration: incomingFade).delay(outgoingFade))
-    static let fadeThroughOut: AnyTransition = .opacity.animation(.easeIn(duration: outgoingFade))
+    static let fadeThroughIn: AnyTransition = .opacity.animation(stagedIn.delay(outgoingFade))
+    static let fadeThroughOut: AnyTransition = .opacity.animation(stagedOut)
+
+    /// The staged fade's two halves as plain animations, played one after the
+    /// other: for a view that keeps its place in the tree but goes out of
+    /// sight and comes back (the Send tab's address while it is carried).
+    /// Both ease out. The leaving half used to ease in, which kept the old
+    /// face at nearly full strength for most of its 90 ms; easing out, most
+    /// of it is gone in the first frames.
+    static let stagedOut: Animation = .easeOut(duration: outgoingFade)
+    static let stagedIn: Animation = .easeOut(duration: incomingFade)
 
     /// Drives the swap — the content transition *and* the sheet detent moving
     /// alongside it, so they are one motion rather than two.
