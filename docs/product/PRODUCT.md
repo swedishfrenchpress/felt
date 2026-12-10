@@ -484,8 +484,8 @@ display aid. Every amount is stored and sent in satoshis.
 
 ## Liquid SHRINCS vault
 
-felt's second quantum vault, on iOS. It is built but not yet released on
-TestFlight, and the website marks it as coming soon.
+felt's second quantum vault, on iOS and Android. It is built but not yet
+released on TestFlight, and the website marks it as coming soon.
 
 - **Network.** It follows the wallet's network: on Bitcoin the vault is on
   Liquid mainnet and holds real L-BTC; on Signet or Regtest it is on Liquid
