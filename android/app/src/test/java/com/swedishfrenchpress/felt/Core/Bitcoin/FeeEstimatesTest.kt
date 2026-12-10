@@ -35,6 +35,26 @@ class FeeEstimatesTest {
     }
 
     @Test
+    fun signetRatesAreHeldToTheCeiling() {
+        // blockstream.info's Signet estimates on 2026-12-08.
+        val selected = checkNotNull(
+            rates(mapOf(1 to 1999.408, 6 to 1999.408, 25 to 1999.408, 144 to 0.1), BitcoinNetwork.Signet),
+        )
+        // 5 sat/vB is 1,250 sat per 1000 weight units.
+        assertEquals(1_250L, selected.satPerKwu(FeeSpeed.Fast))
+        assertEquals(1_250L, selected.satPerKwu(FeeSpeed.Normal))
+        assertEquals(250L, selected.satPerKwu(FeeSpeed.Slow))
+    }
+
+    @Test
+    fun theSignetCeilingLeavesOtherNetworksAlone() {
+        val selected = checkNotNull(rates(mapOf(1 to 1999.408, 6 to 1999.408, 144 to 0.1), BitcoinNetwork.Bitcoin))
+        assertEquals(499_852L, selected.satPerKwu(FeeSpeed.Fast))
+        assertEquals(499_852L, selected.satPerKwu(FeeSpeed.Normal))
+        assertEquals(250L, selected.satPerKwu(FeeSpeed.Slow))
+    }
+
+    @Test
     fun aFractionalRateRoundsUp() {
         val selected = checkNotNull(rates(mapOf(1 to 3.001, 6 to 2.5, 144 to 1.0)))
         assertEquals(751L, selected.satPerKwu(FeeSpeed.Fast))

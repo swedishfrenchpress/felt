@@ -61,6 +61,17 @@ data class FeeRates(private val satPerKwu: Map<FeeSpeed, Long>) {
  */
 object FeeEstimates {
     const val MIN_SAT_PER_VB = 1.0
+
+    /**
+     * The most the wallet pays per virtual byte on Signet, whatever a server
+     * says (iOS `FeeRates.signetCeilingSatPerVb`). Signet's blocks have room
+     * to spare, but a few of its payments pay thousands of sat/vB, and a
+     * server's estimator can follow them: in December 2026 blockstream.info
+     * answered about 2,000 sat/vB, which priced a vault's move-back at over
+     * 2 million sat. 5 sat/vB keeps a move-back of the smallest vault
+     * (10,000 sat) worth doing.
+     */
+    const val SIGNET_CEILING_SAT_PER_VB = 5.0
     private const val KWU_PER_VB = 250.0
     private val regtestSatPerVb = mapOf(FeeSpeed.Fast to 5.0, FeeSpeed.Normal to 2.0, FeeSpeed.Slow to 1.0)
     private val json = Json { ignoreUnknownKeys = true }
@@ -110,9 +121,10 @@ object FeeEstimates {
         }
         // A faster speed never pays less than a slower one, whatever the
         // server's numbers say.
-        val slow = satPerVb.getValue(FeeSpeed.Slow).coerceAtLeast(MIN_SAT_PER_VB)
-        val normal = satPerVb.getValue(FeeSpeed.Normal).coerceAtLeast(slow)
-        val fast = satPerVb.getValue(FeeSpeed.Fast).coerceAtLeast(normal)
+        val ceiling = if (network == BitcoinNetwork.Signet) SIGNET_CEILING_SAT_PER_VB else Double.POSITIVE_INFINITY
+        val slow = satPerVb.getValue(FeeSpeed.Slow).coerceAtMost(ceiling).coerceAtLeast(MIN_SAT_PER_VB)
+        val normal = satPerVb.getValue(FeeSpeed.Normal).coerceAtMost(ceiling).coerceAtLeast(slow)
+        val fast = satPerVb.getValue(FeeSpeed.Fast).coerceAtMost(ceiling).coerceAtLeast(normal)
         return FeeRates(
             mapOf(
                 FeeSpeed.Fast to satPerKwu(fast),
