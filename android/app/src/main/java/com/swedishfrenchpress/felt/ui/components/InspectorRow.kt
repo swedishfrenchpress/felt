@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -85,6 +86,8 @@ fun InspectorRow(
      * size before it would be cut.
      */
     keepsValueWhole: Boolean = false,
+    /** A value that sums the rows above it is set heavier (a receipt's "Back in your wallet"). */
+    valueFontWeight: FontWeight? = null,
 ) {
     // iOS's detail rows are footnote-size, 13.
     val rowStyle = if (style == InspectorRowStyle.Standard) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall
@@ -112,6 +115,7 @@ fun InspectorRow(
             valueColor = valueColor,
             secondaryValue = secondaryValue,
             loading = loading,
+            valueFontWeight = valueFontWeight,
             modifier = columnModifier,
         )
         return
@@ -151,6 +155,7 @@ fun InspectorRow(
             secondaryValue = secondaryValue,
             loading = loading,
             keepsValueWhole = keepsValueWhole,
+            valueFontWeight = valueFontWeight,
             modifier = Modifier,
         )
     }
@@ -174,6 +179,7 @@ private fun InspectorRowContent(
     secondaryValue: String?,
     loading: Boolean,
     keepsValueWhole: Boolean = false,
+    valueFontWeight: FontWeight? = null,
     modifier: Modifier = Modifier,
 ) {
     val paymentDetails = style == InspectorRowStyle.Payment
@@ -223,7 +229,8 @@ private fun InspectorRowContent(
                         // Stacked, a long value wraps: a server's host at its dots
                         // and hyphens, not mid-word.
                         val drawnValue = if (stacked && !keepsValueWhole) withHostBreaks(value) else value
-                        val valueStyle = if (valueMonospaced) rowStyle.withMonoDigits() else rowStyle
+                        val valueStyle = (if (valueMonospaced) rowStyle.withMonoDigits() else rowStyle)
+                            .let { if (valueFontWeight != null) it.copy(fontWeight = valueFontWeight) else it }
                         val whole = stacked && keepsValueWhole
                         Text(
                             text = drawnValue,

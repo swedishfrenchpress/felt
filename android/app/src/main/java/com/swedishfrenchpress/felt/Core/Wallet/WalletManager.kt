@@ -103,6 +103,21 @@ class WalletManager(
     /** Incoming payments as they confirm, for the home arrival. */
     val receivedPayments: SharedFlow<ReceivedPaymentEvent> = mutableReceivedPayments.asSharedFlow()
 
+    /**
+     * True for a payment into or out of one of the wallet's vaults. A move
+     * back is the wallet's own bitcoin returning, so it is never announced
+     * as received. Set by the vault's manager when it starts.
+     */
+    @Volatile
+    var isOwnMove: (txid: String) -> Boolean = { false }
+
+    /**
+     * The address the Receive tab has on screen right now. A payment to it
+     * is confirmed there, so Home does not buzz for it a second time.
+     */
+    @Volatile
+    var watchedReceiveAddress: String? = null
+
     /** Serializes opening, replacing and deleting the wallet. */
     private val walletMutex = Mutex()
 
@@ -565,9 +580,20 @@ class WalletManager(
      */
     private suspend fun accept(result: WalletSyncResult) {
         show(result.snapshot)
-        result.confirmedReceipts.forEach { receipt ->
-            mutableReceivedPayments.tryEmit(ReceivedPaymentEvent(receipt.amountSats))
-        }
+        val watched = watchedReceiveAddress
+        result.confirmedReceipts
+            // A move back from the vault plays no arrival.
+            .filterNot { isOwnMove(it.txid) }
+            .forEach { receipt ->
+                val address = mutableState.value.transactions.firstOrNull { it.id == receipt.txid }?.address
+                mutableReceivedPayments.tryEmit(
+                    ReceivedPaymentEvent(
+                        amount = receipt.amountSats,
+                        // A payment the Receive tab watched land was confirmed there.
+                        homeOwned = address == null || address != watched,
+                    ),
+                )
+            }
     }
 
     private fun stopSyncLoop() {

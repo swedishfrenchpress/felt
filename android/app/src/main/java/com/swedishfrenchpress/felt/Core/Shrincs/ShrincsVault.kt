@@ -159,7 +159,23 @@ data class ShrincsVaultSnapshot(
      * bitcoin is on its way until Liquid confirms it.
      */
     val movingSats: Long? = null,
+    /** The vault's deposits and spends, for Home's Recent activity, History and their receipts. */
+    val activity: ShrincsActivity = ShrincsActivity(),
 ) {
+    /** True for a payment into or out of this vault (iOS `isShrincsTransaction`). */
+    fun isShrincsTransaction(txid: String): Boolean =
+        txid in activity.spendTxids || txid in activity.fundingToSpend ||
+            state.spendTxid == txid || state.utxo?.txid == txid ||
+            activity.transactions.any { it.id == txid }
+
+    /**
+     * The vault's spend that Blockstream checks for this payment's receipt:
+     * the payment itself when it is a spend, the spend that took it back out
+     * when it is a deposit. Null for a deposit still in the vault.
+     */
+    fun blockstreamSpendTxid(txid: String): String? =
+        if (txid in activity.spendTxids || state.spendTxid == txid) txid else activity.fundingToSpend[txid]
+
     /** The amount the vault screen shows: while bitcoin moves back out, what is moving, not the empty vault it left. */
     val shownSats: Long
         get() = when (state.stage) {
@@ -256,6 +272,8 @@ class ShrincsVaultController(
     private var isConfiguring = false
     private var isRefreshing = false
     private val unblindedValues = HashMap<String, Long>()
+    /** When each payment not yet in a block was first seen, so its row keeps one time. */
+    private val firstSeenAt = HashMap<String, Long>()
     /** When the sent spend was broadcast, for a timeline picked up partway. */
     private var spendStartedAt: Long? = null
     /** While a move found partway through is being picked up: the time its already-done steps are stamped with. */
@@ -463,9 +481,17 @@ class ShrincsVaultController(
         return result.value
     }
 
-    /** Never reuse a leaf: if the chain shows more spends than were counted here, move the counter on. */
+    /**
+     * Lists the vault's payments for Home and History. Never reuses a leaf:
+     * if the chain shows more spends than were counted here, the counter
+     * moves on.
+     */
     private fun applyHistory(txs: List<LiquidEsplora.AddressTx>, address: String, network: LiquidNetwork) {
-        val spends = txs.count { tx -> tx.vin.any { it.prevout?.address == address } }
+        val activity = ShrincsActivity.read(txs, address, unblindedValues, state.feeSats) { txid ->
+            firstSeenAt.getOrPut(txid) { System.currentTimeMillis() }
+        }
+        mutable.update { it.copy(activity = activity) }
+        val spends = activity.spendTxids.size
         val floor = minOf(spends + 1, ShrincsVaultState.MAX_STATEFUL_LEAVES + 1)
         if (floor > state.nextLeaf && state.cmr.isNotEmpty()) {
             saveNextLeaf(floor, state.cmr, network)
@@ -699,6 +725,24 @@ class ShrincsVaultController(
     }
 
     fun clearError() = setError(null)
+
+    /**
+     * What Blockstream's Liquid Esplora says about the vault's spend for
+     * [txid]'s receipt: the spend itself, or the spend that took a deposit
+     * back out. Null when there is no spend to check. Throws when Blockstream
+     * cannot be reached.
+     */
+    suspend fun receiptCheck(txid: String): BlockstreamEsploraCheck? {
+        val spend = snapshot.value.blockstreamSpendTxid(txid) ?: return null
+        if (!isLive) return BlockstreamEsploraCheck.liveTestnetSample
+        val network = state.network
+        return BlockstreamEsploraCheck.decode(LiquidEsplora.transactionJson(spend, network), expectedCmr = state.cmr, network = network)
+    }
+
+    /** Reads Liquid's newest blocks again, for a receipt's block card. */
+    suspend fun refreshBlocks() {
+        if (isLive) refreshRecentBlocks(state.network)
+    }
 
     // endregion
 

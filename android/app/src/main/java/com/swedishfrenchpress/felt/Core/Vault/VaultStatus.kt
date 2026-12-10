@@ -208,6 +208,12 @@ data class VaultState(
      * it has found the spend. Null when no search was run, or it was stopped.
      */
     val search: VaultSearchBoard? = null,
+    /**
+     * Every payment into or out of one of this wallet's vaults, by
+     * transaction ID: the vault in use and every one used before it, found
+     * again from the words after a restore. See [move].
+     */
+    val moves: Map<String, VaultMove> = emptyMap(),
 ) {
     /**
      * The least worth moving in: it has to be worth the fee of moving it

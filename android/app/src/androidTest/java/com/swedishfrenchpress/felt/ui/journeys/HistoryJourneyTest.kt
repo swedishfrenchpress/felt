@@ -63,13 +63,13 @@ class HistoryJourneyTest {
     fun historyFiltersByStatusAndSearchesByAddress() {
         val app = history()
 
-        pickFilter("Pending")
+        pickFilter("Pending only")
         robot.awaitTag(UiTestTags.transactionRow(app.history.pendingTxid))
             .assertTagDoesNotExist(UiTestTags.transactionRow(app.history.sentTxid))
-        pickFilter("Completed")
+        pickFilter("Completed only")
         robot.awaitTag(UiTestTags.transactionRow(app.history.sentTxid))
             .assertTagDoesNotExist(UiTestTags.transactionRow(app.history.pendingTxid))
-        pickFilter("All")
+        pickFilter("All transactions")
         robot.tapDescription("Search history")
             .typeIntoTag(UiTestTags.HistorySearch, AppTestFixture.RecipientAddress.takeLast(8))
             .awaitTag(UiTestTags.transactionRow(app.history.sentTxid))

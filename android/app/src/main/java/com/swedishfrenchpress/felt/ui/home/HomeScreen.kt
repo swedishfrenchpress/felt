@@ -55,6 +55,7 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.move
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.displayText
@@ -183,12 +184,14 @@ fun HomeScreen(
 
     // The held rows, each rendered from the wallet's current copy of it; a
     // row the wallet no longer lists renders from the coordinator's cache
-    // until the beat that removes it.
-    val recentTransactions = remember(shown, walletState.transactions) {
+    // until the beat that removes it. The Liquid vault's payments are listed
+    // with the wallet's.
+    val liquidTransactions = shrincs?.activity?.transactions.orEmpty()
+    val recentTransactions = remember(shown, walletState.transactions, liquidTransactions) {
         if (shown == null) {
-            walletState.liveRecentRows()
+            walletState.liveRecentRows(liquidTransactions)
         } else {
-            val live = walletState.transactions.associateBy { it.id }
+            val live = (walletState.transactions + liquidTransactions).associateBy { it.id }
             shown.rows.mapNotNull { live[it.id] ?: arrival.cachedRow(it.id) }
         }
     }
@@ -340,10 +343,12 @@ fun HomeScreen(
                                 currencyCode = settings.bitcoinPriceCurrency,
                                 useBitcoinSymbol = settings.useBitcoinSymbol,
                             )
+                            val move = vaultState.move(tx)
                             TransactionRow(
                                 model = TransactionRowModel(
                                     transaction = tx,
-                                    title = TransactionDisplay.title(tx),
+                                    title = TransactionDisplay.title(tx, move),
+                                    vaultMove = move,
                                     timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     primaryAmount = amountDisplay.primary,
