@@ -19,9 +19,12 @@
   var on = root.classList.contains("tulip");
 
   // ── felt's cells in SVG. Off, a rounded square. On, the app's tulip shapes
-  // on their 64 point square: a bud 1.3 times the cell's height, and, for a
+  // on their 64 point square: a bud 1.2 times the cell's height, and, for a
   // cell lit as found (class "go"), a bloom's three petals, a little smaller
-  // so its neighbours stay apart. As in the app's Tulip.cell and bloomCell.
+  // so its neighbours stay apart. As in the app's Tulip.cell and bloomCell,
+  // but for the bud's height: the app's is 1.3, where its cells have wider
+  // gaps. At 1.3 a bud's tip would reach the bud above it in the site's
+  // tightest picture, the SHRINCS chains.
   // All three petals run the same way round, so where they overlap they
   // fill, rather than cancel into a hole, and a small wedge fills the notch
   // where the side petals meet under the middle one.
@@ -53,7 +56,7 @@
     var cx = g[0] + g[2] / 2, cy = g[1] + g[2] / 2, s;
     if (!on) d = square(g[0], g[1], g[2], g[3]);
     else if (el.classList.contains("go")) { s = g[2] * 1.05 / 36; d = trace(BLOOM, s, cx - 32 * s, cy - 26.5 * s); }
-    else { s = g[2] * 1.3 / 36; d = trace(BUD, s, cx - 32 * s, cy - 26 * s); }
+    else { s = g[2] * 1.2 / 36; d = trace(BUD, s, cx - 32 * s, cy - 26 * s); }
     if (el._d !== d) { el._d = d; el.setAttribute("d", d); }
   }
   function cell(x, y, w, r, cls) {
