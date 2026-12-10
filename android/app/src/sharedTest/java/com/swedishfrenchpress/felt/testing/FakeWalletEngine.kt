@@ -271,7 +271,7 @@ class FakeWalletEngine(
     }
 
     override suspend fun markReceiveAddressUsed(address: String) {
-        if (!isOpen) return
+        check(isOpen) { "The wallet is not open." }
         val index = (0 until revealedAddresses).firstOrNull { address(it) == address } ?: return
         usedAddresses += index
     }

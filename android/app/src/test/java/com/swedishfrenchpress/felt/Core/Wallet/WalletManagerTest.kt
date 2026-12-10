@@ -772,6 +772,21 @@ class WalletManagerTest {
         assertEquals(BLOCKSTREAM, engine.serverUrl)
     }
 
+    /**
+     * The vault re-marks its move-back address while the wallet is deleted
+     * under it: nothing is marked, and nothing is thrown.
+     */
+    @Test
+    fun markingAVaultAddressAfterTheWalletIsDeletedChangesNothing() = runBlocking {
+        val wallet = createdWallet()
+        val address = checkNotNull(wallet.state.value.receiveAddress).address
+        wallet.deleteWallet()
+
+        wallet.markVaultReceiveAddressUsed(address)
+
+        assertNull(wallet.state.value.receiveAddress)
+    }
+
     @Test
     fun switchingNetworkOpensThatNetworksOwnWallet() = runBlocking {
         val wallet = createdWallet()
