@@ -142,8 +142,9 @@ private const val LineMinScale = 0.5f
 internal const val VAULT_TITLE = "Quantum vault"
 
 /**
- * The vault with nothing in it: the app's empty state (a chrome object, a
- * title, one line), then what to know, and the way in.
+ * The vault with nothing in it: the vault's open padlock and its title, the
+ * two levels to choose from, what to know behind the nerd switch, and the
+ * way in.
  */
 @Composable
 fun VaultIntroView(
@@ -255,25 +256,15 @@ fun VaultIntroView(
                     lock = lockAlpha,
                 )
             }
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
-            ) {
-                Text(
-                    text = "Nothing in the Vault",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.semantics { heading() },
-                )
-                Text(
-                    text = "Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. " +
-                        "It moves in, and back out, all at once.",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            // The title alone: the level tiles and the facts under them say
+            // what the vault is.
+            Text(
+                text = "Nothing in the Vault",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
         }
         Spacer(Modifier.height(CashuTheme.spacing.section))
         VaultLevelPairPicker(

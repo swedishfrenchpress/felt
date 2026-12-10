@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import com.swedishfrenchpress.felt.Core.Vault.rememberVaultNotificationAsk
@@ -38,7 +39,6 @@ import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -67,11 +67,14 @@ fun VaultScreen(
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
-    // Which vault is shown: the Bitcoin one, unless the Liquid one is in use.
-    var rail by rememberSaveable { mutableStateOf(if (shrincs?.state?.let(::shrincsInUse) == true) VaultRail.Shrincs else VaultRail.Pqsb) }
+    // Which vault is shown: the one shown last, kept across launches, and
+    // the Liquid one while it is in use and the Bitcoin one is empty.
+    val (rail, setRail) = rememberVaultRail(
+        prefersShrincs = { vaultManager.state.value.status == null && shrincs?.state?.let(::shrincsInUse) == true },
+    )
     val offersShrincs = shrincsVault != null && shrincs?.isAvailable == true
     val picker: (@Composable () -> Unit)? = if (offersShrincs) {
-        { VaultRailPicker(rail = rail, onPick = { rail = it }) }
+        { VaultRailPicker(rail = rail, onPick = setRail) }
     } else {
         null
     }
@@ -193,6 +196,29 @@ enum class VaultRail(val label: String) {
 }
 
 const val VAULT_RAIL_PICKER_TAG = "vault-rail-picker"
+
+private const val RAIL_KEY = "vault.selectedRail"
+
+/**
+ * The vault on show, kept across launches (iOS `vault.selectedRail`). When
+ * [prefersShrincs] says so as the screen opens, the Liquid vault is shown
+ * and kept instead.
+ */
+@Composable
+private fun rememberVaultRail(prefersShrincs: () -> Boolean): Pair<VaultRail, (VaultRail) -> Unit> {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE) }
+    var rail by remember {
+        val stored = VaultRail.entries.firstOrNull { it.name == prefs.getString(RAIL_KEY, null) } ?: VaultRail.Pqsb
+        mutableStateOf(stored)
+    }
+    val pick: (VaultRail) -> Unit = { picked ->
+        rail = picked
+        prefs.edit().putString(RAIL_KEY, picked.name).apply()
+    }
+    LaunchedEffect(Unit) { if (prefersShrincs()) pick(VaultRail.Shrincs) }
+    return rail to pick
+}
 
 private fun shrincsInUse(state: ShrincsVaultState): Boolean = when (state.stage) {
     ShrincsVaultState.Stage.Loading, ShrincsVaultState.Stage.Empty, is ShrincsVaultState.Stage.Confirmed -> false
