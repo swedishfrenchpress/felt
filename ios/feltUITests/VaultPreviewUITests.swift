@@ -41,11 +41,13 @@ final class VaultPreviewUITests: XCTestCase {
         moveInAndWaitUntilProtected(app).tap()
 
         XCTAssertTrue(app.buttons["vault-cancel"].waitForExistence(timeout: 5), "the search can be cancelled")
-        // The search has a screen of its own, pushed over the vault, and gives it back once the spend is found.
+        // The search stays on the vault screen: its card grows to show it, and gives the screen back once the spend is found.
         let search = app.descendants(matching: .any)["vault-search"]
         XCTAssertTrue(search.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.navigationBars["Opening the vault"].exists)
-        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label BEGINSWITH 'Found it.'")).firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(app.navigationBars["Quantum vault"].exists, "the search does not take the vault's title")
+        let found = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'vault-search-words' AND label BEGINSWITH 'Found it'")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 15))
         // Once the spend is sent nothing is left to do: the finish says so.
         XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].waitForExistence(timeout: 20))
         let home = app.buttons["vault-done"]

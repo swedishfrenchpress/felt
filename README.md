@@ -78,8 +78,9 @@ Bitcoin.
 3. Wait for one block, about ten minutes. The vault goes from "Moving in" to
    "Protected".
 4. Tap **Move back to wallet**. The phone searches for the one transaction that
-   opens the vault, then sends it. Keep felt open while it searches. On iPhone
-   the search has a screen of its own, with a lane for each core.
+   opens the vault, then sends it. Keep felt open while it searches. The
+   vault's card grows to show the tries so far, the phone's speed and the
+   average; Details for nerds adds a lane for each core.
 5. Wait for one more block. The bitcoin is back in the wallet, less the network
    fee.
 

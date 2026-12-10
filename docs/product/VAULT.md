@@ -35,12 +35,15 @@ against Bitcoin Core's consensus library.
 3. **Wait for one block,** about ten minutes. The vault screen goes from
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the
-   one transaction that opens the vault, then sends it. The search has a screen
-   of its own, "Opening the vault": at Level 72, one lane for each of the
-   phone's cores (each square is 262,144 tries); at Level 80, a Two-Tier board
-   with a 256-square ledger above (each square is one Level 72 search, 14.5
-   million tries) and live core strips below. The nine secrets light green once
-   the spend is found. Keep felt open while it searches; at Level 80 you can
+   one transaction that opens the vault, then sends it. The search stays on
+   the vault screen: the vault's card grows to show the tries so far, the
+   phone's own speed and the average for the level (14.5 million tries at
+   Level 72, 3.7 billion at Level 80). **Details for nerds**, above the
+   button, adds the work itself: at Level 72, one lane for each of the phone's
+   cores (each square is 262,144 tries); at Level 80, a 256-square ledger
+   (each square is one Level 72 search, 14.5 million tries) with live core
+   strips below. The nine secrets light green once the spend is found. Keep
+   felt open while it searches; at Level 80 you can
    tap **Pause** (or leave the app) and resume from your saved checkpoint later.
    The screen says "Sending to the network" until the network has taken it; if
    the network cannot be reached, the vault stays as it was and the same

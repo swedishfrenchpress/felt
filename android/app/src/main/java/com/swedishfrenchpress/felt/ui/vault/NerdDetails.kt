@@ -124,6 +124,29 @@ internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable Col
     }
 }
 
+/**
+ * The one Details for nerds setting, as a value and a way to change it, for a
+ * switch outside [NerdDetails]: the vault search's own (iOS `@AppStorage`).
+ * Every switch follows it.
+ */
+@Composable
+internal fun rememberNerdMode(): Pair<Boolean, (Boolean) -> Unit> {
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences(NERD_PREFS, Context.MODE_PRIVATE) }
+    var isOn by remember { mutableStateOf(prefs.getBoolean(NERD_KEY, false)) }
+    DisposableEffect(prefs) {
+        val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
+            if (key == NERD_KEY) isOn = p.getBoolean(NERD_KEY, false)
+        }
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
+    return isOn to { on: Boolean ->
+        isOn = on
+        prefs.edit().putBoolean(NERD_KEY, on).apply()
+    }
+}
+
 /** Each cell starts its scramble a little apart from the others (ms). */
 private val ScrambleDelays = listOf(20, 70, 0, 50, 30, 80, 10, 60, 40)
 
@@ -132,7 +155,7 @@ private val ScrambleDelays = listOf(20, 70, 0, 50, 30, 80, 10, 60, 40)
  * Turned on, the nine scramble and settle in the found colour.
  */
 @Composable
-private fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
+internal fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
     val theme = CashuTheme.feltTheme
     val tones = rememberBlockTones()
     val found = theme.foundColor(tones)

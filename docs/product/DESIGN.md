@@ -1806,47 +1806,60 @@ extension only draws.
 
 ### Vault search screen
 
-*Added 2026-12-07, the user's pick (Lanes) from prototypes of the search
-staged several ways, after a screenshot of another wallet that gives its
-quantum-safe signing a screen of its own.* When **Move back to wallet** is
-tapped, the search for the vault's spend gets its own screen, pushed over the
-vault from the trailing edge (`FeltMotion.searchPush`, a cross-fade under
-Reduce Motion), titled "Opening the vault" (`VaultSearchView`). The vault
-under it moves a third of the way out with the same spring, and the two
-titles cross-fade with it. It opens on the search itself (a new
-`VaultSearchBoard.id`), so even a search over in a few milliseconds shows.
-The tap itself is answered at once: deciding the fee may wait on the server,
-and until the search starts the button's label gives way to the CTA spinner
-(`LoadingButtonLabel` on iOS, `PrimaryButton(loading)` on Android), so the
-button never sits unchanged after a tap.
+*Added 2026-12-07 as a pushed screen (Lanes); changed 2026-12-10 to the Grown
+card, the user's pick from the second round of search prototypes, because it
+keeps the person on the vault and says only what helps: how much work, how
+fast, and how much to expect.* When **Move back to wallet** is tapped, the
+search for the vault's spend stays on the vault screen. The vault's card grows
+to fill it (`VaultSearchView`): its 79 secrets start at the size and place of
+the card's own grid and grow to 264 pt at the top on the strong ease-out
+(`FeltMotion.timelineArrival`), while the amount, the card and the rest of the
+vault fade and lift 18 pt (`FeltMotion.labelOut`). The title stays "Quantum
+vault". It opens on the search itself (a new `VaultSearchBoard.id`), so even a
+search over in a few milliseconds shows. The tap itself is answered at once:
+deciding the fee may wait on the server, and until the search starts the
+button's label gives way to the CTA spinner (`LoadingButtonLabel` on iOS,
+`PrimaryButton(loading)` on Android), so the button never sits unchanged
+after a tap.
 
-- At the top, the vault's 79 secrets flickering (`SecretsGrid`, 120 pt).
-- "Nine of 79." in the ink, then what the phone is doing in secondary ink,
-  one sentence in the `title` role. The found sentence is laid out under it
-  from the start, so the space is as tall as the longer of the two and
-  nothing below moves when they cross-fade (`FeltMotion.crossFade`, 2 pt
-  blur while they pass).
-- One lane for each search thread, one thread for each of the phone's cores,
-  and a square in a lane for each piece of 262,144 tries that thread has gone
-  through (`VaultSearchLanes`). The counts are VaultKit's own
-  (`VaultSearchProgress.piecesByThread`), never drawn for show. Lanes are not
-  named performance or efficiency: iOS decides which core runs each thread,
-  so the app cannot know. Every lane is two rows tall from the start and
-  keeps its newest two rows in view, so nothing below moves however long the
-  search runs (at level 80 a lane would otherwise grow and push the tries
-  under Cancel).
-- A line saying what a lane and a square are, then the tries so far and the
-  seconds, in tabular digits. Cancel sits in the vault's own bar.
-- Found: shown only once the push has landed. The nine light one after
+- Under the grid, centred: the tries so far in the `title` role, then this
+  iPhone's speed as the search measures it ("About 38 million tries a
+  second", rounded to the million and changed at most once a second;
+  "Measuring the speed" until it is known), then the level's average from
+  VaultKit, never written into the words: "About 14.5 million on average.
+  Keep felt open." at Level 72; "About 3.7 billion on average. Keep felt open,
+  or pause anytime." at Level 80, which says "Resumed from … tries" after a
+  pause and "Taking longer than usual, every try has the same odds. Safe to
+  pause." once a search passes the average. The longest line is laid out from
+  the start, so nothing moves when it changes. Nothing counts down.
+- The averages are those of the lock felt makes, Espresso's earlier lock with
+  pins: 2^23.79 tries at Level 72 and 2^31.79 at Level 80. Espresso's newer
+  lock needs about twenty times fewer at these two levels; felt stays on the
+  lock with pins (VAULT.md, "Espresso's newer lock").
+- **Details for nerds** sits in the bar above Pause or Cancel while the
+  search runs, in from 0.2 s after the card starts growing. It is the same
+  setting as the vault screen's switch. On, the cores (`VaultSearchLanes`)
+  at Level 72, or the 256-square ledger and the live cores
+  (`VaultTwoTierBoard`) at Level 80, show under the words with the line that
+  says what a square is. They are laid out from the start and only hidden,
+  so turning the switch moves nothing but transforms and opacity: the grid
+  shrinks to 60% and the words rise with it (`FeltMotion.nerdRaise`, a
+  spring), then the boards fade up 8 pt. Off, the boards fade first
+  (`FeltMotion.labelOut`) and the grid settles back 120 ms later. The counts
+  run on while the boards are hidden, so they appear already filled in.
+- Found: shown only once the card has grown. The nine light one after
   another in `theme.found`, `FeltMotion.blockCascade` apart, each growing
-  over 0.25 s on the strong ease-out; then the square that held the spend
-  lights the same way at the end of its lane. The sentence becomes "Found
-  it. Nine of 79 fit, after … tries in … seconds.", Cancel fades from the
-  bar, one success haptic, and after 1.8 s the vault comes back, already at
-  Sending. Reduce Motion: the nine and the square light at once, no growth.
-  The search is never slowed or padded: at level 72 the screen may only be
-  up for the push and the 1.8 s.
-- Cancelled or failed before a spend is found, the screen leaves at once.
+  over 0.25 s on the strong ease-out; with the boards shown, the square that
+  held the spend lights the same way. The words become "Found it" and "… tries
+  in …", crossing with a 2 pt blur; one success haptic; and after 1.8 s the
+  card gives the screen back (`FeltMotion.searchGiveBack`, quicker than it
+  grew), the vault fading back in a beat behind it, already at Sending.
+  Reduce Motion: no growing or rising, only fades; the nine and the square
+  light at once.
+- The search is never slowed or padded: at Level 72 the card may only be up
+  for the growing and the 1.8 s.
+- Cancelled, paused or failed before a spend is found, the card gives the
+  screen back at once.
 
 ### SHRINCS vault picture
 

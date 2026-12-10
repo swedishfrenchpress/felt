@@ -34,8 +34,12 @@ enum FeltMotion {
 
     /// Two faces of one thing trading places by opacity.
     static let crossFade: Animation = .easeInOut(duration: 0.2)
-    /// The vault's search screen coming in over the vault, and going again: a push.
-    static let searchPush: Animation = .smooth(duration: 0.38)
+    /// The vault search's grown card giving the screen back: the strong
+    /// ease-out, quicker than it grew.
+    static let searchGiveBack: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.28)
+    /// Details for nerds on the grown search: the grid and words rise or
+    /// settle on screen. A spring, so turning it back mid-way keeps its speed.
+    static let nerdRaise: Animation = .smooth(duration: 0.32)
 
     /// An onboarding or restore step giving way to the next.
     static let stepSwap: Animation = .easeInOut(duration: 0.28)

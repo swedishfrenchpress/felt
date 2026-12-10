@@ -1,6 +1,13 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import android.os.Build
+import androidx.compose.animation.core.tween
+import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextAlign
+import com.swedishfrenchpress.felt.ui.theme.labelIn
+import com.swedishfrenchpress.felt.ui.theme.labelOut
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
@@ -86,12 +93,18 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * The search for the vault's spend, on a screen of its own pushed over the
- * vault: the vault's secrets flickering, one lane for each of the phone's
- * cores, a square in it for each piece of tries that core has gone through,
- * and the tries and time so far. When the spend is found, the nine light one
- * by one, then the square that held it lights in its lane, and the vault
- * screen comes back. Everything on it is the search's own count, from VaultKit.
+ * The search for the vault's spend, as the vault's own card grown to fill the
+ * screen (the Grown card): the vault's secrets flickering, large, then the
+ * tries so far, this phone's measured speed and the average for the vault's
+ * level. Nothing counts down. When the spend is found the nine light one by
+ * one, the words become "Found it", and the card gives the screen back.
+ *
+ * The cores and the 256-square ledger are for nerds: laid out under the words
+ * from the start but hidden until Details for nerds is on, so turning it on
+ * mid-search moves nothing but transforms and opacity. The grid and the words
+ * rise together and the boards fade up into the room they leave; turned off,
+ * the boards fade first and then everything settles back. Everything on it is
+ * the search's own count, from VaultKit.
  *
  * The twin of iOS `VaultSearchView`.
  */
@@ -99,31 +112,101 @@ import kotlin.math.roundToInt
 fun VaultSearchView(
     board: VaultSearchBoard,
     /**
-     * Whether the found spend is shown yet: held back until the screen has
-     * finished coming in, so the moment it is found is never half seen.
+     * Whether the found spend is shown yet: held back until the card has
+     * finished growing, so the moment it is found is never half seen.
      */
     revealsFound: Boolean = true,
+    /** Details for nerds: the cores, and the ledger at Level 80, under the words. */
+    nerdOn: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReducedMotion()
     val isFound = board.isFound && revealsFound
-    val fadeSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val isLevel80 = board.level == VaultLevel.LEVEL_80
+    val density = LocalDensity.current
+
+    // Growing in: the grid from the card's own grid, the words a beat behind.
+    var grown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { grown = true }
+    val grow by animateFloatAsState(
+        targetValue = if (grown) 1f else 0f,
+        animationSpec = if (reduceMotion) snap() else tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut),
+        label = "vault-search-grow",
+    )
+    // The grid is there within the first 160 ms, so it never ghosts over the
+    // card's own grid as that one fades.
+    val gridAlpha by animateFloatAsState(
+        targetValue = if (grown) 1f else 0f,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else labelOut(),
+        label = "vault-search-grid-in",
+    )
+    val wordsAlpha by animateFloatAsState(
+        targetValue = if (grown) 1f else 0f,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else labelIn(),
+        label = "vault-search-words-in",
+    )
+
+    // Nerd mode's two steps, kept apart so the boards never fade while the
+    // grid is still moving the other way.
+    var raised by remember { mutableStateOf(nerdOn) }
+    var boardsShown by remember { mutableStateOf(nerdOn) }
+    LaunchedEffect(nerdOn) {
+        if (nerdOn) {
+            raised = true
+            if (!reduceMotion) delay(120)
+            boardsShown = true
+        } else {
+            boardsShown = false
+            if (!reduceMotion) delay(120)
+            raised = false
+        }
+    }
+    val raise by animateFloatAsState(
+        targetValue = if (raised) 1f else 0f,
+        // Reduce Motion: no movement, the grid and words take their place at once.
+        animationSpec = if (reduceMotion) snap() else CashuMotion.nerdRaise(),
+        label = "vault-search-raise",
+    )
+    val boardsAlpha by animateFloatAsState(
+        targetValue = if (boardsShown) 1f else 0f,
+        animationSpec = when {
+            reduceMotion -> CashuMotion.reducedFade()
+            boardsShown -> labelIn()
+            else -> labelOut()
+        },
+        label = "vault-search-boards",
+    )
+
     val foundProgress by animateFloatAsState(
         targetValue = if (isFound) 1f else 0f,
-        animationSpec = fadeSpec,
+        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
         label = "vault-search-found",
     )
-    val density = LocalDensity.current
     val maxBlurPx = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         with(density) { 2.dp.toPx() }
     } else {
         0f
     }
 
+    // The speed as shown: this phone's own, rounded, changed at most once a second.
+    var shownRate by remember { mutableDoubleStateOf(0.0) }
+    var rateShownAt by remember { mutableLongStateOf(0L) }
+    LaunchedEffect(board.triesPerSecond) {
+        val now = System.currentTimeMillis()
+        if (shownRate == 0.0 || now - rateShownAt >= 1_000L) {
+            shownRate = board.triesPerSecond
+            rateShownAt = now
+        }
+    }
+
+    val startOffsetPx = with(density) { GROWN_START_OFFSET.toPx() }
+    val liftPx = with(density) { (GROWN_GRID_SIZE * (1f - GROWN_RAISED_SCALE)).toPx() }
+    val wordsRisePx = with(density) { 10.dp.toPx() }
+    val boardsRisePx = with(density) { 8.dp.toPx() }
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
             .testTag(UiTestTags.VaultSearch),
         contentAlignment = Alignment.TopCenter,
     ) {
@@ -131,6 +214,8 @@ fun VaultSearchView(
             modifier = Modifier
                 .widthIn(max = 560.dp)
                 .fillMaxWidth()
+                // It scrolls whenever it is taller than the screen: on a small
+                // phone with the boards shown, they run on under the bar.
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = CashuTheme.spacing.section)
                 .padding(bottom = CashuTheme.spacing.section),
@@ -138,172 +223,89 @@ fun VaultSearchView(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = CashuTheme.spacing.default)
+                    .padding(top = 8.dp)
                     .clearAndSetSemantics { },
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopCenter,
             ) {
                 SecretsGrid(
                     found = isFound,
-                    modifier = Modifier.size(120.dp),
+                    modifier = Modifier
+                        .size(GROWN_GRID_SIZE)
+                        .graphicsLayer {
+                            val start = if (reduceMotion) 1f else GROWN_START_SCALE
+                            val scale = (start + (1f - start) * grow) * (1f - (1f - GROWN_RAISED_SCALE) * raise)
+                            scaleX = scale
+                            scaleY = scale
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            translationY = if (reduceMotion) 0f else startOffsetPx * (1f - grow)
+                            alpha = gridAlpha
+                        },
                 )
             }
 
-            // Both sentences take their place at once, so the screen is as
-            // tall as the longer and nothing under them moves when one gives
-            // way to the other. A 2 dp blur while they pass keeps the two from
-            // ghosting.
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = CashuTheme.spacing.page),
-                contentAlignment = Alignment.TopStart,
+            // The rise is drawn, not laid out: report that much less height,
+            // so scrolling to the bottom stops at the last line.
+            Column(
+                Modifier
+                    .layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        val height = (placeable.height - (liftPx * raise).roundToInt()).coerceAtLeast(0)
+                        layout(placeable.width, height) { placeable.place(0, 0) }
+                    }
+                    .graphicsLayer { translationY = -liftPx * raise },
             ) {
-                SearchSentence(
-                    lead = "Nine of 79. ",
-                    rest = "Your phone changes a counter inside the transaction until nine of the vault's secrets fit.",
-                    modifier = Modifier
-                        .graphicsLayer {
-                            alpha = 1f - foundProgress
-                            val blur = maxBlurPx * foundProgress
-                            renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
-                        }
-                        .then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier),
-                )
-                SearchSentence(
-                    lead = "Found it. ",
-                    rest = "Nine of 79 fit, after ${BlockConfirmation.millionsText(board.totalTries)} tries in ${VaultSearchCopy.elapsed(board.totalElapsedSeconds, long = true)}.",
-                    modifier = Modifier
-                        .graphicsLayer {
-                            alpha = foundProgress
-                            val blur = maxBlurPx * (1f - foundProgress)
-                            renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
-                        }
-                        .then(if (!isFound) Modifier.clearAndSetSemantics { } else Modifier),
-                )
-            }
-
-            val isLevel80 = board.level == VaultLevel.LEVEL_80
-            if (isLevel80) {
-                VaultTwoTierBoard(
+                GrownWords(
                     board = board,
-                    revealsFound = revealsFound,
+                    isFound = isFound,
+                    isLevel80 = isLevel80,
+                    shownRate = shownRate,
+                    foundProgress = foundProgress,
+                    maxBlurPx = maxBlurPx,
+                    reduceMotion = reduceMotion,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.section)
-                        .clearAndSetSemantics { },
+                        .padding(top = 28.dp)
+                        .graphicsLayer {
+                            alpha = wordsAlpha
+                            translationY = if (reduceMotion) 0f else wordsRisePx * (1f - wordsAlpha)
+                        },
                 )
 
-                Text(
-                    text = "Each square above is one Level 72 search (14.5 million tries). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
-                    style = CashuTheme.type.metadata,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.default),
-                )
-            } else {
-                VaultSearchLanes(
-                    lanes = board.lanes,
-                    foundBy = if (revealsFound) board.foundBy else null,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.page)
-                        .clearAndSetSemantics { },
-                )
-
-                Text(
-                    text = "One lane for each of your phone's ${board.lanes.size} cores. Each square is ${BlockConfirmation.number(board.pieceSize.toDouble())} tries.",
-                    style = CashuTheme.type.metadata,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.comfortable),
-                )
-            }
-
-            val largeText = density.fontScale >= 1.5f
-            val triesLabel = if (board.totalTries < 1_000L) "0 tries" else "${BlockConfirmation.millionsText(board.totalTries)} tries"
-            val elapsedLabel = VaultSearchCopy.elapsed(board.totalElapsedSeconds)
-            if (largeText) {
                 Column(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.loose)
-                        .semantics(mergeDescendants = true) {},
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                        .padding(top = CashuTheme.spacing.section)
+                        .graphicsLayer {
+                            alpha = boardsAlpha
+                            translationY = if (reduceMotion) 0f else boardsRisePx * (1f - boardsAlpha)
+                        }
+                        .clearAndSetSemantics { },
                 ) {
-                    Text(
-                        text = triesLabel,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = elapsedLabel,
-                        style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.loose)
-                        .semantics(mergeDescendants = true) {},
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = triesLabel,
-                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = elapsedLabel,
-                        style = MaterialTheme.typography.bodyLarge.withMonoDigits(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (isLevel80) {
-                // Reserve the height of the longest guidance line so crossing
-                // expectedTries never shifts scroll height mid-search.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.tight),
-                    contentAlignment = Alignment.TopStart,
-                ) {
-                    Text(
-                        text = VaultSearchCopy.LONGEST_LEVEL80_STATUS_LINE,
-                        style = MaterialTheme.typography.labelMedium,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = 0f }
-                            .clearAndSetSemantics { },
-                    )
-                    AnimatedContent(
-                        targetState = VaultSearchCopy.level80StatusLine(board),
-                        transitionSpec = {
-                            val transform = if (reduceMotion) {
-                                val spec = CashuMotion.reducedFade<Float>()
-                                fadeIn(spec) togetherWith fadeOut(spec)
-                            } else {
-                                quietFade()
-                            }
-                            transform using SizeTransform(clip = false) { _, _ -> snap() }
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .graphicsLayer { alpha = 1f - foundProgress }
-                            .then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier),
-                        label = "vault-level80-status",
-                    ) { line ->
-                        Text(
-                            text = line,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    if (isLevel80) {
+                        VaultTwoTierBoard(
+                            board = board,
+                            revealsFound = revealsFound,
                             modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "Each square above is one Level 72 search (14.5 million tries). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
+                            style = CashuTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = CashuTheme.spacing.default),
+                        )
+                    } else {
+                        VaultSearchLanes(
+                            lanes = board.lanes,
+                            foundBy = if (revealsFound) board.foundBy else null,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text(
+                            text = "One lane for each of your phone's ${board.lanes.size} cores. Each square is ${BlockConfirmation.number(board.pieceSize.toDouble())} tries.",
+                            style = CashuTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = CashuTheme.spacing.comfortable),
                         )
                     }
                 }
@@ -312,18 +314,94 @@ fun VaultSearchView(
     }
 }
 
+/** The grid at full size, how small it gets for the boards, and where it starts. */
+private val GROWN_GRID_SIZE = 264.dp
+private const val GROWN_RAISED_SCALE = 0.6f
+/** The size and place of the vault card's own grid, so the grid grows out of it. */
+private const val GROWN_START_SCALE = 116f / 264f
+private val GROWN_START_OFFSET = 140.dp
+
+/**
+ * The count, the speed and the average; "Found it" and what it took once
+ * found. Each pair is laid out together from the start, so nothing under them
+ * moves when one gives way to the other, crossing with a 2 dp blur.
+ */
 @Composable
-private fun SearchSentence(lead: String, rest: String, modifier: Modifier = Modifier) {
+private fun GrownWords(
+    board: VaultSearchBoard,
+    isFound: Boolean,
+    isLevel80: Boolean,
+    shownRate: Double,
+    foundProgress: Float,
+    maxBlurPx: Float,
+    reduceMotion: Boolean,
+    modifier: Modifier = Modifier,
+) {
     val primary = MaterialTheme.colorScheme.onSurface
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
-    Text(
-        text = buildAnnotatedString {
-            withStyle(SpanStyle(color = primary)) { append(lead) }
-            withStyle(SpanStyle(color = secondary)) { append(rest) }
-        },
-        style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
-        modifier = modifier.fillMaxWidth(),
-    )
+    val big = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center).withMonoDigits()
+    val line = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.Center).withMonoDigits()
+    val leaving = Modifier.fillMaxWidth().graphicsLayer {
+        alpha = 1f - foundProgress
+        val blur = maxBlurPx * foundProgress
+        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+    }
+    val arriving = Modifier.fillMaxWidth().graphicsLayer {
+        alpha = foundProgress
+        val blur = maxBlurPx * (1f - foundProgress)
+        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics(mergeDescendants = true) {},
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Box(Modifier.fillMaxWidth()) {
+            Text(VaultSearchCopy.tries(board), style = big, color = primary,
+                modifier = leaving.then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier))
+            Text("Found it", style = big, color = primary,
+                modifier = arriving.then(if (!isFound) Modifier.clearAndSetSemantics { } else Modifier))
+        }
+        Box(Modifier.fillMaxWidth()) {
+            Text(VaultSearchCopy.rate(shownRate), style = line, color = secondary,
+                modifier = leaving.then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier))
+            Text(
+                "${BlockConfirmation.millionsText(board.totalTries)} tries in ${VaultSearchCopy.elapsed(board.totalElapsedSeconds, long = true)}",
+                style = line, color = secondary,
+                modifier = arriving.then(if (!isFound) Modifier.clearAndSetSemantics { } else Modifier),
+            )
+        }
+        // Reserve the longest line this level can say, so crossing the
+        // average or resuming never moves what is under it.
+        Box(Modifier.fillMaxWidth()) {
+            Text(
+                text = VaultSearchCopy.longestStatus(board),
+                style = line,
+                modifier = Modifier.fillMaxWidth().graphicsLayer { alpha = 0f }.clearAndSetSemantics { },
+            )
+            AnimatedContent(
+                targetState = VaultSearchCopy.statusLine(board),
+                transitionSpec = {
+                    val transform = if (reduceMotion) {
+                        val spec = CashuMotion.reducedFade<Float>()
+                        fadeIn(spec) togetherWith fadeOut(spec)
+                    } else {
+                        quietFade()
+                    }
+                    transform using SizeTransform(clip = false) { _, _ -> snap() }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer { alpha = 1f - foundProgress }
+                    .then(if (isFound) Modifier.clearAndSetSemantics { } else Modifier),
+                label = "vault-search-status",
+            ) { shown ->
+                Text(text = shown, style = line, color = secondary, modifier = Modifier.fillMaxWidth())
+            }
+        }
+    }
 }
 
 /** Formatting helpers shared with tests. */
@@ -374,13 +452,32 @@ object VaultSearchCopy {
     const val LONGEST_LEVEL80_STATUS_LINE =
         "Taking longer than usual, every try has the same odds. Safe to pause."
 
-    fun level80StatusLine(board: VaultSearchBoard): String = when {
+    /** The tries so far: "0 tries" until the first thousand. */
+    fun tries(board: VaultSearchBoard): String =
+        if (board.totalTries < 1_000L) "0 tries" else "${BlockConfirmation.millionsText(board.totalTries)} tries"
+
+    /** This phone's own speed, as the search measures it, rounded to the million. */
+    fun rate(triesPerSecond: Double): String =
+        if (triesPerSecond < 1_000_000.0) {
+            "Measuring the speed"
+        } else {
+            "About ${(triesPerSecond / 1_000_000.0).roundToInt()} million tries a second"
+        }
+
+    /** The level's average, from VaultKit: never written into the words. */
+    fun average(board: VaultSearchBoard): String = BlockConfirmation.millionsText(board.expectedTries.toLong())
+
+    fun statusLine(board: VaultSearchBoard): String = when {
+        board.level != VaultLevel.LEVEL_80 -> "About ${average(board)} on average. Keep felt open."
         board.totalTries.toDouble() > board.expectedTries -> LONGEST_LEVEL80_STATUS_LINE
         board.resumedFrom > 0L ->
             "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries. Keep felt open, or pause anytime."
         else ->
-            "Minutes on average. Keep felt open, or pause anytime."
+            "About ${average(board)} on average. Keep felt open, or pause anytime."
     }
+
+    fun longestStatus(board: VaultSearchBoard): String =
+        if (board.level == VaultLevel.LEVEL_80) LONGEST_LEVEL80_STATUS_LINE else statusLine(board)
 }
 
 /**
