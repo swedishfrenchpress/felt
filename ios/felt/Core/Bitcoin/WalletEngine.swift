@@ -91,7 +91,13 @@ actor WalletEngine {
     /// Gap limit for a restore's full scan, and for "Use new address".
     static let stopGap = 20
     private static let parallelRequests: UInt64 = 4
-    private static let requestTimeoutSeconds: UInt64 = 30
+    /// How long one request to the server may take, the same as the wallet's
+    /// own fee and block requests get. A request normally answers in under a
+    /// second. BDK's client opens a connection for every request and waits
+    /// this long on an address that never answers, without trying the
+    /// server's next one, so a long wait here is a long stall before the
+    /// wallet turns to its other server.
+    private static let requestTimeoutSeconds: UInt64 = 15
     /// How long a payment this wallet sent is kept whatever a sync says.
     private static let sentGrace: TimeInterval = 120
 

@@ -104,6 +104,8 @@ final class WalletManager: ObservableObject {
     private var usualWaits: [String: TimeInterval] = [:]
     private var waitRates: (rates: FeeRates, at: Date)?
     private var syncTask: Task<Void, Never>?
+    /// The newest blocks being asked for after the last sync that answered.
+    private var blocksTask: Task<Void, Never>?
     private var lastSyncAttempt: Date = .distantPast
 
     /// Counts every time the open wallet is deleted, replaced or moved to
@@ -320,8 +322,9 @@ final class WalletManager: ObservableObject {
         }
     }
 
-    /// Looks for a restored wallet's coins: a full scan that stops after 20
-    /// unused addresses in a row. Throws when the server cannot be reached,
+    /// Looks for the wallet's coins from scratch: a full scan that stops
+    /// after 20 unused addresses in a row. Run after a restore, and by
+    /// "Rescan wallet" in Settings. Throws when the server cannot be reached,
     /// and can be run again.
     func scanForFunds() async throws {
         guard mnemonic != nil else { throw WalletError.notInitialized }
@@ -416,6 +419,7 @@ final class WalletManager: ObservableObject {
         walletSession += 1
         stopSyncing()
         syncTask = nil
+        blocksTask = nil
         // The engine opens on the wallet's own server again.
         standInServer = nil
     }
@@ -459,7 +463,7 @@ final class WalletManager: ObservableObject {
     static var scanRetryPause: Duration = .seconds(2)
 
     /// Which server failed, at what, and after how long: a request that timed
-    /// out takes the full 30 seconds, a refused one fails at once. A public
+    /// out takes its full 15 seconds, a refused one fails at once. A public
     /// server is named; one the person chose for themselves never is.
     private func logServerFailure(_ server: String, scanning: Bool, since started: Date) {
         let seconds = Int(Date().timeIntervalSince(started).rounded())
@@ -530,23 +534,29 @@ final class WalletManager: ObservableObject {
         syncLoopTask = nil
     }
 
-    /// Asks the server about every address the wallet has handed out. Callers
-    /// arriving while a sync is under way wait for that one instead.
+    /// Asks the server about every address the wallet has handed out, then
+    /// for its newest blocks. Callers arriving while a sync is under way wait
+    /// for that one instead.
     func sync() async {
-        await sync(lookingFromScratch: false)
+        await syncWallet()
+        await blocksTask?.value
     }
 
-    /// Pull to refresh. Looks for the wallet's coins from scratch instead of
-    /// asking only about the addresses this copy has handed out, so a payment
-    /// to an address another copy of the same wallet handed out (the seed
-    /// restored on a second phone, or in another app) is found too.
+    /// Pull to refresh: the same sync, over as soon as the balance and the
+    /// payments are in. The newest blocks follow on their own, so the pull is
+    /// not held for them.
+    ///
+    /// A sync only asks about the addresses this copy of the wallet has
+    /// handed out. A payment to an address another copy handed out (the seed
+    /// restored on a second phone, or in another app) is found by
+    /// `scanForFunds()`, which Settings offers as "Rescan wallet". Looking
+    /// from scratch on every pull took many times longer and kept every other
+    /// question for the server waiting behind it.
     func refresh() async {
-        // A sync already under way was not from scratch; let it finish first.
-        if let syncTask { await syncTask.value }
-        await sync(lookingFromScratch: true)
+        await syncWallet()
     }
 
-    private func sync(lookingFromScratch: Bool) async {
+    private func syncWallet() async {
         guard isRuntimeReady, mnemonic != nil, IntegrationTestConfig.shouldSyncWithServer else { return }
         if let syncTask {
             await syncTask.value
@@ -557,8 +567,7 @@ final class WalletManager: ObservableObject {
             guard let self else { return }
             self.lastSyncAttempt = Date()
             do {
-                let owesFullScan = self.needsFullScan
-                let scanning = owesFullScan || lookingFromScratch
+                let scanning = self.needsFullScan
                 #if DEBUG
                 let startMsg = "[sync] start network=\(self.network.rawValue) scanning=\(scanning) addr=\(self.receiveAddress?.address ?? "nil")"
                 AppLogger.network.notice("\(startMsg, privacy: .public)")
@@ -566,7 +575,7 @@ final class WalletManager: ObservableObject {
                 #endif
                 let snapshot = try await self.askServer(scanning: scanning, session: session)
                 guard self.walletSession == session else { return }
-                if owesFullScan { self.needsFullScan = false }
+                if scanning { self.needsFullScan = false }
                 #if DEBUG
                 let pending = snapshot.transactions.filter { $0.status == .pending }.count
                 let okMsg = "[sync] ok balance=\(snapshot.balance) txs=\(snapshot.transactions.count) pending=\(pending)"
@@ -574,11 +583,13 @@ final class WalletManager: ObservableObject {
                 print(okMsg)
                 #endif
                 // A restore's history is not news: nothing in it is announced.
-                self.publish(snapshot, announcingArrivals: !owesFullScan)
+                self.publish(snapshot, announcingArrivals: !scanning)
                 self.isServerUnreachable = false
                 // A scan may have found the first addresses already used.
                 if scanning { await self.loadReceiveAddress() }
-                await self.loadRecentBlocks(session: session)
+                self.blocksTask = Task { [weak self] in
+                    await self?.loadRecentBlocks(session: session)
+                }
             } catch {
                 guard self.walletSession == session else { return }
                 #if DEBUG

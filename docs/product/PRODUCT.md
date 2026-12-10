@@ -260,7 +260,10 @@ Welcome, then Create or Restore.
 ### Settings
 
 - Backup: view the seed phrase, restore, and on iPhone the optional backup
-  of the seed to iCloud Keychain (off by default). Android has no cloud
+  of the seed to iCloud Keychain (off by default). On iPhone "Rescan wallet"
+  is here too: it runs the restore's full scan again without asking for the
+  words, shows "Looking for your bitcoin" while it runs, and ends on the
+  balance. Android has no cloud
   backup of the seed yet: the Cashu Me app felt was forked from did not have
   one at that point, and adding it means taking on Google's Block Store
   library. This is the one known gap between the two apps.
@@ -315,10 +318,19 @@ Bitcoin" row.
   heights and times only, nothing about the wallet), for the block
   confirmation card. When the server does not answer, the last ones known
   stay.
-- Pull to refresh, on the Wallet tab and in History, runs a full scan again. A sync only asks
-  about the addresses this copy of the wallet has handed out, so it would
-  never see a payment to an address another copy handed out (the same seed
-  restored on a second phone or in another app). The full scan finds it.
+- Pull to refresh, on the Wallet tab and in History, is a sync of the
+  revealed addresses, with the vault asked at the same time. The pull ends
+  when the balance and the payments are in; the newest blocks follow.
+- A sync only asks about the addresses this copy of the wallet has handed
+  out, so it never sees a payment to an address another copy handed out (the
+  same seed restored on a second phone or in another app). "Rescan wallet"
+  in Settings runs the full scan that finds it. A pull used to run that full
+  scan every time: it took many times longer than a sync, and every other
+  question for the server (a send's fees, the Receive tab's check) waited
+  behind it.
+- One request to the server may take 15 seconds. A server that has not
+  answered by then counts as not answering, and the wallet turns to its
+  other one.
 - While the Receive tab is on screen: every 10 seconds, a sync of only the
   shown address.
 - While a Live Activity runs and felt is closed: a sync whenever iOS gives

@@ -277,7 +277,7 @@ final class SettingsUITests: UITestBase {
     func testBackupScreenListsSeedPhraseRestoreAndICloud() {
         navigateToSettings()
         tapWhenReady(app.buttons["settings-backup"])
-        for title in ["Backup seed phrase", "Restore", "iCloud Backup"] {
+        for title in ["Backup seed phrase", "Restore", "iCloud Backup", "Rescan wallet"] {
             XCTAssertTrue(
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
                     .waitForExistence(timeout: 5),
@@ -302,6 +302,17 @@ final class SettingsUITests: UITestBase {
         XCTAssertFalse(app.staticTexts["Replace this wallet?"].exists, "The same seed replaces nothing")
         XCTAssertTrue(app.staticTexts["Wallet restored"].waitForExistence(timeout: 20))
         tapWhenReady(app.buttons["settings-restore-done"])
+        XCTAssertTrue(app.navigationBars["Backup & Restore"].waitForExistence(timeout: 5))
+    }
+
+    /// "Rescan wallet" looks for the wallet's bitcoin again without asking for
+    /// the words, and comes back to where it was opened from.
+    func testRescanFromSettingsLooksForBitcoin() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-backup"])
+        tapWhenReady(app.buttons["settings-rescan"])
+        XCTAssertTrue(app.staticTexts["Rescan complete"].waitForExistence(timeout: 20))
+        tapWhenReady(app.buttons["settings-rescan-done"])
         XCTAssertTrue(app.navigationBars["Backup & Restore"].waitForExistence(timeout: 5))
     }
 

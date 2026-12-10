@@ -600,9 +600,7 @@ struct ServerSettingsView: View {
 /// device, so that is confirmed first.
 struct RestoreWalletView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @EnvironmentObject var walletManager: WalletManager
-    @ObservedObject private var settings = SettingsManager.shared
 
     @State private var restore = RestoreFlowState()
     @State private var step: RestoreStep = .seed
@@ -716,92 +714,23 @@ struct RestoreWalletView: View {
         }
     }
 
-    /// "Looking for your bitcoin", then what was found. A failure to reach the
-    /// server offers Try Again.
+    /// "Looking for your bitcoin", then what was found.
     private var scanStep: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 6) {
-                Text(step == .done ? "Wallet restored" : "Looking for your bitcoin")
-                    .font(.title2.weight(.semibold))
-                    .multilineTextAlignment(.center)
-                    .contentTransition(.opacity)
-
-                Text(scanSubhead)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .padding(.horizontal)
-                    .contentTransition(.opacity)
-            }
-            .frame(maxWidth: .infinity)
-            .padding(.top, 24)
-
-            Spacer()
-
-            switch step {
-            case .scanning, .seed:
-                ProgressView()
-                    .scaleEffect(1.5)
-                    .transition(.opacity)
-            case .failed(let message):
-                InlineNotice(message: message, severity: .error)
-                    .padding(.horizontal)
-                    .transition(.opacity)
-            case .done:
-                VStack(spacing: 16) {
-                    AmountLockup(
-                        parts: AmountFormatter.satsParts(
-                            restoredBalance, useBitcoinSymbol: settings.useBitcoinSymbol
-                        ),
-                        value: Double(restoredBalance),
-                        accessibilityPrefix: "Balance"
-                    )
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.statusGlyph)
-                        .foregroundStyle(.green)
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal)
-                .transition(.opacity)
-            }
-
-            Spacer()
-        }
-        .animation(reduceMotion ? nil : FeltMotion.reflow, value: step)
-        .safeAreaInset(edge: .bottom) {
-            Group {
-                switch step {
-                case .failed:
-                    Button("Try Again", action: startScan)
-                        .capsuleButton()
-                        .accessibilityIdentifier("settings-restore-retry")
-                case .done:
-                    Button("Done") { dismiss() }
-                        .flatSheetSecondaryButton()
-                        .accessibilityIdentifier("settings-restore-done")
-                case .scanning, .seed:
-                    // Holds the button's place while the search runs.
-                    Button(action: {}) { Text(verbatim: " ") }
-                        .flatSheetSecondaryButton()
-                        .disabled(true)
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                }
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-        }
+        WalletScanStep(
+            phase: scanPhase,
+            doneTitle: "Wallet restored",
+            doneSubhead: restoredBalance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase.",
+            identifierPrefix: "settings-restore",
+            retry: startScan,
+            done: { dismiss() }
+        )
     }
 
-    private var scanSubhead: String {
+    private var scanPhase: WalletScanStep.Phase {
         switch step {
-        case .done:
-            restoredBalance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase."
-        case .failed:
-            " "
-        case .scanning, .seed:
-            "This can take a minute."
+        case .seed, .scanning: .scanning
+        case .failed(let message): .failed(message)
+        case .done: .done(balance: restoredBalance)
         }
     }
 
@@ -877,6 +806,174 @@ struct RestoreWalletView: View {
             } catch {
                 guard !Task.isCancelled else { return }
                 step = .failed(error.userFacingWalletMessage)
+            }
+        }
+    }
+}
+
+// MARK: - Wallet Scan Step
+
+/// "Looking for your bitcoin", then what was found. A failure to reach the
+/// server offers Try Again. A restore and "Rescan wallet" both end here: it
+/// is the same search, so it is the same screen.
+struct WalletScanStep: View {
+    enum Phase: Equatable {
+        case scanning
+        case failed(String)
+        case done(balance: UInt64)
+    }
+
+    let phase: Phase
+    /// The title, and the line under it, once the search is over.
+    let doneTitle: String
+    let doneSubhead: String
+    /// Leads the buttons' identifiers, so each flow's tests find their own.
+    let identifierPrefix: String
+    let retry: () -> Void
+    let done: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var settings = SettingsManager.shared
+
+    private var isDone: Bool {
+        if case .done = phase { true } else { false }
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 6) {
+                Text(isDone ? doneTitle : "Looking for your bitcoin")
+                    .font(.title2.weight(.semibold))
+                    .multilineTextAlignment(.center)
+                    .contentTransition(.opacity)
+
+                Text(subhead)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal)
+                    .contentTransition(.opacity)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.top, 24)
+
+            Spacer()
+
+            switch phase {
+            case .scanning:
+                ProgressView()
+                    .scaleEffect(1.5)
+                    .transition(.opacity)
+            case .failed(let message):
+                InlineNotice(message: message, severity: .error)
+                    .padding(.horizontal)
+                    .transition(.opacity)
+            case .done(let balance):
+                VStack(spacing: 16) {
+                    AmountLockup(
+                        parts: AmountFormatter.satsParts(
+                            balance, useBitcoinSymbol: settings.useBitcoinSymbol
+                        ),
+                        value: Double(balance),
+                        accessibilityPrefix: "Balance"
+                    )
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.statusGlyph)
+                        .foregroundStyle(.green)
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal)
+                .transition(.opacity)
+            }
+
+            Spacer()
+        }
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: phase)
+        .safeAreaInset(edge: .bottom) {
+            Group {
+                switch phase {
+                case .failed:
+                    Button("Try Again", action: retry)
+                        .capsuleButton()
+                        .accessibilityIdentifier("\(identifierPrefix)-retry")
+                case .done:
+                    Button("Done", action: done)
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("\(identifierPrefix)-done")
+                case .scanning:
+                    // Holds the button's place while the search runs.
+                    Button(action: {}) { Text(verbatim: " ") }
+                        .flatSheetSecondaryButton()
+                        .disabled(true)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.horizontal)
+            .padding(.top, 8)
+            .padding(.bottom, 16)
+        }
+    }
+
+    private var subhead: String {
+        switch phase {
+        case .done: doneSubhead
+        case .failed: " "
+        case .scanning: "This can take a minute."
+        }
+    }
+}
+
+// MARK: - Rescan Wallet View
+
+/// "Rescan wallet": looks for the wallet's bitcoin from scratch, as a restore
+/// does, without asking for the words again. It finds what a sync cannot
+/// see: a payment to an address another copy of this wallet handed out. The
+/// search starts as the page opens; leaving the page does not stop it.
+struct RescanWalletView: View {
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject var walletManager: WalletManager
+
+    @State private var phase: WalletScanStep.Phase = .scanning
+    @State private var scanTask: Task<Void, Never>?
+
+    var body: some View {
+        WalletScanStep(
+            phase: phase,
+            doneTitle: "Rescan complete",
+            doneSubhead: doneSubhead,
+            identifierPrefix: "settings-rescan",
+            retry: startScan,
+            done: { dismiss() }
+        )
+        .navigationTitle("Rescan")
+        .navigationBarTitleDisplayMode(.inline)
+        .bareBackButton()
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar(.hidden, for: .tabBar)
+        .onAppear { if scanTask == nil { startScan() } }
+        .onDisappear { scanTask?.cancel() }
+    }
+
+    private var doneSubhead: String {
+        if case .done(let balance) = phase, balance == 0 {
+            return "No bitcoin found for this seed phrase."
+        }
+        return "Your balance is up to date."
+    }
+
+    private func startScan() {
+        scanTask?.cancel()
+        phase = .scanning
+        scanTask = Task { @MainActor in
+            do {
+                try await walletManager.scanForFunds()
+                guard !Task.isCancelled else { return }
+                HapticFeedback.notification(.success)
+                phase = .done(balance: walletManager.balance)
+            } catch {
+                guard !Task.isCancelled else { return }
+                phase = .failed(error.userFacingWalletMessage)
             }
         }
     }

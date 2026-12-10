@@ -44,6 +44,19 @@ struct BackupSettingsSection: View {
                     )
                 }
                 .buttonStyle(.plain)
+
+                NavigationLink {
+                    RescanWalletView()
+                        .environmentObject(walletManager)
+                } label: {
+                    backupRestoreRow(
+                        title: "Rescan wallet",
+                        subtitle: "Look again for bitcoin sent to any of this wallet's addresses.",
+                        systemImage: "magnifyingglass"
+                    )
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("settings-rescan")
             }
         }
     }
