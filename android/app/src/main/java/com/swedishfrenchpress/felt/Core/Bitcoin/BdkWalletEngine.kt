@@ -4,6 +4,7 @@ import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.UnknownServiceException
 import java.net.URL
 import androidx.annotation.VisibleForTesting
@@ -13,6 +14,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.bitcoindevkit.Address
 import org.bitcoindevkit.AddressParseException
 import org.bitcoindevkit.Amount
@@ -176,12 +178,17 @@ class BdkWalletEngine(
      * finish by itself and what it brings back is dropped.
      */
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> askServer(call: () -> T): T {
+    private suspend fun <T> askServer(deadlineMs: Long? = null, call: () -> T): T {
         val answer = CompletableDeferred<Result<Any?>>()
         owedAnswers += answer
         serverThreads.execute { answer.complete(runCatching { call() }) }
         try {
-            return answer.await().getOrThrow() as T
+            if (deadlineMs == null) return answer.await().getOrThrow() as T
+            // Past the deadline the round fails as the server not answering;
+            // the call is left to finish by itself and what it brings back is dropped.
+            val answered = withTimeoutOrNull(deadlineMs) { answer.await() }
+                ?: throw SocketTimeoutException("The server did not answer within $deadlineMs ms")
+            return answered.getOrThrow() as T
         } finally {
             owedAnswers -= answer
         }
@@ -274,18 +281,21 @@ class BdkWalletEngine(
 
     override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = serverRound(
         announceReceipts,
+        deadlineMs = scanDeadlineMs,
         asking = { wallet -> wallet.startFullScan().build() },
         fetch = { client, request: FullScanRequest -> client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS) },
     )
 
     override suspend fun sync(): WalletSyncResult = serverRound(
         announceReceipts = true,
+        deadlineMs = syncDeadlineMs,
         asking = { wallet -> wallet.startSyncWithRevealedSpks().build() },
         fetch = { client, request: SyncRequest -> client.sync(request, PARALLEL_REQUESTS) },
     )
 
     override suspend fun syncReceiveAddress(index: Int): WalletSyncResult = serverRound(
         announceReceipts = true,
+        deadlineMs = addressDeadlineMs,
         asking = { wallet -> wallet.startSyncWithSpkIndices(externalIndices = listOf(index.toUInt())).build() },
         fetch = { client, request: SyncRequest -> client.sync(request, 1uL) },
     )
@@ -298,13 +308,14 @@ class BdkWalletEngine(
      */
     private suspend fun <Request> serverRound(
         announceReceipts: Boolean,
+        deadlineMs: Long,
         asking: (Wallet) -> Request,
         fetch: (EsploraClient, Request) -> Update,
     ): WalletSyncResult = inTurn { turn ->
         val current = requireSession()
         val client = current.client
         val request = asking(current.wallet)
-        val update = askServer { fetch(client, request) }
+        val update = askServer(deadlineMs) { fetch(client, request) }
         requireStillOpen(turn)
         current.apply(update, announceReceipts)
     }
@@ -928,6 +939,20 @@ class BdkWalletEngine(
          * carry one of them a request takes this long to fail.
          */
         private const val SERVER_TIMEOUT_SECONDS = 30uL
+
+        /**
+         * The longest felt waits for one round with the server before it
+         * gives up on it (iOS `WalletEngine.syncDeadline`). The client's own
+         * timeout does not end a connection that opened and then went silent
+         * (a stalled network path): that one waited for minutes, holding the
+         * wallet's turn, so every later sync and the newest blocks waited
+         * behind it. Past this deadline the round fails as the server not
+         * answering, and the wallet can ask another. A scan asks about many
+         * more addresses, so it gets longer. Changed by tests only.
+         */
+        @Volatile internal var syncDeadlineMs = 30_000L
+        @Volatile internal var scanDeadlineMs = 120_000L
+        @Volatile internal var addressDeadlineMs = 15_000L
         private const val BLOCKS_TIMEOUT_MS = 15_000
 
         /** Checking a server the user typed in: an answer or not, promptly. */

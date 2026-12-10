@@ -98,6 +98,16 @@ actor WalletEngine {
     /// server's next one, so a long wait here is a long stall before the
     /// wallet turns to its other server.
     private static let requestTimeoutSeconds: UInt64 = 15
+    /// The longest felt waits for one round with the server before it gives
+    /// up on it. BDK's client times out a request that gets no answer, but
+    /// not one on a connection that opened and then went silent (a stalled
+    /// network path): that one waited for minutes, holding the wallet's turn,
+    /// so every later refresh waited behind it. Past this deadline the round
+    /// fails as the server not answering, and the wallet can ask another.
+    /// A scan asks about many more addresses, so it gets longer.
+    nonisolated(unsafe) static var syncDeadline: Duration = .seconds(30)
+    nonisolated(unsafe) static var scanDeadline: Duration = .seconds(120)
+    nonisolated(unsafe) static var addressDeadline: Duration = .seconds(15)
     /// How long a payment this wallet sent is kept whatever a sync says.
     private static let sentGrace: TimeInterval = 120
 
@@ -307,12 +317,23 @@ actor WalletEngine {
     /// Runs a blocking call to the server off the actor. The caller is
     /// suspended, not blocked: the wallet stays free while the server is
     /// waited on.
+    ///
+    /// With a deadline, the caller is answered by whichever comes first: the
+    /// server, or the deadline as `serverUnreachable`. A call past its
+    /// deadline is left to finish on its own; what it says then is dropped.
     private static func askServer<Answer: Sendable>(
+        within deadline: Duration? = nil,
         _ call: @escaping @Sendable () throws -> Answer
     ) async throws -> Answer {
         try await withCheckedThrowingContinuation { continuation in
+            let answer = AnswerOnce(continuation)
             serverQueue.async {
-                continuation.resume(with: Result { try call() })
+                answer.resume(with: Result { try call() })
+            }
+            if let deadline {
+                serverQueue.asyncAfter(deadline: .now() + deadline.timeInterval) {
+                    answer.resume(with: .failure(WalletError.serverUnreachable))
+                }
             }
         }
     }
@@ -428,6 +449,7 @@ actor WalletEngine {
     /// addresses in a row. For a restored seed.
     func fullScan() async throws -> WalletSnapshot {
         try await serverRound(
+            within: Self.scanDeadline,
             asking: { try $0.startFullScan().build() },
             fetch: { client, request in
                 try client.fullScan(
@@ -442,6 +464,7 @@ actor WalletEngine {
     /// Asks the server about every address the wallet has handed out.
     func sync() async throws -> WalletSnapshot {
         try await serverRound(
+            within: Self.syncDeadline,
             asking: { try $0.startSyncWithRevealedSpks().build() },
             fetch: { client, request in
                 try client.sync(request: request, parallelRequests: Self.parallelRequests)
@@ -453,6 +476,7 @@ actor WalletEngine {
     /// frequent check while its QR is on screen.
     func syncAddress(index: UInt32) async throws -> WalletSnapshot {
         try await serverRound(
+            within: Self.addressDeadline,
             asking: {
                 try $0.startSyncWithSpkIndices(externalIndices: [index], internalIndices: []).build()
             },
@@ -470,6 +494,7 @@ actor WalletEngine {
     /// waited on. The answer then belongs to no wallet: it is dropped, never
     /// applied to whatever is open now, and nothing is written to disk.
     private func serverRound<Request: Sendable>(
+        within deadline: Duration,
         asking question: (Wallet) throws -> Request,
         fetch: @escaping @Sendable (EsploraClient, Request) throws -> Update
     ) async throws -> WalletSnapshot {
@@ -478,7 +503,7 @@ actor WalletEngine {
             defer { endTurn(turn) }
             let client = try requireClient()
             let request = try question(requireWallet())
-            let answer = try await Self.askServer { try fetch(client, request) }
+            let answer = try await Self.askServer(within: deadline) { try fetch(client, request) }
             guard session == turn else { throw WalletError.notInitialized }
             try apply(answer)
         } catch {
@@ -1130,5 +1155,31 @@ private struct FirstSeenStore {
         isDirty = false
         guard let fileURL, let data = try? JSONEncoder().encode(dates) else { return }
         try? data.write(to: fileURL, options: .atomic)
+    }
+}
+
+/// Resumes a continuation once: the first of the server's answer and the
+/// deadline wins, and the other is ignored.
+private final class AnswerOnce<Answer: Sendable>: @unchecked Sendable {
+    private var continuation: CheckedContinuation<Answer, Error>?
+    private let lock = NSLock()
+
+    init(_ continuation: CheckedContinuation<Answer, Error>) {
+        self.continuation = continuation
+    }
+
+    func resume(with result: Result<Answer, Error>) {
+        lock.lock()
+        let waiting = continuation
+        continuation = nil
+        lock.unlock()
+        waiting?.resume(with: result)
+    }
+}
+
+private extension Duration {
+    var timeInterval: TimeInterval {
+        let (seconds, attoseconds) = components
+        return TimeInterval(seconds) + TimeInterval(attoseconds) / 1e18
     }
 }

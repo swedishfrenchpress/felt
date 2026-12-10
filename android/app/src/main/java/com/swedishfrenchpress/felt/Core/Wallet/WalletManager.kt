@@ -133,7 +133,14 @@ class WalletManager(
      */
     @Volatile
     internal var standInServer: String? = null
-        private set
+        private set(value) {
+            field = value
+            standInSinceMillis = if (value == null) null else nowMillis()
+        }
+
+    /** When the stand-in took over. */
+    @Volatile
+    private var standInSinceMillis: Long? = null
 
     /**
      * Debug builds only: a made-up balance and history are on screen. The
@@ -344,6 +351,7 @@ class WalletManager(
         scanning: Boolean = false,
         ask: suspend () -> WalletSyncResult,
     ): WalletSyncResult {
+        returnToOwnServerIfStandInIsOld(session)
         val asked = standInServer ?: settingsManager.state.value.serverUrl
         val started = nowMillis()
         return try {
@@ -368,6 +376,23 @@ class WalletManager(
                 throw again
             }
         }
+    }
+
+    /**
+     * Past its lifetime, the stand-in gives way: the engine asks the wallet's
+     * own server first again (iOS `returnToOwnServerIfStandInIsOld`). One bad
+     * moment on the wallet's own server should not keep the wallet on the
+     * backup all session, above all when the backup is the one that later
+     * stalls. If the wallet's own still does not answer, the round falls
+     * over to the backup as before.
+     */
+    private suspend fun returnToOwnServerIfStandInIsOld(session: Int) {
+        val since = standInSinceMillis ?: return
+        if (standInServer == null || nowMillis() - since < standInLifetimeMillis) return
+        val own = settingsManager.state.value.serverUrl
+        engine.setServer(own)
+        if (session != walletSession.get() || settingsManager.state.value.serverUrl != own) return
+        standInServer = null
     }
 
     /**
@@ -974,6 +999,9 @@ class WalletManager(
     }
 
     internal companion object {
+        /** How long a stand-in server is kept before the wallet's own is asked first again. Changed by tests only. */
+        @Volatile internal var standInLifetimeMillis = 5 * 60 * 1_000L
+
         /** How long a restore's scan waits before it is tried once more. */
         const val SCAN_RETRY_PAUSE_MS = 2_000L
 

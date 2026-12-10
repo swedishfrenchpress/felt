@@ -587,6 +587,48 @@ class WalletManagerTest {
         assertFalse(wallet.state.value.isOutOfDate)
     }
 
+    /**
+     * A stand-in is kept only for a while: once it is five minutes old, the
+     * wallet's own server is asked first again, so one bad moment does not
+     * keep the wallet on the backup all session.
+     */
+    @Test
+    fun aStandInGivesWayToTheWalletsOwnServerOnceItIsOld() = runBlocking {
+        var now = 1_800_000_000_000L
+        val wallet = WalletManager(
+            secureStorage = storage,
+            walletStore = cache,
+            settingsManager = settings,
+            engine = engine,
+            syncsAutomatically = false,
+            allowsDebugLaunch = true,
+            nowMillis = { now },
+            pauseBeforeScanRetry = {},
+            scope = scope,
+        ).also {
+            it.initialize()
+            it.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+            it.completeOnboarding()
+        }
+        engine.deadServers += BLOCKSTREAM
+        wallet.sync()
+        assertEquals(MEMPOOL, wallet.standInServer)
+
+        // The wallet's own server answers again, but the stand-in is young: it is kept.
+        engine.deadServers.clear()
+        now += 4 * 60_000L
+        wallet.sync()
+        assertEquals(MEMPOOL, engine.serversAsked.last())
+        assertEquals(MEMPOOL, wallet.standInServer)
+
+        // Past five minutes the wallet's own server is asked first again.
+        now += 2 * 60_000L
+        wallet.sync()
+        assertEquals(BLOCKSTREAM, engine.serversAsked.last())
+        assertNull(wallet.standInServer)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
     @Test
     fun couldntReachTheServerMeansNeitherTheWalletsServerNorItsBackupAnswered() = runBlocking {
         val wallet = createdWallet()
