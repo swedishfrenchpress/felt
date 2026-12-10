@@ -1082,13 +1082,17 @@ html:not(.js) .foot { padding-bottom: 24px; }
   max-width: 56rem; margin: 16px auto 0; padding: clamp(24px, 4vw, 44px);
   border-radius: 32px; background: #101012;
 }
-/* The side starts at the top, and the address keeps room for three lines,
-   so neither the switch nor the copy button moves when the way changes. */
+/* The side starts at the top. The name and the address each keep the room
+   of the longest one (the script lays them all in one place, the others
+   unseen), so neither the copy button nor anything under the card moves
+   when the coin or the way changes. */
 .give-side { display: grid; justify-items: start; align-self: start; padding-top: 6px; }
 
 /* The app's segmented control. */
 .give-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 26px; padding: 3px; border-radius: 12px; background: rgba(118, 118, 128, 0.24); }
-.give-seg.off { display: none; }
+/* For the other coins the switch is hidden but keeps its room, so the name
+   and address stay where they were. */
+.give-seg.off { visibility: hidden; }
 .give-seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24); }
 .give-seg.ready .give-seg-thumb { transition: transform 220ms var(--ease-out), width 220ms var(--ease-out); }
 .give-seg button { position: relative; min-height: 38px; padding: 0 16px; border: 0; background: none; color: var(--ink-2); font: 600 14px/1 var(--sans); letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
@@ -1097,10 +1101,13 @@ html:not(.js) .foot { padding-bottom: 24px; }
 
 .give-name { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.012em; }
 /* Groups of four, every other one a step quieter. */
-.give-addr { min-height: 4.8em; margin: 18px 0 0; font: 15px/1.6 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; }
-.give-addr span { margin-right: 0.5em; }
-.give-addr span:nth-child(even) { color: var(--ink-2); }
-.give-addr.plain span { margin: 0; color: var(--ink); }
+.give-addr { margin: 18px 0 0; font: 15px/1.6 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.give-addr > span > span { margin-right: 0.5em; }
+.give-addr > span > span:nth-child(even) { color: var(--ink-2); }
+.give-addr > .plain > span { margin: 0; color: var(--ink); }
+html.js .give-name, html.js .give-addr { display: grid; }
+.give-name > span, .give-addr > span { grid-area: 1 / 1; }
+.give-name > .unseen, .give-addr > .unseen { visibility: hidden; }
 /* Without the script there is no code to draw: the card holds the words alone. */
 html:not(.js) .give-code { display: none; }
 html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
@@ -1112,31 +1119,37 @@ html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
 .give-copy .done, .give-copy.copied .say { visibility: hidden; opacity: 0; filter: blur(2px); }
 .give-copy.copied .done { visibility: visible; opacity: 1; filter: none; }
 
-.give-code .qr { display: block; width: 100%; height: auto; }
-.qr .tile { fill: var(--ink); }
-.qr .on { fill: #000; }
-.qr .off { fill: #000; opacity: 0.07; }
-.qr .ring { fill: none; stroke: #000; stroke-width: 1; }
-/* The first code lights in a slow scatter; a switch is quick, since it can
-   happen several times in one visit. */
-.qr.build .on { transform-box: fill-box; transform-origin: center; animation: qr-lit 260ms var(--ease-out) both; animation-delay: calc(var(--d) * 240ms); }
-.qr.build.quick .on { animation-duration: 200ms; animation-delay: calc(var(--d) * 140ms); }
-@keyframes qr-lit { from { opacity: 0; transform: scale(0.6); } }
+/* The code's light tile. The page's script draws the cells on its canvas, and
+   moves them when the code changes. The tile keeps its colours where the
+   system forces its own, since a code with no light ground cannot be read. */
+.give-code { border-radius: 7.5%; background: var(--ink); overflow: hidden; forced-color-adjust: none; }
+.give-code canvas { display: block; width: 100%; height: auto; aspect-ratio: 1; }
 
 .give-plain { display: grid; gap: 10px; max-width: 56rem; margin: 24px auto 0; color: var(--ink-2); font-size: 15px; overflow-wrap: anywhere; }
 .give-plain p { margin: 0; }
 .give-plain strong { color: var(--ink); font-weight: 600; margin-right: 0.5em; }
 .give-thanks { margin: clamp(40px, 6vh, 56px) 0 0; text-align: center; color: var(--ink-2); }
 html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { display: none; }
+/* Heard, not seen. */
+.give-say { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
+/* On a phone, one column: the code; then one slot that holds the bitcoin
+   switch for Bitcoin and the coin's name for the others; then Copy, the main
+   thing done here on a phone, in the same place for every coin; and the
+   address last, so the room kept for the longest falls at the card's foot.
+   Nothing moves when the coin or the way changes. */
 @media (max-width: 720px) {
-  .give-card { display: flex; flex-direction: column; align-items: stretch; gap: 24px; }
+  .give-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; }
   .give-side { display: contents; }
-  .give-code { width: 100%; max-width: 280px; margin: 0 auto; }
-  .give-seg { order: -1; display: grid; width: 100%; margin-bottom: 0; }
+  .give-code { grid-area: 1 / 1; width: 100%; max-width: 280px; margin: 0 auto; }
+  .give-seg { grid-area: 2 / 1; display: grid; width: 100%; margin: 24px 0 0; align-self: center; }
+  .give-name { grid-area: 2 / 1; margin-top: 24px; align-self: center; }
+  html.js .give-card.btc .give-name { visibility: hidden; }
   .give-seg button { padding: 0 8px; }
-  .give-copy { align-self: flex-start; margin-top: 0; }
-  .give-addr { min-height: 0; }
+  .give-copy { grid-area: 3 / 1; justify-self: start; margin-top: 20px; }
+  .give-addr { grid-area: 4 / 1; margin-top: 20px; }
+  html:not(.js) .give-name { grid-area: auto; margin-top: 0; }
+  html:not(.js) .give-addr { grid-area: auto; }
 }
 /* The smallest phones: the four coins stay on one line, and the switch's
    labels take only the room they need, so Silent payment fits. */
