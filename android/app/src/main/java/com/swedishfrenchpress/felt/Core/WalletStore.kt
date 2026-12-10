@@ -22,6 +22,15 @@ interface WalletCache {
 
     /** Ids of the networks whose wallet still owes a full scan. */
     var pendingFullScanNetworks: Set<String>
+
+    /**
+     * The index of the receive address "Use new address" gave on the network
+     * [networkId], which Receive shows until it is paid or replaced. Null
+     * when there is none, and Receive shows the lowest unused address.
+     */
+    fun pinnedReceiveIndex(networkId: String): Int?
+    fun setPinnedReceiveIndex(networkId: String, index: Int?)
+
     fun removeAllWalletData()
 
     /**
@@ -84,6 +93,16 @@ class WalletStore(
             StorageKeys.walletPendingFullScan,
             json.encodeToString(ListSerializer(String.serializer()), value.sorted()),
         )
+
+    override fun pinnedReceiveIndex(networkId: String): Int? {
+        val key = StorageKeys.walletPinnedReceiveIndex(networkId)
+        return store.long(key, -1L).takeIf { it >= 0L }?.toInt()
+    }
+
+    override fun setPinnedReceiveIndex(networkId: String, index: Int?) {
+        val key = StorageKeys.walletPinnedReceiveIndex(networkId)
+        if (index == null) store.remove(key) else store.putLong(key, index.toLong())
+    }
 
     override fun walletString(key: String): String? = store.string(key)
 

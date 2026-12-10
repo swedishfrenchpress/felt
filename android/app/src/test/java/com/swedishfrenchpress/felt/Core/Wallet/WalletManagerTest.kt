@@ -18,6 +18,7 @@ import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.WalletState
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.testing.FakeWalletEngine
@@ -52,7 +53,8 @@ class WalletManagerTest {
     private val storage = MemorySecureStorage()
     private val cache = MemoryWalletCache()
     private val settingsStore = MemorySettings()
-    private val settings = SettingsManager(settingsStore)
+    // A debug build's settings, which offer Regtest, whatever build runs the tests.
+    private val settings = SettingsManager(settingsStore, offersRegtest = true)
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
     private val theirs = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"
 
@@ -223,25 +225,103 @@ class WalletManagerTest {
         assertEquals(0, engine.syncCount)
     }
 
+    /**
+     * PRODUCT.md, Sync: pull to refresh is a sync of the revealed addresses,
+     * not a full scan. A payment to an address another copy of the wallet
+     * handed out is left to Rescan wallet.
+     */
     @Test
-    fun pullToRefreshLooksFromScratchAndFindsWhatAnotherCopyOfTheWalletWasPaid() = runBlocking {
+    fun pullToRefreshIsASyncOfTheRevealedAddressesNotAFullScan() = runBlocking {
         val wallet = createdWallet()
         val (receipts, job) = wallet.collectReceipts()
-        // The timed syncs ask only about the addresses this copy handed out.
-        wallet.sync()
-        assertEquals(1, engine.syncCount)
-        assertEquals(0, engine.fullScanCount)
-
         // The same seed on another phone handed out address 7 and was paid
-        // there. Only a scan of every address finds that.
+        // there; this copy was paid at its own first address.
         engine.chainAtNextScan = { receive(25_000, index = 7, confirmed = true) }
+        engine.receive(10_000, index = 0, confirmed = true)
+
         wallet.refresh()
-        assertEquals("pull to refresh is a full scan", 1, engine.fullScanCount)
-        assertEquals("and not a sync as well", 1, engine.syncCount)
+        assertEquals("pull to refresh is a sync", 1, engine.syncCount)
+        assertEquals("and not a full scan", 0, engine.fullScanCount)
+        assertEquals(10_000L, wallet.state.value.balance)
+        assertEquals(engine.address(0), wallet.state.value.transactions.single().address)
+        // What it finds confirmed is announced, as any sync announces it.
+        assertEquals(listOf(ReceivedPaymentEvent(10_000)), receipts)
+        assertFalse(wallet.state.value.isOutOfDate)
+        job.cancel()
+    }
+
+    /**
+     * The pull ends when the balance and the payments are in; the newest
+     * blocks follow on their own. A sync asked for in code waits for both.
+     */
+    @Test
+    fun pullToRefreshEndsWhenThePaymentsAreInAndTheNewestBlocksFollow() = runBlocking {
+        val wallet = createdWallet()
+        val blocks = listOf(ChainBlock(height = 900_001, timeMillis = 1_800_000_000_000L))
+        engine.recentBlocks = blocks
+        val blocksMayCome = CompletableDeferred<Unit>()
+        engine.beforeRecentBlocksReturn = { blocksMayCome.await() }
+        engine.receive(10_000, confirmed = true)
+
+        withTimeout(1_000) { wallet.refresh() }
+        assertEquals(10_000L, wallet.state.value.balance)
+        assertTrue("the blocks are still on their way", wallet.state.value.recentBlocks.isEmpty())
+
+        blocksMayCome.complete(Unit)
+        withTimeout(1_000) { while (wallet.state.value.recentBlocks != blocks) delay(5) }
+
+        // sync() waits for the blocks too.
+        val later = CompletableDeferred<Unit>()
+        engine.beforeRecentBlocksReturn = { later.await() }
+        val syncing = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.sync() }
+        assertFalse(syncing.isCompleted)
+        later.complete(Unit)
+        withTimeout(1_000) { syncing.join() }
+    }
+
+    /**
+     * A pull, or History opening, while a sync is under way waits for that
+     * one instead of asking the server the same thing again.
+     */
+    @Test
+    fun aSyncAskedForWhileOneIsUnderWayWaitsForThatOne() = runBlocking {
+        val wallet = createdWallet()
+        val syncMayFinish = CompletableDeferred<Unit>()
+        engine.beforeSyncReturns = { syncMayFinish.await() }
+
+        val syncing = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.sync() }
+        val refreshing = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.refresh() }
+        val opening = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.sync() }
+        assertFalse(refreshing.isCompleted)
+        assertFalse(opening.isCompleted)
+
+        syncMayFinish.complete(Unit)
+        withTimeout(1_000) { listOf(syncing, refreshing, opening).forEach { it.join() } }
+        assertEquals("one sync answered all three", 1, engine.syncCount)
+
+        // Once it is over, the next one asks again.
+        wallet.refresh()
+        assertEquals(2, engine.syncCount)
+    }
+
+    /**
+     * Settings, Rescan wallet: the restore's full scan without the words. It
+     * finds a payment to an address another copy of the wallet handed out,
+     * which a sync cannot see, and announces none of what it finds.
+     */
+    @Test
+    fun rescanWalletRunsTheFullScanAndFindsWhatAnotherCopyOfTheWalletWasPaid() = runBlocking {
+        val wallet = createdWallet()
+        val (receipts, job) = wallet.collectReceipts()
+        wallet.sync()
+        engine.chainAtNextScan = { receive(25_000, index = 7, confirmed = true) }
+
+        wallet.rescanWallet()
+        assertEquals(1, engine.fullScanCount)
+        assertEquals("and no sync besides the one before it", 1, engine.syncCount)
         assertEquals(25_000L, wallet.state.value.balance)
         assertEquals(engine.address(7), wallet.state.value.transactions.single().address)
-        // What it finds confirmed is announced, as a sync announces it.
-        assertEquals(listOf(ReceivedPaymentEvent(25_000)), receipts)
+        assertTrue("what a scan finds is not news", receipts.isEmpty())
         // The receive address comes back with the scan.
         assertEquals(0, wallet.state.value.receiveAddress?.index)
         assertFalse(wallet.state.value.isOutOfDate)
@@ -249,25 +329,21 @@ class WalletManagerTest {
     }
 
     @Test
-    fun pullToRefreshWaitsForASyncThatIsAlreadyUnderWay() = runBlocking {
+    fun aRescanThatCannotReachTheServerFailsSoTheScreenCanOfferTryAgain() = runBlocking {
         val wallet = createdWallet()
-        val order = mutableListOf<String>()
-        val syncMayFinish = CompletableDeferred<Unit>()
-        engine.beforeSyncReturns = {
-            order += "sync started"
-            syncMayFinish.await()
-            order += "sync finished"
+        engine.receive(40_000, confirmed = true)
+        wallet.sync()
+        engine.serverReachable = false
+        try {
+            wallet.rescanWallet()
+            fail("the rescan should not have succeeded")
+        } catch (_: Exception) {
         }
-        engine.chainAtNextScan = { order += "scan started" }
+        assertEquals(0, engine.fullScanCount)
+        assertEquals("the balance it had stays", 40_000L, wallet.state.value.balance)
 
-        val syncing = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.sync() }
-        val refreshing = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.refresh() }
-        assertEquals("the scan has not started while the sync runs", listOf("sync started"), order)
-
-        syncMayFinish.complete(Unit)
-        syncing.join()
-        refreshing.join()
-        assertEquals(listOf("sync started", "sync finished", "scan started"), order)
+        engine.serverReachable = true
+        wallet.rescanWallet()
         assertEquals(1, engine.fullScanCount)
     }
 
@@ -403,8 +479,61 @@ class WalletManagerTest {
         assertEquals((1..19).toList(), revealed)
         assertFalse("twenty are unused now", wallet.state.value.canUseNewAddress)
         assertNull(wallet.useNewReceiveAddress())
-        // The wallet's own next unused address is still the first one.
+        // Receive keeps the last one it was given.
+        assertEquals(19, wallet.state.value.receiveAddress?.index)
+    }
+
+    /**
+     * iOS keeps the address "Use new address" gave until it is used, across
+     * tabs and launches: Receive does not go back to the lowest unused one
+     * behind the person's back.
+     */
+    @Test
+    fun aNewReceiveAddressIsKeptUntilItIsPaid() = runBlocking {
+        val wallet = createdWallet()
         assertEquals(0, wallet.state.value.receiveAddress?.index)
+        val fresh = checkNotNull(wallet.useNewReceiveAddress())
+        assertEquals(1, fresh.index)
+        assertEquals(fresh, wallet.state.value.receiveAddress)
+
+        // A sync does not take it back to the lowest unused one.
+        wallet.sync()
+        assertEquals(fresh, wallet.state.value.receiveAddress)
+
+        // Nor does the next launch.
+        val relaunched = manager()
+        relaunched.initialize()
+        assertEquals(fresh, relaunched.state.value.receiveAddress)
+
+        // Paid, it is let go of: the lowest unused one is shown again.
+        engine.receive(10_000, index = 1)
+        relaunched.sync()
+        assertEquals(0, relaunched.state.value.receiveAddress?.index)
+        assertNull(cache.pinnedReceiveIndex(BitcoinNetwork.Bitcoin.id))
+    }
+
+    @Test
+    fun aNewReceiveAddressIsKeptForItsOwnNetwork() = runBlocking {
+        val wallet = createdWallet()
+        val fresh = checkNotNull(wallet.useNewReceiveAddress())
+
+        // Signet has none of its own: its lowest unused address.
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(0, wallet.state.value.receiveAddress?.index)
+
+        // Back on Bitcoin, the one it was given is there again.
+        wallet.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals(fresh, wallet.state.value.receiveAddress)
+
+        // Replaced by another, which is kept in its place.
+        val next = checkNotNull(wallet.useNewReceiveAddress())
+        assertEquals(2, next.index)
+        wallet.sync()
+        assertEquals(next, wallet.state.value.receiveAddress)
+
+        // A wallet deleted takes it with it.
+        wallet.deleteWallet()
+        assertNull(cache.pinnedReceiveIndex(BitcoinNetwork.Bitcoin.id))
     }
 
     @Test
@@ -1100,6 +1229,95 @@ class WalletManagerTest {
         assertEquals(SampleActivityData.ALL_THE_BITCOIN, wallet.state.value.balance)
         assertEquals(6, wallet.state.value.transactions.size)
         assertEquals(40_000L, cache.balance)
+    }
+
+    /**
+     * PRODUCT.md, Networks: a build that does not offer Regtest opens a
+     * wallet left on it on Bitcoin, and never shows what it cached for it.
+     */
+    @Test
+    fun aReleaseBuildOpensAWalletLeftOnRegtestOnBitcoin() = runBlocking {
+        val debug = createdWallet()
+        debug.setNetwork(BitcoinNetwork.Regtest)
+        engine.receive(50_000, confirmed = true)
+        debug.sync()
+        assertEquals(50_000L, cache.balance)
+        // The chain the release build will see holds nothing for this seed.
+        engine.balanceSats = 0
+        engine.transactions.clear()
+
+        val releaseSettings = SettingsManager(settingsStore, offersRegtest = false)
+        val release = WalletManager(
+            secureStorage = storage,
+            walletStore = cache,
+            settingsManager = releaseSettings,
+            engine = engine,
+            syncsAutomatically = false,
+            nowMillis = { 1_800_000_000_000L },
+            scope = scope,
+        )
+        val balances = CopyOnWriteArrayList<Long>()
+        val watching = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            release.state.collect { balances += it.balance }
+        }
+        release.initialize()
+        watching.cancel()
+
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals(BitcoinNetwork.Bitcoin, engine.network)
+        assertEquals("https://blockstream.info/api", engine.serverUrl)
+        assertEquals(BitcoinNetwork.Bitcoin.id, settingsStore.networkId)
+        assertFalse("Regtest's balance was never shown as Bitcoin's", 50_000L in balances)
+        assertTrue(release.state.value.transactions.isEmpty())
+
+        // And Regtest cannot be chosen.
+        release.setNetwork(BitcoinNetwork.Regtest)
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals(BitcoinNetwork.Bitcoin, engine.network)
+    }
+
+    /**
+     * After a send, the sync waits two seconds, for the server to take in
+     * what it just accepted (iOS `send`).
+     */
+    @Test
+    fun theSyncAfterASendWaitsForTheServerToHaveThePayment() = runBlocking {
+        val pause = CompletableDeferred<Unit>()
+        var pausing = false
+        val wallet = WalletManager(
+            secureStorage = storage,
+            walletStore = cache,
+            settingsManager = settings,
+            engine = engine,
+            syncsAutomatically = true,
+            nowMillis = { 1_800_000_000_000L },
+            pauseAfterSend = {
+                pausing = true
+                pause.await()
+            },
+            backupServers = { _, _ -> emptyList() },
+            scope = scope,
+        ).also {
+            // Off screen, so no timed sync runs beside the one this is about.
+            it.initialize()
+            it.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+            it.completeOnboarding()
+        }
+        engine.receive(100_000, confirmed = true)
+        wallet.sync()
+        val syncsBefore = engine.syncCount
+        val rates = checkNotNull(wallet.feeRates())
+        val prepared = wallet.prepareSend(SendDraft(theirs, SendAmount.Exact(30_000)), rates)
+        val normal = (prepared.getValue(FeeSpeed.Normal) as SendPreparation.Ready).prepared
+
+        assertTrue(wallet.send(normal) is SendOutcome.Sent)
+        assertTrue("the sync is waiting", pausing)
+        assertEquals("and has not asked yet", syncsBefore, engine.syncCount)
+
+        pause.complete(Unit)
+        withTimeout(1_000) { while (engine.syncCount == syncsBefore) delay(5) }
+        assertEquals(syncsBefore + 1, engine.syncCount)
+        assertEquals(2_000L, WalletManager.SYNC_AFTER_SEND_MS)
     }
 
     @Test

@@ -354,8 +354,8 @@ class BdkWalletEngine(
 
     override suspend fun snapshot(): WalletSnapshot = onLane { requireSession().snapshot() }
 
-    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = serverRound(
-        announceReceipts,
+    override suspend fun fullScan(): WalletSyncResult = serverRound(
+        announceReceipts = false,
         baseMs = scanDeadlineMs,
         asking = { wallet, asked -> wallet.startFullScan().inspectSpksForAllKeychains(asked).build() },
         fetch = { client, request: FullScanRequest -> client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS) },
@@ -751,11 +751,15 @@ class BdkWalletEngine(
         // Asking may have revealed an address; that must outlive the process
         // or the same address would be handed out twice.
         wallet.persist(persister)
+        val unused = wallet.listUnusedAddresses(KeychainKind.EXTERNAL)
         return WalletSnapshot(
             balanceSats = wallet.balance().trustedSpendable.toSat().toLong(),
             transactions = wallet.transactions().map { chainTransaction(it) },
             receiveAddress = ReceiveAddress(next.index.toInt(), next.address.toString()),
-            canRevealReceiveAddress = canRevealReceiveAddress(),
+            canRevealReceiveAddress = unused.size < UNUSED_ADDRESS_LIMIT,
+            unusedReceiveAddresses = unused
+                .map { ReceiveAddress(it.index.toInt(), it.address.toString()) }
+                .sortedBy { it.index },
         )
     }
 
