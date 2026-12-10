@@ -2188,7 +2188,10 @@ amount.)* The address comes first, and the whole payment is one page
   colour, so the block is solid, with corners at 22%, a 1 pt edge at 8% ink
   and a face inset 12.5%. The face is the live camera. Under it one line of
   `body` in secondary, and at the foot of the page Paste and Enter address,
-  two quiet capsules side by side, where Receive has Copy and Share. Where
+  two quiet capsules side by side, where Receive has Copy and Share. At the
+  accessibility text sizes they stand one over the other, and the room for
+  the words under the block follows what the words take, so neither the
+  hint nor a read address runs over the buttons. Where
   there is no camera to show (access off, the Simulator, a UI test) the face
   is a drawn code of 21 by 21 cells, its three corners at 50% ink and the
   rest at 12%. It stands still. A refusal takes the line's place in the
@@ -2209,7 +2212,12 @@ amount.)* The address comes first, and the whole payment is one page
   code, and cannot be scanned. It sits on the page's 24 pt margin, 8 pt under
   the bar, with the whole address 12 pt beside it. The row is a button: it
   goes back to the window and keeps the amount. A vault's address reads
-  "Quantum vault" in the address's place.
+  "Quantum vault" in the address's place. At the largest text sizes, where
+  the room beside the mark no longer holds two of the address's groups on a
+  line, the address goes under the mark instead, on the mark's margin and
+  with the page's width, and the mark stops growing at 72 pt
+  (`RecipientPlace.stacked`). Beside the mark it ran one group to a line down
+  the whole first screen, and the amount was a scroll away.
 - **The amount.** 14 pt under the mark's row, flush left on its margin (The
   Lockup Rule, amended 2026-12-10). A note about the amount takes the
   conversion's place.

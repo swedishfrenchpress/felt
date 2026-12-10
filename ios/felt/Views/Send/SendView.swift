@@ -42,6 +42,13 @@ struct SendView: View {
     /// The address as it is set on the page, measured: where it travels to
     /// beside the mark depends on how wide and tall it stands.
     @State private var addressSize: CGSize = .zero
+    /// The page's width, and how wide two of the address's groups are set:
+    /// together they say whether the address still fits beside the mark.
+    @State private var pageWidth: CGFloat = 0
+    @State private var groupPairWidth: CGFloat = 0
+    /// How tall the words under the window stand: one line of hint at most
+    /// sizes, several at the largest, and a read address taller still.
+    @State private var wordsHeight: CGFloat = 0
     #if DEBUG
     /// The catalog's stand-in for the wallet seeing the payment's block.
     @State private var previewLandedHeight: UInt32?
@@ -53,6 +60,26 @@ struct SendView: View {
 
     /// The block on the landing: about the Receive tab's code.
     static let windowSide: CGFloat = 264
+
+    /// At the largest text sizes the room beside the mark no longer holds two
+    /// of the address's groups on a line. Beside it the address then ran one
+    /// group to a line down the whole first screen, and the amount was a
+    /// scroll away. From there the address goes under the mark, with the
+    /// page's full width.
+    private var stacksRecipient: Bool {
+        guard pageWidth > 0, groupPairWidth > 0 else { return false }
+        return groupPairWidth > RecipientPlace(width: pageWidth, markSide: markSide, words: .zero).wordsWidth
+    }
+
+    private func recipientPlace(width: CGFloat) -> RecipientPlace {
+        let stacked = stacksRecipient
+        return RecipientPlace(
+            width: width,
+            markSide: stacked ? min(markSide, RecipientPlace.stackedMarkCap) : markSide,
+            words: addressSize,
+            stacked: stacked
+        )
+    }
 
     init(isSelected: Bool = true) {
         self.isSelected = isSelected
@@ -269,6 +296,16 @@ struct SendView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { pageWidth = $0 }
+        .background {
+            // Two of the address's groups, set as the address is, to measure.
+            Text(verbatim: "0000 0000")
+                .cashuText(.monoBody)
+                .fixedSize()
+                .hidden()
+                .accessibilityHidden(true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { groupPairWidth = $0 }
+        }
     }
 
     // MARK: The window, and the mark it becomes
@@ -289,7 +326,7 @@ struct SendView: View {
     private var recipientUnit: some View {
         GeometryReader { proxy in
             let paying = flow.isPaying
-            let place = RecipientPlace(width: proxy.size.width, markSide: markSide, words: addressSize)
+            let place = recipientPlace(width: proxy.size.width)
             ZStack(alignment: .topLeading) {
                 SendWindow(face: windowFace, side: Self.windowSide) {
                     cameraPreview
@@ -398,6 +435,7 @@ struct SendView: View {
         // when the amount showed. The words trading places keep their own fades.
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.markCarry, value: flow.step)
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.refusal)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
     }
 
     private var landingWords: (text: String, isCaution: Bool) {
@@ -431,9 +469,20 @@ struct SendView: View {
     /// The two other ways an address arrives, where the Receive tab has Copy
     /// and Share.
     private var landingFace: some View {
-        VStack(spacing: 0) {
-            Spacer(minLength: RecipientPlace.landingHeight + 24)
-            HStack(spacing: 12) {
+        // Side by side, as Receive's Copy and Share are. At the accessibility
+        // sizes two words no longer fit in half the page (Paste broke in the
+        // middle), so there the buttons stand one over the other.
+        let row = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 12))
+            : AnyLayout(HStackLayout(spacing: 12))
+        // The room the block and its words take. The words are measured: at
+        // large text the hint runs to several lines and a read address to
+        // more, and a fixed room let them run over the buttons.
+        let room = RecipientPlace.windowTop + RecipientPlace.windowSide + RecipientPlace.gap
+            + max(wordsHeight, RecipientPlace.minimumRow)
+        return VStack(spacing: 0) {
+            Spacer(minLength: room + 24)
+            row {
                 Button("Paste", action: paste)
                     .flatSheetSecondaryButton()
                     .accessibilityIdentifier("send-paste")
@@ -506,7 +555,7 @@ struct SendView: View {
     /// tall as the mark's row stands (`RecipientPlace.markRow`).
     private var markRoom: some View {
         Color.clear
-            .frame(height: RecipientPlace.markTop + max(markSide, addressSize.height, RecipientPlace.minimumRow))
+            .frame(height: RecipientPlace.markTop + recipientPlace(width: pageWidth).rowHeight)
             .accessibilityHidden(true)
     }
 
@@ -788,6 +837,9 @@ struct RecipientPlace {
     let markSide: CGFloat
     /// The address as set, once measured.
     let words: CGSize
+    /// The address stands under the mark and not beside it: the largest text
+    /// sizes, where the room beside the mark is too narrow for it.
+    var stacked = false
 
     static let windowSide: CGFloat = SendView.windowSide
     static let windowTop: CGFloat = 10
@@ -796,11 +848,20 @@ struct RecipientPlace {
     /// A row a finger can find.
     static let minimumRow: CGFloat = 44
     static let trailing: CGFloat = 16
-    /// What the block and its words take on the landing.
-    static var landingHeight: CGFloat { windowTop + windowSide + gap + minimumRow }
+    /// Between the mark and the address under it.
+    static let stackGap: CGFloat = 8
+    /// The mark is a picture, not text. Where the address goes under it, it
+    /// stops growing here and leaves the room to the address.
+    static let stackedMarkCap: CGFloat = 72
 
     private var leading: CGFloat { HeroAmountMetrics.sideInset }
-    private var rowHeight: CGFloat { max(markSide, words.height, Self.minimumRow) }
+    /// What the mark and its address take: one row, or the mark with the
+    /// address under it.
+    var rowHeight: CGFloat {
+        stacked
+            ? markSide + Self.stackGap + max(words.height, Self.minimumRow)
+            : max(markSide, words.height, Self.minimumRow)
+    }
 
     var markScale: CGFloat { markSide / Self.windowSide }
 
@@ -810,15 +871,20 @@ struct RecipientPlace {
         CGRect(x: window.width, y: window.height, width: Self.windowSide, height: Self.windowSide)
     }
     /// The mark, on the page's leading margin.
-    var mark: CGSize { CGSize(width: leading, height: Self.markTop + (rowHeight - markSide) / 2) }
+    var mark: CGSize {
+        CGSize(width: leading, height: Self.markTop + (stacked ? 0 : (rowHeight - markSide) / 2))
+    }
     /// The mark and its address, as one row to press.
     var markRow: CGRect {
         CGRect(x: leading, y: Self.markTop, width: max(0, width - leading - Self.trailing), height: rowHeight)
     }
 
-    /// The room for the address beside the mark. It is set no wider than
-    /// this anywhere, so its lines break the same under the window.
-    var wordsWidth: CGFloat { max(0, width - leading - markSide - Self.gap - Self.trailing) }
+    /// The room for the address: beside the mark, or the page between its
+    /// margins when it goes under. It is set no wider than this anywhere, so
+    /// its lines break the same under the window.
+    var wordsWidth: CGFloat {
+        max(0, width - leading - Self.trailing - (stacked ? 0 : markSide + Self.gap))
+    }
 
     /// The words' row, full width and centred, under the block.
     var wordsUnderWindow: CGSize { CGSize(width: 0, height: Self.windowTop + Self.windowSide + Self.gap) }
@@ -827,6 +893,13 @@ struct RecipientPlace {
     /// difference between where its leading edge is and where it belongs.
     var wordsBesideMark: CGSize {
         let row = max(words.height, Self.minimumRow)
+        if stacked {
+            // Under the mark, on its margin.
+            return CGSize(
+                width: leading - (width - words.width) / 2,
+                height: Self.markTop + markSide + Self.stackGap
+            )
+        }
         return CGSize(
             width: (leading + markSide + Self.gap) - (width - words.width) / 2,
             height: Self.markTop + (rowHeight - row) / 2

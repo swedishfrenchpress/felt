@@ -174,6 +174,27 @@ final class SendFlowTests: XCTestCase {
         XCTAssertNil(flow.refusal)
     }
 
+    /// Beside the mark the address shares its row. Under it, at the largest
+    /// text sizes, the address starts on the mark's own margin, takes the
+    /// page's width, and the row is as tall as both.
+    func testTheAddressGoesUnderTheMarkOnItsMargin() {
+        let words = CGSize(width: 300, height: 180)
+        let beside = RecipientPlace(width: 390, markSide: 44, words: words)
+        let under = RecipientPlace(width: 390, markSide: 72, words: words, stacked: true)
+        let margin = HeroAmountMetrics.sideInset
+
+        XCTAssertEqual(beside.rowHeight, 180, "beside, the row is as tall as the taller of the two")
+        XCTAssertEqual(under.rowHeight, 72 + RecipientPlace.stackGap + 180)
+        XCTAssertGreaterThan(under.wordsWidth, beside.wordsWidth, "under the mark the address has the page's width")
+        XCTAssertEqual(under.wordsWidth, 390 - margin - RecipientPlace.trailing)
+        // The address is centred in a full-width row before it is moved.
+        let leadingEdge = (390 - words.width) / 2 + under.wordsBesideMark.width
+        XCTAssertEqual(leadingEdge, margin, accuracy: 0.01, "the address starts where the mark does")
+        XCTAssertEqual(under.wordsBesideMark.height, RecipientPlace.markTop + 72 + RecipientPlace.stackGap)
+        XCTAssertEqual(under.mark.height, RecipientPlace.markTop, "the mark stands at the top of its room")
+        XCTAssertEqual(under.markRow.height, under.rowHeight, "the whole of both is the row to press")
+    }
+
     func testTheSameAddressAlwaysWearsTheSameMark() {
         let first = RecipientCode.mark(for: address)
         XCTAssertEqual(first, RecipientCode.mark(for: address))
