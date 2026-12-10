@@ -810,7 +810,9 @@ actor WalletEngine {
             }
             destination = parsed
         case .wrongNetwork:
-            throw WalletError.address(.wrongNetwork)
+            throw WalletError.address(.wrongNetwork(
+                address: BitcoinRequestParser.addressNetwork(of: address), wallet: network
+            ))
         case .invalid:
             throw WalletError.address(.notBitcoinAddress)
         }

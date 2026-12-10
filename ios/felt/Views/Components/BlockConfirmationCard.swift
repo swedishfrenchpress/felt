@@ -1020,6 +1020,11 @@ struct CheckGrid: View {
     var level: Double
     /// Its block is found.
     var landed: Bool
+    /// A check in ink from the start: what was done is done and now waits
+    /// for its block (a payment sent). The ink turns to the found colour when
+    /// the block is found, so colour still means confirmed. Without it the
+    /// grid stays plain until then.
+    var marked = false
 
     @State private var appeared: Date?
     @State private var landedAt: Date?
@@ -1067,6 +1072,13 @@ struct CheckGrid: View {
     static let turnDelay: TimeInterval = 0.15
     static let strokeStagger: TimeInterval = VaultGuardGrid.rowStagger
     static let cellTurn: TimeInterval = 0.24
+    /// A marked check's ink, and when its first cell takes it: while the
+    /// cells are still coming in, so the check is there as they settle.
+    static let ink = 0.95
+    static let markDelay: TimeInterval = 0.3
+    static var markLength: TimeInterval {
+        markDelay + Double(strokeOrder.count - 1) * strokeStagger + cellTurn
+    }
     static var landLength: TimeInterval {
         turnDelay + Double(strokeOrder.count - 1) * strokeStagger + cellTurn
     }
@@ -1098,17 +1110,20 @@ struct CheckGrid: View {
                         let since = now.timeIntervalSince(appeared) - Double((index * 37) % 23) / 23 * 0.5
                         seen = min(1, max(0, since / 0.26))
                     }
+                    let order = Self.strokeOrder[index]
+                    // A marked grid's check takes its ink cell by cell, in
+                    // the order a check is drawn, as the cells come in.
+                    let ink = order.map { alpha + (Self.ink - alpha) * markProgress(at: now, order: $0) } ?? alpha
                     guard landed else {
-                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * seen)))
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(ink * seen)))
                         continue
                     }
-                    let order = Self.strokeOrder[index]
                     let turn = turnProgress(sinceLanding, order: order)
                     if order != nil {
                         // The ink goes as the green comes in over it, a little
                         // larger; in the Tulip theme, a pink bloom over the bud.
                         let grown = cell * (1 + 0.3 * (reduceMotion ? 1 : turn))
-                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(alpha * (1 - turn) * seen)))
+                        canvas.fill(square(index, side: cell), with: .color(.primary.opacity(ink * (1 - turn) * seen)))
                         canvas.fill(square(index, side: grown, open: true), with: .color(theme.found.opacity(turn * seen)))
                     } else {
                         alpha += (Self.rest - alpha) * turn
@@ -1126,7 +1141,7 @@ struct CheckGrid: View {
             }
             guard !reduceMotion else { return }
             appeared = Date()
-            run(for: Self.enterLength + (landed ? Self.landLength : 0) + 0.1)
+            run(for: max(Self.enterLength, marked ? Self.markLength : 0) + (landed ? Self.landLength : 0) + 0.1)
         }
         .onChange(of: landed) { _, isLanded in
             guard isLanded else { landedAt = nil; return }
@@ -1152,6 +1167,15 @@ struct CheckGrid: View {
         if reduceMotion { return min(1, max(0, since / 0.2)) }
         let start = Self.turnDelay + Double(order ?? 0) * Self.strokeStagger
         return Self.strongEaseOut(min(1, max(0, (since - start) / Self.cellTurn)))
+    }
+
+    /// 0 to 1 for one of the check's cells taking its ink on a marked grid.
+    /// With no entrance to follow (Reduce Motion) the check is simply there.
+    private func markProgress(at now: Date, order: Int) -> Double {
+        guard marked else { return 0 }
+        guard let appeared else { return 1 }
+        let start = Self.markDelay + Double(order) * Self.strokeStagger
+        return Self.strongEaseOut(min(1, max(0, (now.timeIntervalSince(appeared) - start) / Self.cellTurn)))
     }
 
     /// The app's strong ease-out, `timingCurve(0.23, 1, 0.32, 1)`, near enough

@@ -26,8 +26,11 @@ final class SendFlow: ObservableObject {
     /// Send takes Continue's place on the page, so it waits this long before
     /// it listens: a double tap on Continue must not pay.
     static let commitGuard: TimeInterval = 0.35
-    /// How long a refusal stays under the window.
-    static let refusalHold: Duration = .seconds(2)
+    /// How long a refusal stays under the window: two seconds for a few
+    /// words, longer for one that says more, never more than five.
+    nonisolated static func refusalHold(for message: String) -> Duration {
+        .seconds(min(5, max(2, Double(message.count) / 18)))
+    }
 
     @Published private(set) var step: Step = .landing
     /// Where the payment goes, once known.
@@ -217,7 +220,7 @@ final class SendFlow: ObservableObject {
         refusal = message
         refusalTask?.cancel()
         refusalTask = Task { [weak self] in
-            try? await Task.sleep(for: Self.refusalHold)
+            try? await Task.sleep(for: Self.refusalHold(for: message))
             guard !Task.isCancelled else { return }
             self?.refusal = nil
         }

@@ -11,21 +11,67 @@ struct BitcoinRequest: Equatable, Sendable {
 }
 
 enum BitcoinRequestError: Error, Equatable {
-    /// Not an address or a `bitcoin:` request at all (a Lightning invoice, an
-    /// ecash token, a web link).
+    /// Not an address or a `bitcoin:` request at all (an ecash token, a web
+    /// link, a mistyped address).
     case notBitcoinAddress
-    /// A real address, for another Bitcoin network.
-    case wrongNetwork
+    /// A Lightning invoice or LNURL: a real way to be paid, but not one an
+    /// on-chain wallet can pay.
+    case lightning
+    /// A real address, for another Bitcoin network: the one it is for, where
+    /// its spelling tells, and the one the wallet is on.
+    case wrongNetwork(address: AddressNetwork?, wallet: BitcoinNetwork)
     /// A `bitcoin:` request this wallet must not pay as it stands: an unknown
     /// required parameter, or an amount it cannot read.
     case unsupported
 
-    /// The one line shown under the field or on the scanner.
+    /// What an address's spelling says it is for. Testnet and Signet spell
+    /// their addresses alike, so they are one answer.
+    enum AddressNetwork: Equatable, Sendable {
+        case mainnet, test, regtest
+
+        var name: String {
+            switch self {
+            case .mainnet: "Bitcoin mainnet"
+            case .test: "a test network"
+            case .regtest: "Regtest"
+            }
+        }
+    }
+
+    /// The words shown under the field or under the Send tab's block. Where
+    /// felt knows more than that it cannot pay, it says what it was given.
     var message: String {
         switch self {
-        case .notBitcoinAddress: "Not a Bitcoin address"
-        case .wrongNetwork: "This address is for a different Bitcoin network"
-        case .unsupported: "This Bitcoin request isn't supported"
+        case .notBitcoinAddress:
+            "Not a Bitcoin address"
+        case .lightning:
+            "This is for Lightning. felt sends to Bitcoin addresses only."
+        case .wrongNetwork(let address?, let wallet):
+            "This address is for \(address.name). This wallet is on \(wallet.spokenName)."
+        case .wrongNetwork(nil, _):
+            "This address is for a different Bitcoin network"
+        case .unsupported:
+            "This Bitcoin request isn't supported"
+        }
+    }
+
+    var isWrongNetwork: Bool {
+        if case .wrongNetwork = self { return true }
+        return false
+    }
+
+    /// Something whole that felt will never be able to pay, as against a typo
+    /// or an address half typed. It is said as soon as it is seen.
+    var isFinishedEntry: Bool { isWrongNetwork || self == .lightning }
+}
+
+private extension BitcoinNetwork {
+    /// The network as a refusal names it.
+    var spokenName: String {
+        switch self {
+        case .bitcoin: "Bitcoin mainnet"
+        case .signet: "Signet"
+        case .regtest: "Regtest"
         }
     }
 }
@@ -48,6 +94,7 @@ enum BitcoinRequestParser {
     ) -> Result<BitcoinRequest, BitcoinRequestError> {
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return .failure(.notBitcoinAddress) }
+        if isLightning(trimmed) { return .failure(.lightning) }
 
         let scheme = "bitcoin:"
         guard trimmed.lowercased().hasPrefix(scheme) else {
@@ -61,6 +108,7 @@ enum BitcoinRequestParser {
         let query = parts.count > 1 ? String(parts[1]) : ""
 
         var amount: UInt64?
+        var namesLightning = false
         for pair in query.split(separator: "&") {
             let keyValue = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
             let key = String(keyValue[0]).lowercased()
@@ -72,7 +120,9 @@ enum BitcoinRequestParser {
                 guard amount == nil else { continue }
                 guard let sats = satoshis(fromBitcoin: value) else { return .failure(.unsupported) }
                 amount = sats
-            case "label", "message", "lightning":
+            case "lightning":
+                namesLightning = true
+            case "label", "message":
                 continue
             default:
                 // A sender marks a parameter it insists on with `req-`. One we
@@ -82,7 +132,7 @@ enum BitcoinRequestParser {
         }
 
         // A request with only a Lightning invoice has nothing on-chain to pay.
-        guard !addressPart.isEmpty else { return .failure(.notBitcoinAddress) }
+        guard !addressPart.isEmpty else { return .failure(namesLightning ? .lightning : .notBitcoinAddress) }
         return address(
             addressPart.removingPercentEncoding ?? addressPart,
             amount: amount.flatMap { $0 > 0 ? $0 : nil },
@@ -101,9 +151,38 @@ enum BitcoinRequestParser {
         case .valid(let canonical):
             return .success(BitcoinRequest(address: canonical, amountSats: amount))
         case .wrongNetwork:
-            return .failure(.wrongNetwork)
+            return .failure(.wrongNetwork(address: addressNetwork(of: candidate), wallet: network))
         case .invalid:
             return .failure(.notBitcoinAddress)
+        }
+    }
+
+    /// A Lightning invoice or LNURL, with or without its `lightning:` scheme.
+    /// A Lightning address is left out on purpose: it is spelled exactly as
+    /// an email address is.
+    static func isLightning(_ text: String) -> Bool {
+        var body = text.lowercased()
+        if body.hasPrefix("lightning:") {
+            body.removeFirst("lightning:".count)
+            return !body.isEmpty
+        }
+        guard body.count >= 20, body.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber) }) else { return false }
+        return ["lnbc", "lntb", "lnurl"].contains { body.hasPrefix($0) }
+    }
+
+    /// The network an address is spelled for, from how it starts. Only asked
+    /// about an address BDK has already found real.
+    static func addressNetwork(of candidate: String) -> BitcoinRequestError.AddressNetwork? {
+        let text = candidate.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lowered = text.lowercased()
+        if lowered.hasPrefix("bcrt1") { return .regtest }
+        if lowered.hasPrefix("bc1") { return .mainnet }
+        if lowered.hasPrefix("tb1") { return .test }
+        // The older spellings tell by their first character, and case counts.
+        switch text.first {
+        case "1", "3": return .mainnet
+        case "m", "n", "2": return .test
+        default: return nil
         }
     }
 

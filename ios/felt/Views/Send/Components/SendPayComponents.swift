@@ -308,10 +308,11 @@ struct SendStatusBlock: View {
                     .accessibilityLabel("Sending")
                     .transition(.opacity)
             case .sent:
-                // Still while the payment waits, the level climbing with its
-                // time; the check lights when its block is found.
+                // The check is drawn in ink at once: the payment has gone.
+                // Then still while it waits, the level climbing with its
+                // time; the check takes its colour when its block is found.
                 TimelineView(.periodic(from: .now, by: Self.tick)) { context in
-                    CheckGrid(level: level(at: context.date), landed: landed)
+                    CheckGrid(level: level(at: context.date), landed: landed, marked: true)
                 }
                 .accessibilityElement()
                 .accessibilityLabel(landed ? "Confirmed" : "Sent, waiting for a block")

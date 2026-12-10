@@ -46,11 +46,14 @@ final class MainTabUITests: UITestBase {
         XCTAssertEqual(XCTWaiter.wait(for: [shown], timeout: 5), .completed)
     }
 
-    func testWalletScannerOpens() {
+    func testTheWalletsScanButtonOpensSend() {
         waitForMainTab()
+        // There is one scanner, the Send tab's block. The button goes there.
         tapWhenReady(app.buttons["wallet-scan-button"])
-        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["Scan a Bitcoin address"].exists)
+        waitForSelectedTab("Send")
+        // This wallet is empty, so Send has nothing to scan for yet.
+        XCTAssertTrue(screen("send-empty-state").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.navigationBars["Scan QR Code"].exists, "No second scanner opens over the wallet")
     }
 
     // MARK: Receive
@@ -200,11 +203,16 @@ final class WalletActivityUITests: UITestBase {
         tapTab("Send")
         enterSendAddress()
         // The recipient is on the page, whole, and the amount is asked for under it.
-        let recipient = app.buttons["send-recipient"]
+        let recipient = screen("send-recipient")
         XCTAssertTrue(recipient.waitForExistence(timeout: 5))
         XCTAssertTrue(recipient.label.contains("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), recipient.label)
         XCTAssertTrue(app.buttons["send-max"].exists)
         XCTAssertFalse(app.buttons["send-paste"].exists)
+        // The address is there to be checked, not pressed: a touch on it
+        // goes nowhere. Back is the one way back.
+        XCTAssertFalse(app.buttons["send-recipient"].exists, "The recipient is not a button")
+        recipient.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(app.buttons["send-max"].exists, "A tap on the recipient stays on the amount")
 
         tapWhenReady(app.buttons["send-back"])
         XCTAssertTrue(app.buttons["send-paste"].waitForExistence(timeout: 5))
@@ -233,12 +241,20 @@ final class WalletActivityUITests: UITestBase {
         field.typeText("lnbc1notanaddress\n")
         XCTAssertTrue(app.staticTexts["Not a Bitcoin address"].waitForExistence(timeout: 5))
 
-        // An address for another network is said as such.
+        // An address for another network is said as such, with both networks named.
         let typed = field.value as? String ?? ""
         field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: typed.count))
         field.typeText("tb1q6rz28mcfaxtmd6v789l9rrlrusdprr9pqcpvkl")
         XCTAssertTrue(
-            app.staticTexts["This address is for a different Bitcoin network"].waitForExistence(timeout: 5)
+            app.staticTexts["This address is for a test network. This wallet is on Bitcoin mainnet."]
+                .waitForExistence(timeout: 5)
+        )
+
+        // A Lightning invoice is named too, without waiting for a return.
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 42))
+        field.typeText("lnbc2500u1pvjluezpp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypq")
+        XCTAssertTrue(
+            app.staticTexts["This is for Lightning. felt sends to Bitcoin addresses only."].waitForExistence(timeout: 5)
         )
     }
 

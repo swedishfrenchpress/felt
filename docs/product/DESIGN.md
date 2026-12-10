@@ -1737,7 +1737,13 @@ green and inverted-ink blocks, read the tulip stages here instead:
   seconds; the screen stays live, and when the wallet sees the payment in a
   block the title and the line under it fade through to "Confirmed" (green)
   and "In block 978,930", the due line goes, with a success haptic and an
-  announcement.
+  announcement. *(2026-12-10, iOS: on the sent screen the check is drawn in
+  ink at once, `CheckGrid(marked:)`: 95% ink, cell by cell in the order a
+  check is drawn, starting 0.3 s in while the cells settle. A sent payment
+  with no mark read as nothing having happened. Found, the ink turns to the
+  found colour as before, so colour still means confirmed. The user picked
+  this from three looks shown side by side. The vault's last scene is
+  unchanged.)*
   - **Still while it waits.** Nothing flickers: flicker is the search, the
     phone at work, and a payment waiting for a block is between blocks.
   - **In, cell by cell,** as the guarding grid comes in (0.26 s a cell over
@@ -2195,7 +2201,9 @@ amount.)* The address comes first, and the whole payment is one page
   there is no camera to show (access off, the Simulator, a UI test) the face
   is a drawn code of 21 by 21 cells, its three corners at 50% ink and the
   rest at 12%. It stands still. A refusal takes the line's place in the
-  caution colour for two seconds. The camera runs only while the tab is
+  caution colour for two to five seconds, by its length, and says what was
+  given where felt can tell: a Lightning invoice, or which network an address
+  is for. The camera runs only while the tab is
   waiting for an address with nothing over it: it is off under the Enter
   address sheet, and stays off while a typed address is on its way from the
   sheet as it closes.
@@ -2210,8 +2218,9 @@ amount.)* The address comes first, and the whole payment is one page
   cells by nine, three corners at 90% ink and the cells between set by the
   address at 55%, so one address always wears one mark. It is a mark, not a
   code, and cannot be scanned. It sits on the page's 24 pt margin, 8 pt under
-  the bar, with the whole address 12 pt beside it. The row is a button: it
-  goes back to the window and keeps the amount. A vault's address reads
+  the bar, with the whole address 12 pt beside it. The row is not a
+  button: it is where the address is checked, and Back is the one way back.
+  VoiceOver reads it as one thing, "Recipient" and the address. A vault's address reads
   "Quantum vault" in the address's place. At the largest text sizes, where
   the room beside the mark no longer holds two of the address's groups on a
   line, the address goes under the mark instead, on the mark's margin and
@@ -2239,8 +2248,9 @@ amount.)* The address comes first, and the whole payment is one page
   stands. All are the quiet tonal capsule. Send listens 0.35 s after it takes
   Continue's place, so a double tap on Continue cannot pay.
 - **The result** (`SendStatusBlock`). Where the speeds stood: the vault's
-  searching cells with "Sending", then the check grid with "Bitcoin sent" and
-  when its block is due, then a green check and "Confirmed" with its block. A
+  searching cells with "Sending", then the check grid with its check in
+  white, "Bitcoin sent" and when its block is due, then the check in colour
+  and "Confirmed" with its block. A
   failure shows "Payment failed" and its reason with Try Again. A payment
   that could not be confirmed shows "Payment not confirmed" with View in
   History. Sent, one line above Done gives the network fee and the total.
@@ -2294,8 +2304,8 @@ showed.
   rest at 10%, and no liquid, since nothing is in it. Under it "No Bitcoin to
   Send" and "Bitcoin you receive will be ready to send from here.", and
   no button: with nothing to send, no address is asked for. When bitcoin
-  arrives, or an address is handed in from a scan on the Wallet tab, the page
-  cross-fades in (`FeltMotion.crossFade`).
+  arrives, or an address is handed in by a link, the page cross-fades in
+  (`FeltMotion.crossFade`).
   Nothing moves, on arrival or after: the Send tab opens as
   often as Home. The user picked Still from three readings of the block
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
@@ -2533,8 +2543,8 @@ loose inline emoji. Everywhere else the no-emoji rule stands.
 Receive) is never a system list row of SF Symbol, title, subtitle and
 chevron. It is drawn in the block style and set where the hand already is,
 as the Send tab's window is (`SendWindow`; §5 The Send tab): the block
-itself is the scanner. Toolbar utility buttons (the Wallet tab's scan button)
-keep their SF Symbols.
+itself is the scanner, and the only one. Toolbar utility buttons (the Wallet
+tab's scan button, which goes to the Send tab) keep their SF Symbols.
 Why: in the user's words, the row is "an outdated UI pattern. We have our
 own illustration and design language."
 

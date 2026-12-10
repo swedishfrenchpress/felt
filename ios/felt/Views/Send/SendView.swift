@@ -340,23 +340,35 @@ struct SendView: View {
                     .offset(paying ? place.wordsBesideMark : place.wordsUnderWindow)
             }
             .opacity(recipientPressed ? 0.5 : 1)
-            .accessibilityHidden(recipientIsButton)
+            .accessibilityHidden(recipientIsButton || paying)
             .animation(reduceMotion ? nil : FeltMotion.markCarry, value: paying)
             .animation(reduceMotion ? nil : FeltMotion.press(isPressed: recipientPressed), value: recipientPressed)
-            // The press is a clear button laid over the mark's row, so the
-            // block under it keeps its identity through the journey.
+            // What VoiceOver is given is laid over the block, so the block
+            // under it keeps its identity through the journey.
             .overlay(alignment: .topLeading) {
                 if recipientIsButton {
-                    let target = paying ? place.markRow : place.windowFrame
-                    Button(action: recipientTapped) {
+                    // With the camera turned off, the block opens Settings.
+                    let target = place.windowFrame
+                    Button(action: openCameraSettings) {
                         Color.clear.contentShape(Rectangle())
                     }
                     .buttonStyle(PressReportingStyle(isPressed: $recipientPressed))
                     .frame(width: target.width, height: target.height)
                     .offset(x: target.minX, y: target.minY)
-                    .accessibilityLabel(recipientButtonLabel)
-                    .accessibilityHint(paying ? "Double-tap to change the recipient" : "Opens Settings")
-                    .accessibilityIdentifier("send-recipient")
+                    .accessibilityLabel("Camera access is off")
+                    .accessibilityHint("Opens Settings")
+                    .accessibilityIdentifier("send-camera-off")
+                } else if paying {
+                    // Who is being paid, read whole as one thing. It is not a
+                    // button: Back is the one way back, so a touch on the
+                    // address while checking it does nothing.
+                    Color.clear
+                        .frame(width: place.markRow.width, height: place.markRow.height)
+                        .offset(x: place.markRow.minX, y: place.markRow.minY)
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityLabel(recipientLabel)
+                        .accessibilityIdentifier("send-recipient")
                 }
             }
             .id(reduceMotion ? (paying ? "mark" : "window") : "unit")
@@ -365,22 +377,20 @@ struct SendView: View {
         .animation(reduceMotion ? FeltMotion.reducedFade : nil, value: flow.isPaying)
     }
 
-    /// The mark changes the recipient; with the camera turned off, the window
-    /// opens Settings. Otherwise the block is only a picture.
+    /// With the camera turned off, the window opens Settings. Otherwise the
+    /// block is only a picture, and so is the mark it becomes.
     private var recipientIsButton: Bool {
-        flow.canGoBack || (flow.step == .landing && cameraAuthorization == .denied)
+        flow.step == .landing && cameraAuthorization == .denied
     }
 
-    private var recipientButtonLabel: String {
-        guard flow.isPaying, let address = flow.destination?.address else { return "Camera access is off" }
+    private var recipientLabel: String {
+        guard let address = flow.destination?.address else { return "Recipient" }
         return "Recipient \(isVaultAddress(address) ? "Quantum vault" : address)"
     }
 
-    private func recipientTapped() {
+    private func openCameraSettings() {
         HapticFeedback.selection()
-        if flow.isPaying {
-            flow.changeRecipient()
-        } else if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+        if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
             openURL(settingsURL)
         }
     }
@@ -771,11 +781,11 @@ struct SendView: View {
     private func handleScan(_ content: String) {
         guard scanner.isScanning, flow.step == .landing else { return }
         scanner.disarm()
-        if flow.read(content) == nil {
-            HapticFeedback.notification(.success)
-        } else {
+        if let refusal = flow.read(content) {
             HapticFeedback.notification(.error)
-            scanner.scheduleReset(after: SendFlow.refusalHold)
+            scanner.scheduleReset(after: SendFlow.refusalHold(for: refusal.message))
+        } else {
+            HapticFeedback.notification(.success)
         }
     }
 

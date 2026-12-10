@@ -121,8 +121,8 @@ There is no History tab and no Mints tab.
   labels.
 
 Settings (gear) and Scan (viewfinder) stay in the Wallet tab's top corners,
-where Cashu Me has them. The Send tab has no Scan button: its block is the
-camera.
+where Cashu Me has them. There is one scanner, the Send tab's block: Scan on
+the Wallet tab goes to the Send tab, and the Send tab has no Scan button.
 
 ## Screens
 
@@ -172,10 +172,12 @@ them. Nothing opens over the page except the field to type an address in.
    read, Send looks for one. Under it, "Scan a code or paste an address".
    Where Receive has Copy and Share, Send has Paste and Enter address. Paste
    reads the clipboard only when it is tapped. Enter address opens a sheet
-   with the address field. What is scanned, pasted or typed and is not an
-   address is said under the block for two seconds ("Not a Bitcoin address",
-   "This address is for a different Bitcoin network"), and the camera looks
-   again. With camera access off the block shows a drawn code, the line says
+   with the address field. What is scanned, pasted or typed and cannot be
+   paid is said under the block, and the camera looks again. Where felt
+   knows what it was given, it says so: "Not a Bitcoin address"; "This is for
+   Lightning. felt sends to Bitcoin addresses only."; "This address is for
+   Bitcoin mainnet. This wallet is on Signet." A refusal stays two to five
+   seconds, by its length. With camera access off the block shows a drawn code, the line says
    so, and a tap on the block opens Settings. With nothing spendable, the
    window gives way to the empty state, "No Bitcoin to Send".
 2. **The address, read.** The block shows the address's own code, and the
@@ -183,8 +185,9 @@ them. Nothing opens over the page except the field to type an address in.
    is seen to have been read. A tap on the page turns it sooner. Then the
    block shrinks into the recipient's
    mark at the top of the page, with the address whole beside it. This is
-   where the address is checked, so it is never cut short. A tap on the mark
-   goes back to the window for another address and keeps the amount.
+   where the address is checked, so it is never cut short, and it is not a
+   button: a touch on it while checking does nothing. Back goes to the window
+   for another address, and the amount typed is kept for it.
 3. **Amount.** Under the mark, on its left margin: the amount and its
    conversion, Max, the keypad and Continue. Continue is disabled at zero and
    when the amount is more than the spendable balance, with the note "Not
@@ -205,15 +208,16 @@ them. Nothing opens over the page except the field to type an address in.
    was on the page before. Back returns to the keypad.
 5. **Sending and result.** Send sends. Where the speeds stood, the page shows
    "Sending", then "Bitcoin sent" with Done, or the failure with Try Again.
-   Sent, it shows the check grid, when the payment's block is due ("Waiting
-   for a block, in 6 min"), and the network fee and total. It stays live: when
-   the payment is in a block, the grid lights a green check and the words turn
-   to "Confirmed" and its block. Done clears the tab and returns to the Wallet
+   Sent, the grid draws a check in white at once, with when the payment's
+   block is due ("Waiting for a block, in 6 min") and the network fee and
+   total. It stays live: when the payment is in a block, the check takes its
+   colour (green, or the theme's) and the words turn to "Confirmed" and its
+   block. Colour still means confirmed. Done clears the tab and returns to the Wallet
    tab. History is not offered here; it is the one action only when the
    payment could not be confirmed.
 
-An address that arrives from outside the tab (a scan on the Wallet tab, a
-`bitcoin:` link) turns the page to the amount at once. When a link also names
+An address that arrives from outside the tab (a `bitcoin:` link) turns the
+page to the amount at once. When a link also names
 its amount, the next page is the review with that amount, and Back from it is
 the keypad. There is never a page that is covered by a sheet as soon as it
 shows.

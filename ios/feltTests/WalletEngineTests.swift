@@ -313,7 +313,7 @@ final class WalletEngineTests: XCTestCase {
             rates: Self.rates
         )
         guard case .failure(let error) = prepared[.normal] else { return XCTFail("Wrong network") }
-        XCTAssertEqual(error, .address(.wrongNetwork))
+        XCTAssertEqual(error, .address(.wrongNetwork(address: .mainnet, wallet: .regtest)))
     }
 
     // MARK: Sent payments

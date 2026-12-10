@@ -145,9 +145,9 @@ struct SendToSheet: View {
             onAccept(request)
             dismiss()
         case .failure(let error):
-            // Another network's address is a finished entry, never a typo in
-            // progress, so it is always said.
-            if showingErrors || error == .wrongNetwork {
+            // Another network's address, or a Lightning invoice, is a
+            // finished entry and never a typo in progress, so it is always said.
+            if showingErrors || error.isFinishedEntry {
                 inputError = error.message
                 refusedEntry = text.trimmingCharacters(in: .whitespacesAndNewlines)
             }

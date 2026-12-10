@@ -531,7 +531,7 @@ enum CatalogSamples {
         case .worst:
             (
                 "Couldn't reach the device's secure storage. Unlock your device and try again.",
-                BitcoinRequestError.wrongNetwork.message,
+                BitcoinRequestError.wrongNetwork(address: .mainnet, wallet: .signet).message,
                 WalletError.serverUnreachable.userFacingWalletMessage
             )
         default:
