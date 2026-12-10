@@ -63,7 +63,7 @@ class SettingsManagerTest {
 
         manager.setNetwork(BitcoinNetwork.Signet)
         assertEquals(BitcoinNetwork.Signet, manager.state.value.network)
-        assertEquals("https://mempool.space/signet/api", manager.state.value.serverUrl)
+        assertEquals("https://blockstream.info/signet/api", manager.state.value.serverUrl)
         assertEquals("signet", store.networkId)
 
         manager.setNetwork(BitcoinNetwork.Regtest)

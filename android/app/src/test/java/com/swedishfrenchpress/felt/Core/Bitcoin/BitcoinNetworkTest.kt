@@ -13,9 +13,9 @@ class BitcoinNetworkTest {
     }
 
     @Test
-    fun signetAsksMempoolSpaceFirstAndRegtestHasNoBackup() {
-        assertEquals("https://mempool.space/signet/api", BitcoinNetwork.Signet.defaultServerUrl)
-        assertEquals("https://blockstream.info/signet/api", BitcoinNetwork.Signet.backupServerUrl)
+    fun signetAsksBlockstreamFirstAndRegtestHasNoBackup() {
+        assertEquals("https://blockstream.info/signet/api", BitcoinNetwork.Signet.defaultServerUrl)
+        assertEquals("https://mempool.space/signet/api", BitcoinNetwork.Signet.backupServerUrl)
         assertEquals("http://10.0.2.2:3000", BitcoinNetwork.Regtest.defaultServerUrl)
         assertNull(BitcoinNetwork.Regtest.backupServerUrl)
     }
@@ -32,8 +32,8 @@ class BitcoinNetworkTest {
         )
         assertEquals(
             listOf(
-                PublicServer("mempool.space", "https://mempool.space/signet/api"),
                 PublicServer("blockstream.info", "https://blockstream.info/signet/api"),
+                PublicServer("mempool.space", "https://mempool.space/signet/api"),
             ),
             BitcoinNetwork.Signet.publicServers,
         )
