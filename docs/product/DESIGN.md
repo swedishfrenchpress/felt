@@ -2311,7 +2311,9 @@ showed.
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
   Why: at zero the keypad offers nothing to do, and a button that only opens
   the keypad onto a zero adds a step that leads nowhere.
-- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+- **Android:** the empty state as it was before 2026-12-10, standing in for the
+  keypad, in Compose (ported 2026-12-07). The address-first Send is not on
+  Android yet. See the parity checklist.
 - **Too little to move in** *(2026-12-09, iOS)*. The empty vault always
   offers Move bitcoin in. When the wallet holds less than the vault's
   minimum plus about the fee of the payment that moves it in, the button
