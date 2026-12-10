@@ -176,7 +176,7 @@ final class WalletEngineServerTests: XCTestCase {
     // MARK: A server that is slow to answer
 
     /// Deleting the wallet starts by closing it. A sync that is waiting for
-    /// the server (which can take the full half-minute timeout) must not make
+    /// the server (which can take the request's full timeout) must not make
     /// the close wait too.
     func testClosingTheWalletDoesNotWaitForTheServer() async throws {
         server = try FakeEsploraServer(holding: true)

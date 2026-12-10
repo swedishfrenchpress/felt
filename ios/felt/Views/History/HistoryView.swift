@@ -234,9 +234,13 @@ struct HistoryView: View {
                 didInitialLoad && !reduceMotion ? FeltMotion.arrival : nil,
                 value: timelineRevision
             )
+            // The wallet and the vault are asked at the same time: neither
+            // answer waits on the other, and the vault looks again by itself
+            // when the wallet's payments change.
             .refreshable {
-                await walletManager.refresh()
-                await shrincs.refresh()
+                async let wallet: Void = walletManager.refresh()
+                async let vault: Void = shrincs.refresh()
+                _ = await (wallet, vault)
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId {

@@ -75,9 +75,13 @@ struct MainWalletView: View {
             // Rows dissolve into the pinned top section as they scroll up, and
             // run on under the tab bar, which fades them itself.
             .scrollEdgeFade(top: topInsetHeight, underTabBar: true)
+            // The wallet and the vault are asked at the same time: neither
+            // answer waits on the other, and the vault looks again by itself
+            // when the wallet's payments change.
             .refreshable {
-                await walletManager.refresh()
-                await shrincs.refresh()
+                async let wallet: Void = walletManager.refresh()
+                async let vault: Void = shrincs.refresh()
+                _ = await (wallet, vault)
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 fixedTopSection
