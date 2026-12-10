@@ -81,6 +81,50 @@ iOS rebuilt the Send tab so that the address comes first and the whole payment i
 
 Outside parity by this checklist's own terms, and so left to the Android design charter: how the big amounts are set (figures, the bitcoin sign, tracking, the amount on the left margin on Send), and the curve of the fade between two faces of a screen. Both changed on iOS in the same pull request. Android keeps its amounts centred on Send, with the recipient's row centred over them (DESIGN-ANDROID.md, Motion, the 2026-12-10 note).
 
+### Found by comparing the code (2026-12-11)
+
+Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The Liquid vault on Bitcoin's main network (SideSwap) is not among them: Android runs the Liquid vault on Liquid Testnet only, by decision. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
+
+**The wallet and Settings**
+
+- [ ] **P1, iOS to Android: Regtest only in a debug build.** iOS offers Regtest only in a debug build in the Simulator, and a wallet left on Regtest opens on Bitcoin anywhere else (`BitcoinNetwork.swift`, `WalletManager.swift`). Android's network picker lists every network in every build (`NetworkPickerSheet.kt`). **Done when:** a release build never offers Regtest and a wallet left on it opens on Bitcoin; a debug build still offers it, since `adb reverse` lets a phone reach the computer's server.
+
+- [ ] **P1, iOS to Android: Pull to refresh is a quick sync, and Settings has Rescan wallet.** iOS syncs the addresses it has handed out on a pull, and the pull ends when the balance and the payments are in; Settings, Backup & Restore offers Rescan wallet, the restore's full scan without the words (`WalletManager.refresh`, `scanForFunds`, `BackupSettingsSection.swift`). History syncs once when it opens. Android runs the full scan on every pull and has no Rescan wallet (`WalletManager.kt` `refresh`). **Done when:** a pull on Home or History is a sync, Rescan wallet runs the full scan with "Looking for your bitcoin" and ends on the balance or Try Again, and History syncs on open.
+
+- [ ] **P2, iOS to Android: A new receive address is kept.** iOS keeps the address "Use new address" gave until it is used, across tabs and launches. Android holds it on the screen only, and leaving the tab shows the lowest unused one again (`ReceiveScreen.kt`). **Done when:** the address on Receive stays the same until it is paid or replaced.
+
+- [ ] **P2, iOS to Android: A failed scan during onboarding offers Back.** iOS shows Back beside Try Again when the restore cannot reach the server. Android offers only Try Again, and the system's Back does nothing there (`OnboardingScreen.kt`). **Done when:** Back returns to the words.
+
+- [ ] **P2, iOS to Android: Settings answers as iOS does.** Saving a server, choosing a public one or "Use default" shows "Saved" with a haptic; a finished restore scan gives a success haptic; Settings rows give a selection tick; a failed restore in Settings says the error's own words (`SettingsView.swift`). Android has none of these and always blames the server (`ServerScreen.kt`, `RestoreWalletFlow.kt`). **Done when:** each of these matches iOS.
+
+- [ ] **P2, iOS to Android: Nothing shows empty or jumps while loading.** iOS holds a placeholder card on Receive until the address is there, holds the receipt's fiat line before the price arrives, shows History's empty state only once the history has been read, and syncs two seconds after a send, once the server has the payment. Android shows a blank Receive, moves the receipt when the price lands, can show "No Activity Yet" before the history loads, and syncs at once after a send. **Done when:** none of these show on Android.
+
+- [ ] **P2, iOS to Android: Receive and Home share one payment's moment.** iOS buzzes on Receive when a payment is first seen and when it confirms, and Home does not replay "+N" for a payment the Receive tab already showed landing (`ReceiveView.swift`, `HomeArrival.swift`). Android has no "seen" buzz and Home replays it. **Done when:** a payment watched on Receive is felt there and not again on Home.
+
+- [ ] **P2, iOS to Android: The words match.** The restore subhead is "Enter your 12 words, one at a time." and a bad phrase shows "That's not a valid seed phrase." as a title over its line (`copy-guidance.md`, Seed entry); History's filters read "All transactions", "Pending only", "Completed only"; the Wallet tab's scan button reads "Scan QR Code". **Done when:** Android says the same.
+
+**Vault moves in the wallet's lists**
+
+- [ ] **P1, iOS to Android: A vault move reads as a vault move.** iOS titles a Bitcoin vault move "Moved into vault" or "Moved out of vault" with the vault's mark and no plus or minus, gives it a receipt with the padlock grid, the vault's level, the trip's other half and what came back, and finds it when "vault" is searched (`VaultMove.swift`, `TransactionRowView.swift`, `TransactionDetailView.swift`, `HistoryView.swift`). Android shows it as an ordinary payment. **Done when:** rows, receipts and search treat vault moves as iOS does.
+
+- [ ] **P1, iOS to Android: Bitcoin coming back from the vault is not announced as received.** iOS gives a move back no "+N", no haptic and no announcement (`WalletManager.swift`). Android announces it as money received (`WalletManager.kt`). **Done when:** a move back is quiet on Home.
+
+- [ ] **P1, iOS to Android: Liquid vault payments are in Recent activity and History.** iOS lists them with their own receipt and the folded Blockstream timeline (`MainWalletView.swift`, `HistoryView.swift`, `TransactionDetailView.swift`). Android lists wallet payments only. **Done when:** Liquid vault moves appear on Home and in History with a receipt.
+
+**The vault screens**
+
+- [ ] **P1, iOS to Android: Not Enough to Move In.** iOS keeps Move bitcoin in on the empty vault and opens `VaultShortfallSheet` when the wallet holds less than the minimum plus the fee of moving in: In your wallet, Fee to move in, Still needed, and Receive bitcoin. Android checks the minimum without the fee and turns the button into Receive bitcoin (`VaultRules.kt`). **Done when:** Android matches, fee included (DESIGN.md, Too little to move in).
+
+- [ ] **P1, iOS to Android: The Bitcoin vault ends on Move complete.** iOS ends a move on Move complete with Back to Home, resets when the screen is left, and notifies when the move lands (`VaultView.swift`, `VaultMoveNotifier.swift`). Android ends on Done and notifies for the Liquid vault only. **Done when:** both vaults end and notify as on iOS.
+
+- [ ] **P2, iOS to Android: Espresso's check is three timed steps under the block card.** iOS shows In a Bitcoin block, On Espresso's list and Spend checked, each with its time, right under the block card (`EspressoCheckSection.swift`, `VaultView.swift`). Android has the older accordion with summary lines, below the payment rows. **Done when:** Android shows the three steps in the same place (DESIGN.md, Espresso's check).
+
+- [ ] **P2, iOS to Android: The Liquid vault's two extras.** iOS offers Deposit L-BTC directly on the empty Liquid vault (a sheet with the address's code and Copy), and Statistics for nerds with Copy Blockstream's transaction JSON in the opened timeline card (`ShrincsVaultView.swift`, `ShrincsMoveTimelineCard.swift`, `BlockstreamCheck.swift`). Android has neither. **Done when:** both are on Android.
+
+- [ ] **P2, iOS to Android: The vault on show is remembered, and the empty vault stands alone.** iOS remembers which vault was last shown across launches, and shows the empty Bitcoin vault's title with no line under it (DESIGN.md, Empty states). Android opens on the Bitcoin vault each time and keeps the "Bitcoin here is locked by hashes" line. **Done when:** both match iOS.
+
+Known and kept for now: each request to the server may take 30 seconds on Android against the 15 PRODUCT.md gives. The code keeps 30 on purpose, because Android's client tries a server's addresses one after another (`BdkWalletEngine.kt`, `SERVER_TIMEOUT_SECONDS`). Whether to change it is the owner's call.
+
 ### Send — ecash and locked ecash
 
 - [x] **[P1 · iOS → Android] Support fiat-primary entry when creating ecash.** iOS allows sat-denominated ecash to be entered in the preferred fiat unit; Android’s ecash keypad always uses sats. **Done when:** Android entry, validation, Send Max, and the generated amount honor the saved primary unit.
