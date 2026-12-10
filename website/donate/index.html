@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
-<link rel="stylesheet" href="/styles.css?v=83">
+<link rel="stylesheet" href="/styles.css?v=84">
 <script>
   document.documentElement.classList.add("js");
   // The Tulip theme, before first paint: kept from the last page or visit,
@@ -70,7 +70,8 @@
 
   <!-- One card, like the app's receive screen: the coin above it, and for
        bitcoin a switch between on-chain, Lightning and a silent payment.
-       Each QR code is drawn in felt's cells by the script at the end. -->
+       Each QR code is drawn in felt's cells, on a canvas, by the script at
+       the end. -->
   <section class="wrap give" aria-label="Donate">
     <div class="give-coins" role="group" aria-label="Coin">
       <button type="button" aria-pressed="true" data-coin="btc">Bitcoin</button>
@@ -78,8 +79,8 @@
       <button type="button" aria-pressed="false" data-coin="eth">Ethereum</button>
       <button type="button" aria-pressed="false" data-coin="sol">Solana</button>
     </div>
-    <div class="give-card">
-      <div class="give-code" id="give-code"></div>
+    <div class="give-card btc">
+      <div class="give-code"><canvas id="give-code" role="img" aria-label="QR code for Bitcoin on-chain"></canvas></div>
       <div class="give-side">
         <div class="give-seg" id="give-seg" role="group" aria-label="How to send bitcoin">
           <span class="give-seg-thumb" aria-hidden="true"></span>
@@ -87,10 +88,12 @@
           <button type="button" aria-pressed="false" data-way="ln">Lightning</button>
           <button type="button" aria-pressed="false" data-way="sp">Silent payment</button>
         </div>
-        <div aria-live="polite">
-          <h2 class="give-name" id="give-name">Bitcoin on-chain</h2>
-          <p class="give-addr" id="give-addr">bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv</p>
-        </div>
+        <h2 class="give-name" id="give-name">Bitcoin on-chain</h2>
+        <p class="give-addr" id="give-addr">bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv</p>
+        <!-- What a screen reader hears when the coin or the way changes: its
+             name only, since an address read out character by character is
+             long and the page shows it. -->
+        <p class="give-say" id="give-say" aria-live="polite"></p>
         <button type="button" class="btn give-copy" id="give-copy"><span class="say">Copy address</span><span class="done">Copied</span></button>
       </div>
     </div>
@@ -184,9 +187,12 @@
       eth: { name: "Ethereum", addr: "0xC2351579069dc05891184881293ba2FE004d61EC" },
       sol: { name: "Solana", addr: "GXboDukz2N1asuLP63aYRm2Za3eUgAjV1Ucge7fVVNek" }
     };
-    var code = document.getElementById("give-code");
+    var canvas = document.getElementById("give-code");
     var nameEl = document.getElementById("give-name");
     var addrEl = document.getElementById("give-addr");
+    var sayEl = document.getElementById("give-say");
+    var card = document.querySelector(".give-card");
+    var drawn = false;
     var copy = document.getElementById("give-copy");
     var seg = document.getElementById("give-seg");
     var thumb = seg.querySelector(".give-seg-thumb");
@@ -197,43 +203,342 @@
 
     // Dark modules as felt's rounded cells on a light tile, the light ones
     // as faint cells, and the three corner marks drawn whole so any camera
-    // finds them. A new code lights its cells in a scatter: slower the first
-    // time, quick on a switch.
-    function draw(id, build) {
-      var n = CODES[id][0], hex = CODES[id][1], m = 4, S = n + 2 * m;
-      var dark = function (r, c) { var i = r * n + c; return (parseInt(hex[i >> 2], 16) >> (3 - (i & 3))) & 1; };
-      var eye = function (r, c) { return (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7); };
-      var on = "", off = "", eyes = "";
-      for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
-        if (eye(r, c)) continue;
-        var x = (c + m + 0.08).toFixed(2), y = (r + m + 0.08).toFixed(2);
-        if (dark(r, c)) on += '<rect class="on" x="' + x + '" y="' + y + '" width=".84" height=".84" rx=".25" style="--d:' + Math.random().toFixed(2) + '"/>';
-        else off += '<rect class="off" x="' + x + '" y="' + y + '" width=".84" height=".84" rx=".25"/>';
+    // finds them. The first code grows out from the middle of the tile. When
+    // the code changes, the corner marks hold, the lit cells fold away to
+    // the middle, and the new code's cells grow back out from it. Where the
+    // new code has more or fewer modules, the marks glide to their new
+    // places. With Reduce Motion nothing moves: the old code fades into the
+    // new one.
+    //
+    // Every size is worked out from the clock, with nothing carried from
+    // frame to frame, so a change made part way through another carries on
+    // from where each cell is. A cell in motion is one stamp of a small
+    // picture of a cell; once it has landed it is drawn sharp, once, on its
+    // code's own layer, so a frame costs little however many modules the
+    // code has. The few canvases it needs are made once and reused, since
+    // Safari on a phone has little memory for them and frees them late.
+    var view = (function () {
+      var ctx = canvas.getContext("2d");
+      var QUIET = 4;                  // the quiet zone, in modules
+      var CELL = 0.84, ROUND = 0.25;  // a cell's side and corner, in modules
+      var FAINT = 0.07;               // an unlit cell
+      // In milliseconds: how long a cell takes to leave and to grow, how far
+      // apart the first and the last cell start, how long the new code waits
+      // for the old one, how long a lattice takes to fade, and the Reduce
+      // Motion crossfade. The last cell of a switch lands at 460ms; the first
+      // code of a visit grows a little slower. The spring is the corner
+      // marks' glide, as its natural frequency.
+      var OUT = 110, OUT_SPREAD = 40, WAIT = 90, GROW = 240, GROW_SPREAD = 130, FIRST = 1.35, FIELD = 160, FADE = 200, SPRING = 21;
+
+      var parsed = {}, made = {};     // codes read once; lattices and stamps for this size of canvas
+      var gens = [];                  // every code on the tile, arriving or leaving
+      var fields = {};                // the faint lattice for each size of code
+      var eye = null;                 // the corner marks' module pitch, on a spring
+      var fade = null;                // the Reduce Motion crossfade, while it runs
+      var raf = 0;
+      // Kept for the life of the page: the landed cells of the code on show,
+      // and for the crossfade the code fading out and the one fading in.
+      var layer = sheet(0), pen = layer.getContext("2d");
+      var ghost = sheet(0), ghostPen = ghost.getContext("2d");
+      var frame = sheet(0), framePen = frame.getContext("2d");
+
+      function inEye(r, c, n) { return (r < 7 && c < 7) || (r < 7 && c >= n - 7) || (r >= n - 7 && c < 7); }
+      function parse(id) {
+        if (parsed[id]) return parsed[id];
+        var n = CODES[id][0], hex = CODES[id][1], lit = [];
+        for (var r = 0; r < n; r++) for (var c = 0; c < n; c++) {
+          if (inEye(r, c, n)) continue;
+          var i = r * n + c;
+          if ((parseInt(hex[i >> 2], 16) >> (3 - (i & 3))) & 1) lit.push(r, c);
+        }
+        return (parsed[id] = { n: n, lit: lit });
       }
-      [[0, 0], [0, n - 7], [n - 7, 0]].forEach(function (p) {
-        eyes += '<g class="eye"><rect class="ring" x="' + (p[1] + m + 0.5) + '" y="' + (p[0] + m + 0.5) + '" width="6" height="6" rx="1.7"/>' +
-          '<rect class="on" x="' + (p[1] + m + 2.08) + '" y="' + (p[0] + m + 2.08) + '" width="2.84" height="2.84" rx=".8" style="--d:0"/></g>';
-      });
-      code.innerHTML = '<svg class="qr' + (build && !still.matches ? " build" + (build === "quick" ? " quick" : "") : "") + '" viewBox="0 0 ' + S + " " + S + '" role="img" aria-label="QR code for ' + WAYS[id].name + '">' +
-        '<rect class="tile" width="' + S + '" height="' + S + '" rx="' + (S * 0.075).toFixed(2) + '"/>' + off + on + eyes + "</svg>";
-    }
+
+      // A code on its way in. Each cell's rank is how far it stands from the
+      // middle of the tile, from 0 to 1: the nearest grow first.
+      function arrive(id, now, wait, slow) {
+        var code = parse(id), n = code.n, p = 1 / (n + 2 * QUIET), k = code.lit.length / 2;
+        var g = { n: n, p: p, k: k, live: true, x: new Float32Array(k), y: new Float32Array(k), rank: new Float32Array(k),
+          v0: new Float32Array(k), to: new Float32Array(k), t0: new Float64Array(k), dur: new Float32Array(k), end: 0,
+          landed: new Uint8Array(k), anchor: null };
+        for (var i = 0; i < k; i++) {
+          var x = g.x[i] = (code.lit[2 * i + 1] + QUIET + 0.5) * p, y = g.y[i] = (code.lit[2 * i] + QUIET + 0.5) * p;
+          g.rank[i] = Math.sqrt((x - 0.5) * (x - 0.5) + (y - 0.5) * (y - 0.5)) / (n * p * Math.SQRT1_2);
+          g.to[i] = 1;
+          g.t0[i] = now + wait + g.rank[i] * GROW_SPREAD * slow;
+          g.dur[i] = GROW * slow;
+        }
+        g.end = now + wait + (GROW_SPREAD + GROW) * slow;
+        return g;
+      }
+
+      // A code on its way out: each cell shrinks from the size it has now,
+      // the farthest from the middle first.
+      function leave(g, now) {
+        for (var i = 0; i < g.k; i++) {
+          g.v0[i] = size(g, i, now);
+          g.to[i] = 0;
+          g.t0[i] = now + (1 - g.rank[i]) * OUT_SPREAD;
+          g.dur[i] = OUT;
+        }
+        g.live = false;
+        g.end = now + OUT_SPREAD + OUT;
+      }
+
+      // A cell's size at a moment, from 0 to 1. Both ways it moves fastest
+      // at the start and settles, so a tap is answered at once.
+      function size(g, i, t) {
+        var u = (t - g.t0[i]) / g.dur[i];
+        if (u <= 0) return g.v0[i];
+        if (u >= 1) return g.to[i];
+        var e = g.live ? 1 - Math.pow(1 - u, 4) : 1 - Math.pow(1 - u, 3);
+        return g.v0[i] + (g.to[i] - g.v0[i]) * e;
+      }
+
+      // The corner marks' pitch: a spring with no overshoot, so a change part
+      // way through a glide keeps its speed.
+      function pitch(t) {
+        var dt = Math.max(0, (t - eye.t0) / 1000);
+        var a = eye.x0 - eye.to, b = eye.v0 + SPRING * a, e = Math.exp(-SPRING * dt);
+        return { x: eye.to + (a + b * dt) * e, v: (b - SPRING * (a + b * dt)) * e, done: dt > 0.6 || (a === 0 && b === 0) };
+      }
+
+      function square(path, x, y, s, r) {
+        path.moveTo(x + r, y);
+        path.arcTo(x + s, y, x + s, y + s, r);
+        path.arcTo(x + s, y + s, x, y + s, r);
+        path.arcTo(x, y + s, x, y, r);
+        path.arcTo(x, y, x + s, y, r);
+        path.closePath();
+      }
+      function sheet(side) {
+        var c = document.createElement("canvas");
+        c.width = c.height = side;
+        return c;
+      }
+      // A canvas set to nothing gives its memory back at once.
+      function free(c) { c.width = c.height = 0; }
+      function fit(c, W) { if (c.width !== W) c.width = c.height = W; else c.getContext("2d").clearRect(0, 0, W, W); }
+      // A lattice that has faded out is kept: there are only four sizes of
+      // code, so the page never holds more than four.
+      function dropField(n) { delete fields[n]; }
+      // One cell of a code's size, to stamp at any scale while it moves.
+      function stamp(n, W) {
+        var key = "cell" + n;
+        if (made[key]) return made[key];
+        var p = W / (n + 2 * QUIET), s = CELL * p, c = sheet(Math.ceil(s) + 2), pen = c.getContext("2d");
+        pen.beginPath();
+        square(pen, (c.width - s) / 2, (c.width - s) / 2, s, ROUND * p);
+        pen.fill();
+        return (made[key] = c);
+      }
+      // Every cell of a code's size but the corner marks, stamped once.
+      function lattice(n, W) {
+        var key = "field" + n;
+        if (made[key]) return made[key];
+        var c = sheet(W), pen = c.getContext("2d"), p = W / (n + 2 * QUIET), dot = stamp(n, W), half = dot.width / 2;
+        for (var row = 0; row < n; row++) for (var col = 0; col < n; col++) {
+          if (inEye(row, col, n)) continue;
+          pen.drawImage(dot, (col + QUIET + 0.5) * p - half, (row + QUIET + 0.5) * p - half);
+        }
+        return (made[key] = c);
+      }
+
+      // The tile at a moment, onto c. It answers whether anything is still
+      // moving.
+      function paint(c, t) {
+        var W = canvas.width, busy = false;
+        c.clearRect(0, 0, W, W);
+
+        Object.keys(fields).forEach(function (n) {
+          var f = fields[n], u = Math.min(1, Math.max(0, (t - f.t0) / f.dur)), a = f.a0 + (f.to - f.a0) * u;
+          if (u < 1) busy = true;
+          else if (f.to === 0) { dropField(n); return; }
+          if (a <= 0) return;
+          c.globalAlpha = FAINT * a;
+          c.drawImage(lattice(+n, W), 0, 0);
+        });
+        c.globalAlpha = 1;
+
+        gens = gens.filter(function (g) { return g.live || t < g.end; });
+        gens.forEach(function (g) {
+          if (t < g.end) busy = true;
+          var dot = stamp(g.n, W), half = dot.width / 2, side = CELL * g.p * W, landing = false;
+          if (g.live && layer.width !== W) {
+            layer.width = layer.height = W;
+            g.landed.fill(0);
+          }
+          for (var i = 0; i < g.k; i++) {
+            if (g.landed[i] && g.live) continue;
+            if (g.live && t >= g.t0[i] + g.dur[i]) {
+              if (!landing) { landing = true; pen.beginPath(); }
+              square(pen, g.x[i] * W - side / 2, g.y[i] * W - side / 2, side, side * ROUND / CELL);
+              g.landed[i] = 1;
+              continue;
+            }
+            var h = half * size(g, i, t);
+            if (h < 0.3) continue;
+            c.drawImage(dot, g.x[i] * W - h, g.y[i] * W - h, 2 * h, 2 * h);
+          }
+          if (landing) pen.fill();
+          if (g.live) c.drawImage(layer, 0, 0);
+        });
+
+        // The corner marks. While they glide, each clears its own square
+        // first, so no cell shows through a mark that is passing over it.
+        var sp = pitch(t), e = sp.x * W;
+        if (!sp.done) busy = true;
+        c.fillStyle = c.strokeStyle = "#000";
+        c.lineWidth = e;
+        [[QUIET * e, QUIET * e], [W - (QUIET + 7) * e, QUIET * e], [QUIET * e, W - (QUIET + 7) * e]].forEach(function (o) {
+          if (!sp.done) c.clearRect(o[0], o[1], 7 * e, 7 * e);
+          c.beginPath();
+          square(c, o[0] + 0.5 * e, o[1] + 0.5 * e, 6 * e, 1.7 * e);
+          c.stroke();
+          c.beginPath();
+          square(c, o[0] + 2.08 * e, o[1] + 2.08 * e, 2.84 * e, 0.8 * e);
+          c.fill();
+        });
+        return busy;
+      }
+
+      // One frame on the page's canvas.
+      function draw() {
+        var t = performance.now(), W = canvas.width;
+        if (!W || !eye) return false;
+        // The first code's clock starts on the first frame drawn, not when
+        // the script ran, so a slow page load cuts nothing from its entrance.
+        gens.forEach(function (g) {
+          if (g.anchor == null) return;
+          var d = t - g.anchor;
+          for (var i = 0; i < g.k; i++) g.t0[i] += d;
+          g.end += d;
+          g.anchor = null;
+        });
+        if (!fade) return paint(ctx, t);
+        // The crossfade: the old code at falling strength and the new at
+        // rising, added together, so a cell both share stays solid.
+        if (frame.width !== W) frame.width = frame.height = W;
+        var busy = paint(framePen, t), u = Math.min(1, (t - fade.t0) / FADE);
+        ctx.clearRect(0, 0, W, W);
+        ctx.globalAlpha = 1 - u;
+        ctx.drawImage(ghost, 0, 0);
+        ctx.globalCompositeOperation = "lighter";
+        ctx.globalAlpha = u;
+        ctx.drawImage(frame, 0, 0);
+        ctx.globalCompositeOperation = "source-over";
+        ctx.globalAlpha = 1;
+        if (u < 1) return true;
+        fade = null;
+        free(ghost);
+        free(frame);
+        return busy;
+      }
+      function run() {
+        if (raf) return;
+        raf = requestAnimationFrame(function tick() { raf = 0; if (draw()) raf = requestAnimationFrame(tick); });
+      }
+
+      function show(id) {
+        var now = performance.now(), first = !gens.length, p = 1 / (parse(id).n + 2 * QUIET);
+        if (still.matches) {
+          var W = canvas.width;
+          if (!first && W) {
+            fit(ghost, W);
+            ghostPen.drawImage(canvas, 0, 0);
+            fade = { t0: now };
+          }
+          var g = arrive(id, now - 1e6, 0, 1);
+          gens = [g];
+          Object.keys(fields).forEach(function (n) { if (+n !== g.n) dropField(n); });
+          fields[g.n] = { a0: 1, to: 1, t0: now, dur: 1 };
+          eye = { x0: p, v0: 0, to: p, t0: now };
+          pen.clearRect(0, 0, layer.width, layer.height);
+          draw();
+          run();
+          return;
+        }
+        fade = null;
+        gens.forEach(function (g) { if (g.live) leave(g, now); });
+        var next = arrive(id, now, first ? 0 : WAIT, first ? FIRST : 1);
+        if (first) next.anchor = now;
+        pen.clearRect(0, 0, layer.width, layer.height);
+        gens.push(next);
+        Object.keys(fields).forEach(function (n) {
+          var f = fields[n], u = Math.min(1, Math.max(0, (now - f.t0) / f.dur)), a = f.a0 + (f.to - f.a0) * u;
+          var to = +n === next.n ? 1 : 0;
+          if (to !== f.to) fields[n] = { a0: a, to: to, t0: now, dur: FIELD };
+        });
+        if (!fields[next.n]) fields[next.n] = { a0: first ? 1 : 0, to: 1, t0: now + (first ? 0 : FIELD * 0.5), dur: FIELD };
+        if (first || !eye) eye = { x0: p, v0: 0, to: p, t0: now };
+        else { var sp = pitch(now); eye = { x0: sp.x, v0: sp.v, to: p, t0: now }; }
+        run();
+      }
+
+      // The canvas keeps one pixel for each of the screen's, whatever its
+      // size and the page's zoom.
+      function resize() {
+        var w = Math.round(canvas.clientWidth * Math.min(3, window.devicePixelRatio || 1));
+        if (!w || w === canvas.width) return;
+        canvas.width = canvas.height = w;
+        Object.keys(made).forEach(function (k) { free(made[k]); });
+        made = {};
+        fade = null;
+        free(ghost);
+        free(frame);
+        draw();
+        run();
+      }
+      resize();
+      if ("ResizeObserver" in window) new ResizeObserver(resize).observe(canvas);
+      addEventListener("resize", resize);
+
+      return { show: show };
+    })();
 
     // The address in groups of four to check by eye. The groups are spans
     // with no spaces between them, so a selection still copies clean.
-    function show(id, build) {
-      var w = WAYS[id];
-      shown = id;
-      draw(id, build);
-      nameEl.textContent = w.name;
-      addrEl.classList.toggle("plain", !!w.plain);
-      addrEl.textContent = "";
+    function fillAddr(el, w) {
+      el.classList.toggle("plain", !!w.plain);
+      el.textContent = "";
       // A Lightning address may break before its @ and after a dot.
       (w.plain ? w.addr.replace(/@/g, "\n@").replace(/\./g, ".\n").split("\n") : w.addr.match(/.{1,4}/g)).forEach(function (part, i) {
-        if (i) addrEl.appendChild(document.createElement("wbr"));
+        if (i) el.appendChild(document.createElement("wbr"));
         var s = document.createElement("span");
         s.textContent = part;
-        addrEl.appendChild(s);
+        el.appendChild(s);
       });
+    }
+
+    // Every name and every address is also laid, unseen, in the same place
+    // as the one on show, so each takes the room of the longest at any width
+    // and nothing under it moves when the coin or the way changes.
+    function stack(el, fill) {
+      var live = document.createElement("span");
+      el.textContent = "";
+      el.appendChild(live);
+      Object.keys(WAYS).forEach(function (id) {
+        var s = document.createElement("span");
+        s.className = "unseen";
+        s.setAttribute("aria-hidden", "true");
+        fill(s, WAYS[id]);
+        el.appendChild(s);
+      });
+      return live;
+    }
+    var nameLive = stack(nameEl, function (el, w) { el.textContent = w.name; });
+    var addrLive = stack(addrEl, fillAddr);
+
+    function show(id) {
+      var w = WAYS[id];
+      shown = id;
+      view.show(id);
+      canvas.setAttribute("aria-label", "QR code for " + w.name);
+      nameLive.textContent = w.name;
+      // Said on a change, not when the page first draws.
+      if (drawn) sayEl.textContent = w.name;
+      drawn = true;
+      fillAddr(addrLive, w);
       copy.querySelector(".say").textContent = w.copy || "Copy address";
       copy.classList.remove("copied");
     }
@@ -250,7 +555,7 @@
         ways.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
         place();
         btcWay = b.getAttribute("data-way");
-        show(btcWay, "quick");
+        show(btcWay);
       });
     });
     coins.forEach(function (b) {
@@ -258,7 +563,8 @@
         coins.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
         var btc = b.getAttribute("data-coin") === "btc";
         seg.classList.toggle("off", !btc);
-        show(btc ? btcWay : b.getAttribute("data-coin"), "quick");
+        card.classList.toggle("btc", btc);
+        show(btc ? btcWay : b.getAttribute("data-coin"));
         place();
       });
     });
@@ -274,7 +580,7 @@
       // copy command; if that fails too, the address stays selected to copy.
       var pick = function () {
         var range = document.createRange();
-        range.selectNodeContents(addrEl);
+        range.selectNodeContents(addrLive);
         var sel = getSelection();
         sel.removeAllRanges();
         sel.addRange(range);
@@ -286,7 +592,7 @@
       else pick();
     });
 
-    show("chain", true);
+    show("chain");
     place();
     if ("ResizeObserver" in window) new ResizeObserver(place).observe(seg);
     requestAnimationFrame(function () { requestAnimationFrame(function () { seg.classList.add("ready"); }); });

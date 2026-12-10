@@ -29,8 +29,19 @@ is shown with recordings from the app. No build step.
   page under felt. One card like the app's receive screen: the coin above it
   (Bitcoin, Monero, Ethereum, Solana), and for bitcoin a switch between
   On-chain, Lightning and Silent payment, in that order. Each QR code is
-  drawn in felt's cells by the page's script, from module grids made by
-  `dev/donate/make-codes.mjs`. When an address changes, change it in the
+  drawn in felt's cells by the page's script, on a canvas, from module grids
+  made by `dev/donate/make-codes.mjs`. When the coin or the way changes, the
+  three corner marks hold, the lit cells fold away to the middle of the tile
+  and the new code's cells grow back out from it; where the new code has more
+  or fewer modules, the marks glide to their new places. A change made part
+  way through another carries on from where each cell is. With Reduce Motion
+  nothing moves: the old code fades into the new one. Nothing else on the
+  card moves either: every name and address is also laid, unseen, where the
+  one on show is, so each keeps the room of the longest, and the bitcoin
+  switch keeps its room when hidden. On phones the card is one column: the
+  code, one slot holding the bitcoin switch for Bitcoin and the coin's name
+  for the others, Copy, then the address. A screen reader hears only the
+  name when the coin or the way changes. When an address changes, change it in the
   page's script and its no-script list, run that script again, paste its
   CODES block in, and scan every code before it goes live. The Lightning
   code holds the address's LNURL, which more wallets read. In the Tulip
