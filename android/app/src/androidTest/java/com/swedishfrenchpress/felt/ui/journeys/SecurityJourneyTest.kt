@@ -100,6 +100,31 @@ class SecurityJourneyTest {
         robot.pressSystemBack().awaitTag(UiTestTags.SettingsScreen)
     }
 
+    /**
+     * Settings, Backup & Restore, Rescan wallet: the restore's full scan
+     * without the words. A server that cannot be reached offers Try Again;
+     * the search ends on the balance.
+     */
+    @Test fun rescanWalletLooksForTheBitcoinAgainWithoutTheWords() {
+        fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory)
+        val app = fixture!!
+        compose.runOnIdle { app.engine.serverReachable = false }
+        robot.awaitTag(UiTestTags.WalletScreen).tapDescription("Settings")
+            .tapText("Backup & Restore").tapText("Rescan wallet")
+            .awaitTag(UiTestTags.RescanScreen)
+            .awaitText("Try Again")
+        assertEquals(0, app.engine.fullScanCount)
+
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapText("Try Again")
+            .awaitText("Rescan complete")
+            .awaitText("Your balance is up to date.")
+            .tapText("Done")
+            .awaitText("Backup seed phrase")
+        assertEquals(1, app.engine.fullScanCount)
+        assertEquals(AppTestFixture.FundedBalance, app.container.walletManager.state.value.balance)
+    }
+
     @Test fun restoringTheSameSeedLooksAgainWithoutReplacingTheWallet() {
         fixture = AppTestFixture.launch(FixtureMode.FundedWithHistory)
         val app = fixture!!

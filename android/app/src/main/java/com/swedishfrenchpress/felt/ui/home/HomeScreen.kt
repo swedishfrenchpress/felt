@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -204,8 +205,12 @@ fun HomeScreen(
                 refreshing = true
                 scope.launch {
                     try {
-                        walletManager.refresh()
-                        shrincsVault?.refresh()
+                        // The wallet and the vault are asked at the same
+                        // time: neither answer waits on the other.
+                        coroutineScope {
+                            launch { walletManager.refresh() }
+                            launch { shrincsVault?.refresh() }
+                        }
                     } finally {
                         refreshing = false
                     }
@@ -446,7 +451,7 @@ private fun PinnedTop(
             ) {
                 ToolbarIcon(
                     imageVector = Icons.Outlined.CropFree,
-                    contentDescription = "Scan QR",
+                    contentDescription = "Scan QR Code",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

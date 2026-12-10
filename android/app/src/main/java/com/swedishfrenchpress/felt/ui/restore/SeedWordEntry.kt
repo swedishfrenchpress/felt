@@ -98,9 +98,9 @@ object SeedEntryCopy {
     const val SUBHEAD = "Enter your 12 words, one at a time."
     const val COMPLETE = "All 12 words verified."
     const val REJECTED = "Not a seed word. Check the spelling."
-    const val CHECKSUM =
-        "That's not a valid seed phrase. One of the words is probably mistyped. " +
-            "Tap any word below to fix it."
+    /** A checksum failure's title, with [CHECKSUM_BODY] under it. */
+    const val CHECKSUM_TITLE = "That's not a valid seed phrase."
+    const val CHECKSUM_BODY = "One of the words is probably mistyped. Tap any word below to fix it."
     const val PASTE_LINK = "Paste seed phrase"
     const val PASTE_UNUSABLE = "Nothing in the clipboard looked like a seed phrase."
 
@@ -111,8 +111,11 @@ object SeedEntryCopy {
         "Pasted 12 words, but word ${index + 1} isn't in the list."
 }
 
-/** A host-supplied message that replaces the default helper line. */
-data class SeedEntryNotice(val text: String, val severity: NoticeSeverity)
+/**
+ * A host-supplied message that replaces the default helper line, under its
+ * own [title] when it has one.
+ */
+data class SeedEntryNotice(val text: String, val severity: NoticeSeverity, val title: String? = null)
 
 // ---------------------------------------------------------------------------
 // State
@@ -305,7 +308,7 @@ fun SeedWordEntryField(
 private fun HelperLine(state: SeedPhraseEntryState, rejected: Boolean) {
     val notice = state.notice
     when {
-        notice != null -> InlineNotice(text = notice.text, severity = notice.severity)
+        notice != null -> InlineNotice(text = notice.text, severity = notice.severity, title = notice.title)
         rejected -> InlineNotice(text = SeedEntryCopy.REJECTED, severity = NoticeSeverity.Caution)
         // Idle shows nothing — the keyboard's Next key already teaches the
         // commit, so the line only speaks when it has news.

@@ -40,6 +40,7 @@ import com.swedishfrenchpress.felt.ui.send.SendScreen
 import com.swedishfrenchpress.felt.ui.settings.AppLockScreen
 import com.swedishfrenchpress.felt.ui.settings.BackupRestoreScreen
 import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
+import com.swedishfrenchpress.felt.ui.settings.RescanWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
@@ -123,6 +124,7 @@ internal fun CashuNavHost(
                 onOpenTransaction = { transaction -> receiptTransaction = transaction },
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
+                shrincsVault = container.shrincsVault,
             )
         }
         composable(Routes.VAULT) {
@@ -168,7 +170,15 @@ internal fun CashuNavHost(
                 appLockManager = container.appLockManager,
                 onClose = { navController.popBackStack() },
                 onOpenRestore = { navController.navigate(Routes.SETTINGS_RESTORE) },
+                onOpenRescan = { navController.navigate(Routes.SETTINGS_RESCAN) },
                 contentPadding = contentPadding,
+            )
+        }
+        composable(Routes.SETTINGS_RESCAN) {
+            RescanWalletScreen(
+                walletManager = container.walletManager,
+                settingsManager = container.settingsManager,
+                onClose = { navController.popBackStack() },
             )
         }
         composable(Routes.SETTINGS_RESTORE) {

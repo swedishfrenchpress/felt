@@ -119,6 +119,26 @@ class MainActivityJourneyTest {
         assertEquals(1, app.engine.fullScanCount)
     }
 
+    /** iOS offers Back beside Try Again: the words are still there to check. */
+    @Test
+    fun restoreThatCannotReachTheServerCanGoBackToTheWords() {
+        val app = launch(FixtureMode.EmptyWallet) { it.serverReachable = false }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapText("Restore Wallet")
+            .tapText("Use Seed Phrase")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Continue")
+            .awaitText("Try Again")
+            .tapDescription("Back")
+            .awaitText("Enter your 12 words")
+
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapText("Continue")
+            .awaitText("Wallet restored.")
+        assertEquals(1, app.engine.fullScanCount)
+    }
+
     @Test
     @Compatibility
     fun bottomBarOpensOnWalletAndReachesReceiveAndSend() {

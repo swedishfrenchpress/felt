@@ -41,6 +41,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -88,6 +89,9 @@ internal const val COPIED_ADDRESS_MESSAGE = "Copied Bitcoin address"
 /** How long Copy reads "Copied" after a tap. */
 private const val COPIED_LABEL_MS = 1_500L
 
+/** As long as a native SegWit address, which is what the wallet hands out. */
+private val ADDRESS_PLACEHOLDER = "0".repeat(42)
+
 /**
  * The payment that reached [address], as the tab shows it: pending until its
  * first block. A payment the wallet sent itself counts, since it used the
@@ -104,8 +108,11 @@ internal fun receivedPayment(transactions: List<WalletTransaction>, address: Str
 
 /**
  * The Receive tab: an address ready to be paid, with no steps before it. Each
- * time the tab opens it shows the wallet's next unused address, so an address
- * that has been paid is never offered again.
+ * time the tab opens it shows the address the wallet keeps for it: the one
+ * "Use new address" gave while nobody has paid it, otherwise the next unused
+ * one, so an address that has been paid is never offered again. Until the
+ * wallet has an address, an empty card and the address's two lines hold
+ * their places, so nothing moves when it lands.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -274,7 +281,6 @@ fun ReceiveScreen(
             )
         },
     ) { padding ->
-        if (address == null) return@Scaffold
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -306,7 +312,7 @@ fun ReceiveScreen(
                                     status = payment,
                                     amountLabel = formatter.satsParts(payment.amount, settings.useBitcoinSymbol).joined,
                                     amountParts = formatter.satsParts(payment.amount, settings.useBitcoinSymbol),
-                                    story = address.let { receivedTransaction(walletState.transactions, it.address) }
+                                    story = address?.let { receivedTransaction(walletState.transactions, it.address) }
                                         ?.receiveStory(),
                                     blocks = walletState.recentBlocks,
                                     modifier = Modifier.fillMaxSize(),
@@ -315,9 +321,11 @@ fun ReceiveScreen(
                         } else {
                             // The code carries the address and nothing
                             // else: an address cannot ask for an amount.
+                            // Until there is one, the card waits empty.
                             QrCard(
-                                content = address.address,
+                                content = address?.address.orEmpty(),
                                 size = qrSize,
+                                loading = address == null,
                                 confirmationMessage = COPIED_ADDRESS_MESSAGE,
                                 onCopy = copyAddress,
                                 readingElapsed = readingElapsed,
@@ -332,21 +340,34 @@ fun ReceiveScreen(
                 // amount while a payment is showing. A new address fades
                 // into the old one's place; the lines never move.
                 Crossfade(
-                    targetState = address.address,
+                    targetState = address?.address,
                     animationSpec = if (reduceMotion) snap() else quietSpec(),
                     label = "receive-address",
                     // As wide as the code's card, so the address starts at
                     // the card's left edge.
                     modifier = Modifier.width(qrSize + CashuTheme.spacing.comfortable * 2),
                 ) { shownAddress ->
-                    GroupedAddress(
-                        address = shownAddress,
-                        onClick = copyAddress,
-                        startsAtEdge = true,
-                        // Only the address on show is read, never one fading out.
-                        readingElapsed = if (shownAddress == address.address) readingElapsed else { { null } },
-                        modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
-                    )
+                    if (shownAddress == null) {
+                        // A stand-in of the same shape holds the address's
+                        // lines, unseen and unread, until it is known.
+                        GroupedAddress(
+                            address = ADDRESS_PLACEHOLDER,
+                            onClick = {},
+                            startsAtEdge = true,
+                            modifier = Modifier
+                                .alpha(0f)
+                                .clearAndSetSemantics {},
+                        )
+                    } else {
+                        GroupedAddress(
+                            address = shownAddress,
+                            onClick = copyAddress,
+                            startsAtEdge = true,
+                            // Only the address on show is read, never one fading out.
+                            readingElapsed = if (shownAddress == address?.address) readingElapsed else { { null } },
+                            modifier = Modifier.testTag(UiTestTags.ReceiveAddress),
+                        )
+                    }
                 }
             }
             Box(
@@ -369,11 +390,15 @@ fun ReceiveScreen(
                             CopyButton(
                                 copied = copied,
                                 onClick = copyAddress,
+                                enabled = address != null,
                                 modifier = Modifier.weight(1f),
                             )
                             PrimaryButton(
                                 text = "Share",
-                                onClick = { context.shareText(address.address, subject = "Bitcoin address") },
+                                onClick = {
+                                    address?.let { context.shareText(it.address, subject = "Bitcoin address") }
+                                },
+                                enabled = address != null,
                                 modifier = Modifier.weight(1f),
                             )
                         }
