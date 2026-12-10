@@ -200,7 +200,8 @@ struct FeeSpeedTiles: View {
         }
         .buttonStyle(SpeedTileStyle())
         .disabled(unavailable || isLoading)
-        .accessibilityElement(children: .ignore)
+        // The label goes on the button itself. Standing an element in its
+        // place dropped the button trait, so VoiceOver read a speed as text.
         .accessibilityLabel(accessibilityLabel(for: speed, fee: fee))
         .accessibilityAddTraits(speed == selected ? .isSelected : [])
         .accessibilityIdentifier("fee-speed-\(speed.rawValue)")

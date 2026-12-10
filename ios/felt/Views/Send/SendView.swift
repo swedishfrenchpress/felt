@@ -533,10 +533,23 @@ struct SendView: View {
             .padding(.horizontal)
             .transition(SharedAxis.fadeThrough)
         } else {
-            NumberPadAmountInput(amountString: Binding(
-                get: { flow.amountString },
-                set: { flow.type($0) }
-            ), unit: entryUnit)
+            // Max's amount is the wallet's, not something typed, and what
+            // shows is less the fee. So the keys see nothing typed while Max
+            // is on: a digit starts a new amount, and Delete turns Max off.
+            // Adding a digit to digits the page was not showing gave an
+            // amount nobody asked for.
+            NumberPadAmountInput(
+                amountString: Binding(
+                    get: { flow.isUsingMax ? "" : flow.amountString },
+                    set: { flow.type($0) }
+                ),
+                unit: entryUnit,
+                onDeleteWhenEmpty: {
+                    guard flow.isUsingMax else { return }
+                    HapticFeedback.selection()
+                    flow.toggleMax(balance: walletManager.balance)
+                }
+            )
             .padding(.horizontal, NumberPadMetrics.gutter)
             .transition(SharedAxis.fadeThrough)
         }
@@ -679,6 +692,10 @@ struct SendView: View {
     /// an address, and nothing covers it.
     private var wantsCamera: Bool {
         isSelected && scenePhase == .active && flow.step == .landing && !showsEnterAddress && !showsEmptyState
+            // A typed address is on its way from the sheet as it closes. The
+            // camera has nothing to look for in that moment, and starting it
+            // only to stop it flashed iOS's camera light.
+            && typedRequest == nil
     }
 
     private var cameraIsLive: Bool {

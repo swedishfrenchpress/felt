@@ -221,7 +221,8 @@ shows.
 Max is a switch, a small capsule under the amount. Off, it says what can be
 spent. On, it fills with ink, the amount becomes everything spendable less the
 fee at the selected speed, and the capsule names that fee. The amount updates
-when the speed changes. A second tap turns Max off and clears the amount.
+when the speed changes. A second tap turns Max off and clears the amount, and
+so does Delete. A digit pressed while Max is on starts a new amount.
 
 ### History and transaction detail
 

@@ -253,6 +253,9 @@ final class WalletActivityUITests: UITestBase {
         // The review is the same page: the speeds stand where the keypad was.
         XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 10))
         XCTAssertTrue(screen("send-review-fee").waitForExistence(timeout: 5))
+        for speed in ["fast", "normal", "slow"] {
+            XCTAssertTrue(app.buttons["fee-speed-\(speed)"].exists, "The \(speed) speed is a button to VoiceOver")
+        }
         XCTAssertFalse(app.buttons["5"].exists)
         // The UI-test launch never talks to a server, and the wallet never
         // guesses a fee.
@@ -274,10 +277,26 @@ final class WalletActivityUITests: UITestBase {
         let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'On'"), object: max)
         XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed)
         XCTAssertTrue(app.buttons["send-continue"].isEnabled)
-        // Typing takes over from Max.
+        // Delete turns Max off: there is nothing typed to take a digit from.
         tapWhenReady(app.buttons["Delete"])
         let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (value BEGINSWITH 'On')"), object: max)
         XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed)
+        XCTAssertTrue(app.buttons["send-continue"].waitUntilEnabled(false, timeout: 5), "Delete under Max clears the amount")
+        // A digit pressed while Max is on starts a new amount. It is not
+        // added to the balance's digits.
+        tapWhenReady(max)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'On'"), object: max)], timeout: 5), .completed)
+        tapWhenReady(app.buttons["7"])
+        let seven = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "label == '7 sat' OR label == '\u{20BF}7' OR label == 'Amount: 7 sat' OR label == 'Amount: \u{20BF}7'"),
+            object: screen("send-amount")
+        )
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [seven], timeout: 5), .completed,
+            "A key after Max is the whole new amount, not a digit more on the balance: \(screen("send-amount").label)"
+        )
+        XCTAssertFalse((max.value as? String ?? "").hasPrefix("On"))
+        tapWhenReady(app.buttons["Delete"])
         // A second tap on Max turns it off and clears the amount.
         tapWhenReady(max)
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'On'"), object: max)], timeout: 5), .completed)

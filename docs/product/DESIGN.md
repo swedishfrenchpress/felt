@@ -2192,7 +2192,10 @@ amount.)* The address comes first, and the whole payment is one page
   there is no camera to show (access off, the Simulator, a UI test) the face
   is a drawn code of 21 by 21 cells, its three corners at 50% ink and the
   rest at 12%. It stands still. A refusal takes the line's place in the
-  caution colour for two seconds.
+  caution colour for two seconds. The camera runs only while the tab is
+  waiting for an address with nothing over it: it is off under the Enter
+  address sheet, and stays off while a typed address is on its way from the
+  sheet as it closes.
 - **The read.** A read address turns the face into that address's own QR in
   the padlock grid's cells. The cells search for a moment, as the vault's
   secrets do, and settle one by one inside half a second; the corners come
@@ -2218,7 +2221,8 @@ amount.)* The address comes first, and the whole payment is one page
   long it takes in `footnote` secondary, and its fee as an amount in
   `subheadline`, tabular. The choice is a quiet fill
   (`Color.primary.opacity(0.11)`, corners 24) that slides to the tile chosen.
-  A speed the balance cannot cover is dimmed and cannot be chosen. At
+  A speed the balance cannot cover is dimmed and cannot be chosen. Each
+  tile is a button to VoiceOver, with its name, time and fee as its label. At
   accessibility text sizes the tiles stack as rows, the fee at the row's
   trailing edge: a long fee is set smaller and keeps to one line, and the
   words beside it wrap whole. There is no total line and no fee row to open.
@@ -2556,7 +2560,9 @@ took ("Max less ₿705 fee"). It is the one inverted-ink fill on a canvas, and
 the one selected state that fills where the Selection Tint would tint (§2):
 it changes the amount above it, and at its size a tint did not read as on.
 Nothing else borrows the fill. A second tap turns it off and clears the
-amount. Its fill and its words change together, from one number, on
+amount, and so does Delete. A digit pressed while it is on starts a new
+amount: what Max shows is the balance less the fee, not digits anyone typed,
+so there is nothing for a key to add to. Its fill and its words change together, from one number, on
 `FeltMotion.inkFlip` (§6, animation 12). The user picked it from directions
 prototyped in `dev/prototypes/send-address-first/amount.html`.
 
