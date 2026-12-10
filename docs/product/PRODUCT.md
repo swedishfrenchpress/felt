@@ -272,8 +272,14 @@ Welcome, then Create or Restore.
 - Server: the Esplora server felt asks about your addresses. Default
   `https://blockstream.info/api`. While the wallet is on the default and it
   does not answer, felt asks `https://mempool.space/api` instead and stays
-  with it until that one fails in its turn, so "Couldn't reach the server"
-  means neither could be reached. A server someone set themselves is never
+  with it until that one fails in its turn or five minutes have passed, when
+  the default is asked first again. "Couldn't reach the server" means neither
+  could be reached. A server that stops making headway counts as not
+  answering: a sync is allowed 30 seconds (a scan 60) plus a second for each
+  address asked about so far, so a refresh always ends and a large wallet
+  that keeps moving is not cut off. The request given up on cannot be
+  stopped, so that server is left alone until it ends. A server someone set
+  themselves is never
   swapped for another. A custom URL is checked before it is saved
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own

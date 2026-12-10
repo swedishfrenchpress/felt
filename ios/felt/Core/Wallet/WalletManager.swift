@@ -148,7 +148,16 @@ final class WalletManager: ObservableObject {
     private let backupServers: (BitcoinNetwork, String) -> [String]
     /// The server being asked in the wallet's own server's place, after that
     /// one failed to answer. `nil` while the wallet's own is in use.
-    private(set) var standInServer: String?
+    private(set) var standInServer: String? {
+        didSet { standInSince = standInServer == nil ? nil : Date() }
+    }
+    /// When the stand-in took over.
+    private var standInSince: Date?
+    /// How long a stand-in is kept before the wallet's own server is asked
+    /// first again: one bad moment on the wallet's own server should not keep
+    /// the wallet on the backup all session, above all when the backup is the
+    /// one that later stalls.
+    static var standInLifetime: TimeInterval = 5 * 60
 
     init(
         engine: WalletEngine = WalletEngine(),
@@ -430,6 +439,7 @@ final class WalletManager: ObservableObject {
     /// is not the wallet's.
     private func askServer(scanning: Bool, session: Int) async throws -> WalletSnapshot {
         let own = serverURL
+        await returnToOwnServerIfStandInIsOld(session: session)
         let asked = standInServer ?? own
         let started = Date()
         do {
@@ -457,6 +467,18 @@ final class WalletManager: ObservableObject {
                 throw WalletError.serverUnreachable
             }
         }
+    }
+
+    /// Past its lifetime, the stand-in gives way: the engine asks the
+    /// wallet's own server first again. If that one still does not answer,
+    /// the round falls over to the backup as before.
+    private func returnToOwnServerIfStandInIsOld(session: Int, now: Date = Date()) async {
+        guard standInServer != nil, let since = standInSince,
+              now.timeIntervalSince(since) >= Self.standInLifetime else { return }
+        let own = serverURL
+        await engine.setServer(url: own)
+        guard walletSession == session, serverURL == own else { return }
+        standInServer = nil
     }
 
     /// How long a restore's scan waits before it is tried once more.
