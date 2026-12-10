@@ -102,12 +102,13 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .top .side.end { justify-content: flex-end; }
 .top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.016em; text-decoration: none; transition: opacity 160ms ease; }
 @media (hover: hover) and (pointer: fine) { .top .side a:hover { opacity: 0.7; } }
+/* On the smallest phones GitHub and Donate share half the bar beside the icon. */
+@media (max-width: 380px) { .top .side { gap: 12px; } .top .side a { font-size: 15px; } }
 .top .home { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
 .top .home:focus-visible { border-radius: 10px; }
 .icon { display: block; border-radius: 22.37%; box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.14); }
 .top .home .icon { width: 36px; height: 36px; transition: transform 160ms var(--ease-out); }
 .top .home:active .icon { transform: scale(0.94); }
-@media (max-width: 560px) { .top .side .wide { display: none; } }
 
 .mast { display: none; }
 .masthead .mast { position: relative; z-index: 51; display: flex; justify-content: center; margin-top: 12px; pointer-events: none; }
@@ -1058,6 +1059,97 @@ html:not(.js) .foot { padding-bottom: 24px; }
 
 @media (prefers-reduced-motion: reduce) {
   a, .btn { transition: none; }
+}
+
+/* ── Donate, on its own page: one card like the app's receive screen. The
+   coin sits above it, and for bitcoin a switch picks on-chain, Lightning or
+   a silent payment. Each QR code is drawn in felt's cells: dark cells on a
+   light tile, so every camera reads it, with the light modules kept as
+   faint cells. In the Tulip theme the code stays as it is, to stay readable. */
+
+.page-donate .hero { padding-top: clamp(64px, 11vh, 120px); }
+.page-donate .hero h1 { font-size: clamp(44px, 6vw, 64px); }
+
+.give-coins { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px clamp(18px, 3vw, 32px); margin-top: clamp(40px, 6vh, 56px); }
+.give-coins button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font: 600 17px/1 var(--sans); letter-spacing: -0.022em; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
+.give-coins button[aria-pressed="true"] { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .give-coins button:hover { color: var(--ink); } }
+/* Feedback the moment a finger lands, as the app's own controls give it. */
+.give-coins button:active, .give-seg button:active { opacity: 0.6; transition-duration: 0ms; }
+
+.give-card {
+  display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: clamp(28px, 5vw, 56px); align-items: center;
+  max-width: 56rem; margin: 16px auto 0; padding: clamp(24px, 4vw, 44px);
+  border-radius: 32px; background: #101012;
+}
+/* The side starts at the top, and the address keeps room for three lines,
+   so neither the switch nor the copy button moves when the way changes. */
+.give-side { display: grid; justify-items: start; align-self: start; padding-top: 6px; }
+
+/* The app's segmented control. */
+.give-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 26px; padding: 3px; border-radius: 12px; background: rgba(118, 118, 128, 0.24); }
+.give-seg.off { display: none; }
+.give-seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24); }
+.give-seg.ready .give-seg-thumb { transition: transform 220ms var(--ease-out), width 220ms var(--ease-out); }
+.give-seg button { position: relative; min-height: 38px; padding: 0 16px; border: 0; background: none; color: var(--ink-2); font: 600 14px/1 var(--sans); letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
+.give-seg button[aria-pressed="true"] { color: var(--ink); }
+@media (hover: hover) and (pointer: fine) { .give-seg button:hover { color: var(--ink); } }
+
+.give-name { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.012em; }
+/* Groups of four, every other one a step quieter. */
+.give-addr { min-height: 4.8em; margin: 18px 0 0; font: 15px/1.6 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.give-addr span { margin-right: 0.5em; }
+.give-addr span:nth-child(even) { color: var(--ink-2); }
+.give-addr.plain span { margin: 0; color: var(--ink); }
+/* Without the script there is no code to draw: the card holds the words alone. */
+html:not(.js) .give-code { display: none; }
+html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
+.give-copy { min-height: 44px; margin-top: 24px; padding: 0 20px; border: 0; font-size: 15px; letter-spacing: -0.016em; cursor: pointer; }
+/* Both labels share one cell, so the button keeps its width when it says Copied. */
+.give-copy { display: inline-grid; }
+.give-copy > span { grid-area: 1 / 1; }
+.give-copy > span { transition: opacity 150ms ease, filter 150ms ease, visibility 150ms; }
+.give-copy .done, .give-copy.copied .say { visibility: hidden; opacity: 0; filter: blur(2px); }
+.give-copy.copied .done { visibility: visible; opacity: 1; filter: none; }
+
+.give-code .qr { display: block; width: 100%; height: auto; }
+.qr .tile { fill: var(--ink); }
+.qr .on { fill: #000; }
+.qr .off { fill: #000; opacity: 0.07; }
+.qr .ring { fill: none; stroke: #000; stroke-width: 1; }
+/* The first code lights in a slow scatter; a switch is quick, since it can
+   happen several times in one visit. */
+.qr.build .on { transform-box: fill-box; transform-origin: center; animation: qr-lit 260ms var(--ease-out) both; animation-delay: calc(var(--d) * 240ms); }
+.qr.build.quick .on { animation-duration: 200ms; animation-delay: calc(var(--d) * 140ms); }
+@keyframes qr-lit { from { opacity: 0; transform: scale(0.6); } }
+
+.give-plain { display: grid; gap: 10px; max-width: 56rem; margin: 24px auto 0; color: var(--ink-2); font-size: 15px; overflow-wrap: anywhere; }
+.give-plain p { margin: 0; }
+.give-plain strong { color: var(--ink); font-weight: 600; margin-right: 0.5em; }
+.give-thanks { margin: clamp(40px, 6vh, 56px) 0 0; text-align: center; color: var(--ink-2); }
+html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { display: none; }
+
+@media (max-width: 720px) {
+  .give-card { display: flex; flex-direction: column; align-items: stretch; gap: 24px; }
+  .give-side { display: contents; }
+  .give-code { width: 100%; max-width: 280px; margin: 0 auto; }
+  .give-seg { order: -1; display: grid; width: 100%; margin-bottom: 0; }
+  .give-seg button { padding: 0 8px; }
+  .give-copy { align-self: flex-start; margin-top: 0; }
+  .give-addr { min-height: 0; }
+}
+/* The smallest phones: the four coins stay on one line, and the switch's
+   labels take only the room they need, so Silent payment fits. */
+@media (max-width: 380px) {
+  .give-coins { gap: 4px 10px; }
+  .give-coins button { font-size: 16px; }
+  .give-card { padding: 20px 16px; border-radius: 28px; }
+  .give-seg { display: flex; }
+  .give-seg button { flex: 1 1 auto; padding: 0 5px; font-size: 13px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .give-seg.ready .give-seg-thumb, .give-coins button, .give-seg button { transition: none; }
+  .give-copy > span { transition: opacity 150ms ease, visibility 150ms; filter: none !important; }
 }
 
 /* ── The Tulip theme. A tulip fixed in the bottom left corner of the screen
