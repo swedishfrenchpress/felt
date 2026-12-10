@@ -63,7 +63,7 @@ class AppContainer(
     ).also { it.attach(walletManager) }
 
     /** Tells the person when a Liquid vault move they left lands. Started by the application. */
-    val vaultMoveNotifier = VaultMoveNotifier(appContext, shrincsVault, settingsManager)
+    val vaultMoveNotifier = VaultMoveNotifier(appContext, vaultManager, shrincsVault, settingsManager)
 
     /** A debug launch waiting for the wallet to initialize. See [DebugLaunch]. */
     @Volatile

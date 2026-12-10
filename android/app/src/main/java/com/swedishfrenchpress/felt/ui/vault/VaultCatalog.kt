@@ -21,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +42,7 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
+import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
@@ -56,7 +59,8 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 enum class VaultCatalogPage(val id: String) {
     Row("vault-row"),
     Intro("vault-intro"),
-    IntroReceive("vault-intro-receive"),
+    /** The wallet holds too little: Move bitcoin in opens Not Enough to Move In. */
+    IntroShort("vault-intro-short"),
     IntroWaiting("vault-intro-waiting"),
     MovingIn("vault-moving-in"),
     MovingInLate("vault-moving-in-late"),
@@ -97,6 +101,16 @@ enum class VaultCatalogPage(val id: String) {
 }
 
 internal object VaultSamples {
+    /**
+     * A wallet short of the vault's minimum and the fee of moving in. Empty:
+     * nothing in the wallet and no fee known. Worst: a fee spike.
+     */
+    fun shortfall(data: SampleActivity): VaultShortfall = when (data) {
+        SampleActivity.Empty -> VaultShortfall(least = VaultManager.LEAST_AMOUNT, held = 0L, moveInFee = null)
+        SampleActivity.Worst -> VaultShortfall(least = 1_590_000L, held = 1_589_999L, moveInFee = 81_090L)
+        else -> VaultShortfall(least = VaultManager.LEAST_AMOUNT, held = 7_420L, moveInFee = 612L)
+    }
+
     private const val TXID = "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f"
     private const val ADDRESS = "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
     private const val MINUTE = 60_000L
@@ -185,6 +199,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         onMoveIn = {},
         onReceive = {},
         onOpenLink = {},
+        useBitcoinSymbol = useBitcoinSymbol,
     )
 
     @Composable
@@ -260,8 +275,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
             }
         }
         VaultCatalogPage.Intro -> intro(VaultWay.MoveIn)
-        VaultCatalogPage.IntroReceive ->
-            intro(VaultWay.Receive)
+        VaultCatalogPage.IntroShort -> intro(VaultWay.NotEnough(VaultSamples.shortfall(data)))
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
         VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->
@@ -313,6 +327,11 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
                         blockstreamUnreachable = sample.unreachable,
                         lastBlockMillis = now - 25_000,
                         isLive = sample.live,
+                        useBitcoinSymbol = useBitcoinSymbol,
+                        // What the phone measured of the real testnet spend.
+                        costMwu = ShrincsSamples.COST_MWU,
+                        signingMs = ShrincsSamples.SIGNING_MS,
+                        leafIndex = 1,
                     )
                 }
             }
@@ -322,6 +341,10 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
 
 /** The Liquid vault's made-up states (iOS `VaultCatalogView.shrincsState`). */
 internal object ShrincsSamples {
+    /** The BitMachine's cost and the signer's time for the real Liquid Testnet spend (iOS `liveTestnetSample`). */
+    const val COST_MWU = 26_388_706L
+    const val SIGNING_MS = 38L
+
     fun state(data: SampleActivity, stateless: Boolean): ShrincsVaultState {
         val sample = ShrincsVaultState.testnetSample
         val s = when (data) {
@@ -427,6 +450,7 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     var sentAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var search by remember { mutableStateOf<VaultSearchBoard?>(null) }
     var clock by remember { mutableStateOf<Job?>(null) }
+    var visit by remember { mutableIntStateOf(0) }
     val blocksAt = remember { mutableStateMapOf<Long, Long>() }
 
     fun run(work: suspend () -> Unit) {
@@ -473,69 +497,77 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
             outHeight = tip.takeIf { current == VaultStatus.Stage.MovedOut },
         )
     }
-    VaultView(
-        status = sample,
-        blocks = blocks,
-        notice = null,
-        explorerUrl = null,
-        publicListUrl = null,
-        useBitcoinSymbol = useBitcoinSymbol,
-        onClose = onClose,
-        onMoveOut = {
-            run {
-                val laneCount = Runtime.getRuntime().availableProcessors().coerceIn(4, 8)
-                val lanes = IntArray(laneCount)
-                var tries = 0L
-                val startedAt = System.currentTimeMillis()
-                search = VaultSearchBoard(lanes = lanes.toList(), tries = 0L, elapsedSeconds = 0.0, foundBy = null)
-                stage = VaultStatus.Stage.Opening(tries)
-                repeat(24) { step ->
-                    delay(180)
-                    val idx = step % laneCount
-                    lanes[idx] += 1
-                    lanes[(idx + 2) % laneCount] += if (step % 2 == 0) 1 else 0
-                    tries += 450_000L + (0L until 40_000L).random()
-                    val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
+    // Back to Home leaves the screen: here it opens the vault afresh, as a
+    // second visit would, or after a finished move, starts again.
+    key(visit) {
+        VaultView(
+            status = sample,
+            blocks = blocks,
+            notice = null,
+            explorerUrl = null,
+            publicListUrl = null,
+            useBitcoinSymbol = useBitcoinSymbol,
+            onClose = onClose,
+            onMoveOut = {
+                run {
+                    val laneCount = Runtime.getRuntime().availableProcessors().coerceIn(4, 8)
+                    val lanes = IntArray(laneCount)
+                    var tries = 0L
+                    val startedAt = System.currentTimeMillis()
+                    search = VaultSearchBoard(lanes = lanes.toList(), tries = 0L, elapsedSeconds = 0.0, foundBy = null)
+                    stage = VaultStatus.Stage.Opening(tries)
+                    repeat(24) { step ->
+                        delay(180)
+                        val idx = step % laneCount
+                        lanes[idx] += 1
+                        lanes[(idx + 2) % laneCount] += if (step % 2 == 0) 1 else 0
+                        tries += 450_000L + (0L until 40_000L).random()
+                        val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
+                        search = VaultSearchBoard(
+                            lanes = lanes.toList(),
+                            tries = tries,
+                            elapsedSeconds = elapsed,
+                            foundBy = null,
+                        )
+                        stage = VaultStatus.Stage.Opening(tries)
+                    }
+                    val winner = laneCount / 2
+                    lanes[winner] += 1
                     search = VaultSearchBoard(
                         lanes = lanes.toList(),
                         tries = tries,
-                        elapsedSeconds = elapsed,
-                        foundBy = null,
+                        elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000.0,
+                        foundBy = winner,
                     )
-                    stage = VaultStatus.Stage.Opening(tries)
-                }
-                val winner = laneCount / 2
-                lanes[winner] += 1
-                search = VaultSearchBoard(
-                    lanes = lanes.toList(),
-                    tries = tries,
-                    elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000.0,
-                    foundBy = winner,
-                )
-                sentAt = System.currentTimeMillis() - 60_000L
-                stage = VaultStatus.Stage.MovingOut
-                delay(4_000)
-                mine()
-                stage = VaultStatus.Stage.MovedOut
-                // Four more blocks, and the strip gives way to the check.
-                repeat(4) {
-                    delay(3_000)
+                    sentAt = System.currentTimeMillis() - 60_000L
+                    stage = VaultStatus.Stage.MovingOut
+                    delay(4_000)
                     mine()
+                    stage = VaultStatus.Stage.MovedOut
+                    // Four more blocks, and the strip gives way to the check.
+                    repeat(4) {
+                        delay(3_000)
+                        mine()
+                    }
                 }
-            }
-        },
-        onCancel = {
-            clock?.cancel()
-            search = null
-            stage = VaultStatus.Stage.Protected
-        },
-        onDone = {
-            clock?.cancel()
-            search = null
-            stage = null
-        },
-        onCopyTransactionId = {},
-        onOpenLink = {},
-        search = search,
-    )
+            },
+            onCancel = {
+                clock?.cancel()
+                search = null
+                stage = VaultStatus.Stage.Protected
+            },
+            onDone = {
+                if (current == VaultStatus.Stage.MovedOut) {
+                    clock?.cancel()
+                    search = null
+                    stage = null
+                } else {
+                    visit += 1
+                }
+            },
+            onCopyTransactionId = {},
+            onOpenLink = {},
+            search = search,
+        )
+    }
 }

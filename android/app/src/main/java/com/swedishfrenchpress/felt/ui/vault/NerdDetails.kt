@@ -70,7 +70,8 @@ import kotlinx.coroutines.launch
 
 const val VAULT_NERD_SWITCH_TAG = "vault-nerd-switch"
 
-private const val NERD_PREFS = "felt.vault"
+/** The vault screens' own settings, kept across launches: the nerd switch and the vault on show. */
+internal const val VAULT_PREFS = "felt.vault"
 private const val NERD_KEY = "vault.nerdMode"
 
 /**
@@ -82,7 +83,7 @@ private const val NERD_KEY = "vault.nerdMode"
 @Composable
 internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences(NERD_PREFS, Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE) }
     var isOn by remember { mutableStateOf(prefs.getBoolean(NERD_KEY, false)) }
     // Both vaults' switches follow the one setting.
     DisposableEffect(prefs) {
@@ -132,7 +133,7 @@ internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable Col
 @Composable
 internal fun rememberNerdMode(): Pair<Boolean, (Boolean) -> Unit> {
     val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences(NERD_PREFS, Context.MODE_PRIVATE) }
+    val prefs = remember(context) { context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE) }
     var isOn by remember { mutableStateOf(prefs.getBoolean(NERD_KEY, false)) }
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->

@@ -528,7 +528,7 @@ class VaultManagerTest {
         // it, as it does right after a restore: nothing is offered until then.
         val newer = wallet.state.value.transactions + wallet.state.value.transactions.first().copy(id = "f".repeat(64))
         assertNull(read.addressForMovingIn(newer))
-        assertEquals(VaultWay.Unknown, VaultWay.of(200_000L, newer, read) { "$it" })
+        assertEquals(VaultWay.Unknown, VaultWay.of(200_000L, newer, read))
         assertFalse(VaultSendRule.allows(read, address, 20_000L, newer))
         assertTrue(VaultSendRule.allows(read, address, 20_000L, wallet.state.value.transactions))
     }

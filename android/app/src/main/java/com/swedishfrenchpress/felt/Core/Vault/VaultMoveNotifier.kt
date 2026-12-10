@@ -29,17 +29,19 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /**
- * Tells the person when a Liquid vault move they left lands (iOS
+ * Tells the person when a vault move they left lands (iOS
  * `VaultMoveNotifier`). A move says "Move complete" as soon as nothing is
  * left for them to do, but the bitcoin can take a block to arrive.
  *
- * Watches the Liquid vault for a move landing: out of the vault into its
- * Liquid block, and into the vault. A notification is posted only when felt
- * is not on screen; on screen, the finish says it. It is posted only while
- * felt's process is alive and still following the move.
+ * Watches both vaults for a move landing: out of the Bitcoin vault into its
+ * block, out of the Liquid vault into its Liquid block, and into either
+ * vault. A notification is posted only when felt is not on screen; on
+ * screen, the finish says it. It is posted only while felt's process is
+ * alive and still following the move.
  */
 class VaultMoveNotifier(
     private val context: Context,
+    private val vault: VaultManager,
     private val shrincs: ShrincsVaultController,
     private val settings: SettingsManager,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
@@ -49,6 +51,19 @@ class VaultMoveNotifier(
     fun start() {
         if (started) return
         started = true
+        scope.launch {
+            var last: VaultStatus? = null
+            vault.state
+                .distinctUntilChanged { a, b -> a.status?.stage == b.status?.stage && a.status?.address == b.status?.address }
+                .collect { state ->
+                    val previous = last
+                    last = state.status
+                    val current = settings.state.value
+                    val formatter = AmountFormatter()
+                    bitcoinLanding(previous, state, sats = { formatter.formatWalletSats(it, current.useBitcoinSymbol) }, hideBalances = current.hideBalances)
+                        ?.let { post(it, BITCOIN_NOTIFICATION_ID) }
+                }
+        }
         scope.launch {
             var last: ShrincsVaultState.Stage? = null
             shrincs.snapshot
@@ -60,12 +75,12 @@ class VaultMoveNotifier(
                     val current = settings.state.value
                     val formatter = AmountFormatter()
                     landing(previous, state, sats = { formatter.formatWalletSats(it, current.useBitcoinSymbol) }, hideBalances = current.hideBalances)
-                        ?.let(::post)
+                        ?.let { post(it, LIQUID_NOTIFICATION_ID) }
                 }
         }
     }
 
-    private fun post(landing: Landing) {
+    private fun post(landing: Landing, id: Int) {
         // On screen, the finish says it.
         if (ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
         if (!canNotify(context)) return
@@ -88,7 +103,7 @@ class VaultMoveNotifier(
             .setAutoCancel(true)
             .apply { if (open != null) setContentIntent(open) }
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, notification) }
+        runCatching { NotificationManagerCompat.from(context).notify(id, notification) }
     }
 
     /** What a landing says. */
@@ -96,7 +111,39 @@ class VaultMoveNotifier(
 
     companion object {
         const val CHANNEL_ID = "vault-moves"
-        private const val NOTIFICATION_ID = 4_200
+
+        /** One for each vault, so a landing on one never replaces the other's. */
+        private const val LIQUID_NOTIFICATION_ID = 4_200
+        private const val BITCOIN_NOTIFICATION_ID = 4_201
+
+        /**
+         * What to post when the Bitcoin vault moves from [last] to [state],
+         * or null when nothing landed. A move out lands when its spend is in
+         * a block: the vault shows it moved out, or, used up, has already
+         * made way for the next vault. Balances hidden: it says the move
+         * landed, not how much.
+         */
+        fun bitcoinLanding(
+            last: VaultStatus?,
+            state: VaultState,
+            sats: (Long) -> String,
+            hideBalances: Boolean,
+        ): Landing? {
+            last ?: return null
+            val now = state.status?.takeIf { it.address == last.address }
+            val landing = when {
+                last.stage == VaultStatus.Stage.MovingOut && now?.stage == VaultStatus.Stage.MovedOut ->
+                    Landing("Back in your wallet", "${sats(now.received)} from the quantum vault is in a block.")
+                last.stage == VaultStatus.Stage.MovingOut && now == null && last.address in state.usedAddresses ->
+                    Landing("Back in your wallet", "${sats(last.received)} from the quantum vault is in a block.")
+                last.stage == VaultStatus.Stage.MovingIn && now?.stage == VaultStatus.Stage.Protected ->
+                    Landing("Locked in the vault", "${sats(now.amount)} is behind the quantum vault's lock.")
+                else -> null
+            } ?: return null
+            return if (hideBalances) landing.copy(body = HIDDEN_BODY) else landing
+        }
+
+        private const val HIDDEN_BODY = "Your vault move has landed."
 
         /**
          * What to post when the Liquid vault moves from [last] to [state]'s
@@ -118,7 +165,7 @@ class VaultMoveNotifier(
                     Landing("Locked in the vault", "${sats(state.amountSats)} is held by SHRINCS on $net.")
                 else -> null
             } ?: return null
-            return if (hideBalances) landing.copy(body = "Your vault move has landed.") else landing
+            return if (hideBalances) landing.copy(body = HIDDEN_BODY) else landing
         }
 
         /** Whether felt may post: the switch in Settings, and from Android 13 the permission. */

@@ -45,16 +45,40 @@ object VaultSendRule {
 }
 
 /**
+ * What the wallet is short of before it can move bitcoin in (iOS
+ * `VaultShortfall`): the least the vault takes, what the wallet holds, and
+ * about what the payment that moves it in pays the network.
+ */
+data class VaultShortfall(
+    /** The least the vault takes. */
+    val least: Long,
+    /** What the wallet can spend now: bitcoin in a block, and its own change. */
+    val held: Long,
+    /** About what the payment that moves bitcoin in pays the network. Null while the fee rates are not known. */
+    val moveInFee: Long?,
+) {
+    /** What is still to be received: the least, the fee to move it in, less what the wallet holds. */
+    val needed: Long
+        get() = (least + (moveInFee ?: 0L) - held).coerceAtLeast(0L)
+}
+
+/**
  * What the wallet can do about an empty vault right now. The button always
- * does something: it is never shown switched off. Only moving in is the
- * screen's own action; receiving is offered quietly, since it belongs to the
- * wallet and has its own tab.
+ * does something: it is never shown switched off. Moving in is the screen's
+ * one action, so it is offered whatever the wallet holds.
  */
 sealed interface VaultWay {
     /** The wallet holds enough: move some in. */
     data object MoveIn : VaultWay
 
-    /** The wallet holds too little: receive bitcoin first. */
+    /**
+     * The wallet holds too little. Move bitcoin in is still there, and opens
+     * a sheet that says the least the vault takes, what the wallet holds and
+     * what is still needed, with Receive bitcoin as its button.
+     */
+    data class NotEnough(val shortfall: VaultShortfall) : VaultWay
+
+    /** The wallet holds too little, with nothing more to say: receive bitcoin first. */
     data object Receive : VaultWay
 
     /** Bitcoin is on its way to the wallet: nothing to do but wait. */
@@ -69,19 +93,22 @@ sealed interface VaultWay {
         /**
          * The vault is filled from the wallet's own balance, so a wallet with
          * too little has to receive bitcoin first, and wait for it to be in a
-         * block. Moving in is offered only for a vault read empty from the
-         * wallet's [transactions] as they are now.
+         * block. Too little is less than the vault's minimum and the fee of
+         * the payment that moves it in: with only the minimum, Send could not
+         * pay that fee. Moving in is offered only for a vault read empty from
+         * the wallet's [transactions] as they are now.
          */
         fun of(
             balanceSats: Long,
             transactions: List<WalletTransaction>,
             vault: VaultState,
-            formatSats: (Long) -> String = { it.toString() },
         ): VaultWay = when {
-            balanceSats >= vault.minimumAmount ->
+            balanceSats >= vault.amountNeededToMoveIn ->
                 if (vault.addressForMovingIn(transactions) != null) MoveIn else Unknown
             transactions.any { it.isPendingIncoming } -> Waiting(WAITING_NOTE)
-            else -> Receive
+            else -> NotEnough(
+                VaultShortfall(least = vault.minimumAmount, held = balanceSats, moveInFee = vault.moveInFee),
+            )
         }
 
         /**
@@ -93,7 +120,7 @@ sealed interface VaultWay {
             VaultStatus.Stage.MovingIn, VaultStatus.Stage.MovingOut -> true
             VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending,
             VaultStatus.Stage.MovedOut -> false
-            null -> balanceSats < vault.minimumAmount
+            null -> balanceSats < vault.amountNeededToMoveIn
         }
     }
 }

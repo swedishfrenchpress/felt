@@ -2176,9 +2176,10 @@ scrolled for while the move was happening.
   `ShrincsMoveTimeline.kt`, Blockstream's checks read in
   `BlockstreamEsploraCheck.kt`), with the stacked clock times (`RailStamp.kt`),
   a move picked up partway, and the amount kept while it moves out. Liquid
-  Testnet only, so four steps and no SideSwap note. Not yet there: Statistics
-  for nerds in the opened card, the timeline on the spend's receipt, and a
-  shared rail component, since Android's Espresso check is not a rail.
+  Testnet only, so four steps and no SideSwap note. Statistics for nerds in
+  the opened card came on 2026-12-11, and the rail's parts are shared with
+  Espresso's check (`RailAccordion.kt`). Not yet there: the timeline on the
+  spend's receipt.
 
 ### The Send tab
 
@@ -2328,6 +2329,7 @@ showed.
   in `dev/prototypes/vault-move-in-minimum`.
   Why: a funded wallet below the minimum used to see only Receive bitcoin,
   with no reason given, and read it as a deposit the app had missed.
+  Android followed on 2026-12-11 (`VaultShortfallSheet.kt`).
 
 ### Espresso's check
 
@@ -2395,7 +2397,9 @@ refinements, after a review that argued against the endless turn.
   this record existed are registered once per run from the wallet's own
   payments. A listing whose checks felt cannot read says "Couldn't read
   Espresso's checks", with no glow: never passed on nothing.
-- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07), and drawn as the
+  same rail under the block card since 2026-12-11 (`EspressoCheckSection.kt`
+  on `RailAccordion.kt`).
 
 ### Move complete
 
@@ -2430,6 +2434,10 @@ In place), in `dev/prototypes/vault-move-ending`.*
   way. While a move is on its way felt asks iOS for background time to look,
   as it does for a payment's Live Activity (`VaultMoveNotifier`). With
   balances hidden, the notification names no amount.
+- **Android:** both vaults since 2026-12-11 (`VaultFinish` and
+  `ShrincsFinish` in `VaultMoveFinish.kt`), and the notifier watches both.
+  Android has no background time to ask for, so it posts only while its
+  process is alive.
 
 ### Vault moves
 
