@@ -272,6 +272,12 @@ final class WalletActivityUITests: UITestBase {
         for speed in ["fast", "normal", "slow"] {
             XCTAssertTrue(app.buttons["fee-speed-\(speed)"].exists, "The \(speed) speed is a button to VoiceOver")
         }
+        // A review shows what is still to decide. The fee and the total
+        // belong on the result (PRODUCT.md, principle 8).
+        XCTAssertFalse(
+            app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Total'")).firstMatch.exists,
+            "A review before paying has no Total line"
+        )
         XCTAssertFalse(app.buttons["5"].exists)
         // The UI-test launch never talks to a server, and the wallet never
         // guesses a fee.

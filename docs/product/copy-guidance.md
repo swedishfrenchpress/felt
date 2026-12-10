@@ -241,3 +241,27 @@ Never use middle dots (`·`, U+00B7) or bullet characters (`•`, U+2022) to joi
 phrases, labels, or metadata in app copy (for example, `1,500 sat · Stateful · leaf 1`).
 Use plain punctuation (commas, parentheses) or separate lines/rows instead.
 Bullet characters are reserved strictly for password/seed-phrase masking (`••••••`).
+
+## Refusals say what they were given
+
+*(Added 2026-12-10.)* When felt cannot use what it was given (a scan, a paste,
+something typed), the line names what it was, whenever felt can tell, and
+what felt does take. The bare line is kept only for what felt cannot
+identify.
+
+| Given | The line |
+|---|---|
+| A Lightning invoice or LNURL | "This is for Lightning. felt sends to Bitcoin addresses only." |
+| A real address for another network | "This address is for Bitcoin mainnet. This wallet is on Signet." (both networks named) |
+| Anything felt cannot identify | "Not a Bitcoin address" |
+
+Why: the person then knows what went wrong and what to use instead. A bare
+"Not a Bitcoin address" for a Lightning invoice tells them only that it
+failed.
+
+A refusal that says more stays up longer: two seconds for a few words, up to
+five for a full sentence.
+
+- iOS: `BitcoinRequestError.message`, pinned by
+  `BitcoinRequestParserTests.testMessagesAreTheSpecifiedWords`; the hold is
+  `SendFlow.refusalHold(for:)`.

@@ -2584,6 +2584,37 @@ so there is nothing for a key to add to. Its fill and its words change together,
 `FeltMotion.inkFlip` (§6, animation 12). The user picked it from directions
 prototyped in `dev/prototypes/send-address-first/amount.html`.
 
+**The One-Next-Screen Rule.** *Added 2026-12-10.* The step after an action is
+the next screen, or the same page turning to its next step, with a Back
+control. Never show a screen and at once present a sheet over it. A sheet
+opens only when the user asks for it (Enter address, a receipt).
+Why: a screen that is covered as soon as it shows reads as a layout jump.
+
+**The Tiles-For-Choices Rule.** *Added 2026-12-10.* A choice among a few
+options on a pay screen (the three fee speeds) is laid out in place as tiles,
+each saying what the option means and what it costs, with the chosen one
+marked by a quiet fill. Never a label and value row that opens a picker, and
+never a stack of label and value rows on a pay screen.
+Why: rows of labels and values read as a form to fill in; tiles show the
+whole choice at a glance.
+
+**The One-Interface Rule.** *Added 2026-12-10.* One job has one interface.
+When a redesign replaces how something is done, find every other way into the
+old interface and raise each one with the owner before the work is finished.
+Never leave two interfaces for one job (the Wallet tab's full screen scanner
+beside the Send tab's block).
+Why: two different screens for the same job read as two apps.
+
+**The Back-Only Rule.** *Added 2026-12-10.* Back is the only control that
+goes back a step. A summary of an earlier step (the recipient's mark and
+address on Send) is never tappable to return to that step.
+Why: the address is there to be read and checked, and a touch on it while
+checking must not leave the page.
+
+**The Named-Refusal Rule.** *Added 2026-12-10.* A refusal or error names what
+felt was given whenever felt can tell. The words are in
+`docs/product/copy-guidance.md`, Refusals say what they were given.
+
 **The Text-Link Rule.** A borderless, text-only tertiary action ("Skip",
 "Copy", "Add custom mint URL") always goes through
 `.textLinkButton()` — `.subheadline.weight(.medium)`, `.secondary`. Never

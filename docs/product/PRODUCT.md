@@ -57,12 +57,30 @@ for an error, and a muted clock badge for pending.
    Both change with numeric transitions. A balance never jumps frames.
 4. **Quiet pending, clear final.** Pending states are muted so confirmed states
    land with weight. A confirmed incoming payment is the only green thing on
-   its row.
+   its row. Muted does not mean unmarked *(added 2026-12-10)*: a payment the
+   user has just sent, which now waits for a block, shows its mark at once,
+   in ink, and only the colour waits for confirmation. With no mark until its
+   block was found, a sent payment looked as if nothing had happened. This
+   covers a payment's sent screen; the vault's waiting screens keep their own
+   pictures.
 5. **In-sheet flow swaps cross-fade, cross-screen flows push.** Two faces of
    the same task swap with a 0.25 s cross-fade inside the sheet. Push is for
    content and detail (history row to transaction detail).
 6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
    UTXO count or a fee rate in sats per vByte in the default flow.
+7. **On-chain order, not inherited order.** *(Added 2026-12-10.)* A flow asks
+   for things in the order the on-chain action needs them. A convention
+   inherited from Cashu Me's Lightning and ecash wallet is kept only where it
+   also fits an on-chain payment. Where it does not, the flow is redesigned,
+   never ported as it was. Why: felt is an on-chain wallet, and a carried-over
+   convention made Send ask for an amount before it knew where the payment
+   was going.
+8. **A review shows what is still to decide.** *(Added 2026-12-10.)* A review
+   step before paying, on Send or on a vault move, shows who is paid, the
+   amount, and the one choice still open (the fee speed). It never has a
+   Total line and never shows the balance again. The fee and the total belong
+   on the result, after the payment. Why: the balance was on the step before,
+   and a total on the review is read as the balance.
 
 ## Pictures
 
