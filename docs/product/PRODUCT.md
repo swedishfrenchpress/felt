@@ -6,8 +6,7 @@ product
 
 ## What felt is
 
-felt is a simple, self-custodial Bitcoin wallet for iPhone (Android is paused;
-iOS only for now). It holds
+felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
 on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
 and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
 
