@@ -1,160 +1,249 @@
 import SwiftUI
 import VaultKit
 
-/// The search for the vault's spend, on a screen of its own pushed over the
-/// vault: the vault's secrets flickering, the search board (6-core lanes at
-/// level 72, or the Two-Tier 256-square ledger + live core strip at level 80),
-/// and the tries and time so far. When the spend is found, the nine light one
-/// by one, then the winning square lights green, and the vault screen comes
-/// back. Everything on it is the search's own count, from VaultKit.
+/// The search for the vault's spend, as the vault's own card grown to fill the
+/// screen (the Grown card): the vault's secrets flickering, large, then the
+/// tries so far, this iPhone's measured speed and the average for the vault's
+/// level. Nothing counts down. When the spend is found the nine light one by
+/// one, the words become "Found it", and the card gives the screen back.
+///
+/// The cores and the 256-square ledger are for nerds: they are laid out under
+/// the words from the start but stay hidden until Details for nerds is on, so
+/// turning it on mid-search moves nothing but transforms and opacity. The grid
+/// and the words rise together and the boards fade up into the room they
+/// leave; turned off, the boards fade first and then everything settles back.
+/// Everything on it is the search's own count, from VaultKit.
 struct VaultSearchView: View {
     let board: VaultSearchBoard
-    /// Whether the found spend is shown yet: held back until the screen has
-    /// finished coming in, so the moment it is found is never half seen.
+    /// Whether the found spend is shown yet: held back until the card has
+    /// finished growing, so the moment it is found is never half seen.
     var revealsFound = true
 
+    @AppStorage("vault.nerdMode") private var nerdOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
+
+    /// The card has grown into place.
+    @State private var grown = false
+    /// Nerd mode's two steps, kept apart so the boards never fade while the
+    /// grid is still moving the other way.
+    @State private var raised = false
+    @State private var boardsShown = false
+    @State private var nerdRun = 0
+    /// The speed as shown: rounded, and changed at most once a second.
+    @State private var shownRate: Double = 0
+    @State private var rateShownAt: Date = .distantPast
+
+    /// The grid at full size, and how small it gets for the boards.
+    static let gridSize: CGFloat = 264
+    private static let raisedScale: CGFloat = 0.6
+    private var lift: CGFloat { Self.gridSize * (1 - Self.raisedScale) }
+    /// Where the grid starts: the size and place of the vault card's own grid
+    /// (`BlockStrip.height`, under the amount and its line), so it grows out of it.
+    private static let startScale: CGFloat = 116 / 264
+    private static let startOffset: CGFloat = 140
 
     private var isFound: Bool { board.isFound && revealsFound }
     private var isLevel80: Bool { board.level == .level80 }
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(spacing: 0) {
                 SecretsGrid(found: isFound)
-                    .frame(width: 120, height: 120)
+                    .frame(width: Self.gridSize, height: Self.gridSize)
+                    // It is there within the first 160 ms, so it never
+                    // ghosts over the card's own grid as that one fades.
+                    .opacity(grown ? 1 : 0)
+                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelOut, value: grown)
+                    .scaleEffect(gridScale, anchor: .top)
+                    .offset(y: grown || reduceMotion ? 0 : Self.startOffset)
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
+                    .padding(.top, 8)
                     .accessibilityHidden(true)
 
-                // Both sentences take their place at once, so the screen is as
-                // tall as the longer and nothing under them moves when one
-                // gives way to the other. A 2 pt blur while they pass keeps
-                // the two from ghosting.
-                ZStack(alignment: .topLeading) {
-                    sentence(lead: "Nine of 79. ", rest: searching)
-                        .opacity(isFound ? 0 : 1)
-                        .blur(radius: isFound && !reduceMotion ? 2 : 0)
-                        .accessibilityHidden(isFound)
-                    sentence(lead: "Found it. ", rest: found)
-                        .opacity(isFound ? 1 : 0)
-                        .blur(radius: isFound || reduceMotion ? 0 : 2)
-                        .accessibilityHidden(!isFound)
-                }
-                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isFound)
-                .padding(.top, 28)
-
-                if isLevel80 {
-                    VaultTwoTierBoard(board: board, revealsFound: revealsFound)
-                        .padding(.top, 24)
-                        .accessibilityHidden(true)
-
-                    Text("Each square above is one Level 72 search (14.5 million tries). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 14)
-                } else {
-                    VaultSearchLanes(lanes: board.lanes, foundBy: revealsFound ? board.foundBy : nil)
-                        .padding(.top, 28)
-                        .accessibilityHidden(true)
-
-                    Text("One lane for each of your iPhone's \(board.lanes.count) cores. Each square is 262,144 tries.")
-                        .cashuText(.metadata)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 16)
-                }
-
                 Group {
-                    if typeSize.isAccessibilitySize {
-                        VStack(alignment: .leading, spacing: 2) {
-                            triesText
-                            elapsedText
-                        }
-                    } else {
-                        HStack(alignment: .firstTextBaseline) {
-                            triesText
-                            Spacer(minLength: 12)
-                            elapsedText
-                        }
-                    }
-                }
-                .monospacedDigit()
-                .padding(.top, 20)
-                .accessibilityElement(children: .combine)
+                    words
+                        .padding(.top, 28)
+                        .opacity(grown ? 1 : 0)
+                        .offset(y: grown ? 0 : 10)
+                        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelIn, value: grown)
 
-                if isLevel80 {
-                    // Reserve the height of the longest guidance line so crossing
-                    // expectedTries never shifts scroll height mid-search.
-                    ZStack(alignment: .topLeading) {
-                        Text(Self.longestLevel80StatusLine)
-                            .cashuText(.caption)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .opacity(0)
-                            .accessibilityHidden(true)
-                        Text(level80StatusLine)
-                            .cashuText(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                            .opacity(isFound ? 0 : 1)
-                            .accessibilityHidden(isFound)
-                            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isFound)
-                            .animation(FeltMotion.reducedFade, value: level80StatusLine)
-                    }
-                    .padding(.top, 6)
+                    boards
+                        .padding(.top, 24)
+                        .opacity(boardsShown ? 1 : 0)
+                        .offset(y: boardsShown || reduceMotion ? 0 : 8)
+                        .allowsHitTesting(boardsShown)
+                        .accessibilityHidden(!boardsShown)
                 }
+                .offset(y: raised ? -lift : 0)
             }
             .padding(.horizontal, 24)
-            .padding(.bottom, 24)
+            // The rise is drawn, not laid out: take the same room off the
+            // end, so scrolling to the bottom stops at the last line.
+            .padding(.bottom, 24 - (raised ? lift : 0))
         }
+        // It scrolls whenever it is taller than the screen: on a small phone
+        // with the boards shown, they run on under the bar.
         .scrollBounceBehavior(.basedOnSize)
-        .background(Color(.systemBackground))
         .accessibilityIdentifier("vault-search")
-    }
-
-    private func sentence(lead: String, rest: String) -> some View {
-        (Text(lead).foregroundStyle(.primary) + Text(rest).foregroundStyle(.secondary))
-            .cashuText(.title)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private var triesText: some View {
-        Text(board.totalTries < 1_000 ? "0 tries" : "\(board.totalTries.millionsText) tries")
-            .cashuText(.bodyEmphasis)
-    }
-
-    private var elapsedText: some View {
-        Text(Self.elapsed(board.totalElapsed))
-            .cashuText(.body)
-            .foregroundStyle(.secondary)
-    }
-
-    private var searching: String {
-        "Your iPhone changes a counter inside the transaction until nine of the vault's secrets fit."
-    }
-
-    private var found: String {
-        "Nine of 79 fit, after \(board.totalTries.millionsText) tries in \(Self.elapsed(board.totalElapsed, long: true))."
-    }
-
-    private static let longestLevel80StatusLine =
-        "Taking longer than usual, every try has the same odds. Safe to pause."
-
-    /// Honest, unhurried guidance for a multi-minute Level 80 search:
-    /// never hardcodes an unmeasured minute count or a fake percentage.
-    private var level80StatusLine: String {
-        if Double(board.totalTries) > board.expectedTries {
-            return Self.longestLevel80StatusLine
+        .onAppear {
+            raised = nerdOn
+            boardsShown = nerdOn
+            withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { grown = true }
         }
+        .onChange(of: nerdOn) { _, on in turnNerd(on) }
+        .task(id: nerdRun) { await finishTurningOff() }
+        .onChange(of: board.triesPerSecond, initial: true) { _, rate in
+            guard shownRate == 0 || Date().timeIntervalSince(rateShownAt) >= 1 else { return }
+            shownRate = rate
+            rateShownAt = Date()
+        }
+    }
+
+    private var gridScale: CGFloat {
+        // Reduce Motion: no growing, only the fade.
+        (grown || reduceMotion ? 1 : Self.startScale) * (raised ? Self.raisedScale : 1)
+    }
+
+    // MARK: Nerd mode
+
+    private func turnNerd(_ on: Bool) {
+        if reduceMotion {
+            // No movement: the grid and words take their place at once, and
+            // only the boards fade.
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) { raised = on }
+            withAnimation(FeltMotion.reducedFade) { boardsShown = on }
+            return
+        }
+        if on {
+            nerdRun += 1
+            withAnimation(FeltMotion.nerdRaise) { raised = true }
+            withAnimation(FeltMotion.labelIn.delay(0.12)) { boardsShown = true }
+        } else {
+            withAnimation(FeltMotion.labelOut) { boardsShown = false }
+            nerdRun += 1
+        }
+    }
+
+    /// Off: the grid settles back once the boards have faded.
+    private func finishTurningOff() async {
+        guard nerdRun > 0, !nerdOn, raised, !reduceMotion else { return }
+        try? await Task.sleep(for: .milliseconds(120))
+        guard !Task.isCancelled, !nerdOn else { return }
+        withAnimation(FeltMotion.nerdRaise) { raised = false }
+    }
+
+    // MARK: Words
+
+    /// The count, the speed and the average; "Found it" and what it took once
+    /// found. Each pair is laid out together from the start, so nothing under
+    /// them moves when one gives way to the other.
+    private var words: some View {
+        VStack(spacing: 8) {
+            ZStack {
+                Text(triesText)
+                    .opacity(isFound ? 0 : 1)
+                    .blur(radius: isFound && !reduceMotion ? 2 : 0)
+                    .accessibilityHidden(isFound)
+                Text("Found it")
+                    .opacity(isFound ? 1 : 0)
+                    .blur(radius: isFound || reduceMotion ? 0 : 2)
+                    .accessibilityHidden(!isFound)
+            }
+            .cashuText(.title)
+            .monospacedDigit()
+
+            ZStack {
+                Text(rateText).foregroundStyle(.secondary)
+                    .opacity(isFound ? 0 : 1)
+                    .blur(radius: isFound && !reduceMotion ? 2 : 0)
+                    .accessibilityHidden(isFound)
+                Text("\(board.totalTries.millionsText) tries in \(Self.elapsed(board.totalElapsed, long: true))")
+                    .foregroundStyle(.secondary)
+                    .opacity(isFound ? 1 : 0)
+                    .blur(radius: isFound || reduceMotion ? 0 : 2)
+                    .accessibilityHidden(!isFound)
+            }
+            .cashuText(.body)
+            .monospacedDigit()
+
+            // Reserve the longest line this level can say, so crossing the
+            // average or resuming never moves what is under it.
+            ZStack {
+                Text(Self.longestStatus(level80: isLevel80, average: averageText)).hidden()
+                Text(statusLine)
+                    .foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                    .opacity(isFound ? 0 : 1)
+                    .accessibilityHidden(isFound)
+                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: statusLine)
+            }
+            .cashuText(.body)
+            .monospacedDigit()
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: isFound)
+        // Read as one, and only the words that are showing.
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("vault-search-words")
+    }
+
+    private var triesText: String {
+        board.totalTries < 1_000 ? "0 tries" : "\(board.totalTries.millionsText) tries"
+    }
+
+    /// This iPhone's own speed, as the search measures it.
+    private var rateText: String {
+        guard shownRate >= 1_000_000 else { return "Measuring the speed" }
+        return "About \(Int((shownRate / 1_000_000).rounded()).formatted()) million tries a second"
+    }
+
+    /// The level's average, from VaultKit: never written into the words.
+    private var averageText: String { UInt64(board.expectedTries).millionsText }
+
+    private var statusLine: String {
+        guard isLevel80 else { return "About \(averageText) on average. Keep felt open." }
+        if Double(board.totalTries) > board.expectedTries { return Self.pastAverage }
         if board.resumedFrom > 0 {
             return "Resumed from \(board.resumedFrom.millionsText) tries. Keep felt open, or pause anytime."
         }
-        return "Minutes on average. Keep felt open, or pause anytime."
+        return "About \(averageText) on average. Keep felt open, or pause anytime."
     }
+
+    private static let pastAverage = "Taking longer than usual, every try has the same odds. Safe to pause."
+
+    static func longestStatus(level80: Bool, average: String) -> String {
+        level80 ? pastAverage : "About \(average) on average. Keep felt open."
+    }
+
+    // MARK: Boards
+
+    @ViewBuilder
+    private var boards: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if isLevel80 {
+                VaultTwoTierBoard(board: board, revealsFound: revealsFound)
+                Text("Each square above is one Level 72 search (14.5 million tries). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
+                    .cashuText(.metadata)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 12)
+            } else {
+                VaultSearchLanes(lanes: board.lanes, foundBy: revealsFound ? board.foundBy : nil)
+                Text("One lane for each of your iPhone's \(board.lanes.count) cores. Each square is 262,144 tries.")
+                    .cashuText(.metadata)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 14)
+            }
+        }
+    }
+
+    // MARK: Time
 
     /// "0.41 s" under 10 s, "24 s" under a minute, "1:42" under an hour,
     /// "1:05:12" from an hour up; long form ("0.41 seconds", "24 seconds",

@@ -3,6 +3,11 @@ package com.swedishfrenchpress.felt.ui.vault
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.ui.graphics.TransformOrigin
+import com.swedishfrenchpress.felt.ui.theme.delayed
+import com.swedishfrenchpress.felt.ui.theme.labelIn
+import com.swedishfrenchpress.felt.ui.theme.labelOut
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -275,7 +280,6 @@ fun VaultIntroView(
     }
 }
 
-internal const val VAULT_SEARCH_TITLE = "Opening the vault"
 
 /** How long the found spend stays on screen before the vault comes back. */
 internal const val VAULT_SEARCH_FOUND_HOLD_MS = 1_800L
@@ -332,7 +336,9 @@ fun VaultView(
     var showsSearch by remember { mutableStateOf(isOpening && search != null) }
     var shownAtMillis by remember { mutableStateOf<Long?>(if (showsSearch) 0L else null) }
     var revealsFound by remember { mutableStateOf(true) }
-    val pushLengthMs = if (reduceMotion) 200L else 380L
+    // About how long the card takes to grow.
+    val pushLengthMs = if (reduceMotion) 200L else CashuMotion.TimelineArrivalMs.toLong()
+    val (nerdOn, setNerdOn) = rememberNerdMode()
 
     // A search starting brings its screen; one stopped or failed before it
     // found anything takes it straight away. Keyed on the search itself, so
@@ -374,56 +380,14 @@ fun VaultView(
         VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> VaultBottomAction.Done
     }
 
-    val titleProgress by animateFloatAsState(
-        targetValue = if (showsSearch) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
-        label = "vault-title-push",
-    )
-    val density = LocalDensity.current
-    val titleMaxBlurPx = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        with(density) { 2.dp.toPx() }
-    } else {
-        0f
-    }
     // Retain the last active search board while the overlay slides out on Cancel
     // so the exit transition animates the search view instead of an empty box.
     var lastSearch by remember { mutableStateOf(search) }
     if (search != null) lastSearch = search
 
     VaultScaffold(
-        title = if (showsSearch) VAULT_SEARCH_TITLE else VAULT_TITLE,
-        titleContent = {
-            // The title passes from one to the other with a 2 dp blur so the
-            // two strings blend rather than ghosting over each other.
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier.clearAndSetSemantics {
-                    contentDescription = if (showsSearch) VAULT_SEARCH_TITLE else VAULT_TITLE
-                    heading()
-                },
-            ) {
-                Text(
-                    text = VAULT_TITLE,
-                    style = CashuTheme.type.sheetTitle,
-                    maxLines = 1,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = 1f - titleProgress
-                        val blur = titleMaxBlurPx * titleProgress
-                        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
-                    },
-                )
-                Text(
-                    text = VAULT_SEARCH_TITLE,
-                    style = CashuTheme.type.sheetTitle,
-                    maxLines = 1,
-                    modifier = Modifier.graphicsLayer {
-                        alpha = titleProgress
-                        val blur = titleMaxBlurPx * (1f - titleProgress)
-                        renderEffect = if (blur > 0.05f) BlurEffect(blur, blur, TileMode.Decal) else null
-                    },
-                )
-            }
-        },
+        // The search stays on the vault screen, so the title stays too.
+        title = VAULT_TITLE,
         testTag = UiTestTags.VaultScreen,
         onClose = onClose,
         actions = {
@@ -453,6 +417,18 @@ fun VaultView(
                         severity = NoticeSeverity.Error,
                         modifier = Modifier.testTag(UiTestTags.VaultNotice),
                     )
+                }
+                // Details for nerds, on the search itself: it stays put above
+                // the button, so the boards can be turned on mid-search. In
+                // once the card has mostly grown, out at once.
+                AnimatedVisibility(
+                    visible = showsSearch,
+                    enter = fadeIn(if (reduceMotion) CashuMotion.reducedFade() else labelIn<Float>().delayed(200)),
+                    exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else labelOut()),
+                ) {
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        NerdSwitch(isOn = nerdOn, onChange = setNerdOn)
+                    }
                 }
                 // One button gives way to the next cleanly, never a cut:
                 // Cancel leaving as the spend is found most of all.
@@ -497,15 +473,14 @@ fun VaultView(
         overlay = {
             AnimatedVisibility(
                 visible = showsSearch && search != null,
-                enter = if (reduceMotion) {
-                    fadeIn(CashuMotion.reducedFade())
-                } else {
-                    slideInHorizontally(CashuMotion.searchPush()) { it }
-                },
+                // It grows in by itself; it leaves shrinking a little as it
+                // fades, quicker than it grew.
+                enter = if (reduceMotion) fadeIn(CashuMotion.reducedFade()) else EnterTransition.None,
                 exit = if (reduceMotion) {
                     fadeOut(CashuMotion.reducedFade())
                 } else {
-                    slideOutHorizontally(CashuMotion.searchPush()) { it }
+                    val spec = tween<Float>(CashuMotion.SearchGiveBackMs, easing = CashuMotion.StrongEaseOut)
+                    fadeOut(spec) + scaleOut(targetScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f), animationSpec = spec)
                 },
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -513,11 +488,12 @@ fun VaultView(
                     VaultSearchView(
                         board = activeSearch,
                         revealsFound = revealsFound,
+                        nerdOn = nerdOn,
                     )
                 }
             }
         },
-        vaultPushedAside = showsSearch && !reduceMotion,
+        vaultSteppedBack = showsSearch,
     ) {
         AmountHero(
             parts = formatter.satsParts(status.amount, useBitcoinSymbol),
@@ -714,18 +690,26 @@ internal fun VaultScaffold(
     titleContent: (@Composable () -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
     overlay: (@Composable () -> Unit)? = null,
-    vaultPushedAside: Boolean = false,
+    /** While the vault's search card grows, the rest of the vault steps back. */
+    vaultSteppedBack: Boolean = false,
     /** Held still under the bar, above the scrolling content. */
     topAccessory: (@Composable () -> Unit)? = null,
     bottomBar: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val reduceMotion = rememberReducedMotion()
+    // Out quickly as the card grows; back a beat after the card starts giving
+    // the screen back, so the two never ghost.
     val asideFraction by animateFloatAsState(
-        targetValue = if (vaultPushedAside) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.searchPush(),
-        label = "vault-pushed-aside",
+        targetValue = if (vaultSteppedBack) 1f else 0f,
+        animationSpec = when {
+            reduceMotion -> CashuMotion.reducedFade()
+            vaultSteppedBack -> labelOut()
+            else -> labelIn()
+        },
+        label = "vault-stepped-back",
     )
+    val liftPx = with(LocalDensity.current) { 18.dp.toPx() }
     Scaffold(
         modifier = Modifier
             .testTag(testTag)
@@ -779,7 +763,10 @@ internal fun VaultScaffold(
                         .widthIn(max = VaultContentMaxWidth)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationX = -size.width * 0.3f * asideFraction
+                            // A quick fade with a small lift, as the amount
+                            // gives the growing card its room.
+                            alpha = 1f - asideFraction
+                            translationY = if (reduceMotion) 0f else -liftPx * asideFraction
                         }
                         .verticalScroll(scroll)
                         // Room after the last line: scrolled to the end, it

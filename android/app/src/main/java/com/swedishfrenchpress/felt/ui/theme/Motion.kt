@@ -229,8 +229,14 @@ object CashuMotion {
     /** The strip giving way to the settled block or the vault's guarding grid. */
     fun <T> blockScene(): FiniteAnimationSpec<T> = smooth(0.5)
 
-    /** The vault's search screen coming in over the vault, and going again: a push (iOS `searchPush`). */
-    fun <T> searchPush(): FiniteAnimationSpec<T> = smooth(0.38)
+    /** The vault search's grown card giving the screen back, quicker than it grew (iOS `searchGiveBack`), on [StrongEaseOut]. */
+    const val SearchGiveBackMs = 280
+
+    /**
+     * Details for nerds on the grown search: the grid and words rise or
+     * settle (iOS `nerdRaise`). A spring, so turning it back mid-way keeps its speed.
+     */
+    fun <T> nerdRaise(): FiniteAnimationSpec<T> = smooth(0.32)
 
     /** A face, row or block arriving, or content reflowing around it (iOS `reflow`). */
     fun <T> reflow(): FiniteAnimationSpec<T> = smooth(0.3)

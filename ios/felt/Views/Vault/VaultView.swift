@@ -27,12 +27,13 @@ struct VaultView: View {
     let onDone: () -> Void
 
     @ObservedObject private var settings = SettingsManager.shared
+    @AppStorage("vault.nerdMode") private var nerdOn = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The search's own screen is pushed over the vault while the phone
-    /// searches, and stays a moment once the spend is found.
+    /// The vault's card grows to fill the screen while the phone searches
+    /// (`VaultSearchView`), and stays a moment once the spend is found.
     @State private var showsSearch = false
-    /// When it was pushed, so the found spend waits for it to land.
+    /// When it started growing, so the found spend waits for it to land.
     @State private var shownAt: Date?
     /// The found spend is shown: only once the screen has landed.
     @State private var revealsFound = true
@@ -45,12 +46,11 @@ struct VaultView: View {
 
     /// How long the found spend stays on screen before the vault comes back.
     static let foundHold: Duration = .seconds(1.8)
-    /// About how long the push takes to land: `FeltMotion.searchPush`, or the
-    /// Reduce Motion fade.
-    private var pushLength: TimeInterval { reduceMotion ? 0.2 : 0.38 }
+    /// About how long the card takes to grow: `FeltMotion.timelineArrival`,
+    /// or the Reduce Motion fade.
+    private var pushLength: TimeInterval { reduceMotion ? 0.2 : 0.42 }
 
     var body: some View {
-        let pushedAside = showsSearch && !reduceMotion
         ZStack {
             Group {
                 if finishShown {
@@ -61,15 +61,23 @@ struct VaultView: View {
                         .transition(.opacity)
                 }
             }
-                // Under the push, the vault moves a third of the way out, as
-                // a screen does under one pushed over it.
-                .visualEffect { content, proxy in
-                    content.offset(x: pushedAside ? -proxy.size.width * 0.3 : 0)
-                }
+                // While the card grows, the rest of the vault steps back: a
+                // quick fade with a small lift, as the amount gives the card
+                // its room. It comes back the same way.
+                .opacity(showsSearch ? 0 : 1)
+                .offset(y: showsSearch && !reduceMotion ? -18 : 0)
+                // Out quickly as the card grows; back a beat after the card
+                // starts giving the screen back, so the two never ghost.
+                .animation(reduceMotion ? FeltMotion.reducedFade : (showsSearch ? FeltMotion.labelOut : FeltMotion.labelIn), value: showsSearch)
+                .allowsHitTesting(!showsSearch)
                 .accessibilityHidden(showsSearch)
             if showsSearch, let search {
+                // It grows in by itself; it leaves shrinking a little as it fades.
                 VaultSearchView(board: search, revealsFound: revealsFound)
-                    .transition(reduceMotion ? .opacity : .move(edge: .trailing))
+                    .transition(reduceMotion ? .opacity : .asymmetric(
+                        insertion: .identity,
+                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+                    ))
                     .zIndex(1)
             }
         }
@@ -82,6 +90,16 @@ struct VaultView: View {
                         .opaqueTextInBar()
                         .accessibilityIdentifier("vault-notice")
                 }
+                // Details for nerds, on the search itself: it stays put above
+                // the button, so the boards can be turned on mid-search.
+                if showsSearch {
+                    // In once the card has mostly grown, out at once.
+                    NerdSwitch(isOn: $nerdOn)
+                        .transition(.asymmetric(
+                            insertion: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelIn.delay(0.2)),
+                            removal: .opacity.animation(FeltMotion.labelOut)
+                        ))
+                }
                 // One button gives way to the next with a fade, never a cut:
                 // Cancel leaving as the spend is found most of all.
                 action
@@ -90,6 +108,7 @@ struct VaultView: View {
                     .transition(.opacity)
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: actionKey)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsSearch)
             .frame(maxWidth: .infinity)
             // Where the Receive and Send tabs put theirs: the page's own
             // inset at the sides, 16 points above the bottom.
@@ -97,22 +116,10 @@ struct VaultView: View {
             .padding(.top, 8)
             .padding(.bottom, 16)
         }
-        .navigationTitle(showsSearch ? "Opening the vault" : "Quantum vault")
+        // The search stays on the vault screen, so the title stays too.
+        .navigationTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            // The title passes from one to the other with the push, not in a cut.
-            ToolbarItem(placement: .principal) {
-                ZStack {
-                    Text("Quantum vault").opacity(showsSearch ? 0 : 1)
-                    Text("Opening the vault").opacity(showsSearch ? 1 : 0)
-                }
-                .font(.headline)
-                .lineLimit(1)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel(showsSearch ? "Opening the vault" : "Quantum vault")
-                .accessibilityAddTraits(.isHeader)
-            }
-            .withoutSharedBackground()
             if status.level == .level80 {
                 ToolbarItem(placement: .topBarTrailing) {
                     Text("Level 80")
@@ -154,7 +161,7 @@ struct VaultView: View {
                 shownAt = Date()
                 revealsFound = false
             }
-            withAnimation(push) { showsSearch = id != nil }
+            withAnimation(id != nil ? push : giveBack) { showsSearch = id != nil }
         }
         .task(id: search?.isFound == true) {
             guard search?.isFound == true, showsSearch else { return }
@@ -166,7 +173,7 @@ struct VaultView: View {
             HapticFeedback.notification(.success)
             try? await Task.sleep(for: Self.foundHold)
             guard !Task.isCancelled else { return }
-            withAnimation(push) { showsSearch = false }
+            withAnimation(giveBack) { showsSearch = false }
         }
     }
 
@@ -174,7 +181,11 @@ struct VaultView: View {
         if case .opening = status.stage { true } else { false }
     }
 
-    private var push: Animation { reduceMotion ? FeltMotion.reducedFade : FeltMotion.searchPush }
+    /// The card growing and giving the screen back: one strong ease-out.
+    private var push: Animation { reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival }
+    /// Giving the screen back is the system answering, not the person
+    /// deciding: quicker than the growing.
+    private var giveBack: Animation { reduceMotion ? FeltMotion.reducedFade : FeltMotion.searchGiveBack }
 
     /// Which button the bar holds, for its fade.
     private var actionKey: Int {
