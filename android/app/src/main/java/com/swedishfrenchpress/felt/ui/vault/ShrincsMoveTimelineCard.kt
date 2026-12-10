@@ -79,6 +79,11 @@ import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
 import com.swedishfrenchpress.felt.Core.Shrincs.LiquidNetwork
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
 import com.swedishfrenchpress.felt.Core.DateDisplay
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.Core.RailStamp
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.ui.components.GhostButton
@@ -138,6 +143,14 @@ fun ShrincsMoveTimelineCard(
     isLooking: Boolean = false,
     /** Asks Blockstream again, offered while it could not be reached. Null: not offered. */
     onLookAgain: (() -> Unit)? = null,
+    /** For the fee in Statistics for nerds. */
+    useBitcoinSymbol: Boolean = false,
+    /** What this phone measured of the spend, for Statistics for nerds: the BitMachine's cost, the signer's time and the leaf. */
+    costMwu: Long? = null,
+    signingMs: Long? = null,
+    leafIndex: Int? = null,
+    /** Statistics for nerds open from the start, for a catalog page or a still. */
+    statsStartOpen: Boolean = false,
 ) {
     val reduceMotion = rememberReducedMotion()
     val haptics = rememberWalletHaptics()
@@ -257,10 +270,19 @@ fun ShrincsMoveTimelineCard(
                     onLookAgain = onLookAgain,
                 )
                 if (settled) {
-                    ExplorerLink(
-                        url = check?.explorerUrl ?: network.explorerTransactionUrl(timeline.txid),
-                        modifier = Modifier.padding(top = 14.dp),
-                    )
+                    Column(Modifier.padding(top = 14.dp)) {
+                        if (check != null) {
+                            BlockstreamNerdStats(
+                                check = check,
+                                useBitcoinSymbol = useBitcoinSymbol,
+                                costMwu = costMwu,
+                                signingMs = signingMs,
+                                leafIndex = leafIndex,
+                                startsOpen = statsStartOpen,
+                            )
+                        }
+                        ExplorerLink(url = check?.explorerUrl ?: network.explorerTransactionUrl(timeline.txid))
+                    }
                 }
             }
         }
@@ -654,6 +676,135 @@ private fun Detail(kind: ShrincsMoveTimeline.Kind, line: String?, failed: Boolea
 
 
 // region Once it is done
+
+/** Test tags, the iPhone app's accessibility identifiers. */
+object BlockstreamTags {
+    const val NERD_STATS = "blockstream-nerd-stats"
+    const val COPY_JSON = "blockstream-copy-json"
+}
+
+/**
+ * Everything Blockstream's Esplora API returns about the SHRINCS spend, and
+ * what this phone measured of it, as Espresso's statistics are drawn (iOS
+ * `BlockstreamNerdStats`): the spend, the lock and where the answer came
+ * from, codes in the mono face and selectable, with "Copy Blockstream's
+ * transaction JSON".
+ */
+@Composable
+private fun BlockstreamNerdStats(
+    check: BlockstreamEsploraCheck,
+    useBitcoinSymbol: Boolean,
+    costMwu: Long?,
+    signingMs: Long?,
+    leafIndex: Int?,
+    startsOpen: Boolean,
+) {
+    var isOpen by rememberSaveable { mutableStateOf(startsOpen) }
+    val formatter = remember { AmountFormatter() }
+    val uses24HourClock = DateDisplay.systemUses24HourClock
+    val dates = remember(uses24HourClock) { DateDisplay() }
+    val groups = remember(check, useBitcoinSymbol, costMwu, signingMs, leafIndex, dates) {
+        blockstreamNerdGroups(
+            check = check,
+            sats = { formatter.formatWalletSats(it, useBitcoinSymbol) },
+            dates = dates,
+            costMwu = costMwu,
+            signingMs = signingMs,
+            leafIndex = leafIndex,
+        )
+    }
+    val copy = rememberCopyAction()
+    Disclosure(
+        isOpen = isOpen,
+        onToggle = { isOpen = !isOpen },
+        headerPadding = PaddingValues(vertical = 12.dp),
+        modifier = Modifier.testTag(BlockstreamTags.NERD_STATS),
+        header = {
+            Text(
+                text = "Statistics for nerds",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    ) {
+        Column(modifier = Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            groups.forEach { group ->
+                Column {
+                    Text(
+                        text = group.title,
+                        style = CashuTheme.type.metadata,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    group.rows.forEach { NerdFactRow(it.label, it.value, it.isCode) }
+                }
+            }
+            GhostButton(
+                text = "Copy Blockstream's transaction JSON",
+                onClick = { copy(check.rawJson, "Copied Blockstream's JSON") },
+                context = TextButtonContext.Compact,
+                modifier = Modifier.alignedToText().testTag(BlockstreamTags.COPY_JSON),
+            )
+        }
+    }
+}
+
+internal data class NerdStatRow(val label: String, val value: String, val isCode: Boolean = false)
+
+internal data class NerdStatGroup(val title: String, val rows: List<NerdStatRow>)
+
+/** The groups Blockstream's statistics show, in iOS's order and words. */
+internal fun blockstreamNerdGroups(
+    check: BlockstreamEsploraCheck,
+    sats: (Long) -> String,
+    dates: DateDisplay,
+    costMwu: Long?,
+    signingMs: Long?,
+    leafIndex: Int?,
+): List<NerdStatGroup> {
+    val spend = buildList {
+        add(NerdStatRow("Transaction ID", check.txid, isCode = true))
+        add(NerdStatRow("Version / Locktime", "v${check.version}, locktime ${grouped(check.locktime)}"))
+        check.blockHeight?.let { add(NerdStatRow("Block", grouped(it.toLong()))) }
+        check.blockHash?.let { add(NerdStatRow("Block hash", it, isCode = true)) }
+        check.blockTimeSeconds?.takeIf { it > 0 }?.let { add(NerdStatRow("Block time", dates.dateAndTimeWithSeconds(it * 1000))) }
+        add(NerdStatRow("Fee", "${sats(check.fee)} at ${twoDecimals(check.feeRate)} sat/vB"))
+        add(
+            NerdStatRow(
+                "Size & weight",
+                "${grouped(check.vsize.toLong())} vB (${grouped(check.size.toLong())} B raw, ${grouped(check.weight.toLong())} WU)",
+            ),
+        )
+        if (check.witnessLengths.isNotEmpty()) {
+            val lengths = check.witnessLengths.joinToString(", ") { "${grouped(it.toLong())} B" }
+            add(NerdStatRow("Witness stack (${check.witnessLengths.size})", lengths, isCode = true))
+        }
+    }
+    val lock = buildList {
+        add(NerdStatRow("Scheme", "SHRINCS_L (W=4, L=64, SWN=140, HSF=189)", isCode = true))
+        add(NerdStatRow("Taproot leaf", "${check.leafVersionHex ?: "unknown"} (TapSimplicity)", isCode = true))
+        add(NerdStatRow("Program CMR", check.witnessCmrHex ?: check.expectedCmr, isCode = true))
+        check.prunedProgramBytes?.let { add(NerdStatRow("Pruned program", "${grouped(it.toLong())} bytes")) }
+        check.witnessPayloadBytes?.let { add(NerdStatRow("SHRINCS witness", "${grouped(it.toLong())} bytes (incl. budget padding)")) }
+        costMwu?.let { add(NerdStatRow("BitMachine cost", "${grouped(it)} mWU (${twoDecimals(it / 1_000_000.0)}M)")) }
+        signingMs?.let { ms ->
+            add(NerdStatRow("On-device signing", if (ms >= 10_000) "${twoDecimals(ms / 1_000.0)} s" else "${grouped(ms)} ms"))
+        }
+        leafIndex?.let { add(NerdStatRow("Stateful leaf", "q = $it of ${ShrincsVaultState.MAX_STATEFUL_LEAVES}")) }
+    }
+    val api = listOf(
+        NerdStatRow("Network", if (check.network == LiquidNetwork.Mainnet) "Liquid Mainnet (Elements)" else "Liquid Testnet (Elements)"),
+        NerdStatRow("Esplora JSON", check.apiUrl, isCode = true),
+        NerdStatRow("Explorer", check.explorerUrl, isCode = true),
+    )
+    return listOf(
+        NerdStatGroup("The spend that opened the vault", spend),
+        NerdStatGroup("The Simplicity SHRINCS lock", lock),
+        NerdStatGroup("Blockstream Esplora API", api),
+    )
+}
 
 /** Blockstream's explorer, in plain text: no underline, a full-width target. */
 @Composable

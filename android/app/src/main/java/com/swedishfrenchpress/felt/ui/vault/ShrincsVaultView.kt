@@ -67,6 +67,9 @@ import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
+import com.swedishfrenchpress.felt.ui.components.GhostButton
+import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.ui.components.HeroAmountMetrics
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.InspectorRow
@@ -122,6 +125,8 @@ fun ShrincsVaultView(
     onBackToHome: (() -> Unit)? = null,
     /** The finish appeared with something still on its way: ask to be allowed to say when it lands. */
     onAskToNotify: () -> Unit = {},
+    /** Looks at the vault's address again: while the direct deposit sheet is up, every 8 seconds. */
+    onRefresh: suspend () -> Unit = {},
     /** Above the content, under the bar: the choice between the two vaults. */
     topAccessory: (@Composable () -> Unit)? = null,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -170,6 +175,21 @@ fun ShrincsVaultView(
     }
     val haptics = rememberWalletHaptics()
     val density = LocalDensity.current
+    val copy = rememberCopyAction()
+
+    // Deposit L-BTC directly: the vault's address, opened only from its button.
+    var showsDirectDeposit by remember { mutableStateOf(false) }
+    // The bitcoin is in: the sheet has nothing left to say.
+    LaunchedEffect(stage) { if (stage == ShrincsVaultState.Stage.Protected) showsDirectDeposit = false }
+    if (showsDirectDeposit && state.address.isNotEmpty()) {
+        ShrincsDirectDepositSheet(
+            address = state.address,
+            networkLabel = state.networkLabel,
+            onCopy = { copy(state.address, "Copied Liquid address") },
+            onLook = onRefresh,
+            onDismiss = { showsDirectDeposit = false },
+        )
+    }
 
     // One button at most, or a word while there is nothing to tap.
     val actionKey = if (finishShown) {
@@ -224,7 +244,24 @@ fun ShrincsVaultView(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 18.dp),
                         )
-                        "move-in" -> PrimaryButton("Move bitcoin in", onMoveIn, Modifier.testTag(ShrincsTags.MOVE_IN))
+                        "move-in" -> Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                        ) {
+                            PrimaryButton("Move bitcoin in", onMoveIn, Modifier.testTag(ShrincsTags.MOVE_IN))
+                            // Offered whenever the vault's address is known.
+                            if (state.address.isNotEmpty()) {
+                                GhostButton(
+                                    text = "Deposit L-BTC directly",
+                                    onClick = {
+                                        haptics.perform(WalletHaptic.Selection)
+                                        showsDirectDeposit = true
+                                    },
+                                    context = TextButtonContext.Screen,
+                                    modifier = Modifier.testTag(ShrincsDepositTags.OPEN),
+                                )
+                            }
+                        }
                         "sign" -> PrimaryButton("Move back to wallet", { onSign(reduceMotion) }, Modifier.testTag(ShrincsTags.SIGN))
                         "cancel" -> PrimaryButton("Cancel", onCancel, Modifier.testTag(ShrincsTags.CANCEL))
                         "back" -> PrimaryButton(
@@ -265,7 +302,7 @@ fun ShrincsVaultView(
         ) { shown ->
             Column(Modifier.fillMaxWidth()) {
                 if (shown) {
-                    FinishBody(vault = vault, sats = sats)
+                    FinishBody(vault = vault, sats = sats, useBitcoinSymbol = useBitcoinSymbol)
                 } else if (isEmpty) {
                     EmptyBody(state)
                 } else {
@@ -289,7 +326,7 @@ fun ShrincsVaultView(
 
 /** The move's finish: the padlock, Move complete, the amount and one line, and for a move out Blockstream's card. */
 @Composable
-private fun FinishBody(vault: ShrincsVaultSnapshot, sats: (Long) -> String) {
+private fun FinishBody(vault: ShrincsVaultSnapshot, sats: (Long) -> String, useBitcoinSymbol: Boolean) {
     val state = vault.state
     val stage = state.stage
     val timeline = shownTimeline(vault).takeIf { ShrincsFinish.movingOut(stage) }
@@ -306,10 +343,24 @@ private fun FinishBody(vault: ShrincsVaultSnapshot, sats: (Long) -> String) {
                     lastBlockMillis = vault.lastBlockMillis,
                     network = state.network,
                     isLooking = vault.isLookingUpBlockstream,
+                    useBitcoinSymbol = useBitcoinSymbol,
+                    costMwu = state.lastCostMwu,
+                    signingMs = state.lastSigningMs,
+                    leafIndex = spentLeaf(state),
                 )
             }
         },
     )
+}
+
+/** The stateful leaf that signed the spend on show, for Statistics for nerds. */
+private fun spentLeaf(state: ShrincsVaultState): Int? {
+    val path = when (val stage = state.stage) {
+        is ShrincsVaultState.Stage.Confirming -> stage.path
+        is ShrincsVaultState.Stage.Confirmed -> stage.path
+        else -> null
+    }
+    return (path as? ShrincsPath.Stateful)?.leaf
 }
 
 /** The move's timeline, once the spend is sent and felt has asked Blockstream about it, until the move is finished with. */
@@ -491,6 +542,10 @@ private fun ActiveBody(
                 network = state.network,
                 isLooking = vault.isLookingUpBlockstream,
                 onLookAgain = onLookAgain,
+                useBitcoinSymbol = useBitcoinSymbol,
+                costMwu = state.lastCostMwu,
+                signingMs = state.lastSigningMs,
+                leafIndex = spentLeaf(state),
                 modifier = Modifier.padding(top = 20.dp).padding(horizontal = 20.dp),
             )
         }

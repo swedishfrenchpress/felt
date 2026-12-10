@@ -605,9 +605,9 @@ internal fun NerdFactRow(label: String, value: String, isCode: Boolean = false) 
     }
 }
 
-private fun twoDecimals(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
+internal fun twoDecimals(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
 
-private fun grouped(value: Long): String = NumberFormat.getIntegerInstance().format(value)
+internal fun grouped(value: Long): String = NumberFormat.getIntegerInstance().format(value)
 
 /**
  * A time in words relative to now, as the iPhone's named relative dates read:

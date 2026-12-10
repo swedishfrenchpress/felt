@@ -63,4 +63,27 @@ class BlockstreamEsploraCheckTest {
         assertNull(check.leafVersionHex)
         assertEquals(List(5) { false }, check.witnessChecks)
     }
+
+    @Test
+    fun theStatisticsComeFromTheSameAnswer() {
+        val check = BlockstreamEsploraCheck.decode(json(goodWitness, confirmed = true, height = 2_738_388), expectedCmr = cmr)
+        assertEquals(2, check.version)
+        assertEquals(26_943, check.size)
+        assertEquals(27_429, check.weight)
+        // A quarter of the weight, rounded up.
+        assertEquals(6_858, check.vsize)
+        assertEquals(5_000L, check.fee)
+        assertEquals(5_000.0 / 6_858, check.feeRate, 1e-9)
+        assertEquals(1_796_666_101L, check.blockTimeSeconds)
+        assertEquals("https://blockstream.info/liquidtestnet/api/tx/${ShrincsMoveTimeline.SAMPLE_TXID}", check.apiUrl)
+    }
+
+    @Test
+    fun theJsonToCopyIsBlockstreamsWholeAnswerWithItsKeysSorted() {
+        val check = BlockstreamEsploraCheck.decode(json(goodWitness), expectedCmr = cmr)
+        val keys = Regex("^  \"([a-z_]+)\"", RegexOption.MULTILINE).findAll(check.rawJson).map { it.groupValues[1] }.toList()
+        assertEquals(listOf("fee", "locktime", "size", "status", "txid", "version", "vin", "vout", "weight"), keys)
+        // Nothing is cut: the witness is all there.
+        assertTrue(check.rawJson.contains("aa".repeat(23_498)))
+    }
 }

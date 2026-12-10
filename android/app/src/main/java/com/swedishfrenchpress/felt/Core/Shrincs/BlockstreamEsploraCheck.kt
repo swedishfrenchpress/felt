@@ -3,6 +3,9 @@ package com.swedishfrenchpress.felt.Core.Shrincs
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
 import java.util.Locale
 
 /**
@@ -23,6 +26,18 @@ data class BlockstreamEsploraCheck(
     val witnessCmrHex: String?,
     /** The CMR this vault compiles to, for comparison. */
     val expectedCmr: String,
+    val version: Int = 0,
+    val locktime: Long = 0,
+    /** The spend's size in raw bytes, and its weight in weight units. */
+    val size: Int = 0,
+    val weight: Int = 0,
+    /** What the spend paid the network, in sat. */
+    val fee: Long = 0,
+    val blockHash: String? = null,
+    /** When its block was made, in seconds since 1970. */
+    val blockTimeSeconds: Long? = null,
+    /** Blockstream's answer as it came, pretty-printed with its keys sorted, for "Copy Blockstream's transaction JSON". */
+    val rawJson: String = "",
 ) {
     data class NamedCheck(val id: String, val title: String, val passed: Boolean)
 
@@ -47,6 +62,15 @@ data class BlockstreamEsploraCheck(
 
     val explorerUrl: String get() = network.explorerTransactionUrl(txid)
 
+    /** Where Blockstream's answer came from. */
+    val apiUrl: String get() = "${network.esploraBaseUrl}/tx/$txid"
+
+    /** The spend's virtual size, a quarter of its weight rounded up. */
+    val vsize: Int get() = (weight + 3) / 4
+
+    /** What it paid for each virtual byte. */
+    val feeRate: Double get() = if (vsize > 0) fee.toDouble() / vsize else 0.0
+
     /** One check in a few words, for the line under "Signature checked" as it lands. */
     fun shortLine(index: Int): String? {
         val item = namedChecks.getOrNull(index) ?: return null
@@ -67,6 +91,11 @@ data class BlockstreamEsploraCheck(
             val txid: String,
             val status: Status,
             val vin: List<Vin> = emptyList(),
+            val version: Int = 0,
+            val locktime: Long = 0,
+            val size: Int = 0,
+            val weight: Int = 0,
+            val fee: Long = 0,
         ) {
             @Serializable
             data class Vin(val witness: List<String>? = null)
@@ -75,10 +104,33 @@ data class BlockstreamEsploraCheck(
             data class Status(
                 val confirmed: Boolean,
                 @SerialName("block_height") val blockHeight: Int? = null,
+                @SerialName("block_hash") val blockHash: String? = null,
+                @SerialName("block_time") val blockTime: Long? = null,
             )
         }
 
         private val json = Json { ignoreUnknownKeys = true }
+
+        private val pretty = Json {
+            prettyPrint = true
+            @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+            prettyPrintIndent = "  "
+        }
+
+        /**
+         * Blockstream's own JSON, keys sorted and indented, with nothing left
+         * out, so it can be read or piped to jq. Anything that will not parse
+         * is kept as it came.
+         */
+        private fun prettyJson(text: String): String = runCatching {
+            pretty.encodeToString(JsonElement.serializer(), sortedKeys(json.parseToJsonElement(text)))
+        }.getOrDefault(text)
+
+        private fun sortedKeys(element: JsonElement): JsonElement = when (element) {
+            is JsonObject -> JsonObject(element.entries.sortedBy { it.key }.associate { it.key to sortedKeys(it.value) })
+            is JsonArray -> JsonArray(element.map(::sortedKeys))
+            else -> element
+        }
 
         /** Reads Blockstream's live Esplora `/tx/<txid>` JSON. Throws on anything else. */
         fun decode(text: String, expectedCmr: String, network: LiquidNetwork = LiquidNetwork.Testnet): BlockstreamEsploraCheck {
@@ -98,6 +150,14 @@ data class BlockstreamEsploraCheck(
                 leafVersionHex = leaf,
                 witnessCmrHex = witness.getOrNull(2)?.lowercase(),
                 expectedCmr = expectedCmr,
+                version = tx.version,
+                locktime = tx.locktime,
+                size = tx.size,
+                weight = tx.weight,
+                fee = tx.fee,
+                blockHash = tx.status.blockHash,
+                blockTimeSeconds = tx.status.blockTime,
+                rawJson = prettyJson(text),
             )
         }
 
@@ -111,6 +171,29 @@ data class BlockstreamEsploraCheck(
             leafVersionHex = "0xbe",
             witnessCmrHex = ShrincsVaultState.testnetSample.cmr,
             expectedCmr = ShrincsVaultState.testnetSample.cmr,
+            version = 2,
+            locktime = 0,
+            size = 26_943,
+            weight = 27_429,
+            fee = 5_000,
+            blockHash = "62c0ec472188bd60154fb99abc9383ff153a983d0f35528fbc18f2b165c9b16f",
+            blockTimeSeconds = 1_796_666_101,
+            rawJson = """
+                {
+                  "fee": 5000,
+                  "locktime": 0,
+                  "size": 26943,
+                  "status": {
+                    "block_hash": "62c0ec472188bd60154fb99abc9383ff153a983d0f35528fbc18f2b165c9b16f",
+                    "block_height": 2738388,
+                    "block_time": 1796666101,
+                    "confirmed": true
+                  },
+                  "txid": "${ShrincsMoveTimeline.SAMPLE_TXID}",
+                  "version": 2,
+                  "weight": 27429
+                }
+            """.trimIndent(),
         )
     }
 }

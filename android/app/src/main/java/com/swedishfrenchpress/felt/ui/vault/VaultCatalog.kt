@@ -327,6 +327,11 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
                         blockstreamUnreachable = sample.unreachable,
                         lastBlockMillis = now - 25_000,
                         isLive = sample.live,
+                        useBitcoinSymbol = useBitcoinSymbol,
+                        // What the phone measured of the real testnet spend.
+                        costMwu = ShrincsSamples.COST_MWU,
+                        signingMs = ShrincsSamples.SIGNING_MS,
+                        leafIndex = 1,
                     )
                 }
             }
@@ -336,6 +341,10 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
 
 /** The Liquid vault's made-up states (iOS `VaultCatalogView.shrincsState`). */
 internal object ShrincsSamples {
+    /** The BitMachine's cost and the signer's time for the real Liquid Testnet spend (iOS `liveTestnetSample`). */
+    const val COST_MWU = 26_388_706L
+    const val SIGNING_MS = 38L
+
     fun state(data: SampleActivity, stateless: Boolean): ShrincsVaultState {
         val sample = ShrincsVaultState.testnetSample
         val s = when (data) {

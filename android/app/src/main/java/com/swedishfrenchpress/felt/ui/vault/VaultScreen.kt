@@ -286,6 +286,7 @@ private fun ShrincsVaultRoute(
         onDone = controller::resetAfterConfirm,
         onBackToHome = onClose,
         onAskToNotify = askToNotify,
+        onRefresh = controller::refresh,
         onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
         onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
