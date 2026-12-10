@@ -1,0 +1,1466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>felt: Send, the review</title>
+<meta name="claude:search" content="Three interactive designs for the review step of a Bitcoin wallet's Send flow, showing how the network fee, its speed and the total are presented under the amount. A phone frame shows one version at a time: Capsule, Speeds or Footer. Switch with the dark pill at the top or the number keys, change the fee speed, go back to the keypad, or send. A design exploration with a variant picker.">
+<style>
+  /*
+    The review, a fourth round. The flow is Mark: the camera's window, then
+    the block shrunk into the recipient's mark with the whole address beside
+    it, the amount under them. What is still open is how the review says the
+    network fee and the total. Three ways: with the amount, as the choice laid
+    out, or with the button.
+    Colour and type are the app's: the iOS system palette, SF, inverted ink,
+    quiet fills. Pictures are cells and blocks. The harness stays out of the way.
+  */
+  body {
+    --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0;
+    --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
+    --fill2: rgba(120, 120, 128, 0.16); --fill3: rgba(118, 118, 128, 0.12);
+    --tonal: rgba(0, 0, 0, 0.11); --tonal-off: rgba(0, 0, 0, 0.05);
+    --field: rgba(120, 120, 128, 0.08); --field-edge: rgba(0, 0, 0, 0.06);
+    --tabbar: #f2f2f7; --tab-on: #fff; --tab-on-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+    --caution: #000; --elevated: #fff; --sheet-edge: rgba(0, 0, 0, 0);
+    --kb: #d6d8de; --key: #fff; --key-ink: #000; --key-shadow: 0 1px 0 rgba(0, 0, 0, 0.28);
+    --backdrop: #e8e8ec; --toast: rgba(40, 40, 44, 0.92); --toast-ink: #fff;
+  }
+  body[data-mode="dark"] {
+    --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255;
+    --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
+    --fill2: rgba(120, 120, 128, 0.32); --fill3: rgba(118, 118, 128, 0.24);
+    --tonal: rgba(255, 255, 255, 0.11); --tonal-off: rgba(255, 255, 255, 0.05);
+    --field: #1c1c1e; --field-edge: rgba(255, 255, 255, 0.07);
+    --tabbar: #262626; --tab-on: #0b0b0b; --tab-on-shadow: none;
+    --caution: #ff9f0a; --elevated: #1c1c1e; --sheet-edge: rgba(255, 255, 255, 0.14);
+    --kb: #1f1f1f; --key: #474747; --key-ink: #fff; --key-shadow: none;
+    --backdrop: #141416; --toast: rgba(72, 72, 76, 0.94); --toast-ink: #fff;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--backdrop); color: var(--ink);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased; overflow: hidden;
+  }
+  button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+
+  /* ---------- the harness: a toggle and a few words beside the phone ---------- */
+  .mode-toggle {
+    position: fixed; top: 22px; right: 24px; z-index: 30;
+    border: 0; background: transparent; padding: 6px 2px; cursor: pointer;
+    font: 500 13px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .about {
+    position: fixed; left: 28px; top: 84px; width: 252px; z-index: 5;
+    font: 400 14px/1.45 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+  }
+  .about b { display: block; color: var(--ink); font-weight: 600; font-size: 17px; margin-bottom: 6px; }
+  .about p { margin: 0 0 10px; }
+  .about .payload { margin-top: 26px; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; }
+  .about .payload p { margin: 0 0 2px; }
+  .about .payload button {
+    border: 0; background: none; padding: 2px 0; cursor: pointer; text-align: left;
+    font: 400 14px/1.35 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary);
+    text-decoration: underline; text-underline-offset: 3px;
+  }
+  .about .payload button[aria-pressed="true"] { color: var(--ink); font-weight: 600; text-decoration: none; }
+  .about .payload code { margin-top: 8px; font: 400 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: var(--secondary); word-break: break-all; }
+  .about .hint { margin-top: 26px; }
+  @media (max-width: 1000px) { .about { display: none; } }
+
+  /* ---------- the phone ---------- */
+  .device-wrap { position: absolute; left: 50%; top: 72px; transform-origin: top center; }
+  .device {
+    position: relative; width: 393px; height: 852px; border-radius: 56px; overflow: hidden;
+    background: var(--bg); isolation: isolate;
+    box-shadow: 0 0 0 11px #0b0b0c, 0 0 0 12px #2a2a2d, 0 30px 80px rgba(0, 0, 0, 0.28);
+    user-select: none; -webkit-user-select: none;
+  }
+  .island { position: absolute; top: 11px; left: 50%; transform: translateX(-50%); width: 124px; height: 36px; border-radius: 20px; background: #000; z-index: 60; }
+  .statusbar {
+    position: absolute; top: 0; left: 0; right: 0; height: 50px; z-index: 59; pointer-events: none;
+    display: flex; align-items: center; justify-content: space-between; padding: 4px 34px 0 50px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; color: var(--ink);
+    transition: color 250ms ease-in-out;
+  }
+  .statusbar .icons { display: flex; gap: 6px; align-items: center; }
+  .home-bar { position: absolute; bottom: 8px; left: 50%; margin-left: -67px; width: 134px; height: 5px; border-radius: 3px; background: rgba(var(--ink-rgb), 0.55); z-index: 58; pointer-events: none; transition: background-color 250ms ease-in-out; }
+
+  .page { position: absolute; inset: 0; z-index: 1; }
+  .nav-title { position: absolute; top: 58px; left: 0; right: 0; height: 24px; text-align: center; font: 600 17px/24px -apple-system, BlinkMacSystemFont, sans-serif; z-index: 6; pointer-events: none; transition: color 250ms ease-in-out; }
+  .back {
+    position: absolute; top: 48px; left: 10px; width: 44px; height: 44px; z-index: 7; border: 0; background: none; color: var(--ink);
+    display: grid; place-items: center; cursor: pointer; border-radius: 22px;
+    transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .back:active { opacity: 0.4; transform: scale(0.94); transition-duration: 90ms; }
+
+  .tabbar {
+    position: absolute; bottom: 23px; left: 50%; transform: translateX(-50%); z-index: 10;
+    width: 275px; height: 61px; border-radius: 31px; padding: 4px;
+    display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; background: var(--tabbar);
+    transition: background-color 250ms ease-in-out;
+  }
+  .tabbar button {
+    height: 53px; border: 0; border-radius: 27px; background: transparent; color: var(--ink);
+    display: grid; place-items: center; padding: 0; transition: background-color 250ms ease-in-out, color 250ms ease-in-out;
+  }
+  .tabbar button[aria-selected="true"] { background: var(--tab-on); box-shadow: var(--tab-on-shadow); cursor: pointer; }
+  .tabbar button[aria-disabled="true"] { pointer-events: none; }
+  .tabbar .btc { font: 400 30px/1 -apple-system, BlinkMacSystemFont, sans-serif; }
+
+  /* Over the camera the bars are the dark ones, whatever the app's theme. */
+  .device[data-chrome="dark"] .statusbar, .device[data-chrome="dark"] .nav-title { color: #fff; }
+  .device[data-chrome="dark"] .home-bar { background: rgba(255, 255, 255, 0.55); }
+  .device[data-chrome="dark"] .tabbar { background: rgba(38, 38, 38, 0.9); }
+  .device[data-chrome="dark"] .tabbar button { color: #fff; }
+  .device[data-chrome="dark"] .tabbar button[aria-selected="true"] { background: #0b0b0b; box-shadow: none; }
+
+  /* Two faces of one screen trade places with the house cross-fade (0.25 s). */
+  .face { position: absolute; inset: 0; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .face[data-off] { opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1), visibility 0s 250ms; }
+
+  /* ---------- the amount: where the Wallet tab's balance is ---------- */
+  .hero { position: absolute; top: 120px; left: 16px; right: 16px; text-align: center; }
+  .hero .amount {
+    font: 600 68px/1.1 -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif;
+    letter-spacing: -0.015em; font-variant-numeric: tabular-nums; white-space: nowrap;
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .hero .amount[data-dim] { opacity: 0.4; }
+  .hero .sub {
+    margin-top: 6px; min-height: 24px; font: 600 19px/24px -apple-system, BlinkMacSystemFont, sans-serif;
+    color: var(--secondary); font-variant-numeric: tabular-nums;
+  }
+  .hero .sub[data-caution] { color: var(--caution); font-weight: 400; font-size: 17px; }
+
+  .avail {
+    position: absolute; top: 345px; left: 0; right: 0; height: 44px; display: flex; align-items: center; justify-content: center; gap: 12px;
+    font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums;
+  }
+  /* Max keeps the width of Using Max, so the line never shifts. */
+  .max { position: relative; border: 0; background: none; padding: 0; height: 44px; min-width: 44px; cursor: pointer; color: var(--ink); font: 500 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; text-align: left; }
+  .max span { transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .max .b { opacity: 0; color: var(--secondary); white-space: nowrap; }
+  .max .a { position: absolute; left: 0; top: 12px; }
+  .max[data-on] .a { opacity: 0; }
+  .max[data-on] .b { opacity: 1; }
+  .max:active { opacity: 0.5; }
+
+  .pad { position: absolute; top: 389px; left: 20px; right: 20px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .pad button { height: 75px; border: 0; background: transparent; color: var(--ink); cursor: pointer; padding: 0; font: 400 36px/1 -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+  /* A key has no surface, so its glyph answers: dim and dip at once, back a little slower. */
+  .pad button span { display: inline-grid; place-items: center; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1), transform 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .pad button:active span { opacity: 0.4; transform: scale(0.94); transition-duration: 90ms; }
+  .pad button.blank { pointer-events: none; }
+
+  .cta {
+    position: absolute; top: 695px; left: 16px; right: 16px; height: 55px; border: 0; border-radius: 28px;
+    background: var(--tonal); color: var(--ink); cursor: pointer; padding: 0 24px;
+    font: 600 17px/1 -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1), opacity 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms ease-out, color 200ms ease-out;
+  }
+  .cta:active { transform: scale(0.97); opacity: 0.85; transition-duration: 90ms; }
+  .cta:disabled { background: var(--tonal-off); color: var(--tertiary); cursor: default; transform: none; opacity: 1; }
+  .cta:focus-visible, .back:focus-visible, .torow:focus-visible, .link:focus-visible, .row:focus-visible, .max:focus-visible, .speed:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; }
+
+  /* The pinned To row under the amount. */
+  .torow {
+    position: absolute; top: 236px; left: 16px; right: 16px; height: 48px; border: 0; background: none; cursor: pointer; color: var(--ink);
+    display: flex; align-items: center; justify-content: center; padding: 0; border-radius: 12px;
+    transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .torow .to-in { display: inline-flex; align-items: baseline; gap: 8px; }
+  .torow:active { opacity: 0.5; transition-duration: 90ms; }
+  .to-l { font: 500 15px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .to-v { font: 500 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+
+  /* An address shown whole: groups of four, every other one in the dimmer ink. */
+  .grouped { font: 400 15px/22px ui-monospace, "SF Mono", Menlo, monospace; text-align: left; white-space: pre; color: var(--ink); }
+  .grouped .g { border-radius: 5px; box-shadow: 0 0 0 2px transparent; }
+  .grouped .g:nth-child(even) { color: var(--secondary); }
+  .grouped[data-reading] .g { animation: read 460ms cubic-bezier(0.23, 1, 0.32, 1) both; animation-delay: calc(var(--i) * 34ms); }
+  @keyframes read {
+    0% { opacity: 0; background-color: var(--fill3); box-shadow: 0 0 0 2px var(--fill3); }
+    35% { opacity: 1; background-color: var(--fill3); box-shadow: 0 0 0 2px var(--fill3); }
+    100% { opacity: 1; background-color: transparent; box-shadow: 0 0 0 2px transparent; }
+  }
+
+  /* ---------- label and value rows ---------- */
+  .rows { position: absolute; left: 36px; right: 36px; }
+  .row {
+    width: 100%; min-height: 36px; padding: 8px 0; border: 0; background: none; color: var(--ink); text-align: left;
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;
+  }
+  button.row { cursor: pointer; border-radius: 10px; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  button.row:active { opacity: 0.5; transition-duration: 90ms; }
+  .row .l { color: var(--secondary); flex: none; }
+  .row .v { display: inline-flex; align-items: baseline; gap: 8px; text-align: right; }
+  .row .v .quiet { color: var(--secondary); }
+  .row .v svg { align-self: center; color: var(--secondary); flex: none; }
+
+  /* ---------- the address field, as on the Send to sheet ---------- */
+  .field-row { position: absolute; left: 16px; right: 16px; display: flex; gap: 8px; }
+  .field {
+    flex: 1; min-width: 0; height: 54px; border-radius: 13px; display: flex; align-items: center; gap: 10px; padding: 0 16px;
+    background: var(--field); box-shadow: inset 0 0 0 1px var(--field-edge); cursor: text;
+  }
+  .field input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--ink); padding: 0;
+    font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; caret-color: var(--ink);
+    user-select: text; -webkit-user-select: text;
+  }
+  .field input::placeholder { color: var(--tertiary); }
+  .field-to { font: 500 15px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); flex: none; }
+  .field-set { flex: 1; min-width: 0; font: 500 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .field .trail { flex: none; display: grid; place-items: center; }
+  .field .paste { border: 0; background: none; padding: 12px 0; cursor: pointer; color: var(--ink); font: 600 15px/1 -apple-system, BlinkMacSystemFont, sans-serif; transition: opacity 180ms; }
+  .field .paste:active { opacity: 0.4; }
+  .field .clear { border: 0; background: none; padding: 8px 0; cursor: pointer; color: rgba(var(--ink-rgb), 0.35); display: grid; place-items: center; }
+  /* The line a refusal is said on is always there, so saying it moves nothing. */
+  .notice {
+    position: absolute; left: 20px; right: 20px; height: 22px; font: 400 15px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--caution);
+    opacity: 0; transition: opacity 250ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .notice[data-on] { opacity: 1; }
+
+  .scan-btn { flex: none; border: 0; padding: 0; background: none; cursor: pointer; transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1); border-radius: 12px; }
+  .scan-btn:active { transform: scale(0.94); transition-duration: 90ms; }
+  .scan-btn:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; }
+  /* The block card's glass block: frame corners 22%, a face inset 12.5%. */
+  .block { position: relative; border-radius: 22%; background: var(--fill2); box-shadow: inset 0 0 0 1px rgba(var(--ink-rgb), 0.08); }
+  .block .block-face { position: absolute; inset: 12.5%; border-radius: 17.6%; overflow: hidden; background: var(--fill2); }
+  .block canvas { display: block; }
+
+  /* ---------- sheets ---------- */
+  .scrim { position: absolute; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.32); opacity: 0; pointer-events: none; transition: opacity 320ms ease-out; }
+  .device[data-dim] .scrim { opacity: 1; pointer-events: auto; }
+  .scrim2 { position: absolute; inset: 0; z-index: 26; background: rgba(0, 0, 0, 0.32); opacity: 0; pointer-events: none; transition: opacity 280ms ease-out; }
+  .device[data-dim2] .scrim2 { opacity: 1; pointer-events: auto; }
+  .sheet {
+    position: absolute; top: 50px; left: 0; right: 0; bottom: 0; background: var(--bg); border-radius: 38px 38px 0 0; overflow: hidden;
+    box-shadow: inset 0 0.5px 0 0 var(--sheet-edge), 0 -0.5px 0 0 var(--sheet-edge);
+    transform: translateY(104%); visibility: hidden;
+    transition: transform 460ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s 460ms;
+  }
+  .sheet[data-open] { transform: none; visibility: visible; transition: transform 460ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
+  #sheet-type { z-index: 20; }
+  #sheet-scan { z-index: 24; background: #0b0b0c; top: 58px; }
+  #sheet-fee { z-index: 28; top: auto; height: 318px; background: var(--elevated); }
+  .handle-zone { position: absolute; top: 0; left: 0; right: 0; height: 64px; z-index: 5; cursor: grab; touch-action: none; }
+  .handle-zone:active { cursor: grabbing; }
+  .grabber { position: absolute; top: 5px; left: 50%; margin-left: -18px; width: 36px; height: 5px; border-radius: 3px; background: rgba(var(--ink-rgb), 0.3); }
+  .sheet-title { position: absolute; top: 24px; left: 0; right: 0; text-align: center; font: 600 17px/24px -apple-system, BlinkMacSystemFont, sans-serif; transition: opacity 200ms ease-in-out; }
+  #sheet-scan .grabber { background: rgba(255, 255, 255, 0.3); }
+  #sheet-scan .sheet-title { color: #fff; }
+
+  /* Network fee: the three speeds. */
+  .speeds { position: absolute; top: 66px; left: 0; right: 0; }
+  .speed {
+    width: 100%; border: 0; background: none; color: var(--ink); cursor: pointer; text-align: left; padding: 11px 20px;
+    display: flex; align-items: center; gap: 12px; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .speed:active { opacity: 0.5; transition-duration: 90ms; }
+  .speed .words { flex: 1; }
+  .speed .t { font: 500 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .speed .d { font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); margin-top: 2px; }
+  .speed .f { font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
+  .speed .c { width: 18px; display: grid; place-items: center; opacity: 0; }
+  .speed[aria-checked="true"] .c { opacity: 1; }
+
+  /* ---------- the camera, a stand-in ---------- */
+  .feed { position: absolute; inset: 0; overflow: hidden; background: #0b0b0c; cursor: pointer; }
+  .feed .blobs { position: absolute; inset: -60px; filter: blur(36px); opacity: 0.95; }
+  .feed .blobs i { position: absolute; border-radius: 50%; }
+  .feed .scene { position: absolute; left: 50%; top: var(--scene-top, 320px); width: 236px; height: 300px; margin: -150px 0 0 -118px; animation: sway 8s ease-in-out infinite alternate; }
+  @keyframes sway { from { transform: translate(-7px, 5px) rotate(-0.7deg); } to { transform: translate(8px, -6px) rotate(0.9deg); } }
+  .feed .screen {
+    position: absolute; inset: 0; border-radius: 12px; background: #e6e3dd; padding: 22px 22px 0;
+    transform: perspective(700px) rotateX(9deg) rotateY(-11deg) rotate(-3deg);
+    box-shadow: 0 28px 60px rgba(0, 0, 0, 0.55); filter: brightness(0.9) saturate(0.9);
+  }
+  .feed .bar { height: 9px; border-radius: 5px; background: rgba(0, 0, 0, 0.14); margin-bottom: 9px; }
+  .feed .bar.strong { height: 13px; background: rgba(0, 0, 0, 0.42); margin-bottom: 12px; }
+  .feed .code { position: relative; width: 132px; height: 132px; margin: 16px auto 18px; }
+  .feed .code canvas { display: block; }
+  /* The found code's corners: they close on it when it is read. */
+  .feed .reticle { position: absolute; inset: -11px; opacity: 0; transform: scale(1.16); transition: opacity 160ms ease-out, transform 220ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .feed[data-lock] .reticle { opacity: 1; transform: none; }
+  .banner {
+    position: absolute; left: 16px; right: 16px; bottom: var(--banner-bottom, 150px); min-height: 50px; border-radius: 16px; padding: 14px 16px;
+    display: flex; align-items: center; gap: 10px; color: #fff; font: 500 15px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+    background: rgba(44, 44, 48, 0.86); -webkit-backdrop-filter: blur(20px); backdrop-filter: blur(20px);
+    opacity: 0; transform: translateY(8px); pointer-events: none;
+    transition: opacity 250ms cubic-bezier(0.23, 1, 0.32, 1), transform 250ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .banner[data-on] { opacity: 1; transform: none; }
+  .banner svg { flex: none; color: #ff9f0a; }
+  .scan-close {
+    position: absolute; top: 14px; left: 16px; width: 44px; height: 44px; border-radius: 50%; border: 0; cursor: pointer; z-index: 6;
+    background: rgba(60, 60, 64, 0.6); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: #fff; display: grid; place-items: center;
+    transition: transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .scan-close:active { transform: scale(0.94); transition-duration: 90ms; }
+  .cam-hint {
+    position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+    padding: 10px 16px; border-radius: 20px; background: rgba(0, 0, 0, 0.6); color: #fff; font: 400 13px/16px -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+
+  /* ---------- the landing: Window ----------
+     The Scan block grown large, the camera live in its face. Read, the
+     camera gives way to the address's own code. */
+  .nav-title { transition: color 250ms ease-in-out, opacity 160ms ease-out; }
+  .nav-title[data-swap] { opacity: 0; }
+  .m-picture { transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .m-win { position: absolute; top: 92px; left: 64px; width: 264px; height: 264px; border-radius: 22%; cursor: pointer; transition: transform 380ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .mirror[data-state="rest"] .m-win:active { transform: scale(0.97); transition-duration: 90ms; }
+  .m-win:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 8px; }
+  .m-win .feed { transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .m-win .feed .blobs { inset: -30px; filter: blur(22px); }
+  .m-win .feed .scene { scale: 0.62; }
+  .m-win .m-code, .m-win .m-mark { position: absolute; inset: 0; opacity: 0; pointer-events: none; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .m-win[data-read] .feed { opacity: 0; pointer-events: none; }
+  .m-win[data-read] .m-code { opacity: 1; }
+  /* The words under the window: what to do, a refusal, or the address just read, whole. */
+  .m-addr { position: absolute; top: 368px; left: 0; right: 0; display: flex; justify-content: center; z-index: 2; pointer-events: none; transition: transform 380ms cubic-bezier(0.23, 1, 0.32, 1), opacity 250ms cubic-bezier(0.45, 0, 0.55, 1); }
+  .m-addr .m-text { min-height: 44px; display: grid; place-items: center; transition: opacity 160ms ease-out; font: 400 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); text-align: center; }
+  .m-addr .m-text[data-caution] { color: var(--caution); }
+  .m-addr .m-text[data-swap] { opacity: 0; }
+  .pair { position: absolute; top: 695px; left: 16px; right: 16px; display: flex; gap: 12px; }
+  .pair .cta { position: static; flex: 1; }
+  .mirror[data-state="read"] .m-rest { pointer-events: none; }
+  .mirror[data-state="read"] .m-rest .pair { opacity: 0.4; transition: opacity 200ms ease-out; }
+  /* Bar and Glass leave the window and the whole address behind on the landing. */
+  .mirror:not(.v-mark)[data-state="pay"] .m-picture, .mirror:not(.v-mark)[data-state="pay"] .m-addr {
+    opacity: 0; visibility: hidden; transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1), visibility 0s 250ms;
+  }
+  /* Mark carries them along: the block shrinks into the recipient's mark, to a
+     simpler code of its own, and the address comes to sit beside it. */
+  .v-mark[data-state="pay"] .m-win { transform: translate(-136px, -102px) scale(0.1667); pointer-events: none; }
+  .v-mark[data-state="pay"] .m-win .m-code { opacity: 0; }
+  .v-mark[data-state="pay"] .m-win .m-mark { opacity: 1; }
+  .v-mark[data-state="pay"] .m-addr { transform: translate(28px, -268px); }
+  .mark-hit { position: absolute; top: 94px; left: 28px; right: 28px; height: 56px; border: 0; background: none; cursor: pointer; border-radius: 16px; }
+  .mark-hit:focus-visible, .bar-to:focus-visible, .maxcap:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: 3px; }
+  .mirror[data-step="sending"] .mark-hit, .mirror[data-step="sent"] .mark-hit { pointer-events: none; }
+
+  /* ---------- the page after the address: Mark ----------
+     The mark, the address and the amount hold still. Under them one thing at
+     a time: the keypad, then the fee and the total, then what happened. */
+  .m-pay .hero { top: 164px; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .m-pay .hero .amount { font-size: 64px; }
+  .m-pay .hero .sub { margin-top: 4px; min-height: 22px; font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .m-pay .hero .sub[data-caution] { font-weight: 400; font-size: 15px; }
+  /* On the review the amount is the way back to the keypad. */
+  .mirror[data-step="review"] .m-pay .hero { cursor: pointer; }
+  .mirror[data-step="review"] .m-pay .hero:active { opacity: 0.5; transition-duration: 90ms; }
+
+  /* A capsule under the amount. While the amount is typed it is Max, and it
+     fills with ink while Max is on. */
+  .maxcap {
+    position: relative; flex: none; height: 32px; padding: 0 14px; border: 0; border-radius: 16px; background: var(--tonal); color: var(--ink); cursor: pointer; white-space: nowrap;
+    font: 600 15px/32px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums;
+    transition: background-color 200ms ease-out, color 200ms ease-out, transform 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .maxcap::after { content: ""; position: absolute; inset: -6px -4px; }
+  .maxcap:active { transform: scale(0.96); transition-duration: 90ms; }
+  .maxcap[aria-pressed="true"] { background: var(--ink); color: var(--bg); }
+  .maxcap .dim { font-weight: 400; opacity: 0.6; margin-left: 6px; }
+  .cap-wrap { position: absolute; top: 272px; left: 0; right: 0; display: flex; justify-content: center; }
+
+  /* ---------- the review: the fee and the total, three ways ---------- */
+  .rv-total { position: absolute; left: 0; right: 0; text-align: center; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+  .rv-total .l { color: var(--secondary); margin-right: 6px; }
+  /* The fee and the total on one line, as the sent screen keeps them. */
+  .m-facts { position: absolute; top: 662px; left: 16px; right: 16px; display: flex; justify-content: center; gap: 28px; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+  .m-facts .l { color: var(--secondary); margin-right: 6px; }
+
+  /* 1. Capsule: the fee takes the capsule's place under the amount, the total a line under it. */
+  .feecap { display: inline-flex; align-items: center; }
+  .feecap svg { margin-left: 8px; opacity: 0.55; }
+  .r-capsule .rv-total { top: 316px; }
+  .r-capsule .m-facts { top: 280px; }
+
+  /* 2. Speeds: the choice laid out above the button, one tap to change it. */
+  .sprow { position: absolute; top: 548px; left: 16px; right: 16px; height: 92px; display: grid; grid-template-columns: repeat(3, 1fr); }
+  .sp-hl {
+    position: absolute; top: 0; left: 0; width: calc(100% / 3); height: 100%; border-radius: 24px; background: var(--tonal);
+    transform: translateX(calc(var(--i, 1) * 100%)); transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .sp {
+    position: relative; border: 0; background: none; color: var(--ink); cursor: pointer; padding: 0; border-radius: 24px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .sp:active { opacity: 0.5; transition-duration: 90ms; }
+  .sp .t { font: 600 17px/22px -apple-system, BlinkMacSystemFont, sans-serif; }
+  .sp .d { margin-top: 1px; font: 400 12px/16px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); }
+  .sp .f { margin-top: 7px; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; font-variant-numeric: tabular-nums; }
+  .sp:focus-visible, .when:focus-visible { outline: 2px solid rgba(var(--ink-rgb), 0.4); outline-offset: -2px; }
+  .r-speeds .rv-total { top: 654px; }
+
+  /* 3. Footer: when it arrives, then the fee and the total, right above the button. */
+  .when {
+    position: absolute; top: 614px; left: 50%; transform: translateX(-50%); height: 40px; padding: 0 12px; border: 0; background: none; color: var(--ink); cursor: pointer; border-radius: 12px;
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; font: 500 15px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+    transition: opacity 180ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .when svg { color: var(--secondary); }
+  .when:active { opacity: 0.5; transition-duration: 90ms; }
+
+  /* Sent: the mark and the words in the page's open room. */
+  .m-status { position: absolute; top: 396px; left: 32px; right: 32px; text-align: center; }
+  .m-status .st-grid { display: block; margin: 0 auto 16px; width: 108px; height: 108px; }
+  .st-title { font: 600 22px/28px -apple-system, BlinkMacSystemFont, "SF Pro Display", sans-serif; transition: opacity 160ms ease-out; }
+  .st-title[data-swap] { opacity: 0; }
+  .st-due { margin-top: 10px; font: 400 15px/20px -apple-system, BlinkMacSystemFont, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; opacity: 0; transition: opacity 300ms cubic-bezier(0.23, 1, 0.32, 1); }
+  .mirror[data-step="sent"] .st-due { opacity: 1; }
+
+  .m-pay .rv, .m-pay .m-entry, .m-pay .m-status, .m-pay .m-facts, .m-pay > .cta {
+    opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1), visibility 0s 250ms, transform 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms ease-out, color 200ms ease-out;
+  }
+  .mirror[data-step="amount"] .m-entry, .mirror[data-step="amount"] [data-continue],
+  .mirror[data-step="review"] .rv, .mirror[data-step="review"] [data-send], .r-footer[data-step="review"] .m-facts,
+  .mirror[data-step="sending"] .m-status, .mirror[data-step="sending"] .m-facts,
+  .mirror[data-step="sent"] .m-status, .mirror[data-step="sent"] .m-facts, .mirror[data-step="sent"] [data-done] {
+    opacity: 1; visibility: visible; pointer-events: auto;
+    transition: opacity 250ms cubic-bezier(0.45, 0, 0.55, 1), visibility 0s, transform 180ms cubic-bezier(0.23, 1, 0.32, 1), background-color 200ms ease-out, color 200ms ease-out;
+  }
+  .m-pay > .cta:active { transition-duration: 90ms; }
+  .mirror[data-step="sending"] .back, .mirror[data-step="sent"] .back { opacity: 0; pointer-events: none; }
+  /* Opened part way through, the page is simply there. */
+  .mirror[data-instant], .mirror[data-instant] * { transition: none !important; }
+
+  /* ---------- keyboard ---------- */
+  .keyboard {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 303px; z-index: 30;
+    background: var(--kb); border-radius: 30px 30px 0 0; padding: 24px 7px 0;
+    transform: translateY(100%); visibility: hidden; transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s 380ms;
+  }
+  .device[data-kb] .keyboard { transform: none; visibility: visible; transition: transform 380ms cubic-bezier(0.32, 0.72, 0, 1), visibility 0s; }
+  .kb-row { display: flex; justify-content: center; gap: 6px; margin-bottom: 12px; }
+  .key {
+    height: 42px; width: 32.4px; border: 0; border-radius: 8.5px; padding: 0; flex: none;
+    background: var(--key); color: var(--key-ink); box-shadow: var(--key-shadow);
+    font: 400 23px/42px -apple-system, BlinkMacSystemFont, sans-serif; cursor: pointer;
+  }
+  .key:active { opacity: 0.6; }
+  .key.wide { width: 44px; font-size: 13px; }
+  .key.w90 { width: 90px; font-size: 16px; }
+  .key.space { flex: 1; }
+  .kb-row.last { justify-content: space-between; }
+
+  /* ---------- the confirmation toast ---------- */
+  .toast {
+    position: absolute; top: 58px; left: 50%; z-index: 50; white-space: nowrap; pointer-events: none;
+    padding: 11px 18px; border-radius: 22px; background: var(--toast); color: var(--toast-ink); font: 600 15px/20px -apple-system, BlinkMacSystemFont, sans-serif;
+    opacity: 0; transform: translate(-50%, -8px); transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1), transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .toast[data-on] { opacity: 1; transform: translate(-50%, 0); }
+
+  /* ---------- picker: harness chrome, from the prototype skill's spec ---------- */
+  .proto-picker {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 2147483647;
+    display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
+    background: rgba(10, 10, 10, 0.82); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4);
+    box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08) inset, 0 8px 24px rgba(0, 0, 0, 0.24), 0 2px 6px rgba(0, 0, 0, 0.12);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 13px; line-height: 1;
+    -webkit-font-smoothing: antialiased; user-select: none; -webkit-user-select: none;
+  }
+  .proto-picker-highlight { position: absolute; top: 4px; left: 0; height: 28px; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+  .proto-picker[data-ready] .proto-picker-highlight { transition: transform 250ms cubic-bezier(0.23, 1, 0.32, 1), width 250ms cubic-bezier(0.23, 1, 0.32, 1); }
+  @media (prefers-reduced-motion: reduce) { .proto-picker[data-ready] .proto-picker-highlight { transition: none; } }
+  .proto-picker-item {
+    position: relative; display: flex; align-items: center; height: 28px; padding: 0 12px; border: 0; border-radius: 999px;
+    background: transparent; color: rgba(255, 255, 255, 0.55); font: inherit; cursor: pointer;
+    transition: color 150ms ease-out, transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  @media (hover: hover) and (pointer: fine) { .proto-picker-item:hover { color: rgba(255, 255, 255, 0.85); } }
+  .proto-picker-item:active { transform: scale(0.97); }
+  .proto-picker-item:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.4); outline-offset: 2px; }
+  .proto-picker-item[data-active] { color: #fff; }
+  .proto-picker-replay { padding: 0 10px; margin-left: 8px; }
+  .proto-picker[data-position="top"] { bottom: auto; top: 24px; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .face, .sheet, .sheet[data-open], .keyboard, .device[data-kb] .keyboard, .m-addr, .m-picture, .m-win, .m-win .feed, .m-win .m-code, .m-win .m-mark, .cta, .back, .pad button span, .banner, .toast, .feed .reticle,
+    .m-pay .rv, .m-pay .m-entry, .m-pay .m-status, .m-pay .m-facts, .m-pay > .cta, .st-due, .st-title, .nav-title, .maxcap, .sp-hl, .sp, .when, .scrim, .scrim2 { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+    .feed .scene { animation: none; }
+    .grouped[data-reading] .g { animation: none; }
+  }
+</style>
+</head>
+<body data-mode="dark">
+
+<button class="mode-toggle" id="mode">Light mode</button>
+
+<aside class="about">
+  <div id="about"></div>
+  <div class="payload" id="openon" role="group" aria-label="Where each version opens">
+    <p>Open each version on</p>
+    <button data-open="review-max" aria-pressed="true">The review, sending everything</button>
+    <button data-open="review" aria-pressed="false">The review, sending ₿25,000</button>
+    <button data-open="landing" aria-pressed="false">The start, to walk through it</button>
+  </div>
+  <div class="payload" id="payload" role="group" aria-label="What the code and the clipboard hold">
+    <p>The code and the clipboard hold</p>
+    <button data-kind="address" aria-pressed="true">A plain address</button>
+    <button data-kind="request" aria-pressed="false">A payment link with an amount</button>
+    <button data-kind="other" aria-pressed="false">Something that is not an address</button>
+    <code id="held"></code>
+  </div>
+  <p class="hint">The camera is a drawing. Tap it to scan the code in view. Drag a sheet down by its top edge, or press Esc, to close it.</p>
+</aside>
+
+<nav class="proto-picker" data-position="top" aria-label="Prototype variants">
+  <span class="proto-picker-highlight" aria-hidden="true"></span>
+  <button class="proto-picker-item" data-active aria-current="true">Capsule</button>
+  <button class="proto-picker-item">Speeds</button>
+  <button class="proto-picker-item">Footer</button>
+  <button class="proto-picker-item proto-picker-replay" aria-label="Replay animation (R)">Replay</button>
+</nav>
+
+<div class="device-wrap" id="wrap">
+  <div class="device" id="device">
+    <div class="island"></div>
+    <div class="statusbar">
+      <span>9:41</span>
+      <span class="icons">
+        <svg width="18" height="12" viewBox="0 0 18 12" fill="currentColor"><rect x="0" y="8" width="3" height="4" rx="1"/><rect x="5" y="5.5" width="3" height="6.5" rx="1"/><rect x="10" y="3" width="3" height="9" rx="1"/><rect x="15" y="0" width="3" height="12" rx="1"/></svg>
+        <svg width="16" height="12" viewBox="0 0 16 12" fill="currentColor"><path d="M8 2.4c2.3 0 4.4.9 6 2.4l1.1-1.2A10.1 10.1 0 0 0 8 .8 10.1 10.1 0 0 0 .9 3.6L2 4.8c1.6-1.5 3.7-2.4 6-2.4Zm0 3.3c1.4 0 2.7.5 3.7 1.4l1.1-1.2A7.1 7.1 0 0 0 8 4.1c-1.8 0-3.5.7-4.8 1.8l1.1 1.2c1-.9 2.3-1.4 3.7-1.4Zm0 3.2c-.6 0-1.1.2-1.5.6L8 11.2l1.5-1.7c-.4-.4-.9-.6-1.5-.6Z"/></svg>
+        <svg width="27" height="13" viewBox="0 0 27 13"><rect x="0.5" y="0.5" width="23" height="12" rx="3.8" fill="none" stroke="currentColor" opacity="0.4"/><rect x="2" y="2" width="20" height="9" rx="2.5" fill="currentColor"/><path d="M25 4.5v4c.8-.3 1.3-1.1 1.3-2s-.5-1.7-1.3-2Z" fill="currentColor" opacity="0.4"/></svg>
+      </span>
+    </div>
+
+    <div class="page">
+      <div class="nav-title">Send</div>
+      <div id="stage"></div>
+    </div>
+
+    <div class="tabbar" role="tablist" aria-label="Tabs">
+      <button role="tab" aria-selected="false" aria-disabled="true" tabindex="-1" aria-label="Receive"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15.5M5.5 13l6.5 6.5 6.5-6.5"/></svg></button>
+      <button role="tab" aria-selected="false" aria-disabled="true" tabindex="-1" aria-label="Wallet"><span class="btc">₿</span></button>
+      <button role="tab" aria-selected="true" aria-label="Send" id="tab-send"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4.5M5.5 11 12 4.5l6.5 6.5"/></svg></button>
+    </div>
+
+    <div class="scrim" id="scrim"></div>
+
+    <section class="sheet" id="sheet-type" aria-label="Send to">
+      <div class="handle-zone"><div class="grabber"></div><div class="sheet-title">Send to</div></div>
+      <div class="sheet-body"></div>
+    </section>
+
+    <section class="sheet" id="sheet-scan" aria-label="Scan QR Code">
+      <div class="feed" id="scan-feed" style="--scene-top: 330px; --banner-bottom: 120px"></div>
+      <div class="handle-zone"><div class="grabber"></div><div class="sheet-title">Scan QR Code</div></div>
+      <button class="scan-close" id="scan-close" aria-label="Close"><svg width="14" height="14" viewBox="0 0 14 14" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M2 2l10 10M12 2 2 12"/></svg></button>
+      <div class="cam-hint" style="bottom: 58px">Scan a Bitcoin address</div>
+    </section>
+
+    <div class="scrim2" id="scrim2"></div>
+    <section class="sheet" id="sheet-fee" aria-label="Network fee">
+      <div class="handle-zone"><div class="grabber"></div><div class="sheet-title">Network fee</div></div>
+      <div class="speeds" role="radiogroup" aria-label="Network fee"></div>
+    </section>
+
+    <div class="keyboard" id="keyboard" aria-hidden="true"></div>
+    <div class="toast" id="toast" role="status"></div>
+    <div class="home-bar"></div>
+  </div>
+</div>
+
+<script>
+{
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const device = $('#device');
+const stageEl = $('#stage');
+const about = $('#about');
+const navTitle = $('.nav-title');
+
+// ---------------- theme: the viewer's, until the toggle says otherwise ----------------
+const modeBtn = $('#mode');
+const setMode = (m) => {
+  document.body.dataset.mode = m;
+  modeBtn.textContent = m === 'dark' ? 'Light mode' : 'Dark mode';
+};
+modeBtn.addEventListener('click', () => setMode(document.body.dataset.mode === 'dark' ? 'light' : 'dark'));
+{
+  let m = document.documentElement.dataset.theme;
+  if (m !== 'light' && m !== 'dark') m = matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+  try { const q = new URLSearchParams(location.search).get('mode'); if (q === 'light' || q === 'dark') m = q; } catch (e) {}
+  setMode(m);
+}
+const isDark = () => document.body.dataset.mode === 'dark';
+const ink = () => (isDark() ? '255,255,255' : '0,0,0');
+
+// ---------------- fit the phone to the window ----------------
+const wrap = $('#wrap');
+let fitScale = 1;
+function fit() {
+  fitScale = Math.min(1, (innerHeight - 96) / 876, (innerWidth - 32) / 417);
+  wrap.style.transform = `translateX(-50%) scale(${fitScale})`;
+}
+addEventListener('resize', fit); fit();
+
+// ---------------- the wallet and the payment, as samples ----------------
+const PRICE = 97000;      // dollars per bitcoin, for the conversion line
+const BALANCE = 184250;   // what can be spent
+const SAMPLE = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq';
+const SPEEDS = [
+  { id: 'fast', title: 'Fast', detail: 'About 10 minutes', fee: 1410, due: 'in 9 min' },
+  { id: 'normal', title: 'Normal', detail: 'About 1 hour', fee: 705, due: 'in 52 min' },
+  { id: 'slow', title: 'Slow', detail: 'About 1 day', fee: 235, due: 'in 21 hr' },
+];
+const speedOf = (id) => SPEEDS.find((s) => s.id === id);
+const PAYLOADS = {
+  address: SAMPLE,
+  request: `bitcoin:${SAMPLE}?amount=0.00025`,
+  other: 'lnbc250u1p5qz7k2pp5w3xkc0n8v4h6j9d2s7f',
+};
+let payloadKind = 'address';
+const payload = () => PAYLOADS[payloadKind];
+$('#payload').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-kind]');
+  if (!b) return;
+  payloadKind = b.dataset.kind;
+  $$('#payload [data-kind]').forEach((el) => el.setAttribute('aria-pressed', String(el === b)));
+  $('#held').textContent = payload();
+});
+$('#held').textContent = payload();
+
+const fmtSats = (n) => '₿' + n.toLocaleString('en-US');
+const fmtUsd = (n) => '$' + (n * PRICE / 1e8).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Everywhere but where it is checked, an address keeps the fixed first 8, last 6 form.
+const short = (a) => a.slice(0, 8) + '…' + a.slice(-6);
+// Whole, in groups of four, six groups to a line.
+function groupedHTML(address, reading) {
+  const groups = address.match(/.{1,4}/g);
+  const lines = [];
+  for (let i = 0; i < groups.length; i += 6) lines.push(groups.slice(i, i + 6).map((g, j) => `<span class="g" style="--i:${i + j}">${g}</span>`).join(' '));
+  return `<div class="grouped"${reading && !reduceMotion ? ' data-reading' : ''} aria-label="${address}">${lines.map((l) => `<div>${l}</div>`).join('')}</div>`;
+}
+
+// Reads what a scan, a paste or the field gave: a plain address or a bitcoin: request.
+function parse(text) {
+  let t = String(text || '').trim(), amount = null;
+  if (/^bitcoin:/i.test(t)) {
+    const [addr, query = ''] = t.slice(8).split('?');
+    const m = /(?:^|&)amount=([0-9.]+)/.exec(query);
+    if (m) amount = Math.round(parseFloat(m[1]) * 1e8);
+    t = addr;
+  }
+  const lower = t.toLowerCase();
+  if (/^(tb1|bcrt1)[02-9ac-hj-np-z]{20,}$/.test(lower)) return { error: 'This address is for a different Bitcoin network', final: true };
+  if (/^bc1[02-9ac-hj-np-z]{39}$/.test(lower) || /^bc1[02-9ac-hj-np-z]{59}$/.test(lower)) return { address: lower, amount };
+  return { error: 'Not a Bitcoin address' };
+}
+
+// The payment being put together. One at a time; a variant fills it its own way.
+const flow = { dest: null, digits: '', max: false, speed: 'normal' };
+function resetFlow() { flow.dest = null; flow.digits = ''; flow.max = false; flow.speed = 'normal'; }
+const entered = () => (flow.digits ? parseInt(flow.digits, 10) : 0);
+// Max sends everything: the amount is the balance less the fee at the chosen speed.
+function quote() {
+  const fee = speedOf(flow.speed).fee;
+  const amount = flow.max ? BALANCE - fee : entered();
+  return { fee, amount, total: amount + fee, covered: amount > 0 && amount + fee <= BALANCE };
+}
+// The variant on screen: how it takes a destination, and how it redraws.
+let active = { take() {}, refresh() {} };
+
+// ---------------- small pieces ----------------
+const GLYPH = {
+  back: '<svg width="13" height="22" viewBox="0 0 13 22" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M11 2 2.5 11l8.5 9"/></svg>',
+  del: '<svg width="30" height="24" viewBox="0 0 30 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M9.5 3h16a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1-2.5 2.5h-16L2 12Z"/><path d="m13 8 8 8M21 8l-8 8"/></svg>',
+  clear: '<svg width="20" height="20" viewBox="0 0 20 20"><circle cx="10" cy="10" r="10" fill="currentColor"/><path d="M6.5 6.5l7 7M13.5 6.5l-7 7" stroke="var(--bg)" stroke-width="1.8" stroke-linecap="round"/></svg>',
+  updown: '<svg width="10" height="15" viewBox="0 0 10 15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 5.2 5 1.7l3.5 3.5M1.5 9.8 5 13.3l3.5-3.5"/></svg>',
+  check: '<svg width="16" height="13" viewBox="0 0 16 13" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 7 6 11.2 14.5 1.5"/></svg>',
+  caution: '<svg width="20" height="18" viewBox="0 0 20 18" fill="currentColor"><path d="M8.3 1.5a2 2 0 0 1 3.4 0l7 12.2a2 2 0 0 1-1.7 3H3a2 2 0 0 1-1.7-3Z"/><path d="M10 6v4.6" stroke="#1c1c1e" stroke-width="1.8" stroke-linecap="round"/><circle cx="10" cy="13.4" r="1.1" fill="#1c1c1e"/></svg>',
+};
+
+const toast = $('#toast');
+let toastTimer;
+function showToast(text) {
+  toast.textContent = text;
+  toast.setAttribute('data-on', '');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.removeAttribute('data-on'), 1600);
+}
+
+// The amount with the line under it: the conversion, or a note in its place.
+function setHero(hero, sats, note) {
+  const amount = $('.amount', hero), sub = $('.sub', hero);
+  amount.textContent = fmtSats(sats);
+  amount.style.fontSize = '';
+  const max = hero.clientWidth;
+  if (max && amount.scrollWidth > max) {
+    const base = parseFloat(getComputedStyle(amount).fontSize);
+    amount.style.fontSize = `${base * Math.max(0.5, max / amount.scrollWidth)}px`;
+  }
+  amount.toggleAttribute('data-dim', !!note);
+  if (!sub) return;
+  sub.toggleAttribute('data-caution', !!note);
+  sub.textContent = note || fmtUsd(sats);
+}
+
+function padHTML() {
+  const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', 'del'];
+  return `<div class="pad">${keys.map((k) => (k === ''
+    ? '<button class="blank" aria-hidden="true" tabindex="-1"></button>'
+    : k === 'del'
+      ? `<button data-k="del" aria-label="Delete"><span>${GLYPH.del}</span></button>`
+      : `<button data-k="${k}"><span>${k}</span></button>`)).join('')}</div>`;
+}
+// Typing takes over from Max. Holding delete clears the amount.
+function wirePad(pad, onChange) {
+  let held = null, cleared = false;
+  pad.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    if (!k) return;
+    if (cleared) { cleared = false; return; }
+    flow.max = false;
+    if (k === 'del') flow.digits = flow.digits.slice(0, -1);
+    else if (flow.digits.length < 9 && !(flow.digits === '' && k === '0')) flow.digits += k;
+    onChange();
+  });
+  pad.addEventListener('pointerdown', (e) => {
+    cleared = false;
+    if (e.target.closest('[data-k]')?.dataset.k !== 'del') return;
+    held = setTimeout(() => { flow.max = false; flow.digits = ''; cleared = true; onChange(); }, 400);
+  });
+  const lift = () => clearTimeout(held);
+  pad.addEventListener('pointerup', lift);
+  pad.addEventListener('pointerleave', lift);
+  pad.addEventListener('pointercancel', lift);
+}
+function availHTML() {
+  return `<div class="avail"><span>${fmtSats(BALANCE)} available</span><button class="max" aria-label="Send maximum"><span class="a">Max</span><span class="b">Using Max</span></button></div>`;
+}
+
+// ---------------- cells: felt's rounded squares ----------------
+function sizeCanvas(c, w, h) {
+  const dpr = Math.min(devicePixelRatio || 1, 3) * 1.5; // the phone may be scaled; stay sharp
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  c.style.width = w + 'px'; c.style.height = h + 'px';
+  const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
+  return ctx;
+}
+function makeCanvas(w, h) { const c = document.createElement('canvas'); return { c, ctx: sizeCanvas(c, w, h) }; }
+function cell(ctx, x, y, s, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, s, s, r); else ctx.rect(x, y, s, s);
+  ctx.fill();
+}
+function rng(seed) { return () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296); }
+const hash = (s) => [...s].reduce((h, ch) => (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0, 7);
+const easeInOut = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
+// The search's flicker: a few cells lit, a different few every 72 ms.
+const searchLit = (x, y, t) => (((x * 73856093) ^ (y * 19349663) ^ (Math.floor(t / 72) * 83492791)) >>> 0) % 100 < 9;
+// A believable QR: three finders with their quiet ring, data elsewhere.
+function qrMarks(n, seed) {
+  const r = rng(seed), m = [], kind = [];
+  for (let y = 0; y < n; y++) { m.push([]); kind.push([]); for (let x = 0; x < n; x++) { m[y].push(r() > 0.5 ? 1 : 0); kind[y].push('data'); } }
+  for (const [fx, fy] of [[0, 0], [n - 7, 0], [0, n - 7]]) for (let y = -1; y <= 7; y++) for (let x = -1; x <= 7; x++) {
+    const X = fx + x, Y = fy + y; if (X < 0 || Y < 0 || X >= n || Y >= n) continue;
+    const d = Math.max(Math.abs(x - 3), Math.abs(y - 3));
+    m[Y][X] = d === 3 || d <= 1 ? 1 : 0; kind[Y][X] = d <= 3 ? 'finder' : 'quiet';
+  }
+  for (let i = 8; i < n - 8; i++) { m[6][i] = m[i][6] = i % 2 ? 0 : 1; }
+  return { n, m, kind };
+}
+// Runs a draw loop. Under Reduce Motion it draws once, and again when the theme flips.
+function loop(draw) {
+  let raf, alive = true;
+  const t0 = performance.now();
+  const tick = (now) => { if (!alive) return; draw(reduceMotion ? 1e7 : now - t0, now); if (!reduceMotion) raf = requestAnimationFrame(tick); };
+  raf = requestAnimationFrame(tick);
+  const mo = new MutationObserver(() => { if (reduceMotion && alive) draw(1e7, performance.now()); });
+  mo.observe(document.body, { attributes: true });
+  return { stop() { alive = false; cancelAnimationFrame(raf); mo.disconnect(); }, redraw() { if (reduceMotion && alive) draw(1e7, performance.now()); } };
+}
+
+// Scan, as the Send to sheet has it: a glass block with a small code on its face,
+// the waiting block's lit line passing up through it now and then.
+const SCAN_ROWS = ['FFF.#.FFF', 'FFF.#.FFF', 'FFF.#.FFF', '....#....', '..##.####', '....###..', 'FFF....#.', 'FFF...#.#', 'FFF.##.#.'];
+function scanBlockHTML() { return `<div class="block" style="width:54px;height:54px"><div class="block-face"></div></div>`; }
+function runScanBlock(face) {
+  const F = 54 * 0.75, M = 5, n = 9, P = (F - 2 * M) / n, S = P * 0.66;
+  const { c, ctx } = makeCanvas(F, F);
+  face.append(c);
+  return loop((t) => {
+    const I = ink();
+    ctx.clearRect(0, 0, F, F);
+    const k = ((t - 900) % 5200) / 1100;
+    const surface = t > 900 && t < 1e6 && k <= 1 ? F + 2 - easeInOut(k) * (F + 14) : F + 99;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const ch = SCAN_ROWS[y][x], on = ch !== '.';
+      let a = on ? (ch === 'F' ? 0.9 : 0.55) : 0.1;
+      const d = M + (y + 0.5) * P - surface;
+      const lit = d > -P && d < F * 0.35 ? Math.exp(-Math.pow(d / (P * 1.6), 2)) : 0;
+      a = on ? a + (1 - a) * lit : a + lit * 0.2;
+      ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+      cell(ctx, M + x * P + (P - S) / 2, M + y * P + (P - S) / 2, S, S * 0.28);
+    }
+    if (surface < F) { ctx.fillStyle = `rgba(255,255,255,${isDark() ? 0.5 : 0.7})`; ctx.fillRect(0, surface, F, 1.2); }
+  });
+}
+
+// ---------------- the keyboard, for an address typed by hand ----------------
+const kb = $('#keyboard');
+{
+  const rows = ['qwertyuiop', 'asdfghjkl', 'zxcvbnm'];
+  const key = (k) => `<button class="key" data-k="${k}" tabindex="-1">${k}</button>`;
+  kb.innerHTML = `
+    <div class="kb-row">${[...rows[0]].map(key).join('')}</div>
+    <div class="kb-row">${[...rows[1]].map(key).join('')}</div>
+    <div class="kb-row" style="justify-content:space-between"><button class="key wide" tabindex="-1">shift</button>
+      <span style="display:flex;gap:6px">${[...rows[2]].map(key).join('')}</span>
+      <button class="key wide" data-k="del" tabindex="-1">delete</button></div>
+    <div class="kb-row last"><button class="key w90" tabindex="-1">123</button><button class="key space" data-k=" " tabindex="-1" aria-label="space"></button><button class="key w90" data-k="go" tabindex="-1">continue</button></div>`;
+  kb.addEventListener('pointerdown', (e) => e.preventDefault()); // keep the field focused
+  kb.addEventListener('click', (e) => {
+    const k = e.target.closest('[data-k]')?.dataset.k;
+    const input = document.activeElement;
+    if (!k || !input || input.tagName !== 'INPUT') return;
+    if (k === 'go') { input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); return; }
+    if (k === 'del') input.value = input.value.slice(0, -1);
+    else if (k !== ' ') input.value += k;
+    input.dispatchEvent(new Event('input'));
+  });
+}
+const setKeyboard = (on) => device.toggleAttribute('data-kb', on);
+
+// ---------------- sheets ----------------
+const sheetType = $('#sheet-type'), sheetScan = $('#sheet-scan'), sheetFee = $('#sheet-fee');
+const isOpen = (el) => el.hasAttribute('data-open');
+function syncDim() {
+  device.toggleAttribute('data-dim', isOpen(sheetType) || isOpen(sheetScan));
+  device.toggleAttribute('data-dim2', isOpen(sheetFee));
+}
+function openSheet(el) { el.style.transition = ''; el.style.transform = ''; el.setAttribute('data-open', ''); syncDim(); }
+function closeSheet(el, quiet) {
+  if (!isOpen(el)) return;
+  el.removeAttribute('data-open'); el.style.transition = ''; el.style.transform = '';
+  syncDim();
+  if (!quiet) el.onclosed?.();
+}
+function closeTop() {
+  const top = [sheetFee, sheetScan, sheetType].find(isOpen);
+  if (top) closeSheet(top);
+}
+$('#scrim').addEventListener('click', closeTop);
+$('#scrim2').addEventListener('click', closeTop);
+$('#scan-close').addEventListener('click', () => closeSheet(sheetScan));
+// A sheet follows the finger by its top edge, and goes with a far or a fast pull.
+for (const el of [sheetType, sheetScan, sheetFee]) {
+  const zone = $('.handle-zone', el);
+  let start = null, last = null, velocity = 0;
+  zone.addEventListener('pointerdown', (e) => {
+    start = e.clientY; last = [e.clientY, e.timeStamp]; velocity = 0;
+    zone.setPointerCapture(e.pointerId);
+    el.style.transition = 'none';
+  });
+  zone.addEventListener('pointermove', (e) => {
+    if (start === null) return;
+    const dy = (e.clientY - start) / fitScale;
+    // Pulled up, it gives a little and no more.
+    el.style.transform = `translateY(${dy > 0 ? dy : -Math.sqrt(-dy) * 1.5}px)`;
+    const dt = e.timeStamp - last[1];
+    if (dt > 0) velocity = (e.clientY - last[0]) / fitScale / dt;
+    last = [e.clientY, e.timeStamp];
+  });
+  const end = (e) => {
+    if (start === null) return;
+    const dy = (e.clientY - start) / fitScale;
+    start = null;
+    el.style.transition = '';
+    if (e.type === 'pointerup' && (dy > 150 || (dy > 24 && velocity > 0.5))) closeSheet(el);
+    else el.style.transform = '';
+  };
+  zone.addEventListener('pointerup', end);
+  zone.addEventListener('pointercancel', end);
+}
+
+// ---------------- the camera, a stand-in: a screen with a code on it, held by hand ----------------
+function makeFeed(root, onRead, onRefuse) {
+  root.insertAdjacentHTML('afterbegin', `
+    <div class="blobs">
+      <i style="left:6%;top:4%;width:64%;height:36%;background:#5a4a3a"></i>
+      <i style="left:44%;top:26%;width:58%;height:44%;background:#2e3a44"></i>
+      <i style="left:2%;top:54%;width:52%;height:40%;background:#3b3029"></i>
+      <i style="left:56%;top:70%;width:40%;height:30%;background:#c9b79a;opacity:.45"></i>
+    </div>
+    <div class="scene"><div class="screen">
+      <div class="bar strong" style="width:46%"></div>
+      <div class="bar" style="width:78%"></div>
+      <div class="code"><canvas></canvas>
+        <svg class="reticle" viewBox="0 0 154 154" fill="none" stroke="#fff" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 30V13A10 10 0 0 1 13 3h17M124 3h17a10 10 0 0 1 10 10v17M151 124v17a10 10 0 0 1-10 10h-17M30 151H13A10 10 0 0 1 3 141v-17"/>
+        </svg>
+      </div>
+      <div class="bar" style="width:92%"></div>
+      <div class="bar" style="width:58%"></div>
+    </div></div>
+    <div class="banner" role="status">${GLYPH.caution}<span></span></div>`);
+  const ctx = sizeCanvas($('.code canvas', root), 132, 132);
+  const { n, m } = qrMarks(25, 31);
+  const q = 132 / (n + 2);
+  ctx.fillStyle = '#f6f4ef'; ctx.fillRect(0, 0, 132, 132);
+  ctx.fillStyle = '#141414';
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (m[y][x]) ctx.fillRect((x + 1) * q, (y + 1) * q, q + 0.2, q + 0.2);
+  const banner = $('.banner', root);
+  let busy = false, bannerTimer;
+  function refuse(message) {
+    $('span', banner).textContent = message;
+    banner.setAttribute('data-on', '');
+    clearTimeout(bannerTimer);
+    bannerTimer = setTimeout(() => banner.removeAttribute('data-on'), 2600);
+  }
+  root.addEventListener('click', () => {
+    if (busy) return;
+    busy = true;
+    root.setAttribute('data-lock', '');
+    setTimeout(() => {
+      const result = parse(payload());
+      if (result.error) {
+        // A code that is not an address leaves the camera ready for one that is.
+        (onRefuse || refuse)(result.error);
+        setTimeout(() => { root.removeAttribute('data-lock'); busy = false; }, 500);
+      } else onRead(result);
+    }, reduceMotion ? 0 : 380);
+  });
+  return {
+    refuse,
+    reset() { busy = false; root.removeAttribute('data-lock'); banner.removeAttribute('data-on'); clearTimeout(bannerTimer); },
+  };
+}
+let scanTake = null;
+const scanFeed = makeFeed($('#scan-feed'), (request) => { const take = scanTake; closeSheet(sheetScan); take?.(request); });
+function openScanner(take) {
+  document.activeElement?.blur?.();
+  setKeyboard(false);
+  scanTake = take;
+  scanFeed.reset();
+  openSheet(sheetScan);
+}
+
+// ---------------- the address field ----------------
+function fieldRowHTML({ scan = true, to = false } = {}) {
+  return `<div class="field-row">
+      <label class="field">${to ? '<span class="field-to">To</span>' : ''}
+        <input type="text" inputmode="none" placeholder="Bitcoin address" aria-label="Bitcoin address" autocomplete="off" autocapitalize="off" spellcheck="false">
+        <span class="field-set" hidden></span>
+        <span class="trail"></span>
+      </label>${scan ? `<button class="scan-btn" aria-label="Scan QR code">${scanBlockHTML()}</button>` : ''}
+    </div>
+    <div class="notice" role="status"></div>`;
+}
+function wireField(root, { onAccept, onScan, onCleared }) {
+  const input = $('input', root), trail = $('.trail', root), set = $('.field-set', root), notice = $('.notice', root);
+  let timer = null, refused = null;
+  const say = (message) => { if (message) notice.textContent = message; notice.toggleAttribute('data-on', !!message); };
+  const renderTrail = () => {
+    trail.innerHTML = input.value || !set.hidden
+      ? `<button class="clear" aria-label="Clear">${GLYPH.clear}</button>`
+      : '<button class="paste" aria-label="Paste from clipboard">Paste</button>';
+  };
+  // Only a finished address moves on by itself; a half-typed one stays quiet.
+  function submit(text, showErrors) {
+    clearTimeout(timer);
+    const result = parse(text);
+    if (result.error) {
+      if (showErrors || result.final) { say(result.error); refused = String(text).trim(); }
+      return;
+    }
+    say('');
+    onAccept(result);
+  }
+  input.addEventListener('input', () => {
+    renderTrail();
+    const v = input.value.trim();
+    if (v === refused) return;
+    say(''); refused = null; clearTimeout(timer);
+    if (!v) return;
+    timer = setTimeout(() => { if (input.value.trim() === v) submit(v, false); }, 400);
+  });
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); submit(input.value, true); } });
+  input.addEventListener('focus', () => setKeyboard(true));
+  input.addEventListener('blur', () => {
+    setKeyboard(false);
+    // Left as a whole address, the field shows it settled again.
+    const result = parse(input.value);
+    if (!result.error && set.dataset.address) api.showSet(result.address);
+  });
+  trail.addEventListener('pointerdown', (e) => e.preventDefault());
+  trail.addEventListener('click', (e) => {
+    e.preventDefault();
+    if (e.target.closest('.paste')) { input.value = payload(); renderTrail(); submit(input.value, true); }
+    else if (e.target.closest('.clear')) { api.clear(); onCleared?.(); }
+  });
+  set.addEventListener('click', (e) => {
+    e.preventDefault();
+    set.hidden = true; input.hidden = false; input.value = set.dataset.address || '';
+    renderTrail();
+    input.focus({ preventScroll: true });
+  });
+  const scanBtn = $('.scan-btn', root);
+  let block = null;
+  if (scanBtn) {
+    block = runScanBlock($('.block-face', scanBtn));
+    scanBtn.addEventListener('click', () => onScan?.());
+  }
+  const api = {
+    focus() { input.focus({ preventScroll: true }); },
+    showSet(address) {
+      clearTimeout(timer);
+      set.dataset.address = address; set.textContent = short(address);
+      set.hidden = false; input.hidden = true; input.value = address;
+      say(''); renderTrail();
+      if (document.activeElement === input) input.blur();
+    },
+    clear() { clearTimeout(timer); delete set.dataset.address; set.hidden = true; input.hidden = false; input.value = ''; refused = null; say(''); renderTrail(); },
+    stop() { clearTimeout(timer); block?.stop(); },
+  };
+  renderTrail();
+  return api;
+}
+
+// The Send to sheet, for an address typed by hand.
+let typeField = null;
+function openTypeSheet({ scan }) {
+  typeField?.stop();
+  const body = $('.sheet-body', sheetType);
+  body.innerHTML = fieldRowHTML({ scan });
+  $('.field-row', body).style.top = '80px';
+  $('.notice', body).style.top = '142px';
+  typeField = wireField(body, {
+    onAccept: (request) => { closeSheet(sheetType); active.take(request, 'type'); },
+    onScan: () => openScanner((request) => { closeSheet(sheetType); active.take(request, 'scan'); }),
+  });
+  openSheet(sheetType);
+  // The app focuses the field on arrival, so the keyboard comes up with the sheet.
+  typeField.focus();
+}
+sheetType.onclosed = () => { document.activeElement?.blur?.(); setKeyboard(false); };
+
+// ---------------- the payment's mark ----------------
+// The vault's grid as a payment's mark: it searches while the payment goes
+// out, then stands still with its first rows a tone brighter.
+function runCheckGrid(canvas) {
+  const ctx = sizeCanvas(canvas, 108, 108);
+  const P = 12, S = P * 0.58;
+  let sentAt = null;
+  const l = loop((t, now) => {
+    const I = ink();
+    ctx.clearRect(0, 0, 108, 108);
+    const settle = sentAt === null ? 0 : reduceMotion ? 1 : Math.min(1, (now - sentAt) / 320);
+    for (let y = 0; y < 9; y++) for (let x = 0; x < 9; x++) {
+      if (y === 8 && (x === 0 || x === 8)) continue; // 79 cells: the last row gives up its corners
+      const under = Math.min(1, Math.max(0, 1.8 - (8 - y)));
+      const rest = 0.16 + 0.26 * under;
+      const search = reduceMotion ? 0.16 : searchLit(x, y, t) ? 0.5 : 0.13;
+      ctx.fillStyle = `rgba(${I},${(search + (rest - search) * settle).toFixed(3)})`;
+      cell(ctx, x * P + (P - S) / 2, y * P + (P - S) / 2, S, S * 0.28);
+    }
+  });
+  return { stop: l.stop, sent() { sentAt = performance.now(); l.redraw(); } };
+}
+
+// The three speeds behind the Network fee row. Each shows what it costs as an amount.
+function openFeePicker() {
+  $('.speeds', sheetFee).innerHTML = SPEEDS.map((s) => `
+    <button class="speed" role="radio" aria-checked="${s.id === flow.speed}" data-speed="${s.id}">
+      <span class="words"><div class="t">${s.title}</div><div class="d">${s.detail}</div></span>
+      <span class="f">${fmtSats(s.fee)}</span><span class="c">${GLYPH.check}</span>
+    </button>`).join('');
+  openSheet(sheetFee);
+}
+$('.speeds', sheetFee).addEventListener('click', (e) => {
+  const b = e.target.closest('[data-speed]');
+  if (!b) return;
+  flow.speed = b.dataset.speed;
+  closeSheet(sheetFee);
+  active.refresh();
+});
+
+// ================================================================
+// Window, and three ways to draw the page that follows it. The landing
+// is the same in all three: the camera live in the Scan block's frame.
+// The riffs differ in where the recipient sits, and in how what can be
+// spent, and Max, are shown.
+// ================================================================
+const REST = 'Scan a code or paste an address';
+
+// A code in the padlock grid's cells. Read, the cells search for a moment
+// and settle into the address's own code.
+function codeCells(ctx, size, margin) {
+  const N = 21, P = (size - 2 * margin) / N, S = P * 0.62;
+  let marks = null, settleAt = null, settleTimes = null;
+  return {
+    draw(t, now) {
+      const I = ink();
+      ctx.clearRect(0, 0, size, size);
+      if (!marks) return;
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const fin = marks.kind[y][x] === 'finder', quiet = marks.kind[y][x] === 'quiet', on = marks.m[y][x];
+        const set = on ? (fin ? 0.92 : 0.62) : quiet ? 0.04 : 0.1;
+        const since = reduceMotion ? 1e6 : now - settleAt - settleTimes[y][x];
+        const a = fin ? set * (reduceMotion ? 1 : Math.min(1, Math.max(0, (now - settleAt) / 200)))
+          : since < 0 ? (searchLit(x, y, now) ? 0.5 : 0.08)
+          : set * Math.min(1, 0.4 + since / 160);
+        ctx.fillStyle = `rgba(${I},${a.toFixed(3)})`;
+        cell(ctx, margin + x * P + (P - S) / 2, margin + y * P + (P - S) / 2, S, S * 0.28);
+      }
+    },
+    settle(address) {
+      marks = qrMarks(N, hash(address));
+      const r = rng(5);
+      settleTimes = marks.m.map((row) => row.map(() => 60 + r() * 380));
+      settleAt = performance.now();
+    },
+    reset() { marks = null; },
+  };
+}
+// The recipient's small mark: nine cells by nine, three corners and a little
+// data, the address's own. Drawn large and shrunk with its block.
+function markCells(ctx, size) {
+  const n = 9, M = size * 0.09, P = (size - 2 * M) / n, S = P * 0.66;
+  let cells = null;
+  return {
+    draw() {
+      const I = ink();
+      ctx.clearRect(0, 0, size, size);
+      if (!cells) return;
+      for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+        const k = cells[y][x];
+        ctx.fillStyle = `rgba(${I},${k === 2 ? 0.9 : k === 1 ? 0.55 : 0.1})`;
+        cell(ctx, M + x * P + (P - S) / 2, M + y * P + (P - S) / 2, S, S * 0.28);
+      }
+    },
+    set(address) {
+      const r = rng(hash(address));
+      cells = Array.from({ length: n }, (_, y) => Array.from({ length: n }, (_, x) => {
+        const corner = (x < 3 && y < 3) || (x > 5 && y < 3) || (x < 3 && y > 5);
+        const quiet = !corner && ((x < 4 && y < 4) || (x > 4 && y < 4) || (x < 4 && y > 4));
+        return corner ? 2 : quiet ? 0 : r() > 0.5 ? 1 : 0;
+      }));
+    },
+    reset() { cells = null; },
+  };
+}
+// The window: the camera itself, live, in the Scan block's frame.
+function windowPicture(host, onRead, onRefuse) {
+  host.innerHTML = `<div class="m-win" role="button" tabindex="0" aria-label="Scan QR code"><div class="block" style="width:264px;height:264px"><div class="block-face"><div class="feed" style="--scene-top: 99px"></div></div></div></div>`;
+  const win = $('.m-win', host), face = $('.block-face', host);
+  const feed = makeFeed($('.feed', host), onRead, onRefuse);
+  const big = makeCanvas(198, 198), small = makeCanvas(198, 198);
+  big.c.className = 'm-code'; small.c.className = 'm-mark';
+  face.append(big.c, small.c);
+  const code = codeCells(big.ctx, 198, 12), mark = markCells(small.ctx, 198);
+  const l = loop((t, now) => { code.draw(t, now); mark.draw(); });
+  win.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); $('.feed', host).click(); } });
+  return {
+    settle(address) { win.setAttribute('data-read', ''); code.settle(address); mark.set(address); l.redraw(); },
+    reset() { win.removeAttribute('data-read'); code.reset(); mark.reset(); feed.reset(); l.redraw(); },
+    stop() { l.stop(); feed.reset(); },
+  };
+}
+// Mark: the page that follows the window. `review` names how its review says
+// the network fee and the total.
+function markVariant({ name, about, review }) {
+  return {
+    name, about,
+    mount(stage) {
+      const total = '<div class="rv-total"><span class="l">Total</span><span class="s-total"></span></div>';
+      const reviewHTML = {
+        capsule: `<div class="cap-wrap"><button class="maxcap feecap" data-fee aria-label="Network fee"><span class="s-detail"></span><span class="dim"><span class="s-fee"></span> fee</span>${GLYPH.updown}</button></div>${total}`,
+        speeds: `<div class="sprow" role="radiogroup" aria-label="Network fee"><span class="sp-hl" aria-hidden="true"></span>${SPEEDS.map((sp) => `<button class="sp" role="radio" data-speed="${sp.id}"><span class="t">${sp.title}</span><span class="d">${sp.detail}</span><span class="f">${fmtSats(sp.fee)}</span></button>`).join('')}</div>${total}`,
+        footer: `<button class="when" data-fee aria-label="Network fee"><span>Arrives in <span class="s-when"></span></span>${GLYPH.updown}</button>`,
+      }[review];
+      stage.innerHTML = `
+        <div class="mirror v-mark r-${review}" data-state="rest">
+          <div class="face m-rest">
+            <div class="pair"><button class="cta" data-paste>Paste</button><button class="cta" data-type>Enter address</button></div>
+          </div>
+          <div class="face m-pay" data-off>
+            <button class="back" aria-label="Back">${GLYPH.back}</button>
+            <button class="mark-hit" aria-label="Change the recipient"></button>
+            <div class="hero"><div class="amount">₿0</div><div class="sub"></div></div>
+            <div class="m-entry"><div class="cap-wrap"><button class="maxcap" data-max aria-pressed="false">Max<span class="dim cap-words"></span></button></div>${padHTML()}</div>
+            <div class="rv">${reviewHTML}</div>
+            <div class="m-status" aria-live="polite"><canvas class="st-grid"></canvas><div class="st-title">Sending</div><div class="st-due"></div></div>
+            <div class="m-facts"><span><span class="l">Network fee</span><span class="s-fee"></span></span><span><span class="l">Total</span><span class="s-total"></span></span></div>
+            <button class="cta" data-continue disabled>Continue</button><button class="cta" data-send>Send</button><button class="cta" data-done>Done</button>
+          </div>
+          <div class="m-picture"></div>
+          <div class="m-addr"><div class="m-text">${REST}</div></div>
+        </div>`;
+      const root = $('.mirror', stage), rest = $('.m-rest', root), pay = $('.m-pay', root), hero = $('.hero', pay);
+      const timers = [];
+      const later = (fn, ms) => timers.push(setTimeout(fn, reduceMotion ? 0 : ms));
+      // Where the payment is: 'amount' or 'review' while it is put together, then 'sending' and 'sent'.
+      let step = null, sawAmount = false, guardUntil = 0, sent = null, grid = null;
+
+      // Words trade places with a short fade: under the window, in the bar, in the receipt's title.
+      function swap(el, html, caution) {
+        el.setAttribute('data-swap', '');
+        timers.push(setTimeout(() => {
+          el.innerHTML = html;
+          el.toggleAttribute('data-caution', !!caution);
+          el.removeAttribute('data-swap');
+        }, reduceMotion ? 0 : 150));
+      }
+      const setTitle = (words) => { if (navTitle.textContent !== words) swap(navTitle, words); };
+      const text = $('.m-text', root);
+      const refuse = (message) => swap(text, message, true);
+      const picture = windowPicture($('.m-picture', root), (request) => take(request, 'window'), refuse);
+      const put = (selector, words) => $$(selector, pay).forEach((el) => { el.textContent = words; });
+
+      function update() {
+        const q = quote();
+        let sats, note = null;
+        if (sent) sats = sent.amount;
+        else if (step === 'review') {
+          sats = Math.max(q.amount, 0);
+          if (!q.covered) note = 'Not enough bitcoin to cover the network fee';
+          const send = $('[data-send]', pay);
+          send.disabled = !q.covered;
+          send.textContent = q.covered ? `Send ${fmtSats(q.amount)}` : 'Send';
+        } else {
+          // Max is everything less the fee, and says so as soon as it is chosen.
+          sats = flow.max ? Math.max(q.amount, 0) : entered();
+          if (sats > BALANCE) note = 'Not enough bitcoin';
+          $('[data-continue]', pay).disabled = !(sats > 0 && sats <= BALANCE);
+        }
+        setHero(hero, sats, note);
+        $('[data-max]', pay).setAttribute('aria-pressed', String(flow.max));
+        $('.cap-words', pay).textContent = flow.max ? `less ${fmtSats(q.fee)} fee` : fmtSats(BALANCE);
+        // The fee and the total, wherever this review says them.
+        const shown = sent || q, speed = speedOf(sent ? sent.speed : flow.speed);
+        put('.s-detail', speed.detail);
+        put('.s-when', speed.detail.charAt(0).toLowerCase() + speed.detail.slice(1));
+        put('.s-fee', fmtSats(shown.fee));
+        put('.s-total', fmtSats(Math.max(shown.total, 0)));
+        $$('.sp', pay).forEach((el) => el.setAttribute('aria-checked', String(el.dataset.speed === speed.id)));
+        $('.sp-hl', pay)?.style.setProperty('--i', SPEEDS.indexOf(speed));
+      }
+      function setStep(next) {
+        step = next;
+        root.dataset.step = next;
+        if (next === 'amount') sawAmount = true;
+        // Send takes Continue's place, so it waits a beat before it listens: a double tap must not pay.
+        if (next === 'review') guardUntil = performance.now() + 350;
+        setTitle(next === 'review' ? 'Review' : next === 'amount' ? 'Send' : '');
+        update();
+      }
+
+      function take(request, source) {
+        flow.dest = request;
+        // A link that names its amount is paid for that amount.
+        if (request.amount) { flow.digits = String(request.amount); flow.max = false; }
+        root.dataset.state = 'read';
+        // A sheet is still leaving when a typed address lands.
+        later(() => {
+          picture.settle(request.address);
+          swap(text, groupedHTML(request.address, true));
+          // Read, then one screen is next: the amount to enter or, when the link named it, the review.
+          later(() => {
+            setStep(request.amount ? 'review' : 'amount');
+            root.dataset.state = 'pay';
+            rest.setAttribute('data-off', '');
+            pay.removeAttribute('data-off');
+          }, 860);
+        }, source === 'type' ? 300 : 0);
+      }
+      // The harness can open a version part way through: the address read, the amount in, the review up.
+      function preset(open) {
+        if (open === 'landing') return;
+        const request = parse(SAMPLE);
+        flow.dest = request;
+        flow.max = open === 'review-max';
+        flow.digits = flow.max ? String(BALANCE) : '25000';
+        root.setAttribute('data-instant', '');
+        picture.settle(request.address);
+        text.innerHTML = groupedHTML(request.address);
+        sawAmount = true;
+        navTitle.textContent = 'Review';
+        setStep('review');
+        root.dataset.state = 'pay';
+        rest.setAttribute('data-off', '');
+        pay.removeAttribute('data-off');
+        requestAnimationFrame(() => requestAnimationFrame(() => root.removeAttribute('data-instant')));
+      }
+      function toLanding() {
+        timers.forEach(clearTimeout);
+        flow.dest = null; flow.digits = ''; flow.max = false;
+        step = null; sawAmount = false;
+        picture.reset();
+        root.dataset.state = 'rest';
+        delete root.dataset.step;
+        pay.setAttribute('data-off', '');
+        rest.removeAttribute('data-off');
+        setTitle('Send');
+        swap(text, REST);
+      }
+      // Back goes one screen back: from the review to the keypad if it was used, else to the start.
+      function back() {
+        if (sent) return;
+        if (step === 'review' && sawAmount) setStep('amount'); else toLanding();
+      }
+
+      // Sent is said where the payment was put together: the mark, the address
+      // and the amount keep their places, and the words come in under them.
+      function send() {
+        const q = quote();
+        if (sent || !flow.dest || !q.covered) return;
+        sent = { ...q, speed: flow.speed };
+        $('.st-title', pay).textContent = 'Sending';
+        $('.st-due', pay).textContent = `Waiting for a block, ${speedOf(flow.speed).due}`;
+        grid = runCheckGrid($('.st-grid', pay));
+        setStep('sending');
+        timers.push(setTimeout(() => {
+          setStep('sent');
+          swap($('.st-title', pay), 'Bitcoin sent');
+          grid.sent();
+        }, reduceMotion ? 300 : 1300));
+      }
+
+      wirePad($('.pad', pay), update);
+      // Max is a switch: on, it is everything; off again, the amount is cleared.
+      $('[data-max]', pay).addEventListener('click', () => {
+        flow.max = !flow.max;
+        flow.digits = flow.max ? String(BALANCE) : '';
+        update();
+      });
+      $$('[data-fee]', pay).forEach((el) => el.addEventListener('click', openFeePicker));
+      // Laid out, a speed is chosen where it stands.
+      $('.sprow', pay)?.addEventListener('click', (e) => {
+        const chosen = e.target.closest('[data-speed]');
+        if (!chosen) return;
+        flow.speed = chosen.dataset.speed;
+        update();
+      });
+      $('.back', pay).addEventListener('click', back);
+      $('.mark-hit', pay).addEventListener('click', toLanding);
+      hero.addEventListener('click', () => { if (step === 'review') setStep('amount'); });
+      $('[data-continue]', pay).addEventListener('click', () => setStep('review'));
+      $('[data-send]', pay).addEventListener('click', () => { if (performance.now() >= guardUntil) send(); });
+      // Done clears the tab for the next payment.
+      $('[data-done]', pay).addEventListener('click', () => mount(current, 'landing'));
+      $('[data-paste]', root).addEventListener('click', () => {
+        const result = parse(payload());
+        if (result.error) refuse(result.error); else take(result, 'paste');
+      });
+      $('[data-type]', root).addEventListener('click', () => openTypeSheet({ scan: false }));
+
+      active = { take, refresh: update, preset };
+      return () => { timers.forEach(clearTimeout); picture.stop(); grid?.stop(); };
+    },
+  };
+}
+
+// ---------------- picker wiring (from the skill's reference) ----------------
+const variants = [
+  markVariant({
+    name: 'Capsule',
+    review: 'capsule',
+    about: `<p>The fee takes the capsule's place under the amount. The spot that offered Max a step earlier now says how long the payment takes and what that costs, and a tap opens the speeds. The total is one line under it.</p>
+      <p>Everything about the money sits in one group, and the rest of the page stays empty until the payment is sent.</p>`,
+  }),
+  markVariant({
+    name: 'Speeds',
+    review: 'speeds',
+    about: `<p>The three speeds are laid out above the button, each with its time and its fee. A tap moves the choice, and no sheet opens. The total sits under them.</p>
+      <p>The review becomes the one decision it holds.</p>`,
+  }),
+  markVariant({
+    name: 'Footer',
+    review: 'footer',
+    about: `<p>The fee and the total share one line right above the button, where the sent screen already keeps them, so nothing moves when the payment goes. The line above says when it arrives, and a tap on it opens the speeds.</p>
+      <p>The middle of the page stays empty.</p>`,
+  }),
+];
+// Where each version opens: on its review, or at the start.
+let openOn = 'review-max';
+$('#openon').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-open]');
+  if (!b) return;
+  openOn = b.dataset.open;
+  $$('#openon [data-open]').forEach((el) => el.setAttribute('aria-pressed', String(el === b)));
+  mount(current);
+});
+const picker = $('.proto-picker');
+const highlight = $('.proto-picker-highlight', picker);
+const items = $$('.proto-picker-item:not(.proto-picker-replay)', picker);
+const replay = $('.proto-picker-replay', picker);
+let current = 0, cleanup = () => {};
+
+function moveHighlight() {
+  const el = items[current];
+  highlight.style.width = el.offsetWidth + 'px';
+  highlight.style.transform = `translateX(${el.offsetLeft}px)`;
+}
+function mount(i, open = openOn) {
+  cleanup(); cleanup = () => {};
+  for (const el of [sheetFee, sheetScan, sheetType]) closeSheet(el, true);
+  document.activeElement?.blur?.();
+  setKeyboard(false);
+  device.removeAttribute('data-chrome');
+  navTitle.removeAttribute('data-swap');
+  navTitle.textContent = 'Send';
+  toast.removeAttribute('data-on');
+  resetFlow();
+  active = { take() {}, refresh() {} };
+  stageEl.innerHTML = '';
+  // Clear first, render next frame, so entrance animations re-run.
+  requestAnimationFrame(() => {
+    const v = variants[i];
+    about.innerHTML = `<b>${v.name}</b>${v.about}`;
+    try { cleanup = v.mount(stageEl) || (() => {}); active.preset?.(open); } catch (err) { console.error(err); }
+  });
+}
+function setActive(i) {
+  if (i < 0 || i >= variants.length) return;
+  current = i;
+  items.forEach((el, j) => {
+    el.toggleAttribute('data-active', j === i);
+    if (j === i) el.setAttribute('aria-current', 'true'); else el.removeAttribute('aria-current');
+  });
+  moveHighlight();
+  try { const url = new URL(location); url.searchParams.set('v', i + 1); history.replaceState(null, '', url); } catch (e) {}
+  mount(i);
+}
+items.forEach((el, i) => el.addEventListener('click', () => setActive(i)));
+replay.addEventListener('click', () => mount(current));
+// The Send tab's own button starts the tab over, as a second tap on a tab does.
+$('#tab-send').addEventListener('click', () => mount(current));
+addEventListener('resize', moveHighlight);
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { document.activeElement?.blur?.(); closeTop(); return; }
+  if (/^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  const num = parseInt(e.key, 10);
+  if (num >= 1 && num <= variants.length) setActive(num - 1);
+  else if (e.key === 'ArrowRight') setActive((current + 1) % variants.length);
+  else if (e.key === 'ArrowLeft') setActive((current - 1 + variants.length) % variants.length);
+  else if (e.key === 'r' || e.key === 'R') mount(current);
+});
+
+let requested = 1;
+try { requested = parseInt(new URLSearchParams(location.search).get('v'), 10); } catch (e) {}
+setActive(requested >= 1 && requested <= variants.length ? requested - 1 : 0);
+// Enable the slide only after first paint, so load doesn't animate.
+requestAnimationFrame(() => requestAnimationFrame(() => picker.setAttribute('data-ready', '')));
+}
+</script>
+</body>
+</html>
