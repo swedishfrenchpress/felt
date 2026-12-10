@@ -8,6 +8,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.ReceivedPaymentEvent
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager.Companion.toHex
 import com.swedishfrenchpress.felt.Core.WalletManager
@@ -1057,6 +1058,61 @@ class VaultManagerTest {
         restoredWallet.sync()
         assertEquals(0L, restoredVault.refreshForRestore())
         assertTrue(restoredWallet.state.value.balance > 0L)
+    }
+
+    // endregion
+
+    // region Vault moves
+
+    @Test
+    fun bothHalvesOfATripAreKeptAsVaultMoves() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        val funding = protectedVault(vault, sats = 20_000L)
+        assertEquals(VaultMove.Into(VaultTrip(funding, null, 20_000L, 64)), vault.state.value.moves[funding])
+
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+        val trip = VaultTrip(funding, spendId, 20_000L, 64)
+        assertEquals(VaultMove.Into(trip), vault.state.value.moves[funding])
+        assertEquals(VaultMove.OutOf(trip), vault.state.value.moves[spendId])
+        // The move back reaches the wallet as a payment in; it reads as the vault's.
+        val back = wallet.state.value.transactions.first { it.id == spendId }
+        assertEquals(VaultMove.OutOf(trip), vault.state.value.move(back))
+
+        confirm(spendId)
+        vault.finish()
+        vault.await("the next vault") { it.status == null && it.isKnownEmpty }
+        assertEquals("the next vault keeps the used one's moves", VaultMove.OutOf(trip), vault.state.value.moves[spendId])
+
+        // Another start of the app reads them back.
+        assertEquals(VaultMove.OutOf(trip), manager().state.value.moves[spendId])
+
+        // Another phone, with the words alone, finds them again from the wallet's payments.
+        val there = manager(store = MemoryVaultStore())
+        assertEquals(VaultMove.Into(trip), there.state.value.moves[funding])
+        assertEquals(VaultMove.OutOf(trip), there.state.value.moves[spendId])
+    }
+
+    @Test
+    fun aMoveBackIsNeverAnnouncedAsAPaymentReceived() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        val announced = CopyOnWriteArrayList<ReceivedPaymentEvent>()
+        val listening = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            wallet.receivedPayments.collect { announced += it }
+        }
+
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+        confirm(spendId)
+        assertEquals(VaultStatus.Stage.MovedOut, vault.state.value.status?.stage)
+        assertTrue("a move back plays no arrival", announced.isEmpty())
+
+        // A payment from someone else still is one.
+        val paid = engine.receive(5_000L, index = 3)
+        confirm(paid)
+        assertEquals(listOf(ReceivedPaymentEvent(5_000L)), announced.toList())
+        listening.cancel()
     }
 
     // endregion

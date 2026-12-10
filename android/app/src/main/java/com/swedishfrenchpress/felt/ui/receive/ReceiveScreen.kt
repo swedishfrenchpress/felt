@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -167,6 +168,41 @@ fun ReceiveScreen(
                 delay(RECEIVE_POLL_INTERVAL_MS)
             }
         }
+    }
+
+    // While the tab is on screen it watches the shown address: a payment to
+    // it is felt here, once when it is first seen and once when it confirms,
+    // and Home does not buzz for it again (iOS `ReceiveView`).
+    var watching by remember { mutableStateOf(false) }
+    LaunchedEffect(address?.address, lifecycleOwner) {
+        val watched = address?.address ?: return@LaunchedEffect
+        lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            watching = true
+            walletManager.watchedReceiveAddress = watched
+            try {
+                awaitCancellation()
+            } finally {
+                watching = false
+                if (walletManager.watchedReceiveAddress == watched) walletManager.watchedReceiveAddress = null
+            }
+        }
+    }
+    val incoming = address?.let { shownAddress ->
+        walletState.transactions.firstOrNull { it.type == TransactionType.Incoming && it.address == shownAddress.address }
+    }
+    var feltPayment by remember(address?.address) { mutableStateOf(incoming?.id) }
+    var feltConfirmed by remember(address?.address) { mutableStateOf(incoming?.status == TransactionStatus.Completed) }
+    LaunchedEffect(incoming?.id, incoming?.status, watching) {
+        val payment = incoming ?: return@LaunchedEffect
+        val confirmed = payment.status == TransactionStatus.Completed
+        if (watching) {
+            // Just seen on its way to the shown address.
+            if (feltPayment == null) haptics.perform(WalletHaptic.MediumImpact)
+            // The Receive tab confirms a payment it watched land.
+            if (confirmed && !feltConfirmed && payment.id == feltPayment) haptics.perform(WalletHaptic.Success)
+        }
+        feltPayment = payment.id
+        feltConfirmed = confirmed
     }
 
     val startOver: () -> Unit = {

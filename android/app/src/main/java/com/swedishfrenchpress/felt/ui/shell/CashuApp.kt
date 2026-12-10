@@ -64,6 +64,7 @@ import androidx.navigation.compose.rememberNavController
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -406,17 +407,26 @@ private fun AuthenticatedShell(container: AppContainer) {
         }
     }
     LaunchedEffect(homeArrival) {
-        container.walletManager.state
-            .map { state ->
-                val rows = state.liveRecentRows()
-                Triple(state.homeSnapshot(rows), state.hasLoadedTransactions, rows)
-            }
+        // Recent activity lists the Liquid vault's payments with the wallet's.
+        combine(
+            container.walletManager.state,
+            container.shrincsVault.snapshot.map { it.activity.transactions }.distinctUntilChanged(),
+            container.vaultManager.state.map { it.moves }.distinctUntilChanged(),
+        ) { state, liquid, moves ->
+            val rows = state.liveRecentRows(liquid)
+            val liquidIds = liquid.mapTo(HashSet()) { it.id }
+            // Neither vault's moves are arrivals.
+            val snapshot = state.homeSnapshot(rows) { it.id in moves || it.id in liquidIds }
+            Triple(snapshot, state.hasLoadedTransactions, rows)
+        }
             .distinctUntilChanged { old, new -> old.first == new.first && old.second == new.second }
             .collect { (snapshot, loaded, rows) -> homeArrival.update(snapshot, rows, loaded) }
     }
     LaunchedEffect(homeArrival) {
         container.walletManager.receivedPayments.collect { event ->
-            homeArrival.receive(HomeReceipt(event.amount))
+            // A payment the Receive tab watched land is confirmed there; home
+            // buzzes and announces only for the ones nothing else showed.
+            homeArrival.receive(HomeReceipt(event.amount, homeOwned = event.homeOwned))
         }
     }
     var receiptSheetOpen by remember { mutableStateOf(false) }

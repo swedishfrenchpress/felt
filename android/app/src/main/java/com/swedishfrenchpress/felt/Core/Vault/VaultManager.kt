@@ -39,6 +39,7 @@ import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import com.swedishfrenchpress.felt.vaultkit.VaultNetwork
 import com.swedishfrenchpress.felt.vaultkit.VaultSearchCheckpoint
 import com.swedishfrenchpress.felt.vaultkit.VaultSearchProgress
+import com.swedishfrenchpress.felt.vaultkit.VaultSpend
 import com.swedishfrenchpress.felt.vaultkit.VaultSpendOptions
 
 /**
@@ -143,6 +144,9 @@ class VaultManager(
      */
     fun start() {
         if (following?.isActive == true) return
+        // The wallet asks the vault which payments are its moves: a move back
+        // is the wallet's own bitcoin returning, never a payment received.
+        wallet.isOwnMove = { txid -> mutableState.value.isMove(txid) }
         following = scope.launch {
             wallet.state
                 .map {
@@ -239,6 +243,9 @@ class VaultManager(
         val tag = walletTag(mnemonic)
         val owner = "$tag.${network.id}"
         espresso?.use(owner = owner, network = network)
+        // The moves known from before, at once, so a row never reads as a
+        // payment with someone else while the vaults are looked at again.
+        show(loadTrips(tag, network))
         var record = load(tag, network)
         // BDK only persists used state from transactions in its store; re-mark
         // a reserved move-back destination after restart until it is broadcast.
@@ -302,6 +309,8 @@ class VaultManager(
                     selectedLevel = mutableState.value.selectedLevel,
                     address = vault.address,
                     usedAddresses = passedOver.second,
+                    // This wallet's moves, shown above: the same on every vault of it.
+                    moves = mutableState.value.moves,
                 )
             }
 
@@ -337,6 +346,7 @@ class VaultManager(
                 }
                 return
             }
+            note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
 
             if (vault.level != level && record.levelBits != vault.level.bits) {
                 record = record.copy(levelBits = vault.level.bits)
@@ -441,14 +451,19 @@ class VaultManager(
     private fun isStill(session: Int, network: BitcoinNetwork): Boolean =
         wallet.session == session && wallet.state.value.network == network
 
-    /** Wallets whose earlier vaults were handed to [espresso] this run. */
-    private val espressoRegistered = mutableSetOf<String>()
+    /** Wallets whose earlier vaults were all found this run. */
+    private val earlierFound = mutableSetOf<String>()
 
     /**
-     * The vaults this wallet used before the current one, handed to
-     * [espresso] once per wallet each run, so their receipts show Espresso's
-     * check too: a vault used up before Espresso's record was kept, or one
-     * found again after a restore. Bitcoin's main network only.
+     * The vaults this wallet used before the current one, looked for once
+     * per wallet each run: each one's trip is kept, so its payments read as
+     * vault moves (a vault used before trips were kept, or one found again
+     * after a restore), and on Bitcoin's main network it is handed to
+     * [espresso] so its receipts show Espresso's check too.
+     *
+     * Every vault below the one in use was used, so each must have a coin.
+     * One missing means the wallet's history is not all read yet, and the
+     * next look tries again.
      */
     private suspend fun registerEarlierVaults(
         mnemonic: String,
@@ -457,10 +472,12 @@ class VaultManager(
         owner: String,
         session: Int,
     ) {
-        val espresso = espresso ?: return
-        if (below <= 0 || !espresso.isFollowing || owner in espressoRegistered) return
+        if (below <= 0 || owner in earlierFound) return
         val vaultNetwork = VaultNetwork.of(network.id) ?: return
+        val tag = walletTag(mnemonic)
+        var foundAll = true
         for (earlier in 0 until below) {
+            var found = false
             for (candidateLevel in candidateLevels) {
                 // Not kept in [made]: that holds the vault in use.
                 val vault = withContext(workContext) {
@@ -475,19 +492,23 @@ class VaultManager(
                     return
                 }
                 if (!isStill(session, network)) return
-                val spend = coin?.spentBy
-                if (coin != null && spend != null) {
+                coin ?: continue
+                found = true
+                note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
+                val spend = coin.spentBy
+                if (espresso?.isFollowing == true && spend != null) {
                     espresso.watch(
                         funding = coin.txid,
                         spend = spend,
                         spendConfirmed = coin.isSpendConfirmed,
                         spendHeight = height(spend),
                     )
-                    break
                 }
+                break
             }
+            if (!found) foundAll = false
         }
-        espressoRegistered += owner
+        if (foundAll) earlierFound += owner
     }
 
     /** The height of the block a transaction of this wallet is in, for the block card. */
@@ -566,13 +587,16 @@ class VaultManager(
                     begun.tag,
                     network,
                     begun.record.copy(
-                        spendHex = found.toHex(),
+                        spendHex = found.rawTransactionHex,
                         checkpoint = null,
                         elapsedBeforePause = null,
                     ),
                 )
+                // Known as a move back before the wallet first sees it, so
+                // it never arrives as a payment received.
+                note(begun.trip(spendId = found.txid), begun.tag, network)
             }
-            found
+            found.rawTransaction
         }
         // The wallet was deleted or switched during the search. The spend is
         // kept with its own wallet; the one open now has nothing to send.
@@ -591,9 +615,11 @@ class VaultManager(
                 )
             }
         }
-        return when (wallet.broadcastRaw(raw)) {
+        return when (val outcome = wallet.broadcastRaw(raw)) {
             is RawBroadcastOutcome.Sent -> {
                 mutex.withLock {
+                    // A kept spend sent again is the same move back.
+                    note(begun.trip(spendId = outcome.txid), begun.tag, network)
                     holdsResult = true
                     mutableState.update { current ->
                         // A look at the wallet may have shown it out already, with its payment.
@@ -632,6 +658,9 @@ class VaultManager(
         /** The block that took the bitcoin in, for the block card. */
         val inHeight: Long?,
     ) {
+        /** The vault's trip, with its spend. */
+        fun trip(spendId: String) = VaultTrip(funding.txid, spendId, amount, vault.level.bits)
+
         fun status(stage: VaultStatus.Stage) = VaultStatus(
             stage = stage,
             amount = amount,
@@ -710,7 +739,7 @@ class VaultManager(
     }
 
     /** Runs the search. Null when it was paused or stopped by the user. */
-    private suspend fun find(begun: Begun, network: BitcoinNetwork): ByteArray? {
+    private suspend fun find(begun: Begun, network: BitcoinNetwork): VaultSpend? {
         isSearching = true
         val resumeCheckpoint = begun.record.checkpoint?.let(VaultSearchCheckpoint::decode)
         val resumedTries = resumeCheckpoint?.tries?.toLong() ?: 0L
@@ -769,7 +798,7 @@ class VaultManager(
                             ),
                         )
                     }
-                    spend.rawTransaction
+                    spend
                 } catch (cancellation: CancellationException) {
                     // Save the latest checkpoint so resuming picks up right where it left off.
                     val report = last.get()
@@ -933,6 +962,28 @@ class VaultManager(
         "$tag.${network.id}.$index.${vaultLevel.bits}"
 
     private fun storageKey(tag: String, network: BitcoinNetwork): String = "vault.v1.${network.id}.$tag"
+
+    /**
+     * Trips are kept apart from the vault's record, which is saved whole
+     * from copies read earlier: a copy saved late never loses a trip.
+     */
+    private fun tripsKey(tag: String, network: BitcoinNetwork): String = "vault.trips.v1.${network.id}.$tag"
+
+    private suspend fun loadTrips(tag: String, network: BitcoinNetwork): List<VaultTrip> = withContext(workContext) {
+        VaultTrip.decode(store.load(tripsKey(tag, network)))
+    }
+
+    /** Keeps a trip, or what was learned about one, and shows it. */
+    private suspend fun note(trip: VaultTrip, tag: String, network: BitcoinNetwork) {
+        val trips = VaultMove.noting(trip, loadTrips(tag, network)) ?: return
+        withContext(workContext) { store.save(tripsKey(tag, network), VaultTrip.encode(trips)) }
+        show(trips)
+    }
+
+    private fun show(trips: List<VaultTrip>) {
+        val index = VaultMove.index(trips)
+        if (index != mutableState.value.moves) mutableState.update { it.copy(moves = index) }
+    }
 
     private suspend fun load(tag: String, network: BitcoinNetwork): VaultRecord = withContext(workContext) {
         store.load(storageKey(tag, network))?.let(VaultRecord::decode) ?: VaultRecord()

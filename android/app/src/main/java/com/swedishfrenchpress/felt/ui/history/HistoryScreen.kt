@@ -79,6 +79,14 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
+import com.swedishfrenchpress.felt.Core.Shrincs.withLiquidVault
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultMove
+import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
+import com.swedishfrenchpress.felt.Core.Vault.VaultState
+import com.swedishfrenchpress.felt.Core.Vault.move
+import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.CashuSearchBar
@@ -104,10 +112,16 @@ fun HistoryScreen(
     onOpenTransaction: (WalletTransaction) -> Unit,
     onClose: () -> Unit,
     contentPadding: PaddingValues,
+    /** Names the payments into and out of the wallet's vault as vault moves. */
+    vaultManager: VaultManager? = null,
+    /** The Liquid vault, whose payments History lists with the wallet's. */
+    shrincsVault: ShrincsVaultController? = null,
 ) {
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
+    val vaultState = vaultManager?.state?.collectAsState()?.value ?: VaultState()
+    val liquidTransactions = shrincsVault?.snapshot?.collectAsState()?.value?.activity?.transactions.orEmpty()
     val scope = rememberCoroutineScope()
 
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
@@ -130,9 +144,11 @@ fun HistoryScreen(
         }
     }
 
-    // Every transaction, newest first, filtered and searched.
-    val items by remember(walletState.transactions, filter, query) {
-        derivedStateOf { filteredHistory(walletState.transactions, filter, query) }
+    // Every transaction, the Liquid vault's too, newest first, filtered and searched.
+    val items by remember(walletState.transactions, liquidTransactions, vaultState.moves, filter, query) {
+        derivedStateOf {
+            filteredHistory(walletState.transactions.withLiquidVault(liquidTransactions), filter, query, vaultState::move)
+        }
     }
     val sections by remember(items, nowMillis) {
         derivedStateOf { groupHistoryItems(items, nowMillis) }
@@ -178,13 +194,7 @@ fun HistoryScreen(
                     Box {
                         IconButton(
                             onClick = { filterMenuOpen = true },
-                            modifier = Modifier.semantics {
-                                stateDescription = when (filter) {
-                                    HistoryFilter.All -> "All"
-                                    HistoryFilter.Pending -> "Pending only"
-                                    HistoryFilter.Completed -> "Completed only"
-                                }
-                            },
+                            modifier = Modifier.semantics { stateDescription = filter.label },
                         ) {
                             // Outlined ↔ filled glyph swap animates (symbol-replace parity).
                             IconSwap(
@@ -275,7 +285,12 @@ fun HistoryScreen(
                         keyboardController?.show()
                     }
                 }
-                if (sections.isEmpty()) {
+                if (sections.isEmpty() && !walletState.hasLoadedTransactions) {
+                    // Nothing is said until the wallet's history has been
+                    // read, so the empty state never shows for a beat before
+                    // the rows arrive.
+                    Box(Modifier.weight(1f).fillMaxWidth())
+                } else if (sections.isEmpty()) {
                     HistoryEmptyState(
                         filter = filter,
                         query = query,
@@ -320,6 +335,7 @@ fun HistoryScreen(
                         listState = listState,
                         dates = dates,
                         nowMillis = nowMillis,
+                        moveOf = vaultState::move,
                         onOpen = { tx ->
                             keyboardController?.hide()
                             onOpenTransaction(tx)
@@ -346,6 +362,8 @@ internal fun HistoryTimeline(
     listState: LazyListState = rememberLazyListState(),
     dates: DateDisplay = DateDisplay(),
     nowMillis: Long = System.currentTimeMillis(),
+    /** The vault move a row is, if it is one. */
+    moveOf: (WalletTransaction) -> VaultMove? = { null },
 ) {
     val formatter = remember { AmountFormatter() }
     LazyColumn(
@@ -387,10 +405,12 @@ internal fun HistoryTimeline(
                         currencyCode = settings.bitcoinPriceCurrency,
                         useBitcoinSymbol = settings.useBitcoinSymbol,
                     )
+                    val move = moveOf(tx)
                     TransactionRow(
                         model = TransactionRowModel(
                             transaction = tx,
-                            title = TransactionDisplay.title(tx),
+                            title = TransactionDisplay.title(tx, move),
+                            vaultMove = move,
                             timestamp = formatRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
                             shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, nowMillis = nowMillis, dates = dates),
                             primaryAmount = amountDisplay.primary,
@@ -455,11 +475,14 @@ private class FirstKeyHolder(var key: String?)
 /**
  * History's rows: every transaction, newest first, narrowed by [filter] and
  * by a search for the title, the amount, the address or the transaction ID.
+ * A vault move ([moveOf]) is found by its own title, and by the vault's name,
+ * "Quantum vault" (iOS `HistorySearch`).
  */
 internal fun filteredHistory(
     transactions: List<WalletTransaction>,
     filter: HistoryFilter,
     query: String,
+    moveOf: (WalletTransaction) -> VaultMove? = { null },
 ): List<WalletTransaction> {
     val filtered = transactions
         // History rows are keyed by id; a repeated id would crash the list.
@@ -475,7 +498,9 @@ internal fun filteredHistory(
     val normalizedQuery = query.trim()
     if (normalizedQuery.isEmpty()) return filtered
     return filtered.filter { tx ->
-        TransactionDisplay.title(tx).contains(normalizedQuery, ignoreCase = true) ||
+        val move = moveOf(tx)
+        TransactionDisplay.title(tx, move).contains(normalizedQuery, ignoreCase = true) ||
+            (move != null && VaultSendRule.RECIPIENT.contains(normalizedQuery, ignoreCase = true)) ||
             tx.amount.toString().contains(normalizedQuery) ||
             tx.address?.contains(normalizedQuery, ignoreCase = true) == true ||
             tx.id.contains(normalizedQuery, ignoreCase = true)

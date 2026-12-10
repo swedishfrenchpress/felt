@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
+import com.swedishfrenchpress.felt.Core.Vault.VaultMove
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -66,6 +67,13 @@ data class TransactionRowModel(
      * the others (iOS `TransactionAmountColumn`).
      */
     val holdsSecondaryLine: Boolean = false,
+    /**
+     * A payment into or out of the wallet's vault: the vault's mark in place
+     * of the arrow, and an amount with no sign that is never green, since the
+     * bitcoin is the wallet's own either way (DESIGN.md, Vault moves). The
+     * [title] already names the move.
+     */
+    val vaultMove: VaultMove? = null,
 )
 
 /**
@@ -73,6 +81,7 @@ data class TransactionRowModel(
  * arrow's orientation, never colour); the title says what happened. The amount
  * is the ledger signal: a confirmed incoming payment is green with a plus, a
  * sent one is primary with no sign, and anything pending is muted with no sign.
+ * A vault move wears the vault's mark, and its amount is primary and unsigned.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -84,7 +93,9 @@ fun TransactionRow(
     onLongClickLabel: String? = null,
 ) {
     val tx = model.transaction
-    val incoming = tx.type == TransactionType.Incoming
+    val move = model.vaultMove
+    // A move to or from the vault is neither received nor sent.
+    val incoming = tx.type == TransactionType.Incoming && move == null
     val isTransfer = tx.isSelfTransfer
     val amountColor = when {
         tx.isPending -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -100,8 +111,8 @@ fun TransactionRow(
     }
     val semanticParts = listOfNotNull(
         model.title,
-        // Sent to yourself is neither; its title already says what it is.
-        if (isTransfer) null else if (incoming) "Incoming" else "Outgoing",
+        // Sent to yourself and a vault move are neither; the title already says what each is.
+        if (isTransfer || move != null) null else if (incoming) "Incoming" else "Outgoing",
         TransactionDisplay.statusText(tx),
         if (hidden) AmountFormatter.HiddenAmountLabel else amountText,
         model.secondaryAmount?.takeIf { !hidden },
@@ -126,7 +137,11 @@ fun TransactionRow(
             // iOS `TransactionRowView` in its list: 20 from the screen's edge, 16 above and below.
             .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
         icon = {
-            DirectionIcon(incoming = incoming, isTransfer = isTransfer)
+            if (move != null) {
+                VaultMoveIcon(move)
+            } else {
+                DirectionIcon(incoming = incoming, isTransfer = isTransfer)
+            }
         },
         title = {
             val stacked = LocalDensity.current.fontScale >= LEDGER_ROW_STACK_FONT_SCALE

@@ -59,9 +59,12 @@ class MemoryVaultStore : VaultRecordStore {
     /** Every record written, oldest first. */
     val writes = mutableListOf<VaultRecord>()
 
-    /** The only record there is, or null. Tests use one wallet on one network. */
+    /**
+     * The only record there is, or null. Tests use one wallet on one network.
+     * The vault's trips, kept beside it, are not its record.
+     */
     val record: VaultRecord?
-        get() = values.values.singleOrNull()?.let(VaultRecord::decode)
+        get() = values.filterKeys { it.startsWith("vault.v1.") }.values.singleOrNull()?.let(VaultRecord::decode)
 
     override fun load(key: String): String? = values[key]
 

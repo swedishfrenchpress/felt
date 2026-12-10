@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core
 
+import com.swedishfrenchpress.felt.Core.Vault.VaultMove
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -26,6 +27,17 @@ object TransactionDisplay {
         // Not received until it is in a block, whatever the mempool says.
         transaction.isPending -> "Receiving Bitcoin"
         else -> "Bitcoin received"
+    }
+
+    /**
+     * The title of a payment that may be a vault move. One source, so a row,
+     * the receipt it opens and History's search read the same (iOS
+     * `displayTitle(vaultMove:)`).
+     */
+    fun title(transaction: WalletTransaction, vaultMove: VaultMove?): String = when (vaultMove) {
+        is VaultMove.Into -> if (transaction.isPending) "Moving into vault" else "Moved into vault"
+        is VaultMove.OutOf -> if (transaction.isPending) "Moving out of vault" else "Moved out of vault"
+        null -> title(transaction)
     }
 
     /**

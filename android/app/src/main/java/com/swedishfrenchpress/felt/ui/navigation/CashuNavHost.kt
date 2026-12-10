@@ -123,6 +123,8 @@ internal fun CashuNavHost(
                 onOpenTransaction = { transaction -> receiptTransaction = transaction },
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
+                vaultManager = container.vaultManager,
+                shrincsVault = container.shrincsVault,
             )
         }
         composable(Routes.VAULT) {
@@ -212,6 +214,8 @@ internal fun CashuNavHost(
             onDismissRequest = { receiptTransaction = null },
             onBackdropVisibilityChanged = { receiptBackdropVisible = it },
             espressoChecks = container.espressoChecks,
+            vaultManager = container.vaultManager,
+            shrincsVault = container.shrincsVault,
         )
     }
 }

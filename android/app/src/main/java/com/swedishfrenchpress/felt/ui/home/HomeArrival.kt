@@ -55,14 +55,16 @@ internal enum class HomePresence {
     SeenElsewhere,
 }
 
-/**
- * A confirmed incoming payment, as home hears about it. No other surface
- * confirms one, so home owns its haptic and spoken announcement, and replays
- * its "+N" after a cover.
- */
+/** A confirmed incoming payment, as home hears about it (iOS `HomeReceipt`). */
 internal data class HomeReceipt(
     /** Satoshis. */
     val amount: Long,
+    /**
+     * No other screen confirmed this payment, so home owns its haptic and
+     * spoken announcement, and replays its "+N" after a cover. A payment the
+     * Receive tab watched land was confirmed there.
+     */
+    val homeOwned: Boolean = true,
 )
 
 /**
@@ -131,20 +133,21 @@ internal class HomeArrivalLedger(presence: HomePresence = HomePresence.Covered) 
 
     /**
      * Record a receipt. Returns the receipts whose haptic and announcement
-     * play now: the ones that won't get an on-screen beat.
+     * play now: home-owned ones that won't get an on-screen beat.
      */
     fun receive(receipt: HomeReceipt): List<HomeReceipt> {
-        val confirmNow = listOf(receipt)
+        val confirmNow = if (receipt.homeOwned) listOf(receipt) else emptyList()
         if (shown == null) return confirmNow
         return when (presence) {
             HomePresence.OnScreen -> {
                 liveDelta += receipt.amount
-                liveConfirmations += receipt
+                if (receipt.homeOwned) liveConfirmations += receipt
                 awaitingIncomingRow = true
                 emptyList()
             }
             HomePresence.Covered -> {
-                heldDelta += receipt.amount
+                // Felt where it was watched: home does not play it again.
+                if (receipt.homeOwned) heldDelta += receipt.amount
                 confirmNow
             }
             HomePresence.SeenElsewhere -> confirmNow
@@ -380,21 +383,31 @@ class HomeArrivalCoordinator internal constructor(
     }
 }
 
-/** The live side of [HomeSnapshot]: Recent's rows and the balance. */
-internal fun WalletState.homeSnapshot(rows: List<WalletTransaction>): HomeSnapshot = HomeSnapshot(
+/**
+ * The live side of [HomeSnapshot]: Recent's rows and the balance. A move to
+ * or from a vault ([isVaultMove]) is never an arrival, so its row is not one
+ * a receipt waits for.
+ */
+internal fun WalletState.homeSnapshot(
+    rows: List<WalletTransaction>,
+    isVaultMove: (WalletTransaction) -> Boolean = { false },
+): HomeSnapshot = HomeSnapshot(
     rows = rows.map {
         HomeSnapshot.Row(
             id = it.id,
-            isIncoming = it.type == TransactionType.Incoming,
+            isIncoming = it.type == TransactionType.Incoming && !isVaultMove(it),
             isConfirmed = it.status == TransactionStatus.Completed,
         )
     },
     balance = balance,
 )
 
-/** Recent's rows as the wallet lists them right now. */
-internal fun WalletState.liveRecentRows(): List<WalletTransaction> =
-    recentPaymentTransactions(transactions, HOME_RECENT_LIMIT)
+/**
+ * Recent's rows as the wallet lists them right now, with the Liquid vault's
+ * payments ([liquid]) merged in.
+ */
+internal fun WalletState.liveRecentRows(liquid: List<WalletTransaction> = emptyList()): List<WalletTransaction> =
+    recentPaymentTransactions(transactions + liquid, HOME_RECENT_LIMIT)
 
 /** True once the wallet has read its transactions since the runtime started. */
 internal val WalletState.hasLoadedTransactions: Boolean

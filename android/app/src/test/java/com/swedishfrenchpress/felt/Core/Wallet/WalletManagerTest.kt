@@ -326,6 +326,38 @@ class WalletManagerTest {
     }
 
     @Test
+    fun aPaymentTheReceiveTabWatchedLandIsConfirmedThereNotOnHome() = runBlocking {
+        val wallet = createdWallet()
+        val (receipts, job) = wallet.collectReceipts()
+        wallet.watchedReceiveAddress = engine.address(0)
+
+        val watched = engine.receive(40_000, index = 0)
+        val elsewhere = engine.receive(1_000, index = 1)
+        engine.confirm(watched)
+        engine.confirm(elsewhere)
+        wallet.sync()
+
+        assertEquals(
+            listOf(ReceivedPaymentEvent(40_000, homeOwned = false), ReceivedPaymentEvent(1_000, homeOwned = true)),
+            receipts.sortedByDescending { it.amount },
+        )
+        job.cancel()
+    }
+
+    @Test
+    fun aVaultsOwnMoveIsNotAnnounced() = runBlocking {
+        val wallet = createdWallet()
+        val (receipts, job) = wallet.collectReceipts()
+        val moveBack = engine.receive(18_000)
+        wallet.isOwnMove = { it == moveBack }
+        engine.confirm(moveBack)
+        wallet.sync()
+        assertEquals(18_000L, wallet.state.value.balance)
+        assertTrue("a move back is the wallet's own bitcoin returning", receipts.isEmpty())
+        job.cancel()
+    }
+
+    @Test
     fun aPaymentKeepsItsPlaceInHistoryWhenItConfirms() = runBlocking {
         val wallet = createdWallet()
         val txid = engine.receive(40_000)

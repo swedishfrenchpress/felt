@@ -35,6 +35,11 @@ data class ShrincsMoveTimeline(
      * the card shows no total.
      */
     val resumedAt: Long? = null,
+    /**
+     * Built afterwards from Blockstream's record, for a receipt: a move felt
+     * did not watch, or the payment into the vault. See [record].
+     */
+    val readAfterwards: Boolean = false,
 ) {
     enum class Kind {
         Sent, Seen, Checks, Block;
@@ -127,7 +132,11 @@ data class ShrincsMoveTimeline(
     /** What a step says once it is done. */
     fun doneLine(kind: Kind): String = when (kind) {
         Kind.Sent -> TransactionDisplay.middleTruncated(txid)
-        Kind.Seen -> if (blockAt != null && seenAt != null && blockAt <= seenAt) "Already in a Liquid block" else "In the Liquid mempool"
+        Kind.Seen -> when {
+            readAfterwards -> "Read from Blockstream's Liquid API"
+            blockAt != null && seenAt != null && blockAt <= seenAt -> "Already in a Liquid block"
+            else -> "In the Liquid mempool"
+        }
         Kind.Checks -> {
             val count = witnessChecks?.size ?: WITNESS_CHECK_COUNT
             val failed = witnessFailures
@@ -146,7 +155,11 @@ data class ShrincsMoveTimeline(
      */
     fun runningLine(kind: Kind, now: Long, lastBlock: Long?, blockstreamUnreachable: Boolean = false): String = when (kind) {
         Kind.Sent -> "Broadcasting"
-        Kind.Seen -> if (blockstreamUnreachable) "Couldn't reach Blockstream, trying again" else "Reading Blockstream's Liquid API"
+        Kind.Seen -> when {
+            !blockstreamUnreachable -> "Reading Blockstream's Liquid API"
+            readAfterwards -> "Couldn't reach Blockstream"
+            else -> "Couldn't reach Blockstream, trying again"
+        }
         Kind.Checks -> "Reading the witness"
         Kind.Block -> "Next Liquid block ${nextBlock(now, lastBlock)}"
     }
@@ -208,6 +221,28 @@ data class ShrincsMoveTimeline(
             if (minutes == 0) return secondsPart
             val minutesPart = if (minutes == 1) "1 minute" else "$minutes minutes"
             return if (rest == 0) minutesPart else "$minutesPart, $secondsPart"
+        }
+
+        /**
+         * The rail for a receipt, built from Blockstream's record of the
+         * spend [txid], with no times: a move felt did not watch, or the
+         * payment into the vault (iOS `ShrincsMoveTimeline.record`). Null
+         * [check] while Blockstream has not answered.
+         */
+        fun record(txid: String, check: BlockstreamEsploraCheck?): ShrincsMoveTimeline {
+            // Long ago, and picked up just after: every step done shows no time, and no total.
+            val then = 0L
+            val timeline = ShrincsMoveTimeline(
+                txid = txid,
+                broadcastStartedAt = then,
+                sentAt = then,
+                lookupStartedAt = then,
+                resumedAt = then + 1_000,
+                readAfterwards = true,
+            )
+            check ?: return timeline
+            val seen = timeline.copy(seenAt = then, witnessChecks = check.witnessChecks)
+            return if (check.confirmed) seen.copy(blockAt = then + 500, blockHeight = check.blockHeight) else seen
         }
 
         const val SAMPLE_TXID = "c9ba05b2d46ccbfe718543e0393e3429146a6976368d1d8686aa59fb2093661f"

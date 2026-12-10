@@ -23,13 +23,13 @@ class HistoryFilterAccessibilityTest {
         AppTestFixture.launch(FixtureMode.FundedWithHistory).use {
             WalletJourneyRobot(compose).awaitTag(UiTestTags.WalletScreen).tapTag(UiTestTags.WalletViewAll)
             val control = compose.onNodeWithContentDescription("Filter transactions")
-            control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "All"))
-            for ((label, spoken) in listOf("Pending" to "Pending only", "Completed" to "Completed only", "All" to "All")) {
+            control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "All transactions"))
+            for (label in listOf("Pending only", "Completed only", "All transactions")) {
                 control.performClick()
-                // The menu's own item: a pending row says "Pending" too.
+                // The menu's own item, which carries a selected state.
                 compose.onNode(hasText(label) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected))
                     .performClick()
-                control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, spoken))
+                control.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, label))
             }
         }
     }
