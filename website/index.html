@@ -29,7 +29,7 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="styles.css?v=74">
+<link rel="stylesheet" href="styles.css?v=81">
 <script>
   // How the vault works has its own page now, and so has the vault's four-step
   // story. Links to their old places on this page (#how, #nerd, the parts of
@@ -44,16 +44,22 @@
   // Set before first paint, so the masthead's room is there from the start
   // and nothing drops when the page's own script runs at the end.
   document.documentElement.classList.add("js");
+  // The Tulip theme, before first paint: kept from the last page or visit,
+  // or asked for with #tulip.
+  if (location.hash === "#tulip") document.documentElement.classList.add("tulip");
+  try { if (localStorage.getItem("felt-theme") === "tulip") document.documentElement.classList.add("tulip"); } catch (e) {}
+  // The browser's bar is black from the start in the theme, with no white band
+  // to match; the page's own colour is kept for turning the theme off.
+  (function (m) {
+    if (!m || !document.documentElement.classList.contains("tulip")) return;
+    m.setAttribute("data-off", m.getAttribute("content"));
+    m.setAttribute("content", "#000000");
+  })(document.querySelector('meta[name="theme-color"]'));
   if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("masthead");
 </script>
 </head>
 <body>
 
-<!-- The Tulip theme's film: archive footage of a tulip field, fixed behind the
-     page. Neither it nor its still is fetched until the tulip is reached for. -->
-<div class="tulip-film" id="tulip-film" aria-hidden="true">
-  <video muted loop playsinline preload="none" width="640" height="476" data-poster="media/tulip-field.jpg"><source src="media/tulip-field.mp4" type="video/mp4"></video>
-</div>
 
 <!-- felt's icon, the Squared f, drawn once and used in the bar and masthead. -->
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="felt-icon" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="#000"/><g fill="#fff" fill-opacity=".16"><rect x="141.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="141.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="227.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="313.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="399.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="485.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="571.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="657.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="743.3" width="53.3" height="53.3" rx="14.9"/><rect x="141.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="227.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="313.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="399.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="485.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="571.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="657.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="743.3" y="829.3" width="53.3" height="53.3" rx="14.9"/><rect x="829.3" y="829.3" width="53.3" height="53.3" rx="14.9"/></g><g fill="#fff"><rect x="386.4" y="214.4" width="79.1" height="595.1" rx="22.2"/><rect x="386.4" y="214.4" width="337.1" height="79.1" rx="22.2"/><rect x="644.4" y="214.4" width="79.1" height="165.1" rx="22.2"/><rect x="300.4" y="386.4" width="251.1" height="79.1" rx="22.2"/></g></symbol></svg>
@@ -89,6 +95,13 @@
         <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
         <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
       </div>
+    </div>
+
+    <!-- The Tulip theme's film: archive footage of a tulip field under the
+         title. Neither it nor its still is fetched until the tulip is reached
+         for, or the theme is on. -->
+    <div class="tulip-film" id="tulip-film" aria-hidden="true">
+      <video muted loop playsinline preload="none" width="640" height="476" data-poster="media/tulip-field.jpg"><source src="media/tulip-field.mp4" type="video/mp4"></video>
     </div>
   </section>
 
@@ -151,13 +164,14 @@
     </div>
 
     <!-- Experiments still to come: the index goes on in empty rows, each a
-         square and two lines drawn in dots, fainter as they go down. When the
+         square (a bud in the Tulip theme) and two lines drawn in dots, fainter
+         as they go down. When the
          next experiment is ready, it takes the first row's place. -->
     <div class="wrap exp-slots">
       <p class="sr">More experiments are on the way.</p>
-      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
-      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
-      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/></svg><span class="slot-lines"><i></i><i></i></span></div>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
+      <div class="exp-slot" aria-hidden="true"><svg class="slot-square" viewBox="0 0 64 64"><rect x="1" y="1" width="62" height="62" rx="14" pathLength="100"/><path class="slot-bud" pathLength="100" d="M8.67 12C7 43.67 17 62 32 62C47 62 57 43.67 55.33 12L44.5 23.67L32 2L19.5 23.67Z"/></svg><span class="slot-lines"><i></i><i></i></span></div>
     </div>
   </section>
 
@@ -220,6 +234,7 @@
   </svg>
 </button>
 
+<script src="/tulip.js?v=6"></script>
 <script>
   // The sticky header's height, banner included, for the pinned story below it.
   (function () {
@@ -447,9 +462,8 @@
       o = Math.round(o * 1000) / 1000;
       if (n._o !== o) { n._o = o; n.style.opacity = o; }
     }
-    function cell(x, y, cls) {
-      return make("rect", { x: x, y: y, width: SIDE, height: SIDE, rx: 4.86, "class": cls || "pc" });
-    }
+    // A cell, through the Tulip theme's script, which draws it as a bud there.
+    function cell(x, y, cls) { return window.feltCell(svg, x, y, SIDE, 4.86, cls || "pc"); }
     // A grid of cells whose first cell is at column `col`, row `row`.
     // `skip(r, c)` leaves a place empty.
     function grid(col, row, cols, rows, skip) {
@@ -532,6 +546,8 @@
     var ways = [{ out: outL, back: outL.slice().reverse() }, { out: outR, back: outR.slice().reverse() }];
     var lit = wallet.list.concat(trackL.list, trackR.list, lock.list), track = trackL.list.concat(trackR.list);
     var letter = wallet.list.filter(function (n) { return has(F, n._r, n._c); });
+    // The f's own cells, which the Tulip theme draws in pink, as on its icon.
+    letter.forEach(function (n) { n.classList.add("f"); });
 
     // A light along a path of cells: a head with a fading tail. `head` is the
     // head's place in the path, `gain` fades the whole light.
@@ -621,7 +637,9 @@
     var time = 0, last = 0, raf = 0, onScreen = false;
     function frame(now) {
       raf = 0;
-      time += Math.min(0.1, (now - last) / 1000); last = now;
+      // A frame's time can be a little earlier than the moment the clock
+      // started, so the clock never steps back.
+      time += Math.max(0, Math.min(0.1, (now - last) / 1000)); last = now;
       draw(time);
       if (onScreen && !document.hidden) raf = requestAnimationFrame(frame);
     }
@@ -646,7 +664,8 @@
     } else { onScreen = true; run(); }
   })();
 
-  // Under the closing call to action, felt's name drawn in the vault's cells.
+  // Under the closing call to action, felt's name drawn in the vault's cells,
+  // or in buds in the Tulip theme.
   (function () {
     var box = document.getElementById("mark");
     if (!box || !window.IntersectionObserver) return;
@@ -695,9 +714,18 @@
       paint(performance.now());
     }
     function ease(t) { t = Math.min(Math.max(t, 0), 1); return 1 - Math.pow(1 - t, 3); }
+    // In the Tulip theme each cell is a bud, the app's shape at 1.3 times
+    // the cell's height, and the name's own cells are the tulip's pink.
+    var BUD = window.Path2D && new Path2D("M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z");
+    var tulip = false;
     function cell(cx, cy, s, a, fill) {
       if (a <= 0.003) return;
       ctx.globalAlpha = Math.min(a, 1); ctx.fillStyle = fill;
+      if (tulip && BUD) {
+        var k = s * 1.3 / 36;
+        ctx.save(); ctx.translate(cx - 32 * k, cy - 26 * k); ctx.scale(k, k); ctx.fill(BUD); ctx.restore();
+        return;
+      }
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(cx - s / 2, cy - s / 2, s, s, s * 0.28); else ctx.rect(cx - s / 2, cy - s / 2, s, s);
       ctx.fill();
@@ -705,12 +733,14 @@
     function paint(now) {
       if (!W) return;
       ctx.clearRect(0, 0, W, H);
+      tulip = document.documentElement.classList.contains("tulip");
+      var name = tulip ? "#e0568b" : INK;
       var age = shown ? (still.matches ? 1e9 : now - t0) : -1, base = pitch * 0.62;
       for (var r = 0; r < rows; r++) for (var c = 0; c < cols; c++) {
         var i = r * cols + c, cx = c * pitch + pitch / 2, cy = r * pitch + pitch / 2;
         var appear = age < 0 ? 0 : ease((age - born[i]) / 260);
         if (!lit[i]) { cell(cx, cy, pitch * 0.62, 0.13 * (age < 0 ? 0 : ease((age - born[i]) / 400)), INK); continue; }
-        cell(cx, cy, base * (0.9 + 0.1 * appear), appear, INK);
+        cell(cx, cy, base * (0.9 + 0.1 * appear), appear, name);
       }
       ctx.globalAlpha = 1;
     }
@@ -725,9 +755,9 @@
     }, { threshold: 0.35 });
     io.observe(cv);
     if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
+    document.addEventListener("felttheme", function () { paint(performance.now()); });
   })();
 
 </script>
-<script src="/tulip.js?v=1"></script>
 </body>
 </html>

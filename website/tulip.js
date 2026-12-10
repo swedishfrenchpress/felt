@@ -1,31 +1,108 @@
 // The Tulip theme. A tulip fixed in the bottom left corner of the screen
-// turns the page into the app's Tulip look and back: the hero alone, over
-// archive film of a tulip field. The other page opens out of the tulip in a
-// soft circle and closes back into it, and a tap part way turns the change
-// back from where the circle has got to. From the keyboard, and with Reduce
-// Motion, the change is one short fade. A link to #tulip opens the page in
-// the theme.
+// turns the whole site into the app's Tulip look and back. Every page stays
+// as it is; its pictures change. The cells they are drawn in become buds, a
+// cell that lights as found opens into a pink bloom, a connector that lights
+// is a stem's green, and on the home page archive film of a tulip field lies
+// under the title. The other look opens out of the tulip in a soft circle and closes
+// back into it, and a tap part way turns the change back from where the
+// circle has got to. From the keyboard, and with Reduce Motion, the change is
+// one short fade. The choice is kept for the next page and the next visit,
+// and a link to #tulip opens a page in the theme.
+//
+// This script runs before the pages' own drawings, which make their SVG cells
+// with window.feltCell so the theme can reshape them.
 (function () {
   var root = document.documentElement;
+  var NS = "http://www.w3.org/2000/svg";
+  // Each page's head sets the class before first paint, from the saved
+  // choice or #tulip, so the page never shows the other look first.
+  var on = root.classList.contains("tulip");
+
+  // ── felt's cells in SVG. Off, a rounded square. On, the app's tulip shapes
+  // on their 64 point square: a bud 1.2 times the cell's height, and, for a
+  // cell lit as found (class "go"), a bloom's three petals, a little smaller
+  // so its neighbours stay apart. As in the app's Tulip.cell and bloomCell,
+  // but for the bud's height: the app's is 1.3, where its cells have wider
+  // gaps. At 1.3 a bud's tip would reach the bud above it in the site's
+  // tightest picture, the SHRINCS chains.
+  // All three petals run the same way round, so where they overlap they
+  // fill, rather than cancel into a hole, and a small wedge fills the notch
+  // where the side petals meet under the middle one.
+  var BUD = [["M", 18, 14], ["C", 17, 33, 23, 44, 32, 44], ["C", 41, 44, 47, 33, 46, 14], ["L", 39.5, 21], ["L", 32, 8], ["L", 24.5, 21], ["Z"]];
+  var BLOOM = [
+    ["M", 32, 46], ["C", 20, 46, 12, 36, 11, 16], ["C", 20, 20, 28, 30, 32, 46], ["Z"],
+    ["M", 32, 46], ["C", 36, 30, 44, 20, 53, 16], ["C", 52, 36, 44, 46, 32, 46], ["Z"],
+    ["M", 24, 44], ["C", 22, 30, 26, 16, 32, 7], ["C", 38, 16, 42, 30, 40, 44], ["Z"],
+    ["M", 28, 44], ["L", 36, 44], ["L", 32, 46.5], ["Z"]
+  ];
+  function r2(v) { return Math.round(v * 100) / 100; }
+  function trace(cmds, s, tx, ty) {
+    return cmds.map(function (c) {
+      var out = c[0];
+      for (var i = 1; i < c.length; i++) out += (i > 1 ? " " : "") + r2((i % 2 ? tx : ty) + c[i] * s);
+      return out;
+    }).join("");
+  }
+  function square(x, y, w, r) {
+    var a = " A" + r2(r) + " " + r2(r) + " 0 0 1 ";
+    return "M" + r2(x + r) + " " + r2(y) + "H" + r2(x + w - r) + a + r2(x + w) + " " + r2(y + r) +
+      "V" + r2(y + w - r) + a + r2(x + w - r) + " " + r2(y + w) + "H" + r2(x + r) + a + r2(x) + " " + r2(y + w - r) +
+      "V" + r2(y + r) + a + r2(x + r) + " " + r2(y) + "Z";
+  }
+  var cells = [];
+  function shape(el) {
+    var g = el._cell, d;
+    if (!g) return;
+    var cx = g[0] + g[2] / 2, cy = g[1] + g[2] / 2, s;
+    if (!on) d = square(g[0], g[1], g[2], g[3]);
+    else if (el.classList.contains("go")) { s = g[2] * 1.05 / 36; d = trace(BLOOM, s, cx - 32 * s, cy - 26.5 * s); }
+    else { s = g[2] * 1.2 / 36; d = trace(BUD, s, cx - 32 * s, cy - 26 * s); }
+    if (el._d !== d) { el._d = d; el.setAttribute("d", d); }
+  }
+  function cell(x, y, w, r, cls) {
+    var p = document.createElementNS(NS, "path");
+    p._cell = [x, y, w, r];
+    p.setAttribute("class", cls || "");
+    cells.push(p);
+    shape(p);
+    return p;
+  }
+  // One cell at x, y (its top left corner), w wide, corners of radius r.
+  window.feltCell = function (svg, x, y, w, r, cls) { var p = cell(x, y, w, r, cls); svg.appendChild(p); return p; };
+  // The cells drawn in the page's own markup become the same.
+  [].forEach.call(document.querySelectorAll("svg.sv rect.c"), function (n) {
+    var w = +n.getAttribute("width");
+    n.parentNode.replaceChild(cell(+n.getAttribute("x"), +n.getAttribute("y"), w, +n.getAttribute("rx") || w * 0.28, n.getAttribute("class")), n);
+  });
+  // In the theme a cell opens into a bloom when it lights, so its shape
+  // follows its class. Off, the shape never changes, and nothing watches.
+  var watch = window.MutationObserver && new MutationObserver(function (list) {
+    for (var i = 0; i < list.length; i++) if (list[i].target._cell) shape(list[i].target);
+  });
+  function follow() {
+    if (!watch) return;
+    if (on) watch.observe(document.body || root, { attributes: true, attributeFilter: ["class"], subtree: true });
+    else watch.disconnect();
+  }
+
   var btn = document.getElementById("tulip-toggle");
+  // The film is on the home page only.
   var film = document.getElementById("tulip-film");
   var video = film && film.querySelector("video");
-  if (!btn || !video) return;
+  if (!btn) return;
   var still = window.matchMedia("(prefers-reduced-motion: reduce)");
   var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
   var OPEN = 900, CLOSE = 520; // the circle's times; leaving is the quicker
-  var on = false;
   var flight = null;   // the view transition in the air, if any
   var fading = false;  // the plain fade, where there are no view transitions
-  var savedY = 0, savedHash = "";
   var themeColor = document.querySelector('meta[name="theme-color"]');
-  var themeColorOff = themeColor ? themeColor.getAttribute("content") : "";
+  // The page's own colour, kept aside by the head when the page opened in the theme.
+  var themeColorOff = themeColor ? themeColor.getAttribute("data-off") || themeColor.getAttribute("content") : "";
 
   // The icon's tulip face: its nine by nine grid as buds, its f in pink.
   function face() {
     var sprite = document.querySelector("svg.sprite");
     if (!sprite) return;
-    var NS = "http://www.w3.org/2000/svg";
     var sym = document.createElementNS(NS, "symbol");
     sym.id = "felt-icon-tulip";
     sym.setAttribute("viewBox", "0 0 1024 1024");
@@ -44,14 +121,15 @@
     });
   }
 
-  // Nothing of the theme is fetched or drawn until the tulip is reached
-  // for: then the icon's face and the film's still, and, once a pointer is
-  // on the tulip, the film itself.
+  // Nothing of the theme's film or icon is fetched or drawn until the tulip
+  // is reached for, or the theme is already on: then the icon's face and the
+  // film's still, and, once a pointer is on the tulip, the film itself.
   var warmed = false, fetching = false;
   function warm(withFilm) {
     if (!warmed) {
       warmed = true;
       face();
+      if (!video) return;
       var seen = function () { film.classList.add("ready"); };
       var poster = new Image();
       poster.onload = seen;
@@ -59,7 +137,7 @@
       video.poster = video.dataset.poster;
       video.addEventListener("loadeddata", seen);
     }
-    if (withFilm && !fetching && !still.matches) {
+    if (video && withFilm && !fetching && !still.matches) {
       fetching = true;
       video.preload = "auto";
       video.load();
@@ -70,27 +148,39 @@
 
   function play() {
     warm(true);
-    if (still.matches) return; // the still stands in for the film
+    if (!video || still.matches) return; // the still stands in for the film
     var p = video.play();
     if (p && p.catch) p.catch(function () {});
   }
 
-  // The state itself: what is on the page, and where it is scrolled.
-  function apply(next) {
-    if (next) {
-      savedY = window.scrollY;
-      savedHash = location.hash === "#tulip" ? "" : location.hash;
-    }
-    on = next;
-    root.classList.toggle("tulip", on);
+  // Everything that follows the theme, apart from the class itself.
+  function settle() {
     btn.setAttribute("aria-pressed", String(on));
-    // On, the hero is the whole page. Off, the page is back where it was left.
-    window.scrollTo({ top: on ? 0 : savedY, behavior: "instant" });
-    dispatchEvent(new Event("scroll"));
-    if (on) play(); else video.pause();
+    cells.forEach(shape);
+    follow();
+    if (on) play(); else if (video) video.pause();
     // The browser's own bar follows the top of the page: white for the notice's band, black without it.
     if (themeColor) themeColor.setAttribute("content", on ? "#000000" : themeColorOff);
-    try { history.replaceState(null, "", on ? "#tulip" : location.pathname + location.search + savedHash); } catch (e) {}
+    // Drawings outside SVG (the felt mark's canvas) repaint on this.
+    document.dispatchEvent(new Event("felttheme"));
+  }
+
+  // The state itself. The film's field makes the title's section taller in
+  // the theme, so a reader already past it is kept where they were reading.
+  function apply(next) {
+    var hero = document.querySelector(".hero");
+    var y = window.scrollY, h0 = hero ? hero.offsetHeight : 0;
+    var past = hero && y > hero.offsetTop + h0;
+    root.style.overflowAnchor = "none";
+    on = next;
+    root.classList.toggle("tulip", on);
+    if (past) window.scrollTo({ top: y + hero.offsetHeight - h0, behavior: "instant" });
+    root.style.overflowAnchor = "";
+    settle();
+    try { localStorage.setItem("felt-theme", on ? "tulip" : "blocks"); } catch (e) {}
+    if (!on && location.hash === "#tulip") {
+      try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
+    }
   }
 
   // One view transition, with the tulip as its own layer over it. `plain` is
@@ -152,8 +242,8 @@
     if (document.startViewTransition) change(next, plain, null); else viaFade(next);
   }
 
-  // A click with no pointer behind it (detail 0) came from the keyboard, like
-  // Escape: the story's pills treat it the same way.
+  // A click with no pointer behind it (detail 0) came from the keyboard: the
+  // story's pills treat it the same way.
   btn.addEventListener("click", function (e) { toggle(e.detail === 0); });
   // While the page is changing, the browser hands every tap to the root. One
   // that lands where the tulip is still counts, so the change can be turned back.
@@ -162,10 +252,13 @@
     var r = btn.getBoundingClientRect();
     if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) toggle(false);
   });
-  document.addEventListener("keydown", function (e) {
-    if (e.key !== "Escape") return;
-    if (flight ? flight.next : on && !fading) { toggle(true); btn.focus({ preventScroll: true }); }
-  });
 
-  if (location.hash === "#tulip") apply(true);
+  // A page that opens in the theme shows the tulip already in bloom, without
+  // playing its opening.
+  if (on) {
+    try { localStorage.setItem("felt-theme", "tulip"); } catch (e) {}
+    btn.classList.add("instant");
+    settle();
+    requestAnimationFrame(function () { requestAnimationFrame(function () { btn.classList.remove("instant"); }); });
+  }
 })();

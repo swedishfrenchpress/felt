@@ -19,8 +19,8 @@ is shown with recordings from the app. No build step.
 - `quantum-vault/shrincs/index.html`: Liquid SHRINCS, from Blockstream
   Research. Its pictures are drawn in the vault's cells by the page's own
   script.
-- The three vault pages share the home page's bar, footer and Tulip theme;
-  with the theme on, a title is all that shows. Their paths are absolute
+- The three vault pages share the home page's bar, footer and Tulip theme.
+  Their paths are absolute
   (`/styles.css`, `/media/`). Each ends with the same independence note:
   felt is not associated with, endorsed, sponsored, reviewed or approved by
   Espresso Systems, Blockstream, the Liquid Network or SideSwap. Keep it on
@@ -87,14 +87,28 @@ is shown with recordings from the app. No build step.
   same experimental notice as the banner at the top of the page. Bump the
   `?v=` on its two meta tags when it changes, so link previews refresh.
 - The Tulip theme: a small tulip fixed in the bottom left corner of the screen
-  turns the page into the app's Tulip look and back. On, only the hero shows,
-  the icon's grid is buds with its f in pink, the experimental notice keeps its
-  words without the white band, and `media/tulip-field.mp4` plays along the
-  bottom. The other page opens out of the tulip in a soft circle (one view
-  transition) and a tap part way turns it back; the keyboard and Reduce Motion
-  get one short fade, and Reduce Motion shows the film's still. Leaving puts
-  the page back where it was scrolled. `#tulip` opens the page in the theme.
-  Nothing of it is fetched until the tulip is reached for.
+  turns the whole site into the app's Tulip look and back. Every page stays as
+  it is; its pictures change, as in the app. Every grid of cells is drawn as
+  buds, a cell lit as found opens into a pink bloom, a connector that lights
+  is a stem's green, the wallet's f and the felt mark are pink, the icon's
+  grid is buds with its f in pink, and the experimental notice keeps its
+  words without the white band. On the home page only,
+  `media/tulip-field.mp4` plays as a field under the title, never behind the
+  words or numbers below it.
+  - Cells drawn as HTML elements get their shape from a mask in `styles.css`.
+    Cells drawn in SVG are made with `window.feltCell` from `tulip.js`, which
+    gives each one a rounded square, a bud or a bloom, and follows its class
+    while the theme is on. So `tulip.js` loads before the pages' own scripts.
+  - The choice is kept in `localStorage` (`felt-theme`) for the next page and
+    the next visit, and each page's head sets the class before first paint.
+    `#tulip` opens a page in the theme.
+  - The other look opens out of the tulip in a soft circle (one view
+    transition) and a tap part way turns it back; the keyboard and Reduce
+    Motion get one short fade, and Reduce Motion shows the film's still. A
+    reader already past the title stays where they were reading.
+  - The recordings of the app are of its default look and stay as they are.
+  - Nothing of the film is fetched until the tulip is reached for, or the
+    theme is on.
   The film is a 1939 home movie of tulips from the Prelinger collection at the
   Internet Archive (item `Medicusc1939_5`, public domain), slowed to half speed
   and looped without a seam by `dev/tulip/make-website-loop.sh`. The versions

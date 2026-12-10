@@ -552,7 +552,11 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   color: var(--green);
 }
 
-/* 4-block chained scroll progress indicator */
+/* 4-block chained scroll progress indicator. The four blocks share the row
+   equally and never change size: the current one fills with its step's
+   progress and shows its name, the others show their glyph. A block that grew
+   to make room for its name pushed its neighbours aside as the story moved on
+   by itself, under a finger about to tap one. */
 .scrub-blocks {
   margin-top: 26px;
   display: flex;
@@ -573,8 +577,9 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
 }
 .scrub-block {
   position: relative;
+  flex: 1 1 0;
+  min-width: 0;
   height: 24px;
-  width: 24px;
   padding: 0;
   border-radius: 6px;
   border: 1px solid rgba(245, 245, 247, 0.16);
@@ -586,13 +591,13 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: width 280ms var(--ease-out), border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 140ms var(--ease-out);
+  transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 140ms var(--ease-out);
 }
 .scrub-block:active {
   transform: scale(0.96);
 }
 @media (pointer: coarse) {
-  .scrub-block { height: 28px; width: 28px; }
+  .scrub-block { height: 28px; }
 }
 @media (hover: hover) and (pointer: fine) {
   .scrub-block:not(.active):hover {
@@ -601,7 +606,6 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   }
 }
 .scrub-block.active {
-  width: 126px;
   border-color: rgba(245, 245, 247, 0.28);
   background: rgba(245, 245, 247, 0.05);
   cursor: ew-resize;
@@ -626,14 +630,16 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
 .scrub-block.active .scrub-block-fill {
   opacity: 1;
 }
+/* The bright line at the fill's front: as wide as its block, drawn at its own
+   left edge, and moved by a share of its own width, so it needs no measuring. */
 .scrub-block-edge {
   position: absolute;
   top: 0;
   bottom: 0;
   left: 0;
-  width: 1px;
+  width: 100%;
   z-index: 0;
-  background: rgba(245, 245, 247, 0.38);
+  background: linear-gradient(to right, rgba(245, 245, 247, 0.38) 1px, transparent 1px);
   opacity: 0;
   pointer-events: none;
   will-change: transform;
@@ -1055,10 +1061,10 @@ html:not(.js) .foot { padding-bottom: 24px; }
 }
 
 /* ── The Tulip theme. A tulip fixed in the bottom left corner of the screen
-   turns it on: only the hero stays, in the app's Tulip look (the icon's grid
-   as buds with its f in pink, the asterisk in the same pink), over archive
-   film of a tulip field along the bottom. The same tulip, now a filled bloom,
-   turns it off. */
+   turns the whole site into the app's Tulip look: every page as it is, its
+   cells drawn as buds and blooms in the tulip's pink, the icon's grid as buds
+   with its f in pink, and archive film of a tulip field under the home
+   page's title. The same tulip, now a filled bloom, turns it off. */
 
 .tulip-toggle {
   position: fixed;
@@ -1081,10 +1087,10 @@ html:not(.js) .foot { padding-bottom: 24px; }
 .tulip-toggle:active { transform: scale(0.95); }
 @media (hover: hover) and (pointer: fine) { .tulip-toggle:hover { color: var(--ink); } }
 html:not(.js) .tulip-toggle { display: none; }
+.tulip-toggle.instant * { transition: none !important; }
 /* Where the page's own words scroll under it (narrow screens), a soft dark
    keeps them out of its lines. It has no edge and cannot be seen on black. */
 .tulip-toggle::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.55) 60%, transparent); pointer-events: none; }
-html.tulip .tulip-toggle::before { display: none; }
 
 .tulip-toggle svg { display: block; overflow: visible; }
 .t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 260ms ease; }
@@ -1108,40 +1114,30 @@ html.tulip .tulip-toggle::before { display: none; }
 .tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 180ms ease 300ms; }
 .tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 460ms var(--ease-out) 320ms; }
 
-/* The film, fixed behind the page: a field along the bottom that fades up into
-   the black the words sit on. If it arrives after the page has changed, it
-   fades in where it stands. */
-.tulip-film { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; visibility: hidden; }
-html.tulip .tulip-film { visibility: visible; }
+/* The film, on the home page only: a field of tulips under the title, as
+   wide as the screen, fading into the black above and below it. Footage only
+   ever lies under the title, never behind the page's words or numbers. If it arrives
+   after the page has changed, it fades in where it stands. */
+.tulip-film { display: none; }
+html.tulip body { overflow-x: clip; }
+html.tulip .hero:has(.tulip-film) { --field: clamp(220px, 44svh, 480px); position: relative; isolation: isolate; padding-bottom: var(--field); }
+html.tulip .tulip-film { display: block; position: absolute; left: 50%; bottom: 0; z-index: -1; width: 100vw; height: calc(var(--field) + 14svh); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
 .tulip-film video {
-  position: absolute;
-  left: 0;
-  bottom: 0;
   width: 100%;
   max-width: none;
-  height: 54vh;
-  height: 54svh;
+  height: 100%;
   object-fit: cover;
   object-position: 50% 78%;
   filter: saturate(0.95) brightness(0.92);
-  -webkit-mask-image: linear-gradient(to top, #000 8%, rgba(0, 0, 0, 0.5) 36%, transparent 94%);
-  mask-image: linear-gradient(to top, #000 8%, rgba(0, 0, 0, 0.5) 36%, transparent 94%);
+  -webkit-mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
+  mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
   opacity: 0;
   transition: opacity 600ms var(--ease-out);
 }
 .tulip-film.ready video { opacity: 1; }
-
-/* The page in the theme: the hero alone. */
-html.tulip body { background: transparent; }
-html.tulip main > :not(.hero), html.tulip footer { display: none; }
-html.tulip .hero { padding-bottom: clamp(72px, 12svh, 132px); }
 html.tulip .hero .lede { color: rgba(245, 245, 247, 0.82); }
 
-/* The bar keeps the icon and the experimental notice's words. The notice
-   loses its white band, and the links to the hidden sections go. */
-html.tulip .top { background: transparent; }
-html.tulip .top::after { display: none; }
-html.tulip .top .side { visibility: hidden; }
+/* The experimental notice keeps its words without the white band. */
 html.tulip .top .notice { background: transparent; color: rgba(245, 245, 247, 0.74); }
 html.tulip .top .notice strong { color: var(--ink); }
 
@@ -1150,6 +1146,60 @@ html.tulip .top .notice strong { color: var(--ink); }
 .icon .tulip-face { opacity: 0; }
 html.tulip .icon .tulip-face { opacity: 1; }
 html.tulip .asterisk { --red: var(--petal); }
+
+/* Cells drawn as elements: each grid's squares become buds, cut out of the
+   cell by a mask, and those lit as found open into pink blooms. Each shape is
+   scaled a little past its cell (a bud 1.1 times the cell's height, a bloom
+   1.15 times its width), so the grids read as rows of flowers. The site's
+   gaps are narrower than the app's, so this is as far as a bud can reach in
+   its tightest grid, the Unlock strip, before its tip touches the bud above,
+   where the two see-through shapes would show their overlap. */
+html.tulip :is(.exp-lock i, .exp-cells i, .x-cells i, .beat-cells i, .unlock-strip i, .nerd-nine i, .g256 i, .pool i, .legend i, .bits i, .scrub-block-dot) {
+  border-radius: 0;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='17.5 8 29 36'%3E%3Cpath d='M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='17.5 8 29 36'%3E%3Cpath d='M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z'/%3E%3C/svg%3E") center / contain no-repeat;
+  transform: scale(1.1);
+}
+html.tulip :is(.exp-cells i.fit, .beat-cells i.hit, .unlock-strip i.hit, .nerd[aria-pressed="true"] .nerd-nine i, .pool i.open, .legend i.open, .bits i.first) {
+  background: var(--petal);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='11 7 42 39'%3E%3Cpath d='M32 46C20 46 12 36 11 16C20 20 28 30 32 46ZM32 46C36 30 44 20 53 16C52 36 44 46 32 46ZM24 44C22 30 26 16 32 7C38 16 42 30 40 44ZM28 44L36 44L32 46.5Z'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='11 7 42 39'%3E%3Cpath d='M32 46C20 46 12 36 11 16C20 20 28 30 32 46ZM32 46C36 30 44 20 53 16C52 36 44 46 32 46ZM24 44C22 30 26 16 32 7C38 16 42 30 40 44ZM28 44L36 44L32 46.5Z'/%3E%3C/svg%3E");
+  transform: scale(1.15);
+}
+/* A cell's shape changes at once when it lights, so its colour does too:
+   one change, never a bloom that turns pink a moment after it opens. Only the
+   fades of opacity the grids already had are kept. */
+html.tulip :is(.beat-cells i, .pool i, .legend i) { transition: none; }
+html.tulip .exp-cells i { transition-property: opacity; }
+
+/* Nerd mode's switch turns the tulip's pink. */
+html.tulip .nerd[aria-pressed="true"] .nerd-track { background: var(--petal); }
+
+/* Cells drawn in SVG take their shape from tulip.js: buds, and blooms where
+   they light. The lit ones are pink, and a connector that lights is a stem's
+   green. The wallet's f is pink, as on the tulip icon. */
+html.tulip :is(.doors-pic .pc.go, .sv .c.go) { fill: var(--petal); }
+html.tulip :is(.doors-pic .ln.go, .sv .ln.go) { stroke: var(--leaf); }
+html.tulip .doors-pic .pc.f { fill: var(--petal); }
+html.tulip .doors-pic .pc { transition: none; }
+/* The SHRINCS pictures sit on a card, and a bud is taller than the square it
+   replaces, so its connectors would run into it. Each bud is filled with a
+   solid colour that matches the see-through one on the card, so it covers
+   the line's end; the outlines are filled with the card itself. */
+html.tulip .sv .c { fill: #353537; transition: opacity 200ms ease; }
+html.tulip .sv.grinding .c { transition: none; }
+html.tulip .sv .c.dim { fill: #595a5b; }
+html.tulip .sv .c.ink { fill: var(--ink); }
+html.tulip .sv .c.go { fill: var(--petal); }
+html.tulip .sv :is(.c.spent, .c.ph, .c.path) { fill: #101012; }
+/* A placeholder's dashes are finer round a bud's smaller outline. */
+html.tulip :is(.doors-pic .pc.ph, .sv .c.ph) { stroke-dasharray: 1.4 1.8; stroke-width: 1px; }
+
+/* The experiments still to come: each empty row's square is a bud in dots. */
+.slot-square .slot-bud { display: none; }
+html.tulip .slot-square rect { display: none; }
+html.tulip .slot-square .slot-bud { display: inline; }
+.slot-square path { fill: none; stroke: var(--ink); stroke-opacity: calc(0.4 * var(--dim)); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0 3.125; vector-effect: non-scaling-stroke; }
 
 /* The change itself is one view transition. The tulip is its own layer over
    it, and it never moves. */
