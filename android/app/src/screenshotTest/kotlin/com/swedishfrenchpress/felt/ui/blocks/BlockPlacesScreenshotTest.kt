@@ -33,6 +33,18 @@ import com.swedishfrenchpress.felt.ui.send.SendFactsLine
 import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
 import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.Core.DateDisplay
+import java.time.ZoneOffset
+import java.util.Locale
+import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
+import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
+import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
+import com.swedishfrenchpress.felt.ui.vault.ShrincsDirectDepositContent
+import com.swedishfrenchpress.felt.ui.vault.ShrincsMoveTimelineCard
+import com.swedishfrenchpress.felt.ui.vault.VaultShortfallContent
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 import com.swedishfrenchpress.felt.ui.vault.VaultSamples
 import com.swedishfrenchpress.felt.ui.vault.VaultIntroView
@@ -332,7 +344,97 @@ fun vaultSettledScreenshot() {
     Frame(padded = false) { Vault(VaultStatus.Stage.MovedOut, tip = TIP + 4) }
 }
 
+/** Not Enough to Move In: the sheet's body on the sheet's own surface. */
+@PreviewTest
+@Preview(name = "vault-shortfall", widthDp = 390, heightDp = 420, showBackground = true)
+@Preview(name = "vault-shortfall-dark", widthDp = 390, heightDp = 421, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "vault-shortfall-large-text", widthDp = 390, heightDp = 760, fontScale = 2f, showBackground = true)
+@Composable
+fun vaultShortfallScreenshot() {
+    Sheet {
+        VaultShortfallContent(
+            shortfall = VaultShortfall(least = 10_000L, held = 7_420L, moveInFee = 612L),
+            useBitcoinSymbol = false,
+            onReceive = {},
+        )
+    }
+}
+
+/** A move out's finish with Espresso's check under it, still reading their list. */
+@PreviewTest
+@Preview(name = "vault-finish-espresso", widthDp = 390, heightDp = 1109, showBackground = true)
+@Preview(name = "vault-finish-espresso-dark", widthDp = 390, heightDp = 1110, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun vaultFinishEspressoScreenshot() {
+    Frame(padded = false) {
+        VaultView(
+            status = VaultSamples.status(VaultStatus.Stage.MovingOut, NOW),
+            notice = null,
+            explorerUrl = "https://mempool.space",
+            publicListUrl = null,
+            useBitcoinSymbol = false,
+            onClose = {},
+            onMoveOut = {},
+            onCancel = {},
+            onDone = {},
+            onCopyTransactionId = {},
+            onOpenLink = {},
+            blocks = SampleActivityData.blocks(NOW, TIP),
+            espressoCheck = { EspressoCheckSection(state = EspressoChecks.State.Looking, useBitcoinSymbol = false) },
+            nowMillis = { NOW },
+            cardNowMillis = NOW,
+        )
+    }
+}
+
+/** Deposit L-BTC directly: the Liquid vault's address, as the sheet shows it. */
+@PreviewTest
+@Preview(name = "shrincs-direct-deposit", widthDp = 390, heightDp = 560, showBackground = true)
+@Preview(name = "shrincs-direct-deposit-dark", widthDp = 390, heightDp = 561, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun shrincsDirectDepositScreenshot() {
+    Sheet {
+        ShrincsDirectDepositContent(
+            address = ShrincsVaultState.testnetSample.address,
+            networkLabel = ShrincsVaultState.testnetSample.networkLabel,
+            onCopy = {},
+        )
+    }
+}
+
+/** The finished move's timeline opened, with Blockstream's Statistics for nerds open. */
+@PreviewTest
+@Preview(name = "shrincs-timeline-stats", widthDp = 390, heightDp = 1500, showBackground = true)
+@Preview(name = "shrincs-timeline-stats-dark", widthDp = 390, heightDp = 1501, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun shrincsTimelineStatsScreenshot() {
+    Frame {
+        ShrincsMoveTimelineCard(
+            timeline = ShrincsMoveTimeline.sample(now = NOW),
+            check = BlockstreamEsploraCheck.liveTestnetSample,
+            isLive = false,
+            costMwu = 26_388_706L,
+            signingMs = 38L,
+            leafIndex = 1,
+            startsOpen = true,
+            statsStartOpen = true,
+            // Times in one zone and clock, whatever the computer drawing them.
+            dates = DateDisplay(locale = Locale.US, uses24HourClock = false, zone = ZoneOffset.UTC),
+        )
+    }
+}
+
 // endregion
+
+/** A sheet's body, at the top of the compact sheet's surface. */
+@Composable
+private fun Sheet(content: @Composable () -> Unit) {
+    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+        Surface(modifier = Modifier.fillMaxSize(), color = CashuTheme.colors.compactSheetContainer) {
+            Box(modifier = Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) { content() }
+        }
+    }
+}
 
 @Composable
 private fun Frame(padded: Boolean = true, content: @Composable () -> Unit) {

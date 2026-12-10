@@ -149,8 +149,12 @@ fun ShrincsMoveTimelineCard(
     costMwu: Long? = null,
     signingMs: Long? = null,
     leafIndex: Int? = null,
+    /** A finished card open from the start, for a catalog page or a still. */
+    startsOpen: Boolean = false,
     /** Statistics for nerds open from the start, for a catalog page or a still. */
     statsStartOpen: Boolean = false,
+    /** How dates and clock times are written; null follows the phone. A still passes a fixed zone. */
+    dates: DateDisplay? = null,
 ) {
     val reduceMotion = rememberReducedMotion()
     val haptics = rememberWalletHaptics()
@@ -160,7 +164,7 @@ fun ShrincsMoveTimelineCard(
     val startsDone = remember(timeline.txid) {
         timeline.isFinished && (!isLive || (timeline.finishedAt?.let { opened - it > 2_000 } ?: false))
     }
-    var folded by remember(timeline.txid) { mutableStateOf(startsDone) }
+    var folded by remember(timeline.txid) { mutableStateOf(startsDone && !startsOpen) }
     // The finished words are in the title: from the moment it folds.
     var settled by remember(timeline.txid) { mutableStateOf(startsDone) }
     // How many of the five witness checks are shown as passed so far.
@@ -259,6 +263,7 @@ fun ShrincsMoveTimelineCard(
             ) {
                 Rail(
                     timeline = timeline,
+                    fixedDates = dates,
                     check = check,
                     ticked = ticked,
                     witnessCount = witnessCount,
@@ -279,6 +284,7 @@ fun ShrincsMoveTimelineCard(
                                 signingMs = signingMs,
                                 leafIndex = leafIndex,
                                 startsOpen = statsStartOpen,
+                                fixedDates = dates,
                             )
                         }
                         ExplorerLink(url = check?.explorerUrl ?: network.explorerTransactionUrl(timeline.txid))
@@ -431,6 +437,7 @@ private fun lights(kind: ShrincsMoveTimeline.Kind) = kind == ShrincsMoveTimeline
 @Composable
 private fun Rail(
     timeline: ShrincsMoveTimeline,
+    fixedDates: DateDisplay?,
     check: BlockstreamEsploraCheck?,
     ticked: Int,
     witnessCount: Int,
@@ -444,7 +451,7 @@ private fun Rail(
     val rows = timeline.steps.zip(railMarks(timeline, ticked, witnessCount)) { step, mark -> RailRow(step, mark) }
     // Written in the phone's region and on its clock; redrawn when the clock setting changes.
     val clock = DateDisplay.systemUses24HourClock
-    val dates = remember(clock) { DateDisplay() }
+    val dates = fixedDates ?: remember(clock) { DateDisplay() }
     val stamps = RailStamp.stamps(rows.map { railMoment(timeline, it.step, it.mark) }, now, dates)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         rows.forEachIndexed { index, row ->
@@ -698,11 +705,12 @@ private fun BlockstreamNerdStats(
     signingMs: Long?,
     leafIndex: Int?,
     startsOpen: Boolean,
+    fixedDates: DateDisplay?,
 ) {
     var isOpen by rememberSaveable { mutableStateOf(startsOpen) }
     val formatter = remember { AmountFormatter() }
     val uses24HourClock = DateDisplay.systemUses24HourClock
-    val dates = remember(uses24HourClock) { DateDisplay() }
+    val dates = fixedDates ?: remember(uses24HourClock) { DateDisplay() }
     val groups = remember(check, useBitcoinSymbol, costMwu, signingMs, leafIndex, dates) {
         blockstreamNerdGroups(
             check = check,
