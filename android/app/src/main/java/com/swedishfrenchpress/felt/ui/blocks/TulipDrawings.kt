@@ -111,12 +111,6 @@ internal object Tulip {
 
     fun petalPath(rect: Rect, side: PetalSide): Path = scaledPath(rect) { p, tx, ty -> p.addPetal(side, tx, ty) }
 
-    fun checkPath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
-        p.moveTo(tx(26.5f), ty(27.5f))
-        p.lineTo(tx(30.5f), ty(31.5f))
-        p.lineTo(tx(37.5f), ty(22f))
-    }
-
     fun shacklePath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
         p.moveTo(tx(29f), ty(28f))
         p.lineTo(tx(29f), ty(25.5f))
@@ -259,7 +253,7 @@ internal object Tulip {
         drawPath(bud, tones.ink.copy(alpha = 0.12f), style = Stroke(width = 1f * density))
     }
 
-    /** A block in the chain: an open bloom, grey for somebody else's, pink with a check for yours. */
+    /** A block in the chain: an open bloom, grey for somebody else's, pink for yours. */
     fun DrawScope.drawBloom(rect: Rect, yours: Boolean, openProgress: Float, tones: BlockTones) {
         val s = minOf(rect.width, rect.height) / BOX
         val ox = rect.center.x - BOX / 2f * s
@@ -283,11 +277,6 @@ internal object Tulip {
                     startY = oy + 7f * s,
                     endY = oy + 44f * s,
                 ),
-            )
-            drawPath(
-                path = checkPath(rect),
-                color = Color.White,
-                style = Stroke(width = 3f * s, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
         } else {
             drawPath(petalPath(rect, PetalSide.Center), minedMiddle(tones))

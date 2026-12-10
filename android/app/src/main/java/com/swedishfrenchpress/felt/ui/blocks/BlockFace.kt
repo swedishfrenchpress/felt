@@ -66,8 +66,9 @@ import kotlinx.coroutines.launch
  * In the Tulip theme (DESIGN.md, the Tulip look) it is drawn as a tulip: a
  * waiting payment is a bud that fills with colour as its time passes, and
  * when its block comes it opens into a bloom as it settles. A mined block is
- * a grey bloom, your block a pink one with a check, the vault a closed bud
- * with a padlock. The four read apart by shape, not by colour alone.
+ * a grey bloom, your block a pink one, the vault a closed bud
+ * with a padlock. Bud, bloom and vault read apart by shape; your bloom and
+ * a mined one differ by colour.
  *
  * A block changes in place: when a payment's block comes it fills to the
  * top, turns, and settles from a little larger; Home's next block tops up and
