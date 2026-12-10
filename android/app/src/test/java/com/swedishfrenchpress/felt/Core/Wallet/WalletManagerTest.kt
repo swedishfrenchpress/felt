@@ -813,6 +813,7 @@ class WalletManagerTest {
     fun afterASyncTheServerDidNotAnswerTheWalletTriesAgainFifteenSecondsLater() = runBlocking {
         val pauses = Pauses()
         val wallet = timedManager(pauses)
+        wallet.onAppEnteredForeground()
         engine.serverReachable = false
         wallet.initialize()
         wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
@@ -837,6 +838,45 @@ class WalletManagerTest {
     }
 
     /**
+     * The schedule runs only while the app is on screen. Off screen Android
+     * gives the app no network, so a schedule left running would fail every
+     * 15 seconds and leave "Couldn't reach the server" showing; and coming
+     * back syncs at once instead of waiting out a pause already under way.
+     */
+    @Test
+    fun theWalletSyncsOnAScheduleOnlyWhileTheAppIsOnScreen() = runBlocking {
+        val pauses = Pauses()
+        val wallet = timedManager(pauses)
+        engine.serverReachable = false
+        // The process starts with the phone asleep: the wallet opens, but nothing is scheduled.
+        wallet.initialize()
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeOnboarding()
+        delay(200)
+        assertTrue("no sync was scheduled off screen", pauses.isEmpty)
+        assertEquals(0, engine.serverQuestions)
+        assertFalse(wallet.state.value.isOutOfDate)
+
+        // The phone is picked up: it syncs at once, then keeps its pace.
+        wallet.onAppEnteredForeground()
+        pauses.awaitWaitOf(15_000)
+        assertEquals(1, engine.serverQuestions)
+
+        // Put down again: the schedule stops where it is.
+        wallet.onAppEnteredBackground()
+        withTimeout(2_000) { while (!pauses.isEmpty) delay(5) }
+        delay(100)
+        assertEquals(1, engine.serverQuestions)
+
+        // And picked up once more: a sync straight away, not after the old pause.
+        engine.serverReachable = true
+        wallet.onAppEnteredForeground()
+        pauses.awaitWaitOf(60_000)
+        assertEquals(2, engine.serverQuestions)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    /**
      * PRODUCT.md, Sync: every 60 seconds while something is unconfirmed or
      * the wallet has no payments yet, and every 3 minutes otherwise.
      */
@@ -844,6 +884,7 @@ class WalletManagerTest {
     fun theWalletSyncsEveryMinuteWhileItWaitsOnSomethingAndEveryThreeOtherwise() = runBlocking {
         val pauses = Pauses()
         val wallet = timedManager(pauses)
+        wallet.onAppEnteredForeground()
         wallet.initialize()
         wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
         wallet.completeOnboarding()
@@ -1155,6 +1196,9 @@ class WalletManagerTest {
                 waiting -= wait
             }
         }
+
+        /** No wait is under way: nothing is scheduled. */
+        val isEmpty: Boolean get() = waiting.isEmpty()
 
         /** Returns once the wallet has settled into one wait of [milliseconds]. */
         suspend fun awaitWaitOf(milliseconds: Long) {

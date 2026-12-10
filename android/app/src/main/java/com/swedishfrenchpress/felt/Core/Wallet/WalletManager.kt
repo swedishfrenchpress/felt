@@ -186,7 +186,7 @@ class WalletManager(
         }
         // Arm the schedule from here as well: the process may already have
         // come to the foreground before the wallet was ready.
-        onAppEnteredForeground()
+        startSyncLoop()
     }
 
     suspend fun generateMnemonicForOnboarding(): String =
@@ -294,7 +294,7 @@ class WalletManager(
         settingsManager.onboardingCompleted = true
         settingsManager.walletRestoreIncomplete = false
         update { copy(needsOnboarding = false) }
-        onAppEnteredForeground()
+        startSyncLoop()
     }
 
     fun reportRestoreCompletionFailure() = update {
@@ -453,12 +453,34 @@ class WalletManager(
     }
 
     /**
+     * Whether the app is on screen, as the process's lifecycle says. The
+     * schedule runs only then. Off screen Android gives the app no network,
+     * so every try would fail at once, 15 seconds apart, and leave "Couldn't
+     * reach the server" showing when the phone is picked up again; and a
+     * schedule already running would put off the sync that coming back
+     * should start.
+     */
+    @Volatile
+    private var isOnScreen = false
+
+    /**
      * The app came to the foreground: sync, then keep syncing at the pace
      * [syncIntervalMillis] gives for the wallet as it stands. A change that
      * calls for another pace starts the wait again at that pace.
      */
     fun onAppEnteredForeground() {
-        if (!syncsAutomatically || !isWalletOpen || showsSampleActivity) return
+        isOnScreen = true
+        startSyncLoop()
+    }
+
+    /**
+     * Arms the schedule once the wallet is ready, if the app is on screen.
+     * Called as the wallet opens too: the process may have come to the
+     * foreground before the wallet was ready, or may have been started
+     * while the phone was asleep, when the schedule waits for the screen.
+     */
+    private fun startSyncLoop() {
+        if (!isOnScreen || !syncsAutomatically || !isWalletOpen || showsSampleActivity) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()
@@ -471,7 +493,10 @@ class WalletManager(
         }
     }
 
-    fun onAppEnteredBackground() = stopSyncLoop()
+    fun onAppEnteredBackground() {
+        isOnScreen = false
+        stopSyncLoop()
+    }
 
     /** The Receive tab's poll: a sync of the one address it is showing. */
     suspend fun pollReceiveAddress(index: Int) {
@@ -808,7 +833,7 @@ class WalletManager(
             }
             secureStorage.loadMnemonic()?.let { openWallet(it) }
         }
-        onAppEnteredForeground()
+        startSyncLoop()
     }
 
     private suspend fun applyServer() {

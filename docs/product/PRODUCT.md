@@ -318,8 +318,10 @@ Bitcoin" row.
   something is unconfirmed or the wallet has no payments yet (it is most
   likely waiting for its first), and every 3 minutes otherwise. After a sync
   the server did not answer, the wallet tries again 15 seconds later, so
-  "Couldn't reach the server" never sits for minutes. The vault's screen asks
-  for a sync every 20 seconds while it is waiting on a block.
+  "Couldn't reach the server" never sits for minutes. Nothing is scheduled
+  while the app is off screen, where a phone may give it no network: coming
+  back syncs at once. The vault's screen asks for a sync every 20 seconds
+  while it is waiting on a block.
 - After each sync the wallet asks the server for its newest blocks (`/blocks`:
   heights and times only, nothing about the wallet), for the block
   confirmation card. When the server does not answer, the last ones known
