@@ -145,6 +145,25 @@ Say these when writing about how strong the vault is.
 The website's "How the vault works" has a Nerd mode that sets all of this out in
 Espresso's terms, linked to their paper and documents at commit `4fac166`.
 
+## Espresso's newer lock
+
+Since 7 December 2026 Espresso's tools no longer make the lock with pins that
+felt builds. New vaults made with their tools use a lock with tags over groups
+(their `docs/tags.md`): at the same level it needs 7 to 20 times fewer tries to
+sign, and its spend is about 1,180 vB instead of about 1,060 vB. Their paper on
+their main branch now describes that lock. Their tools still spend a lock with
+pins that is already funded, and their explorer still checks it.
+
+felt stays on the lock with pins on purpose. It is the lock felt has funded and
+spent on mainnet, and that Espresso's explorer has passed. When this was
+written, Espresso's own notes said no lock with tags had been funded on mainnet.
+Switching would also mean keeping both locks, so vaults that already hold
+bitcoin keep working and a restore from the 12 words finds both kinds.
+
+Look at this again once a lock with tags has been funded and spent on mainnet
+and Espresso's explorer checks it. The main gain would be speed at level 80,
+which would open in seconds instead of minutes.
+
 ## What has been shown, and what has not
 
 Shown:
