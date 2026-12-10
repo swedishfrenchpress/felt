@@ -1,6 +1,8 @@
 package com.swedishfrenchpress.felt.Core.Vault
 
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -109,24 +111,67 @@ class VaultRulesTest {
 
     @Test
     fun aWalletWithEnoughMovesBitcoinIn() {
-        assertEquals(VaultWay.MoveIn, VaultWay.of(10_000L, emptyList(), empty, sats))
+        assertEquals(VaultWay.MoveIn, VaultWay.of(10_000L, emptyList(), empty))
         // Not yet read: no button at all, rather than one that does nothing.
-        assertEquals(VaultWay.Unknown, VaultWay.of(10_000L, emptyList(), VaultState(address = address), sats))
+        assertEquals(VaultWay.Unknown, VaultWay.of(10_000L, emptyList(), VaultState(address = address)))
     }
 
     @Test
-    fun aWalletWithTooLittleReceivesFirst() {
+    fun enoughIsTheMinimumAndTheFeeOfMovingIn() {
+        // 153 vB at 4 sat/vB: the fee Send would pay to move the minimum in.
+        val known = empty.copy(moveInFee = 612L)
+        assertEquals(10_612L, known.amountNeededToMoveIn)
+        assertEquals(VaultWay.MoveIn, VaultWay.of(10_612L, emptyList(), known))
+        // The minimum alone is not enough: Send could not pay the fee on top.
         assertEquals(
-            VaultWay.Receive,
-            VaultWay.of(9_999L, listOf(incoming(TransactionStatus.Completed)), empty, sats),
+            VaultWay.NotEnough(VaultShortfall(least = 10_000L, held = 10_000L, moveInFee = 612L)),
+            VaultWay.of(10_000L, emptyList(), known),
         )
+    }
+
+    @Test
+    fun aWalletWithTooLittleIsToldWhatIsStillNeeded() {
+        val known = empty.copy(moveInFee = 612L)
+        val way = VaultWay.of(9_999L, listOf(incoming(TransactionStatus.Completed)), known)
+        assertEquals(VaultWay.NotEnough(VaultShortfall(least = 10_000L, held = 9_999L, moveInFee = 612L)), way)
+        assertEquals(613L, (way as VaultWay.NotEnough).shortfall.needed)
+        // Before the fee rates are known, only the minimum counts.
+        assertEquals(1L, VaultShortfall(least = 10_000L, held = 9_999L, moveInFee = null).needed)
+        assertEquals(0L, VaultShortfall(least = 10_000L, held = 20_000L, moveInFee = 612L).needed)
+    }
+
+    @Test
+    fun theMinimumFollowsTheCostOfMovingBack() {
+        // Moving back would cost 4,000 sat, so the vault takes three times that.
+        val dear = empty.copy(feeEstimate = 4_000L, moveInFee = 1_530L)
+        assertEquals(12_000L, dear.minimumAmount)
+        assertEquals(
+            VaultWay.NotEnough(VaultShortfall(least = 12_000L, held = 12_000L, moveInFee = 1_530L)),
+            VaultWay.of(12_000L, emptyList(), dear),
+        )
+    }
+
+    @Test
+    fun theFeeToMoveInIsTheNormalRateOnAPaymentOf153VirtualBytes() {
+        fun rates(normalSatPerVb: Double) = FeeRates(
+            mapOf(
+                FeeSpeed.Fast to (normalSatPerVb * 2 * 250).toLong(),
+                FeeSpeed.Normal to (normalSatPerVb * 250).toLong(),
+                FeeSpeed.Slow to 250L,
+            ),
+        )
+        assertEquals(612L, VaultManager.moveInFee(rates(4.0)))
+        // 1.5 sat/vB on 153 vB is 229.5: rounded up to a whole satoshi.
+        assertEquals(230L, VaultManager.moveInFee(rates(1.5)))
+        // Never under 1 sat/vB.
+        assertEquals(153L, VaultManager.moveInFee(FeeRates(FeeSpeed.entries.associateWith { 100L })))
     }
 
     @Test
     fun bitcoinOnItsWayIsWaitedFor() {
         assertEquals(
             VaultWay.Waiting("Your bitcoin is on its way. You can move it in once it is in a block."),
-            VaultWay.of(0L, listOf(incoming(TransactionStatus.Pending)), empty, sats),
+            VaultWay.of(0L, listOf(incoming(TransactionStatus.Pending)), empty),
         )
     }
 
@@ -144,6 +189,8 @@ class VaultRulesTest {
         assertFalse(waits(VaultStatus.Stage.MovedOut))
         assertFalse(waits(null))
         assertTrue(waits(null, balance = 9_999L))
+        // Short by the fee of moving in, it still waits for bitcoin to arrive.
+        assertTrue(VaultWay.isWaitingOnTheNetwork(10_000L, empty.copy(moveInFee = 612L)))
     }
 
     // endregion

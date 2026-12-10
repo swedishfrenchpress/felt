@@ -40,6 +40,7 @@ import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
+import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
@@ -56,7 +57,8 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 enum class VaultCatalogPage(val id: String) {
     Row("vault-row"),
     Intro("vault-intro"),
-    IntroReceive("vault-intro-receive"),
+    /** The wallet holds too little: Move bitcoin in opens Not Enough to Move In. */
+    IntroShort("vault-intro-short"),
     IntroWaiting("vault-intro-waiting"),
     MovingIn("vault-moving-in"),
     MovingInLate("vault-moving-in-late"),
@@ -97,6 +99,16 @@ enum class VaultCatalogPage(val id: String) {
 }
 
 internal object VaultSamples {
+    /**
+     * A wallet short of the vault's minimum and the fee of moving in. Empty:
+     * nothing in the wallet and no fee known. Worst: a fee spike.
+     */
+    fun shortfall(data: SampleActivity): VaultShortfall = when (data) {
+        SampleActivity.Empty -> VaultShortfall(least = VaultManager.LEAST_AMOUNT, held = 0L, moveInFee = null)
+        SampleActivity.Worst -> VaultShortfall(least = 1_590_000L, held = 1_589_999L, moveInFee = 81_090L)
+        else -> VaultShortfall(least = VaultManager.LEAST_AMOUNT, held = 7_420L, moveInFee = 612L)
+    }
+
     private const val TXID = "6fff3c1d0a2b4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5a59f"
     private const val ADDRESS = "bc1qk22h05n5y69jze40e8m8sventx4kqec7y9gtq568aezfzqqmvkzqjdvp9f"
     private const val MINUTE = 60_000L
@@ -185,6 +197,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         onMoveIn = {},
         onReceive = {},
         onOpenLink = {},
+        useBitcoinSymbol = useBitcoinSymbol,
     )
 
     @Composable
@@ -260,8 +273,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
             }
         }
         VaultCatalogPage.Intro -> intro(VaultWay.MoveIn)
-        VaultCatalogPage.IntroReceive ->
-            intro(VaultWay.Receive)
+        VaultCatalogPage.IntroShort -> intro(VaultWay.NotEnough(VaultSamples.shortfall(data)))
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
         VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->

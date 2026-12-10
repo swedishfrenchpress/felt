@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.swedishfrenchpress.felt.Core.AppLogger
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeEstimates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
@@ -325,12 +326,13 @@ class VaultManager(
                         emptyAt = walletState.transactions,
                     )
                 }
-                // Known before the first payment in, for the least it may be.
+                // Known before the first payment in, for the least it may be,
+                // with the fee of the payment that moves it in.
                 if (!includeOnboarding) {
                     if (mutableState.value.feeEstimate == null) {
                         val estimate = estimateFee(vault, network)
                         if (!isStill(session, network)) return
-                        if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                        if (estimate != null) mutableState.update { estimate.appliedTo(it) }
                     } else if (recentRates(network) == null) {
                         renewEstimate(vault, tag, network, session)
                     }
@@ -362,7 +364,7 @@ class VaultManager(
                     // The first estimate is waited for, so the screen opens with it.
                     val estimate = estimateFee(vault, network)
                     if (!isStill(session, network)) return
-                    if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                    if (estimate != null) mutableState.update { estimate.appliedTo(it) }
                 } else if (recentRates(network) == null) {
                     // An old one is never waited on: the vault's screen is
                     // shown at once with it, and the new one replaces it.
@@ -867,14 +869,16 @@ class VaultManager(
                 if (!isStill(session, network) || mutableState.value.feeEstimate == null) return@withLock
                 val feeDecided = load(tag, network).fee != null
                 mutableState.update { state ->
+                    val moveBack = estimate.moveBack ?: return@update state.copy(moveInFee = estimate.moveIn)
                     // On screen at once, unless the vault moved on or its fee was decided meanwhile.
                     val shown = state.status?.takeIf {
                         !feeDecided && it.address == vault.address &&
                             (it.stage == VaultStatus.Stage.Protected || it.stage == VaultStatus.Stage.MovingIn)
                     }
                     state.copy(
-                        feeEstimate = estimate,
-                        status = shown?.copy(fee = estimate) ?: state.status,
+                        feeEstimate = moveBack,
+                        moveInFee = estimate.moveIn,
+                        status = shown?.copy(fee = moveBack) ?: state.status,
                     )
                 }
             }
@@ -896,11 +900,24 @@ class VaultManager(
         return rates
     }
 
-    private suspend fun estimateFee(vault: Vault, network: BitcoinNetwork): Long? {
+    /**
+     * What the going fees make of the vault's two payments: [moveBack], what
+     * its spend would pay (null when its size cannot be worked out yet), and
+     * [moveIn], about what the payment into it pays.
+     */
+    private class FeeEstimate(val moveBack: Long?, val moveIn: Long) {
+        /** The estimate on [state]; one with no spend size keeps the last for moving back. */
+        fun appliedTo(state: VaultState): VaultState =
+            state.copy(feeEstimate = moveBack ?: state.feeEstimate, moveInFee = moveIn)
+    }
+
+    /** Null when the going fees cannot be loaded. */
+    private suspend fun estimateFee(vault: Vault, network: BitcoinNetwork): FeeEstimate? {
         val rates = recentRates(network) ?: loadRates(network) ?: return null
-        val destination = wallet.state.value.receiveAddress?.address ?: return null
-        val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull() ?: return null
-        return fee(rates, size)
+        val moveIn = moveInFee(rates)
+        val destination = wallet.state.value.receiveAddress?.address ?: return FeeEstimate(null, moveIn)
+        val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull()
+        return FeeEstimate(size?.let { fee(rates, it) }, moveIn)
     }
 
     private class FeesUnavailable : Exception()
@@ -979,6 +996,22 @@ class VaultManager(
 
         private const val KWU_PER_VB = 250.0
         private const val TEN_MINUTES_MS = 10 * 60 * 1000L
+
+        /**
+         * About the size of the payment that moves bitcoin in, in virtual
+         * bytes: one of the wallet's own inputs, the vault's output and change.
+         */
+        const val MOVE_IN_VIRTUAL_SIZE: Double = 153.0
+
+        /**
+         * About what the payment that moves bitcoin in pays the network: the
+         * normal rate, the speed Send starts on, on [MOVE_IN_VIRTUAL_SIZE],
+         * never under 1 sat/vB, rounded up to a whole satoshi.
+         */
+        fun moveInFee(rates: FeeRates): Long {
+            val normal = rates.satPerKwu(FeeSpeed.Normal) / KWU_PER_VB
+            return ceil(maxOf(normal, FeeEstimates.MIN_SAT_PER_VB) * MOVE_IN_VIRTUAL_SIZE).toLong()
+        }
 
         /**
          * What a vault's spend of [virtualSize] virtual bytes pays: the fast

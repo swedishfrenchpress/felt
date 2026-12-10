@@ -171,7 +171,7 @@ fun VaultScreen(
         )
     } else {
         VaultIntroView(
-            way = VaultWay.of(walletState.balance, walletState.transactions, vault, sats),
+            way = VaultWay.of(walletState.balance, walletState.transactions, vault),
             publicListUrl = publicListUrl,
             onClose = onClose,
             onMoveIn = { vault.addressForMovingIn(walletState.transactions)?.let(onMoveIn) },
@@ -179,6 +179,7 @@ fun VaultScreen(
             onOpenLink = openLink,
             selectedLevel = vault.selectedLevel,
             onSelectLevel = vaultManager::selectLevel,
+            useBitcoinSymbol = settings.useBitcoinSymbol,
             contentPadding = contentPadding,
             topAccessory = picker,
         )

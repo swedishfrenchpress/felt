@@ -198,6 +198,11 @@ data class VaultState(
     /** What moving back would cost now, in sat, once the going fees are known. */
     val feeEstimate: Long? = null,
     /**
+     * About what the payment that moves bitcoin in pays the network, at the
+     * speed Send starts on. Null until the fee rates are known.
+     */
+    val moveInFee: Long? = null,
+    /**
      * Addresses of this wallet's vaults that were seen used while the app
      * ran. A vault is used once: a payment still on its way to one of them
      * (typed before the wallet's history showed it used) is refused.
@@ -215,6 +220,13 @@ data class VaultState(
      */
     val minimumAmount: Long
         get() = maxOf(VaultManager.LEAST_AMOUNT, (feeEstimate ?: 0L) * 3)
+
+    /**
+     * What the wallet has to hold before it can move in: the least the vault
+     * takes, and the fee of the payment that moves it in.
+     */
+    val amountNeededToMoveIn: Long
+        get() = minimumAmount + (moveInFee ?: 0L)
 
     /**
      * The wallet's own records were read and show no payment into the

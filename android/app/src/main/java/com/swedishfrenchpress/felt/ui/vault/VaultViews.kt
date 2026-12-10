@@ -107,6 +107,7 @@ import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
+import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.AmountText
@@ -155,10 +156,24 @@ fun VaultIntroView(
     onOpenLink: (String) -> Unit,
     selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
     onSelectLevel: (VaultLevel) -> Unit = {},
+    useBitcoinSymbol: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
     /** Under the bar, above the content: the choice between the two vaults. */
     topAccessory: (@Composable () -> Unit)? = null,
 ) {
+    // The shortfall the sheet shows, as it was when Move bitcoin in was
+    // tapped. It opens only on that tap.
+    var shortfall by remember { mutableStateOf<VaultShortfall?>(null) }
+    // Enough arrived while the sheet was up: it has nothing left to say.
+    LaunchedEffect(way) { if (way !is VaultWay.NotEnough) shortfall = null }
+    shortfall?.let { shown ->
+        VaultShortfallSheet(
+            shortfall = shown,
+            useBitcoinSymbol = useBitcoinSymbol,
+            onReceive = onReceive,
+            onDismiss = { shortfall = null },
+        )
+    }
     VaultScaffold(
         title = null,
         testTag = UiTestTags.VaultIntro,
@@ -173,6 +188,12 @@ fun VaultIntroView(
                         VaultWay.MoveIn -> PrimaryButton(
                             text = "Move bitcoin in",
                             onClick = onMoveIn,
+                            modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
+                        )
+                        // Still Move bitcoin in: it says what is short, and why.
+                        is VaultWay.NotEnough -> PrimaryButton(
+                            text = "Move bitcoin in",
+                            onClick = { shortfall = way.shortfall },
                             modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
                         )
                         VaultWay.Receive -> PrimaryButton(
@@ -1068,7 +1089,7 @@ internal fun vaultSentText(sentAtMillis: Long, nowMillis: Long, dates: DateDispl
 }
 
 /** Where the largest text sizes start: the line under the amount wraps there. */
-private const val LARGEST_TEXT_SCALE = 1.5f
+internal const val LARGEST_TEXT_SCALE = 1.5f
 
 /** A vault section's header in the vault screens' 24 margin, 18 above its rows (iOS). */
 internal fun VaultSectionHeaderPadding(top: androidx.compose.ui.unit.Dp) =
