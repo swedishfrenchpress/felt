@@ -153,15 +153,22 @@ class VaultRegtestJourneyTest {
             .awaitText("Bitcoin sent", timeoutMillis = 60_000)
             .tapText("Done")
 
-        // Back on the vault: the bitcoin is on its way in, and cannot be moved back yet.
-        robot.awaitTag(UiTestTags.VaultTransactionId, timeoutMillis = 30_000)
+        // Back on the vault: the move is complete for the person, the bitcoin
+        // on its way in, and nothing can be moved back yet.
+        robot.awaitText("Move complete", timeoutMillis = 30_000)
+            .awaitText("on its way into the vault", substring = true)
             .assertTagDoesNotExist(UiTestTags.VaultMoveOut)
         val funding = checkNotNull(vault.state.value.status?.payment?.id) { "The payment in should be shown" }
         assertEquals(20_000L, vault.state.value.status?.amount)
         Log.i(TAG, "FUND_TXID=$funding")
 
-        // A block later it is protected.
-        robot.awaitTag(UiTestTags.VaultMoveOut, timeoutMillis = 300_000)
+        // A block later it is locked in. The finish stays until the screen
+        // is left; opened again, the vault shows itself.
+        robot.awaitText("locked in the vault", substring = true, timeoutMillis = 300_000)
+            .tapTag(UiTestTags.VaultDone)
+            .awaitTag(UiTestTags.WalletScreen)
+            .tapTag(UiTestTags.WalletVaultRow)
+            .awaitTag(UiTestTags.VaultMoveOut)
 
         // The phone finds the vault's spend and sends it.
         val started = System.nanoTime()
@@ -220,7 +227,11 @@ class VaultRegtestJourneyTest {
             .tapTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Bitcoin sent", timeoutMillis = 60_000)
             .tapText("Done")
-            .awaitTag(UiTestTags.VaultMoveOut, timeoutMillis = 300_000)
+            .awaitText("locked in the vault", substring = true, timeoutMillis = 300_000)
+            .tapTag(UiTestTags.VaultDone)
+            .awaitTag(UiTestTags.WalletScreen)
+            .tapTag(UiTestTags.WalletVaultRow)
+            .awaitTag(UiTestTags.VaultMoveOut)
 
         // The fee and the address are decided with the network; the search
         // starts; then the phone goes off the network.

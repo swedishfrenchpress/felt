@@ -153,8 +153,8 @@ fun ShrincsVaultView(
             return@LaunchedEffect
         }
         // Reached while watching: a moment later, once the picture has played the moment.
-        if (!finishShown && System.currentTimeMillis() - appearedAt > ShrincsFinish.OPENED_ON_IT_MS) {
-            delay(ShrincsFinish.AFTER_THE_MOMENT_MS)
+        if (!finishShown && System.currentTimeMillis() - appearedAt > VaultFinishTiming.OPENED_ON_IT_MS) {
+            delay(VaultFinishTiming.AFTER_THE_MOMENT_MS)
         }
         finishShown = true
         if (!askedToNotify && ShrincsFinish.stillOnItsWay(latestStage)) {

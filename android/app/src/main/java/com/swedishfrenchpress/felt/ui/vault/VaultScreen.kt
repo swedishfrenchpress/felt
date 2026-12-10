@@ -18,7 +18,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
@@ -78,6 +77,14 @@ fun VaultScreen(
     } else {
         null
     }
+    // A finished move resets once the vault's screen is left: there is no
+    // Done to tap, and the vault never sits on an old move.
+    DisposableEffect(vaultManager) {
+        onDispose {
+            if (vaultManager.state.value.status?.stage == VaultStatus.Stage.MovedOut) vaultManager.finish()
+        }
+    }
+    val askToNotify = rememberVaultNotificationAsk()
     if (offersShrincs && rail == VaultRail.Shrincs && shrincsVault != null && shrincs != null) {
         ShrincsVaultRoute(shrincsVault, shrincs, settingsManager, onClose, picker, contentPadding)
         return
@@ -98,8 +105,6 @@ fun VaultScreen(
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val copy = rememberCopyAction()
-    val formatter = remember { AmountFormatter() }
-    val sats: (Long) -> String = { formatter.formatWalletSats(it, settings.useBitcoinSymbol) }
 
     // While this screen is waiting on the network (bitcoin on its way to the
     // wallet, into the vault or back out of it), look often, as the Receive
@@ -148,12 +153,14 @@ fun VaultScreen(
             onClose = onClose,
             onMoveOut = vaultManager::moveBack,
             onCancel = vaultManager::cancelSearch,
+            // Back to Home: the move is finished with, and the vault left.
             onDone = {
                 vaultManager.finish()
                 onClose()
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
+            onAskToNotify = askToNotify,
             search = vault.search,
             isPreparingMoveBack = vault.isPreparingMoveBack,
             blocks = walletState.recentBlocks,

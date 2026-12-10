@@ -19,6 +19,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -92,6 +93,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -315,9 +317,16 @@ fun VaultView(
     onClose: () -> Unit,
     onMoveOut: () -> Unit,
     onCancel: () -> Unit,
+    /**
+     * The finish's Back to Home: the move is finished with and the screen is
+     * left. A finished move also resets once its screen is left, so there is
+     * no Done.
+     */
     onDone: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    /** The finish appeared with something still on its way: ask to be allowed to say when it lands. */
+    onAskToNotify: () -> Unit = {},
     /** The search for the vault's spend, while it runs and once it has found it. */
     search: VaultSearchBoard? = null,
     /** Move back was tapped and the search is about to start: its button shows it is working. */
@@ -381,16 +390,51 @@ fun VaultView(
         showsSearch = false
     }
 
+    // The move's finish (VaultMoveFinish), once nothing is left to do.
+    // Bitcoin seen moving in while this screen is open keeps its finish once
+    // it locks, until the screen is left.
+    var heldMoveIn by remember { mutableStateOf(stage == VaultStatus.Stage.MovingIn) }
+    LaunchedEffect(stage) { if (stage == VaultStatus.Stage.MovingIn) heldMoveIn = true }
+    val finishReached = VaultFinish.reached(stage, showsSearch, heldMoveIn)
+    val appearedAt = remember { System.currentTimeMillis() }
+    // Opened on a finished move, the finish shows at once.
+    var finishShown by remember { mutableStateOf(finishReached) }
+    var askedToNotify by remember { mutableStateOf(false) }
+    val latestStage by rememberUpdatedState(stage)
+    LaunchedEffect(finishReached) {
+        if (!finishReached) {
+            finishShown = false
+            return@LaunchedEffect
+        }
+        // Reached while watching: a moment later, once the found spend has been seen.
+        if (!finishShown && System.currentTimeMillis() - appearedAt > VaultFinishTiming.OPENED_ON_IT_MS) {
+            delay(VaultFinishTiming.AFTER_THE_MOMENT_MS)
+        }
+        finishShown = true
+        if (!askedToNotify && VaultFinish.stillOnItsWay(latestStage)) {
+            askedToNotify = true
+            onAskToNotify()
+        }
+    }
+
     // Every button here is the app's quiet filled one, as Send's "Continue"
     // and "Done" are: none of them shouts. While the payment in waits for its
-    // block nothing can be done, so no button is shown switched off: the rows
-    // say where it is.
-    val bottomAction = when (stage) {
-        VaultStatus.Stage.MovingIn, VaultStatus.Stage.Sending -> VaultBottomAction.None
-        VaultStatus.Stage.Protected -> VaultBottomAction.MoveBack
-        is VaultStatus.Stage.Opening -> VaultBottomAction.Cancel
-        VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> VaultBottomAction.Done
+    // block, or the spend is handed to the network, nothing can be done, so
+    // no button is shown switched off. The finish brings Back to Home.
+    val bottomAction = if (finishShown) {
+        VaultBottomAction.BackToHome
+    } else {
+        when (stage) {
+            VaultStatus.Stage.MovingIn, VaultStatus.Stage.Sending,
+            VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> VaultBottomAction.None
+            VaultStatus.Stage.Protected -> VaultBottomAction.MoveBack
+            is VaultStatus.Stage.Opening -> VaultBottomAction.Cancel
+        }
     }
+    // Kept from the search to the finish, empty while there is nothing to
+    // tap, so Back to Home fades in rather than the bar arriving with it.
+    val keepsBar = stage is VaultStatus.Stage.Opening || stage == VaultStatus.Stage.Sending ||
+        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut
 
     // Retain the last active search board while the overlay slides out on Cancel
     // so the exit transition animates the search view instead of an empty box.
@@ -419,7 +463,7 @@ fun VaultView(
         },
         contentPadding = contentPadding,
         topAccessory = topAccessory,
-        bottomBar = if (bottomAction == VaultBottomAction.None && notice == null) {
+        bottomBar = if (bottomAction == VaultBottomAction.None && notice == null && !keepsBar) {
             null
         } else {
             {
@@ -472,12 +516,15 @@ fun VaultView(
                             onCancel,
                             Modifier.testTag(UiTestTags.VaultCancel),
                         )
-                        VaultBottomAction.Done -> PrimaryButton(
-                            "Done",
-                            onDone,
+                        VaultBottomAction.BackToHome -> PrimaryButton(
+                            "Back to Home",
+                            {
+                                haptics.perform(WalletHaptic.Selection)
+                                onDone()
+                            },
                             Modifier.testTag(UiTestTags.VaultDone),
                         )
-                        VaultBottomAction.None -> Unit
+                        VaultBottomAction.None -> Spacer(Modifier.fillMaxWidth())
                     }
                 }
             }
@@ -507,84 +554,169 @@ fun VaultView(
         },
         vaultSteppedBack = showsSearch,
     ) {
-        AmountHero(
-            parts = formatter.satsParts(status.amount, useBitcoinSymbol),
-            scale = AmountScale.Hero,
-            animated = false,
-            modifier = Modifier
-                .padding(top = HeroAmountMetrics.TopInset)
-                .padding(horizontal = HeroAmountMetrics.SideInset),
-        )
-        // What matters about the vault right now, in one line, so the card
-        // under it holds its place from stage to stage; a long amount
-        // shrinks rather than being cut. The largest text sizes wrap instead.
-        val lineStyle = MaterialTheme.typography.bodyLarge.withMonoDigits()
-        val wraps = LocalDensity.current.fontScale >= LARGEST_TEXT_SCALE
-        AmountText(
-            text = vaultLine(status, sats, formatter),
-            style = lineStyle.copy(textAlign = TextAlign.Center),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            animated = false,
-            maxLines = if (wraps) Int.MAX_VALUE else 1,
-            autoSize = if (wraps) null else lineStyle.shrinkingToFit(LineMinScale),
-            modifier = Modifier
-                .padding(top = CashuTheme.spacing.tight)
-                .padding(horizontal = CashuTheme.spacing.section)
-                .testTag(UiTestTags.VaultLine),
-        )
-        // Each stage says itself here: the payment waiting beside the newest
-        // blocks, the vault's block locked in the chain, the search, and the
-        // spend landing. One height for all of them.
-        BlockConfirmationCard(
-            story = status.confirmationStory,
-            blocks = blocks,
-            nowMillis = cardNowMillis,
-            modifier = Modifier
-                .padding(top = 28.dp)
-                .padding(horizontal = CashuTheme.spacing.loose),
-        )
+        val density = LocalDensity.current
+        AnimatedContent(
+            targetState = finishShown,
+            // The finish fades up 6 dp on the timeline's arrival; leaving it, a plain fade.
+            transitionSpec = {
+                val arrival = tween<Float>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
+                if (targetState && !reduceMotion) {
+                    (
+                        fadeIn(arrival) +
+                            slideInVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)) {
+                                with(density) { 6.dp.roundToPx() }
+                            }
+                        ) togetherWith fadeOut(arrival)
+                } else {
+                    fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
+                }
+            },
+            label = "vault-finish",
+        ) { shown ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (shown) {
+                    VaultMoveFinish(
+                        movingOut = VaultFinish.movingOut(stage),
+                        landed = VaultFinish.landed(stage),
+                        words = VaultFinish.words(status, sats),
+                        // Whatever is still being checked: Espresso's card, for a move out.
+                        below = espressoCheck?.takeIf { VaultFinish.movingOut(stage) },
+                    )
+                } else {
+                    VaultBody(
+                        status = status,
+                        explorerUrl = explorerUrl,
+                        publicListUrl = publicListUrl,
+                        sats = sats,
+                        formatter = formatter,
+                        useBitcoinSymbol = useBitcoinSymbol,
+                        blocks = blocks,
+                        espressoCheck = espressoCheck,
+                        nowMillis = nowMillis,
+                        cardNowMillis = cardNowMillis,
+                        reduceMotion = reduceMotion,
+                        onCopyTransactionId = onCopyTransactionId,
+                        onOpenLink = onOpenLink,
+                    )
+                }
+            }
+        }
+    }
+}
 
-        // Under everything else, so nothing above moves when these come and
-        // go: the payment while a block is waited for.
-        val payment = status.payment
-        if (payment != null) {
-            PaymentRows(
-                payment = payment,
-                explorerUrl = explorerUrl,
-                sats = sats,
-                nowMillis = nowMillis,
-                onCopyTransactionId = onCopyTransactionId,
-                onOpenLink = onOpenLink,
-                modifier = Modifier.padding(top = CashuTheme.spacing.loose),
+/** The vault in use: the amount, its line, the block card, Espresso's check, the payment's rows and what is happening. */
+@Composable
+private fun ColumnScope.VaultBody(
+    status: VaultStatus,
+    explorerUrl: String?,
+    publicListUrl: String?,
+    sats: (Long) -> String,
+    formatter: AmountFormatter,
+    useBitcoinSymbol: Boolean,
+    blocks: List<ChainBlock>,
+    espressoCheck: (@Composable () -> Unit)?,
+    nowMillis: () -> Long,
+    cardNowMillis: Long?,
+    reduceMotion: Boolean,
+    onCopyTransactionId: (String) -> Unit,
+    onOpenLink: (String) -> Unit,
+) {
+    val stage = status.stage
+    AmountHero(
+        parts = formatter.satsParts(status.amount, useBitcoinSymbol),
+        scale = AmountScale.Hero,
+        animated = false,
+        modifier = Modifier
+            .padding(top = HeroAmountMetrics.TopInset)
+            .padding(horizontal = HeroAmountMetrics.SideInset),
+    )
+    // What matters about the vault right now, in one line, so the card
+    // under it holds its place from stage to stage; a long amount
+    // shrinks rather than being cut. The largest text sizes wrap instead.
+    val lineStyle = MaterialTheme.typography.bodyLarge.withMonoDigits()
+    val wraps = LocalDensity.current.fontScale >= LARGEST_TEXT_SCALE
+    AmountText(
+        text = vaultLine(status, sats, formatter),
+        style = lineStyle.copy(textAlign = TextAlign.Center),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        animated = false,
+        maxLines = if (wraps) Int.MAX_VALUE else 1,
+        autoSize = if (wraps) null else lineStyle.shrinkingToFit(LineMinScale),
+        modifier = Modifier
+            .padding(top = CashuTheme.spacing.tight)
+            .padding(horizontal = CashuTheme.spacing.section)
+            .testTag(UiTestTags.VaultLine),
+    )
+    // Each stage says itself here: the payment waiting beside the newest
+    // blocks, the vault's block locked in the chain, the search, and the
+    // spend landing. One height for all of them.
+    BlockConfirmationCard(
+        story = status.confirmationStory,
+        blocks = blocks,
+        nowMillis = cardNowMillis,
+        modifier = Modifier
+            .padding(top = 28.dp)
+            .padding(horizontal = CashuTheme.spacing.loose),
+    )
+
+    // Espresso's second opinion, right under the card, from the moment
+    // the bitcoin moves back out: the next thing to read after the
+    // spend's own block, not something to scroll for. Its room opens as
+    // it fades up.
+    var shownEspresso by remember { mutableStateOf(espressoCheck) }
+    if (espressoCheck != null) shownEspresso = espressoCheck
+    val density = LocalDensity.current
+    val arrivalMs = CashuMotion.TimelineArrivalMs
+    AnimatedVisibility(
+        visible = espressoCheck != null,
+        enter = if (reduceMotion) {
+            fadeIn(CashuMotion.reducedFade())
+        } else {
+            fadeIn(tween(arrivalMs, easing = CashuMotion.StrongEaseOut)) +
+                expandVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Top) +
+                slideInVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut)) { with(density) { 8.dp.roundToPx() } }
+        },
+        exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()) +
+            shrinkVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut), shrinkTowards = Alignment.Top),
+    ) {
+        Box(Modifier.padding(top = 20.dp).padding(horizontal = CashuTheme.spacing.loose)) { shownEspresso?.invoke() }
+    }
+
+    // Under everything else, so nothing above moves when these come and
+    // go: the payment while a block is waited for.
+    val payment = status.payment
+    if (payment != null) {
+        PaymentRows(
+            payment = payment,
+            explorerUrl = explorerUrl,
+            sats = sats,
+            nowMillis = nowMillis,
+            onCopyTransactionId = onCopyTransactionId,
+            onOpenLink = onOpenLink,
+            modifier = Modifier.padding(top = CashuTheme.spacing.loose),
+        )
+    }
+
+    // What is going on, in plain words, behind the Nerd switch.
+    NerdDetails(Modifier.padding(top = 28.dp)) {
+        Column(
+            modifier = Modifier
+                .padding(top = 16.dp)
+                .testTag(UiTestTags.VaultExplainer),
+        ) {
+            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
+            VaultFactList(
+                facts = VaultExplainer.facts(status, sats),
+                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
             )
         }
-
-        if (espressoCheck != null) {
-            // Espresso's check, outside the Nerd switch: the next thing to read after the spend's block.
-            Box(Modifier.padding(top = 28.dp).padding(horizontal = CashuTheme.spacing.loose)) { espressoCheck() }
-        }
-
-        // What is going on, in plain words, behind the Nerd switch.
-        NerdDetails(Modifier.padding(top = 28.dp)) {
-            Column(
-                modifier = Modifier
-                    .padding(top = 16.dp)
-                    .testTag(UiTestTags.VaultExplainer),
-            ) {
-                SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
-                VaultFactList(
-                    facts = VaultExplainer.facts(status, sats),
-                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-                )
-            }
-            if (espressoCheck == null && publicListUrl != null) {
-                VaultPublicList(
-                    label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
-                    note = VaultExplainer.publicListNote(stage),
-                    onClick = { onOpenLink(publicListUrl) },
-                    modifier = Modifier.padding(top = CashuTheme.spacing.snug),
-                )
-            }
+        if (espressoCheck == null && publicListUrl != null) {
+            VaultPublicList(
+                label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
+                note = VaultExplainer.publicListNote(stage),
+                onClick = { onOpenLink(publicListUrl) },
+                modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+            )
         }
     }
 }
@@ -684,7 +816,7 @@ private fun VaultNote(text: String, modifier: Modifier = Modifier, textAlign: Te
 }
 
 /** The primary action pinned at the bottom of the vault page, keyed for cross-fade transitions. */
-private enum class VaultBottomAction { None, MoveBack, Cancel, Done }
+private enum class VaultBottomAction { None, MoveBack, Cancel, BackToHome }
 
 /**
  * The vault's page: a compact top bar with the way back, the content

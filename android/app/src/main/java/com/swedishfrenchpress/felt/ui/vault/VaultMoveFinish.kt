@@ -20,6 +20,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.ui.blocks.VaultReceiptGrid
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -108,18 +109,76 @@ data class VaultFinishWords(
     val line: String,
 )
 
-/** The Liquid vault's finish: when it shows and what it says (iOS `ShrincsVaultView`'s finish). */
-internal object ShrincsFinish {
+/** The Bitcoin vault's finish: when it shows and what it says (iOS `VaultView`'s finish). */
+internal object VaultFinish {
+    /**
+     * Nothing is left for the person to do: a move out once its spend is
+     * sent and the search's screen has gone (its block may take a while, and
+     * felt keeps watching), and a move in once the payment in is sent. A
+     * move in watched while the screen is open keeps its finish once it
+     * locks, until the screen is left.
+     */
+    fun reached(stage: VaultStatus.Stage, showsSearch: Boolean, heldMoveIn: Boolean): Boolean = when (stage) {
+        VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> !showsSearch
+        VaultStatus.Stage.MovingIn -> true
+        VaultStatus.Stage.Protected -> heldMoveIn
+        is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> false
+    }
+
+    /** A move out: the padlock drawn open. */
+    fun movingOut(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut
+
+    /** The bitcoin has fully landed: the padlock at full ink. */
+    fun landed(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovedOut || stage == VaultStatus.Stage.Protected
+
+    /** Something is still on its way when the finish shows: worth a notification when it lands. */
+    fun stillOnItsWay(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovingIn
+
+    fun words(status: VaultStatus, sats: (Long) -> String): VaultFinishWords {
+        val nothing = VaultFinishTiming.NOTHING_TO_DO
+        fun amount(value: Long, place: String) = "${sats(value)} $place"
+        return when (status.stage) {
+            VaultStatus.Stage.MovedOut -> {
+                val block = status.outHeight?.let { " It is in block ${"%,d".format(Locale.getDefault(), it)}." } ?: ""
+                VaultFinishWords(amountLine = amount(status.received, "back in your wallet"), line = nothing + block)
+            }
+            VaultStatus.Stage.MovingIn -> VaultFinishWords(
+                amountLine = amount(status.amount, "on its way into the vault"),
+                line = "$nothing It locks in the vault once it is in a Bitcoin block.",
+            )
+            VaultStatus.Stage.Protected -> VaultFinishWords(
+                amountLine = amount(status.amount, "locked in the vault"),
+                line = "$nothing It is behind the vault's lock.",
+            )
+            else -> VaultFinishWords(
+                amountLine = amount(status.received, "on its way to your wallet"),
+                line = "$nothing It is confirming on the Bitcoin network and will show in your balance shortly.",
+            )
+        }
+    }
+}
+
+/** When both vaults move to their finish, and the words every finish starts with. */
+internal object VaultFinishTiming {
     const val NOTHING_TO_DO = "Nothing left for you to do."
 
     /**
      * When a move reaches its finish on a screen that is open, the screen
-     * moves to it this long later, once the picture has played the moment.
+     * moves to it this long later, once what was playing (the Liquid
+     * vault's light reaching its key, the search's found cells) has been seen.
      */
     const val AFTER_THE_MOMENT_MS = 1_400L
 
     /** Opened this soon before the finish is reached, the screen counts as opened on it: shown at once. */
     const val OPENED_ON_IT_MS = 600L
+}
+
+/** The Liquid vault's finish: when it shows and what it says (iOS `ShrincsVaultView`'s finish). */
+internal object ShrincsFinish {
+    const val NOTHING_TO_DO = VaultFinishTiming.NOTHING_TO_DO
 
     /**
      * Nothing is left for the person to do: a move out once Liquid has the
