@@ -83,7 +83,7 @@ Outside parity by this checklist's own terms, and so left to the Android design 
 
 ### Found by comparing the code (2026-12-11)
 
-Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The Liquid vault on Bitcoin's main network (SideSwap) is not among them: Android runs the Liquid vault on Liquid Testnet only, by decision. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
+Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The owner wants the two apps to match feature for feature, the Liquid vault on Bitcoin's main network included. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
 
 **The wallet and Settings**
 
@@ -120,6 +120,8 @@ Android was compared with iOS screen by screen after the address-first Send came
 - [ ] **P2, iOS to Android: Espresso's check is three timed steps under the block card.** iOS shows In a Bitcoin block, On Espresso's list and Spend checked, each with its time, right under the block card (`EspressoCheckSection.swift`, `VaultView.swift`). Android has the older accordion with summary lines, below the payment rows. **Done when:** Android shows the three steps in the same place (DESIGN.md, Espresso's check).
 
 - [ ] **P2, iOS to Android: The Liquid vault's two extras.** iOS offers Deposit L-BTC directly on the empty Liquid vault (a sheet with the address's code and Copy), and Statistics for nerds with Copy Blockstream's transaction JSON in the opened timeline card (`ShrincsVaultView.swift`, `ShrincsMoveTimelineCard.swift`, `BlockstreamCheck.swift`). Android has neither. **Done when:** both are on Android.
+
+- [ ] **P1, iOS to Android: The Liquid vault on Bitcoin's main network.** On a Bitcoin wallet iOS puts the Liquid vault on Liquid mainnet, holding real L-BTC, and moves bitcoin in and back through SideSwap's peg-in and peg-out (`SideSwapClient.swift`, `ShrincsVaultModel.swift`): 30,000 sat or more to move in, SideSwap's own steps in the move's timeline, following a slow payout until it lands, Contact SideSwap, the order's ID, the fact that the move is followed on this phone, and the warnings on Delete wallet and Replace wallet while a move is open (`ShrincsVaultView.swift`, `SettingsView.swift`). Android runs the Liquid vault on Liquid Testnet only and hides its switch on a Bitcoin wallet (`ShrincsVault.kt`, `ui/vault/VaultScreen.kt`). **Done when:** a Bitcoin wallet on Android offers the Liquid vault on Liquid mainnet with every one of these, as on iOS (PRODUCT.md, Liquid SHRINCS vault).
 
 - [ ] **P2, iOS to Android: The vault on show is remembered, and the empty vault stands alone.** iOS remembers which vault was last shown across launches, and shows the empty Bitcoin vault's title with no line under it (DESIGN.md, Empty states). Android opens on the Bitcoin vault each time and keeps the "Bitcoin here is locked by hashes" line. **Done when:** both match iOS.
 
