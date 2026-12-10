@@ -580,13 +580,21 @@ class WalletManager(
 
     /**
      * Re-marks a persisted vault move-back destination as used in the engine
-     * after an app restart, before its spend has been broadcast.
+     * after an app restart, before its spend has been broadcast. The wallet
+     * may be closed or deleted while the vault looks: then there is nothing
+     * to mark, and nothing changes.
      */
     suspend fun markVaultReceiveAddressUsed(address: String) {
         val session = walletSession.get()
-        engine.markReceiveAddressUsed(address)
-        if (mutableState.value.receiveAddress?.address == address) {
-            publish(engine.snapshot(), session)
+        try {
+            engine.markReceiveAddressUsed(address)
+            if (mutableState.value.receiveAddress?.address == address) {
+                publish(engine.snapshot(), session)
+            }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: IllegalStateException) {
+            // No wallet is open to mark it in.
         }
     }
 
