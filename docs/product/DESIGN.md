@@ -1552,7 +1552,7 @@ green and inverted-ink blocks, read the tulip stages here instead:
   `FeltMotion.blockSettle`, one motion with the settle, never a second beat.
 - A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
   lighter in dark so it holds against black).
-- Your block is a **pink bloom with a white check**, its stem and leaf a
+- Your block is a **pink bloom**, with no mark on it, its stem and leaf a
   plant's green (`Tulip.leaf`), distinct from the confirmed-state green that
   still colours the "Yours" label.
 - The vault is a **closed bud** in the inverted ink with a padlock in the
@@ -1560,8 +1560,10 @@ green and inverted-ink blocks, read the tulip stages here instead:
 - The 79 secrets (guarding grid, the empty vault's padlock grid and the
   search) are **buds in rows** instead of rounded squares, at the same pitch;
   a blinking bud and the padlock lighting up blush pink.
-- The four read apart by shape, not colour alone: an outlined bud, an open
-  grey bloom, an open bloom with a check, a solid bud with a lock.
+- Bud, bloom and vault read apart by shape, not colour alone: an outlined
+  bud, an open bloom, a solid bud with a lock. Your bloom and a mined one
+  share a shape and differ by colour, pink petals and a green stem against
+  grey.
 - *Extended 2026-12-07 to the drawings main gained since:*
   - **Home's newest blocks** are the same buds and grey blooms. A found next
     bud fills to the top, then opens into a grey bloom over a still copy of

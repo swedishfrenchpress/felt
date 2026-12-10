@@ -257,8 +257,9 @@ private struct BlockColumn: View {
 /// In the Tulip theme (DESIGN.md, the Tulip look) it is drawn as a tulip: a
 /// waiting payment is a bud that fills with colour as its time passes, and
 /// when its block comes it opens into a bloom as it settles. A mined block is
-/// a grey bloom, your block a pink one with a check, the vault a closed bud
-/// with a padlock. The four read apart by shape, not by colour alone.
+/// a grey bloom, your block a pink one, the vault a closed bud
+/// with a padlock. Bud, bloom and vault read apart by shape; your bloom and
+/// a mined one differ by colour.
 struct BlockFace: View {
     let kind: BlockConfirmation.Item.Kind
     let size: CGFloat
@@ -596,7 +597,7 @@ struct BlockFace: View {
     }
 
     /// A block in the chain: an open bloom, grey for somebody else's, pink
-    /// with a check for yours.
+    /// for yours.
     private func bloom(yours: Bool) -> some View {
         let anchor = UnitPoint(x: 0.5, y: 46 / Tulip.box)
         let side: Color = yours ? Tulip.petal : Tulip.minedSide
@@ -609,7 +610,6 @@ struct BlockFace: View {
             if yours {
                 Tulip.Petal(side: .center)
                     .fill(LinearGradient(colors: [Tulip.petalLight, Tulip.petal], startPoint: .top, endPoint: .bottom))
-                Tulip.Check().stroke(.white, style: StrokeStyle(lineWidth: 3 * size / Tulip.box, lineCap: .round, lineJoin: .round))
             } else {
                 Tulip.Petal(side: .center).fill(Tulip.minedMiddle)
             }
@@ -738,16 +738,6 @@ enum Tulip {
                     p.addCurve(to: CGPoint(x: 40, y: 44), control1: CGPoint(x: 38, y: 16), control2: CGPoint(x: 42, y: 30))
                 }
                 p.closeSubpath()
-            }
-        }
-    }
-
-    struct Check: Shape {
-        func path(in rect: CGRect) -> Path {
-            scaled(rect) { p in
-                p.move(to: CGPoint(x: 26.5, y: 27.5))
-                p.addLine(to: CGPoint(x: 30.5, y: 31.5))
-                p.addLine(to: CGPoint(x: 37.5, y: 22))
             }
         }
     }
