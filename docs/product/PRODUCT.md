@@ -417,7 +417,8 @@ Signet server offered to a Bitcoin wallet is refused like an unreachable one.
 
 **Networks.** Bitcoin mainnet unless another is chosen. Every build, release
 included, can switch in Settings to Signet
-(`https://mempool.space/signet/api`). Regtest (a local Esplora server,
+(`https://blockstream.info/signet/api`, with `https://mempool.space/signet/api`
+as its backup, the same order as on Bitcoin). Regtest (a local Esplora server,
 `http://localhost:3000` unless another is set under Server) is offered only in
 a debug build running in the Simulator, the one place where localhost is the
 developer's Mac; on a phone it could never connect. A wallet left on Regtest

@@ -57,7 +57,7 @@ final class SettingsUITests: UITestBase {
         tapWhenReady(app.buttons["settings-server"])
         let field = app.textFields["server-url-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertEqual(field.value as? String, "https://mempool.space/signet/api")
+        XCTAssertEqual(field.value as? String, "https://blockstream.info/signet/api")
         tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
         tapWhenReady(app.navigationBars.buttons.element(boundBy: 0))
 

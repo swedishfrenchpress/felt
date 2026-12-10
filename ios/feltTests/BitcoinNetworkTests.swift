@@ -116,7 +116,7 @@ final class BitcoinNetworkTests: XCTestCase {
     func testEachNetworkHasItsOwnDefaultServer() {
         XCTAssertEqual(BitcoinNetwork.bitcoin.defaultServerURL, "https://blockstream.info/api")
         XCTAssertEqual(BitcoinNetwork.bitcoin.backupServerURL, "https://mempool.space/api")
-        XCTAssertEqual(BitcoinNetwork.signet.backupServerURL, "https://blockstream.info/signet/api")
+        XCTAssertEqual(BitcoinNetwork.signet.backupServerURL, "https://mempool.space/signet/api")
         XCTAssertNil(BitcoinNetwork.regtest.backupServerURL)
         // The Server screen's list starts with the default and holds the backup.
         for network in [BitcoinNetwork.bitcoin, .signet] {
@@ -124,7 +124,7 @@ final class BitcoinNetworkTests: XCTestCase {
             XCTAssertTrue(network.publicServers.contains { $0.url == network.backupServerURL })
         }
         XCTAssertEqual(BitcoinNetwork.regtest.publicServers, [])
-        XCTAssertEqual(BitcoinNetwork.signet.defaultServerURL, "https://mempool.space/signet/api")
+        XCTAssertEqual(BitcoinNetwork.signet.defaultServerURL, "https://blockstream.info/signet/api")
         XCTAssertEqual(BitcoinNetwork.regtest.defaultServerURL, "http://localhost:3000")
     }
 

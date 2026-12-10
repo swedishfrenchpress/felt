@@ -666,8 +666,8 @@ class WalletManagerTest {
         assertEquals(listOf(MEMPOOL), WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, BLOCKSTREAM))
         assertEquals(listOf(MEMPOOL), WalletManager.standardBackupServers(BitcoinNetwork.Bitcoin, "$BLOCKSTREAM/"))
         assertEquals(
-            listOf("https://blockstream.info/signet/api"),
-            WalletManager.standardBackupServers(BitcoinNetwork.Signet, "https://mempool.space/signet/api"),
+            listOf("https://mempool.space/signet/api"),
+            WalletManager.standardBackupServers(BitcoinNetwork.Signet, "https://blockstream.info/signet/api"),
         )
         assertEquals(
             emptyList<String>(),
@@ -747,7 +747,7 @@ class WalletManagerTest {
         wallet.fallBackToTheBackup()
         wallet.setNetwork(BitcoinNetwork.Signet)
         assertNull(wallet.standInServer)
-        assertEquals("https://mempool.space/signet/api", engine.serverUrl)
+        assertEquals("https://blockstream.info/signet/api", engine.serverUrl)
         wallet.setNetwork(BitcoinNetwork.Bitcoin)
         assertEquals(BLOCKSTREAM, engine.serverUrl)
 
@@ -782,7 +782,7 @@ class WalletManagerTest {
 
         wallet.setNetwork(BitcoinNetwork.Signet)
         assertEquals(BitcoinNetwork.Signet, engine.network)
-        assertEquals("https://mempool.space/signet/api", engine.serverUrl)
+        assertEquals("https://blockstream.info/signet/api", engine.serverUrl)
         assertEquals(BitcoinNetwork.Signet, wallet.state.value.network)
         assertEquals(0L, wallet.state.value.balance)
         assertTrue(wallet.state.value.transactions.isEmpty())
