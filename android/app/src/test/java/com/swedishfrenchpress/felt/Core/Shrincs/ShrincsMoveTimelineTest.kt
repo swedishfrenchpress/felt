@@ -3,7 +3,7 @@ package com.swedishfrenchpress.felt.Core.Shrincs
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.IcuDatePatternsRule
 import com.swedishfrenchpress.felt.Core.RailStamp
-import com.swedishfrenchpress.felt.ui.vault.ShrincsRailMark
+import com.swedishfrenchpress.felt.ui.vault.RailMark
 import com.swedishfrenchpress.felt.ui.vault.railMarks
 import com.swedishfrenchpress.felt.ui.vault.railMoment
 import org.junit.Rule
@@ -171,40 +171,40 @@ class ShrincsMoveTimelineTest {
         assertTrue(t.isFinished)
         assertEquals("Passed all 6 checks", t.finishedLine)
         // No stamp on a step not seen happening.
-        assertNull(railMoment(t, steps.getValue(ShrincsMoveTimeline.Kind.Block), ShrincsRailMark.Done))
+        assertNull(railMoment(t, steps.getValue(ShrincsMoveTimeline.Kind.Block), RailMark.Done))
 
         // Picked up before the block: the block is seen happening, with its time.
         t = t.copy(blockAt = now + 30_000)
         val block = t.steps.first { it.kind == ShrincsMoveTimeline.Kind.Block }
         assertTrue(t.showsTime(block))
         assertEquals(29.2, block.duration!!, 0.001)
-        assertEquals(RailStamp.Moment(now + 30_000, since = false), railMoment(t, block, ShrincsRailMark.Done))
+        assertEquals(RailStamp.Moment(now + 30_000, since = false), railMoment(t, block, RailMark.Done))
     }
 
     @Test
     fun aRunningStepIsStampedSinceItBegan() {
         val t = timeline()
         val seen = t.steps.first { it.kind == ShrincsMoveTimeline.Kind.Seen }
-        assertEquals(RailStamp.Moment(start + 1_300, since = true), railMoment(t, seen, ShrincsRailMark.Running))
-        assertNull(railMoment(t, t.steps.first { it.kind == ShrincsMoveTimeline.Kind.Block }, ShrincsRailMark.Future))
+        assertEquals(RailStamp.Moment(start + 1_300, since = true), railMoment(t, seen, RailMark.Running))
+        assertNull(railMoment(t, t.steps.first { it.kind == ShrincsMoveTimeline.Kind.Block }, RailMark.Future))
     }
 
     @Test
     fun nothingAfterTheChecksStartsUntilTheLastHasLanded() {
         val t = timeline().copy(seenAt = start + 2_200, witnessChecks = List(5) { true })
         assertEquals(
-            listOf(ShrincsRailMark.Done, ShrincsRailMark.Done, ShrincsRailMark.Running, ShrincsRailMark.Future),
+            listOf(RailMark.Done, RailMark.Done, RailMark.Running, RailMark.Future),
             railMarks(t, ticked = 2, witnessCount = 5),
         )
         assertEquals(
-            listOf(ShrincsRailMark.Done, ShrincsRailMark.Done, ShrincsRailMark.Done, ShrincsRailMark.Running),
+            listOf(RailMark.Done, RailMark.Done, RailMark.Done, RailMark.Running),
             railMarks(t, ticked = 5, witnessCount = 5),
         )
         val failed = t.copy(witnessChecks = listOf(true, true, false, true, true))
-        assertEquals(ShrincsRailMark.Failed, railMarks(failed, ticked = 5, witnessCount = 5)[2])
+        assertEquals(RailMark.Failed, railMarks(failed, ticked = 5, witnessCount = 5)[2])
         // Before Blockstream answers, only the broadcast is done.
         assertEquals(
-            listOf(ShrincsRailMark.Done, ShrincsRailMark.Running, ShrincsRailMark.Future, ShrincsRailMark.Future),
+            listOf(RailMark.Done, RailMark.Running, RailMark.Future, RailMark.Future),
             railMarks(timeline(), ticked = 0, witnessCount = 5),
         )
     }

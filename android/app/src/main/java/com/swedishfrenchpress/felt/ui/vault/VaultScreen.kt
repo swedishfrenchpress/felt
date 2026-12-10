@@ -164,15 +164,17 @@ fun VaultScreen(
             search = vault.search,
             isPreparingMoveBack = vault.isPreparingMoveBack,
             blocks = walletState.recentBlocks,
+            topAccessory = picker,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.
-            topAccessory = picker,
             espressoCheck = espressoState?.let { state ->
                 {
                     EspressoCheckSection(
                         state = state,
                         useBitcoinSymbol = settings.useBitcoinSymbol,
                         isLooking = espresso?.isLooking == true,
+                        // Watched here: the checks tick in and the card folds by itself.
+                        isLive = true,
                         onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
                     )
                 }
