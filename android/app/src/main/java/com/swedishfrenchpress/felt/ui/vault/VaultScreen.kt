@@ -25,6 +25,7 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
@@ -62,24 +63,34 @@ fun VaultScreen(
     onReceive: () -> Unit,
     /** Espresso's list of vault spends, read for the vault once its bitcoin moves back out. */
     espressoChecks: EspressoChecks? = null,
-    /** The Liquid SHRINCS vault, offered beside this one on test networks. */
+    /** The Liquid SHRINCS vault, offered beside this one: on Liquid mainnet for a wallet on Bitcoin, on Liquid Testnet otherwise. */
     shrincsVault: ShrincsVaultController? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
     // Which vault is shown: the Bitcoin one, unless the Liquid one is in use.
     var rail by rememberSaveable { mutableStateOf(if (shrincs?.state?.let(::shrincsInUse) == true) VaultRail.Shrincs else VaultRail.Pqsb) }
-    val offersShrincs = shrincsVault != null && shrincs?.isAvailable == true
+    val offersShrincs = shrincsVault != null && shrincs != null
     val picker: (@Composable () -> Unit)? = if (offersShrincs) {
         { VaultRailPicker(rail = rail, onPick = { rail = it }) }
     } else {
         null
     }
+    val walletState by walletManager.state.collectAsState()
     if (offersShrincs && rail == VaultRail.Shrincs && shrincsVault != null && shrincs != null) {
-        ShrincsVaultRoute(shrincsVault, shrincs, settingsManager, onClose, picker, contentPadding)
+        ShrincsVaultRoute(
+            controller = shrincsVault,
+            vault = shrincs,
+            way = shrincsWay(shrincs, walletState.balance, walletState.transactions),
+            settingsManager = settingsManager,
+            onClose = onClose,
+            onMoveIn = onMoveIn,
+            onReceive = onReceive,
+            picker = picker,
+            contentPadding = contentPadding,
+        )
         return
     }
-    val walletState by walletManager.state.collectAsState()
     val vault by vaultManager.state.collectAsState()
     // What Espresso's list says about the vault, once its bitcoin is moving
     // back out: before that there is nothing of it anyone can check.
@@ -198,6 +209,20 @@ private fun shrincsInUse(state: ShrincsVaultState): Boolean = when (state.stage)
     else -> true
 }
 
+/**
+ * What the wallet can do about the empty Liquid vault (iOS `shrincsWay`).
+ * On Liquid Testnet the faucet fills it, so moving in is always offered. On
+ * mainnet it is filled from the wallet's own bitcoin through SideSwap, so a
+ * wallet with less than the minimum receives first, and waits for it to be
+ * in a block.
+ */
+internal fun shrincsWay(vault: ShrincsVaultSnapshot, balanceSats: Long, transactions: List<WalletTransaction>): VaultWay = when {
+    !vault.isMainnet -> VaultWay.MoveIn
+    balanceSats >= vault.minimumMoveInSats -> VaultWay.MoveIn
+    transactions.any { it.isPendingIncoming } -> VaultWay.Waiting(VaultWay.WAITING_NOTE)
+    else -> VaultWay.Receive
+}
+
 /** The platform's own segmented control, under the bar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -227,8 +252,12 @@ private fun VaultRailPicker(rail: VaultRail, onPick: (VaultRail) -> Unit) {
 private fun ShrincsVaultRoute(
     controller: ShrincsVaultController,
     vault: ShrincsVaultSnapshot,
+    way: VaultWay,
     settingsManager: SettingsManager,
     onClose: () -> Unit,
+    /** Opens Send on the address that moves bitcoin in: on mainnet, SideSwap's peg-in. */
+    onMoveIn: (address: String) -> Unit,
+    onReceive: () -> Unit,
     picker: (@Composable () -> Unit)?,
     contentPadding: PaddingValues,
 ) {
@@ -243,7 +272,11 @@ private fun ShrincsVaultRoute(
         vault = vault,
         useBitcoinSymbol = settings.useBitcoinSymbol,
         onClose = onClose,
-        onMoveIn = controller::fundFromFaucet,
+        way = way,
+        // Mainnet: SideSwap makes a peg-in order, and moving in is an
+        // ordinary payment to its address on the Send tab. Testnet: the faucet.
+        onMoveIn = { if (vault.isMainnet) controller.moveIn(onMoveIn) else controller.fundFromFaucet() },
+        onReceive = onReceive,
         onSign = controller::signAndMoveBack,
         onCancel = controller::cancelSigning,
         // The finish's Back to Home leaves; a confirmed move resets once the screen is left.
@@ -253,6 +286,7 @@ private fun ShrincsVaultRoute(
         onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
         onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
+        onCopy = copy,
         topAccessory = picker,
         contentPadding = contentPadding,
     )

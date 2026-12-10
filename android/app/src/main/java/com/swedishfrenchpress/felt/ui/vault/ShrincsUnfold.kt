@@ -242,13 +242,15 @@ object ShrincsUnfold {
 
     /**
      * While a sent spend waits, a light climbs the path it signed, from the
-     * leaf to the key, every [PULSE_EVERY]. Liquid's confirmation is the same
-     * light in the found colour, climbing once to stay; it never starts
-     * halfway through a climb.
+     * leaf to the key: every [PULSE_EVERY] until Liquid confirms it, then
+     * every [PULSE_EVERY_LATER], paler, while SideSwap does its part on
+     * mainnet. Liquid's confirmation is the same light in the found colour,
+     * climbing once to stay; it never starts halfway through a climb.
      */
     const val PULSE_CLIMB = 1.8
     const val PULSE_FIRST = 0.5
     const val PULSE_EVERY = 3.2
+    const val PULSE_EVERY_LATER = 6.8
     /** The key's ripple, when the found colour reaches it. */
     const val RIPPLE_LENGTH = 0.9
     /** The step ring answers the key's ripple this long after it. */
@@ -268,14 +270,27 @@ object ShrincsUnfold {
         return if (whole > 0) length(climb(slot)) / whole else 0.0
     }
 
-    /** Where the light's head is, [t] seconds after the spend was sent, and how far through its climb; null between climbs. */
-    fun pulse(t: Double, lit: Double?): Pair<Double, Double>? {
+    /** Where the waiting light is: its head along the path, 0 to 1, and how far through its climb. */
+    data class Light(val head: Double, val along: Double, val later: Boolean)
+
+    /**
+     * Where the light is, [t] seconds after the spend was sent, or null
+     * between climbs. [lit] is when Liquid's own climb began, if it has;
+     * after it the climbs are slower and [Light.later]. The confirmation's
+     * climb itself is not one of these.
+     */
+    fun pulse(t: Double, lit: Double?): Light? {
+        if (lit != null && t >= lit) {
+            val since = t - lit
+            val k = floor(since / PULSE_EVERY_LATER)
+            if (k < 1) return null
+            val along = (since - k * PULSE_EVERY_LATER) / PULSE_CLIMB
+            return if (along < 1) Light(climbCurve(along), along, later = true) else null
+        }
         if (t < PULSE_FIRST) return null
         val start = PULSE_FIRST + floor((t - PULSE_FIRST) / PULSE_EVERY) * PULSE_EVERY
-        // Liquid's own climb takes over from here: no white one starts over it.
-        if (lit != null && start + PULSE_CLIMB > lit) return null
         val along = (t - start) / PULSE_CLIMB
-        return if (along < 1) climbCurve(along) to along else null
+        return if (along < 1) Light(climbCurve(along), along, later = false) else null
     }
 
     /** When Liquid's climb starts, for a confirmation [t] seconds after sending: then, or as the climb under way ends. */
@@ -285,9 +300,14 @@ object ShrincsUnfold {
         return if (t < start + PULSE_CLIMB) start + PULSE_CLIMB else t
     }
 
-    /** When the next climb starts after [t]. */
-    fun nextPulse(t: Double): Double =
-        if (t < PULSE_FIRST) PULSE_FIRST else PULSE_FIRST + ceil((t - PULSE_FIRST) / PULSE_EVERY) * PULSE_EVERY
+    /** When the next climb starts after [t], so the picture's clock can rest between them. */
+    fun nextPulse(t: Double, lit: Double? = null): Double {
+        if (lit != null && t >= lit) {
+            val k = maxOf(ceil((t - lit) / PULSE_EVERY_LATER), 1.0)
+            return lit + k * PULSE_EVERY_LATER
+        }
+        return if (t < PULSE_FIRST) PULSE_FIRST else PULSE_FIRST + ceil((t - PULSE_FIRST) / PULSE_EVERY) * PULSE_EVERY
+    }
 
     /** The light's curve: a strong ease-in-out, cubic-bezier(0.77, 0, 0.175, 1). */
     fun climbCurve(t: Double): Double = bezier(t, 0.77, 0.0, 0.175, 1.0)

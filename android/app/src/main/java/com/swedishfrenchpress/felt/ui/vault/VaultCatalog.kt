@@ -87,9 +87,16 @@ enum class VaultCatalogPage(val id: String) {
 
     /**
      * The move back out, step by step: running, finished and folded, and the
-     * worst (a check that did not pass, Blockstream not reached).
+     * worst (a check that did not pass, Blockstream not reached, SideSwap
+     * late and SideSwap refusing).
      */
-    ShrincsTimeline("vault-shrincs-timeline");
+    ShrincsTimeline("vault-shrincs-timeline"),
+
+    /**
+     * The Liquid vault on Bitcoin's main network, moved through SideSwap, in
+     * the state its data names: empty, moving in, held, moving back, and late.
+     */
+    ShrincsMainnet("vault-shrincs-mainnet");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -313,9 +320,14 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
                         blockstreamUnreachable = sample.unreachable,
                         lastBlockMillis = now - 25_000,
                         isLive = sample.live,
+                        network = sample.timeline.network,
                     )
                 }
             }
+        }
+        VaultCatalogPage.ShrincsMainnet -> {
+            val sample = remember(data) { ShrincsMainnetSamples.sample(data) }
+            ShrincsMainnetSampleView(sample, useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
         }
     }
 }
@@ -359,19 +371,25 @@ internal object ShrincsSamples {
 
     /**
      * Timelines for the catalogue: one running and one finished for the data
-     * asked for, and for worst, Blockstream not reached and a failed check.
+     * asked for, through SideSwap on mainnet except for one, which is Liquid
+     * Testnet's; and for worst, Blockstream not reached, a failed check, and
+     * SideSwap late and refusing.
      */
     fun timelines(data: SampleActivity): List<TimelineSample> {
-        val running = ShrincsMoveTimeline.sample(finished = false)
-        val finished = ShrincsMoveTimeline.sample()
+        val swap = data != SampleActivity.One
+        val running = ShrincsMoveTimeline.sample(finished = false, swap = swap)
+        val finished = ShrincsMoveTimeline.sample(swap = swap)
         val unseen = running.copy(seenAt = null, witnessChecks = null)
         return when (data) {
             SampleActivity.Empty -> listOf(TimelineSample(unseen, live = true))
             SampleActivity.Worst -> listOf(
                 TimelineSample(unseen, live = true, unreachable = true),
                 TimelineSample(running, live = true),
-                TimelineSample(finished.copy(witnessChecks = listOf(true, false, true, true, true)), live = false),
+                TimelineSample(finished.copy(witnessChecks = listOf(true, false, true, true, true), sideSwapBlocks = 5), live = false),
+                TimelineSample(ShrincsMoveTimeline.lateSample(), live = true),
+                TimelineSample(ShrincsMoveTimeline.lateSample(failed = true), live = false),
             )
+            SampleActivity.Huge -> listOf(TimelineSample(running, live = true), TimelineSample(finished.copy(sideSwapBlocks = 3), live = false))
             else -> listOf(TimelineSample(running, live = true), TimelineSample(finished, live = false))
         }
     }

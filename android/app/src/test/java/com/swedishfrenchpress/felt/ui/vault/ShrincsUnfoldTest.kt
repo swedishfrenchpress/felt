@@ -141,7 +141,7 @@ class ShrincsUnfoldTest {
     @Test
     fun theLightClimbsEveryFewSecondsWhileItWaits() {
         assertNull("Nothing climbs the moment it is sent", g.pulse(0.2, null))
-        assertEquals(0.5, g.pulse(g.PULSE_FIRST + g.PULSE_CLIMB / 2, null)!!.second, 0.001)
+        assertEquals(0.5, g.pulse(g.PULSE_FIRST + g.PULSE_CLIMB / 2, null)!!.along, 0.001)
         assertNull("It rests between climbs", g.pulse(g.PULSE_FIRST + g.PULSE_CLIMB + 0.1, null))
         assertTrue(g.pulse(g.PULSE_FIRST + g.PULSE_EVERY + 0.1, null) != null)
         assertEquals(g.PULSE_FIRST + g.PULSE_EVERY, g.nextPulse(1.0), 1e-9)
@@ -158,6 +158,18 @@ class ShrincsUnfoldTest {
         assertEquals(resting, g.litStart(resting), 1e-9)
         // No new climb starts over Liquid's.
         assertNull(g.pulse(start + g.PULSE_EVERY, start))
+    }
+
+    @Test
+    fun onceLiquidHasItTheLightClimbsSlowerAndPalerWhileSideSwapWorks() {
+        val lit = 10.0
+        // Liquid's own climb, then a rest the length of a slow beat.
+        assertNull(g.pulse(lit + 1.0, lit))
+        val later = g.pulse(lit + g.PULSE_EVERY_LATER + g.PULSE_CLIMB / 2, lit)!!
+        assertTrue(later.later)
+        assertEquals(0.5, later.along, 0.001)
+        assertEquals(lit + g.PULSE_EVERY_LATER, g.nextPulse(lit + 0.5, lit), 1e-9)
+        assertEquals(lit + 2 * g.PULSE_EVERY_LATER, g.nextPulse(lit + g.PULSE_EVERY_LATER + 0.5, lit), 1e-9)
     }
 
     @Test

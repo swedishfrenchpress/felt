@@ -273,6 +273,7 @@ private fun NavGraphBuilder.tabDestinations(
         SendScreen(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
+            shrincsVault = container.shrincsVault,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             flow = sendFlow,

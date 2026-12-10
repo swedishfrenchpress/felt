@@ -64,6 +64,7 @@ import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsPath
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultSnapshot
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.Core.Vault.VaultWay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
@@ -85,6 +86,8 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 object ShrincsTags {
     const val SCREEN = "shrincs-vault-screen"
     const val MOVE_IN = "shrincs-move-in"
+    const val RECEIVE = "shrincs-receive"
+    const val SIDESWAP_ORDER = "shrincs-sideswap-order"
     const val SIGN = "shrincs-sign"
     const val CANCEL = "shrincs-cancel"
     const val DONE = "shrincs-next"
@@ -106,6 +109,12 @@ fun ShrincsVaultView(
     useBitcoinSymbol: Boolean,
     onClose: () -> Unit,
     onMoveIn: () -> Unit,
+    /**
+     * What the wallet can do about the empty vault: move in, or on mainnet
+     * receive bitcoin first or wait for it (iOS `shrincsWay`).
+     */
+    way: VaultWay = VaultWay.MoveIn,
+    onReceive: () -> Unit = {},
     onSign: (reduceMotion: Boolean) -> Unit,
     onCancel: () -> Unit,
     /**
@@ -116,6 +125,8 @@ fun ShrincsVaultView(
     onDone: () -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    /** Copies a value of the move's (SideSwap's order, the Bitcoin payout), with the toast's words. */
+    onCopy: (text: String, confirmation: String) -> Unit = { _, _ -> },
     /** Blockstream could not be reached: ask it again now. */
     onLookAgain: () -> Unit = {},
     /** The finish's Back to Home: leaves the screen. Null where there is nowhere to go (the catalogue): the finish ends in place. */
@@ -141,7 +152,12 @@ fun ShrincsVaultView(
     // screen is open keeps its finish once it locks, until the screen is left.
     var heldMoveIn by remember { mutableStateOf(stage == ShrincsVaultState.Stage.Funding) }
     LaunchedEffect(stage) { if (stage == ShrincsVaultState.Stage.Funding) heldMoveIn = true }
-    val finishReached = ShrincsFinish.reached(stage, answered, heldMoveIn)
+    val finishReached = ShrincsFinish.reached(
+        stage,
+        answered,
+        heldMoveIn,
+        inLiquidBlockOnMainnet = state.isMainnet && state.confirmedHeight != null,
+    )
     val appearedAt = remember { System.currentTimeMillis() }
     // Opened on a finished move, the finish shows at once.
     var finishShown by remember { mutableStateOf(finishReached) }
@@ -177,7 +193,13 @@ fun ShrincsVaultView(
     } else {
         when (stage) {
             ShrincsVaultState.Stage.Loading -> "loading"
-            ShrincsVaultState.Stage.Empty -> "move-in"
+            ShrincsVaultState.Stage.Empty -> when {
+                vault.isPreparingMoveIn -> "preparing"
+                way == VaultWay.MoveIn -> "move-in"
+                way == VaultWay.Receive -> "receive"
+                way is VaultWay.Waiting -> "waiting"
+                else -> "none"
+            }
             ShrincsVaultState.Stage.Funding, is ShrincsVaultState.Stage.Confirming -> "none"
             ShrincsVaultState.Stage.Protected -> "sign"
             is ShrincsVaultState.Stage.Signing -> if (found) "none" else "cancel"
@@ -224,7 +246,23 @@ fun ShrincsVaultView(
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 18.dp),
                         )
+                        // Mainnet: SideSwap is asked for a peg-in order before Send opens on its address.
+                        "preparing" -> Text(
+                            "Preparing swap",
+                            style = CashuTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 18.dp),
+                        )
                         "move-in" -> PrimaryButton("Move bitcoin in", onMoveIn, Modifier.testTag(ShrincsTags.MOVE_IN))
+                        "receive" -> PrimaryButton("Receive bitcoin", onReceive, Modifier.testTag(ShrincsTags.RECEIVE))
+                        "waiting" -> Text(
+                            (way as? VaultWay.Waiting)?.note.orEmpty(),
+                            style = CashuTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp).padding(vertical = 18.dp),
+                        )
                         "sign" -> PrimaryButton("Move back to wallet", { onSign(reduceMotion) }, Modifier.testTag(ShrincsTags.SIGN))
                         "cancel" -> PrimaryButton("Cancel", onCancel, Modifier.testTag(ShrincsTags.CANCEL))
                         "back" -> PrimaryButton(
@@ -279,6 +317,7 @@ fun ShrincsVaultView(
                 onAnswered = { answered = it },
                 onCopyTransactionId = onCopyTransactionId,
                         onOpenLink = onOpenLink,
+                        onCopy = onCopy,
                         onLookAgain = onLookAgain,
                     )
                 }
@@ -296,7 +335,7 @@ private fun FinishBody(vault: ShrincsVaultSnapshot, sats: (Long) -> String) {
     VaultMoveFinish(
         movingOut = ShrincsFinish.movingOut(stage),
         landed = ShrincsFinish.landed(stage),
-        words = ShrincsFinish.words(state, sats),
+        words = ShrincsFinish.words(vault, sats),
         below = timeline?.let { shown ->
             {
                 ShrincsMoveTimelineCard(
@@ -368,6 +407,7 @@ private fun ActiveBody(
     onAnswered: (Boolean) -> Unit,
     onCopyTransactionId: (String) -> Unit,
     onOpenLink: (String) -> Unit,
+    onCopy: (String, String) -> Unit,
     onLookAgain: () -> Unit,
 ) {
     val state = vault.state
@@ -407,8 +447,14 @@ private fun ActiveBody(
         ShrincsVaultState.Stage.Protected, is ShrincsVaultState.Stage.Signing -> "${sats(state.feeSats)} to move back"
         // Where the amount above is: on its way. The timeline under the
         // picture says which step it is at.
-        is ShrincsVaultState.Stage.Confirming -> "On its way out of the vault"
-        is ShrincsVaultState.Stage.Confirmed -> if (answered) "${sats(state.receivedSats)} back on ${state.networkLabel}" else HELD_LINE
+        is ShrincsVaultState.Stage.Confirming -> if (state.isMainnet) "On its way to your Bitcoin wallet" else "On its way out of the vault"
+        // Said with the picture's words, once its ring has answered the key.
+        is ShrincsVaultState.Stage.Confirmed -> when {
+            !answered -> HELD_LINE
+            !state.isMainnet -> "${sats(state.receivedSats)} back on ${state.networkLabel}"
+            (state.btcPayoutSats ?: 0) > 0 -> "${sats(state.btcPayoutSats ?: 0)} back in your Bitcoin wallet"
+            else -> "${sats(state.receivedSats)} sent from Liquid vault"
+        }
     }
     val reduceMotion = rememberReducedMotion()
     val density = LocalDensity.current
@@ -440,7 +486,10 @@ private fun ActiveBody(
     val leaf = (displayedPath as? ShrincsPath.Stateful)?.leaf ?: maxOf(state.nextLeaf, 1)
     val phase = when (stage) {
         is ShrincsVaultState.Stage.Signing -> ShrincsPicturePhase.Signing(vault.signingStep)
-        is ShrincsVaultState.Stage.Confirming -> ShrincsPicturePhase.Sending
+        // On mainnet a spend in a Liquid block is confirmed there, while
+        // SideSwap still sends the bitcoin back: the picture lights then.
+        is ShrincsVaultState.Stage.Confirming ->
+            if (state.isMainnet && state.confirmedHeight != null) ShrincsPicturePhase.Confirming else ShrincsPicturePhase.Sending
         is ShrincsVaultState.Stage.Confirmed -> ShrincsPicturePhase.Confirmed
         else -> ShrincsPicturePhase.Resting
     }
@@ -458,6 +507,8 @@ private fun ActiveBody(
             movingIn = stage == ShrincsVaultState.Stage.Funding,
             signingMs = state.lastSigningMs,
             usualWait = vault.sendWait,
+            progress = vault.sendProgress,
+            swapsBack = state.isMainnet,
             timelineBelow = timeline != null,
         ),
         onAnswered = onAnswered,
@@ -516,6 +567,28 @@ private fun ActiveBody(
                 trailingIcon = Icons.Outlined.ContentCopy,
                 modifier = Modifier.testTag(ShrincsTags.TRANSACTION_ID),
             )
+            // SideSwap's order, kept with the move: its support asks for it.
+            vault.sideSwapOrderId(txid)?.let { orderId ->
+                InspectorRow(
+                    style = InspectorRowStyle.History,
+                    label = "SideSwap order",
+                    value = TransactionDisplay.middleTruncated(orderId),
+                    valueMonospaced = true,
+                    onClick = { onCopy(orderId, "Copied SideSwap order ID") },
+                    trailingIcon = Icons.Outlined.ContentCopy,
+                    modifier = Modifier.testTag(ShrincsTags.SIDESWAP_ORDER),
+                )
+            }
+            state.btcPayoutTxid?.let { payout ->
+                InspectorRow(
+                    style = InspectorRowStyle.History,
+                    label = "Bitcoin payout",
+                    value = TransactionDisplay.middleTruncated(payout),
+                    valueMonospaced = true,
+                    onClick = { onCopy(payout, "Copied Bitcoin transaction ID") },
+                    trailingIcon = Icons.Outlined.ContentCopy,
+                )
+            }
             ExplorerLinkRow(
                 label = "View transaction in block explorer",
                 onClick = { onOpenLink(state.network.explorerTransactionUrl(txid)) },
@@ -612,11 +685,29 @@ internal fun shrincsFacts(state: ShrincsVaultState): List<VaultFact> = listOf(
         "Two paths, one public key",
         "Normal spends use the shallow stateful spine. The same 32-byte key commits to a stateless branch too, but in felt it is a placeholder that can't sign yet.",
     ),
-    VaultFact(
-        VaultFact.Mark.Exclamation,
-        "Experimental on ${state.networkLabel}",
-        "SHRINCS signatures are verified live by Simplicity on Liquid Testnet, using free testnet coins from Blockstream's faucet.",
-    ),
+    if (state.isMainnet) {
+        VaultFact(
+            VaultFact.Mark.Swap,
+            "Automatic swap on Liquid Mainnet",
+            "Moving in and out swaps BTC and L-BTC through SideSwap (30,000 sat minimum). Your spending key is post-quantum SHRINCS; the Liquid peg remains federated.",
+        )
+    } else {
+        VaultFact(
+            VaultFact.Mark.Exclamation,
+            "Experimental on ${state.networkLabel}",
+            "SHRINCS signatures are verified live by Simplicity on Liquid Testnet, using free testnet coins from Blockstream's faucet.",
+        )
+    },
+) + if (state.isMainnet) listOf(followedOnThisPhone) else emptyList()
+
+/**
+ * A move out is followed on this phone alone: its SideSwap order is saved
+ * here, so deleting or replacing the wallet mid-move loses it.
+ */
+private val followedOnThisPhone = VaultFact(
+    VaultFact.Mark.Phone,
+    "Each move is followed on this phone",
+    "felt saves a move's SideSwap order here and keeps checking it until the bitcoin is back. Deleting or replacing the wallet before then loses track of it. The order ID is on the move's receipt.",
 )
 
 /** A line with nothing to say that still holds its place. */

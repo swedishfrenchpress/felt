@@ -20,6 +20,16 @@ class VaultMoveNotifierTest {
     }
 
     @Test
+    fun aMoveOutOnMainnetLandsWithSideSwapsPayout() {
+        val paid = ShrincsVaultState.mainnetSample.copy(stage = Stage.Confirmed(path), btcPayoutSats = 46_100)
+        val landing = VaultMoveNotifier.landing(Stage.Confirming(path), paid, sats, hideBalances = false)
+        assertEquals(
+            VaultMoveNotifier.Landing("Back in your wallet", "SideSwap sent 46100 sat from the quantum vault to your Bitcoin wallet."),
+            landing,
+        )
+    }
+
+    @Test
     fun aMoveInLandingIsLockedInTheVault() {
         val landing = VaultMoveNotifier.landing(Stage.Funding, base.copy(stage = Stage.Protected, amountSats = 100_000), sats, hideBalances = false)
         assertEquals(VaultMoveNotifier.Landing("Locked in the vault", "100000 sat is held by SHRINCS on Liquid Testnet."), landing)

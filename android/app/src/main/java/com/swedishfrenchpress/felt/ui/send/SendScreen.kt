@@ -92,6 +92,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
 import com.swedishfrenchpress.felt.Core.WalletHaptic
@@ -147,6 +148,8 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 internal fun SendScreen(
     walletManager: WalletManager,
     vaultManager: VaultManager,
+    /** The Liquid vault: on mainnet its move in is a payment to SideSwap's peg-in address. */
+    shrincsVault: ShrincsVaultController? = null,
     settingsManager: SettingsManager,
     priceService: PriceService,
     flow: SendFlow,
@@ -163,6 +166,7 @@ internal fun SendScreen(
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
     val vaultState by vaultManager.state.collectAsState()
+    val liquidVault = shrincsVault?.snapshot?.collectAsState()?.value
     val formatter = remember { AmountFormatter() }
     val haptics = rememberWalletHaptics()
     val clipboard = LocalClipboardManager.current
@@ -196,14 +200,17 @@ internal fun SendScreen(
     // What stops a payment into the vault: it takes one payment, and it has
     // to be worth the fee of moving it back.
     val vaultNote = VaultSendRule.note(vaultState, recipient, enteredSats, format)
+        ?: liquidVault?.sendNote(recipient, enteredSats, format)
     val built = flow.selectedSend
     // A payment that reached the review some other way than Continue (a link
     // that names its amount) is held to the vault's rules there.
     val vaultRefusal = built?.takeIf { step == SendFlow.Step.Review }?.let { payment ->
         VaultSendRule.note(vaultState, recipient, payment.amountSats, format)
+            ?: liquidVault?.sendNote(recipient, payment.amountSats, format)
             ?: SendProblem.Other.message.takeIf {
                 // The vault's own records have not been read yet.
-                !VaultSendRule.allows(vaultState, recipient, payment.amountSats, walletState.transactions)
+                !VaultSendRule.allows(vaultState, recipient, payment.amountSats, walletState.transactions) ||
+                    liquidVault?.allowsPayment(recipient, payment.amountSats) == false
             }
     }
     val note = when (step) {
@@ -253,10 +260,12 @@ internal fun SendScreen(
             currencyCode = priceState.currencyCode,
             useBitcoinSymbol = settings.useBitcoinSymbol,
             note = note?.let { AmountNote(it, NoticeSeverity.Caution) },
-            isVaultRecipient = recipient != null && vaultState.isNamedVault(recipient),
+            isVaultRecipient = recipient != null &&
+                (vaultState.isNamedVault(recipient) || liquidVault?.isPegInAddress(recipient) == true),
             maxDetail = maxDetail,
             canContinue = walletState.isRuntimeReady && enteredSats > 0L && !exceedsBalance && vaultNote == null &&
-                VaultSendRule.allows(vaultState, recipient, enteredSats, walletState.transactions),
+                VaultSendRule.allows(vaultState, recipient, enteredSats, walletState.transactions) &&
+                liquidVault?.allowsPayment(recipient, enteredSats) != false,
             canSend = walletState.isRuntimeReady && built != null && !flow.isLoadingFees && vaultRefusal == null,
             recentBlocks = walletState.recentBlocks,
             // The block the sent payment is in, once the wallet has seen it.
