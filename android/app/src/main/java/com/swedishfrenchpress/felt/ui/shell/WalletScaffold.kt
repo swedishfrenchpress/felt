@@ -76,10 +76,10 @@ internal fun WalletScaffold(
     Scaffold(
         bottomBar = {
             // On every screen, pushed ones too, as the iPhone's tab bar stays;
-            // only restoring a wallet takes the whole screen (iOS hides it
-            // there alone). Slides away rather than blinking out.
+            // only restoring a wallet and rescanning it take the whole screen
+            // (iOS hides it there alone). Slides away rather than blinking out.
             AnimatedVisibility(
-                visible = currentRoute != Routes.SETTINGS_RESTORE,
+                visible = currentRoute != Routes.SETTINGS_RESTORE && currentRoute != Routes.SETTINGS_RESCAN,
                 enter = slideInVertically(
                     spring(
                         stiffness = Spring.StiffnessMediumLow,

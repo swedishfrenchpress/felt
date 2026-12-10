@@ -226,17 +226,19 @@ class FakeWalletEngine(
             transactions = transactions.toList(),
             receiveAddress = ReceiveAddress(unused, address(unused)),
             canRevealReceiveAddress = unusedCount() < UNUSED_ADDRESS_LIMIT,
+            unusedReceiveAddresses = (0 until revealedAddresses)
+                .filter { it !in usedAddresses }
+                .map { ReceiveAddress(it, address(it)) },
         )
     }
 
-    override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult {
+    override suspend fun fullScan(): WalletSyncResult {
         askServer()
         fullScanCount += 1
         chainAtNextScan?.also { chainAtNextScan = null }?.invoke(this)
-        // A restore's history is not news: nothing in it is announced.
-        val receipts = pendingReceipts.toList().takeIf { announceReceipts }.orEmpty()
+        // What a scan finds is not news: nothing in it is announced.
         pendingReceipts.clear()
-        return WalletSyncResult(snapshot(), receipts)
+        return WalletSyncResult(snapshot(), emptyList())
     }
 
     override suspend fun sync(): WalletSyncResult {
@@ -279,12 +281,16 @@ class FakeWalletEngine(
     /** What the server says its newest blocks are, newest first. */
     var recentBlocks: List<ChainBlock> = emptyList()
 
+    /** Runs inside the next [recentBlocks] before it answers: newest blocks that are slow to come. */
+    var beforeRecentBlocksReturn: (suspend () -> Unit)? = null
+
     /**
      * Not counted as a question in [serversAsked]: the wallet asks for blocks
      * after every sync, and the tests count the syncs.
      */
     override suspend fun recentBlocks(): List<ChainBlock> {
         if (!serverReachable) throw IOException("The server did not answer.")
+        beforeRecentBlocksReturn?.also { beforeRecentBlocksReturn = null }?.invoke()
         return recentBlocks
     }
 

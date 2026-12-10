@@ -247,6 +247,7 @@ internal fun OnboardingScreen(
 
     fun openCreatedWallet(mnemonic: String) {
         if (finishing) return
+        haptics.perform(WalletHaptic.Selection)
         scope.launch {
             finishing = true
             createError = null
@@ -282,6 +283,7 @@ internal fun OnboardingScreen(
 
     fun openRestoredWallet() {
         if (openingWallet) return
+        haptics.perform(WalletHaptic.Selection)
         openingWallet = true
         walletManager.clearError()
         handoff.begin(
@@ -436,10 +438,17 @@ internal fun OnboardingScreen(
         }
     }
 
+    // A scan that could not reach the server can go back to the words, as
+    // iOS's restore offers Back beside Try Again. While it runs, or once it
+    // has found the wallet, there is no going back.
+    val scanFailed = scanState?.failure != null && !scanState.scanning
+    val backToWords: () -> Unit = { step = OnboardingStep.RestoreInput }
+
     val canNavigateBack = step is OnboardingStep.ShowMnemonic ||
         (step is OnboardingStep.SealWallet && !sealHold.isSealed) ||
         step is OnboardingStep.RestoreMethod ||
-        step is OnboardingStep.RestoreInput
+        step is OnboardingStep.RestoreInput ||
+        (step is OnboardingStep.RestoreScan && scanFailed)
 
     BackHandler(enabled = canNavigateBack) {
         when (val current = step) {
@@ -453,6 +462,7 @@ internal fun OnboardingScreen(
                 focusManager.clearFocus()
                 step = OnboardingStep.RestoreMethod
             }
+            OnboardingStep.RestoreScan -> if (scanFailed) backToWords()
             else -> Unit
         }
     }
@@ -613,6 +623,7 @@ internal fun OnboardingScreen(
                             useBitcoinSymbol = settings.useBitcoinSymbol,
                             completing = openingWallet,
                             onGridPositioned = { stageGridRect = it },
+                            onBack = backToWords.takeIf { scanFailed },
                         )
                     }
                 }
@@ -1014,6 +1025,8 @@ private fun SealRestoreScanStage(
     useBitcoinSymbol: Boolean,
     completing: Boolean,
     onGridPositioned: (Rect) -> Unit,
+    /** Back to the words, offered once the scan has failed. */
+    onBack: (() -> Unit)? = null,
 ) {
     val appeared = rememberAppeared()
     val reducedMotion = rememberReducedMotion()
@@ -1032,7 +1045,24 @@ private fun SealRestoreScanStage(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight))
+        // The bar's room is always kept, so Back coming in moves nothing.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight),
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = onBack != null,
+                enter = fadeIn(tween(180, easing = SealEaseOut)),
+                exit = fadeOut(tween(120, easing = SealEaseOut)),
+                modifier = Modifier.padding(
+                    start = OnboardingMetrics.BarStartInset,
+                    top = OnboardingMetrics.BarTopInset,
+                ),
+            ) {
+                OnboardingBackButton(onBack = { onBack?.invoke() })
+            }
+        }
         Spacer(Modifier.weight(1f))
 
         SealCellGrid(

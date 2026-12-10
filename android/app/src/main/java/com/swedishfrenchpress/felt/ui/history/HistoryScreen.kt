@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.history
 
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import androidx.compose.runtime.setValue
@@ -68,6 +69,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.SettingsState
@@ -114,7 +116,10 @@ fun HistoryScreen(
     contentPadding: PaddingValues,
     /** Names the payments into and out of the wallet's vault as vault moves. */
     vaultManager: VaultManager? = null,
-    /** The Liquid vault, whose payments History lists with the wallet's. */
+    /**
+     * The Liquid vault: its payments are listed with the wallet's, and a pull
+     * asks it at the same time as the wallet.
+     */
     shrincsVault: ShrincsVaultController? = null,
 ) {
     val walletState by walletManager.state.collectAsState()
@@ -129,6 +134,9 @@ fun HistoryScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var refreshing by remember { mutableStateOf(false) }
+    // Opening History asks the server once, so a payment that just
+    // confirmed shows without a pull.
+    LaunchedEffect(walletManager) { walletManager.sync() }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val clock24 = DateDisplay.systemUses24HourClock
@@ -234,7 +242,12 @@ fun HistoryScreen(
                 scope.launch {
                     refreshing = true
                     try {
-                        walletManager.refresh()
+                        // The wallet and the vault are asked at the same
+                        // time: neither answer waits on the other.
+                        coroutineScope {
+                            launch { walletManager.refresh() }
+                            launch { shrincsVault?.refresh() }
+                        }
                     } finally {
                         refreshing = false
                     }

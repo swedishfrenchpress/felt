@@ -308,10 +308,10 @@ Welcome, then Create or Restore.
 ### Settings
 
 - Backup: view the seed phrase, restore, and on iPhone the optional backup
-  of the seed to iCloud Keychain (off by default). On iPhone "Rescan wallet"
-  is here too: it runs the restore's full scan again without asking for the
-  words, shows "Looking for your bitcoin" while it runs, and ends on the
-  balance. Android has no cloud
+  of the seed to iCloud Keychain (off by default). "Rescan wallet" is here
+  too: it runs the restore's full scan again without asking for the words,
+  shows "Looking for your bitcoin" while it runs, and ends on the balance.
+  Android has no cloud
   backup of the seed yet: the Cashu Me app felt was forked from did not have
   one at that point, and adding it means taking on Google's Block Store
   library. This is the one known gap between the two apps.
@@ -471,11 +471,13 @@ included, can switch in Settings to Signet
 as its backup, the same order as on Bitcoin). Regtest (a local Esplora server,
 `http://localhost:3000` unless another is set under Server) is offered only in
 a debug build running in the Simulator, the one place where localhost is the
-developer's Mac; on a phone it could never connect. A wallet left on Regtest
-opens on Bitcoin in a build that does not offer it. The choice is remembered
-across launches. Each network has its own store and its own server setting;
-the seed is the same on all of them. An address for another network is always
-rejected.
+developer's Mac; on a phone it could never connect. On Android, Regtest is
+offered in any debug build, on a phone too, since `adb reverse` lets the phone
+reach the computer's server; a release build never offers it. A wallet left on
+Regtest opens on Bitcoin in a build that does not offer it. The choice is
+remembered across launches. Each network has its own store and its own server
+setting; the seed is the same on all of them. An address for another network
+is always rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 

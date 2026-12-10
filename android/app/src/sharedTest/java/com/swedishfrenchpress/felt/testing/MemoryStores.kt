@@ -31,6 +31,7 @@ class MemoryWalletCache : WalletCache {
     private var transactions = emptyList<WalletTransaction>()
     private var firstSeen = emptyMap<String, Long>()
     override var pendingFullScanNetworks: Set<String> = emptySet()
+    private val pinnedReceiveIndices = mutableMapOf<String, Int>()
 
     override fun loadTransactions(): List<WalletTransaction> = transactions
 
@@ -44,11 +45,18 @@ class MemoryWalletCache : WalletCache {
         this.firstSeen = firstSeen
     }
 
+    override fun pinnedReceiveIndex(networkId: String): Int? = pinnedReceiveIndices[networkId]
+
+    override fun setPinnedReceiveIndex(networkId: String, index: Int?) {
+        if (index == null) pinnedReceiveIndices.remove(networkId) else pinnedReceiveIndices[networkId] = index
+    }
+
     override fun removeAllWalletData() {
         balance = 0L
         transactions = emptyList()
         firstSeen = emptyMap()
         pendingFullScanNetworks = emptySet()
+        pinnedReceiveIndices.clear()
     }
 }
 

@@ -55,12 +55,11 @@ interface WalletEngine {
     suspend fun snapshot(): WalletSnapshot
 
     /**
-     * A scan of every address, with a stop gap of 20. After a restore, whose
-     * history is not news, nothing is announced. Pull to refresh scans again
-     * with [announceReceipts], and hears of the payments that confirmed
-     * since, as a sync does.
+     * A scan of every address, with a stop gap of 20: a restore's, and
+     * Settings' Rescan wallet. What it finds is not news, so nothing in it is
+     * announced.
      */
-    suspend fun fullScan(announceReceipts: Boolean = false): WalletSyncResult
+    suspend fun fullScan(): WalletSyncResult
 
     /** A sync of the addresses the wallet has revealed so far. */
     suspend fun sync(): WalletSyncResult
@@ -167,9 +166,15 @@ data class WalletSnapshot(
      */
     val balanceSats: Long,
     val transactions: List<ChainTransaction>,
-    /** The next unused receive address. */
+    /** The next unused receive address: the lowest one nobody has paid. */
     val receiveAddress: ReceiveAddress,
     val canRevealReceiveAddress: Boolean,
+    /**
+     * Every revealed receive address nobody has paid yet, lowest first, so
+     * the wallet can tell whether the one "Use new address" gave is still
+     * unpaid.
+     */
+    val unusedReceiveAddresses: List<ReceiveAddress>,
 )
 
 data class WalletSyncResult(

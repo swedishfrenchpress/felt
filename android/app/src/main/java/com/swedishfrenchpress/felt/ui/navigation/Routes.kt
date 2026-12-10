@@ -26,6 +26,7 @@ object Routes {
     const val SETTINGS_THEME = "settings/theme"
     const val SETTINGS_BACKUP_RESTORE = "settings/backup-restore"
     const val SETTINGS_RESTORE = "settings/backup-restore/restore"
+    const val SETTINGS_RESCAN = "settings/backup-restore/rescan"
     const val SETTINGS_APP_LOCK = "settings/app-lock"
     const val SETTINGS_SERVER = "settings/server"
     const val SETTINGS_LICENSES = "settings/licenses"
