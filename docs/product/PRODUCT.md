@@ -274,9 +274,12 @@ Welcome, then Create or Restore.
   does not answer, felt asks `https://mempool.space/api` instead and stays
   with it until that one fails in its turn or five minutes have passed, when
   the default is asked first again. "Couldn't reach the server" means neither
-  could be reached. A server that connects and then goes silent counts as not
-  answering: a sync gives up after 30 seconds (a restore's scan after two
-  minutes), so a refresh always ends. A server someone set themselves is never
+  could be reached. A server that stops making headway counts as not
+  answering: a sync is allowed 30 seconds (a scan 60) plus a second for each
+  address asked about so far, so a refresh always ends and a large wallet
+  that keeps moving is not cut off. The request given up on cannot be
+  stopped, so that server is left alone until it ends. A server someone set
+  themselves is never
   swapped for another. A custom URL is checked before it is saved
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own

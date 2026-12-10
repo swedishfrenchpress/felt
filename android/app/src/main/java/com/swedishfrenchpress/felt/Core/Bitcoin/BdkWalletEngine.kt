@@ -9,6 +9,7 @@ import java.net.UnknownServiceException
 import java.net.URL
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -28,13 +29,16 @@ import org.bitcoindevkit.EsploraException
 import org.bitcoindevkit.EvictedTx
 import org.bitcoindevkit.FeeRate
 import org.bitcoindevkit.FullScanRequest
+import org.bitcoindevkit.FullScanScriptInspector
 import org.bitcoindevkit.KeychainKind
 import org.bitcoindevkit.Mnemonic
 import org.bitcoindevkit.Network
 import org.bitcoindevkit.NetworkKind
 import org.bitcoindevkit.Persister
 import org.bitcoindevkit.Psbt
+import org.bitcoindevkit.Script
 import org.bitcoindevkit.SyncRequest
+import org.bitcoindevkit.SyncScriptInspector
 import org.bitcoindevkit.Transaction
 import org.bitcoindevkit.TxBuilder
 import org.bitcoindevkit.Txid
@@ -92,6 +96,48 @@ class BdkWalletEngine(
         /** The server the client asks, for the one call BDK's client does not make. */
         var serverUrl: String,
     )
+
+    /** One round's deadline: its base wait, the addresses asked about so far, and where it is noted if given up on. */
+    private class RoundDeadline(val baseMs: Long, val asked: ScriptCount, val leftRunning: (Boolean) -> Unit)
+
+    /**
+     * Counts the addresses a round has asked the server about so far. BDK
+     * calls it from its own threads as each address's turn comes.
+     */
+    private class ScriptCount : FullScanScriptInspector, SyncScriptInspector {
+        private val asked = AtomicInteger()
+        val count: Int get() = asked.get()
+
+        override fun inspect(keychain: KeychainKind, index: UInt, script: Script) {
+            asked.incrementAndGet()
+        }
+
+        override fun inspect(script: Script, total: ULong) {
+            asked.incrementAndGet()
+        }
+    }
+
+    /**
+     * The servers a round is still running against after its deadline gave
+     * up on it (iOS `RoundsLeftRunning`). A blocking call cannot be stopped,
+     * so it runs on until BDK's client ends it. The wallet retries every few
+     * seconds while a server does not answer: without this, a slow
+     * connection would pile such calls up, each still pulling from the same
+     * server. While one runs, that server is not asked again.
+     */
+    private class RoundsLeftRunning {
+        private val counts = HashMap<String, Int>()
+
+        @Synchronized
+        fun contains(server: String): Boolean = (counts[server] ?: 0) > 0
+
+        @Synchronized
+        fun note(server: String, running: Boolean) {
+            counts[server] = ((counts[server] ?: 0) + if (running) 1 else -1).coerceAtLeast(0)
+        }
+    }
+
+    private val leftRunning = RoundsLeftRunning()
 
     /** A payment this wallet sent, and when. See [keepRecentlySent]. */
     private class SentPayment(val transaction: Transaction, val txid: String, val sentAtSeconds: Long)
@@ -178,17 +224,46 @@ class BdkWalletEngine(
      * finish by itself and what it brings back is dropped.
      */
     @Suppress("UNCHECKED_CAST")
-    private suspend fun <T> askServer(deadlineMs: Long? = null, call: () -> T): T {
+    private suspend fun <T> askServer(deadline: RoundDeadline? = null, call: () -> T): T {
         val answer = CompletableDeferred<Result<Any?>>()
         owedAnswers += answer
-        serverThreads.execute { answer.complete(runCatching { call() }) }
+        // Whether the call has ended, and whether its deadline gave up on it
+        // first. Both are settled under one lock, so a call is noted as left
+        // running before it can be noted as ended, never after.
+        val fate = object {
+            var ended = false
+            var gaveUp = false
+        }
+        serverThreads.execute {
+            val result = runCatching { call() }
+            synchronized(fate) {
+                fate.ended = true
+                if (fate.gaveUp) deadline?.leftRunning?.invoke(false)
+            }
+            answer.complete(result)
+        }
         try {
-            if (deadlineMs == null) return answer.await().getOrThrow() as T
-            // Past the deadline the round fails as the server not answering;
-            // the call is left to finish by itself and what it brings back is dropped.
-            val answered = withTimeoutOrNull(deadlineMs) { answer.await() }
-                ?: throw SocketTimeoutException("The server did not answer within $deadlineMs ms")
-            return answered.getOrThrow() as T
+            if (deadline == null) return answer.await().getOrThrow() as T
+            // The allowance grows as the round moves on, so it is looked at
+            // again each time the one it had runs out.
+            val started = System.nanoTime()
+            while (true) {
+                val leftMs = allowanceMs(deadline.baseMs, deadline.asked.count) - (System.nanoTime() - started) / 1_000_000
+                if (leftMs <= 0) break
+                val answered = withTimeoutOrNull(leftMs) { answer.await() }
+                if (answered != null) return answered.getOrThrow() as T
+            }
+            val leftBehind = synchronized(fate) {
+                if (!fate.ended) {
+                    fate.gaveUp = true
+                    deadline.leftRunning(true)
+                }
+                !fate.ended
+            }
+            // It ended in the same moment: its answer is taken after all.
+            if (!leftBehind) return answer.await().getOrThrow() as T
+            // The call cannot be stopped: it runs on, and what it brings back is dropped.
+            throw SocketTimeoutException("The server did not answer in time")
         } finally {
             owedAnswers -= answer
         }
@@ -281,22 +356,24 @@ class BdkWalletEngine(
 
     override suspend fun fullScan(announceReceipts: Boolean): WalletSyncResult = serverRound(
         announceReceipts,
-        deadlineMs = scanDeadlineMs,
-        asking = { wallet -> wallet.startFullScan().build() },
+        baseMs = scanDeadlineMs,
+        asking = { wallet, asked -> wallet.startFullScan().inspectSpksForAllKeychains(asked).build() },
         fetch = { client, request: FullScanRequest -> client.fullScan(request, STOP_GAP, PARALLEL_REQUESTS) },
     )
 
     override suspend fun sync(): WalletSyncResult = serverRound(
         announceReceipts = true,
-        deadlineMs = syncDeadlineMs,
-        asking = { wallet -> wallet.startSyncWithRevealedSpks().build() },
+        baseMs = syncDeadlineMs,
+        asking = { wallet, asked -> wallet.startSyncWithRevealedSpks().inspectSpks(asked).build() },
         fetch = { client, request: SyncRequest -> client.sync(request, PARALLEL_REQUESTS) },
     )
 
     override suspend fun syncReceiveAddress(index: Int): WalletSyncResult = serverRound(
         announceReceipts = true,
-        deadlineMs = addressDeadlineMs,
-        asking = { wallet -> wallet.startSyncWithSpkIndices(externalIndices = listOf(index.toUInt())).build() },
+        baseMs = addressDeadlineMs,
+        asking = { wallet, asked ->
+            wallet.startSyncWithSpkIndices(externalIndices = listOf(index.toUInt())).inspectSpks(asked).build()
+        },
         fetch = { client, request: SyncRequest -> client.sync(request, 1uL) },
     )
 
@@ -308,14 +385,21 @@ class BdkWalletEngine(
      */
     private suspend fun <Request> serverRound(
         announceReceipts: Boolean,
-        deadlineMs: Long,
-        asking: (Wallet) -> Request,
+        baseMs: Long,
+        asking: (Wallet, ScriptCount) -> Request,
         fetch: (EsploraClient, Request) -> Update,
     ): WalletSyncResult = inTurn { turn ->
         val current = requireSession()
         val client = current.client
-        val request = asking(current.wallet)
-        val update = askServer(deadlineMs) { fetch(client, request) }
+        val server = current.serverUrl
+        // A round given up on is still running against this server, so it is
+        // still not answering in time. Asking again would only add another
+        // call that cannot be stopped.
+        if (leftRunning.contains(server)) throw SocketTimeoutException("A round with this server is still running")
+        val asked = ScriptCount()
+        val request = asking(current.wallet, asked)
+        val deadline = RoundDeadline(baseMs, asked) { running -> leftRunning.note(server, running) }
+        val update = askServer(deadline) { fetch(client, request) }
         requireStillOpen(turn)
         current.apply(update, announceReceipts)
     }
@@ -941,18 +1025,26 @@ class BdkWalletEngine(
         private const val SERVER_TIMEOUT_SECONDS = 30uL
 
         /**
-         * The longest felt waits for one round with the server before it
-         * gives up on it (iOS `WalletEngine.syncDeadline`). The client's own
-         * timeout does not end a connection that opened and then went silent
-         * (a stalled network path): that one waited for minutes, holding the
-         * wallet's turn, so every later sync and the newest blocks waited
-         * behind it. Past this deadline the round fails as the server not
-         * answering, and the wallet can ask another. A scan asks about many
-         * more addresses, so it gets longer. Changed by tests only.
+         * How long felt waits for one round with the server before it gives
+         * up on it (iOS `WalletEngine.syncDeadline`). The client limits each
+         * request (30 s), not a round, and a round is many requests: on a
+         * connection where each one crawls but gets through, a sync ran for
+         * minutes, holding the wallet's turn, so every later sync and the
+         * newest blocks waited behind it.
+         *
+         * A round is allowed a base wait plus [DEADLINE_PER_SCRIPT_MS] for
+         * every address the server has been asked about so far. A large
+         * wallet that keeps moving is never cut off; a round that stalls or
+         * crawls is. Past its allowance the round fails as the server not
+         * answering, and the wallet can ask another. Changed by tests only.
          */
         @Volatile internal var syncDeadlineMs = 30_000L
-        @Volatile internal var scanDeadlineMs = 120_000L
+        @Volatile internal var scanDeadlineMs = 60_000L
         @Volatile internal var addressDeadlineMs = 15_000L
+        internal const val DEADLINE_PER_SCRIPT_MS = 1_000L
+
+        /** The wait a round is allowed once the server has been asked about [scripts] addresses. */
+        internal fun allowanceMs(baseMs: Long, scripts: Int): Long = baseMs + DEADLINE_PER_SCRIPT_MS * scripts
         private const val BLOCKS_TIMEOUT_MS = 15_000
 
         /** Checking a server the user typed in: an answer or not, promptly. */

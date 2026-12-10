@@ -1,9 +1,11 @@
 import XCTest
 @testable import felt
 
-/// A server whose connection opens and then goes silent: the round with it
-/// ends at felt's own deadline, the wallet's turn is free again, and the
-/// wallet asks its other server. A stand-in server is kept only for a while.
+/// A server that takes a request and does not answer in time: the round with
+/// it ends at felt's own deadline, the wallet's turn is free again, and the
+/// wallet asks its other server. The deadline grows with the addresses asked
+/// about, the server is left alone while a round given up on still runs, and
+/// a stand-in server is kept only for a while.
 @MainActor
 final class ServerDeadlineTests: XCTestCase {
     private var servers: [FakeEsploraServer] = []
@@ -21,11 +23,13 @@ final class ServerDeadlineTests: XCTestCase {
         keychain = KeychainService(serviceName: "com.swedishfrenchpress.felt.tests.\(id)")
         WalletEngine.syncDeadline = .milliseconds(400)
         WalletEngine.scanDeadline = .milliseconds(400)
+        WalletEngine.deadlinePerScript = .milliseconds(10)
     }
 
     override func tearDown() async throws {
         WalletEngine.syncDeadline = .seconds(30)
-        WalletEngine.scanDeadline = .seconds(120)
+        WalletEngine.scanDeadline = .seconds(60)
+        WalletEngine.deadlinePerScript = .seconds(1)
         WalletManager.standInLifetime = 5 * 60
         // Lets anything still held go, so no test leaves a request behind.
         servers.forEach { $0.stop() }
@@ -81,6 +85,45 @@ final class ServerDeadlineTests: XCTestCase {
         XCTAssertTrue(next, "The next sync waited behind the one that never ended")
     }
 
+    func testARoundsWaitGrowsWithTheAddressesAskedAbout() {
+        WalletEngine.deadlinePerScript = .seconds(1)
+        XCTAssertEqual(WalletEngine.allowance(base: .seconds(30), scripts: 0), .seconds(30))
+        XCTAssertEqual(WalletEngine.allowance(base: .seconds(30), scripts: 4), .seconds(34))
+        // A wallet with hundreds of addresses is given the time to ask about them all.
+        XCTAssertEqual(WalletEngine.allowance(base: .seconds(60), scripts: 600), .seconds(660))
+    }
+
+    func testAServerIsNotAskedAgainWhileARoundGivenUpOnStillRuns() async throws {
+        let silent = try server(holding: true)
+        let engine = WalletEngine()
+        _ = try await engine.open(
+            mnemonic: TestWallet.mnemonic, network: .regtest, storage: .inMemory, serverURL: silent.url
+        )
+        _ = try? await engine.sync()
+        let askedSoFar = silent.requests.count
+        XCTAssertGreaterThan(askedSoFar, 0)
+
+        // The first round is still waiting on the server. A second is refused at once.
+        let started = Date()
+        do {
+            _ = try await engine.sync()
+            XCTFail("A server with a round still running against it was asked again")
+        } catch {
+            XCTAssertEqual(error as? WalletError, .serverUnreachable)
+        }
+        XCTAssertLessThan(Date().timeIntervalSince(started), 0.3, "It waited instead of refusing at once")
+        XCTAssertEqual(silent.requests.count, askedSoFar, "No new request reached the server")
+
+        // The server answers, the first round ends, and the server is asked again.
+        silent.release()
+        var synced = false
+        for _ in 0..<200 where !synced {
+            synced = (try? await engine.sync()) != nil
+            if !synced { try await Task.sleep(for: .milliseconds(50)) }
+        }
+        XCTAssertTrue(synced, "The server stayed shut out after its round had ended")
+    }
+
     func testAWalletWhoseServerGoesSilentIsAnsweredByTheBackup() async throws {
         let silent = try server(holding: true)
         let backup = try server()
@@ -95,6 +138,10 @@ final class ServerDeadlineTests: XCTestCase {
     }
 
     func testAStandInGivesWayToTheWalletsOwnServerOnceItIsOld() async throws {
+        // Not about deadlines: the wallet's own server fails by hanging up,
+        // and no round may be left running against it.
+        WalletEngine.syncDeadline = .seconds(30)
+        WalletEngine.scanDeadline = .seconds(60)
         let own = try server()
         let backup = try server()
         let manager = makeManager(own: own.url, backup: backup.url)

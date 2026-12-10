@@ -98,16 +98,29 @@ actor WalletEngine {
     /// server's next one, so a long wait here is a long stall before the
     /// wallet turns to its other server.
     private static let requestTimeoutSeconds: UInt64 = 15
-    /// The longest felt waits for one round with the server before it gives
-    /// up on it. BDK's client times out a request that gets no answer, but
-    /// not one on a connection that opened and then went silent (a stalled
-    /// network path): that one waited for minutes, holding the wallet's turn,
-    /// so every later refresh waited behind it. Past this deadline the round
-    /// fails as the server not answering, and the wallet can ask another.
-    /// A scan asks about many more addresses, so it gets longer.
+    /// How long felt waits for one round with the server before it gives up
+    /// on it. BDK's client limits each request (`requestTimeoutSeconds`), not
+    /// a round, and a round is many requests: on a connection where each one
+    /// crawls but gets through, a sync ran for minutes, holding the wallet's
+    /// turn, so every later refresh waited behind it.
+    ///
+    /// A round is allowed a base wait plus `deadlinePerScript` for every
+    /// address the server has been asked about so far. A large wallet that
+    /// keeps moving is never cut off; a round that stalls or crawls is. Past
+    /// its allowance the round fails as the server not answering, and the
+    /// wallet can ask another. Changed by tests only.
     nonisolated(unsafe) static var syncDeadline: Duration = .seconds(30)
-    nonisolated(unsafe) static var scanDeadline: Duration = .seconds(120)
+    nonisolated(unsafe) static var scanDeadline: Duration = .seconds(60)
     nonisolated(unsafe) static var addressDeadline: Duration = .seconds(15)
+    nonisolated(unsafe) static var deadlinePerScript: Duration = .seconds(1)
+
+    /// The wait a round is allowed once the server has been asked about `scripts` addresses.
+    static func allowance(base: Duration, scripts: Int) -> Duration {
+        base + deadlinePerScript * scripts
+    }
+
+    /// Where a round given up on is noted for as long as it runs on.
+    private let leftRunning = RoundsLeftRunning()
     /// How long a payment this wallet sent is kept whatever a sync says.
     private static let sentGrace: TimeInterval = 120
 
@@ -320,21 +333,17 @@ actor WalletEngine {
     ///
     /// With a deadline, the caller is answered by whichever comes first: the
     /// server, or the deadline as `serverUnreachable`. A call past its
-    /// deadline is left to finish on its own; what it says then is dropped.
+    /// deadline cannot be stopped: it runs on, and what it says then is dropped.
     private static func askServer<Answer: Sendable>(
-        within deadline: Duration? = nil,
+        within deadline: RoundDeadline? = nil,
         _ call: @escaping @Sendable () throws -> Answer
     ) async throws -> Answer {
         try await withCheckedThrowingContinuation { continuation in
-            let answer = AnswerOnce(continuation)
+            let answer = AnswerOnce(continuation, leftRunning: deadline?.leftRunning)
             serverQueue.async {
-                answer.resume(with: Result { try call() })
+                answer.finish(with: Result { try call() })
             }
-            if let deadline {
-                serverQueue.asyncAfter(deadline: .now() + deadline.timeInterval) {
-                    answer.resume(with: .failure(WalletError.serverUnreachable))
-                }
-            }
+            deadline?.watch(answer)
         }
     }
 
@@ -450,7 +459,7 @@ actor WalletEngine {
     func fullScan() async throws -> WalletSnapshot {
         try await serverRound(
             within: Self.scanDeadline,
-            asking: { try $0.startFullScan().build() },
+            asking: { try $0.startFullScan().inspectSpksForAllKeychains(inspector: $1).build() },
             fetch: { client, request in
                 try client.fullScan(
                     request: request,
@@ -465,7 +474,7 @@ actor WalletEngine {
     func sync() async throws -> WalletSnapshot {
         try await serverRound(
             within: Self.syncDeadline,
-            asking: { try $0.startSyncWithRevealedSpks().build() },
+            asking: { try $0.startSyncWithRevealedSpks().inspectSpks(inspector: $1).build() },
             fetch: { client, request in
                 try client.sync(request: request, parallelRequests: Self.parallelRequests)
             }
@@ -478,7 +487,8 @@ actor WalletEngine {
         try await serverRound(
             within: Self.addressDeadline,
             asking: {
-                try $0.startSyncWithSpkIndices(externalIndices: [index], internalIndices: []).build()
+                try $0.startSyncWithSpkIndices(externalIndices: [index], internalIndices: [])
+                    .inspectSpks(inspector: $1).build()
             },
             fetch: { client, request in
                 try client.sync(request: request, parallelRequests: 1)
@@ -494,15 +504,24 @@ actor WalletEngine {
     /// waited on. The answer then belongs to no wallet: it is dropped, never
     /// applied to whatever is open now, and nothing is written to disk.
     private func serverRound<Request: Sendable>(
-        within deadline: Duration,
-        asking question: (Wallet) throws -> Request,
+        within base: Duration,
+        asking question: (Wallet, ScriptCount) throws -> Request,
         fetch: @escaping @Sendable (EsploraClient, Request) throws -> Update
     ) async throws -> WalletSnapshot {
         do {
             let turn = try await takeTurn()
             defer { endTurn(turn) }
             let client = try requireClient()
-            let request = try question(requireWallet())
+            let server = serverURL ?? ""
+            // A round given up on is still running against this server, so it
+            // is still not answering in time. Asking again would only add
+            // another call that cannot be stopped.
+            guard !leftRunning.contains(server) else { throw WalletError.serverUnreachable }
+            let asked = ScriptCount()
+            let request = try question(requireWallet(), asked)
+            let deadline = RoundDeadline(base: base, asked: asked) { [leftRunning] running in
+                leftRunning.note(server, running: running)
+            }
             let answer = try await Self.askServer(within: deadline) { try fetch(client, request) }
             guard session == turn else { throw WalletError.notInitialized }
             try apply(answer)
@@ -1158,22 +1177,110 @@ private struct FirstSeenStore {
     }
 }
 
-/// Resumes a continuation once: the first of the server's answer and the
-/// deadline wins, and the other is ignored.
+/// Answers a continuation once: the first of the server's answer and the
+/// deadline wins. When the deadline wins the call runs on; `leftRunning` is
+/// told so, and told again when the call ends. Both are said under one lock,
+/// so the second never comes before the first.
 private final class AnswerOnce<Answer: Sendable>: @unchecked Sendable {
     private var continuation: CheckedContinuation<Answer, Error>?
+    private var gaveUp = false
+    private let leftRunning: (@Sendable (Bool) -> Void)?
     private let lock = NSLock()
 
-    init(_ continuation: CheckedContinuation<Answer, Error>) {
+    init(_ continuation: CheckedContinuation<Answer, Error>, leftRunning: (@Sendable (Bool) -> Void)?) {
         self.continuation = continuation
+        self.leftRunning = leftRunning
     }
 
-    func resume(with result: Result<Answer, Error>) {
+    var isWaiting: Bool { lock.withLock { continuation != nil } }
+
+    /// The call has ended, with an answer or an error.
+    func finish(with result: Result<Answer, Error>) {
         lock.lock()
         let waiting = continuation
         continuation = nil
+        if gaveUp { leftRunning?(false) }
         lock.unlock()
         waiting?.resume(with: result)
+    }
+
+    /// The deadline has passed with the call still running.
+    func giveUp() {
+        lock.lock()
+        let waiting = continuation
+        continuation = nil
+        if waiting != nil {
+            gaveUp = true
+            leftRunning?(true)
+        }
+        lock.unlock()
+        waiting?.resume(throwing: WalletError.serverUnreachable)
+    }
+}
+
+/// One round's deadline: its base wait, the addresses asked about so far,
+/// and where the round is noted if it is given up on.
+private struct RoundDeadline: Sendable {
+    let base: Duration
+    let asked: ScriptCount
+    let leftRunning: @Sendable (Bool) -> Void
+
+    /// Not the queue the blocking calls run on: a deadline must fire even
+    /// when every thread of that one is waiting on a server.
+    private static let clock = DispatchQueue(
+        label: "com.swedishfrenchpress.felt.wallet-deadline", qos: .userInitiated
+    )
+
+    /// Gives up on the call once it has used its allowance. The allowance
+    /// grows as the round moves on, so it is looked at again each time the
+    /// one it had runs out.
+    func watch<Answer>(_ answer: AnswerOnce<Answer>, since started: ContinuousClock.Instant = .now) {
+        let allowed = WalletEngine.allowance(base: base, scripts: asked.count)
+        let left = allowed - (ContinuousClock.now - started)
+        guard left > .zero else {
+            answer.giveUp()
+            return
+        }
+        Self.clock.asyncAfter(deadline: .now() + left.timeInterval) {
+            guard answer.isWaiting else { return }
+            watch(answer, since: started)
+        }
+    }
+}
+
+/// Counts the addresses a round has asked the server about so far. BDK calls
+/// it from its own threads as each address's turn comes.
+private final class ScriptCount: FullScanScriptInspector, SyncScriptInspector, @unchecked Sendable {
+    private let lock = NSLock()
+    private var asked = 0
+
+    var count: Int { lock.withLock { asked } }
+
+    func inspect(keychain: KeychainKind, index: UInt32, script: Script) {
+        lock.withLock { asked += 1 }
+    }
+
+    func inspect(script: Script, total: UInt64) {
+        lock.withLock { asked += 1 }
+    }
+}
+
+/// The servers a round is still running against after its deadline gave up
+/// on it. A blocking call cannot be stopped, so it runs on until BDK's client
+/// ends it. The wallet retries every few seconds while a server does not
+/// answer: without this, a slow connection would pile such calls up, each
+/// still pulling from the same server. While one runs, that server is not
+/// asked again.
+private final class RoundsLeftRunning: @unchecked Sendable {
+    private let lock = NSLock()
+    private var counts: [String: Int] = [:]
+
+    func contains(_ server: String) -> Bool {
+        lock.withLock { (counts[server] ?? 0) > 0 }
+    }
+
+    func note(_ server: String, running: Bool) {
+        lock.withLock { counts[server] = max(0, (counts[server] ?? 0) + (running ? 1 : -1)) }
     }
 }
 
