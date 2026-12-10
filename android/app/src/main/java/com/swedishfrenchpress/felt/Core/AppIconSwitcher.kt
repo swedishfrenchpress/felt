@@ -11,6 +11,11 @@ import android.content.pm.PackageManager
  * The active alias is enabled before the previous one is disabled so the launcher
  * always sees an enabled entry, and [PackageManager.DONT_KILL_APP] keeps the
  * Settings screen open while the home screen refreshes in the background.
+ *
+ * Android closes a task whose launch entry is turned off, so the aliases
+ * open LauncherActivity, which hands off to MainActivity in a task of its
+ * own. felt's task never starts from an alias, and switching leaves it open.
+ * Recents shows MainActivity's own icon, the plain felt one, in every theme.
  */
 object AppIconSwitcher {
     private const val ALIAS_BLOCKS = "com.swedishfrenchpress.felt.App.LauncherBlocks"

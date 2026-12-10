@@ -44,6 +44,16 @@
             </intent-filter>
         </activity>
 
+        <!-- What the home screen icon opens: it hands the launch to MainActivity
+             in felt's own task and closes, so turning an icon off when the theme
+             changes never closes felt. Its own affinity keeps it out of that task. -->
+        <activity
+            android:name=".App.LauncherActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="${applicationId}.launcher"
+            android:theme="@android:style/Theme.NoDisplay" />
         <!-- One launcher entry per theme so picking Blocks or Tulip in Settings
              changes the home screen icon (AppIconSwitcher). -->
         <activity-alias
@@ -53,7 +63,7 @@
             android:icon="@mipmap/ic_launcher"
             android:label="@string/app_name"
             android:roundIcon="@mipmap/ic_launcher_round"
-            android:targetActivity=".App.MainActivity">
+            android:targetActivity=".App.LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -67,7 +77,7 @@
             android:icon="@mipmap/ic_launcher_tulip"
             android:label="@string/app_name"
             android:roundIcon="@mipmap/ic_launcher_tulip_round"
-            android:targetActivity=".App.MainActivity">
+            android:targetActivity=".App.LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
