@@ -51,7 +51,8 @@ amount you could lose.
 - **Choose your server.** felt asks a public server about your addresses and
   switches to a second one when the first does not answer. You can pick another
   from a list or use your own, which keeps your addresses to yourself.
-- **Choose your network.** Bitcoin, Signet or Regtest, in every build.
+- **Choose your network.** Bitcoin or Signet, in every build. Developers also
+  get Regtest in the Simulator.
 - **Choose a look.** On iPhone, the Tulip theme draws every block as a bud or a
   bloom, with an app icon to match.
 

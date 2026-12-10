@@ -43,15 +43,18 @@ final class BitcoinNetworkTests: XCTestCase {
         return (manager, settings)
     }
 
-    func testEveryNetworkIsOffered() {
+    /// The tests run a debug build in the Simulator, the one place Regtest is
+    /// offered.
+    func testEveryNetworkIsOfferedInTheSimulator() {
+        XCTAssertTrue(BitcoinNetwork.offersRegtest)
         XCTAssertEqual(BitcoinNetwork.available, [.bitcoin, .signet, .regtest])
     }
 
-    /// The tests run a debug build, where the networks were always offered.
-    /// What keeps a release build the same is that nothing about the choice
-    /// is compiled for one kind of build only: not the list of networks, and
-    /// not its row in Settings.
-    func testTheNetworkChoiceIsNotCompiledForDebugBuildsOnly() throws {
+    /// The tests run a debug build, so what keeps a release build right is in
+    /// the source. Bitcoin and Signet are offered in every build, and the only
+    /// condition on the list is the one that keeps Regtest to the Simulator.
+    /// The Network row in Settings is in every build.
+    func testOnlyRegtestDependsOnTheBuild() throws {
         let app = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()   // feltTests
             .deletingLastPathComponent()   // ios
@@ -65,7 +68,17 @@ final class BitcoinNetworkTests: XCTestCase {
         let network = try String(
             contentsOf: app.appendingPathComponent("Core/Bitcoin/BitcoinNetwork.swift"), encoding: .utf8
         )
-        XCTAssertFalse(network.contains("#if"), "The networks on offer must not depend on the build")
+        let conditions = network.split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { $0.hasPrefix("#if") }
+        XCTAssertEqual(
+            conditions, ["#if DEBUG && targetEnvironment(simulator)"],
+            "Only Regtest may depend on the build"
+        )
+        XCTAssertTrue(
+            network.contains("offersRegtest ? allCases : [.bitcoin, .signet]"),
+            "Bitcoin and Signet must be offered in every build"
+        )
 
         let settings = try String(
             contentsOf: app.appendingPathComponent("Views/Settings/SettingsView.swift"), encoding: .utf8

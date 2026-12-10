@@ -2,7 +2,7 @@ import BitcoinDevKit
 import Foundation
 
 /// The chain the wallet lives on: Bitcoin, or Signet or a local Regtest, whose
-/// coins are worth nothing. Every build can switch between them in Settings.
+/// coins are worth nothing. Settings offers the ones in `available`.
 enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     case bitcoin
     case signet
@@ -87,8 +87,23 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
     /// One SQLite file per network, so switching never mixes chains.
     var databaseFilename: String { "wallet-\(rawValue).sqlite" }
 
-    /// The networks the Network setting offers: all of them, in every build.
-    static var available: [BitcoinNetwork] { allCases }
+    /// The networks the Network setting offers. Bitcoin and Signet are in
+    /// every build. Regtest is only in a debug build running in the Simulator:
+    /// its server runs on the developer's Mac, and only the Simulator reaches
+    /// the Mac as localhost. On a phone it could never connect.
+    static var available: [BitcoinNetwork] {
+        offersRegtest ? allCases : [.bitcoin, .signet]
+    }
+
+    /// Whether this build offers Regtest. A wallet left on Regtest by an
+    /// earlier build opens on Bitcoin in one that does not.
+    static var offersRegtest: Bool {
+        #if DEBUG && targetEnvironment(simulator)
+        true
+        #else
+        false
+        #endif
+    }
 }
 
 /// A public Esplora server, as the Server screen names it.

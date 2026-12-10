@@ -275,9 +275,10 @@ Welcome, then Create or Restore.
   ("Couldn't connect to this server"), and "Use default" restores it. The
   screen explains: "felt asks this server about your addresses. Use your own
   server for more privacy."
-- Network: Bitcoin, Signet or Regtest, offered in every build. Bitcoin unless
-  another is chosen. Each network has its own wallet store and its own server;
-  the seed stays the same, and switching back shows the wallet as it was.
+- Network: Bitcoin or Signet, offered in every build, and Regtest in a debug
+  build in the Simulator only. Bitcoin unless another is chosen. Each network
+  has its own wallet store and its own server; the seed stays the same, and
+  switching back shows the wallet as it was.
 - Delete wallet.
 
 ## Wallet rules
@@ -398,11 +399,14 @@ Signet server offered to a Bitcoin wallet is refused like an unreachable one.
 
 **Networks.** Bitcoin mainnet unless another is chosen. Every build, release
 included, can switch in Settings to Signet
-(`https://mempool.space/signet/api`) or Regtest (a local Esplora server,
-`http://localhost:3000` unless another is set under Server). The choice is
-remembered across launches. Each network has its own store and its own server
-setting; the seed is the same on all of them. An address for another network
-is always rejected.
+(`https://mempool.space/signet/api`). Regtest (a local Esplora server,
+`http://localhost:3000` unless another is set under Server) is offered only in
+a debug build running in the Simulator, the one place where localhost is the
+developer's Mac; on a phone it could never connect. A wallet left on Regtest
+opens on Bitcoin in a build that does not offer it. The choice is remembered
+across launches. Each network has its own store and its own server setting;
+the seed is the same on all of them. An address for another network is always
+rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 

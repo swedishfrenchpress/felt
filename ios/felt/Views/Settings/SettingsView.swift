@@ -208,7 +208,8 @@ struct SettingsView: View {
         .accessibilityIdentifier("settings-currency")
     }
 
-    /// The chain the wallet runs on, in every build.
+    /// The chain the wallet runs on. The row is in every build; the networks
+    /// it offers are `BitcoinNetwork.available`.
     private var networkRow: some View {
         Menu {
             Picker("Network", selection: Binding(
