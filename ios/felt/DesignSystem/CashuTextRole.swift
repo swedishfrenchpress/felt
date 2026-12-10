@@ -26,6 +26,11 @@ struct CashuTextRole: Equatable {
     /// Tabular figures; also opts into the `.numericText` digit transition when
     /// applied via `cashuAmount(_:value:)` (omitted by `amountRow`, which autoscales).
     var isNumeric: Bool = false
+    /// A numeric role whose figures keep their own widths. The display
+    /// amounts take it: at 64 pt a tabular 1 stands in a full digit's room,
+    /// with a hole either side. Rows and keys stay tabular, where figures
+    /// line up in a column.
+    var proportionalFigures: Bool = false
     var uppercase: Bool = false
     var lineLimit: Int? = nil
     var minimumScaleFactor: CGFloat = 1
@@ -75,7 +80,7 @@ struct CashuTextRole: Equatable {
         case .hero:
             fonts.font(face, size: pointSize, weight: weight)
         }
-        return isNumeric ? base.monospacedDigit() : base
+        return isNumeric && !proportionalFigures ? base.monospacedDigit() : base
     }
 }
 
@@ -110,6 +115,7 @@ extension CashuTextRole {
         weight: .semibold,
         trackingKey: \.amountHero,
         isNumeric: true,
+        proportionalFigures: true,
         lineLimit: 1,
         minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
@@ -119,6 +125,7 @@ extension CashuTextRole {
         weight: .semibold,
         trackingKey: \.amountConfirm,
         isNumeric: true,
+        proportionalFigures: true,
         lineLimit: 1,
         minimumScaleFactor: CashuTextRole.heroScaleFloor
     )
@@ -128,6 +135,7 @@ extension CashuTextRole {
         weight: .semibold,
         trackingKey: \.amountCompact,
         isNumeric: true,
+        proportionalFigures: true,
         lineLimit: 1,
         minimumScaleFactor: CashuTextRole.heroScaleFloor
     )

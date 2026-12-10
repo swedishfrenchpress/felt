@@ -81,6 +81,33 @@ enum FeltMotion {
     /// ready (the Tulip look): slower than the scene, so it follows it.
     static let printIn: Animation = .easeOut(duration: 0.7)
 
+    // MARK: The Send tab (DESIGN.md §6, animation 12)
+
+    /// The window's block shrinking into the recipient's mark, the address
+    /// coming to sit beside it, and both going back. The strong ease-out: it
+    /// follows a read, so it starts at once and settles. The same 0.3 s as
+    /// the faces trading places under it (`SharedAxis`), so the page turns on
+    /// one clock. Only scale and offset move.
+    static let markCarry: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.3)
+    /// The page under the mark arriving: the amount, Max and the keypad. The
+    /// address crosses where the amount stands on its way up, and is within a
+    /// few points of home by 0.14 s; the page waits that long, then fades in
+    /// to finish with the carry. Opacity only, so Reduce Motion keeps it.
+    static let payFaceIn: Animation = .easeOut(duration: 0.16).delay(0.14)
+    /// The Max capsule filling with ink, or emptying: its fill and its words
+    /// trade light for dark. The strong ease-out, so they pass each other
+    /// inside the first frame or two. On a spring's soft start the words sat
+    /// grey on grey for several frames.
+    static let inkFlip: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.2)
+    /// A read code's cells searching, then settling into the address's own
+    /// code: how long the last cell waits, and how long each takes to settle.
+    static let codeSettleSpread: TimeInterval = 0.26
+    static let codeSettleCell: TimeInterval = 0.14
+    /// How long a read address is held under its code before the page turns:
+    /// long enough to be seen read, not long enough to wait on. The keypad
+    /// cannot be used until it is over, so it is kept short.
+    static let readHold: Duration = .milliseconds(500)
+
     // MARK: Sections that open
 
     /// A section opening or folding in place, its content fading in as it grows.

@@ -64,7 +64,7 @@ final class BombadilRegressionUITests: UITestBase {
         XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
     }
 
-    func testSendUsingMaxStaysCenteredAndInsideViewportAtAccessibilityXXL() {
+    func testSendMaxMovesNothingAndStaysInsideViewportAtAccessibilityXXL() {
         app.launchEnvironment = launchEnvironment(for: .seededWallet)
         app.launchEnvironment["UITEST_SAMPLE_ACTIVITY"] = "worst"
         app.launchArguments += [
@@ -74,30 +74,33 @@ final class BombadilRegressionUITests: UITestBase {
         waitForMainTab()
 
         tapTab("Send")
+        enterSendAddress()
         let maxBtn = app.buttons["send-max"]
-        let avail = app.descendants(matching: .any)["send-available-balance"]
+        let amount = screen("send-amount")
         XCTAssertTrue(maxBtn.waitForExistence(timeout: 10))
-        XCTAssertTrue(avail.waitForExistence(timeout: 5))
+        XCTAssertTrue(amount.waitForExistence(timeout: 5))
 
-        let beforeAvail = avail.frame
+        let beforeAmount = amount.frame
         let beforeMax = maxBtn.frame
         tapWhenReady(maxBtn)
 
-        let usingMax = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value == 'Using Max'"),
+        let on = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value BEGINSWITH 'On'"),
             object: maxBtn
         )
-        XCTAssertEqual(XCTWaiter.wait(for: [usingMax], timeout: 5), .completed)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed)
 
-        let afterAvail = avail.frame
+        let afterAmount = amount.frame
         let afterMax = maxBtn.frame
         let viewport = app.frame
 
-        XCTAssertLessThanOrEqual(abs(beforeAvail.minX - afterAvail.minX), 2, "Available balance must not shift X")
-        XCTAssertLessThanOrEqual(abs(beforeAvail.minY - afterAvail.minY), 2, "Available balance must not shift Y")
-        XCTAssertLessThanOrEqual(abs(beforeMax.midX - afterMax.midX), 2, "Max button must stay centered when toggling to Using Max")
-        XCTAssertLessThanOrEqual(abs(afterMax.midX - viewport.midX), 16, "Stacked Using Max should be centered in viewport")
-        XCTAssertLessThanOrEqual(afterMax.maxX, viewport.maxX - 8, "Using Max must stay inside viewport")
+        XCTAssertLessThanOrEqual(abs(beforeAmount.minX - afterAmount.minX), 2, "The amount keeps its margin: \(beforeAmount) to \(afterAmount)")
+        // The whole balance is a longer number, set smaller to fit its line,
+        // so its top edge moves. The line it stands on does not.
+        XCTAssertLessThanOrEqual(abs(beforeAmount.midY - afterAmount.midY), 2, "The amount keeps its line: \(beforeAmount) to \(afterAmount)")
+        XCTAssertLessThanOrEqual(abs(beforeMax.minX - afterMax.minX), 2, "Max keeps its leading edge when it turns on")
+        XCTAssertLessThanOrEqual(abs(beforeMax.minY - afterMax.minY), 2, "Max keeps its line when it turns on: \(beforeMax) to \(afterMax)")
+        XCTAssertLessThanOrEqual(afterMax.maxX, viewport.maxX - 8, "Max must stay inside viewport: \(afterMax)")
     }
 
     func testReceiveAddressDoesNotOverlapBottomActionsAtAccessibilityXXL() {

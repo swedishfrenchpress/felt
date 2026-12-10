@@ -13,6 +13,9 @@ struct GroupedAddressText: View {
     /// While the copy reading runs, when it started: each group lights in turn,
     /// a soft fill behind it and its ink at full strength, then settles back.
     var readingStart: Date? = nil
+    /// The mono role the address is set in: the display size under a code,
+    /// a smaller one where it sits beside the recipient's mark on the Send tab.
+    var role: CashuTextRole = .monoDisplay
 
     static let groupSize = 4
     /// Groups per line, widest first. The first that fits the width is used.
@@ -43,7 +46,7 @@ struct GroupedAddressText: View {
                     } ?? 0
                 }
                 line(rows[row], lifts: lifts)
-                    .cashuText(.monoDisplay)
+                    .cashuText(role)
                     .background(alignment: .topLeading) {
                         if lifts.contains(where: { $0 > 0 }) {
                             highlights(rows[row], lifts: lifts)

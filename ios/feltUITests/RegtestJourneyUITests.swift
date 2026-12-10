@@ -40,12 +40,10 @@ final class RegtestJourneyUITests: UITestBase {
         saveScreenshot("90-regtest-wallet")
 
         tapTab("Send")
+        enterSendAddress(destination)
         XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
         for key in ["1", "0", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
         tapWhenReady(app.buttons["send-continue"])
-        let field = app.textFields["send-to-field"]
-        focusTextField(field)
-        field.typeText(destination)
 
         // Regtest has no fee estimates, so the review is built at fixed rates.
         let commit = app.buttons["send-commit"]

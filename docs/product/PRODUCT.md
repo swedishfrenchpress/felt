@@ -51,8 +51,10 @@ for an error, and a muted clock badge for pending.
 
 1. **Native before novel.** Use the platform's pattern when one fits.
 2. **Restraint scales further than flourish.** Default to quiet.
-3. **Numbers are sacred.** Balances, amounts and fees use tabular figures and
-   numeric transitions. A balance never jumps frames.
+3. **Numbers are sacred.** Amounts in rows, columns and on the keypad use
+   tabular figures, so they line up and hold still. The big display amounts
+   use proportional figures, so a 1 does not stand in a full digit's room.
+   Both change with numeric transitions. A balance never jumps frames.
 4. **Quiet pending, clear final.** Pending states are muted so confirmed states
    land with weight. A confirmed incoming payment is the only green thing on
    its row.
@@ -75,6 +77,7 @@ where they can they show live data.
 | Wallet tab, no activity yet | The newest blocks and the upcoming one, live, no words |
 | Quantum vault, nothing in it | The padlock grid, open |
 | History, no activity, no results, no matches | The system glyph, with a title and a line |
+| Send tab | The glass block with the camera live in its face. Once an address is read, its own code in cells, then the recipient's small mark |
 | Send tab, nothing to spend | An empty glass block with the Send arrow in its cells, with a title and a line |
 
 A picture that shows live data stands alone. One that shows no data keeps its
@@ -118,7 +121,8 @@ There is no History tab and no Mints tab.
   labels.
 
 Settings (gear) and Scan (viewfinder) stay in the Wallet tab's top corners,
-where Cashu Me has them. The Send tab also has a Scan button in its top bar.
+where Cashu Me has them. The Send tab has no Scan button: its block is the
+camera.
 
 ## Screens
 
@@ -158,19 +162,36 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
 
 ### Send tab
 
-Amount first, then the address, then a review.
+The address first, then the amount, then a review. That is the order an
+on-chain payment is made in: it starts from an address someone gave, and an
+address cannot ask for an amount. The steps are one page with Back between
+them. Nothing opens over the page except the field to type an address in.
 
-1. **Amount.** The tab itself shows the amount hero, the fiat line and the
-   keypad, with Max and a Continue button. Continue is disabled at zero and
+1. **The window.** The tab opens on felt's glass block with the camera live in
+   its face, the mirror of the Receive tab's code: Receive shows a code to be
+   read, Send looks for one. Under it, "Scan a code or paste an address".
+   Where Receive has Copy and Share, Send has Paste and Enter address. Paste
+   reads the clipboard only when it is tapped. Enter address opens a sheet
+   with the address field. What is scanned, pasted or typed and is not an
+   address is said under the block for two seconds ("Not a Bitcoin address",
+   "This address is for a different Bitcoin network"), and the camera looks
+   again. With camera access off the block shows a drawn code, the line says
+   so, and a tap on the block opens Settings. With nothing spendable, the
+   window gives way to the empty state, "No Bitcoin to Send".
+2. **The address, read.** The block shows the address's own code, and the
+   whole address appears under it in groups of four, for half a second, so it
+   is seen to have been read. A tap on the page turns it sooner. Then the
+   block shrinks into the recipient's
+   mark at the top of the page, with the address whole beside it. This is
+   where the address is checked, so it is never cut short. A tap on the mark
+   goes back to the window for another address and keeps the amount.
+3. **Amount.** Under the mark, on its left margin: the amount and its
+   conversion, Max, the keypad and Continue. Continue is disabled at zero and
    when the amount is more than the spendable balance, with the note "Not
-   enough bitcoin". With nothing spendable, the amount stays at zero and the
-   keypad gives way to an empty state, "No Bitcoin to Send", with "Enter an
-   amount" in Continue's place to bring the keypad back.
-2. **Send to.** A sheet with the address field, the clipboard suggestion, and
-   "Scan QR code". An invalid entry says "Not a Bitcoin address". An address
-   for another network says "This address is for a different Bitcoin network".
-3. **Review.** The same sheet cross-fades to the review face: To, Amount,
-   Network fee, Total. Tapping Network fee offers three speeds:
+   enough bitcoin" in the conversion's place.
+4. **Review.** Continue trades the keypad for the three fee speeds, where the
+   keypad stood. The recipient and the amount keep their places, the bar's
+   title becomes "Review", and Continue becomes "Send" with the amount.
 
    | Speed | Detail | Confirmation target |
    |---|---|---|
@@ -179,24 +200,28 @@ Amount first, then the address, then a review.
    | Slow | About 1 day | 144 blocks |
 
    Normal is selected by default. Each speed shows its fee as an amount, never
-   as a rate.
-4. **Sending and result.** The commit button sends. The sheet shows "Sending",
-   then "Bitcoin sent" with Done, or the failure with Try Again. Sent, the
-   sheet shows the check grid over the amount, "to" the address, when its
-   block is due ("Waiting for a block, in 6 min"), and the network fee and
-   total. It stays live: when the payment is in a block, the grid lights a
-   green check and the words turn to "Confirmed" and its block. Done closes
-   the sheet, clears the Send tab, and returns to the Wallet tab. History is
-   not offered here; it is the one action only when the payment could not be
-   confirmed.
+   as a rate, and a tap moves the choice. There is no total line: the amount
+   is what the recipient gets, each speed says what it adds, and the balance
+   was on the page before. Back returns to the keypad.
+5. **Sending and result.** Send sends. Where the speeds stood, the page shows
+   "Sending", then "Bitcoin sent" with Done, or the failure with Try Again.
+   Sent, it shows the check grid, when the payment's block is due ("Waiting
+   for a block, in 6 min"), and the network fee and total. It stays live: when
+   the payment is in a block, the grid lights a green check and the words turn
+   to "Confirmed" and its block. Done clears the tab and returns to the Wallet
+   tab. History is not offered here; it is the one action only when the
+   payment could not be confirmed.
 
-When the address is already known (a scanned or pasted address, or a
-`bitcoin:` link), the Send tab shows it in the pinned To row, and Continue goes
-straight to Review. When the scanned request also carries an amount, the app
-opens Review directly.
+An address that arrives from outside the tab (a scan on the Wallet tab, a
+`bitcoin:` link) turns the page to the amount at once. When a link also names
+its amount, the next page is the review with that amount, and Back from it is
+the keypad. There is never a page that is covered by a sheet as soon as it
+shows.
 
-Max sends everything spendable. The amount shown is the balance minus the fee
-at the selected speed, and it updates when the speed changes.
+Max is a switch, a small capsule under the amount. Off, it says what can be
+spent. On, it fills with ink, the amount becomes everything spendable less the
+fee at the selected speed, and the capsule names that fee. The amount updates
+when the speed changes. A second tap turns Max off and clears the amount.
 
 ### History and transaction detail
 
@@ -475,12 +500,14 @@ Content never jumps because something arrived: a server answer, an error, a
 price. Every message that can appear after the screen is drawn has its line
 kept for it, and a label that changes keeps the width of its longer form.
 
-- The big amount sits at the same height on the Wallet and Send tabs. On Send,
-  the recipient and any note sit under the amount, never above it.
+- On Send, the recipient's mark and the amount keep their places from the
+  keypad through the review to the result. Only what is under them changes.
+  A note about the amount takes the conversion line's place.
 - The error line under the address field ("Not a Bitcoin address") and under
   the server field ("Couldn't connect to this server") is always there, empty,
   so the buttons under it hold still when an answer lands.
-- "Max" keeps the width of "Using Max".
+- Max keeps its words when it is tapped and changes them once, when the fee
+  is known. Nothing sits beside it, so its new width moves nothing.
 - On iOS, a transaction or vault row keeps its shape regardless of the amount:
   at standard text sizes the amount stays on the trailing edge (the title
   shortens first, long timestamps use their short form, and extreme amounts

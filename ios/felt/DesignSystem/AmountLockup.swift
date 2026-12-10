@@ -12,11 +12,16 @@ private let unitGapEm: CGFloat = 0.15
 /// keeps full ink and weight, drops only slightly in size, and tucks tight.
 private let symbolScale: CGFloat = 0.85
 
+/// The space after the bitcoin sign, as a fraction of the value's size. The
+/// sign is set a weight lighter than the digits, and a measured gap keeps it
+/// from leaning on the first one.
+private let bitcoinSignGapEm: CGFloat = 0.035
+
 /// Shared vertical rhythm for a primary amount and its supporting conversion.
 /// Interactive secondary values keep a full tap target below the visible line,
 /// so the optical gap remains identical to a static receipt amount pair.
 enum AmountPairMetrics {
-    static let spacing: CGFloat = 4
+    static let spacing: CGFloat = 6
     static let minimumTapTarget: CGFloat = 44
 }
 
@@ -42,6 +47,9 @@ struct AmountLockup: View {
     var accessibilityPrefix: String?
     /// The amount is being typed on a keypad.
     var isEntry: Bool = false
+    /// Where the amount sits in its line: centred, or on the leading edge
+    /// when it shares a margin with what is above it (the Send tab).
+    var alignment: HorizontalAlignment = .center
 
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.cashuFonts) private var fonts
@@ -57,7 +65,11 @@ struct AmountLockup: View {
             // Reserve exactly one line box at the current text size: constant
             // for a given size, so a unit swap never reflows; growing with it,
             // so large-text users are not cropped.
-            .frame(maxWidth: .infinity, minHeight: role.lineHeight(at: typeSize, fonts: fonts))
+            .frame(
+                maxWidth: .infinity,
+                minHeight: role.lineHeight(at: typeSize, fonts: fonts),
+                alignment: Alignment(horizontal: alignment, vertical: .center)
+            )
             .accessibilityLabel(
                 accessibilityPrefix.map { "\($0): \(parts.spoken)" } ?? parts.spoken
             )
@@ -121,9 +133,9 @@ struct AmountLockup: View {
         // The glyphs carry their own transition, so no value to roll.
         .cashuAmount(role, value: nil)
         .fixedSize()
-        // Centred inside the animation, so the lockup re-centres in step with
+        // Placed inside the animation, so the lockup re-settles in step with
         // the glyphs sliding within it.
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: Alignment(horizontal: alignment, vertical: .center))
         // An explicit quarter second: a bare `.snappy` is a half-second spring,
         // and this runs on every key press.
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: parts)
@@ -153,11 +165,17 @@ struct AmountLockup: View {
     private func symbolRun(_ symbol: String) -> Text {
         // The Bitcoin sign is the unit's primary mark, not a subordinate
         // currency prefix. At the symbol scale it reads visibly smaller
-        // than the numeral lockup, so retain the full point size for ₿.
-        let symbolSize = symbol == "₿" ? pointSize : pointSize * symbolScale
-        return Text(symbol).font(
-            fonts.font(.sans, size: symbolSize, weight: role.weight)
-        )
+        // than the numeral lockup, so it keeps the full point size. At the
+        // digits' weight its two bars and two bowls made it the heaviest
+        // glyph on the line, read before the number; in regular weight it
+        // stands back, with a measured space before the first digit.
+        guard symbol == "₿" else {
+            return Text(symbol).font(
+                fonts.font(.sans, size: pointSize * symbolScale, weight: role.weight)
+            )
+        }
+        return Text(symbol).font(fonts.font(.sans, size: pointSize, weight: .regular))
+            + Text(" ").font(.system(size: 1)).tracking(pointSize * bitcoinSignGapEm)
     }
 }
 

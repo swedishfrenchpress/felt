@@ -41,7 +41,7 @@ struct SendEmptyState: View {
     }
 }
 
-/// The block, drawn as the Scan block on Send to is (`ScanBlockButton`): the
+/// The block, drawn as the Send tab's own block is (`SendWindow`): the
 /// block card's glass (`secondarySystemFill` frame with corners at 22% and a
 /// 1 pt edge at 8% ink, a face inset 12.5%), with the Send arrow in the padlock
 /// grid's cells on its face, the arrow at 55% ink and the rest at 10%. It holds

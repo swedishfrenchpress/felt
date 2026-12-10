@@ -195,15 +195,27 @@ final class TypographyGuardTests: XCTestCase {
         )
     }
 
-    /// Every rung of the ladder carries tabular figures and a single line.
-    func testMoneyRolesAreTabularAndSingleLine() {
+    /// Every rung of the ladder is numeric and a single line.
+    func testMoneyRolesAreNumericAndSingleLine() {
         let ladder: [(String, CashuTextRole)] = [
             ("amountHero", .amountHero), ("amountConfirm", .amountConfirm),
             ("amountCompact", .amountCompact), ("amountRow", .amountRow),
         ]
         for (name, role) in ladder {
-            XCTAssertTrue(role.isNumeric, "\(name) is not tabular")
+            XCTAssertTrue(role.isNumeric, "\(name) is not numeric")
             XCTAssertEqual(role.lineLimit, 1, "\(name) is not single-line")
+        }
+    }
+
+    /// Figures line up where they are read down a column, and keep their own
+    /// widths where one amount stands alone. A row amount is tabular. The
+    /// three display rungs are proportional: at their size a tabular 1 stood
+    /// in a full digit's room, with a hole either side of it.
+    func testRowsAreTabularAndDisplayAmountsAreProportional() {
+        XCTAssertFalse(CashuTextRole.amountRow.proportionalFigures, "a row amount must stay tabular")
+        XCTAssertFalse(CashuTextRole.numberPadKey.proportionalFigures, "keypad digits must stay tabular")
+        for (name, role) in [("amountHero", CashuTextRole.amountHero), ("amountConfirm", .amountConfirm), ("amountCompact", .amountCompact)] {
+            XCTAssertTrue(role.proportionalFigures, "\(name) should set its figures proportionally")
         }
     }
 

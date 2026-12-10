@@ -1,9 +1,20 @@
+import AVFoundation
 import SwiftUI
 
-/// The Send tab: amount first, on the tab itself. Continue opens the sheet
-/// that asks who to send to and then shows the review; a destination that is
-/// already known (scanned, pasted, a `bitcoin:` link) is pinned in the To row
-/// and Continue goes straight to the review.
+/// The Send tab. An on-chain payment starts from an address, so the tab does
+/// too: it opens on a block with the camera live in its face (`SendWindow`),
+/// with Paste and Enter address under it. Read, the address shows whole under
+/// its code for a beat; then the block shrinks into the recipient's mark, the
+/// address comes to sit beside it, and the amount is entered under them.
+/// Continue trades the keypad for the fee speeds, and Send for what happened:
+/// every step is the same page, with Back between them. Nothing slides up
+/// over it.
+///
+/// A destination that comes from outside the tab (a scan on the Wallet tab, a
+/// `bitcoin:` link) is taken the same way, without the beat. A link that names
+/// its amount lands on the review.
+///
+/// The steps and their rules are `SendFlow`'s.
 struct SendView: View {
     /// This tab is the one showing.
     var isSelected = true
@@ -12,26 +23,42 @@ struct SendView: View {
     @EnvironmentObject var navigationManager: NavigationManager
     @ObservedObject private var settings = SettingsManager.shared
     @ObservedObject private var priceService = PriceService.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    @State private var amountString = ""
-    /// The amount is everything spendable, set by Max. The review then works
-    /// out what is left after the fee.
-    @State private var isUsingMax = false
-    /// The exact amount a scanned or pasted request asked for. Fiat entry
-    /// rounds to cents, so the satoshis are kept as given until a key is
-    /// pressed.
-    @State private var requestedSats: UInt64?
-    /// Where the payment goes, once known.
-    @State private var destination: BitcoinRequest?
-    @State private var sheet: SendSheetRequest?
-    /// The payment in the open sheet went out, so closing it clears the tab.
-    @State private var didSend = false
-    @State private var showsScanner = false
-    /// A scan taken on this tab, held until its scanner has closed.
-    @State private var scannedRequest: BitcoinRequest?
     @ObservedObject private var vault = VaultManager.shared
     @ObservedObject private var shrincs = ShrincsVaultController.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    @StateObject private var flow: SendFlow
+    @StateObject private var scanner = ScannerViewModel()
+    @State private var cameraAuthorization: CameraAuthorizationState
+    @State private var cameraFailure: String?
+    @State private var showsEnterAddress = false
+    /// An address accepted in the sheet, taken once the sheet has closed.
+    @State private var typedRequest: BitcoinRequest?
+    /// A finger is on the recipient's mark.
+    @State private var recipientPressed = false
+    /// The address as it is set on the page, measured: where it travels to
+    /// beside the mark depends on how wide and tall it stands.
+    @State private var addressSize: CGSize = .zero
+    #if DEBUG
+    /// The catalog's stand-in for the wallet seeing the payment's block.
+    @State private var previewLandedHeight: UInt32?
+    private var previewLandsAfter: TimeInterval?
+    #endif
+
+    /// The recipient's mark: the block at the height of the address's two lines.
+    @ScaledMetric(relativeTo: .subheadline) private var markSide: CGFloat = 44
+
+    /// The block on the landing: about the Receive tab's code.
+    static let windowSide: CGFloat = 264
+
+    init(isSelected: Bool = true) {
+        self.isSelected = isSelected
+        _flow = StateObject(wrappedValue: SendFlow())
+        _cameraAuthorization = State(initialValue: Self.currentCameraAuthorization)
+    }
 
     // MARK: Amount
 
@@ -41,316 +68,690 @@ struct SendView: View {
         (settings.amountDisplayPrimary == .fiat && priceService.btcPriceUSD > 0) ? .fiat : .sats
     }
 
-    private var amountSats: UInt64 {
-        if isUsingMax { return walletManager.balance }
-        return requestedSats ?? AmountFormatter.entrySats(raw: amountString, unit: entryUnit)
+    private var enteredSats: UInt64 { flow.enteredSats(balance: walletManager.balance) }
+
+    /// The amount on show: what was sent, what the review's payment carries,
+    /// what Max leaves after the fee, or what is on the keypad.
+    private var shownSats: UInt64 {
+        if let sent = flow.sent { return sent.amount }
+        if flow.step == .review, let send = flow.selectedSend { return send.amount }
+        return flow.maxAfterFee ?? enteredSats
     }
 
-    /// Nothing to spend and nothing started: the keypad gives way to the
-    /// empty state. Only once the wallet's history has been read, so a funded
-    /// wallet never flashes it on launch.
-    private var showsEmptyState: Bool {
-        walletManager.hasLoadedTransactions && walletManager.balance == 0
-            && destination == nil && amountString.isEmpty && !isUsingMax
+    /// The keys as typed, while they are being typed. Max and everything after
+    /// the keypad show a worked-out amount instead.
+    private var entryRaw: String? {
+        flow.step == .amount && !flow.isUsingMax ? flow.amountString : nil
     }
 
     private var exceedsBalance: Bool {
-        amountSats > 0 && amountSats > walletManager.balance
+        flow.step == .amount && enteredSats > 0 && enteredSats > walletManager.balance
     }
 
     private var canContinue: Bool {
-        walletManager.isRuntimeReady && amountSats > 0 && !exceedsBalance && vaultNote == nil
-            && destination.map {
-                vault.allowsPayment(to: $0.address, amount: amountSats)
-                    && shrincs.allowsPayment(to: $0.address, amount: amountSats)
-            } ?? true
+        walletManager.isRuntimeReady && enteredSats > 0 && !exceedsBalance && vaultNote == nil
+            && flow.destination.map {
+                vault.allowsPayment(to: $0.address, amount: enteredSats)
+                    && shrincs.allowsPayment(to: $0.address, amount: enteredSats)
+            } ?? false
     }
 
+    /// A note about the amount, said in the conversion line's place.
     private var amountNote: AmountNote? {
-        if exceedsBalance { return AmountNote(text: "Not enough bitcoin", severity: .caution) }
-        return vaultNote.map { AmountNote(text: $0, severity: .caution) }
+        switch flow.step {
+        case .amount:
+            if exceedsBalance { return AmountNote(text: "Not enough bitcoin", severity: .caution) }
+            return vaultNote.map { AmountNote(text: $0, severity: .caution) }
+        case .review:
+            if flow.feesUnavailable {
+                return AmountNote(text: WalletError.feesUnavailable.userFacingWalletMessage, severity: .caution)
+            }
+            if !flow.isLoadingFees, case .failure(let error) = flow.selected {
+                return AmountNote(text: error.userFacingWalletMessage, severity: .caution)
+            }
+            return nil
+        default:
+            return nil
+        }
     }
 
     /// What stops a payment into the vault. A vault takes one payment, and it
     /// has to be worth the fee of moving it back.
     private var vaultNote: String? {
-        guard let destination else { return nil }
+        guard let destination = flow.destination else { return nil }
         if shrincs.isPegInAddress(destination.address) {
             if shrincs.hasActiveVault { return "The vault already holds bitcoin" }
-            guard amountSats > 0, amountSats < shrincs.minimumMoveInSats else { return nil }
-            let least = AmountFormatter.sats(shrincs.minimumMoveInSats, useBitcoinSymbol: settings.useBitcoinSymbol)
-            return "The vault takes \(least) or more"
+            guard enteredSats > 0, enteredSats < shrincs.minimumMoveInSats else { return nil }
+            return "The vault takes \(format(shrincs.minimumMoveInSats)) or more"
         }
         if vault.isUsedVault(destination.address) { return "This vault was used already" }
         guard vault.isVault(destination.address) else { return nil }
         if vault.status != nil { return "The vault already holds bitcoin" }
-        guard amountSats > 0, amountSats < vault.minimumAmount else { return nil }
-        let least = AmountFormatter.sats(vault.minimumAmount, useBitcoinSymbol: settings.useBitcoinSymbol)
-        return "The vault takes \(least) or more"
+        guard enteredSats > 0, enteredSats < vault.minimumAmount else { return nil }
+        return "The vault takes \(format(vault.minimumAmount)) or more"
+    }
+
+    /// Nothing to spend and nothing started: the window gives way to the
+    /// empty state. Only once the wallet's history has been read, so a funded
+    /// wallet never flashes it on launch.
+    private var showsEmptyState: Bool {
+        walletManager.hasLoadedTransactions && walletManager.balance == 0 && flow.step == .landing
+    }
+
+    /// From the largest standard text sizes up, the page scrolls: the keypad
+    /// and what is above it no longer fit. Below that it never does, because
+    /// a scroll view holds every touch for a moment and a keypad inside one
+    /// answers each key late.
+    private var scrolls: Bool { typeSize >= .xxLarge }
+
+    /// The tab's name, and "Review" while the payment is checked over. Never
+    /// empty: a bar with nothing in it gives its room up, and the whole page
+    /// would jump up as the payment went.
+    private var title: String {
+        flow.step == .review ? "Review" : "Send"
     }
 
     var body: some View {
         NavigationStack {
-            // The page scrolls only when it cannot fit (large text, a small
-            // screen). A scroll view holds every touch for a moment to see
-            // whether it starts a scroll, so a keypad inside one answers each
-            // key late; outside one, a key answers the instant it is touched.
-            ViewThatFits(in: .vertical) {
-                amountPage
-                ScrollView {
-                    amountPage
+            Group {
+                if showsEmptyState {
+                    SendEmptyState()
+                        .frame(maxHeight: .infinity)
+                        .transition(.opacity)
+                } else if scrolls {
+                    GeometryReader { proxy in
+                        ScrollView {
+                            page.frame(minHeight: proxy.size.height)
+                        }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .scrollIndicators(.hidden)
+                    }
+                    .transition(.opacity)
+                } else {
+                    page.transition(.opacity)
                 }
-                .scrollBounceBehavior(.basedOnSize)
-                .scrollIndicators(.hidden)
             }
-            .animation(FeltMotion.reflow, value: destination)
-            .animation(FeltMotion.crossFade, value: showsEmptyState)
-            .navigationTitle("Send")
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsEmptyState)
+            .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showsScanner = true
-                    } label: {
-                        Image(systemName: "viewfinder")
-                            .font(.body.weight(.semibold))
-                            .toolbarIconTapTarget()
+                ToolbarItem(placement: .topBarLeading) {
+                    if flow.canGoBack {
+                        Button(action: back) {
+                            Image(systemName: "chevron.backward")
+                                .font(.body.weight(.semibold))
+                                .toolbarIconTapTarget()
+                        }
+                        .accessibilityLabel("Back")
+                        .accessibilityIdentifier("send-back")
                     }
-                    .accessibilityLabel("Scan QR Code")
-                    .accessibilityHint("Opens the QR scanner")
-                    .accessibilityIdentifier("send-scan-button")
                 }
                 .withoutSharedBackground()
             }
-            .sheet(isPresented: $showsScanner, onDismiss: scannerDidDismiss) {
-                ScannerWrapperView(onIntake: handleScan)
-                    .presentationDetents([.large])
-                    .canvasSheetBackground()
-            }
-            .sheet(item: $sheet, onDismiss: sheetDidDismiss) { request in
-                SendSheet(
-                    request: request,
-                    onDestination: { request in
-                        destination = request
-                        // A request that names its amount is paid for that
-                        // amount, so the tab shows it too.
-                        if let sats = request?.amountSats { setAmount(sats) }
-                    },
-                    onSent: { didSend = true },
-                    onDone: { finish(showingHistory: false) },
-                    onViewHistory: { finish(showingHistory: true) }
+            .sheet(isPresented: $showsEnterAddress, onDismiss: enterAddressDidDismiss) {
+                SendToSheet(
+                    check: { walletManager.parseRequest($0) },
+                    onAccept: { typedRequest = $0 }
                 )
-                .environmentObject(walletManager)
             }
         }
         .accessibilityIdentifier("send-screen")
-        .onChange(of: entryUnit) { oldUnit, newUnit in
-            guard !isUsingMax else {
-                amountString = AmountFormatter.maxEntryString(maxSats: walletManager.balance, unit: newUnit)
-                return
-            }
-            if let requestedSats {
-                amountString = AmountFormatter.maxEntryString(maxSats: requestedSats, unit: newUnit)
-                return
-            }
-            amountString = AmountFormatter.entryConverted(raw: amountString, from: oldUnit, to: newUnit)
+        .onAppear { flow.wallet = walletManager }
+        .onChange(of: entryUnit, initial: true) { _, unit in
+            flow.setEntryUnit(unit, balance: walletManager.balance)
         }
         .onChange(of: walletManager.balance) { _, balance in
-            // Max means the whole balance, whatever it becomes.
-            if isUsingMax {
-                amountString = AmountFormatter.maxEntryString(maxSats: balance, unit: entryUnit)
-                if balance == 0 { isUsingMax = false }
-            }
+            flow.balanceChanged(balance)
         }
         .onChange(of: navigationManager.incomingRequest, initial: true) { _, request in
             guard request != nil, let request = navigationManager.consumeIncomingRequest() else { return }
-            take(request)
+            // A payment that has gone is done with: the new one starts clean.
+            if flow.hasCommitted, flow.step != .sending { flow.reset() }
+            flow.take(request, holding: false)
+        }
+        .onChange(of: wantsCamera, initial: true) { _, wants in
+            if wants { refreshCameraAuthorization() }
+        }
+        .onChange(of: scanner.completedScan) { _, completed in
+            guard let completed else { return }
+            handleScan(completed.content)
+        }
+        .onChange(of: flow.step) { old, new in
+            // Back at the window, the camera looks again.
+            if new == .landing, old != .landing { scanner.reset() }
+        }
+        .onChange(of: isSelected) { _, selected in
+            // Leaving a finished payment is Done.
+            if !selected, flow.step == .sent || flow.step == .unconfirmed { flow.reset() }
+        }
+        .onDisappear { scanner.cancelScheduledTasks() }
+        #if DEBUG
+        .task {
+            // The catalog's landing: the block comes a moment in.
+            guard let previewLandsAfter else { return }
+            try? await Task.sleep(for: .seconds(previewLandsAfter))
+            previewLandedHeight = 978_930
+        }
+        #endif
+    }
+
+    // MARK: The page
+
+    /// The window or the recipient's mark, over whichever face is under it.
+    /// The block and the address are the same views throughout, so they can
+    /// travel; the faces under them trade places by a staged fade and never move.
+    private var page: some View {
+        ZStack(alignment: .top) {
+            ZStack {
+                if flow.isPaying {
+                    // It waits for the address to pass before it shows
+                    // (`FeltMotion.payFaceIn`), and leaves as any face does.
+                    payFace.transition(.asymmetric(
+                        insertion: .opacity.animation(FeltMotion.payFaceIn),
+                        removal: SharedAxis.fadeThroughOut
+                    ))
+                } else {
+                    landingFace.transition(SharedAxis.fadeThrough)
+                }
+            }
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.isPaying)
+
+            recipientUnit
+
+            if flow.step == .reading {
+                // The hold is for looking, not for waiting: a tap anywhere
+                // on the page turns it now.
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { flow.finishReading() }
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+    }
+
+    // MARK: The window, and the mark it becomes
+
+    private var windowFace: SendWindowFace {
+        if let address = flow.destination?.address, flow.step != .landing {
+            return flow.isPaying ? .mark(address) : .code(address)
+        }
+        return cameraIsLive ? .camera : .unread
+    }
+
+    /// The block with its words under it on the landing; the mark with the
+    /// address beside it on the page that follows. They are the same two views
+    /// throughout, laid out once where the landing has them. The page that
+    /// follows moves them by scale and offset alone (`FeltMotion.markCarry`),
+    /// so nothing is laid out or drawn again while they travel. Reduce Motion:
+    /// nothing travels; one fades out as the other fades in.
+    private var recipientUnit: some View {
+        GeometryReader { proxy in
+            let paying = flow.isPaying
+            let place = RecipientPlace(width: proxy.size.width, markSide: markSide, words: addressSize)
+            ZStack(alignment: .topLeading) {
+                SendWindow(face: windowFace, side: Self.windowSide) {
+                    cameraPreview
+                }
+                .scaleEffect(paying ? place.markScale : 1, anchor: .topLeading)
+                .offset(paying ? place.mark : place.window)
+
+                recipientWords(beside: place.wordsWidth)
+                    .frame(width: proxy.size.width)
+                    .frame(minHeight: RecipientPlace.minimumRow)
+                    .offset(paying ? place.wordsBesideMark : place.wordsUnderWindow)
+            }
+            .opacity(recipientPressed ? 0.5 : 1)
+            .accessibilityHidden(recipientIsButton)
+            .animation(reduceMotion ? nil : FeltMotion.markCarry, value: paying)
+            .animation(reduceMotion ? nil : FeltMotion.press(isPressed: recipientPressed), value: recipientPressed)
+            // The press is a clear button laid over the mark's row, so the
+            // block under it keeps its identity through the journey.
+            .overlay(alignment: .topLeading) {
+                if recipientIsButton {
+                    let target = paying ? place.markRow : place.windowFrame
+                    Button(action: recipientTapped) {
+                        Color.clear.contentShape(Rectangle())
+                    }
+                    .buttonStyle(PressReportingStyle(isPressed: $recipientPressed))
+                    .frame(width: target.width, height: target.height)
+                    .offset(x: target.minX, y: target.minY)
+                    .accessibilityLabel(recipientButtonLabel)
+                    .accessibilityHint(paying ? "Double-tap to change the recipient" : "Opens Settings")
+                    .accessibilityIdentifier("send-recipient")
+                }
+            }
+            .id(reduceMotion ? (paying ? "mark" : "window") : "unit")
+            .transition(.opacity)
+        }
+        .animation(reduceMotion ? FeltMotion.reducedFade : nil, value: flow.isPaying)
+    }
+
+    /// The mark changes the recipient; with the camera turned off, the window
+    /// opens Settings. Otherwise the block is only a picture.
+    private var recipientIsButton: Bool {
+        flow.canGoBack || (flow.step == .landing && cameraAuthorization == .denied)
+    }
+
+    private var recipientButtonLabel: String {
+        guard flow.isPaying, let address = flow.destination?.address else { return "Camera access is off" }
+        return "Recipient \(isVaultAddress(address) ? "Quantum vault" : address)"
+    }
+
+    private func recipientTapped() {
+        HapticFeedback.selection()
+        if flow.isPaying {
+            flow.changeRecipient()
+        } else if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+            openURL(settingsURL)
         }
     }
 
-    // MARK: Amount page
+    private func isVaultAddress(_ address: String) -> Bool {
+        vault.isNamedVault(address) || shrincs.isPegInAddress(address)
+    }
 
-    /// The amount, what can be spent, the keypad and Continue.
-    private var amountPage: some View {
+    /// Under the window: what to do, why something was not taken, or the
+    /// address just read, whole. Beside the mark: the address. It is never
+    /// set wider than the room beside the mark, so the same lines fit both places.
+    private func recipientWords(beside width: CGFloat) -> some View {
+        ZStack {
+            if let address = flow.destination?.address, flow.step != .landing {
+                Group {
+                    if isVaultAddress(address) {
+                        Text("Quantum vault")
+                            .font(.body.weight(.medium))
+                    } else {
+                        // Whole, in groups of four: this is where it is checked.
+                        GroupedAddressText(address: address, readingStart: flow.readAt, role: .monoBody)
+                    }
+                }
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { addressSize = $0 }
+                .frame(maxWidth: width)
+                // Carried, it goes out of sight as it leaves and comes back
+                // as it arrives, on the staged fade every face here uses.
+                // In sight the whole way it was seen crossing the block's
+                // corner. Reduce Motion: it does not travel, so it does not dip.
+                .phaseAnimator([false, true], trigger: reduceMotion ? false : flow.isPaying) { words, hidden in
+                    words.opacity(hidden ? 0 : 1)
+                } animation: { hidden in
+                    hidden ? SharedAxis.stagedOut : SharedAxis.stagedIn
+                }
+                .transition(SharedAxis.fadeThrough)
+            } else {
+                let words = landingWords
+                Text(words.text)
+                    .font(.body)
+                    .foregroundStyle(words.isCaution ? AnyShapeStyle(ErrorSeverity.caution.noteForeground) : AnyShapeStyle(.secondary))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 32)
+                    .id(words.text)
+                    .transition(SharedAxis.fadeThrough)
+                    .accessibilityIdentifier(words.isCaution ? "send-refusal" : "send-hint")
+            }
+        }
+        // A line of text is moved where it is drawn, so the clock set here is
+        // the one the address travels on. It is the carry's: on a slower one
+        // the address trailed the block and was still crossing the amount
+        // when the amount showed. The words trading places keep their own fades.
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.markCarry, value: flow.step)
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.refusal)
+    }
+
+    private var landingWords: (text: String, isCaution: Bool) {
+        if let refusal = flow.refusal { return (refusal, true) }
+        switch cameraAuthorization {
+        case .denied: return ("Camera access is off. Tap the block to turn it on in Settings, or paste an address.", false)
+        case .restricted: return ("The camera can't be used on this iPhone. Paste an address instead.", false)
+        case .checking, .requesting, .authorized:
+            if let cameraFailure { return (cameraFailure, true) }
+            return ("Scan a code or paste an address", false)
+        }
+    }
+
+    /// The live camera, in the block's face. Only while the tab is waiting for
+    /// an address and nothing covers it.
+    @ViewBuilder
+    private var cameraPreview: some View {
+        if cameraIsLive {
+            LegacyQRScannerView(
+                metadataQueue: scanner.metadataQueue,
+                onResult: { [scanner] code in scanner.handleMetadataCode(code) },
+                onFailure: { cameraFailure = $0 },
+                // A visible camera must be an armed one.
+                onAppear: { scanner.reset() }
+            )
+        }
+    }
+
+    // MARK: The landing
+
+    /// The two other ways an address arrives, where the Receive tab has Copy
+    /// and Share.
+    private var landingFace: some View {
         VStack(spacing: 0) {
-            // The amount sits exactly where the Wallet tab's
-            // balance does, so switching tabs changes the number
-            // without moving it. Everything that comes and goes
-            // (the recipient, a note) sits under it for the same
-            // reason. A note takes the conversion line's place.
+            Spacer(minLength: RecipientPlace.landingHeight + 24)
+            HStack(spacing: 12) {
+                Button("Paste", action: paste)
+                    .flatSheetSecondaryButton()
+                    .accessibilityIdentifier("send-paste")
+                Button("Enter address") {
+                    HapticFeedback.selection()
+                    showsEnterAddress = true
+                }
+                .flatSheetSecondaryButton()
+                .accessibilityIdentifier("send-enter-address")
+            }
+            // An address is being read: the page is about to turn.
+            .disabled(flow.step == .reading)
+            .padding(.horizontal)
+            .padding(.bottom, 16)
+        }
+    }
+
+    // MARK: The page after the address
+
+    /// The amount on the mark's margin, Max under it, and then one thing at a
+    /// time: the keypad, the speeds, what happened. The amount and the
+    /// recipient above it keep their places through all three.
+    private var payFace: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            markRoom
+
             CurrencyAmountDisplay(
-                sats: amountSats,
+                sats: shownSats,
                 primary: $settings.amountDisplayPrimary,
-                entryRaw: amountString,
+                entryRaw: entryRaw,
                 isDimmed: exceedsBalance,
                 note: amountNote,
-                holdsNoteLine: true
+                holdsNoteLine: true,
+                alignment: .leading
             )
             .animation(reduceMotion ? FeltMotion.crossFade : FeltMotion.flip, value: amountNote)
             .accessibilityIdentifier("send-amount")
-            // Kept off the screen's edges, so a long amount
-            // shrinks to fit instead of running under them.
+            // Kept off the screen's edges, so a long amount shrinks to fit
+            // instead of running under them.
             .padding(.horizontal, HeroAmountMetrics.sideInset)
-            .padding(.top, HeroAmountMetrics.topInset)
+            .padding(.top, 14)
 
-            if let destination {
-                toRow(destination)
-                    .padding(.horizontal)
-                    .padding(.top, 4)
-                    .transition(.opacity)
+            if flow.step == .amount, walletManager.balance > 0 {
+                MaxCapsule(isOn: flow.isUsingMax, detail: maxDetail) {
+                    HapticFeedback.selection()
+                    flow.toggleMax(balance: walletManager.balance)
+                }
+                // Both margins: on the trailing one a long balance is set
+                // smaller before it reaches the screen's edge.
+                .padding(.horizontal, HeroAmountMetrics.sideInset)
+                .padding(.top, 4)
+                .transition(.opacity)
             }
 
-            // The two faces under the amount trade places by cross-fade; the
-            // amount itself never moves.
-            if showsEmptyState {
-                Group {
-                    Spacer(minLength: 24)
-                    SendEmptyState()
-                    Spacer(minLength: 24)
-                }
-                .transition(.opacity)
+            if flow.hasCommitted {
+                statusBlock
+                    .frame(maxHeight: .infinity)
+                    .transition(SharedAxis.fadeThrough)
             } else {
-                Group {
-                    Spacer(minLength: 0)
-
-                    SpendableBalanceRow(
-                        balanceText: AmountFormatter.sats(
-                            walletManager.balance, useBitcoinSymbol: settings.useBitcoinSymbol
-                        ),
-                        onUseMax: walletManager.balance > 0 ? useMax : nil,
-                        isUsingMax: isUsingMax
-                    )
-                    // Aligned to the number pad below, not the CTA.
-                    .padding(.horizontal, NumberPadMetrics.gutter)
-                    .padding(.bottom, 8)
-
-                    NumberPadAmountInput(amountString: Binding(
-                        get: { amountString },
-                        set: { value in
-                            // Typing takes over from Max, and from an
-                            // amount a request asked for.
-                            isUsingMax = false
-                            requestedSats = nil
-                            amountString = value
-                        }
-                    ), unit: entryUnit)
-                    .padding(.horizontal, NumberPadMetrics.gutter)
-
-                    Button(action: continueFromAmount) {
-                        Text("Continue")
-                    }
-                    // Quiet tonal fill: the amount is not the commit.
-                    .flatSheetSecondaryButton()
-                    .disabled(!canContinue)
-                    .accessibilityIdentifier("send-continue")
-                    .padding(.horizontal)
-                    .padding(.top, 12)
-                    .padding(.bottom, 16)
-                }
-                .transition(.opacity)
+                Spacer(minLength: 12)
+                entryOrSpeeds
             }
+
+            footer
+        }
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.step)
+    }
+
+    /// The room the mark and the address take at the top of the page: as
+    /// tall as the mark's row stands (`RecipientPlace.markRow`).
+    private var markRoom: some View {
+        Color.clear
+            .frame(height: RecipientPlace.markTop + max(markSide, addressSize.height, RecipientPlace.minimumRow))
+            .accessibilityHidden(true)
+    }
+
+    /// What Max says after its word: what can be spent, then what the fee
+    /// took. Until the fee is known it keeps saying what can be spent, so the
+    /// capsule changes its words once and not twice.
+    private var maxDetail: String? {
+        guard flow.isUsingMax, let send = flow.selectedSend, flow.maxAfterFee != nil else {
+            return format(walletManager.balance)
+        }
+        return "less \(format(send.fee)) fee"
+    }
+
+    /// The keypad, then the speeds in its place.
+    @ViewBuilder
+    private var entryOrSpeeds: some View {
+        if flow.step == .review {
+            FeeSpeedTiles(
+                selected: flow.speed,
+                fees: flow.fees,
+                isLoading: flow.isLoadingFees,
+                onSelect: { flow.choose($0) }
+            )
+            .padding(.horizontal)
+            .transition(SharedAxis.fadeThrough)
+        } else {
+            NumberPadAmountInput(amountString: Binding(
+                get: { flow.amountString },
+                set: { flow.type($0) }
+            ), unit: entryUnit)
+            .padding(.horizontal, NumberPadMetrics.gutter)
+            .transition(SharedAxis.fadeThrough)
         }
     }
 
-    // MARK: Pinned "To" row
+    private var statusBlock: some View {
+        SendStatusBlock(
+            phase: statusPhase,
+            sentAt: flow.sentAt,
+            expectedWait: flow.expectedWait,
+            blocks: walletManager.recentBlocks,
+            landedHeight: landedHeight
+        )
+    }
 
-    /// The recipient sits under the amount and remains tappable to change
-    /// the destination.
-    private func toRow(_ destination: BitcoinRequest) -> some View {
-        Button {
-            HapticFeedback.selection()
-            sheet = SendSheetRequest(amount: sendAmount, destination: destination, startsAtSendTo: true)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: FlowRowMetrics.gap) {
-                Text("To")
-                    .cashuText(.textLink)
-                    .foregroundStyle(.secondary)
-                Text(vault.isNamedVault(destination.address) || shrincs.isPegInAddress(destination.address)
-                     ? "Quantum vault" : OpaqueString.middleTruncated(destination.address))
-                    // Inside `cashuText`: a role applies its own line limit
-                    // next to the text, which would win over one added after.
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .cashuText(.body)
-                    .fontWeight(.medium)
-            }
-            .padding(.vertical, FlowRowMetrics.verticalPadding)
-            .frame(minHeight: FlowRowMetrics.minHeight)
-            .frame(maxWidth: .infinity, alignment: .center)
-            .contentShape(Rectangle())
+    private var statusPhase: SendStatusBlock.Phase {
+        switch flow.step {
+        case .sent: .sent
+        case .unconfirmed: .unconfirmed
+        case .failed: .failed(message: flow.failureMessage ?? WalletError.broadcastRejected.userFacingWalletMessage)
+        default: .sending
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Recipient \(destination.address)")
-        .accessibilityHint("Double-tap to change the recipient")
-        .accessibilityIdentifier("send-to-row")
+    }
+
+    /// The block the sent payment is in, once the wallet has seen it.
+    private var landedHeight: UInt32? {
+        #if DEBUG
+        if let previewLandedHeight { return previewLandedHeight }
+        #endif
+        guard let sent = flow.sent else { return nil }
+        return walletManager.transactions.first { $0.id == sent.txid }?.confirmedHeight
+    }
+
+    // MARK: The button
+
+    /// One button's place for the whole page: Continue, then Send, then Done.
+    /// Each fades through to the next where it stands.
+    private var footer: some View {
+        VStack(spacing: 20) {
+            if flow.step == .sent, let sent = flow.sent {
+                SendFactsLine(fee: format(sent.fee), total: format(sent.total))
+                    .padding(.horizontal, 8)
+                    .transition(.opacity)
+            }
+            ZStack {
+                switch flow.step {
+                case .landing, .reading, .amount:
+                    Button("Continue", action: continueToReview)
+                        // Quiet tonal fill: the amount is not the commit.
+                        .flatSheetSecondaryButton()
+                        .disabled(!canContinue)
+                        .accessibilityIdentifier("send-continue")
+                        .transition(SharedAxis.fadeThrough)
+                case .review:
+                    if flow.feesUnavailable {
+                        Button("Try Again") { flow.loadFees() }
+                            .flatSheetSecondaryButton()
+                            .accessibilityIdentifier("send-review-retry")
+                            .transition(SharedAxis.fadeThrough)
+                    } else {
+                        // Quiet tonal, as every payment commit is.
+                        Button(action: send) {
+                            // Two lines at most: the amount may go under
+                            // "Send", but shrinks rather than breaking in the
+                            // middle of its digits.
+                            Text(commitTitle)
+                                .lineLimit(2)
+                                .minimumScaleFactor(0.4)
+                        }
+                        .flatSheetSecondaryButton()
+                        .disabled(flow.selectedSend == nil || flow.isLoadingFees)
+                        .accessibilityIdentifier("send-commit")
+                        .transition(SharedAxis.fadeThrough)
+                    }
+                case .sending:
+                    // Hold the button's place while the payment goes out, so
+                    // Done does not shift the page as it comes in.
+                    Button(action: {}) { Text(verbatim: " ") }
+                        .flatSheetSecondaryButton()
+                        .disabled(true)
+                        .opacity(0)
+                        .accessibilityHidden(true)
+                case .sent:
+                    // The payment already happened; Done just clears the tab.
+                    Button("Done") { finish(showingHistory: false) }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("payment-status-done")
+                        .transition(SharedAxis.fadeThrough)
+                case .unconfirmed:
+                    // Nothing to retry: History is where the payment shows
+                    // until it resolves.
+                    Button("View in History") { finish(showingHistory: true) }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("payment-status-history")
+                        .transition(SharedAxis.fadeThrough)
+                case .failed:
+                    Button("Try Again") { flow.retry() }
+                        .capsuleButton()
+                        .accessibilityIdentifier("payment-status-retry")
+                        .transition(SharedAxis.fadeThrough)
+                }
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 12)
+        .padding(.bottom, 16)
+    }
+
+    private var commitTitle: String {
+        guard let send = flow.selectedSend else { return "Send" }
+        return "Send \(format(send.amount))"
+    }
+
+    private func format(_ sats: UInt64) -> String {
+        AmountFormatter.sats(sats, useBitcoinSymbol: settings.useBitcoinSymbol)
+    }
+
+    // MARK: The camera
+
+    /// No camera to show: a UI test, or the Simulator, which has none. The
+    /// block then wears the drawn code, and Paste and Enter address do the work.
+    private static var usesTestCamera: Bool {
+        #if targetEnvironment(simulator)
+        true
+        #elseif DEBUG
+        IntegrationTestConfig.shouldUseDeterministicUIRuntime
+        #else
+        false
+        #endif
+    }
+
+    private static var currentCameraAuthorization: CameraAuthorizationState {
+        CameraAuthorizationState.from(
+            authorizationStatus: AVCaptureDevice.authorizationStatus(for: .video),
+            usesTestCamera: usesTestCamera
+        )
+    }
+
+    /// The camera has a reason to run: this tab is showing, it is waiting for
+    /// an address, and nothing covers it.
+    private var wantsCamera: Bool {
+        isSelected && scenePhase == .active && flow.step == .landing && !showsEnterAddress && !showsEmptyState
+    }
+
+    private var cameraIsLive: Bool {
+        wantsCamera && cameraAuthorization == .authorized && cameraFailure == nil && !Self.usesTestCamera
+    }
+
+    /// Asks for the camera the first time the tab has a use for it.
+    private func refreshCameraAuthorization() {
+        let next = Self.currentCameraAuthorization
+        guard next == .checking else {
+            cameraAuthorization = next
+            return
+        }
+        guard cameraAuthorization != .requesting else { return }
+        cameraAuthorization = .requesting
+        Task { @MainActor in
+            let granted = await AVCaptureDevice.requestAccess(for: .video)
+            cameraAuthorization = granted ? .authorized : .denied
+        }
+    }
+
+    /// A code the camera read. One that is not an address is said under the
+    /// window, and the camera looks again.
+    private func handleScan(_ content: String) {
+        guard scanner.isScanning, flow.step == .landing else { return }
+        scanner.disarm()
+        if flow.read(content) == nil {
+            HapticFeedback.notification(.success)
+        } else {
+            HapticFeedback.notification(.error)
+            scanner.scheduleReset(after: SendFlow.refusalHold)
+        }
     }
 
     // MARK: Actions
 
-    private var sendAmount: SendAmount {
-        isUsingMax ? .max : .exact(amountSats)
-    }
-
-    private func useMax() {
+    /// The clipboard is only read when asked: a tap on Paste, never on arrival.
+    private func paste() {
         HapticFeedback.selection()
-        requestedSats = nil
-        isUsingMax = true
-        amountString = AmountFormatter.maxEntryString(maxSats: walletManager.balance, unit: entryUnit)
+        guard let pasted = UIPasteboard.general.string?
+            .trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty else {
+            flow.refuse(BitcoinRequestError.notBitcoinAddress.message)
+            return
+        }
+        if flow.read(pasted) == nil { HapticFeedback.notification(.success) }
     }
 
-    private func continueFromAmount() {
+    /// The sheet is gone, so the address it gave can be read on the page.
+    private func enterAddressDidDismiss() {
+        guard let request = typedRequest else { return }
+        typedRequest = nil
+        flow.take(request, holding: true)
+    }
+
+    private func continueToReview() {
         guard canContinue else { return }
         HapticFeedback.selection()
-        sheet = SendSheetRequest(amount: sendAmount, destination: destination, startsAtSendTo: false)
+        flow.continueToReview(balance: walletManager.balance)
     }
 
-    /// A destination from outside the tab's own sheet: a scan, a link.
-    private func take(_ request: BitcoinRequest) {
-        destination = request
-        guard let sats = request.amountSats else { return }
-        // The request names its amount, so the review opens at once.
-        setAmount(sats)
-        sheet = SendSheetRequest(amount: .exact(sats), destination: request, startsAtSendTo: false)
+    private func send() {
+        HapticFeedback.selection()
+        flow.send()
     }
 
-    private func setAmount(_ sats: UInt64) {
-        isUsingMax = false
-        requestedSats = sats
-        amountString = AmountFormatter.maxEntryString(maxSats: sats, unit: entryUnit)
+    private func back() {
+        HapticFeedback.selection()
+        flow.back()
     }
 
-    private func handleScan(_ payload: String) -> ScanIntake {
-        switch walletManager.parseRequest(payload) {
-        case .success(let request):
-            scannedRequest = request
-            return .accept
-        case .failure(let error):
-            return .reject(message: error.message)
-        }
-    }
-
-    /// The scanner is gone, so the review may now present.
-    private func scannerDidDismiss() {
-        guard let request = scannedRequest else { return }
-        scannedRequest = nil
-        take(request)
-    }
-
-    private func sheetDidDismiss() {
-        walletManager.discardPreparedSends()
-        // Swiping a finished payment away is Done.
-        if didSend { finish(showingHistory: false) }
-    }
-
-    /// Done: close the sheet, clear the tab, and return to the wallet.
+    /// Done: clear the tab, and return to the wallet.
     private func finish(showingHistory: Bool) {
-        sheet = nil
-        didSend = false
-        amountString = ""
-        isUsingMax = false
-        requestedSats = nil
-        destination = nil
+        flow.reset()
         if showingHistory {
             navigationManager.openHistory()
         } else {
@@ -359,106 +760,86 @@ struct SendView: View {
     }
 }
 
-/// What the Send sheet was opened to do.
-struct SendSheetRequest: Identifiable, Equatable {
-    let id = UUID()
-    let amount: SendAmount
-    /// Where to send, when it is already known.
-    let destination: BitcoinRequest?
-    /// Open on "Send to" even though a destination is known: the user tapped
-    /// the To row to change it.
-    let startsAtSendTo: Bool
-}
+/// Where the block and the address stand: under the nav bar on the landing,
+/// and as the mark and its address at the top of the page that follows. The
+/// block is laid out once, at the landing's size; the mark is the same block
+/// scaled down, so going from one to the other is a scale and an offset.
+struct RecipientPlace {
+    /// The page's width.
+    let width: CGFloat
+    /// The mark's side: the block at the height of the address's lines.
+    let markSide: CGFloat
+    /// The address as set, once measured.
+    let words: CGSize
 
-// MARK: - Send sheet
+    static let windowSide: CGFloat = SendView.windowSide
+    static let windowTop: CGFloat = 10
+    static let markTop: CGFloat = 8
+    static let gap: CGFloat = 12
+    /// A row a finger can find.
+    static let minimumRow: CGFloat = 44
+    static let trailing: CGFloat = 16
+    /// What the block and its words take on the landing.
+    static var landingHeight: CGFloat { windowTop + windowSide + gap + minimumRow }
 
-/// One sheet, one height, for the rest of a send: "Send to", then the review
-/// with its fee speeds, then Sending and the result. The faces trade places
-/// by cross-fade; the sheet itself never changes size.
-struct SendSheet: View {
-    let request: SendSheetRequest
-    /// Tells the tab where the payment is going, for its To row.
-    let onDestination: (BitcoinRequest?) -> Void
-    let onSent: () -> Void
-    let onDone: () -> Void
-    let onViewHistory: () -> Void
+    private var leading: CGFloat { HeroAmountMetrics.sideInset }
+    private var rowHeight: CGFloat { max(markSide, words.height, Self.minimumRow) }
 
-    @EnvironmentObject var walletManager: WalletManager
-    @ObservedObject private var settings = SettingsManager.shared
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var markScale: CGFloat { markSide / Self.windowSide }
 
-    enum Step: Hashable { case sendTo, review, sending, sent, unconfirmed, failed }
-
-    @State private var step: Step
-    @State private var destination: BitcoinRequest?
-    @State private var amount: SendAmount
-
-    // Send to
-    @State private var addressText: String
-    @State private var inputError: String?
-    /// The entry the error on screen is about. An edit that leaves the entry
-    /// as it was (tidying a pasted line break) must not clear that error.
-    @State private var refusedEntry: String?
-    @State private var autoAdvanceTask: Task<Void, Never>?
-    @State private var showsScanner = false
-    @FocusState private var addressFocused: Bool
-
-    // Review
-    @State private var prepared: [FeeSpeed: Result<PreparedSend, WalletError>] = [:]
-    @State private var speed: FeeSpeed = .normal
-    @State private var isLoadingReview = false
-    @State private var feesUnavailable = false
-    @State private var reviewTask: Task<Void, Never>?
-    @State private var showsFeePicker = false
-    @State private var didStartReview = false
-
-    // Result
-    @State private var sent: PreparedSend?
-    /// When the payment went out, and how long one of its fee usually waits:
-    /// the sent face's grid climbs with that wait.
-    @State private var sentAt: Date?
-    @State private var expectedWait: TimeInterval?
-    #if DEBUG
-    /// The catalog's stand-in for the wallet seeing the payment's block.
-    @State private var previewLandedHeight: UInt32?
-    private var previewLandsAfter: TimeInterval?
-    #endif
-    @State private var failureMessage: String?
-
-    init(
-        request: SendSheetRequest,
-        onDestination: @escaping (BitcoinRequest?) -> Void,
-        onSent: @escaping () -> Void,
-        onDone: @escaping () -> Void,
-        onViewHistory: @escaping () -> Void
-    ) {
-        self.request = request
-        self.onDestination = onDestination
-        self.onSent = onSent
-        self.onDone = onDone
-        self.onViewHistory = onViewHistory
-        let startsAtReview = request.destination != nil && !request.startsAtSendTo
-        _step = State(initialValue: startsAtReview ? .review : .sendTo)
-        _destination = State(initialValue: request.destination)
-        _amount = State(initialValue: request.amount)
-        _addressText = State(initialValue: request.startsAtSendTo ? (request.destination?.address ?? "") : "")
-        _isLoadingReview = State(initialValue: startsAtReview)
+    /// The block, centred under the nav bar.
+    var window: CGSize { CGSize(width: (width - Self.windowSide) / 2, height: Self.windowTop) }
+    var windowFrame: CGRect {
+        CGRect(x: window.width, y: window.height, width: Self.windowSide, height: Self.windowSide)
+    }
+    /// The mark, on the page's leading margin.
+    var mark: CGSize { CGSize(width: leading, height: Self.markTop + (rowHeight - markSide) / 2) }
+    /// The mark and its address, as one row to press.
+    var markRow: CGRect {
+        CGRect(x: leading, y: Self.markTop, width: max(0, width - leading - Self.trailing), height: rowHeight)
     }
 
-    #if DEBUG
-    /// A face of the sheet with made-up values, for the debug catalog.
+    /// The room for the address beside the mark. It is set no wider than
+    /// this anywhere, so its lines break the same under the window.
+    var wordsWidth: CGFloat { max(0, width - leading - markSide - Self.gap - Self.trailing) }
+
+    /// The words' row, full width and centred, under the block.
+    var wordsUnderWindow: CGSize { CGSize(width: 0, height: Self.windowTop + Self.windowSide + Self.gap) }
+    /// The same row moved so the address starts beside the mark, centred on
+    /// the mark's row. It is centred in its row, so it moves by the
+    /// difference between where its leading edge is and where it belongs.
+    var wordsBesideMark: CGSize {
+        let row = max(words.height, Self.minimumRow)
+        return CGSize(
+            width: (leading + markSide + Self.gap) - (width - words.width) / 2,
+            height: Self.markTop + (rowHeight - row) / 2
+        )
+    }
+}
+
+/// A clear button that tells its owner while a finger is on it, so what it
+/// covers can answer the press itself.
+private struct PressReportingStyle: ButtonStyle {
+    @Binding var isPressed: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .onChange(of: configuration.isPressed) { _, pressed in
+                isPressed = pressed
+            }
+    }
+}
+
+#if DEBUG
+extension SendView {
+    /// A step of the tab with made-up values, for the debug catalog.
     enum Preview {
-        case sendTo, review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
+        case sendTo, amount, review, insufficient, feesUnavailable, sending, sent, landing, landed, failed, unconfirmed
     }
 
     init(preview: Preview, data: CatalogData = .demo) {
         let sample = CatalogSamples.send(data)
         let address = sample.address
-        let destination = BitcoinRequest(address: address, amountSats: nil)
-        self.init(
-            request: SendSheetRequest(amount: .exact(sample.amount), destination: destination, startsAtSendTo: false),
-            onDestination: { _ in }, onSent: {}, onDone: {}, onViewHistory: {}
-        )
         func send(_ fee: UInt64) -> PreparedSend {
             PreparedSend(id: UUID(), address: address, amount: sample.amount, fee: fee, txid: "preview")
         }
@@ -466,10 +847,11 @@ struct SendSheet: View {
         for speed in FeeSpeed.allCases {
             results[speed] = sample.fees[speed].map { .success(send($0)) } ?? .failure(.insufficientFunds)
         }
-        var step = Step.review
+        var step = SendFlow.Step.review
         var feesUnavailable = false
         switch preview {
-        case .sendTo: step = .sendTo
+        case .sendTo: step = .landing
+        case .amount: step = .amount
         case .review: break
         case .insufficient:
             results[.fast] = .failure(.insufficientFunds)
@@ -482,642 +864,27 @@ struct SendSheet: View {
         case .failed: step = .failed
         case .unconfirmed: step = .unconfirmed
         }
-        _step = State(initialValue: step)
-        _prepared = State(initialValue: results)
-        _feesUnavailable = State(initialValue: feesUnavailable)
-        _isLoadingReview = State(initialValue: false)
-        // Nothing to load: the values above are the review.
-        _didStartReview = State(initialValue: true)
-        _sent = State(initialValue: send(sample.fees[.normal] ?? sample.fees.values.min() ?? 705))
-        if step == .sent {
-            _sentAt = State(initialValue: Date().addingTimeInterval(-sample.sentAgo))
-            _expectedWait = State(initialValue: 10 * 60)
+        let sent = send(sample.fees[.normal] ?? sample.fees.values.min() ?? 705)
+        let flow: SendFlow
+        if step == .landing {
+            flow = SendFlow()
+        } else {
+            flow = SendFlow(
+                preview: step,
+                destination: BitcoinRequest(address: address, amountSats: nil),
+                amount: sample.amount,
+                prepared: results,
+                feesUnavailable: feesUnavailable,
+                sent: step == .review || step == .amount ? nil : sent,
+                sentAt: step == .sent ? Date().addingTimeInterval(-sample.sentAgo) : nil,
+                expectedWait: step == .sent ? 10 * 60 : nil
+            )
         }
+        self.isSelected = true
+        _flow = StateObject(wrappedValue: flow)
+        _cameraAuthorization = State(initialValue: Self.currentCameraAuthorization)
         if preview == .landed { _previewLandedHeight = State(initialValue: 978_930) }
         if preview == .landing { previewLandsAfter = 3 }
     }
-    #endif
-
-    /// The block the sent payment is in, once the wallet has seen it.
-    private var landedHeight: UInt32? {
-        #if DEBUG
-        if let previewLandedHeight { return previewLandedHeight }
-        #endif
-        guard let sent else { return nil }
-        return walletManager.transactions.first { $0.id == sent.txid }?.confirmedHeight
-    }
-
-    private var selected: Result<PreparedSend, WalletError>? { prepared[speed] }
-
-    private var selectedSend: PreparedSend? {
-        if case .success(let send) = selected { return send }
-        return nil
-    }
-
-    private var navigationTitle: String {
-        switch step {
-        case .sendTo: "Send to"
-        case .review: "Review"
-        case .sending, .sent, .unconfirmed, .failed: ""
-        }
-    }
-
-    var body: some View {
-        NavigationStack {
-            Group {
-                if let statusPhase {
-                    // One branch keeps the status screen's identity through
-                    // sending, sent and failed, so it owns the morph.
-                    statusView(statusPhase)
-                        .transition(SharedAxis.fadeThrough)
-                        #if DEBUG
-                        .task {
-                            // The catalog's landing: the block comes a moment in.
-                            guard let previewLandsAfter else { return }
-                            try? await Task.sleep(for: .seconds(previewLandsAfter))
-                            previewLandedHeight = 978_930
-                        }
-                        #endif
-                } else {
-                    switch step {
-                    case .sendTo: sendToFace.transition(SharedAxis.fadeThrough)
-                    default: reviewFace.transition(SharedAxis.fadeThrough)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .animation(FeltMotion.reflow, value: step)
-            .navigationTitle(navigationTitle)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbarBackground(.hidden, for: .navigationBar)
-            .sheet(isPresented: $showsScanner) {
-                ScannerWrapperView(onIntake: handleScan)
-                    .presentationDetents([.large])
-                    .canvasSheetBackground()
-            }
-            .sheet(isPresented: $showsFeePicker) {
-                FeeSpeedPickerSheet(
-                    selected: speed,
-                    fees: prepared.compactMapValues { result in
-                        if case .success(let send) = result { return send.fee }
-                        return nil
-                    },
-                    onSelect: { picked in
-                        withAnimation(FeltMotion.reflow) { speed = picked }
-                    }
-                )
-            }
-        }
-        .presentationDetents([.large])
-        .presentationDragIndicator(.visible)
-        // A stray swipe must not tear the sheet down while the payment is
-        // going out.
-        .interactiveDismissDisabled(step == .sending)
-        .walletSheetSurface(fillsScreen: true)
-        .accessibilityIdentifier("send-sheet")
-        .onAppear {
-            if step == .review, !didStartReview {
-                didStartReview = true
-                loadReview()
-            }
-            if step == .sendTo { addressFocused = true }
-        }
-        .onDisappear {
-            autoAdvanceTask?.cancel()
-            reviewTask?.cancel()
-        }
-    }
-
-    // MARK: Send to
-
-    private var sendToFace: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // Scan sits beside the field, the field's height: no row of its
-            // own, so the sheet under the field stays empty.
-            HStack(alignment: .top, spacing: 8) {
-                addressField
-                ScanBlockButton {
-                    HapticFeedback.selection()
-                    addressFocused = false
-                    showsScanner = true
-                }
-                .accessibilityIdentifier("send-to-scan")
-            }
-            .padding(.horizontal)
-            .padding(.top, 12)
-
-            // The line a refusal is said on is always there, at the height of
-            // one line of it, so saying it never moves the sheet's layout. A
-            // refusal that needs two lines grows it.
-            ZStack(alignment: .topLeading) {
-                InlineNotice(message: BitcoinRequestError.notBitcoinAddress.message, severity: .caution)
-                    .hidden()
-                    .accessibilityHidden(true)
-                if let inputError {
-                    InlineNotice(message: inputError, severity: .caution)
-                        .transition(.opacity)
-                        .accessibilityIdentifier("send-to-error")
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.top, 10)
-
-            Spacer(minLength: 0)
-        }
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: inputError)
-        .onChange(of: addressText) { handleAddressChange() }
-    }
-
-    private var addressField: some View {
-        HStack(alignment: .top, spacing: 12) {
-            TextField("Bitcoin address", text: $addressText, axis: .vertical)
-                .font(.body)
-                .lineLimit(1...4)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .keyboardType(.asciiCapable)
-                .submitLabel(.continue)
-                .focused($addressFocused)
-                .onSubmit { submit(addressText, showingErrors: true) }
-                .accessibilityIdentifier("send-to-field")
-
-            if addressText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                // The clipboard is only read when asked: a tap here, never on
-                // arrival.
-                if UIPasteboard.general.hasStrings {
-                    Button(action: pasteFromClipboard) {
-                        // As Clear in its place: the padding makes the word a
-                        // finger-sized target, and the negative padding keeps
-                        // the field row its height.
-                        Text("Paste")
-                            .padding(12)
-                            .contentShape(Rectangle())
-                            .padding(-12)
-                    }
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Paste from clipboard")
-                    .accessibilityIdentifier("send-to-paste")
-                }
-            } else {
-                Button {
-                    HapticFeedback.selection()
-                    addressText = ""
-                } label: {
-                    // Padding expands the hit area; the negative outer padding
-                    // cancels the layout growth so the field row keeps its height.
-                    Image(systemName: "xmark.circle.fill")
-                        .font(.title3)
-                        .foregroundStyle(.secondary)
-                        .padding(10)
-                        .contentShape(Rectangle())
-                        .padding(-10)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Clear")
-            }
-        }
-        .padding()
-        .inputSurface(in: RoundedRectangle(cornerRadius: 12))
-    }
-
-    /// Typing settles for a moment before it is read. A paused keystroke is
-    /// not a submit, so only a finished address moves on (or says it belongs
-    /// to another network); a half-typed one stays quiet.
-    private func handleAddressChange() {
-        let trimmed = addressText.trimmingCharacters(in: .whitespacesAndNewlines)
-        // A newline is the keyboard's Continue on a multi-line field.
-        let submitted = addressText.contains("\n")
-        if !submitted, trimmed == refusedEntry { return }
-        autoAdvanceTask?.cancel()
-        inputError = nil
-        refusedEntry = nil
-        guard step == .sendTo, !trimmed.isEmpty else { return }
-        if submitted {
-            submit(trimmed, showingErrors: true)
-            addressText = trimmed
-            return
-        }
-        autoAdvanceTask = Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(400))
-            guard !Task.isCancelled, step == .sendTo,
-                  addressText.trimmingCharacters(in: .whitespacesAndNewlines) == trimmed else { return }
-            submit(trimmed, showingErrors: false)
-        }
-    }
-
-    /// Reads what the field, the clipboard or the scanner gave. Returns the
-    /// refusal, if any, so the scanner can show it in place.
-    @discardableResult
-    private func submit(_ text: String, showingErrors: Bool) -> BitcoinRequestError? {
-        autoAdvanceTask?.cancel()
-        switch walletManager.parseRequest(text) {
-        case .success(let request):
-            accept(request)
-            return nil
-        case .failure(let error):
-            // Another network's address is a finished entry, never a typo in
-            // progress, so it is always said.
-            if showingErrors || error == .wrongNetwork {
-                inputError = error.message
-                refusedEntry = text.trimmingCharacters(in: .whitespacesAndNewlines)
-            }
-            return error
-        }
-    }
-
-    private func accept(_ request: BitcoinRequest) {
-        HapticFeedback.selection()
-        addressFocused = false
-        onDestination(request)
-        // Everything this changes rides in the one animation: a change made
-        // outside it in the same update turns the cross-fade into a cut.
-        withAnimation(FeltMotion.reflow) {
-            inputError = nil
-            refusedEntry = nil
-            destination = request
-            // A request that names its amount is paid for that amount.
-            if let sats = request.amountSats { amount = .exact(sats) }
-            isLoadingReview = true
-            feesUnavailable = false
-            prepared = [:]
-            step = .review
-        }
-        didStartReview = true
-        loadReview()
-    }
-
-    private func pasteFromClipboard() {
-        HapticFeedback.selection()
-        guard let pasted = UIPasteboard.general.string?
-            .trimmingCharacters(in: .whitespacesAndNewlines), !pasted.isEmpty else {
-            inputError = BitcoinRequestError.notBitcoinAddress.message
-            return
-        }
-        addressText = pasted
-        submit(pasted, showingErrors: true)
-    }
-
-    private func handleScan(_ payload: String) -> ScanIntake {
-        switch walletManager.parseRequest(payload) {
-        case .success(let request):
-            addressText = request.address
-            // The scanner closes on accept; the review takes over beneath it.
-            accept(request)
-            return .accept
-        case .failure(let error):
-            return .reject(message: error.message)
-        }
-    }
-
-    // MARK: Review
-
-    /// The amount over its rows once the fees have landed. While they load the
-    /// hero is a lone spinner; when they cannot be loaded, or the balance
-    /// cannot cover the fee, the hero says so in the status screens' anatomy.
-    private var reviewFace: some View {
-        PayFlowScaffold {
-            VStack(spacing: 8) {
-                if isLoadingReview {
-                    SpinnerRing()
-                        .transition(.opacity)
-                } else if feesUnavailable {
-                    ConfirmCautionFace(message: WalletError.feesUnavailable.userFacingWalletMessage)
-                        .transition(.opacity)
-                } else if case .failure(let error) = selected {
-                    ConfirmCautionFace(message: error.userFacingWalletMessage)
-                        .transition(.opacity)
-                } else if let send = selectedSend {
-                    CurrencyAmountDisplay(sats: send.amount, primary: $settings.amountDisplayPrimary)
-                        // Kept off the sheet's edges, as on the Send tab,
-                        // so a long amount shrinks to fit instead of
-                        // running under them.
-                        .padding(.horizontal, HeroAmountMetrics.sideInset)
-                        .transition(.opacity)
-                }
-            }
-        } details: {
-            if !isLoadingReview, !feesUnavailable, let destination {
-                reviewRows(destination)
-            }
-        } footer: {
-            Group {
-                if isLoadingReview {
-                    // Reserve the button's footprint while the hero spinner
-                    // owns the wait: no second spinner in the button.
-                    Button(action: {}) { Text(verbatim: " ") }
-                        .flatSheetSecondaryButton()
-                        .disabled(true)
-                        .opacity(0)
-                        .accessibilityHidden(true)
-                } else if feesUnavailable {
-                    Button(action: loadReview) { Text("Try Again") }
-                        .flatSheetSecondaryButton()
-                        .opaqueInBar()
-                        .accessibilityIdentifier("send-review-retry")
-                } else {
-                    // Quiet tonal, as every payment commit is.
-                    Button(action: send) {
-                        // Two lines at most: the amount may go under "Send",
-                        // but shrinks rather than breaking in the middle of
-                        // its digits.
-                        Text(commitTitle)
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.4)
-                    }
-                        .flatSheetSecondaryButton()
-                        .opaqueInBar()
-                        .disabled(selectedSend == nil)
-                        .accessibilityIdentifier("send-commit")
-                }
-            }
-            .padding(.horizontal)
-            .padding(.top, 8)
-            .padding(.bottom, 16)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: isLoadingReview)
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: feesUnavailable)
-    }
-
-    private var commitTitle: String {
-        guard let send = selectedSend else { return "Send" }
-        return "Send \(AmountFormatter.sats(send.amount, useBitcoinSymbol: settings.useBitcoinSymbol))"
-    }
-
-    /// To, Amount, Network fee, Total. The fee row opens the three speeds; it
-    /// shows the fee as an amount, never as a rate.
-    private func reviewRows(_ destination: BitcoinRequest) -> some View {
-        VStack(spacing: 0) {
-            PaymentMetadataRow(
-                label: "To",
-                value: OpaqueString.middleTruncated(destination.address),
-                symbol: "doc.on.doc",
-                hint: "Copies the Bitcoin address"
-            ) {
-                UIPasteboard.general.string = destination.address
-                HapticFeedback.notification(.success)
-                ConfirmationToast.show("Copied Bitcoin address")
-            }
-            if let send = selectedSend {
-                PaymentDetailTextRow(label: "Amount", value: format(send.amount))
-            }
-            PaymentMetadataRow(
-                label: "Network fee",
-                value: selectedSend.map { format($0.fee) } ?? speed.title,
-                symbol: "chevron.up.chevron.down",
-                hint: "Chooses how fast the payment confirms"
-            ) {
-                HapticFeedback.selection()
-                showsFeePicker = true
-            }
-            .accessibilityIdentifier("send-review-fee")
-            if let send = selectedSend {
-                PaymentDetailTextRow(label: "Total", value: format(send.total))
-            }
-        }
-        .padding(.top, 16)
-        .padding(.horizontal)
-    }
-
-    private func format(_ sats: UInt64) -> String {
-        AmountFormatter.sats(sats, useBitcoinSymbol: settings.useBitcoinSymbol)
-    }
-
-    /// Loads the fee rates and builds the payment once per speed.
-    private func loadReview() {
-        guard let destination else { return }
-        reviewTask?.cancel()
-        withAnimation(FeltMotion.reflow) {
-            isLoadingReview = true
-            feesUnavailable = false
-        }
-        let amount = amount
-        reviewTask = Task { @MainActor in
-            let loadedRates: FeeRates
-            do {
-                loadedRates = try await walletManager.loadFeeRates()
-            } catch {
-                guard !Task.isCancelled else { return }
-                withAnimation(FeltMotion.reflow) {
-                    isLoadingReview = false
-                    feesUnavailable = true
-                }
-                return
-            }
-            let results = await walletManager.prepareSend(
-                address: destination.address, amount: amount, rates: loadedRates
-            )
-            guard !Task.isCancelled, step == .review else { return }
-            // The landing swaps the waiting face for the review. The loading
-            // flag clears in the same animation, or the swap would be a cut.
-            withAnimation(FeltMotion.reflow) {
-                prepared = results
-                isLoadingReview = false
-            }
-        }
-    }
-
-    // MARK: Sending and result
-
-    private var statusPhase: PaymentStatusView.Phase? {
-        switch step {
-        case .sending: .processing
-        case .sent: .success
-        case .unconfirmed:
-            .failure(
-                message: "Couldn't confirm that this payment was sent. Look for it in History before sending again.",
-                isCaution: true
-            )
-        case .failed: .failure(message: failureMessage ?? WalletError.broadcastRejected.userFacingWalletMessage)
-        case .sendTo, .review: nil
-        }
-    }
-
-    private func statusView(_ phase: PaymentStatusView.Phase) -> some View {
-        var rows: [PaymentStatusView.DetailRow] = []
-        if let send = sent ?? selectedSend {
-            rows.append(.init(
-                label: "To",
-                value: (VaultManager.shared.isNamedVault(send.address) || ShrincsVaultController.shared.isPegInAddress(send.address))
-                    ? "Quantum vault" : OpaqueString.middleTruncated(send.address),
-                isRecipient: true
-            ))
-            rows.append(.init(label: "Amount", isAmount: true, value: format(send.amount)))
-            rows.append(.init(label: "Network fee", value: format(send.fee)))
-            rows.append(.init(label: "Total", value: format(send.total)))
-        }
-        return PaymentStatusView(
-            details: rows,
-            phase: phase,
-            processingTitle: "Sending",
-            successTitle: "Bitcoin sent",
-            failureTitle: "Payment failed",
-            awaitingNetwork: step == .unconfirmed,
-            onViewHistory: onViewHistory,
-            sentAt: sentAt,
-            expectedWait: expectedWait,
-            blocks: walletManager.recentBlocks,
-            landedHeight: landedHeight,
-            onDone: onDone,
-            onRetry: {
-                // The payment built for the failed try is gone; build again.
-                withAnimation(FeltMotion.reflow) {
-                    step = .review
-                    isLoadingReview = true
-                    feesUnavailable = false
-                    prepared = [:]
-                }
-                loadReview()
-            }
-        )
-    }
-
-    private func send() {
-        guard let send = selectedSend, step == .review else { return }
-        HapticFeedback.selection()
-        withAnimation(FeltMotion.reflow) {
-            sent = send
-            step = .sending
-        }
-        Task { @MainActor in
-            do {
-                let outcome = try await walletManager.broadcast(send)
-                // The wallet published its new balance just before returning.
-                // Land on the next run-loop pass, or that unanimated change
-                // would cut the face swap.
-                try? await Task.sleep(for: .milliseconds(1))
-                onSent()
-                if case .sent = outcome { sentAt = Date() }
-                withAnimation(FeltMotion.reflow) {
-                    switch outcome {
-                    case .sent: step = .sent
-                    case .unconfirmed: step = .unconfirmed
-                    }
-                }
-                if case .sent = outcome {
-                    expectedWait = await walletManager.usualWait(forTransaction: send.txid, fee: send.fee, sentAt: sentAt ?? Date())
-                }
-            } catch {
-                try? await Task.sleep(for: .milliseconds(1))
-                withAnimation(FeltMotion.reflow) {
-                    failureMessage = error.userFacingWalletMessage
-                    step = .failed
-                }
-            }
-        }
-    }
 }
-
-// MARK: - Fee speed picker
-
-/// The three speeds behind the Network fee row. Each shows what it costs as
-/// an amount; a speed the balance cannot cover is unavailable.
-struct FeeSpeedPickerSheet: View {
-    @Environment(\.dismiss) private var dismiss
-    @ObservedObject private var settings = SettingsManager.shared
-
-    let selected: FeeSpeed
-    /// The fee for each speed that could be built.
-    let fees: [FeeSpeed: UInt64]
-    let onSelect: (FeeSpeed) -> Void
-
-    @State private var rowsHeight: CGFloat = 0
-
-    var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(spacing: 0) {
-                    ForEach(FeeSpeed.allCases) { speed in
-                        let fee = fees[speed]
-                        Button(action: { select(speed) }) {
-                            // The fee beside the speed while both fit whole;
-                            // under it when they do not, so a fee is never
-                            // broken across lines.
-                            ViewThatFits(in: .horizontal) {
-                                HStack(spacing: 12) {
-                                    speedWords(speed)
-                                        .fixedSize(horizontal: true, vertical: false)
-                                    Spacer()
-                                    feeText(fee)?
-                                        .fixedSize()
-                                    check(speed)
-                                }
-                                HStack(alignment: .top, spacing: 12) {
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        speedWords(speed)
-                                        feeText(fee)?
-                                            .lineLimit(1)
-                                            .minimumScaleFactor(0.5)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    check(speed)
-                                }
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.vertical, 12)
-                            .contentShape(Rectangle())
-                            .opacity(fee == nil ? DisabledControlOpacity.content : 1)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(fee == nil)
-                        .accessibilityElement(children: .combine)
-                        .accessibilityLabel(accessibilityLabel(for: speed, fee: fee))
-                        .accessibilityAddTraits(speed == selected ? .isSelected : [])
-                        .accessibilityIdentifier("fee-speed-\(speed.rawValue)")
-                    }
-                }
-                .onGeometryChange(for: CGFloat.self) { proxy in
-                    proxy.size.height
-                } action: { newHeight in
-                    rowsHeight = newHeight
-                }
-            }
-            .scrollBounceBehavior(.basedOnSize)
-            .navigationTitle("Network fee")
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .contentFitDetent(rowsHeight, estimate: 300, navigationBar: true)
-        .presentationDragIndicator(.visible)
-        .compactBottomSheetSurface()
-    }
-
-    private func speedWords(_ speed: FeeSpeed) -> some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(speed.title)
-                .font(.body.weight(.medium))
-            Text(speed.detail)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func feeText(_ fee: UInt64?) -> Text? {
-        fee.map {
-            Text(AmountFormatter.sats($0, useBitcoinSymbol: settings.useBitcoinSymbol))
-                .font(.body)
-                .monospacedDigit()
-                .foregroundStyle(.secondary)
-        }
-    }
-
-    private func check(_ speed: FeeSpeed) -> some View {
-        Image(systemName: "checkmark")
-            .foregroundStyle(Color.accentColor)
-            .opacity(speed == selected ? 1 : 0)
-            .accessibilityHidden(true)
-    }
-
-    private func accessibilityLabel(for speed: FeeSpeed, fee: UInt64?) -> String {
-        guard let fee else { return "\(speed.title). \(speed.detail). Not enough bitcoin for this fee." }
-        let amount = AmountFormatter.satsParts(fee, useBitcoinSymbol: settings.useBitcoinSymbol).spoken
-        return "\(speed.title). \(speed.detail). \(amount)"
-    }
-
-    private func select(_ speed: FeeSpeed) {
-        if speed != selected { HapticFeedback.selection() }
-        onSelect(speed)
-        dismiss()
-    }
-}
+#endif

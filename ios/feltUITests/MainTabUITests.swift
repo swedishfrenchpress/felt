@@ -109,12 +109,13 @@ final class MainTabUITests: UITestBase {
     func testSendAtZeroShowsOnlyTheEmptyState() {
         tapTab("Send")
         XCTAssertTrue(app.navigationBars["Send"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["send-scan-button"].exists)
-        // Nothing to spend: the empty state stands where the keypad would,
-        // with no keypad or button under it.
+        // Nothing to spend: the empty state stands alone, with no camera, no
+        // way to give an address and no keypad.
         let empty = app.descendants(matching: .any)["send-empty-state"]
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         XCTAssertTrue(empty.label.contains("No Bitcoin to Send"), empty.label)
+        XCTAssertFalse(app.buttons["send-paste"].exists)
+        XCTAssertFalse(app.buttons["send-enter-address"].exists)
         XCTAssertFalse(app.buttons["5"].exists)
         XCTAssertFalse(app.buttons["send-continue"].exists)
 
@@ -123,11 +124,6 @@ final class MainTabUITests: UITestBase {
         XCTAssertTrue(empty.waitForExistence(timeout: 5))
     }
 
-    func testSendScannerOpens() {
-        tapTab("Send")
-        tapWhenReady(app.buttons["send-scan-button"], timeout: 10)
-        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 5))
-    }
 }
 
 /// The wallet with a balance and some history, from the sample activity
@@ -187,8 +183,37 @@ final class WalletActivityUITests: UITestBase {
         XCTAssertFalse(app.buttons["Close"].exists, "A sheet is dismissed by swiping, not an X")
     }
 
+    func testSendOpensOnTheWindowAndAsksForAnAddressFirst() {
+        tapTab("Send")
+        XCTAssertTrue(app.navigationBars["Send"].waitForExistence(timeout: 5))
+        // The address comes first: the window, and the two other ways to give one.
+        XCTAssertTrue(app.buttons["send-paste"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["send-enter-address"].exists)
+        XCTAssertTrue(app.staticTexts["send-hint"].exists)
+        // No amount is asked for until there is someone to send it to.
+        XCTAssertFalse(app.buttons["5"].exists)
+        XCTAssertFalse(app.buttons["send-continue"].exists)
+        XCTAssertFalse(app.buttons["send-back"].exists)
+    }
+
+    func testAnAddressBringsTheAmountAndBackReturnsToTheWindow() {
+        tapTab("Send")
+        enterSendAddress()
+        // The recipient is on the page, whole, and the amount is asked for under it.
+        let recipient = app.buttons["send-recipient"]
+        XCTAssertTrue(recipient.waitForExistence(timeout: 5))
+        XCTAssertTrue(recipient.label.contains("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq"), recipient.label)
+        XCTAssertTrue(app.buttons["send-max"].exists)
+        XCTAssertFalse(app.buttons["send-paste"].exists)
+
+        tapWhenReady(app.buttons["send-back"])
+        XCTAssertTrue(app.buttons["send-paste"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["send-continue"].exists)
+    }
+
     func testAmountOverTheBalanceSaysNotEnoughBitcoin() {
         tapTab("Send")
+        enterSendAddress()
         XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
         for key in ["9", "9", "9", "9", "9", "9", "9", "9", "9"] { tapWhenReady(app.buttons[key]) }
         XCTAssertTrue(app.staticTexts["Not enough bitcoin"].waitForExistence(timeout: 5))
@@ -197,16 +222,11 @@ final class WalletActivityUITests: UITestBase {
         XCTAssertTrue(app.staticTexts["Not enough bitcoin"].waitForNonExistence(timeout: 5))
     }
 
-    func testSendContinueAsksWhoToSendToAndRefusesWhatIsNotAnAddress() {
+    func testEnterAddressRefusesWhatIsNotAnAddress() {
         tapTab("Send")
-        XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
-        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        let cont = app.buttons["send-continue"]
-        XCTAssertTrue(cont.isEnabled)
-        tapWhenReady(cont)
+        tapWhenReady(app.buttons["send-enter-address"], timeout: 10)
 
         XCTAssertTrue(app.navigationBars["Send to"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["send-to-scan"].exists)
         let field = app.textFields["send-to-field"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         focusTextField(field)
@@ -222,52 +242,46 @@ final class WalletActivityUITests: UITestBase {
         )
     }
 
-    func testScanSitsBesideTheFieldAndOpensTheScanner() {
+    func testContinueTradesTheKeypadForTheReviewWhichCannotLoadFeesOffline() {
         tapTab("Send")
-        XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
+        enterSendAddress()
         for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        tapWhenReady(app.buttons["send-continue"])
+        let cont = app.buttons["send-continue"]
+        XCTAssertTrue(cont.isEnabled)
+        tapWhenReady(cont)
 
-        let field = app.textFields["send-to-field"]
-        let scan = app.buttons["send-to-scan"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
-        XCTAssertTrue(scan.waitForExistence(timeout: 5))
-        XCTAssertEqual(scan.label, "Scan QR code")
-        // Beside the field, on its line, not a row under it.
-        XCTAssertGreaterThan(scan.frame.minX, field.frame.maxX)
-        XCTAssertLessThan(scan.frame.minY, field.frame.maxY)
-
-        tapWhenReady(scan)
-        XCTAssertTrue(app.navigationBars["Scan QR Code"].waitForExistence(timeout: 5))
-    }
-
-    func testAValidAddressGoesToTheReviewWhichCannotLoadFeesOffline() {
-        tapTab("Send")
-        XCTAssertTrue(app.buttons["send-max"].waitForExistence(timeout: 10))
-        for key in ["2", "1", "0", "0", "0"] { tapWhenReady(app.buttons[key]) }
-        tapWhenReady(app.buttons["send-continue"])
-        let field = app.textFields["send-to-field"]
-        focusTextField(field)
-        field.typeText("bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq")
-
+        // The review is the same page: the speeds stand where the keypad was.
         XCTAssertTrue(app.navigationBars["Review"].waitForExistence(timeout: 10))
+        XCTAssertTrue(screen("send-review-fee").waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["5"].exists)
         // The UI-test launch never talks to a server, and the wallet never
         // guesses a fee.
         XCTAssertTrue(app.staticTexts["Couldn't load network fees"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.buttons["send-review-retry"].exists)
         XCTAssertFalse(app.buttons["send-commit"].exists)
+
+        // Back is one screen back: the keypad, with the amount as it was.
+        tapWhenReady(app.buttons["send-back"])
+        XCTAssertTrue(app.buttons["send-continue"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["5"].exists)
     }
 
-    func testMaxFillsTheWholeBalance() {
+    func testMaxIsASwitchThatFillsTheWholeBalance() {
         tapTab("Send")
+        enterSendAddress()
         let max = app.buttons["send-max"]
         tapWhenReady(max, timeout: 10)
-        let usingMax = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == 'Using Max'"), object: max)
-        XCTAssertEqual(XCTWaiter.wait(for: [usingMax], timeout: 5), .completed)
+        let on = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'On'"), object: max)
+        XCTAssertEqual(XCTWaiter.wait(for: [on], timeout: 5), .completed)
         XCTAssertTrue(app.buttons["send-continue"].isEnabled)
         // Typing takes over from Max.
         tapWhenReady(app.buttons["Delete"])
-        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value != 'Using Max'"), object: max)
+        let typed = XCTNSPredicateExpectation(predicate: NSPredicate(format: "NOT (value BEGINSWITH 'On')"), object: max)
         XCTAssertEqual(XCTWaiter.wait(for: [typed], timeout: 5), .completed)
+        // A second tap on Max turns it off and clears the amount.
+        tapWhenReady(max)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "value BEGINSWITH 'On'"), object: max)], timeout: 5), .completed)
+        tapWhenReady(max)
+        XCTAssertTrue(app.buttons["send-continue"].waitUntilEnabled(false, timeout: 5))
     }
 }

@@ -21,19 +21,19 @@ typography:
     fontSize: "52px"
     fontWeight: 600
     lineHeight: 1.1
-    letterSpacing: "-0.015em"
-    fontFeature: "tnum"
+    letterSpacing: "-0.025em"
+    fontFeature: "pnum"
   amountConfirm:
     fontSize: "40px"
     fontWeight: 600
     lineHeight: 1.1
     letterSpacing: "-0.01em"
-    fontFeature: "tnum"
+    fontFeature: "pnum"
   amountCompact:
     fontSize: "28px"
     fontWeight: 600
     lineHeight: 1.15
-    fontFeature: "tnum"
+    fontFeature: "pnum"
   amountRow:
     fontSize: "17px"
     fontWeight: 500
@@ -507,7 +507,8 @@ as a tinted background.
 ### Selection / Pressed
 
 - **Selection Tint** (`Color.primary.opacity(0.12)`): selected toggle capsules in
-  Receive Lightning, multi-select chips. Tints, never fills.
+  Receive Lightning, multi-select chips. Tints, never fills. The one fill is
+  Max on the Send tab (§5, The Max Capsule Exception).
 - **Press feedback**: opacity drop to `0.7` (disabled to `0.4`) inside
   `FullWidthCapsuleButtonStyle`, plus the `PressableButtonStyle` 0.97 scale (0.09s
   down, 0.18s spring back). No color shift.
@@ -691,9 +692,9 @@ Defined in `ios/CashuWallet/DesignSystem/CashuTextRole.swift`.
 
 | Role | Size | Weight | Tracking | Notes |
 |---|---|---|---|---|
-| `amountHero` | 52pt, scaled vs `.largeTitle`, capped 70 | semibold | −0.015em | balance, amount entry, payment review and success |
-| `amountConfirm` | 40pt, vs `.title`, capped 56 | semibold | −0.010em | transaction detail |
-| `amountCompact` | 28pt, vs `.title2`, capped 40 | semibold | −0.005em | Lightning, Cashu Request, QR-adjacent |
+| `amountHero` | 52pt, scaled vs `.largeTitle`, capped 70 | semibold | −0.025em | balance, amount entry, payment review and success; proportional figures |
+| `amountConfirm` | 40pt, vs `.title`, capped 56 | semibold | −0.010em | transaction detail; proportional figures |
+| `amountCompact` | 28pt, vs `.title2`, capped 40 | semibold | −0.005em | Lightning, Cashu Request, QR-adjacent; proportional figures |
 | `amountRow` | `.body` | medium | 0 | list rows, fee lines, sub-balances |
 | `numberPadKey` | `.title` | regular | 0 | tabular, so keys don't shift width |
 | `title` | `.title` | semibold | 0 | onboarding heroes, modal headings |
@@ -904,9 +905,9 @@ Defined in `ios/CashuWallet/DesignSystem/CashuTextRole.swift`.
 
 | Role | Size | Weight | Tracking | Notes |
 |---|---|---|---|---|
-| `amountHero` | 52pt, scaled vs `.largeTitle`, capped 70 | semibold | −0.015em | balance, amount entry, payment review and success |
-| `amountConfirm` | 40pt, vs `.title`, capped 56 | semibold | −0.010em | transaction detail |
-| `amountCompact` | 28pt, vs `.title2`, capped 40 | semibold | −0.005em | Lightning, Cashu Request, QR-adjacent |
+| `amountHero` | 52pt, scaled vs `.largeTitle`, capped 70 | semibold | −0.025em | balance, amount entry, payment review and success; proportional figures |
+| `amountConfirm` | 40pt, vs `.title`, capped 56 | semibold | −0.010em | transaction detail; proportional figures |
+| `amountCompact` | 28pt, vs `.title2`, capped 40 | semibold | −0.005em | Lightning, Cashu Request, QR-adjacent; proportional figures |
 | `amountRow` | `.body` | medium | 0 | list rows, fee lines, sub-balances |
 | `numberPadKey` | `.title` | regular | 0 | tabular, so keys don't shift width |
 | `title` | `.title` | semibold | 0 | onboarding heroes, modal headings |
@@ -981,6 +982,15 @@ amounts autoscale (`minimumScaleFactor: 0.3`) to stay on one line at any
 magnitude, and `.minimumScaleFactor < 1` collides with `.numericText`. Rows
 still carry `.monospacedDigit()` and cross-fade unit/privacy swaps as a whole.
 
+*Amended 2026-12-10, iOS: display amounts set proportional figures.* The three
+display roles (`amountHero`, `amountConfirm`, `amountCompact`) no longer chain
+`.monospacedDigit()` (`CashuTextRole.proportionalFigures`). A display amount
+stands alone on its line, so it has no column to keep, and tabular figures
+gave every 1 a full digit's room: ₿21,000 was spaced like a table cell. Rows,
+fee lines, sub-balances and the keypad's keys stay tabular, because they sit
+in columns or must hold still under a finger. The digit transition is
+unchanged. `TypographyGuardTests` pins both halves.
+
 **The System-Style Rule.** *Amended 2026-08-03.* Text is applied by role
 (`.cashuText(_:)` / `.cashuAmount(_:value:)`), and roles resolve to named iOS
 text styles so Dynamic Type works from xSmall through AX5. A bare
@@ -1011,6 +1021,20 @@ and weight. The unit sits on the digits' **baseline**, not their cap line: a uni
 word is lowercase, so its visual mass is at x-height, and lifting it to the cap
 line leaves it floating like a superscript. At parity the unit occupied roughly a
 third of the lockup while carrying none of the information.
+
+*Amended 2026-12-10, iOS: the bitcoin sign, the conversion, and Send's
+margin.* In a display amount the ₿ keeps the digits' size and ink but is set
+in regular weight, with 0.035 em after it (`AmountLockup`'s symbol run). At
+the digits' semibold it read as one more digit, tight against the first.
+Other currency symbols are unchanged. `amountHero` tracks at −0.025 em. The
+conversion under the amount is `body` in regular weight, 6 pt below
+(`AmountPairMetrics.spacing`): a second line, not a second headline. On the
+Send tab the pair is set flush left on the recipient mark's margin
+(`CurrencyAmountDisplay(alignment: .leading)`), so the mark, the address, the
+amount and Max share one edge. Everywhere else it stays centred. The user
+picked this (Flush) from five lockups prototyped side by side in
+`dev/prototypes/send-address-first/lockup.html` (Tuned, Quiet, Raised, Light,
+Flush).
 
 **Tracking is expressed in em, never in points.** A point value is correct at one
 text size and wrong at every other. Five of the six hand-rolled section headers
@@ -1283,20 +1307,10 @@ section. Defined in `HistoryView.swift` → `cashuRequestRow(request:, staggerIn
   Nostr settings hub reads as one family with Locked Ecash. New settings inputs
   should follow that input surface, not `.roundedBorder`.* Any remaining
   `.roundedBorder` fields are legacy.
-- **Scan on Send to** *(2026-12-06, iOS)*: a glass block the address
-  field's height, set beside the field on its line (`ScanBlockButton`), in
-  place of the "Scan QR code" row with its `qrcode.viewfinder` glyph, which
-  read as an outdated pattern. The block is the block card's waiting glass
-  (`secondarySystemFill` frame, corners at 22%, a face inset 12.5%) with a
-  nine by nine QR of the padlock grid's cells on its face: finders at 90%
-  ink, data at 55%, the rest at 10%. Its cells search in as the vault's
-  secrets do, then every 5.2 s the liquid's lit line rises through the face
-  over 1.1 s, lighting the cells it crosses. Reduce Motion: it stands still.
-  No words; VoiceOver reads "Scan QR code". The sheet under the field stays
-  empty. The user picked Beside from four directions prototyped side by side
-  (Block, Cells, Beside, Eye) in `dev/prototypes/send-scan`.
-  Why: the row was a generic system pattern; the block is felt's own
-  drawing and keeps Scan within reach without taking the sheet.
+- **Scan on Send to** *(2026-12-06, iOS; retired 2026-12-10)*: a glass block
+  beside the address field opened the scanner (`ScanBlockButton`). It went
+  with the sheet's scan step. The Send tab's own block is the camera now (The
+  Send tab, below), and the Enter address sheet holds only the address field.
 - **Amount entry**: never a raw TextField. The dedicated
   `ios/CashuWallet/Views/Components/AmountEntryView.swift` view owns this — a
   full-screen canvas with `CurrencyAmountDisplay`, fiat-primary toggle, mint
@@ -2160,6 +2174,75 @@ scrolled for while the move was happening.
   for nerds in the opened card, the timeline on the spend's receipt, and a
   shared rail component, since Android's Espresso check is not a rail.
 
+### The Send tab
+
+*(2026-12-10, iOS. The user picked each part from directions prototyped side
+by side in `dev/prototypes/send-address-first`: Window for the landing, Mark
+for the recipient, Speeds with no total for the review, Flush for the
+amount.)* The address comes first, and the whole payment is one page
+(`SendView`, with its steps and their rules in `SendFlow`, walked by
+`SendFlowTests`).
+
+- **The window** (`SendWindow`). The block card's glass at 264 pt, centred
+  10 pt under the bar: a `secondarySystemFill` frame over the page's own
+  colour, so the block is solid, with corners at 22%, a 1 pt edge at 8% ink
+  and a face inset 12.5%. The face is the live camera. Under it one line of
+  `body` in secondary, and at the foot of the page Paste and Enter address,
+  two quiet capsules side by side, where Receive has Copy and Share. Where
+  there is no camera to show (access off, the Simulator, a UI test) the face
+  is a drawn code of 21 by 21 cells, its three corners at 50% ink and the
+  rest at 12%. It stands still. A refusal takes the line's place in the
+  caution colour for two seconds.
+- **The read.** A read address turns the face into that address's own QR in
+  the padlock grid's cells. The cells search for a moment, as the vault's
+  secrets do, and settle one by one inside half a second; the corners come
+  in together. The whole address appears under the block in `monoBody`, in
+  groups of four, lit group by group on the Copy reading's clock (§6,
+  animation 10). It is held half a second, then the page turns.
+- **The mark** (`RecipientMark`, the same block's last face). The block at
+  the height of the address's lines, 44 pt at the default text size: nine
+  cells by nine, three corners at 90% ink and the cells between set by the
+  address at 55%, so one address always wears one mark. It is a mark, not a
+  code, and cannot be scanned. It sits on the page's 24 pt margin, 8 pt under
+  the bar, with the whole address 12 pt beside it. The row is a button: it
+  goes back to the window and keeps the amount. A vault's address reads
+  "Quantum vault" in the address's place.
+- **The amount.** 14 pt under the mark's row, flush left on its margin (The
+  Lockup Rule, amended 2026-12-10). A note about the amount takes the
+  conversion's place.
+- **Max** (`MaxCapsule`). A capsule 32 pt tall under the amount, on the same
+  margin (The Max Capsule Exception). A balance too long for the line at a
+  large text size is set smaller beside the word; it is never cut short.
+- **The speeds** (`FeeSpeedTiles`). On the review the keypad gives way to
+  three tiles in a row. Each has the speed's name in `body` semibold, how
+  long it takes in `footnote` secondary, and its fee as an amount in
+  `subheadline`, tabular. The choice is a quiet fill
+  (`Color.primary.opacity(0.11)`, corners 24) that slides to the tile chosen.
+  A speed the balance cannot cover is dimmed and cannot be chosen. At
+  accessibility text sizes the tiles stack as rows, the fee at the row's
+  trailing edge: a long fee is set smaller and keeps to one line, and the
+  words beside it wrap whole. There is no total line and no fee row to open.
+- **The button.** One place at the foot of the page holds Continue, then
+  "Send" with the amount, then Done, each fading through to the next where it
+  stands. All are the quiet tonal capsule. Send listens 0.35 s after it takes
+  Continue's place, so a double tap on Continue cannot pay.
+- **The result** (`SendStatusBlock`). Where the speeds stood: the vault's
+  searching cells with "Sending", then the check grid with "Bitcoin sent" and
+  when its block is due, then a green check and "Confirmed" with its block. A
+  failure shows "Payment failed" and its reason with Try Again. A payment
+  that could not be confirmed shows "Payment not confirmed" with View in
+  History. Sent, one line above Done gives the network fee and the total.
+
+The views this replaced are gone: the Send to sheet's review and status faces
+(`PaymentStatusView`, `PayFlowScaffold`, `ConfirmCautionFace`, `SpinnerRing`),
+the scan block beside the address field (`ScanBlockButton`) and the available
+line (`SpendableBalanceRow`). Older notes in this file that name them describe
+how things were.
+
+Why: an on-chain payment starts from an address. And a page that turns once,
+with Back, took the place of a page that was covered by a sheet as soon as it
+showed.
+
 ### Empty states
 
 - **An empty state whose picture shows live data takes no title and no
@@ -2190,18 +2273,17 @@ scrolled for while the move was happening.
   `NewestBlocksStrip`, tested in `BlockConfirmationTests`; the catalog's
   `empty-wallet` pages (`-loading`, `-live`, `-burst`, `-regtest`) show each
   case. Prototype: `dev/prototypes/home-empty-state` (Blocks).
-- **Send's empty state is an empty glass block** *(2026-12-06, iOS)*. With
-  nothing spendable (a zero balance once the wallet's history has been read,
-  no recipient pinned, nothing typed, not Max), the available line, the
-  keypad and Continue give way to `SendEmptyState`: the Scan block's glass
-  (`ScanBlockButton`'s geometry) at 116 pt in the empty vault's 140 pt frame,
+- **Send's empty state is an empty glass block** *(2026-12-06, iOS;
+  2026-12-10: it stands in for the window)*. With nothing spendable (a zero
+  balance once the wallet's history has been read, and no payment started),
+  the window, its line and its two buttons give way to `SendEmptyState`: the
+  block card's glass (`SendWindow`'s geometry) at 116 pt in the empty vault's 140 pt frame,
   the Send arrow in the padlock grid's cells on its face at 55% ink with the
   rest at 10%, and no liquid, since nothing is in it. Under it "No Bitcoin to
   Send" and "Bitcoin you receive will be ready to send from here.", and
-  nothing in Continue's place: there is no way to enter an amount at zero.
-  The amount stays where it is, and the empty face drops "₿0 available"
-  because the amount already says zero. When bitcoin arrives, or a scan pins
-  a recipient, the keypad cross-fades in (`FeltMotion.crossFade`).
+  no button: with nothing to send, no address is asked for. When bitcoin
+  arrives, or an address is handed in from a scan on the Wallet tab, the page
+  cross-fades in (`FeltMotion.crossFade`).
   Nothing moves, on arrival or after: the Send tab opens as
   often as Home. The user picked Still from three readings of the block
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
@@ -2438,8 +2520,8 @@ loose inline emoji. Everywhere else the no-emoji rule stands.
 **The Drawn-Entry Rule.** An entry point inside a flow sheet (Send to,
 Receive) is never a system list row of SF Symbol, title, subtitle and
 chevron. It is drawn in the block style and set where the hand already is,
-as Scan on Send to is (`ScanBlockButton`, beside the address field; §5
-Inputs). Toolbar utility buttons (the Wallet and Send tabs' scan buttons)
+as the Send tab's window is (`SendWindow`; §5 The Send tab): the block
+itself is the scanner. Toolbar utility buttons (the Wallet tab's scan button)
 keep their SF Symbols.
 Why: in the user's words, the row is "an outdated UI pattern. We have our
 own illustration and design language."
@@ -2465,6 +2547,18 @@ stroked-capsule outline variant, no inverted-ink fill variant, no
 copy, and disabled state** — never from a parallel button vocabulary. A
 "secondary" capsule button stacked under a "primary" one is intentional:
 they are siblings, not parent-and-child.
+
+**The Max Capsule Exception.** *Added 2026-12-10, iOS.* Max on the Send tab
+is a switch drawn as one small capsule (`MaxCapsule`). Off, it is the quiet
+tint (`Color.primary.opacity(0.11)`) with "Max" and what can be spent. On, it
+fills with ink, its words take the page's colour, and it names what the fee
+took ("Max less ₿705 fee"). It is the one inverted-ink fill on a canvas, and
+the one selected state that fills where the Selection Tint would tint (§2):
+it changes the amount above it, and at its size a tint did not read as on.
+Nothing else borrows the fill. A second tap turns it off and clears the
+amount. Its fill and its words change together, from one number, on
+`FeltMotion.inkFlip` (§6, animation 12). The user picked it from directions
+prototyped in `dev/prototypes/send-address-first/amount.html`.
 
 **The Text-Link Rule.** A borderless, text-only tertiary action ("Skip",
 "Copy", "Add custom mint URL") always goes through
@@ -2902,6 +2996,43 @@ code must be).
    coming out of the leaf. The user picked it (Unfold) over the chains fading
    in where they stand, the chains always on screen, a strip showing each
    chain's four steps, and a climb that collects each hash of the proof.
+12. **Mark carry** *(added 2026-12-10, iOS; the Send tab)* — when an address
+   has been read, the window's block shrinks into the recipient's mark at the
+   top of the page and the address comes to sit beside it, on
+   `FeltMotion.markCarry`: 0.3 s on the strong ease-out (0.23, 1, 0.32, 1),
+   the same 0.3 s the faces under it take to trade places. The block and the
+   address are the same two views throughout, laid out once where the landing
+   has them, and only their scale and offset change, so nothing is laid out
+   or drawn again on the way. The address keeps the carry's clock, set where
+   its text is drawn: a line of text is moved where it is drawn, and on any
+   other clock it trails the block. While it is carried the address goes out
+   of sight and comes back, out in 90 ms and in over the 210 ms after
+   (`SharedAxis.stagedOut`, `stagedIn`): its straight path crosses the
+   block's corner, and in sight the whole way it was seen to. The page under the mark waits 0.14 s,
+   until the address has passed where the amount stands, and then fades in
+   over 0.16 s (`payFaceIn`), ending with the carry. Back plays it the other
+   way: the page is gone in 90 ms, as any face leaves, and the block, which
+   is solid, grows back over it. The block's face trades the code for the mark
+   by opacity where it stands (`crossFade`). Before the carry the read code
+   settles in a little under half a second (`codeSettleSpread`,
+   `codeSettleCell`) and the read is held 0.5 s (`readHold`); both are short
+   because the keypad cannot be used until they are over, and a tap on the
+   page during the hold turns it at once (`SendFlow.finishReading`). An
+   address handed in from outside the tab is not held. Max fills and empties on `inkFlip`, 0.2 s on the same strong
+   ease-out, its fill and its words worked out from one number so they pass
+   each other in a single frame. The speeds' choice slides on `flip`. The
+   keypad, the speeds and the result trade places by the staged fade
+   (`SharedAxis.fadeThrough`) and never move. Reduce Motion: nothing travels;
+   the window fades out as the mark fades in, and Max and the faces keep
+   their fades. None of the eleven above fit: this is the one place a
+   picture the user was looking through becomes the name of who is being
+   paid. Filmed and read frame by frame on the simulator before it was
+   settled.
+
+*(2026-12-10: the staged fade's leaving half eases out, as its arriving half
+always did (`SharedAxis.stagedOut`, 90 ms). It used to ease in, which kept
+the old face at nearly full strength for most of those 90 ms. Nothing in the
+app eases in now, and `MotionGuardTests` has no exception left.)*
 
 *(2026-12-07: switching between Receive, the wallet and Send is left to the
 system. On iOS 26 the tab view already cross-fades the outgoing tab into the

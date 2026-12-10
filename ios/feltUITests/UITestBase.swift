@@ -177,6 +177,23 @@ class UITestBase: XCTestCase {
         waitForSelectedTab(button, title: title, timeout: timeout, file: file, line: line)
     }
 
+    /// Gives the Send tab an address by typing it: the one way a test can,
+    /// with no camera and no clipboard. Leaves the tab on the amount.
+    func enterSendAddress(
+        _ address: String = "bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq",
+        file: StaticString = #filePath, line: UInt = #line
+    ) {
+        tapWhenReady(app.buttons["send-enter-address"], timeout: 10)
+        let field = app.textFields["send-to-field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5), file: file, line: line)
+        focusTextField(field)
+        field.typeText(address)
+        XCTAssertTrue(
+            app.buttons["send-continue"].waitForExistence(timeout: 10),
+            "A finished address closes the sheet and the amount comes next", file: file, line: line
+        )
+    }
+
     func screen(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
