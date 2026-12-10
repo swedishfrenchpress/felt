@@ -25,6 +25,16 @@ is shown with recordings from the app. No build step.
   felt is not associated with, endorsed, sponsored, reviewed or approved by
   Espresso Systems, Blockstream, the Liquid Network or SideSwap. Keep it on
   every vault page.
+- `donate/index.html`: Donate, at `/donate`, linked from the footer of every
+  page under felt. One card like the app's receive screen: the coin above it
+  (Bitcoin, Monero, Ethereum, Solana), and for bitcoin a switch between
+  On-chain, Lightning and Silent payment, in that order. Each QR code is
+  drawn in felt's cells by the page's script, from module grids made by
+  `dev/donate/make-codes.mjs`. When an address changes, change it in the
+  page's script and its no-script list, run that script again, paste its
+  CODES block in, and scan every code before it goes live. The Lightning
+  code holds the address's LNURL, which more wallets read. In the Tulip
+  theme the codes stay black on white, so cameras still read them.
 - `styles.css`: dark only, in the system font. Both pages use it.
 - `tulip.js`: the Tulip theme's script, loaded by both pages.
 - `media/`: whole-screen recordings of the app cut from the highlights vault
