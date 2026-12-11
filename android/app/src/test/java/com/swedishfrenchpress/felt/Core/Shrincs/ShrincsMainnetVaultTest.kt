@@ -36,12 +36,13 @@ class ShrincsMainnetVaultTest {
     /** Liquid, in memory. */
     private class FakeChain : LiquidChain {
         val utxos = HashMap<String, List<LiquidEsplora.Utxo>>()
+        val history = HashMap<String, List<LiquidEsplora.AddressTx>>()
         val heights = HashMap<String, Int>()
         val broadcasts = mutableListOf<String>()
         var refuseBroadcast = false
 
         override suspend fun utxos(address: String, network: LiquidNetwork) = utxos[address].orEmpty()
-        override suspend fun addressTransactions(address: String, network: LiquidNetwork) = emptyList<LiquidEsplora.AddressTx>()
+        override suspend fun addressTransactions(address: String, network: LiquidNetwork) = history[address].orEmpty()
         override suspend fun recentBlocks(network: LiquidNetwork) = emptyList<ChainBlock>()
         override suspend fun transactionHex(txid: String, network: LiquidNetwork) = "hex-of-$txid"
         override suspend fun transactionJson(txid: String, network: LiquidNetwork): String = throw LiquidEsplora.EsploraException("offline")
@@ -81,13 +82,24 @@ class ShrincsMainnetVaultTest {
     /** The signer: what it was asked to pay, and a made-up spend. */
     private class FakeCore(private val staging: String, private val lookup: String, private val vault: String) : ShrincsCore {
         val spends = mutableListOf<Pair<Int, String>>()
+        /** Each sweep: the coin's transaction hex, its output and the fee. */
+        val sweeps = mutableListOf<Triple<String, Int, Long>>()
+        /** Hidden amounts this phone's keys can read, by outpoint ("txid:vout"). */
+        val hidden = HashMap<String, Long>()
+        val unblinds = mutableListOf<String>()
         override val isAvailable = true
         override fun vaultInfo(seed: ByteArray, network: LiquidNetwork) =
             ShrincsVaultInfo("", "", "", "", cmr = "cmr", address = vault, stagingAddress = staging, stagingUnconfidentialAddress = lookup)
-        override fun sweepStaging(seed: ByteArray, fundingTxHex: String, vout: Int, feeSats: Long, network: LiquidNetwork) =
-            ShrincsSweepResult(txid = "sweep", rawHex = "sweep-raw", amountIn = 50_000, amountOut = 50_000 - feeSats, fee = feeSats, vsize = 1_364)
-        override fun unblindOutput(seed: ByteArray, txHex: String, vout: Int, network: LiquidNetwork) =
-            ShrincsUnblindResult(value = 0, isLbtc = false, confidential = true)
+        override fun sweepStaging(seed: ByteArray, fundingTxHex: String, vout: Int, feeSats: Long, network: LiquidNetwork): ShrincsSweepResult {
+            sweeps += Triple(fundingTxHex, vout, feeSats)
+            return ShrincsSweepResult(txid = "sweep", rawHex = "sweep-raw", amountIn = 50_000, amountOut = 50_000 - feeSats, fee = feeSats, vsize = 1_364)
+        }
+        override fun unblindOutput(seed: ByteArray, txHex: String, vout: Int, network: LiquidNetwork): ShrincsUnblindResult {
+            val outpoint = "${txHex.removePrefix("hex-of-")}:$vout"
+            unblinds += outpoint
+            return hidden[outpoint]?.let { ShrincsUnblindResult(value = it, isLbtc = true, confidential = true) }
+                ?: ShrincsUnblindResult(value = 0, isLbtc = false, confidential = true)
+        }
         override fun spend(
             seed: ByteArray,
             leafIndex: Int,
@@ -318,6 +330,22 @@ class ShrincsMainnetVaultTest {
         assertEquals(confirmed.moveTimeline, vault.timeline("txid-of-spend-raw"))
         // What moved back is what the amount shows until Done.
         assertEquals(50_000L - ShrincsVaultState.MAINNET_FEE_SATS, confirmed.shownSats)
+        // Its receipt keeps SideSwap's order after the open one is cleared.
+        assertEquals("out-1", vault.receiptSideSwapOrderId("txid-of-spend-raw"))
+    }
+
+    @Test
+    fun aMoveInsReceiptHasNoSideSwapOrder() = vault { vault ->
+        // Moved in through SideSwap's peg-in and swept into the vault.
+        vault.prepareMainnetMoveInAddress()
+        chain.utxos[stagingLookup] = listOf(LiquidEsplora.Utxo("peg-in-payout", 1, value = null))
+        vault.refresh()
+        val sweep = vault.now.state.utxo!!.txid
+        assertTrue(vault.now.isShrincsTransaction(sweep))
+        // A move in keeps no timeline, so its receipt names no order, as on the iPhone.
+        assertNull(vault.receiptSideSwapOrderId(sweep))
+        // Nor does a payment that is not the vault's.
+        assertNull(vault.receiptSideSwapOrderId("a bitcoin payment"))
     }
 
     @Test
@@ -353,6 +381,184 @@ class ShrincsMainnetVaultTest {
             assertEquals(listOf("bc1qwallet"), wallet.kept)
             assertTrue(snapshot.hasOpenPegOut)
             assertTrue(vault.isWaitingOnNetwork)
+        }
+    }
+
+    @Test
+    fun aMoveOutInItsLiquidBlockStaysPendingUntilSideSwapPays() {
+        val order = SideSwapClient.PegOrder(
+            orderId = "out-kept",
+            pegAddress = "lq1qqpegout",
+            receiveAddress = "bc1qwallet",
+            isPegIn = false,
+            createdAtMillis = System.currentTimeMillis() - 10 * 60_000L,
+            spendTxid = "spend-kept",
+            expectedAmountSats = 48_500,
+        )
+        prefs.values["shrincs.pegOut.mainnet.cmr"] = Json.encodeToString(SideSwapClient.PegOrder.serializer(), order)
+        prefs.values["shrincs.nextLeaf.mainnet.cmr"] = 2
+        chain.heights["spend-kept"] = 3_412_880
+        val block = LiquidEsplora.TxStatus(confirmed = true, blockHeight = 3_412_880, blockTime = 1_765_000_000)
+        chain.history[vaultAddress] = listOf(
+            LiquidEsplora.AddressTx(
+                txid = "spend-kept",
+                fee = ShrincsVaultState.MAINNET_FEE_SATS,
+                vin = listOf(
+                    LiquidEsplora.AddressTx.Vin("deposit", 0, LiquidEsplora.AddressTx.Prevout(vaultAddress, 50_000)),
+                ),
+                vout = listOf(LiquidEsplora.AddressTx.Vout("lq1qqpegout", value = 48_500)),
+                status = block,
+            ),
+            LiquidEsplora.AddressTx(
+                txid = "deposit",
+                vout = listOf(LiquidEsplora.AddressTx.Vout(vaultAddress, value = 50_000)),
+                status = block.copy(blockHeight = 3_412_800),
+            ),
+        )
+        sideSwap.pegOutAnswers = ArrayDeque(listOf(pegOutEntry("Processing", confs = 2)))
+        vault { vault ->
+            fun row() = vault.now.activity.transactions.single { it.id == "spend-kept" }
+            // In Liquid's block, but SideSwap has not paid: still on its way.
+            assertEquals(3_412_880L, row().confirmedHeight)
+            assertEquals(TransactionStatus.Pending, row().status)
+            assertEquals(TransactionStatus.Completed, vault.now.activity.transactions.single { it.id == "deposit" }.status)
+
+            // SideSwap pays: the row is done as the move ends, with no further look at Liquid.
+            sideSwap.pegOutAnswers = ArrayDeque(listOf(pegOutEntry("Done", confs = 2, payout = "btc-payout")))
+            vault.snapshot.first { it.state.stage is ShrincsVaultState.Stage.Confirmed }
+            assertEquals("btc-payout", vault.now.state.btcPayoutTxid)
+            assertEquals(TransactionStatus.Completed, row().status)
+        }
+    }
+
+    /** An older build's staging sweep, unconfirmed, with a hidden OP_RETURN balancer Liquid mainnet skips. */
+    private fun stuckSweep(confirmed: Boolean = false, hiddenBalancer: Boolean = true) = LiquidEsplora.AddressTx(
+        txid = "stuck-sweep",
+        fee = 300,
+        vin = listOf(LiquidEsplora.AddressTx.Vin("peg-in-payout", 1, LiquidEsplora.AddressTx.Prevout(stagingLookup, value = null))),
+        vout = listOf(
+            LiquidEsplora.AddressTx.Vout(vaultAddress, value = null),
+            LiquidEsplora.AddressTx.Vout(type = "op_return", value = if (hiddenBalancer) null else 0),
+            LiquidEsplora.AddressTx.Vout(type = "fee", value = 300),
+        ),
+        status = LiquidEsplora.TxStatus(confirmed = confirmed, blockHeight = if (confirmed) 3_412_700 else null),
+    )
+
+    @Test
+    fun aStuckOlderStagingSweepIsReplacedAndTheMoveBuiltOnItCleared() {
+        // A move out was sent from the stuck sweep's coin; SideSwap holds its order.
+        val order = SideSwapClient.PegOrder(
+            "out-stuck", "lq1qqpegout", "bc1qwallet", isPegIn = false, createdAtMillis = 1_000, spendTxid = "child-spend",
+        )
+        prefs.values["shrincs.pegOut.mainnet.cmr"] = Json.encodeToString(SideSwapClient.PegOrder.serializer(), order)
+        prefs.values["shrincs.nextLeaf.mainnet.cmr"] = 2
+        val childSpend = LiquidEsplora.AddressTx(
+            txid = "child-spend",
+            fee = ShrincsVaultState.MAINNET_FEE_SATS,
+            vin = listOf(LiquidEsplora.AddressTx.Vin("stuck-sweep", 0, LiquidEsplora.AddressTx.Prevout(vaultAddress, value = null))),
+            vout = listOf(LiquidEsplora.AddressTx.Vout("lq1qqpegout", value = 48_200)),
+            status = LiquidEsplora.TxStatus(confirmed = false),
+        )
+        chain.history[stagingLookup] = listOf(stuckSweep())
+        chain.history[vaultAddress] = listOf(childSpend, stuckSweep())
+        vault { vault ->
+            // Swept again from the same staging coin, paying more than the
+            // stuck sweep and the spend on it together.
+            val replacementFee = 300L + ShrincsVaultState.MAINNET_FEE_SATS + 300L
+            assertEquals(listOf(Triple("hex-of-peg-in-payout", 1, replacementFee)), core.sweeps)
+            assertEquals(listOf("sweep-raw"), chain.broadcasts)
+            val state = vault.now.state
+            assertEquals(ShrincsVaultState.Stage.Protected, state.stage)
+            assertEquals(ShrincsVaultState.FundingUtxo("txid-of-sweep-raw", 0, 50_000 - replacementFee), state.utxo)
+            assertEquals(50_000 - replacementFee, state.amountSats)
+            // The spend left with the stuck sweep, and its order with it.
+            assertNull(state.spendTxid)
+            assertNull(vault.now.activePegOut)
+            assertNull(prefs.values["shrincs.pegOut.mainnet.cmr"])
+            assertNull(vault.now.sendProgress)
+            // Its leaf signed once, so it stays spent.
+            assertEquals(2, state.nextLeaf)
+            assertNull(vault.now.errorMessage)
+
+            // Replaced once only; the new coin's amount was kept from the sweep.
+            chain.utxos[vaultAddress] = listOf(LiquidEsplora.Utxo("txid-of-sweep-raw", 0, value = null))
+            vault.refresh()
+            assertEquals(1, core.sweeps.size)
+            assertEquals(ShrincsVaultState.Stage.Protected, vault.now.state.stage)
+            assertEquals(50_000 - replacementFee, vault.now.state.amountSats)
+            assertFalse("the kept amount needs no unblinding", "txid-of-sweep-raw:0" in core.unblinds)
+        }
+    }
+
+    @Test
+    fun aConfirmedSweepOrOneWithNoHiddenBalancerIsLeftAlone() {
+        chain.history[stagingLookup] = listOf(stuckSweep(confirmed = true))
+        vault { vault ->
+            assertTrue(core.sweeps.isEmpty())
+            chain.history[stagingLookup] = listOf(stuckSweep(hiddenBalancer = false))
+            vault.refresh()
+            assertTrue(core.sweeps.isEmpty())
+            assertTrue(chain.broadcasts.isEmpty())
+            assertNull(vault.now.errorMessage)
+        }
+    }
+
+    @Test
+    fun aStuckSweepThatCannotBeReplacedSaysSo() {
+        chain.refuseBroadcast = true
+        chain.history[stagingLookup] = listOf(stuckSweep())
+        vault { vault ->
+            assertEquals("Couldn't replace stuck sweep: Broadcast refused: test", vault.now.errorMessage)
+            assertEquals(ShrincsVaultState.Stage.Empty, vault.now.state.stage)
+        }
+    }
+
+    @Test
+    fun hiddenAmountsInTheVaultsHistoryAreUnblindedBeforeItIsListed() {
+        val block = LiquidEsplora.TxStatus(confirmed = true, blockHeight = 3_412_700, blockTime = 1_765_000_000)
+        // A confidential sweep into the vault, and the spend that took it back
+        // out; then another sweep, still in the vault.
+        chain.history[vaultAddress] = listOf(
+            LiquidEsplora.AddressTx(
+                txid = "hidden-sweep-held",
+                vout = listOf(LiquidEsplora.AddressTx.Vout(vaultAddress, value = null)),
+                status = block.copy(blockHeight = 3_412_720),
+            ),
+            LiquidEsplora.AddressTx(
+                txid = "spend-old",
+                fee = ShrincsVaultState.MAINNET_FEE_SATS,
+                vin = listOf(LiquidEsplora.AddressTx.Vin("hidden-sweep", 0, LiquidEsplora.AddressTx.Prevout(vaultAddress, value = null))),
+                vout = listOf(LiquidEsplora.AddressTx.Vout("lq1qqpegout", value = 48_200)),
+                status = block.copy(blockHeight = 3_412_710),
+            ),
+            LiquidEsplora.AddressTx(
+                txid = "hidden-sweep",
+                vout = listOf(
+                    LiquidEsplora.AddressTx.Vout(vaultAddress, value = null),
+                    LiquidEsplora.AddressTx.Vout(type = "fee", value = 300),
+                ),
+                status = block,
+            ),
+            // Someone else's hidden output: nothing this phone can read.
+            LiquidEsplora.AddressTx(
+                txid = "not-ours",
+                vout = listOf(LiquidEsplora.AddressTx.Vout(vaultAddress, value = null)),
+                status = block.copy(blockHeight = 3_412_690),
+            ),
+        )
+        core.hidden["hidden-sweep:0"] = 49_700
+        core.hidden["hidden-sweep-held:0"] = 31_000
+        vault { vault ->
+            val rows = vault.now.activity.transactions.associateBy { it.id }
+            // The deposit is listed with what it put in, and the spend with what it paid out.
+            assertEquals(49_700L, rows.getValue("hidden-sweep").amount)
+            assertEquals(49_700L - ShrincsVaultState.MAINNET_FEE_SATS, rows.getValue("spend-old").amount)
+            assertEquals(31_000L, rows.getValue("hidden-sweep-held").amount)
+            assertFalse("a value it cannot read is no payment of the vault's", "not-ours" in rows)
+            // Each value is unblinded once and kept.
+            val asked = core.unblinds.count { it == "hidden-sweep:0" }
+            vault.refresh()
+            assertEquals(asked, core.unblinds.count { it == "hidden-sweep:0" })
         }
     }
 

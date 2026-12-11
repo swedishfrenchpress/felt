@@ -17,6 +17,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
+import com.swedishfrenchpress.felt.Core.Shrincs.LiquidNetwork
 import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
@@ -77,6 +78,14 @@ private val liquidDeposit = WalletTransaction(
     type = TransactionType.Incoming, dateEpochMillis = NOW - 40 * MINUTE, status = TransactionStatus.Completed,
     address = "tex1pyphlnkuzm23uf6aam2fl3qu0hwqf4a7nrnpd9ma78qp8ntc2rzxsy5s0a3",
     confirmedHeight = 2_738_352L, confirmedAtMillis = NOW - 39 * MINUTE,
+)
+
+/** A mainnet move out of the Liquid vault, paid out by SideSwap. */
+private val liquidMoveOut = WalletTransaction(
+    id = ShrincsMoveTimeline.SAMPLE_TXID, amount = 47_000L, type = TransactionType.Outgoing,
+    dateEpochMillis = NOW - 3 * MINUTE, status = TransactionStatus.Completed, fee = ShrincsVaultState.MAINNET_FEE_SATS,
+    address = "lq1qqsideswappegout2k4m6p8r0t2v4x6z8b1d3f5h7j9l1n3q5s7u9w", isSelfTransfer = true,
+    confirmedHeight = 3_412_880L, confirmedAtMillis = NOW - 2 * MINUTE,
 )
 
 /** Liquid's newest blocks, a minute apart. */
@@ -189,6 +198,31 @@ fun receiptLiquidVaultSpendScreenshot() {
                     check = check,
                     isLive = false,
                 )
+            },
+            nowMillis = NOW,
+        )
+    }
+}
+
+@PreviewTest
+@Preview(name = "receipt-liquid-vault-move-out", widthDp = 390, heightDp = 880, showBackground = true)
+@Preview(name = "receipt-liquid-vault-move-out-dark", widthDp = 390, heightDp = 881, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun receiptLiquidVaultMoveOutScreenshot() {
+    // A move out through SideSwap keeps its order on the receipt, last of
+    // the rows, as on the iPhone; the move felt watched, folded, under them.
+    val timeline = ShrincsMoveTimeline.sample(finished = true, swap = true, now = NOW)
+    Frame {
+        TransactionReceiptContent(
+            transaction = liquidMoveOut,
+            blocks = (0 until 6).map { ChainBlock(3_412_884L - it, NOW - it * MINUTE) },
+            expectedWaitMillis = null,
+            amount = amount(liquidMoveOut),
+            fields = TransactionDisplay.detailFields(liquidMoveOut, timeline.sideSwapOrderId) { formatter.formatWalletSats(it, false) },
+            onCopy = { _, _ -> },
+            onOpenExplorer = {},
+            espressoCheck = {
+                ShrincsMoveTimelineCard(timeline = timeline, isLive = false, network = LiquidNetwork.Mainnet)
             },
             nowMillis = NOW,
         )

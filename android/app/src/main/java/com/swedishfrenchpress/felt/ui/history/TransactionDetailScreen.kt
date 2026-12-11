@@ -222,7 +222,7 @@ fun TransactionReceiptSheet(
             } else {
                 walletState.network.transactionUrl(shown.id)
             }
-            val onCopy: (String, String) -> Unit = { value, label -> copy(value, copyConfirmationMessage(label)) }
+            val onCopy: (String, String) -> Unit = { value, label -> copy(value, TransactionDisplay.copyConfirmation(label)) }
             val shownEspresso = espresso?.state(shown.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
             val checkSection: (@Composable () -> Unit)? = espressoCheck ?: shownEspresso?.let { state ->
                 {
@@ -255,8 +255,10 @@ fun TransactionReceiptSheet(
                         espressoCheck = checkSection,
                     )
                 } else {
-                    val fields = remember(shown, settings.useBitcoinSymbol, uses24HourClock) {
-                        TransactionDisplay.detailFields(shown) { fee ->
+                    // A Liquid vault move out: SideSwap's order, kept with the move.
+                    val sideSwapOrderId = if (liquid) shrincsVault?.receiptSideSwapOrderId(shown.id) else null
+                    val fields = remember(shown, sideSwapOrderId, settings.useBitcoinSymbol, uses24HourClock) {
+                        TransactionDisplay.detailFields(shown, sideSwapOrderId) { fee ->
                             formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
                         }
                     }
@@ -461,13 +463,7 @@ internal fun WalletTransaction.blockStory(expectedWaitMillis: Long?): BlockConfi
     )
 
 
-private val MonospacedLabels = setOf("Address", "Transaction ID", "Network fee")
-
-private fun copyConfirmationMessage(label: String): String = when (label) {
-    "Address", "Vault address", "Your address" -> "Copied Bitcoin address"
-    "Transaction ID" -> "Copied transaction ID"
-    else -> "Copied ${label.lowercase()}"
-}
+private val MonospacedLabels = setOf("Address", "Transaction ID", "Network fee", TransactionDisplay.SideSwapOrderLabel)
 
 // The receipt's amount pair. Direction already lives in the sheet title, so
 // the amount stays quiet and unsigned. Fiat is a subordinate live reference,
