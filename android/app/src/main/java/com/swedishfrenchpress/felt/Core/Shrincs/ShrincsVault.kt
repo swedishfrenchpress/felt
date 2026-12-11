@@ -12,6 +12,7 @@ import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.vault.ShrincsUnfold
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -246,6 +247,12 @@ data class ShrincsVaultSnapshot(
     val isPreparingMoveIn: Boolean = false,
     /** Mainnet: what SideSwap last said about the peg-out. */
     val pegOutStatusText: String? = null,
+    /**
+     * Liquid has answered about the vault since it opened, so its stage is
+     * what Liquid says. False while it opens, and when Blockstream could not
+     * be reached on the way in, when the vault shows empty without knowing.
+     */
+    val isRead: Boolean = false,
 ) {
     /** True for a payment into or out of this vault (iOS `isShrincsTransaction`). */
     fun isShrincsTransaction(txid: String): Boolean =
@@ -461,6 +468,9 @@ class ShrincsVaultController(
     private var isFollowingSpend = false
     private var isConfiguring = false
     private var isRefreshing = false
+
+    /** Ends when the read under way ends. See [refreshAfterAnyUnderWay]. */
+    private var readUnderWay: CompletableDeferred<Unit>? = null
     private var isSweepingStaging = false
     private val unblindedValues = HashMap<String, Long>()
     /** When each payment not yet in a block was first seen, so its row keeps one time. */
@@ -676,10 +686,16 @@ class ShrincsVaultController(
     suspend fun refresh() {
         if (!isLive || state.address.isEmpty() || isRefreshing) return
         isRefreshing = true
+        val read = CompletableDeferred<Unit>().also { readUnderWay = it }
+        val address = state.address
+        // Liquid answered about the vault's coins: what this read makes of
+        // them is the vault's stage. Said once the read is over, so the stage
+        // it gives is in place first.
+        var answered = false
         try {
-            val address = state.address
             val network = state.network
             val utxos = chain.utxos(address, network)
+            answered = true
             runCatching { chain.recentBlocks(network) }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
@@ -727,7 +743,20 @@ class ShrincsVaultController(
             if (state.stage == ShrincsVaultState.Stage.Loading) setState { copy(stage = ShrincsVaultState.Stage.Empty) }
         } finally {
             isRefreshing = false
+            if (answered) mutable.update { if (it.state.address == address && !it.isRead) it.copy(isRead = true) else it }
+            read.complete(Unit)
         }
+    }
+
+    /**
+     * Reads the vault once any read under way has ended, so whoever asks
+     * ends knowing what that read found as well as what Liquid says now. For
+     * the background look, which can end with felt's process: [refresh]
+     * leaves a read under way to finish by itself.
+     */
+    suspend fun refreshAfterAnyUnderWay() {
+        while (isRefreshing) readUnderWay?.await() ?: break
+        refresh()
     }
 
     private suspend fun syncTestnetWhenVaultEmpty(network: LiquidNetwork) {
@@ -1464,15 +1493,23 @@ class ShrincsVaultController(
 
     /** Asks Blockstream about the sent spend again, now, from the card's Look again. */
     fun lookAgain() {
-        val txid = state.spendTxid ?: return
+        if (state.spendTxid.isNullOrEmpty() || !isLive || snapshot.value.isLookingUpBlockstream) return
+        scope.launch { refreshBlockstreamCheck() }
+    }
+
+    /**
+     * Asks Blockstream about the sent spend again, now, and waits for its
+     * answer: from a pull on the vault's screen, and from Look again (iOS
+     * `refreshBlockstreamCheck`). Nothing to ask before a spend is sent.
+     */
+    suspend fun refreshBlockstreamCheck() {
+        val txid = state.spendTxid?.takeIf { it.isNotEmpty() } ?: return
         if (!isLive || snapshot.value.isLookingUpBlockstream) return
-        scope.launch {
-            mutable.update { it.copy(isLookingUpBlockstream = true) }
-            try {
-                lookUpBlockstream(txid)
-            } finally {
-                mutable.update { it.copy(isLookingUpBlockstream = false) }
-            }
+        mutable.update { it.copy(isLookingUpBlockstream = true) }
+        try {
+            lookUpBlockstream(txid)
+        } finally {
+            mutable.update { it.copy(isLookingUpBlockstream = false) }
         }
     }
 

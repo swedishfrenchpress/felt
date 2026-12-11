@@ -12,10 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
@@ -88,6 +86,43 @@ fun VaultScreen(
     }
     val askToNotify = rememberVaultNotificationAsk()
     val walletState by walletManager.state.collectAsState()
+    val vault by vaultManager.state.collectAsState()
+    // What Espresso's list says about the vault, once its bitcoin is moving
+    // back out: before that there is nothing of it anyone can check.
+    // Bitcoin's main network only.
+    val espresso = espressoChecks?.snapshot?.collectAsState()?.value
+    val espressoState = vault.status
+        ?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+        ?.takeIf { it.stage == VaultStatus.Stage.MovingOut || it.stage == VaultStatus.Stage.MovedOut }
+        ?.spendId
+        ?.let { espresso?.state(it) }
+    val looksUpEspresso by rememberUpdatedState(espressoState != null)
+
+    // While this screen is waiting on the network (bitcoin on its way to the
+    // wallet, into the vault or back out of it), look often, as the Receive
+    // tab does, so the screen does not sit still for minutes. On either
+    // vault's tab, as on iOS: switching tabs does not start it again. The
+    // Liquid vault looks for itself (ShrincsVaultController.startWatching).
+    // The search's checkpoint on leaving the app, and the phone kept awake
+    // for the search, are the app's (AppContainer.onAppEnteredBackground,
+    // KeepAwakeWhileVaultSearches), so neither depends on this screen.
+    val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
+    // Only while felt is on screen, as the wallet's own schedule: off screen
+    // it schedules nothing (a move on its way has its background look,
+    // VaultMoveWatch). The app's process says, not this screen's activity.
+    LaunchedEffect(vaultManager) {
+        vaultManager.refresh()
+        if (looksUpEspresso) espressoChecks?.lookUp()
+        while (true) {
+            delay(WAITING_SYNC_MS)
+            if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) continue
+            if (waiting) walletManager.sync()
+            // Espresso's list, only while the vault's spend is in a block and
+            // not yet found in it. At most once a minute.
+            if (looksUpEspresso) espressoChecks?.lookUp()
+        }
+    }
+
     if (offersShrincs && rail == VaultRail.Shrincs && shrincsVault != null && shrincs != null) {
         ShrincsVaultRoute(
             controller = shrincsVault,
@@ -102,53 +137,11 @@ fun VaultScreen(
         )
         return
     }
-    val vault by vaultManager.state.collectAsState()
-    // What Espresso's list says about the vault, once its bitcoin is moving
-    // back out: before that there is nothing of it anyone can check.
-    // Bitcoin's main network only.
-    val espresso = espressoChecks?.snapshot?.collectAsState()?.value
-    val espressoState = vault.status
-        ?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
-        ?.takeIf { it.stage == VaultStatus.Stage.MovingOut || it.stage == VaultStatus.Stage.MovedOut }
-        ?.spendId
-        ?.let { espresso?.state(it) }
-    val looksUpEspresso by rememberUpdatedState(espressoState != null)
     val espressoScope = rememberCoroutineScope()
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val copy = rememberCopyAction()
-
-    // While this screen is waiting on the network (bitcoin on its way to the
-    // wallet, into the vault or back out of it), look often, as the Receive
-    // tab does, so the screen does not sit still for minutes.
-    val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
-    LaunchedEffect(vaultManager) {
-        vaultManager.refresh()
-        if (looksUpEspresso) espressoChecks?.lookUp()
-        while (true) {
-            delay(WAITING_SYNC_MS)
-            if (waiting) walletManager.sync()
-            // Espresso's list, only while the vault's spend is in a block and
-            // not yet found in it. At most once a minute.
-            if (looksUpEspresso) espressoChecks?.lookUp()
-        }
-    }
-
     val status = vault.status
-    // The search stops when the phone sleeps: keep the screen on for it, and
-    // pause cleanly on background so the checkpoint is saved.
-    val isActivelySearching = status?.stage is VaultStatus.Stage.Opening || vault.search != null
-    KeepScreenOn(enabled = isActivelySearching)
-    val lifecycleOwner = LocalLifecycleOwner.current
-    DisposableEffect(lifecycleOwner, vaultManager) {
-        val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP) {
-                vaultManager.pauseSearch()
-            }
-        }
-        lifecycleOwner.lifecycle.addObserver(observer)
-        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
-    }
 
     // Espresso's explorer lists Bitcoin's main network only.
     val publicListUrl = VaultExplainer.publicListUrl(status?.spendId)
@@ -321,6 +314,11 @@ private fun ShrincsVaultRoute(
         onBackToHome = onClose,
         onAskToNotify = askToNotify,
         onRefresh = controller::refresh,
+        // The error that Esplora has not seen the faucet's coins yet asks for this pull.
+        onPull = {
+            controller.refresh()
+            controller.refreshBlockstreamCheck()
+        },
         onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
         onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
@@ -328,14 +326,4 @@ private fun ShrincsVaultRoute(
         topAccessory = picker,
         contentPadding = contentPadding,
     )
-}
-
-/** Keeps the phone awake while [enabled], and lets it sleep again after. */
-@Composable
-private fun KeepScreenOn(enabled: Boolean) {
-    val view = LocalView.current
-    DisposableEffect(view, enabled) {
-        if (enabled) view.keepScreenOn = true
-        onDispose { if (enabled) view.keepScreenOn = false }
-    }
 }

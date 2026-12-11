@@ -104,6 +104,7 @@ import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.update.AppUpdateSheet
+import com.swedishfrenchpress.felt.ui.vault.KeepAwakeWhileVaultSearches
 import com.swedishfrenchpress.felt.ui.vault.VaultCatalog
 import com.swedishfrenchpress.felt.ui.vault.VaultCatalogPage
 
@@ -222,6 +223,9 @@ private fun CashuAppContent(container: AppContainer) {
     // transaction history have both been decoded into WalletState.
     ReportDrawnWhen { walletState.isInitialized }
     SecureWindowEffect(enabled = settings.appLockEnabled)
+    // The vault's search stops when the phone sleeps: the phone is kept
+    // awake for the whole search, on whatever screen.
+    KeepAwakeWhileVaultSearches(container.vaultManager)
 
     LaunchedEffect(Unit) {
         container.walletManager.initialize()

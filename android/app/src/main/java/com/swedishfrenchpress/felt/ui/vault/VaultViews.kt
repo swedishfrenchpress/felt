@@ -79,6 +79,9 @@ import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -841,6 +844,11 @@ internal fun VaultScaffold(
     vaultSteppedBack: Boolean = false,
     /** Held still under the bar, above the scrolling content. */
     topAccessory: (@Composable () -> Unit)? = null,
+    /**
+     * Pull to refresh on the scrolling content, Material's own, as on Home
+     * and History; the pull ends when this returns. Null: no pull.
+     */
+    onRefresh: (suspend () -> Unit)? = null,
     bottomBar: (@Composable ColumnScope.() -> Unit)?,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -892,36 +900,67 @@ internal fun VaultScaffold(
         ) {
             if (topAccessory != null) topAccessory()
             val scroll = rememberScrollState()
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .then(
-                        if (bottomBar != null) {
-                            Modifier.scrollEndDivider(scroll, MaterialTheme.colorScheme.outlineVariant)
-                        } else {
-                            Modifier
-                        },
-                    ),
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .widthIn(max = VaultContentMaxWidth)
-                        .fillMaxWidth()
-                        .graphicsLayer {
-                            // A quick fade with a small lift, as the amount
-                            // gives the growing card its room.
-                            alpha = 1f - asideFraction
-                            translationY = if (reduceMotion) 0f else -liftPx * asideFraction
+            val scrolling: @Composable (Modifier) -> Unit = { modifier ->
+                Box(
+                    modifier = modifier
+                        .then(
+                            if (bottomBar != null) {
+                                Modifier.scrollEndDivider(scroll, MaterialTheme.colorScheme.outlineVariant)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .widthIn(max = VaultContentMaxWidth)
+                            .fillMaxWidth()
+                            .graphicsLayer {
+                                // A quick fade with a small lift, as the amount
+                                // gives the growing card its room.
+                                alpha = 1f - asideFraction
+                                translationY = if (reduceMotion) 0f else -liftPx * asideFraction
+                            }
+                            .verticalScroll(scroll)
+                            // Room after the last line: scrolled to the end, it
+                            // stops short of the button.
+                            .padding(bottom = CashuTheme.spacing.section),
+                        content = content,
+                    )
+                    overlay?.invoke()
+                }
+            }
+            if (onRefresh != null) {
+                var refreshing by remember { mutableStateOf(false) }
+                val refreshScope = rememberCoroutineScope()
+                val latestRefresh by rememberUpdatedState(onRefresh)
+                PullToRefreshBox(
+                    isRefreshing = refreshing,
+                    onRefresh = {
+                        if (!refreshing) {
+                            refreshing = true
+                            refreshScope.launch {
+                                try {
+                                    latestRefresh()
+                                } finally {
+                                    refreshing = false
+                                }
+                            }
                         }
-                        .verticalScroll(scroll)
-                        // Room after the last line: scrolled to the end, it
-                        // stops short of the button.
-                        .padding(bottom = CashuTheme.spacing.section),
-                    content = content,
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                ) {
+                    scrolling(Modifier.fillMaxSize())
+                }
+            } else {
+                scrolling(
+                    Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
                 )
-                overlay?.invoke()
             }
             var lastBottomBar by remember { mutableStateOf(bottomBar) }
             if (bottomBar != null) lastBottomBar = bottomBar

@@ -242,6 +242,14 @@ data class VaultState(
         get() = emptyAt != null
 
     /**
+     * The search for the vault's spend is running. The phone stops it when
+     * it sleeps, so felt keeps the phone awake until the search ends,
+     * wherever the person is in the app (iOS turns off the idle timer).
+     */
+    val isSearching: Boolean
+        get() = status?.stage is VaultStatus.Stage.Opening && search?.isFound != true
+
+    /**
      * The address to pay to move bitcoin in. Null while the vault holds
      * bitcoin: a vault takes one payment. Null too until the wallet's records
      * have been read and show the vault empty.

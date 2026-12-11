@@ -991,6 +991,27 @@ class VaultManagerTest {
     }
 
     @Test
+    fun thePhoneIsKeptAwakeOnlyWhileTheSearchRuns() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager(level = VaultLevel.LEVEL_80)
+        protectedVault(vault)
+        assertFalse("protected", vault.state.value.isSearching)
+
+        vault.moveBack()
+        vault.await("searching") { it.isSearching }
+        // What the app does as it leaves the screen, wherever the person is in it.
+        vault.pauseSearch()
+        val paused = vault.await("paused") { it.status?.stage == VaultStatus.Stage.Protected }
+        assertFalse("paused", paused.isSearching)
+
+        // Found: the search is over while its board stays on screen.
+        val found = VaultSearchBoard.starting(level = VaultLevel.LEVEL_80, resumedFrom = 0L, priorElapsedSeconds = 0.0).copy(foundBy = 1)
+        val opening = checkNotNull(paused.status).copy(stage = VaultStatus.Stage.Opening(tries = 1L))
+        assertFalse("found", paused.copy(status = opening, search = found).isSearching)
+        assertTrue("running", paused.copy(status = opening, search = found.copy(foundBy = null)).isSearching)
+    }
+
+    @Test
     fun refreshForRestoreFindsFundsInVaultWhileOnboardingIsUp() = runBlocking<Unit> {
         val vaultAddress = vaultOfTheWords(0).address
         val restoredEngine = FakeWalletEngine().apply {

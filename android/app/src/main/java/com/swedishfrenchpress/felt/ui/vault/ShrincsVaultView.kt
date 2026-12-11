@@ -139,6 +139,11 @@ fun ShrincsVaultView(
     onAskToNotify: () -> Unit = {},
     /** Looks at the vault's address again: while the direct deposit sheet is up, every 8 seconds. */
     onRefresh: suspend () -> Unit = {},
+    /**
+     * A pull on the screen: the vault and Blockstream's check, asked again
+     * (iOS `.refreshable`). Null where there is nothing to ask (the catalogue).
+     */
+    onPull: (suspend () -> Unit)? = null,
     /** Above the content, under the bar: the choice between the two vaults. */
     topAccessory: (@Composable () -> Unit)? = null,
     contentPadding: androidx.compose.foundation.layout.PaddingValues = androidx.compose.foundation.layout.PaddingValues(),
@@ -238,6 +243,7 @@ fun ShrincsVaultView(
         onClose = onClose,
         contentPadding = contentPadding,
         topAccessory = topAccessory,
+        onRefresh = onPull,
         // Kept through a spend, empty while there is nothing to tap, so Back
         // to Home fades in after the words rather than the bar arriving with it.
         bottomBar = if (actionKey == "none" && notice == null &&
