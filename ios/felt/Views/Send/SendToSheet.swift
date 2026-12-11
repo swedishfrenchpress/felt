@@ -48,7 +48,7 @@ struct SendToSheet: View {
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: inputError)
             .onChange(of: addressText) { handleAddressChange() }
-            .navigationTitle("Send to")
+            .screenTitle("Send to")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
         }

@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.home
 
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.ui.components.SignetMarkSize
+import com.swedishfrenchpress.felt.ui.components.SignetMark
+import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -474,6 +478,10 @@ private fun PinnedTop(
                     contentDescription = "Settings",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
+            }
+            // On Signet the mark is the home screen's title, between the two.
+            if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+                SignetMark(SignetMarkSize.Title)
             }
             IconButton(
                 onClick = onScan,

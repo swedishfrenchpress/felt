@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.receive
 
+import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import androidx.compose.animation.AnimatedVisibility
@@ -256,7 +257,7 @@ fun ReceiveScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = {
+                title = { TitleWithSignet {
                     Crossfade(
                         targetState = if (takeover) payment.title else "Receive",
                         animationSpec = if (reduceMotion) snap() else tween(200),
@@ -264,7 +265,7 @@ fun ReceiveScreen(
                     ) { title ->
                         Text(title, style = CashuTheme.type.sheetTitle)
                     }
-                },
+                } },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),

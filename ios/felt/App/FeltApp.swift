@@ -93,6 +93,7 @@ struct FeltApp: App {
             }
             .preferredColorScheme(settings.appearance.colorScheme)
             .environment(\.feltTheme, settings.theme)
+            .environment(\.walletNetwork, walletManager.network)
         }
     }
 

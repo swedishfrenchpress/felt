@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
@@ -124,7 +125,7 @@ fun SettingsScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Settings", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Settings") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),

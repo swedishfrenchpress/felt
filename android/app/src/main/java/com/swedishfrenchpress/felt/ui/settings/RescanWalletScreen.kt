@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -81,7 +82,7 @@ fun RescanWalletScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Rescan", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Rescan") },
                 navigationIcon = { BarBackButton(onClick = onClose) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

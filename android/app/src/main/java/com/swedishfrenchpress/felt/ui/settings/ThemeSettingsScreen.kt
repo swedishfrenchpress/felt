@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.snap
@@ -114,7 +115,7 @@ fun ThemeSettingsScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Theme", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Theme") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),

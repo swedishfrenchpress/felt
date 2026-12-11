@@ -192,7 +192,7 @@ struct SendView: View {
                 }
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsEmptyState)
-            .navigationTitle(title)
+            .screenTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {

@@ -130,7 +130,7 @@ struct CurrencyPickerSheet: View {
                 }
             }
             .listStyle(.plain)
-            .navigationTitle("Currency")
+            .screenTitle("Currency")
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .safeAreaInset(edge: .bottom) {

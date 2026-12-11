@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
 /**
  * The shared large-title top bar (History).
@@ -48,6 +49,12 @@ fun TabTopBar(
 ) {
     LargeFlexibleTopAppBar(
         title = { Text(title, fontWeight = FontWeight.Bold) },
+        // On Signet the mark sits under the large title, as on the iPhone.
+        subtitle = if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+            { SignetMark(SignetMarkSize.LargeSubtitle) }
+        } else {
+            null
+        },
         modifier = modifier,
         // The iPhone's large-title bar: its 44 row, and the title under it
         // where iOS sets it.

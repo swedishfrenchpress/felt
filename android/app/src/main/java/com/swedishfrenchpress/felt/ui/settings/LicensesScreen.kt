@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -55,7 +56,7 @@ fun LicensesScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Licenses", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Licenses") },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },

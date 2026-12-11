@@ -117,7 +117,7 @@ struct VaultView: View {
             .padding(.bottom, 16)
         }
         // The search stays on the vault screen, so the title stays too.
-        .navigationTitle("Quantum vault")
+        .screenTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if status.level == .level80 {

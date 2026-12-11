@@ -83,7 +83,7 @@ struct HistoryView: View {
                     historyList(sections: snapshot.sections, totalCount: snapshot.totalCount, firstId: snapshot.firstId)
                 }
         }
-            .navigationTitle("History")
+            .screenTitle("History")
             // The tab bar stays where it is: History belongs to the wallet tab.
             .toolbar {
                 // Search left of Filter — same trailing action order as Android.

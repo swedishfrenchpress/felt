@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
@@ -97,7 +98,7 @@ fun RestoreWalletScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Restore", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Restore") },
                 navigationIcon = {
                     // Forward-only on the scan: the wallet is already replaced.
                     if (step == InAppRestoreStep.Seed) {

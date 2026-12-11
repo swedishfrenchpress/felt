@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
 import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -862,13 +863,13 @@ internal fun VaultScaffold(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = {
+                title = { TitleWithSignet {
                     if (titleContent != null) {
                         titleContent()
                     } else if (title != null) {
                         Text(title, style = CashuTheme.type.sheetTitle)
                     }
-                },
+                } },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },

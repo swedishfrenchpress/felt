@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
@@ -138,7 +139,7 @@ fun ServerScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Server", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Server") },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },

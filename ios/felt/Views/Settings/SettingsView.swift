@@ -68,7 +68,7 @@ struct SettingsView: View {
             .frame(maxWidth: 720)
             .frame(maxWidth: .infinity)
         }
-        .navigationTitle("Settings")
+        .screenTitle("Settings")
         .bareBackButton()
         .accessibilityIdentifier("settings-screen")
         .backdropSheet(isPresented: $showCurrencySheet) {
@@ -300,7 +300,7 @@ struct SettingsView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 32)
         }
-        .navigationTitle("Backup & Restore")
+        .screenTitle("Backup & Restore")
         .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         // Presented here, not on the root page: this pushed page is what is
@@ -318,7 +318,7 @@ struct SettingsView: View {
                 .padding(.horizontal)
                 .padding(.bottom, 32)
         }
-        .navigationTitle("App Lock")
+        .screenTitle("App Lock")
         .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
     }
@@ -544,7 +544,7 @@ struct ServerSettingsView: View {
             .frame(maxWidth: .infinity)
         }
         .scrollDismissesKeyboard(.interactively)
-        .navigationTitle("Server")
+        .screenTitle("Server")
         .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
         .accessibilityIdentifier("server-screen")
@@ -636,7 +636,7 @@ struct RestoreWalletView: View {
             }
         }
         .animation(FeltMotion.stepSwap, value: step == .seed)
-        .navigationTitle("Restore")
+        .screenTitle("Restore")
         .navigationBarTitleDisplayMode(.inline)
         // The bare back chevron, with the edge swipe, while going back is
         // allowed. Forward only once the seed is being checked or the wallet
@@ -946,7 +946,7 @@ struct RescanWalletView: View {
             retry: startScan,
             done: { dismiss() }
         )
-        .navigationTitle("Rescan")
+        .screenTitle("Rescan")
         .navigationBarTitleDisplayMode(.inline)
         .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
@@ -1114,7 +1114,7 @@ struct ICloudBackupSettingsView: View {
                 }
             }
         }
-        .navigationTitle("iCloud Backup")
+        .screenTitle("iCloud Backup")
         .bareBackButton()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(.hidden, for: .navigationBar)

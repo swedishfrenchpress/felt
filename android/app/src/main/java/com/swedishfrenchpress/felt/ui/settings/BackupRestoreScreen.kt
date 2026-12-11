@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import com.swedishfrenchpress.felt.ui.components.BarTitle
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
@@ -60,7 +61,7 @@ fun BackupRestoreScreen(
         topBar = {
             CenterAlignedTopAppBar(
                 expandedHeight = TabTopBarHeight,
-                title = { Text("Backup & Restore", style = CashuTheme.type.sheetTitle) },
+                title = { BarTitle("Backup & Restore") },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },

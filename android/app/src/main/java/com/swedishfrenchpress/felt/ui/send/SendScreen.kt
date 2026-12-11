@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.send
 
+import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import android.Manifest
@@ -390,7 +391,7 @@ internal fun SendPage(
         topBar = {
             CenterAlignedTopAppBar(
                 // The tab's name, and "Review" while the payment is checked over.
-                title = {
+                title = { TitleWithSignet {
                     AnimatedContent(
                         targetState = if (step == SendFlow.Step.Review) "Review" else "Send",
                         // Staged, so "Send" and "Review" never stand on each other.
@@ -399,7 +400,7 @@ internal fun SendPage(
                     ) { title ->
                         Text(title, style = CashuTheme.type.sheetTitle)
                     }
-                },
+                } },
                 navigationIcon = {
                     AnimatedVisibility(
                         visible = flow.canGoBack,

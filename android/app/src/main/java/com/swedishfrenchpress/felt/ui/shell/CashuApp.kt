@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.shell
 
+import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.graphicsLayer
@@ -148,6 +149,7 @@ fun CashuApp(
             LocalConfirmationToastController provides confirmationToastController,
             // UI tests wait for the app to go idle; nothing may move by itself.
             LocalAmbientMotion provides (container?.runtimePolicy?.ambientMotion ?: true),
+            LocalWalletNetwork provides (settingsState?.network ?: com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork.Bitcoin),
         ) {
             Box(
                 modifier = Modifier

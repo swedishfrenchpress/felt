@@ -83,18 +83,20 @@ fun SheetHeader(
                 .fillMaxWidth()
                 .padding(horizontal = SheetHeaderTitleSideInset),
         ) { current ->
-            Text(
-                text = current,
-                style = CashuTheme.type.sheetTitle,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                // An empty title holds the header's height and says nothing.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (current.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
-            )
+            TitleWithSignet {
+                Text(
+                    text = current,
+                    style = CashuTheme.type.sheetTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    // An empty title holds the header's height and says nothing.
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (current.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
+                )
+            }
         }
         // The leading control fades in and out rather than popping: a sheet
         // that grows a back chevron on a later step (Send's amount face) used

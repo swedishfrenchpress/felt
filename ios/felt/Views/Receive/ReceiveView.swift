@@ -154,7 +154,7 @@ struct ReceiveView: View {
                     .padding(.top, 12)
                     .padding(.bottom, 16)
             }
-            .navigationTitle(title)
+            .screenTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
             .toolbar {

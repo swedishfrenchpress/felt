@@ -102,6 +102,12 @@ struct MainWalletView: View {
                     .accessibilityIdentifier("wallet-settings-button")
                 }
                 .withoutSharedBackground()
+                ToolbarItem(placement: .principal) {
+                    if walletManager.network == .signet {
+                        SignetMark(size: .title)
+                    }
+                }
+                .withoutSharedBackground()
                 ToolbarItem(placement: .topBarTrailing) {
                     Button {
                         // The Send tab's block is the scanner.

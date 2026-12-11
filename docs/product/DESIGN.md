@@ -658,6 +658,21 @@ down the list. The title column's flexible frame (scaled `72pt` minimum, `maxWid
 pushes the trailing amount column right without a `Spacer`; the trailing edge
 stays fixed.
 
+**The Signet Colour Exception** *(2026-12-11)*. While the wallet is on Signet,
+every screen carries the Signet mark in its top bar: one rounded cell (corners
+at 28% of the side) and the word "Signet". On the wallet's home screen the mark
+is the title, in the headline style; on every screen or sheet with its own title
+it sits under that title, in the system's subtitle slot (`SignetMark`,
+`screenTitle(_:)`). On Bitcoin nothing shows. The cell is Bitcoin Core's Signet
+colour, `#DCF729`, a yellow-green: Core turns its orange icon 35° round the
+colour wheel for Signet. It is the only colour felt takes from outside the
+system palette, and it is used for nothing else. The word is that colour in dark
+mode and the label's ink in light mode, where the yellow-green is too faint to
+read on white.
+Why: orange means real bitcoin across the Bitcoin world, so a test network must
+not wear it, and a mark in the top bar costs no layout space and works on every
+iPhone, notch or island.
+
 ## 3. Typography
 
 *Rewritten 2026-08-03. The system below is reified in code — it is no longer
