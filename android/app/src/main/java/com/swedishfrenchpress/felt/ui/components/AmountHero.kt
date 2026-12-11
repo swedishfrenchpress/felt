@@ -96,14 +96,17 @@ fun AmountHero(
     accessibilityPrefix: String? = null,
     /** Replaces the spoken amount outright, e.g. "Balance hidden" in private mode. */
     accessibilityLabel: String? = null,
+    /** Centred everywhere but Send, where the amount is set on the page's margin. */
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
+    val leading = alignment == Alignment.Start
     val role = CashuTheme.type.amount(scale)
     val fonts = CashuTheme.fonts
     val unitInk = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(
         modifier = modifier.fillMaxWidth().height(amountHeroHeight(scale)),
-        contentAlignment = Alignment.Center,
+        contentAlignment = if (leading) Alignment.CenterStart else Alignment.Center,
     ) {
         val room = if (constraints.hasBoundedWidth) constraints.maxWidth else Int.MAX_VALUE
         // The role's own size when the amount fits, otherwise the largest
@@ -144,7 +147,7 @@ fun AmountHero(
             } else {
                 Modifier
             },
-            style = style.copy(textAlign = TextAlign.Center),
+            style = style.copy(textAlign = if (leading) TextAlign.Start else TextAlign.Center),
             color = color,
             animated = animated,
             rollDigits = rollDigits,

@@ -512,7 +512,6 @@ private fun SendSteps(
         val place = RecipientPlace(
             width = pageWidth,
             markSide = markSide,
-            wordsWidth = if (isVault) vaultName.first else beside?.width ?: 0.dp,
             wordsHeight = if (isVault) vaultName.second else beside?.height ?: 0.dp,
         )
 
@@ -837,6 +836,9 @@ private fun PayFace(
             note = values.note,
             holdsNoteLine = true,
             entryMetrics = true,
+            // On the recipient mark's margin, as on iOS: the mark, the
+            // address, the amount and Max share one edge.
+            alignment = Alignment.Start,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(top = AmountTop)
@@ -847,7 +849,10 @@ private fun PayFace(
         )
 
         // Max keeps its room when it is not offered, so nothing under it moves.
-        Box(Modifier.fillMaxWidth().height(MaxRoom), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.fillMaxWidth().height(MaxRoom).padding(horizontal = margin),
+            contentAlignment = Alignment.CenterStart,
+        ) {
             androidx.compose.animation.AnimatedVisibility(
                 visible = step == SendFlow.Step.Amount && values.balance > 0L,
                 enter = fadeIn(quietSpec()),
@@ -1114,17 +1119,16 @@ private val KeypadMinimum = NumberPadMinimumKeyHeight * 4 + 10.dp * 3 + 12.dp
  * is the same block scaled down, so going from one to the other is a scale
  * and an offset.
  *
- * The mark and the address stand together as one row, centred on the page as
- * the amount under them is.
+ * The mark stands on the page's margin with the address beside it, for an
+ * address and for the vault's name alike.
  *
  * @param width the page's width.
  * @param markSide the mark's side.
- * @param wordsWidth the address as set beside the mark, or the vault's name.
+ * @param wordsHeight the address as set beside the mark, or the vault's name.
  */
 internal class RecipientPlace(
     val width: Dp,
     val markSide: Dp,
-    val wordsWidth: Dp,
     val wordsHeight: Dp,
 ) {
     /** What the mark and its address take: a row a finger can find, though it is not pressed. */
@@ -1135,8 +1139,11 @@ internal class RecipientPlace(
     /** The block, centred under the bar. */
     val window: DpOffset = DpOffset((width - SendWindowSide) / 2, WindowTop)
 
-    /** Where the row starts: centred, and never inside the page's margin. */
-    private val rowStart: Dp = max(HeroAmountMetrics.SideInset, (width - (markSide + RecipientGap + wordsWidth)) / 2)
+    /**
+     * Where the row starts: the page's margin, whatever stands beside the
+     * mark. A short name such as the vault's sits where an address does.
+     */
+    private val rowStart: Dp = HeroAmountMetrics.SideInset
 
     /** The mark, at the start of its row and centred on it. */
     val mark: DpOffset = DpOffset(rowStart, RecipientTop + (rowHeight - markSide) / 2)

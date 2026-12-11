@@ -69,7 +69,7 @@ iOS rebuilt the Send tab so that the address comes first and the whole payment i
 
 - [x] **P2, iOS to Android: The recipient is read, not pressed.** iOS shows the recipient's mark with the whole address in groups of four, and it is not a button: Back is the only way back (DESIGN.md, The Back-Only Rule). **Done when:** Android shows the whole address while the amount is entered and reviewed, and a touch on it does nothing. *Done: the mark and the whole address, in groups of four, with no press and no copy.*
 
-Outside parity by this checklist's own terms, and so left to the Android design charter: how the big amounts are set (figures, the bitcoin sign, tracking, the amount on the left margin on Send), and the curve of the fade between two faces of a screen. Both changed on iOS in the same pull request. Android keeps its amounts centred on Send, with the recipient's row centred over them (DESIGN-ANDROID.md, Motion, the 2026-12-10 note).
+Outside parity by this checklist's own terms, and so left to the Android design charter: how the big amounts are set (figures, the bitcoin sign, tracking, the amount on the left margin on Send), and the curve of the fade between two faces of a screen. Both changed on iOS in the same pull request. Android now sets Send flush left as iOS does: the recipient's row, the amount and Max on one margin (DESIGN-ANDROID.md, Motion, the 2026-12-10 note and its 2026-12-11 amendment).
 
 ### Found by comparing the code (2026-12-11)
 

@@ -203,10 +203,14 @@ like a port, make the Android-native choice instead.
 - **The Send tab** *(2026-12-10)*: the address-first Send of DESIGN.md §5 (The
   Send tab), in Compose. Its steps and their rules are `ui/send/SendFlow.kt`,
   walked by `SendFlowTest`; the page is `SendScreen.kt`. What is Android's own:
-  - The amount and its conversion stay centred, as every big amount on Android
-    is. The recipient's row, the mark and the whole address, is centred over
-    them and never starts inside the 24 dp margin. iOS sets all of it flush
-    left; the checklist leaves this to the charter.
+  - As on iOS, the page is set flush left on the 24 dp margin: the
+    recipient's mark with the address or the vault's name beside it, the
+    amount, its conversion or note, and Max share one edge
+    (`AmountFlipDisplay(alignment = Alignment.Start)`). Every other big
+    amount on Android stays centred. *(Amended 2026-12-11: the amount had
+    stayed centred under a centred recipient row. A whole address nearly
+    fills that row, so the vault's short name stood apart from an
+    address; both now stand in one place, and Android matches iOS.)*
   - The block shrinks into the mark by scale and offset in one graphics layer,
     on `CashuMotion.markCarry()`: 0.3 s on the strong ease-out, iOS's own
     curve, because it follows a read and must start at once. A spring from
