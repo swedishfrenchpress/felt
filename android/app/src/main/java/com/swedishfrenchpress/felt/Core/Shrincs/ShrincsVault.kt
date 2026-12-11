@@ -467,6 +467,9 @@ class ShrincsVaultController(
     private val firstSeenAt = HashMap<String, Long>()
     private val sweptStagingOutpoints = HashSet<String>()
 
+    /** Older staging sweeps already replaced, so each is replaced once. */
+    private val replacedStuckSweepTxids = HashSet<String>()
+
     /**
      * The vault address's history as last read, with the address it was read
      * for, so a payout can settle its row at once without asking Liquid again.
@@ -680,11 +683,18 @@ class ShrincsVaultController(
             runCatching { chain.recentBlocks(network) }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
-            runCatching { chain.addressTransactions(address, network) }.getOrNull()
-                ?.let { applyHistory(it, address, network) }
+            val history = runCatching { chain.addressTransactions(address, network) }.getOrNull()
             val staging = state.stagingUnconfidentialAddress
             val stagingUtxos = if (staging.isEmpty()) emptyList() else runCatching { chain.utxos(staging, network) }.getOrDefault(emptyList())
+            val stagingTxs =
+                if (staging.isEmpty()) emptyList() else runCatching { chain.addressTransactions(staging, network) }.getOrDefault(emptyList())
             setError(null)
+
+            // An older build's staging sweep that Liquid will not mine is
+            // replaced with one that it will.
+            if (stagingTxs.isNotEmpty() && replaceStuckLegacySweepIfNeeded(stagingTxs, history.orEmpty(), staging, network)) return
+
+            history?.let { readHistory(it, address, network) }
 
             // L-BTC that arrived at the staging address (SideSwap's peg-in) is
             // unblinded and swept into the vault.
@@ -842,7 +852,7 @@ class ShrincsVaultController(
             }
             if (snapshot.value.activePegIn?.receiveAddress == state.stagingAddress) clearActivePegIn()
             setFundingStatus("Moving bitcoin in")
-            runCatching { chain.addressTransactions(state.address, network) }.getOrNull()?.let { applyHistory(it, state.address, network) }
+            runCatching { chain.addressTransactions(state.address, network) }.getOrNull()?.let { readHistory(it, state.address, network) }
             return true
         } catch (cancel: CancellationException) {
             throw cancel
@@ -860,6 +870,79 @@ class ShrincsVaultController(
         }
     }
 
+    /**
+     * Replaces a staging sweep from an older build that sits unconfirmed: it
+     * carried a confidential `OP_RETURN` balancer, which Liquid mainnet's
+     * functionaries skip, so it would never be mined. The staging coin is
+     * swept again, paying more than the stuck sweep and every spend built on
+     * it together (RBF). Those spends leave with it, so a spend of the vault
+     * that depended on it, and its SideSwap order, are cleared, and the vault
+     * holds the new sweep's coin (iOS `replaceStuckLegacySweepIfNeeded`).
+     * Returns whether it replaced one.
+     */
+    private suspend fun replaceStuckLegacySweepIfNeeded(
+        stagingTxs: List<LiquidEsplora.AddressTx>,
+        vaultTxs: List<LiquidEsplora.AddressTx>,
+        stagingAddress: String,
+        network: LiquidNetwork,
+    ): Boolean {
+        if (isSweepingStaging) return false
+        val seed = seed ?: return false
+        // A spend being signed now pays from the stuck sweep's coin: let it be
+        // sent first, so the replacement clears it with the rest.
+        if (state.stage is ShrincsVaultState.Stage.Signing) return false
+        val stuck = stagingTxs.firstOrNull { tx ->
+            !tx.status.confirmed &&
+                tx.txid !in replacedStuckSweepTxids &&
+                tx.vin.any { it.prevout?.address == stagingAddress } &&
+                tx.vout.any { it.type == "op_return" && it.value == null }
+        } ?: return false
+        val parent = stuck.vin.first { it.prevout?.address == stagingAddress }
+        val parentTxid = parent.txid ?: return false
+        val parentVout = parent.vout ?: return false
+        isSweepingStaging = true
+        try {
+            // The vault's unconfirmed spends of the stuck sweep go with it.
+            val children = vaultTxs.filter { tx -> !tx.status.confirmed && tx.vin.any { it.txid == stuck.txid } }
+            val childFees = children.sumOf { it.fee ?: ShrincsVaultState.MAINNET_FEE_SATS }
+            val packageFee = (stuck.fee ?: ShrincsVaultState.STAGING_SWEEP_FEE_SATS) + childFees
+            val replacementFee = packageFee + REPLACEMENT_FEE_BUMP_SATS
+            val fundingHex = chain.transactionHex(parentTxid, network)
+            val sweep = withContext(signerContext) {
+                core.sweepStaging(seed, fundingHex, parentVout, replacementFee, network)
+            }
+            val txid = chain.broadcast(sweep.rawHex, network)
+            replacedStuckSweepTxids += stuck.txid
+            unblindedValues["$txid:0"] = sweep.amountOut
+
+            val evicted = children.mapTo(HashSet()) { it.txid }
+            if (state.spendTxid in evicted) {
+                // The move it was following no longer exists.
+                if (isFollowingSpend) task?.cancel()
+                setState { copy(spendTxid = null, confirmedHeight = null, btcPayoutTxid = null, btcPayoutSats = null) }
+                mutable.update { it.copy(pegOutStatusText = null, sendProgress = null, blockstreamCheck = null) }
+            }
+            if (snapshot.value.activePegOut?.spendTxid?.let { it in evicted } == true) clearActivePegOut()
+
+            setState {
+                copy(
+                    utxo = ShrincsVaultState.FundingUtxo(txid, 0, sweep.amountOut),
+                    amountSats = sweep.amountOut,
+                    stage = ShrincsVaultState.Stage.Protected,
+                )
+            }
+            runCatching { chain.addressTransactions(state.address, network) }.getOrNull()?.let { readHistory(it, state.address, network) }
+            return true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            setError("Couldn't replace stuck sweep: ${error.message}")
+            return false
+        } finally {
+            isSweepingStaging = false
+        }
+    }
+
     private suspend fun resolveValue(txid: String, vout: Int, network: LiquidNetwork): Long? {
         val key = "$txid:$vout"
         unblindedValues[key]?.let { return it }
@@ -871,6 +954,28 @@ class ShrincsVaultController(
         if (!result.isLbtc) return null
         unblindedValues[key] = result.value
         return result.value
+    }
+
+    /**
+     * Unblinds the amounts Liquid hides in the vault's history, a deposit's
+     * output to the vault and the coin each spend took from it, then lists
+     * it (iOS `unblindMissingVaultOutputs`). A confidential sweep's deposit
+     * would otherwise drop out of History, and a spend of it would show 0.
+     * A value, once read, is kept and never asked for again.
+     */
+    private suspend fun readHistory(txs: List<LiquidEsplora.AddressTx>, address: String, network: LiquidNetwork) {
+        for (tx in txs) {
+            tx.vout.forEachIndexed { index, out ->
+                if (out.address == address && out.value == null) resolveValue(tx.txid, index, network)
+            }
+            for (input in tx.vin) {
+                val prevout = input.prevout ?: continue
+                val prevTxid = input.txid ?: continue
+                val prevVout = input.vout ?: continue
+                if (prevout.address == address && prevout.value == null) resolveValue(prevTxid, prevVout, network)
+            }
+        }
+        applyHistory(txs, address, network)
     }
 
     /**
@@ -1523,6 +1628,9 @@ class ShrincsVaultController(
     companion object {
         /** How long to leave between looks while bitcoin is moving into or out of the vault. */
         private const val WATCH_INTERVAL_MS = 20_000L
+
+        /** What a replacement sweep pays on top of what it replaces, so Liquid takes it. */
+        private const val REPLACEMENT_FEE_BUMP_SATS = 300L
 
         private const val TIMELINES_KEY = "shrincs.moveTimelines"
 
