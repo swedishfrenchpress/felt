@@ -51,8 +51,8 @@ to have the screenshot journey save each screen to a folder.
   fee speeds, seed phrase checks
 - `felt/Core/Wallet`: `WalletManager`, the facade the views observe
 - `felt/Core/Vault`: the quantum vault's manager, records and Espresso's check
-- `felt/Core/LiveActivity`, `feltLiveActivity`: the Live Activity that follows
-  a payment
+- `felt/Core/Notifications`: the one notification a payment gets, on its way
+  and in a block
 - `VaultKit`: the vault's engine, a Swift package
 - `felt/DesignSystem`: type roles, motion roles, the amount lockup
 - `felt/Views`: SwiftUI views grouped by screen (Main, Receive, Send, History,

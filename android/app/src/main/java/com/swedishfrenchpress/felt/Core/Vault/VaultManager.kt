@@ -623,6 +623,7 @@ class VaultManager(
                     // A kept spend sent again is the same move back.
                     note(begun.trip(spendId = outcome.txid), begun.tag, network)
                     holdsResult = true
+                    wallet.paymentNotifier?.vaultMoveSent(outcome.txid, (begun.amount - begun.fee).coerceAtLeast(0L))
                     mutableState.update { current ->
                         // A look at the wallet may have shown it out already, with its payment.
                         if (current.status?.stage == VaultStatus.Stage.Sending) {

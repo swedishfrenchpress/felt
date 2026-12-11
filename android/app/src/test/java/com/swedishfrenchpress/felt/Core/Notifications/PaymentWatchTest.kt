@@ -1,4 +1,4 @@
-package com.swedishfrenchpress.felt.Core.Vault
+package com.swedishfrenchpress.felt.Core.Notifications
 
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
@@ -7,6 +7,9 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.VaultState
+import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.testing.FakeWalletEngine
 import com.swedishfrenchpress.felt.testing.MemorySecureStorage
@@ -31,13 +34,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The background look at a vault move on its way (iOS
- * `PaymentActivities.registerBackgroundRefresh`): when felt asks for one,
- * and what one does. The wallet and the vault are the real ones over chains
- * in memory; WorkManager and the phone's notifications are stood in for.
- * Everything runs on one thread, the app's main thread here, as in the app.
+ * The background look for a waiting payment's block (iOS
+ * `PaymentNotifier.registerBackgroundRefresh`), and the notification as the
+ * person leaves felt: when a look is asked for, and what one does. The wallet
+ * and the vault are the real ones over chains in memory; WorkManager and the
+ * phone's notifications are stood in for. Everything runs on one thread, the
+ * app's main thread here, as in the app.
  */
-class VaultMoveWatchTest {
+class PaymentWatchTest {
     private val main = Executors.newSingleThreadExecutor { Thread(it, "main") }.asCoroutineDispatcher()
     private val scope = CoroutineScope(SupervisorJob() + main)
 
@@ -47,6 +51,7 @@ class VaultMoveWatchTest {
     private val cache = MemoryWalletCache()
     private val settingsStore = MemorySettings()
     private val vaultStore = MemoryVaultStore()
+    private val waitingStore = MemoryWaitingStore()
     private val schedule = RecordedSchedule()
 
     @Volatile
@@ -59,7 +64,7 @@ class VaultMoveWatchTest {
     }
 
     /** WorkManager, stood in for: what was asked of it. */
-    private class RecordedSchedule : VaultMoveWatch.Schedule {
+    private class RecordedSchedule : PaymentWatch.Schedule {
         var asked = 0
         var askedAfter = 0
         var cancelled = 0
@@ -71,6 +76,15 @@ class VaultMoveWatchTest {
         }
         override fun cancel() {
             cancelled++
+        }
+    }
+
+    /** The app's preferences, stood in for. */
+    private class MemoryWaitingStore : PaymentNotifier.Store {
+        var saved: Map<String, PaymentNotifier.Waiting> = emptyMap()
+        override fun load() = saved
+        override fun save(waiting: Map<String, PaymentNotifier.Waiting>) {
+            saved = waiting
         }
     }
 
@@ -97,17 +111,17 @@ class VaultMoveWatchTest {
             scope = scope,
             workContext = Dispatchers.Unconfined,
         ).also { it.start() }
-        val landings = CopyOnWriteArrayList<VaultMoveNotifier.Landing>()
-        val notifier = VaultMoveNotifier(
-            vault = vault,
+        val notes = CopyOnWriteArrayList<PaymentNotifier.Note>()
+        val notifier = PaymentNotifier(
             settings = settings,
-            deliver = { landing, _ -> landings += landing },
+            store = waitingStore,
+            deliver = { notes += it },
+            isVaultAddress = { vault.state.value.isNamedVault(it) },
             isOnScreen = { onScreen },
-            scope = scope,
-        )
-        val watch = VaultMoveWatch(
+            enabled = enabled,
+        ).also { wallet.paymentNotifier = it }
+        val watch = PaymentWatch(
             wallet = wallet,
-            vault = vault,
             notifier = notifier,
             schedule = schedule,
             enabled = enabled,
@@ -116,12 +130,13 @@ class VaultMoveWatchTest {
 
         /** The wallet made on this phone, paid and synced, as the app starts it. */
         suspend fun fundedWallet() {
-            notifier.start()
             wallet.initialize()
             wallet.initializeNewWalletForOnboarding(WORDS)
             wallet.completeOnboarding()
             engine.receive(200_000L, confirmed = true)
             wallet.sync()
+            // The wallet's own funding is not what these tests are about.
+            notes.clear()
         }
 
         /** Pays [sats] into the Bitcoin vault, as Send does, and waits for it to show moving in. */
@@ -146,31 +161,36 @@ class VaultMoveWatchTest {
 
     private fun sats(amount: Long) = AmountFormatter().formatWalletSats(amount, useBitcoinSymbol = settingsStore.useBitcoinSymbol)
 
-    // region When a look is asked for
+    private fun note(txid: String, title: String, body: String) = PaymentNotifier.Note(txid, title, body, silent = false)
+
+    // region Leaving felt
 
     @Test
-    fun aMoveIsOnItsWayWhileBitcoinMovesIntoOrOutOfTheVault() {
-        assertTrue(VaultMoveNotifier.moveOnItsWay(VaultStatus.Stage.MovingIn))
-        assertTrue(VaultMoveNotifier.moveOnItsWay(VaultStatus.Stage.MovingOut))
-        // Nothing left to the network: resting, searching, being sent, or arrived.
-        for (bitcoin in listOf(null, VaultStatus.Stage.Protected, VaultStatus.Stage.Opening(tries = 5), VaultStatus.Stage.Sending, VaultStatus.Stage.MovedOut)) {
-            assertFalse("$bitcoin", VaultMoveNotifier.moveOnItsWay(bitcoin))
-        }
+    fun onItsWayWaitsForThePersonToLeaveFelt() = test {
+        val app = Process()
+        app.fundedWallet()
+        val txid = app.moveIn()
+        assertTrue("on screen, the screen says it", app.notes.isEmpty())
+
+        onScreen = false
+        app.watch.onAppEnteredBackground()
+
+        assertEquals(listOf(note(txid, "Moving into your vault", "${sats(20_000L)} is on its way into the quantum vault.")), app.notes)
+        assertEquals(1, schedule.asked)
+
+        // Told once.
+        app.watch.onAppEnteredBackground()
+        assertEquals(1, app.notes.size)
     }
 
     @Test
-    fun leavingTheScreenAsksForALookOnlyWhileAMoveIsOnItsWay() = test {
+    fun leavingTheScreenAsksForALookOnlyWhileAPaymentWaits() = test {
         val app = Process()
         app.fundedWallet()
-        app.await("the vault read empty") { it.isKnownEmpty }
 
         app.watch.onAppEnteredBackground()
-        assertEquals("nothing on its way", 0, schedule.asked)
+        assertEquals("nothing waits", 0, schedule.asked)
         assertEquals(1, schedule.cancelled)
-
-        app.moveIn()
-        app.watch.onAppEnteredBackground()
-        assertEquals("a move in on its way", 1, schedule.asked)
     }
 
     @Test
@@ -184,6 +204,7 @@ class VaultMoveWatchTest {
         app.watch.look()
         assertEquals(0, schedule.asked + schedule.askedAfter + schedule.cancelled)
         assertEquals(syncs, engine.syncCount)
+        assertTrue(app.notes.isEmpty())
     }
 
     // endregion
@@ -191,7 +212,7 @@ class VaultMoveWatchTest {
     // region What a look does
 
     @Test
-    fun aLookTellsOfAMoveInThatLandedWhileFeltWasAway() = test {
+    fun aLookTellsOfABlockThatCameWhileFeltWasAway() = test {
         val app = Process()
         app.fundedWallet()
         val txid = app.moveIn()
@@ -201,14 +222,14 @@ class VaultMoveWatchTest {
         engine.confirm(txid)
         app.watch.look()
 
-        assertEquals(VaultStatus.Stage.Protected, app.vault.state.value.status?.stage)
-        assertEquals(listOf(VaultMoveNotifier.Landing("Locked in the vault", "${sats(20_000L)} is behind the quantum vault's lock.")), app.landings)
-        // Landed: no next look.
+        assertEquals(note(txid, "Locked in your vault", "${sats(20_000L)} is behind the quantum vault's lock."), app.notes.last())
+        // In a block: no next look.
         assertEquals(0, schedule.askedAfter)
+        assertFalse(app.notifier.hasWaiting)
     }
 
     @Test
-    fun aLookInAProcessStartedForItTellsOfTheLanding() = test {
+    fun aLookInAProcessStartedForItTellsOfTheBlock() = test {
         val before = Process()
         before.fundedWallet()
         val txid = before.moveIn()
@@ -225,13 +246,12 @@ class VaultMoveWatchTest {
         started.watch.look()
 
         assertTrue("the wallet was synced", engine.syncCount > syncs)
-        assertEquals(VaultStatus.Stage.Protected, started.vault.state.value.status?.stage)
-        assertEquals(listOf(VaultMoveNotifier.Landing("Locked in the vault", "${sats(20_000L)} is behind the quantum vault's lock.")), started.landings)
+        assertEquals(listOf(note(txid, "Locked in your vault", "${sats(20_000L)} is behind the quantum vault's lock.")), started.notes)
         assertEquals(0, schedule.askedAfter)
     }
 
     @Test
-    fun aLookAsksForTheNextWhileTheMoveIsStillOnItsWay() = test {
+    fun aLookAsksForTheNextWhileThePaymentStillWaits() = test {
         val app = Process()
         app.fundedWallet()
         app.moveIn()
@@ -239,7 +259,6 @@ class VaultMoveWatchTest {
 
         app.watch.look()
 
-        assertTrue(app.landings.isEmpty())
         assertEquals(1, schedule.askedAfter)
     }
 
@@ -254,14 +273,13 @@ class VaultMoveWatchTest {
         onScreen = true
         app.watch.look()
 
-        // The app syncs on screen, and its finish says what landed.
         assertEquals(syncs, engine.syncCount)
-        assertTrue(app.landings.isEmpty())
-        assertEquals("the move is still on its way as far as felt knows", 1, schedule.askedAfter)
+        assertTrue(app.notes.isEmpty())
+        assertEquals("still waiting as far as felt knows", 1, schedule.askedAfter)
     }
 
     @Test
-    fun hiddenBalancesSayOnlyThatAMoveLanded() = test {
+    fun hiddenBalancesNameNoAmount() = test {
         settingsStore.hideBalances = true
         val app = Process()
         app.fundedWallet()
@@ -271,7 +289,7 @@ class VaultMoveWatchTest {
 
         app.watch.look()
 
-        assertEquals(listOf(VaultMoveNotifier.Landing("Locked in the vault", "Your vault move has landed.")), app.landings)
+        assertEquals(note(txid, "Locked in your vault", "Your bitcoin is behind the quantum vault's lock."), app.notes.last())
     }
 
     // endregion

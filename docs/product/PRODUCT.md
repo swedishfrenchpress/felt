@@ -265,28 +265,28 @@ alone with the date it settled.
 | Outgoing, confirmed | Bitcoin sent | none |
 | Every output is ours | Sent to yourself | as above |
 
-### Live Activity
+### Payment notifications
 
-A payment on its way shows on the Lock Screen and in the Dynamic Island until
-six blocks are on it (DESIGN.md, Live Activity). iPhone only.
+One notification per payment, on iPhone and Android. It appears when the payment is on
+its way, and the same notification is replaced when the payment is in a block.
 
-- **Starts** when a payment is sent, once the server has it, and when a sync
-  first finds a payment coming in that has fewer than six blocks on it. Never
-  for a restore's history, a payment to yourself, or a UI test. iOS lets the
-  person turn Live Activities off for felt in Settings.
-- **Says** what the block card says: "Waiting for a block" and when it is due
-  ("in 6 min", "16 min late"), or "Pending" for a received payment, whose
-  timing is the sender's; then "Confirmed" or "Received" with the count, "3 of
-  6"; then "Settled" with its block. The payment is said once, with its
-  amount and where it went; while balances are hidden, without the amount.
-- **Alerts** twice: when the payment is in a block, and when it is settled.
-  iOS then opens the island and lights the Lock Screen.
-- **Ends** at six blocks, staying on the Lock Screen until iOS or the person
-  clears it, and at once if the payment is dropped or replaced, or the wallet
-  is deleted.
-- **Goes stale** honestly: once a waiting payment is past due, or half an hour
-  after the wallet last looked, it says something still true ("due 10:48")
-  and "Last checked at 10:42".
+- **On its way** when a payment is sent, once the server has it, and when a
+  sync first finds a payment coming in. While felt is open the screen
+  already says it, so this one waits until the person leaves felt, and drops
+  in as a banner as they go. Never for a restore's history, a
+  payment to yourself, or a UI test.
+- **In a block** at its first confirmation. There is no count of blocks after
+  that.
+- **Words** depend on the payment: "Payment on its way" and "Payment sent"
+  for a send, "Payment coming in" and "Payment received" for a receive,
+  "Moving into your vault" and "Locked in your vault" for a move in, "Moving
+  out of your vault" and "Back in your wallet" for a move out. While balances
+  are hidden, no amount is named.
+- **Permission** is asked the first time the person sends or moves bitcoin.
+- **Outside felt** it shows as a banner with a sound, which iOS dismisses on
+  its own unless the person has chosen persistent banners in Settings. With
+  felt open, a payment that lands in a block goes quietly to Notification
+  Center, with no banner.
 
 ### Scanner
 
@@ -328,8 +328,8 @@ Welcome, then Create or Restore.
   of its own. An optional switch also asks before a payment is sent. Vault
   moves never ask. Showing the seed always asks, even with App Lock off.
 - Notifications: one switch. Off, felt posts nothing; on, it posts when a
-  vault move lands while felt is closed. A no in iOS Settings wins, and the
-  sheet says so.
+  payment or vault move is on its way and when it lands in a block. A no in
+  system settings wins, and the sheet says so.
 - App icon: chosen apart from the theme. Default (the Squared f, white in
   light and black in dark), Paper (black on white), Goth (dark gray on black),
   Tulip and Halftone.
@@ -409,19 +409,15 @@ Bitcoin" row.
   other one.
 - While the Receive tab is on screen: every 10 seconds, a sync of only the
   shown address.
-- While a Live Activity runs and felt is closed: a sync whenever iOS gives
-  felt background time, asked for at most every five minutes. iOS decides
-  when, from how the phone is used, so the activity can lag behind the chain.
+- While a payment waits for its block and felt is closed: a sync whenever the
+  phone gives felt background time, asked for at most every five minutes
+  (iOS background refresh, Android WorkManager, needing a network). The
+  phone decides when, from how it is used, so the notification can lag
+  behind the chain.
   felt has no server of its own and nothing pushes updates: the wallet asks
   the same server as always, and nothing about the payment goes anywhere new.
   A cold launch while the phone is locked cannot read the seed, and skips the
   sync.
-- While a vault move is on its way and felt is closed: a sync, and a look at
-  the vault, whenever the phone gives felt background time, asked for five
-  minutes after felt is left and again after each look while a move is still
-  on its way (iOS background refresh, Android WorkManager, needing a
-  network). The look posts the landing notification; it stops once nothing
-  is on its way.
 - Every applied update is persisted before the UI is told about it.
 - BDK calls never run on the main thread. Calls on the wallet and its store
   never run two at a time, and neither do conversations with the server.
@@ -538,7 +534,8 @@ kept for it, and a label that changes keeps the width of its longer form.
 Lightning, ecash, multiple wallets, a seed passphrase, Taproot addresses,
 hardware wallets, coin control, speeding up a stuck payment (fee bumping),
 labels, and push notifications (which would need a server that knows what
-the wallet is waiting on; the Live Activity updates without one).
+the wallet is waiting on; felt's payment notifications are posted by the app
+itself instead).
 
 ## Accessibility and Inclusion
 

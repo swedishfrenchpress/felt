@@ -94,6 +94,9 @@ fun AmountFlipDisplay(
     // it was typed after the keypad has gone (Send's review and result), so
     // the line under the amount does not step up when the entry ends.
     entryMetrics: Boolean = entryRaw != null,
+    // Centred everywhere but Send, where the amount, its conversion and its
+    // note are set on the page's margin under the recipient's mark.
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     val haptics = LocalHapticFeedback.current
     val formatter = remember { AmountFormatter() }
@@ -162,12 +165,12 @@ fun AmountFlipDisplay(
     LaunchedEffect(Unit) { settled = true }
     Column(
         modifier = modifier,
-        horizontalAlignment = Alignment.CenterHorizontally,
+        horizontalAlignment = alignment,
         verticalArrangement = lineGap,
     ) {
         Column(
             modifier = Modifier.then(toggleModifier),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = alignment,
             verticalArrangement = lineGap,
         ) {
             val primaryStyle =
@@ -181,6 +184,7 @@ fun AmountFlipDisplay(
                     scale = entryScale,
                     color = color,
                     accessibilityPrefix = primaryAccessibilityPrefix,
+                    alignment = alignment,
                 )
             } else {
                 // Display mode: amountSats is unit-agnostic, so cross-fade units
@@ -206,6 +210,7 @@ fun AmountFlipDisplay(
                             scale = primaryScale,
                             color = color,
                             accessibilityPrefix = primaryAccessibilityPrefix,
+                            alignment = alignment,
                         )
                     } else {
                         AmountText(
@@ -253,7 +258,7 @@ fun AmountFlipDisplay(
         // as its own line. The two lines trade places without overlapping, so
         // the amount holds still.
         if (note != null) {
-            AmountNoteLine(note)
+            AmountNoteLine(note, alignment = alignment)
         } else if (holdsNoteLine && secondary == null) {
             AmountNoteLinePlaceholder()
         }
@@ -276,7 +281,11 @@ data class AmountNote(
  * Announced politely when it appears or changes, as `InlineNotice` is.
  */
 @Composable
-fun AmountNoteLine(note: AmountNote, modifier: Modifier = Modifier) {
+fun AmountNoteLine(
+    note: AmountNote,
+    modifier: Modifier = Modifier,
+    alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
+) {
     val color = noteColor(note.severity)
     // Previews and screenshot tests draw one frame, so there the note starts
     // shown rather than at the first frame of its fade.
@@ -292,7 +301,7 @@ fun AmountNoteLine(note: AmountNote, modifier: Modifier = Modifier) {
         text = note.text,
         style = AmountNoteStyle,
         color = color,
-        textAlign = TextAlign.Center,
+        textAlign = if (alignment == Alignment.Start) TextAlign.Start else TextAlign.Center,
         modifier = modifier
             .fillMaxWidth()
             .graphicsLayer { this.alpha = alpha }

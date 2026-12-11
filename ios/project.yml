@@ -38,16 +38,11 @@ targets:
     sources:
       - path: felt
         type: syncedFolder
-      # The Live Activity's attributes, shared with feltLiveActivity.
-      - path: Shared
-        type: syncedFolder
     dependencies:
       - package: BitcoinDevKit
         product: BitcoinDevKit
       - package: VaultKit
         product: VaultKit
-      - target: feltLiveActivity
-        embed: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt
@@ -60,7 +55,6 @@ targets:
         INFOPLIST_KEY_CFBundleDisplayName: felt
         INFOPLIST_KEY_NSCameraUsageDescription: "The camera is used to scan Bitcoin address QR codes."
         INFOPLIST_KEY_NSFaceIDUsageDescription: "felt uses Face ID to unlock the app and protect your funds."
-        INFOPLIST_KEY_NSSupportsLiveActivities: "YES"
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: "YES"
         INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents: "YES"
         INFOPLIST_KEY_UILaunchScreen_Generation: "YES"
@@ -75,35 +69,6 @@ targets:
         SWIFT_EMIT_LOC_STRINGS: "YES"
         LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks"
         OTHER_LDFLAGS: "$(inherited) -framework SystemConfiguration"
-  # The Live Activity that follows a payment to six confirmations
-  # (DESIGN.md, Live Activity). The app works out every word; this draws them.
-  feltLiveActivity:
-    type: app-extension
-    platform: iOS
-    sources:
-      - path: feltLiveActivity
-        type: syncedFolder
-      - path: Shared
-        type: syncedFolder
-    info:
-      path: Config/LiveActivity-Info.plist
-      properties:
-        CFBundleDisplayName: felt
-        # An extension's versions must match the app's.
-        CFBundleShortVersionString: $(MARKETING_VERSION)
-        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
-        NSExtension:
-          NSExtensionPointIdentifier: com.apple.widgetkit-extension
-    settings:
-      base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.swedishfrenchpress.felt.LiveActivity
-        PRODUCT_NAME: feltLiveActivity
-        TARGETED_DEVICE_FAMILY: "1,2"
-        CODE_SIGN_STYLE: Automatic
-        GENERATE_INFOPLIST_FILE: "YES"
-        SKIP_INSTALL: "YES"
-        SWIFT_EMIT_LOC_STRINGS: "YES"
-        LD_RUNPATH_SEARCH_PATHS: "$(inherited) @executable_path/Frameworks @executable_path/../../Frameworks"
   feltTests:
     type: bundle.unit-test
     platform: iOS

@@ -7,12 +7,12 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Navigation.NavigationManager
+import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotifier
+import com.swedishfrenchpress.felt.Core.Notifications.PaymentWatch
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoStore
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
-import com.swedishfrenchpress.felt.Core.Vault.VaultMoveNotifier
-import com.swedishfrenchpress.felt.Core.Vault.VaultMoveWatch
 import com.swedishfrenchpress.felt.Core.WalletManager
 
 class AppContainer(
@@ -53,22 +53,23 @@ class AppContainer(
         espresso = espressoChecks,
     ).also { it.start() }
 
-    /** Tells the person when a vault move they left lands. Started by the application. */
-    val vaultMoveNotifier = VaultMoveNotifier(
-        vault = vaultManager,
+    /** One notification per payment: on its way, then in a block. */
+    val paymentNotifier = PaymentNotifier(
         settings = settingsManager,
-        deliver = VaultMoveNotifier.systemDelivery(appContext),
-    )
+        store = PaymentNotifier.preferencesStore(appContext),
+        deliver = PaymentNotifier.systemDelivery(appContext),
+        isVaultAddress = { vaultManager.state.value.isNamedVault(it) },
+        enabled = runtimePolicy.syncAutomatically,
+    ).also { walletManager.paymentNotifier = it }
 
     /**
-     * Looks for a vault move landing while felt is off screen, through
-     * WorkManager ([VaultMoveWorker]). Nothing runs by itself in UI tests.
+     * Looks for a waiting payment's block while felt is off screen, through
+     * WorkManager ([PaymentWatchWorker]). Nothing runs by itself in UI tests.
      */
-    val vaultMoveWatch = VaultMoveWatch(
+    val paymentWatch = PaymentWatch(
         wallet = walletManager,
-        vault = vaultManager,
-        notifier = vaultMoveNotifier,
-        schedule = VaultMoveWorker.Schedule(appContext),
+        notifier = paymentNotifier,
+        schedule = PaymentWatchWorker.Schedule(appContext),
         enabled = runtimePolicy.syncAutomatically,
     )
 
@@ -97,8 +98,9 @@ class AppContainer(
         // The search stops once the phone sleeps: a checkpoint saved now lets
         // it go on later without losing what it has done (iOS `VaultManager`).
         vaultManager.pauseSearch()
-        // A move on its way is looked at in the background until it lands.
-        vaultMoveWatch.onAppEnteredBackground()
+        // A payment still waiting drops in as "on its way", and is looked
+        // for in the background until it is in a block.
+        paymentWatch.onAppEnteredBackground()
     }
 
     @Synchronized

@@ -399,7 +399,6 @@ struct VaultView: View {
             guard !Task.isCancelled, finishReached else { return }
         }
         withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { finishShown = true }
-        if status.stage == .movingOut || status.stage == .movingIn { VaultMoveNotifier.shared.requestPermission() }
     }
 
     private var finish: some View {

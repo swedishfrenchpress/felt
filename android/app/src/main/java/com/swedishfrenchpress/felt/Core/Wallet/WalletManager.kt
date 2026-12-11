@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core
 
+import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotifier
 import kotlinx.coroutines.plus
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -115,6 +116,13 @@ class WalletManager(
      */
     @Volatile
     var isOwnMove: (txid: String) -> Boolean = { false }
+
+    /**
+     * Told of each payment as the wallet learns of it, for its one
+     * notification. Set by the app's container.
+     */
+    @Volatile
+    var paymentNotifier: PaymentNotifier? = null
 
     /**
      * The address the Receive tab has on screen right now. A payment to it
@@ -397,6 +405,7 @@ class WalletManager(
                 engine.close()
                 engine.deleteStoredWallets()
                 secureStorage.deleteMnemonic()
+                paymentNotifier?.forgetAll()
                 publishMutex.withLock {
                     walletStore.removeAllWalletData()
                     settingsManager.onboardingCompleted = false
@@ -642,7 +651,7 @@ class WalletManager(
         val session = walletSession.get()
         try {
             val result = syncMutex.withLock { engine.syncReceiveAddress(index) }
-            ifStillOpen(session) { accept(result) }
+            ifStillOpen(session) { accept(result, announcing = true) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -676,7 +685,8 @@ class WalletManager(
             }
             ifStillOpen(session) {
                 if (owesScan) walletStore.pendingFullScanNetworks -= network.id
-                accept(result)
+                // A restore's history is not news.
+                accept(result, announcing = !owesScan)
                 update { copy(isOutOfDate = false) }
             }
             blocksLoad = scope.launch { loadRecentBlocks(session) }
@@ -695,8 +705,8 @@ class WalletManager(
      * The engine has persisted this already; now the screens may know. Call
      * inside [ifStillOpen].
      */
-    private suspend fun accept(result: WalletSyncResult) {
-        show(result.snapshot)
+    private suspend fun accept(result: WalletSyncResult, announcing: Boolean) {
+        show(result.snapshot, announcing)
         val watched = watchedReceiveAddress
         result.confirmedReceipts
             // A move back from the vault plays no arrival.
@@ -827,6 +837,10 @@ class WalletManager(
             // The wallet may be deleted in the very moment the payment
             // lands: then there is nothing left to show it in.
             ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
+            // One notification: on its way now, in a block later.
+            if (outcome is SendOutcome.Sent) {
+                paymentNotifier?.paymentSent(outcome.txid, prepared.amountSats, prepared.address)
+            }
             if (syncsAutomatically) {
                 scope.launch {
                     pauseAfterSend()
@@ -1131,7 +1145,7 @@ class WalletManager(
      * Turns the engine's snapshot into what the screens show, and caches it.
      * Call inside [ifStillOpen].
      */
-    private suspend fun show(snapshot: WalletSnapshot) {
+    private suspend fun show(snapshot: WalletSnapshot, announcing: Boolean = false) {
         if (showsSampleActivity) {
             // The made-up balance and history stay; only the address is real.
             val receive = withContext(Dispatchers.IO) { receiveAddressToShow(snapshot) }
@@ -1162,6 +1176,7 @@ class WalletManager(
             if (mutableState.value.transactions != mapped) walletStore.saveTransactions(mapped)
             receive to mapped
         }
+        val before = mutableState.value
         // One write, so the balance and the row that explains it land together.
         update {
             copy(
@@ -1170,6 +1185,14 @@ class WalletManager(
                 canUseNewAddress = snapshot.canRevealReceiveAddress,
             ).withLoadedTransactions(transactions)
         }
+        // A payment found coming in is told, and so is each one waited on
+        // that is now in a block. The wallet's first look is not news.
+        paymentNotifier?.walletDidSync(
+            previous = before.transactions,
+            transactions = transactions,
+            announcing = announcing && before.transactionUpdateVersion != 0L,
+            isOwnMove = isOwnMove,
+        )
     }
 
     private suspend fun withLoading(block: suspend () -> Unit) {
