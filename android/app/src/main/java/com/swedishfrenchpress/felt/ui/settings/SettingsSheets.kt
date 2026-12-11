@@ -250,7 +250,13 @@ internal fun AppIconMark(choice: AppIconChoice, modifier: Modifier = Modifier) {
     when (choice) {
         AppIconChoice.Standard -> ThemeIconMark(AppTheme.Blocks, modifier)
         AppIconChoice.Paper -> ThemeIconMark(AppTheme.Blocks, modifier, dark = false)
-        AppIconChoice.Night -> ThemeIconMark(AppTheme.Blocks, modifier, dark = true)
+        AppIconChoice.Goth -> ThemeIconMark(
+            AppTheme.Blocks,
+            modifier,
+            dark = true,
+            ink = Color(0xFF525252),
+            gridAlpha = 0.08f,
+        )
         AppIconChoice.Tulip -> ThemeIconMark(AppTheme.Tulip, modifier)
         AppIconChoice.Halftone -> HalftoneIconMark(modifier)
     }
@@ -308,7 +314,6 @@ internal fun NotificationsSheet(settingsManager: SettingsManager, onDismiss: () 
     SettingsSheet(title = "Notifications", tag = "notifications-sheet", onDismiss = onDismiss) {
         ToggleRow(
             title = "Allow notifications",
-            subtitle = "felt tells you when a vault move lands while the app is closed.",
             checked = settings.notificationsEnabled && systemAllows,
             onCheckedChange = { on ->
                 settingsManager.setNotificationsEnabled(on)
@@ -427,7 +432,7 @@ internal fun AppLockSheet(
             SheetReveal(visible = settings.appLockEnabled && settings.lockBeforeSending) {
                 AsksLine("You send a payment.")
             }
-            AsksLine("You show your seed phrase. This one always asks, even with App Lock off.")
+            AsksLine("You show your seed phrase.")
         }
     }
 }

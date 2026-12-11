@@ -6,9 +6,9 @@
     <color name="felt_icon_ink">#000000</color>
     <color name="felt_icon_tulip_ink">#D9467D</color>
     <color name="felt_icon_grid">#17000000</color>
-    <!-- Paper and Night hold one look whatever the phone's dark setting. -->
+    <!-- Paper and Goth hold one look whatever the phone's dark setting. -->
     <color name="felt_icon_paper_background">#FFFFFF</color>
-    <color name="felt_icon_night_background">#000000</color>
+    <color name="felt_icon_goth_background">#000000</color>
     <color name="cashu_accent">#000000</color>
     <color name="cashu_accent_inverse">#FFFFFF</color>
     <!-- Matches Compose LightInkColorScheme.background — splash → loading handoff. -->

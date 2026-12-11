@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import com.swedishfrenchpress.felt.BuildConfig
+import com.swedishfrenchpress.felt.Core.AppIconSwitcher
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.SampleActivity
@@ -19,6 +20,7 @@ class MainActivity : FragmentActivity() {
         // that matches the Compose LoadingScreen (light/dark via values-night).
         installSplashScreen()
         super.onCreate(savedInstanceState)
+        AppIconSwitcher.ensureOneEnabled(this)
         enableEdgeToEdge()
         // A consumed launch link must not navigate again when Android recreates
         // the activity (rotation, theme change, or process state restoration).

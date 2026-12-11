@@ -432,8 +432,11 @@ private val SquaredFBars = listOf(
 internal fun ThemeIconMark(
     theme: AppTheme,
     modifier: Modifier = Modifier,
-    /** Holds the icon light or dark (Paper, Night); null follows the app. */
+    /** Holds the icon light or dark (Paper, Goth); null follows the app. */
     dark: Boolean? = null,
+    /** Overrides the `f` and grid when an icon fixes its own palette (Goth). */
+    ink: Color? = null,
+    gridAlpha: Float? = null,
 ) {
     val dark = dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
@@ -446,8 +449,8 @@ internal fun ThemeIconMark(
     ) {
         val scale = minOf(size.width, size.height) / 1024f
         val ground = if (dark) Color.Black else Color.White
-        val cellColor = (if (dark) Color.White else Color.Black).copy(alpha = if (dark) 0.16f else 0.09f)
-        val inkColor = when (theme) {
+        val cellColor = (if (dark) Color.White else Color.Black).copy(alpha = gridAlpha ?: if (dark) 0.16f else 0.09f)
+        val inkColor = ink ?: when (theme) {
             AppTheme.Blocks -> if (dark) Color.White else Color.Black
             AppTheme.Tulip -> Tulip.petal(dark)
         }

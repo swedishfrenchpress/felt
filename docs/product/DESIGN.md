@@ -1575,14 +1575,15 @@ green and inverted-ink blocks, read the tulip stages here instead:
   selection haptic; the preview cross-fades to the new theme over
   `FeltMotion.crossFade` with a 2 pt blur while the two cards pass, so their
   different words never ghost (a plain fade under Reduce Motion).
-- **The app icon is its own choice** *(2026-12-11, the user's pick of
-  Paper, Night, Halftone and Tulip from three sets prototyped side by side:
-  Inks, Pictures, Cells)*. Settings, App Icon opens a sheet of five, drawn
-  in code (`AppIconMark`), the one in use ringed in ink: Default (the
-  Squared f, which iOS shows white in light and black in dark), Paper and
-  Night (the Squared f held white or black), Tulip (the f in tulip pink on
-  a grid of buds, `docs/brand/app-icon-tulip*.svg`) and Halftone (the grid
-  as dots that grow toward the f, `docs/brand/app-icon-halftone*.svg`).
+- **The app icon is its own choice** *(2026-12-11, picked from three sets
+  prototyped side by side: Inks, Pictures, Cells; Night later replaced with
+  Goth because Night matched Default in dark mode)*. Settings, App Icon opens
+  a sheet of five, drawn in code (`AppIconMark`), the one in use ringed in
+  ink: Default (the Squared f, which iOS shows white in light and black in
+  dark), Paper (the Squared f held black on white), Goth (dark gray on black,
+  `docs/brand/app-icon-goth.svg`), Tulip (the f in tulip pink on a grid of
+  buds, `docs/brand/app-icon-tulip*.svg`) and Halftone (the grid as dots that
+  grow toward the f, `docs/brand/app-icon-halftone*.svg`).
   Every icon with a dark version follows the iPhone's home screen, as iOS
   does; its tinted version is the dark one. The theme no longer changes the
   icon. Each alternate is listed in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`

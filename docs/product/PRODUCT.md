@@ -331,7 +331,7 @@ Welcome, then Create or Restore.
   vault move lands while felt is closed. A no in iOS Settings wins, and the
   sheet says so.
 - App icon: chosen apart from the theme. Default (the Squared f, white in
-  light and black in dark), Paper and Night (the Squared f held in one look),
+  light and black in dark), Paper (black on white), Goth (dark gray on black),
   Tulip and Halftone.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default

@@ -81,7 +81,7 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
 
         tapWhenReady(app.buttons["settings-app-icon"])
-        for icon in ["standard", "paper", "night", "tulip", "halftone"] {
+        for icon in ["standard", "paper", "goth", "tulip", "halftone"] {
             XCTAssertTrue(app.buttons["app-icon-\(icon)"].waitForExistence(timeout: 5), "\(icon) should be offered")
         }
         saveScreenshot("settings-sheet-app-icon")

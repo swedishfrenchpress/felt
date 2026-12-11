@@ -153,8 +153,8 @@ struct AppIconSheet: View {
         } label: {
             VStack(spacing: 8) {
                 AppIconMark(choice: choice)
-                    .frame(maxWidth: 76)
                     .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 76)
                     .padding(5)
                     .overlay {
                         AppIconShape(scale: 1.2)
@@ -191,7 +191,9 @@ struct AppIconMark: View {
         switch choice {
         case .standard: ThemeIconMark(theme: .blocks)
         case .paper: ThemeIconMark(theme: .blocks).environment(\.colorScheme, .light)
-        case .night: ThemeIconMark(theme: .blocks).environment(\.colorScheme, .dark)
+        case .goth:
+            ThemeIconMark(theme: .blocks, ink: Color(white: 0x52 / 255.0), gridOpacity: 0.08)
+                .environment(\.colorScheme, .dark)
         case .tulip: ThemeIconMark(theme: .tulip)
         case .halftone: HalftoneIconMark()
         }
@@ -249,7 +251,7 @@ struct NotificationsSheet: View {
         SettingsSheet(title: "Notifications", identifier: "notifications-sheet", step: revision) {
             SheetToggleRow(
                 title: "Allow notifications",
-                detail: "felt tells you when a vault move lands while the app is closed.",
+                detail: nil,
                 identifier: "notifications-toggle",
                 isOn: Binding(
                     get: { settings.notificationsEnabled && !denied },
@@ -365,7 +367,7 @@ struct AppLockSheet: View {
                     Text("You send a payment.")
                         .sheetRowTransition()
                 }
-                Text("You show your seed phrase. This one always asks, even with App Lock off.")
+                Text("You show your seed phrase.")
             }
             .font(.subheadline)
             .foregroundStyle(.secondary)

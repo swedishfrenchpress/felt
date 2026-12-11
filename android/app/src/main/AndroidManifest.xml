@@ -86,12 +86,12 @@
         </activity-alias>
 
         <activity-alias
-            android:name=".App.LauncherNight"
+            android:name=".App.LauncherGoth"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_night"
+            android:icon="@mipmap/ic_launcher_goth"
             android:label="@string/app_name"
-            android:roundIcon="@mipmap/ic_launcher_night_round"
+            android:roundIcon="@mipmap/ic_launcher_goth_round"
             android:targetActivity=".App.LauncherActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />

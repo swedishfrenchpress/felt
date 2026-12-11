@@ -7,13 +7,13 @@ import android.content.pm.PackageManager
 /**
  * The home screen icons offered in Settings, App Icon (iOS `AppIconChoice`).
  * The icon is its own choice, apart from the theme. Default, Tulip and
- * Halftone follow the phone's dark setting; Paper and Night are the Squared
- * f held in one look.
+ * Halftone follow the phone's dark setting; Paper and Goth hold one look
+ * (Paper is black on white, Goth is dark gray on black).
  */
 enum class AppIconChoice(val rawValue: String, val title: String, internal val aliasName: String) {
     Standard("standard", "Default", "LauncherBlocks"),
     Paper("paper", "Paper", "LauncherPaper"),
-    Night("night", "Night", "LauncherNight"),
+    Goth("goth", "Goth", "LauncherGoth"),
     Tulip("tulip", "Tulip", "LauncherTulip"),
     Halftone("halftone", "Halftone", "LauncherHalftone");
 
@@ -58,6 +58,25 @@ object AppIconSwitcher {
                     )
                 }
             }
+        }
+    }
+
+    /**
+     * If no launcher alias is enabled (for example after an update retires an
+     * alias that was active), restores the default one so the app stays on the
+     * home screen. A no-op on normal launches.
+     */
+    fun ensureOneEnabled(context: Context) {
+        runCatching {
+            val pm = context.packageManager
+            val anyEnabled = AppIconChoice.entries.any { choice ->
+                when (pm.getComponentEnabledSetting(choice.component(context))) {
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED -> true
+                    PackageManager.COMPONENT_ENABLED_STATE_DEFAULT -> choice == AppIconChoice.Standard
+                    else -> false
+                }
+            }
+            if (!anyEnabled) apply(context, AppIconChoice.Standard)
         }
     }
 
