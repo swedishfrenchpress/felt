@@ -308,6 +308,11 @@ private fun ShrincsVaultRoute(
         onBackToHome = onClose,
         onAskToNotify = askToNotify,
         onRefresh = controller::refresh,
+        // The error that Esplora has not seen the faucet's coins yet asks for this pull.
+        onPull = {
+            controller.refresh()
+            controller.refreshBlockstreamCheck()
+        },
         onLookAgain = controller::lookAgain,
         onCopyTransactionId = { copy(it, "Copied transaction ID") },
         onOpenLink = { url -> runCatching { context.openInBrowser(url) } },

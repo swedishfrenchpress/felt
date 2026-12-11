@@ -1346,15 +1346,23 @@ class ShrincsVaultController(
 
     /** Asks Blockstream about the sent spend again, now, from the card's Look again. */
     fun lookAgain() {
-        val txid = state.spendTxid ?: return
+        if (state.spendTxid.isNullOrEmpty() || !isLive || snapshot.value.isLookingUpBlockstream) return
+        scope.launch { refreshBlockstreamCheck() }
+    }
+
+    /**
+     * Asks Blockstream about the sent spend again, now, and waits for its
+     * answer: from a pull on the vault's screen, and from Look again (iOS
+     * `refreshBlockstreamCheck`). Nothing to ask before a spend is sent.
+     */
+    suspend fun refreshBlockstreamCheck() {
+        val txid = state.spendTxid?.takeIf { it.isNotEmpty() } ?: return
         if (!isLive || snapshot.value.isLookingUpBlockstream) return
-        scope.launch {
-            mutable.update { it.copy(isLookingUpBlockstream = true) }
-            try {
-                lookUpBlockstream(txid)
-            } finally {
-                mutable.update { it.copy(isLookingUpBlockstream = false) }
-            }
+        mutable.update { it.copy(isLookingUpBlockstream = true) }
+        try {
+            lookUpBlockstream(txid)
+        } finally {
+            mutable.update { it.copy(isLookingUpBlockstream = false) }
         }
     }
 
