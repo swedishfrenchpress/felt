@@ -117,6 +117,45 @@ Android was compared with iOS screen by screen after the address-first Send came
 
 Known and kept for now: each request to the server may take 30 seconds on Android against the 15 PRODUCT.md gives. The code keeps 30 on purpose, because Android's client tries a server's addresses one after another (`BdkWalletEngine.kt`, `SERVER_TIMEOUT_SECONDS`). Whether to change it is the owner's call.
 
+### Found by a second comparison (2026-12-11)
+
+Three readers compared the apps again, area by area (the vaults, the everyday wallet, setup and Settings), from the code alone and without this list, so that what the first comparison missed would show. Unless an item says otherwise, each fix is checked with unit tests and has not yet been seen on a phone.
+
+**Onboarding and startup**
+
+- [x] **P1, iOS to Android: The seed words stay the same through onboarding.** iOS saves the new seed when Create Wallet is tapped, so Back, a relaunch or a theme change shows the same twelve words (`WalletManager.createNewWallet`, `OnboardingView.createWallet`). Android kept them in memory until the hold to seal, so any of those gave new words, and a person who had written down the first set could seal a wallet whose words were not on their paper. *Done: `WalletManager.createWalletForOnboarding` saves the seed and opens its wallet at Create; the step and the tiles seen live in a memory-only `OnboardingPlace` that survives a theme change; nothing goes into saved state. A restore after Create then Back replaces the seed; Delete Wallet leads to a new one.*
+- [x] **P1, iOS to Android: A saved wallet that won't open says so on Home.** iOS shows the error on Home (`MainWalletView`, `wallet-error-notice`); Android showed "Preparing wallet…" for ever. *Done: `WalletStartupFailureNotice` on Home and Welcome, with Try Again running `initialize()` again.*
+- [x] **P2, iOS to Android: App Lock at a cold launch, whatever the wallet's state.** *Done: `AppLockPolicy.initial` starts locked whenever App Lock is on and the phone can authenticate, onboarding included.*
+- [x] **P2, iOS to Android: A created wallet scans another network in full the first time.** *Done: `WalletManager.fullScansOwedAfterOpening`, from the engine's `createdStore`.*
+- [x] **P2, iOS to Android: A failed Create Wallet in plain words.** *Done: "Couldn't create the wallet." and the user-facing wallet message, never the raw exception.*
+
+**The vaults**
+
+- [x] **P1, iOS to Android: Background checks while a vault move is on its way.** iOS asks for background time and posts "Back in your wallet" or "Locked in the vault" when the move lands; Android looked only while its process was on screen, though it promised to tell. *Done: `VaultMoveWatch` and `VaultMoveWorker` on WorkManager (DESIGN.md, A move's finish).*
+- [x] **P1, iOS to Android: A Liquid move out stays pending until SideSwap pays.** *Done: `ShrincsActivity.read`; the row turns done when the payout lands.*
+- [x] **P1, iOS to Android: The SideSwap order on a Liquid move out's receipt.** *Done: a copyable "SideSwap order" row, "Copied SideSwap order ID" (`TransactionDisplay.detailFields`).*
+- [x] **P2, iOS to Android: The Bitcoin vault search pauses and keeps the phone awake wherever the person is.** *Done: paused from `FeltApplication` on the process leaving the screen; `VaultSearchWakefulness` keeps the phone awake from the app's root.*
+- [x] **P2, iOS to Android: Pull to refresh on the Liquid vault.** *Done: `VaultScaffold`'s `onRefresh`, refreshing the vault and Blockstream's check.*
+- [x] **P2, iOS to Android: The vault screen's 20-second sync on both tabs.** *Done: the loop sits above the Liquid tab, and skips while felt is off screen.*
+- [x] **P2, iOS to Android: Older confidential staging sweeps.** A stuck sweep with a hidden balancer is replaced with a higher fee, and hidden amounts are unblinded before the vault's history is listed. *Done in `ShrincsVault.kt`. This also keeps a SideSwap deposit's hidden amount in History after a restart, which any mainnet vault needed.*
+
+**Send and History**
+
+- [x] **P2, iOS to Android: A wallet that closes under a payment.** Deleting the wallet or changing network while a payment was built or sent ended the app. *Done: `SendFlow` says "The wallet isn't ready yet. Try again in a moment.", as iOS does.*
+- [x] **P2, iOS to Android: "This Week" starts on the locale's first day.** *Done: `groupHistoryItems` uses the locale's week, Sunday in the US.*
+- [x] **P2, Android to iOS: Max too small, and a payment that can't be built.** The owner chose Android's wording: "Not enough bitcoin to cover the network fee" when Max leaves too little once the fee is paid, and "Couldn't prepare this payment. Try again in a moment." when a payment can't be built for another reason. *Done on iOS (`WalletEngine.sendError`, `WalletError.preparationFailed`), tested in `WalletEngineTests`.*
+
+**Found on iOS, for the owner.** These are iOS's to fix; Android already behaves as described.
+
+- [ ] **P1, Android to iOS: A link with an amount skips the vault's rules.** The vault minimum and the vault-used-already rule are checked only at Continue (`SendView.swift`), so a `bitcoin:` link that names an amount reaches the review without them. Android checks them again on the review.
+- [ ] **P2, Android to iOS: SideSwap's payout address.** iOS pays the peg-out to the current receive address, which the Receive tab can still show; Android reserves an address of its own.
+- [ ] **P2, Android to iOS: An unpaid peg-out order.** When signing is cancelled or the broadcast fails, iOS keeps the order open, so the vault keeps waiting on the network; Android drops it.
+- [ ] **P2, Android to iOS: Fiat entry with fiat display off.** iOS still takes a fiat amount at the last cached price; Android enters bitcoin.
+- [ ] **P2, Android to iOS: Links that can't be used now.** A link for another network is dropped without a word, and one that arrives while a payment is sending is lost; Android says why, and holds the second until the send ends.
+- [ ] **P2, Android to iOS: A payment first seen pending.** Home's arrival waits up to 30 seconds and drops the "+amount" for a payment it first listed as pending (`HomeArrival.swift`).
+- [ ] **P2, Android to iOS: An abandoned restore's words.** A restore left during onboarding keeps its seed loaded, and Create Wallet then shows those words as a new wallet's.
+- [ ] **P2, iOS: Back to Home may skip the moved-out step,** so the landing notification is never posted.
+
 ### History and transaction details
 
 - [x] **[P2 · iOS → Android] Announce the active History filter.** The filter is labeled “Filter transactions” with an accessibility state of All, Pending only, or Completed only. Menu items expose their selected state; a Compose regression checks every control state. **Verification:** Native Compose checks passed for all three accessibility states; Android unit/lint/build and visual control checks passed.

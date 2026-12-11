@@ -405,6 +405,12 @@ Bitcoin" row.
   the same server as always, and nothing about the payment goes anywhere new.
   A cold launch while the phone is locked cannot read the seed, and skips the
   sync.
+- While a vault move is on its way and felt is closed: a sync, and a look at
+  both vaults, whenever the phone gives felt background time, asked for five
+  minutes after felt is left and again after each look while a move is still
+  on its way (iOS background refresh, Android WorkManager, needing a
+  network). The look posts the landing notification; it stops once nothing
+  is on its way.
 - Every applied update is persisted before the UI is told about it.
 - BDK calls never run on the main thread. Calls on the wallet and its store
   never run two at a time, and neither do conversations with the server.

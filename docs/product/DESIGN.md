@@ -2441,8 +2441,12 @@ In place), in `dev/prototypes/vault-move-ending`.*
   balances hidden, the notification names no amount.
 - **Android:** both vaults since 2026-12-11 (`VaultFinish` and
   `ShrincsFinish` in `VaultMoveFinish.kt`), and the notifier watches both.
-  Android has no background time to ask for, so it posts only while its
-  process is alive.
+  Its background time is WorkManager's (`VaultMoveWatch`,
+  `VaultMoveWorker`): leaving felt with a move on its way asks for a look
+  five minutes later, needing a network; each look syncs the wallet, reads
+  both vaults and posts a landing, and asks for the next only while a move is
+  still on its way. A Liquid move kept on leaving lets a process started for
+  the look tell the move's last stage from its landing.
 
 ### Vault moves
 
