@@ -2000,15 +2000,16 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
 - **Android** (added 2026-12-08, at the user's request to port SHRINCS and
   audit both platforms): the same picture, words and catalogue pages
   (`ShrincsVaultPicture.kt`, `ShrincsUnfold.kt`, pinned by
-  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. On
-  Liquid Testnet only: the choice between the two vaults is not shown on
-  Bitcoin's main network, because the iPhone's mainnet path swaps real
-  bitcoin through SideSwap and is not ported. The found colour is the app's
-  received green. The picture's two counts follow the system text size only
-  up to 1.3x, as the iPhone caps them.
+  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. The
+  found colour is the app's received green. The picture's two counts follow
+  the system text size only up to 1.3x, as the iPhone caps them.
   The waiting light, Liquid's climb and ripple, the step ring
-  (`ShrincsStepRing.kt`) and the finished words came across on 2026-12-09;
-  with Liquid Testnet only there is one step, so the ring never hands over.
+  (`ShrincsStepRing.kt`) and the finished words came across on 2026-12-09.
+  Since 2026-12-11 the vault is on Liquid mainnet for a wallet on Bitcoin,
+  as on the iPhone: the picture lights at Liquid's block while SideSwap
+  still pays (its Confirming phase), the slower paler climbs follow, the
+  ring hands over through SideSwap's steps, and the words say Confirming on
+  Liquid, Moving to Bitcoin and Back in your wallet.
 - **The one-leaf rule has one exception:** a finished spend names the leaf
   that signs the next one, as the leaf after ("Leaf 3 signs the next
   spend"). Both explorers allow that line and nothing else.
@@ -2175,11 +2176,15 @@ scrolled for while the move was happening.
   words, glow and catalogue page (`ShrincsMoveTimelineCard.kt`,
   `ShrincsMoveTimeline.kt`, Blockstream's checks read in
   `BlockstreamEsploraCheck.kt`), with the stacked clock times (`RailStamp.kt`),
-  a move picked up partway, and the amount kept while it moves out. Liquid
-  Testnet only, so four steps and no SideSwap note. Statistics for nerds in
-  the opened card came on 2026-12-11, and the rail's parts are shared with
-  Espresso's check (`RailAccordion.kt`). Not yet there: the timeline on the
-  spend's receipt.
+  a move picked up partway, and the amount kept while it moves out. Since
+  2026-12-11 also on mainnet: SideSwap's two steps with their asterisk and
+  note, the late and refused payout with Contact SideSwap, the slow payout
+  followed until it lands, and the timeline and its order ID kept across a
+  restart (`SideSwapClient.kt`, `SideSwapPegs.kt`). Statistics for nerds in
+  the opened card came the same day, and the rail's parts are shared with
+  Espresso's check (`RailAccordion.kt`). The spend's receipt in History
+  shows the rail read from Blockstream's record (`VaultMoveReceipt.kt`),
+  without the step times iOS keeps for a past move.
 
 ### The Send tab
 

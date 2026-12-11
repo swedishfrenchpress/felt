@@ -396,7 +396,7 @@ fun shrincsDirectDepositScreenshot() {
     Sheet {
         ShrincsDirectDepositContent(
             address = ShrincsVaultState.testnetSample.address,
-            networkLabel = ShrincsVaultState.testnetSample.networkLabel,
+            isMainnet = false,
             onCopy = {},
         )
     }

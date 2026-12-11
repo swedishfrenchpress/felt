@@ -31,13 +31,14 @@ import kotlinx.coroutines.launch
 /**
  * Tells the person when a vault move they left lands (iOS
  * `VaultMoveNotifier`). A move says "Move complete" as soon as nothing is
- * left for them to do, but the bitcoin can take a block to arrive.
+ * left for them to do, but the bitcoin can take a block, or SideSwap hours,
+ * to arrive.
  *
  * Watches both vaults for a move landing: out of the Bitcoin vault into its
- * block, out of the Liquid vault into its Liquid block, and into either
- * vault. A notification is posted only when felt is not on screen; on
- * screen, the finish says it. It is posted only while felt's process is
- * alive and still following the move.
+ * block, out of the Liquid vault to the end (Liquid's block on testnet,
+ * SideSwap's payout on mainnet), and into either vault. A notification is
+ * posted only when felt is not on screen; on screen, the finish says it. It
+ * is posted only while felt's process is alive and still following the move.
  */
 class VaultMoveNotifier(
     private val context: Context,
@@ -159,8 +160,14 @@ class VaultMoveNotifier(
             last ?: return null
             val net = state.networkLabel
             val landing = when {
-                last is ShrincsVaultState.Stage.Confirming && state.stage is ShrincsVaultState.Stage.Confirmed ->
-                    Landing("Back in your wallet", "${sats(state.receivedSats)} from the quantum vault is confirmed on $net.")
+                last is ShrincsVaultState.Stage.Confirming && state.stage is ShrincsVaultState.Stage.Confirmed -> {
+                    val payout = state.btcPayoutSats ?: 0
+                    if (payout > 0) {
+                        Landing("Back in your wallet", "SideSwap sent ${sats(payout)} from the quantum vault to your Bitcoin wallet.")
+                    } else {
+                        Landing("Back in your wallet", "${sats(state.receivedSats)} from the quantum vault is confirmed on $net.")
+                    }
+                }
                 last == ShrincsVaultState.Stage.Funding && state.stage == ShrincsVaultState.Stage.Protected ->
                     Landing("Locked in the vault", "${sats(state.amountSats)} is held by SHRINCS on $net.")
                 else -> null

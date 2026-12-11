@@ -42,16 +42,17 @@ private const val DEPOSIT_LOOK_MS = 8_000L
 
 /**
  * Deposit L-BTC directly (iOS `ShrincsVaultView`'s direct deposit sheet):
- * the Liquid vault's address as a code to scan, the address in groups of
- * four, one line saying what to send, and Copy address. Opened only from
- * its button on the empty vault. While it is up the vault looks for the
- * deposit every 8 seconds, and it closes once the bitcoin is in.
+ * the vault's confidential staging address as a code to scan, the address
+ * in groups of four, one line saying what to send, and Copy address. What
+ * lands there is swept into the vault, as SideSwap's peg-in is. Opened only
+ * from its button on the empty vault. While it is up the vault looks for
+ * the deposit every 8 seconds, and it closes once the bitcoin is in.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ShrincsDirectDepositSheet(
     address: String,
-    networkLabel: String,
+    isMainnet: Boolean,
     onCopy: () -> Unit,
     onLook: suspend () -> Unit,
     onDismiss: () -> Unit,
@@ -64,13 +65,13 @@ fun ShrincsDirectDepositSheet(
         }
     }
     ActivityDetailSheet(title = "Liquid vault address", onDismissRequest = onDismiss, fitsContent = true) {
-        ShrincsDirectDepositContent(address = address, networkLabel = networkLabel, onCopy = onCopy)
+        ShrincsDirectDepositContent(address = address, isMainnet = isMainnet, onCopy = onCopy)
     }
 }
 
 /** The sheet's body, apart from the sheet, for previews. */
 @Composable
-internal fun ShrincsDirectDepositContent(address: String, networkLabel: String, onCopy: () -> Unit) {
+internal fun ShrincsDirectDepositContent(address: String, isMainnet: Boolean, onCopy: () -> Unit) {
     val large = LocalDensity.current.fontScale >= LARGEST_TEXT_SCALE
     Column(
         modifier = Modifier
@@ -107,9 +108,13 @@ internal fun ShrincsDirectDepositContent(address: String, networkLabel: String, 
                 GroupedAddressLines(address = address, groupsPerLine = measure.groupsPerLine)
             }
             Text(
-                // The vault's own address: what arrives there is in the vault
-                // once Liquid has it, with nothing to move after.
-                "Send $networkLabel L-BTC to this address, the vault's own. It is locked in your SHRINCS vault as soon as it arrives.",
+                // The staging address: what arrives there is swept into the
+                // vault by itself (iOS's words).
+                if (isMainnet) {
+                    "Send L-BTC to this confidential Liquid address (27,000 sat or more). felt automatically locks it into your SHRINCS Simplicity vault."
+                } else {
+                    "Send Liquid Testnet L-BTC to this confidential address. felt automatically locks it into your SHRINCS vault."
+                },
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,

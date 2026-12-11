@@ -54,9 +54,11 @@ class AppContainer(
     ).also { it.start() }
 
     /**
-     * The Liquid SHRINCS vault, on Liquid Testnet whenever the wallet is on a
-     * test network. Its leaf counter is kept apart from the wallet's data:
-     * a one-time leaf must never be used twice, even after a reset.
+     * The Liquid SHRINCS vault: on Liquid mainnet for a wallet on Bitcoin,
+     * moved in and out through SideSwap, and on Liquid Testnet for a test
+     * network. Its leaf counter and SideSwap's open orders are kept apart
+     * from the wallet's data: a one-time leaf must never be used twice, even
+     * after a reset, and an order is the only way back to the bitcoin it carries.
      */
     val shrincsVault = ShrincsVaultController(
         prefs = appContext.getSharedPreferences("shrincs", Context.MODE_PRIVATE),

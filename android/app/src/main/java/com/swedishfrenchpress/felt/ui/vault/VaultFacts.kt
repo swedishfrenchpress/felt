@@ -19,6 +19,8 @@ import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Smartphone
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -63,6 +65,10 @@ data class VaultFact(
         data object Exclamation : Mark
         /** Two paths from one place: the SHRINCS key's two branches. */
         data object Branch : Mark
+        /** Bitcoin and L-BTC swapped through SideSwap, both ways. */
+        data object Swap : Mark
+        /** This phone: a move followed here alone. */
+        data object Phone : Mark
     }
 }
 
@@ -233,6 +239,8 @@ private val VaultFact.Mark.glyph: ImageVector
         VaultFact.Mark.Hand -> Icons.Outlined.PanTool
         VaultFact.Mark.Exclamation -> Icons.Outlined.PriorityHigh
         VaultFact.Mark.Branch -> Icons.Outlined.AltRoute
+        VaultFact.Mark.Swap -> Icons.Outlined.SwapHoriz
+        VaultFact.Mark.Phone -> Icons.Outlined.Smartphone
         // Drawn as text, never as a glyph.
         is VaultFact.Mark.Text -> Icons.Outlined.Lock
     }

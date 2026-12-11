@@ -60,12 +60,33 @@ data class ShrincsSpendResult(
 class ShrincsException(message: String) : Exception(message)
 
 /**
+ * What the Liquid vault asks of the SHRINCS signer: [ShrincsEngine] in the
+ * app, a fake in the controller's tests.
+ */
+interface ShrincsCore {
+    /** Whether the signer is in this build. */
+    val isAvailable: Boolean
+    fun vaultInfo(seed: ByteArray, network: LiquidNetwork): ShrincsVaultInfo
+    fun sweepStaging(seed: ByteArray, fundingTxHex: String, vout: Int, feeSats: Long, network: LiquidNetwork): ShrincsSweepResult
+    fun unblindOutput(seed: ByteArray, txHex: String, vout: Int, network: LiquidNetwork): ShrincsUnblindResult
+    fun spend(
+        seed: ByteArray,
+        leafIndex: Int,
+        fundingTxHex: String,
+        vout: Int,
+        destinationAddress: String,
+        feeSats: Long,
+        network: LiquidNetwork,
+    ): ShrincsSpendResult
+}
+
+/**
  * The SHRINCS signer: the same Rust as the iPhone's `ShrincsKit`
  * (`ios/ShrincsKit/RustCore`), built for Android by `app/build-shrincs-core.sh`
  * and called through JNA. Every call blocks while the Rust runs, so call it
  * off the main thread.
  */
-object ShrincsEngine {
+object ShrincsEngine : ShrincsCore {
     private interface Core : Library {
         fun shrincs_vault_info(seed: ByteArray, network: Byte): Pointer?
         fun shrincs_vault_spend(
@@ -87,7 +108,7 @@ object ShrincsEngine {
     }
 
     /** Whether the signer's library is in this build (it is built separately; see `build-shrincs-core.sh`). */
-    val isAvailable: Boolean get() = core != null
+    override val isAvailable: Boolean get() = core != null
 
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -124,7 +145,7 @@ object ShrincsEngine {
         return out
     }
 
-    fun vaultInfo(seed: ByteArray, network: LiquidNetwork): ShrincsVaultInfo {
+    override fun vaultInfo(seed: ByteArray, network: LiquidNetwork): ShrincsVaultInfo {
         val wire = call<WireInfo>(seed) { it.shrincs_vault_info(seed, network.code) }
         return ShrincsVaultInfo(
             pkSeed = wire.pkSeed.orEmpty(),
@@ -138,7 +159,7 @@ object ShrincsEngine {
         )
     }
 
-    fun sweepStaging(seed: ByteArray, fundingTxHex: String, vout: Int, feeSats: Long, network: LiquidNetwork): ShrincsSweepResult {
+    override fun sweepStaging(seed: ByteArray, fundingTxHex: String, vout: Int, feeSats: Long, network: LiquidNetwork): ShrincsSweepResult {
         val wire = call<WireSweep>(seed) { it.shrincs_sweep_staging(seed, fundingTxHex, vout, feeSats, network.code) }
         return ShrincsSweepResult(
             txid = wire.txid.orEmpty(),
@@ -150,7 +171,7 @@ object ShrincsEngine {
         )
     }
 
-    fun unblindOutput(seed: ByteArray, txHex: String, vout: Int, network: LiquidNetwork): ShrincsUnblindResult {
+    override fun unblindOutput(seed: ByteArray, txHex: String, vout: Int, network: LiquidNetwork): ShrincsUnblindResult {
         val wire = call<WireUnblind>(seed) { it.shrincs_unblind_output(seed, txHex, vout, network.code) }
         return ShrincsUnblindResult(wire.value ?: 0, wire.isLbtc ?: false, wire.confidential ?: false)
     }
@@ -160,7 +181,7 @@ object ShrincsEngine {
      * checks on the BitMachine a Liquid transaction spending
      * [fundingTxHex]:[vout] to [destinationAddress].
      */
-    fun spend(
+    override fun spend(
         seed: ByteArray,
         leafIndex: Int,
         fundingTxHex: String,

@@ -52,6 +52,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Density
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSendProgress
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
@@ -73,6 +74,12 @@ sealed interface ShrincsPicturePhase {
     data class Signing(val step: ShrincsSigningStep) : ShrincsPicturePhase
     /** Signed and sent; waiting for its block. */
     data object Sending : ShrincsPicturePhase
+    /**
+     * In a Liquid block, while SideSwap still sends the bitcoin back
+     * (mainnet): the path is lit, the spend is not yet done.
+     */
+    data object Confirming : ShrincsPicturePhase
+    /** Confirmed on Liquid, and on mainnet back in the Bitcoin wallet. */
     data object Confirmed : ShrincsPicturePhase
 }
 
@@ -83,6 +90,10 @@ data class ShrincsCaption(
     val signingMs: Long? = null,
     /** How long a Liquid block usually takes, for the step ring's estimate. */
     val usualWait: Double = 60.0,
+    /** Which step a sent spend is on: the ring over the words shows it. Null: Liquid's one block. */
+    val progress: ShrincsSendProgress? = null,
+    /** Mainnet: a spend goes on through SideSwap back to the Bitcoin wallet. */
+    val swapsBack: Boolean = false,
     /**
      * The move's timeline is under the words, telling each step: the words
      * keep only their heading while it is there.
@@ -188,7 +199,13 @@ fun ShrincsVaultPicture(
         if (old == null) {
             val b = if (stateless) 1.0 else 0.0
             marks = Marks(appeared = if (reduceMotion) null else t, arrived = t, blendFrom = b, blendTo = b)
-            beat = if (isFound || phase == ShrincsPicturePhase.Sending || phase == ShrincsPicturePhase.Confirmed) Beat.Matched else Beat.Folding
+            beat = if (isFound || phase == ShrincsPicturePhase.Sending || phase == ShrincsPicturePhase.Confirming ||
+                phase == ShrincsPicturePhase.Confirmed
+            ) {
+                Beat.Matched
+            } else {
+                Beat.Folding
+            }
             if (!reduceMotion) run(0.6)
             return@LaunchedEffect
         }
@@ -212,15 +229,25 @@ fun ShrincsVaultPicture(
                 m = m.copy(sending = t)
                 run(0.5)
             }
-            was == ShrincsPicturePhase.Sending && phase == ShrincsPicturePhase.Confirmed -> {
+            was == ShrincsPicturePhase.Sending && (phase == ShrincsPicturePhase.Confirmed || phase == ShrincsPicturePhase.Confirming) -> {
                 // Liquid has it: its light climbs the path, after any climb under way.
                 val anchor = m.sending ?: m.arrived ?: t
                 val start = if (reduceMotion) t else anchor + ShrincsUnfold.litStart(t - anchor)
                 val ripple = if (reduceMotion) start else start + ShrincsUnfold.PULSE_CLIMB
-                m = m.copy(confirmed = t, lit = start, keyRipple = ripple, finished = ripple + ShrincsUnfold.RING_ANSWER)
+                m = m.copy(
+                    confirmed = t,
+                    lit = start,
+                    keyRipple = ripple,
+                    finished = if (phase == ShrincsPicturePhase.Confirmed) ripple + ShrincsUnfold.RING_ANSWER else m.finished,
+                )
                 beat = Beat.Matched
                 answered = false
                 run(ripple - t + ShrincsUnfold.RIPPLE_LENGTH + 0.1)
+            }
+            was == ShrincsPicturePhase.Confirming && phase == ShrincsPicturePhase.Confirmed -> {
+                // Back in the Bitcoin wallet: the path is already lit.
+                m = m.copy(finished = t)
+                run(0.6)
             }
             phase == ShrincsPicturePhase.Confirmed && was != ShrincsPicturePhase.Confirmed -> {
                 m = m.copy(confirmed = t, finished = t)
@@ -231,7 +258,8 @@ fun ShrincsVaultPicture(
                 m = m.copy(left = t, leftStateless = old.stateless, found = null)
                 run(0.4)
             }
-            (was == ShrincsPicturePhase.Sending || was == ShrincsPicturePhase.Confirmed) && phase == ShrincsPicturePhase.Resting -> {
+            (was == ShrincsPicturePhase.Sending || was == ShrincsPicturePhase.Confirming || was == ShrincsPicturePhase.Confirmed) &&
+                phase == ShrincsPicturePhase.Resting -> {
                 m = m.copy(released = t, releasedLeaf = old.leaf, releasedStateless = old.stateless)
                 run(0.5)
             }
@@ -256,12 +284,16 @@ fun ShrincsVaultPicture(
 
     // While the spend waits, the clock runs for each climb of the light and rests between them.
     val anchor = marks.sending ?: marks.arrived
-    LaunchedEffect(phase, marks.lit, anchor) {
-        if (reduceMotion || phase != ShrincsPicturePhase.Sending || anchor == null) return@LaunchedEffect
+    // When Liquid's climb began, in the light's clock. A picture arriving on a
+    // spend already in a block finds it lit, and the slower climbs start at once.
+    val litOffset = anchor?.let { a -> marks.lit?.minus(a) ?: if (phase == ShrincsPicturePhase.Confirming) -ShrincsUnfold.PULSE_EVERY_LATER else null }
+    val waiting = phase == ShrincsPicturePhase.Sending || phase == ShrincsPicturePhase.Confirming
+    LaunchedEffect(waiting, marks.lit, anchor) {
+        if (reduceMotion || !waiting || anchor == null) return@LaunchedEffect
         while (true) {
             val t = clock() - anchor
-            ShrincsUnfold.pulse(t, null)?.let { (_, along) -> run((1 - along) * ShrincsUnfold.PULSE_CLIMB + 0.05) }
-            val next = ShrincsUnfold.nextPulse(t + 0.01)
+            ShrincsUnfold.pulse(t, litOffset)?.let { light -> run((1 - light.along) * ShrincsUnfold.PULSE_CLIMB + 0.05) }
+            val next = ShrincsUnfold.nextPulse(t + 0.01, litOffset)
             delay(((next - t) * 1000).toLong().coerceAtLeast(50))
             run(ShrincsUnfold.PULSE_CLIMB + 0.05)
         }
@@ -280,7 +312,6 @@ fun ShrincsVaultPicture(
     // While a sent spend waits only the light moves: 60 a second is plenty for
     // it, for minutes at a time, on a 90 or 120 Hz screen.
     val moving = movingUntil > now
-    val waiting = phase == ShrincsPicturePhase.Sending
     LaunchedEffect(moving, isGrinding, movingUntil, waiting) {
         while (true) {
             if (movingUntil > clock()) {
@@ -347,6 +378,7 @@ fun ShrincsVaultPicture(
                         found = found,
                         blend = blend(now, marks),
                         anchor = anchor,
+                        litOffset = litOffset,
                         // Text at its own size, unscaled, anchored where the drawing says.
                         number = { text, at, trailing, alpha ->
                             if (alpha > 0.003f) {
@@ -364,7 +396,7 @@ fun ShrincsVaultPicture(
         if (caption != null) {
             Box {
                 ShrincsWords(
-                    stage = stageOf(phase, beat, answered),
+                    stage = stageOf(phase, beat, answered, caption),
                     caption = caption,
                     leaf = leaf,
                     stateless = stateless,
@@ -372,7 +404,8 @@ fun ShrincsVaultPicture(
                 )
                 // The ring stands over the heading, in the band the chains came
                 // out into, which is empty once a spend is sent: nothing moves for it.
-                val shows = phase == ShrincsPicturePhase.Sending || phase == ShrincsPicturePhase.Confirmed
+                val shows = phase == ShrincsPicturePhase.Sending || phase == ShrincsPicturePhase.Confirming ||
+                    phase == ShrincsPicturePhase.Confirmed
                 androidx.compose.animation.AnimatedVisibility(
                     visible = shows,
                     // In from its leading edge, on the strong ease-out, as on the iPhone.
@@ -386,8 +419,7 @@ fun ShrincsVaultPicture(
                     modifier = Modifier.align(Alignment.TopStart).offset(y = -(SHRINCS_RING_SIDE + 12.dp)),
                 ) {
                     ShrincsStepRing(
-                        sentAt = marks.sending,
-                        usualWait = caption.usualWait,
+                        progress = ringProgress(caption, phase, marks),
                         finished = phase == ShrincsPicturePhase.Confirmed,
                         answerAt = marks.keyRipple?.plus(ShrincsUnfold.RING_ANSWER),
                         clock = ::clock,
@@ -412,6 +444,8 @@ private data class PictureInput(
     val blend: Double,
     /** When the waiting light's clock started: the spend was sent, or the picture arrived on one already sent. */
     val anchor: Double?,
+    /** When Liquid's climb began, in the light's clock; null until Liquid has the spend. */
+    val litOffset: Double?,
     /** Draws one of the two small counts beside the comb: text, where, trailing-anchored, alpha. */
     val number: DrawScope.(String, Offset, Boolean, Float) -> Unit,
 )
@@ -480,7 +514,8 @@ private fun DrawScope.drawPicture(p: PictureInput) {
     val stepValue = (p.phase as? ShrincsPicturePhase.Signing)?.step
     val isFound = stepValue?.isFound == true
     val isGrinding = stepValue == ShrincsSigningStep.Grinding
-    val confirmed = p.phase == ShrincsPicturePhase.Confirmed
+    // In a Liquid block: the path is lit from here on.
+    val confirmed = p.phase == ShrincsPicturePhase.Confirmed || p.phase == ShrincsPicturePhase.Confirming
     val sending = p.phase == ShrincsPicturePhase.Sending
     val revealed = isFound || sending
     val s = since(m.found)
@@ -533,14 +568,16 @@ private fun DrawScope.drawPicture(p: PictureInput) {
     // the glint it gives each cell it passes.
     val signedPath = g.signedPath(liveSlot, stateless)
     val rootShare = g.rootShare(liveSlot, stateless)
-    // A climb under way when Liquid confirms finishes before Liquid's own starts.
-    val lightOn = sending || (confirmed && m.lit != null && p.now < m.lit)
-    val light = if (!still && lightOn && p.anchor != null) g.pulse(p.now - p.anchor, m.lit?.let { it - p.anchor }) else null
+    // A climb under way when Liquid confirms finishes before Liquid's own
+    // starts; on mainnet the slower climbs go on while SideSwap works.
+    val finishingClimb = p.phase == ShrincsPicturePhase.Confirmed && m.lit != null && p.now < m.lit
+    val lightOn = sending || p.phase == ShrincsPicturePhase.Confirming || finishingClimb
+    val light = if (!still && lightOn && p.anchor != null) g.pulse(p.now - p.anchor, p.litOffset) else null
     val climbing = confirmed && !still && litU > 0 && litU < 1
     fun reached(share: Double) = if (confirmed) clamp((litU - share) / 0.06) else 0.0
     fun glint(share: Double): Double {
         var gl = 0.0
-        if (light != null) gl = max(0.0, 1 - abs(light.first - share) / 0.1) * sin(PI * light.second)
+        if (light != null) gl = max(0.0, 1 - abs(light.head - share) / 0.1) * sin(PI * light.along)
         if (climbing) gl = max(gl, max(0.0, 1 - abs(litU - share) / 0.1))
         return gl
     }
@@ -635,12 +672,13 @@ private fun DrawScope.drawPicture(p: PictureInput) {
     }
 
     // The waiting light: a head and a tail, each piece longer and fainter.
+    // Once Liquid has the spend it climbs paler, over the lit path.
     if (light != null) {
-        val rise = sin(PI * light.second) * enter
+        val rise = sin(PI * light.along) * enter * (if (light.later) 0.75 else 1.0)
         for ((length, alpha) in g.pulseTail) {
-            val from = max(light.first - length, 0.0)
-            if (light.first - from <= 0.002) continue
-            drawPath(along(from, light.first), p.ink.copy(alpha = (alpha * rise).toFloat()), style = Stroke(width = 1.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+            val from = max(light.head - length, 0.0)
+            if (light.head - from <= 0.002) continue
+            drawPath(along(from, light.head), p.ink.copy(alpha = (alpha * rise).toFloat()), style = Stroke(width = 1.6f, cap = StrokeCap.Round, join = StrokeJoin.Round))
         }
     }
 
@@ -663,7 +701,7 @@ private fun DrawScope.drawPicture(p: PictureInput) {
         val side = mix(g.LEAF_SIDE.toDouble(), g.LIVE_LEAF_SIDE.toDouble(), statefulShare).toFloat() *
             (if (n == leaf && !stateless) 1 + 0.18 * leafGlint else 1.0).toFloat()
         // Done with: the leaf that signs next lights, as the words name it.
-        val next = if (confirmed && n == leaf + 1 && !stateless) fade(since(m.finished) - 0.2, 0.3) else 0.0
+        val next = if (p.phase == ShrincsPicturePhase.Confirmed && n == leaf + 1 && !stateless) fade(since(m.finished) - 0.2, 0.3) else 0.0
         if (ahead > 0.003) fill(at, g.LEAF_SIDE, mix(0.13 + 0.1 * statefulShare, 0.9, next) * ahead * alpha * (1 - green))
         if (used > 0.003) outline(at, g.LEAF_SIDE, 0.28 * used * alpha * (1 - green))
         if (current > 0.003) fill(at, side, mix(0.13, 1.0, statefulShare) * current * alpha * (1 - green))
@@ -748,14 +786,50 @@ private fun DrawScope.drawPicture(p: PictureInput) {
 
 // region The words under the picture
 
-private enum class Stage { Resting, Signing, Found, Matched, Sending, Confirmed }
+private enum class Stage {
+    Resting, Signing, Found, Matched, Sending,
+    /** Mainnet: in a Liquid block, SideSwap waits for the rest. */
+    Confirming,
+    /** Mainnet: SideSwap is sending the bitcoin. */
+    PayingOut,
+    Confirmed,
+}
 
-private fun stageOf(phase: ShrincsPicturePhase, beat: Beat, answered: Boolean): Stage = when (phase) {
-    ShrincsPicturePhase.Resting -> Stage.Resting
-    is ShrincsPicturePhase.Signing -> if (phase.step.isFound) (if (beat == Beat.Matched) Stage.Matched else Stage.Found) else Stage.Signing
-    ShrincsPicturePhase.Sending -> Stage.Sending
-    // Liquid's confirmation is said once the ring has answered the key.
-    ShrincsPicturePhase.Confirmed -> if (answered) Stage.Confirmed else Stage.Sending
+/** The stage the words say: a sent spend on mainnet goes on through SideSwap's steps. */
+private fun stageOf(phase: ShrincsPicturePhase, beat: Beat, answered: Boolean, caption: ShrincsCaption): Stage {
+    val stage = when (phase) {
+        ShrincsPicturePhase.Resting -> Stage.Resting
+        is ShrincsPicturePhase.Signing -> if (phase.step.isFound) (if (beat == Beat.Matched) Stage.Matched else Stage.Found) else Stage.Signing
+        ShrincsPicturePhase.Sending -> Stage.Sending
+        // Liquid's confirmation is said once the ring has answered the key.
+        ShrincsPicturePhase.Confirming -> if (answered) Stage.Confirming else Stage.Sending
+        ShrincsPicturePhase.Confirmed -> if (answered) Stage.Confirmed else Stage.Sending
+    }
+    val progress = caption.progress
+    if (stage != Stage.Sending && stage != Stage.Confirming || !caption.swapsBack || progress == null) return stage
+    if (!answered && (phase == ShrincsPicturePhase.Confirming || phase == ShrincsPicturePhase.Confirmed)) return Stage.Sending
+    if (progress.isPayingOut) return Stage.PayingOut
+    return if (stage == Stage.Confirming || progress.step > 0) Stage.Confirming else Stage.Sending
+}
+
+/**
+ * The step ring's steps. On mainnet the first is done the moment Liquid
+ * confirms, whether or not SideSwap has said so yet.
+ */
+private fun ringProgress(caption: ShrincsCaption, phase: ShrincsPicturePhase, marks: Marks): ShrincsSendProgress {
+    val progress = caption.progress ?: ShrincsSendProgress(usualWait = caption.usualWait)
+    if (caption.swapsBack && (phase == ShrincsPicturePhase.Confirming || phase == ShrincsPicturePhase.Confirmed) && progress.step == 0) {
+        // The key's ripple, from the picture's clock to the wall's.
+        val ripple = marks.keyRipple?.let { System.currentTimeMillis() - ((clock() - it) * 1000).toLong() }
+        return progress.copy(
+            swap = true,
+            count = maxOf(progress.count, 3),
+            step = 1,
+            stepStartedAt = ripple,
+            usualWait = ShrincsSendProgress.USUAL_BLOCK_WAIT,
+        )
+    }
+    return progress
 }
 
 private fun heading(stage: Stage, caption: ShrincsCaption): String = when (stage) {
@@ -764,7 +838,9 @@ private fun heading(stage: Stage, caption: ShrincsCaption): String = when (stage
     Stage.Found -> "Found it"
     Stage.Matched -> "Matched key"
     Stage.Sending -> "Sending"
-    Stage.Confirmed -> "Confirmed"
+    Stage.Confirming -> "Confirming on ${caption.network}"
+    Stage.PayingOut -> "Moving to Bitcoin"
+    Stage.Confirmed -> if (caption.swapsBack) "Back in your wallet" else "Confirmed"
 }
 
 private fun line(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Boolean): String {
@@ -789,16 +865,28 @@ private fun line(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Bo
             "64 chains fold into leaf $leaf, climb the spine, pair with the backup hash and match your key."
         }
         Stage.Sending -> "Checked on your phone first.\nWaiting for a ${caption.network} block."
+        Stage.Confirming -> {
+            val left = maxOf(caption.progress?.blocksLeft ?: 1, 1)
+            "${checked(caption, leaf, stateless)}\nSideSwap waits for ${if (left == 1) "one more block" else "$left more blocks"}."
+        }
+        Stage.PayingOut -> "SideSwap is sending the bitcoin to your wallet."
         // What happened, and what is next.
-        Stage.Confirmed -> if (stateless) {
-            "${caption.network} checked the backup branch against your key.\nThe backup branch signs the next spend."
-        } else {
-            // The last leaf has signed: felt has no stateless signer yet, so say so.
-            val next = if (leaf >= leaves) "That was the last leaf. Don't send to this vault again." else "Leaf ${leaf + 1} signs the next spend."
-            "${caption.network} checked leaf $leaf against your key.\n$next"
+        Stage.Confirmed -> {
+            val next = if (stateless) "The backup branch signs the next spend" else "Leaf ${leaf + 1} signs the next spend"
+            when {
+                // The last leaf has signed: felt has no stateless signer yet, so say so.
+                !stateless && leaf >= leaves && caption.swapsBack -> "That was the vault's last leaf.\nDon't move bitcoin into it again."
+                !stateless && leaf >= leaves -> "${checked(caption, leaf, stateless)}\nThat was the last leaf. Don't send to this vault again."
+                caption.swapsBack -> "$next,\nwhenever you move bitcoin in again."
+                else -> "${checked(caption, leaf, stateless)}\n$next."
+            }
         }
     }
 }
+
+/** "Liquid checked leaf 2 against your key." */
+private fun checked(caption: ShrincsCaption, leaf: Int, stateless: Boolean): String =
+    if (stateless) "${caption.network} checked the backup branch against your key." else "${caption.network} checked leaf $leaf against your key."
 
 /** "38 ms" beside the heading: the signer's own time. */
 internal fun shrincsDuration(ms: Long): String = when {
@@ -813,11 +901,15 @@ internal fun shrincsDuration(ms: Long): String = when {
  */
 @Composable
 private fun ShrincsWords(stage: Stage, caption: ShrincsCaption, leaf: Int, stateless: Boolean, reduceMotion: Boolean) {
-    val lines = listOf(Stage.Resting, Stage.Signing, Stage.Found, Stage.Sending, Stage.Confirmed)
+    // SideSwap's steps take their place only where there is a swap.
+    val swap = caption.swapsBack
+    val lines = listOf(Stage.Resting, Stage.Signing, Stage.Found, Stage.Sending) +
+        (if (swap) listOf(Stage.Confirming, Stage.PayingOut) else emptyList()) + Stage.Confirmed
+    val headings = Stage.entries.filter { swap || (it != Stage.Confirming && it != Stage.PayingOut) }
     val lineShown = if (stage == Stage.Matched) Stage.Found else stage
     // Once the spend is sent the timeline under the words says each step, so
     // the heading stands alone and the timeline takes the lines' room.
-    val linesShown = !(caption.timelineBelow && (stage == Stage.Sending || stage == Stage.Confirmed))
+    val linesShown = !(caption.timelineBelow && stage in TIMELINE_STAGES)
     val shownText = heading(stage, caption) + if (linesShown) ". " + line(lineShown, caption, leaf, stateless) else ""
     Column(
         modifier = Modifier
@@ -828,7 +920,7 @@ private fun ShrincsWords(stage: Stage, caption: ShrincsCaption, leaf: Int, state
     ) {
         Row(verticalAlignment = Alignment.Bottom) {
             Box(Modifier.weight(1f)) {
-                Stage.entries.forEach { face ->
+                headings.forEach { face ->
                     Passing(shown = face == stage, reduceMotion = reduceMotion) {
                         Text(heading(face, caption), style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurface)
                     }
@@ -869,6 +961,9 @@ private fun ShrincsWords(stage: Stage, caption: ShrincsCaption, leaf: Int, state
     }
 }
 
+/** The stages the move's timeline tells, while it is on screen. */
+private val TIMELINE_STAGES = setOf(Stage.Sending, Stage.Confirming, Stage.PayingOut, Stage.Confirmed)
+
 /** One of several faces laid over each other: the one shown is sharp, the others clear and a little blurred while they pass. */
 @Composable
 private fun Passing(shown: Boolean, reduceMotion: Boolean, content: @Composable () -> Unit) {
@@ -897,6 +992,7 @@ private fun summary(leaf: Int, stateless: Boolean, phase: ShrincsPicturePhase): 
         ShrincsPicturePhase.Resting -> ""
         is ShrincsPicturePhase.Signing -> if (phase.step.isFound) " The spend is signed and matches the key." else " Signing a spend."
         ShrincsPicturePhase.Sending -> " The spend is sent."
+        ShrincsPicturePhase.Confirming -> " The spend is confirmed on Liquid, and on its way back."
         ShrincsPicturePhase.Confirmed -> " The spend is confirmed."
     }
     return "SHRINCS key tree. $path$now"

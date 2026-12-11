@@ -2,9 +2,14 @@ package com.swedishfrenchpress.felt.Core.Shrincs
 
 import android.content.SharedPreferences
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Shrincs.SideSwapPegs.notingNotPaid
+import com.swedishfrenchpress.felt.Core.Shrincs.SideSwapPegs.notingPaying
+import com.swedishfrenchpress.felt.Core.Shrincs.SideSwapPegs.notingPayout
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
+import com.swedishfrenchpress.felt.Models.TransactionType
+import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.vault.ShrincsUnfold
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +25,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.SetSerializer
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+import java.util.Locale
 import kotlin.coroutines.CoroutineContext
 
 /** Which signing path a SHRINCS key takes to authorise a spend (iOS `ShrincsPath`). */
@@ -78,9 +88,20 @@ data class ShrincsVaultState(
     val stateLost: Boolean = false,
     val cmr: String = "",
     val address: String = "",
+    /**
+     * The vault's confidential staging address, which SideSwap's peg-in pays:
+     * L-BTC that lands there is unblinded and swept into [address].
+     */
+    val stagingAddress: String = "",
+    /** The staging address's unconfidential form, for Esplora's lookups. */
+    val stagingUnconfidentialAddress: String = "",
     val utxo: FundingUtxo? = null,
     val spendTxid: String? = null,
     val confirmedHeight: Int? = null,
+    /** Mainnet: SideSwap's payout to the Bitcoin wallet, once it has paid. */
+    val btcPayoutTxid: String? = null,
+    /** Mainnet: what SideSwap paid the Bitcoin wallet, once it has. */
+    val btcPayoutSats: Long? = null,
     val lastSigningMs: Long? = null,
     val lastPrunedProgramBytes: Int? = null,
     val lastCostMwu: Long? = null,
@@ -97,10 +118,32 @@ data class ShrincsVaultState(
 
     data class FundingUtxo(val txid: String, val vout: Int, val value: Long)
 
+    /** On Liquid mainnet, holding real L-BTC, and moved in and out through SideSwap. */
+    val isMainnet: Boolean get() = network == LiquidNetwork.Mainnet
+
     val statefulExhausted: Boolean get() = nextLeaf > MAX_STATEFUL_LEAVES
 
     val activePath: ShrincsPath
-        get() = if (stateLost || statefulExhausted) ShrincsPath.StatelessFallback else ShrincsPath.Stateful(nextLeaf)
+        get() = when {
+            // A lost leaf counter is a testnet demonstration only.
+            isMainnet -> if (statefulExhausted) ShrincsPath.StatelessFallback else ShrincsPath.Stateful(nextLeaf)
+            stateLost || statefulExhausted -> ShrincsPath.StatelessFallback
+            else -> ShrincsPath.Stateful(nextLeaf)
+        }
+
+    /**
+     * The path of a spend already sent: the one its stage names, or, when the
+     * app opens with such a spend under way, the leaf before the next unused
+     * one. Its leaf was marked spent when it signed, so [activePath] already
+     * names the next.
+     */
+    val sentSpendPath: ShrincsPath
+        get() = when (stage) {
+            is Stage.Signing -> stage.path
+            is Stage.Confirming -> stage.path
+            is Stage.Confirmed -> stage.path
+            else -> if (nextLeaf > 1) ShrincsPath.Stateful(minOf(nextLeaf - 1, MAX_STATEFUL_LEAVES)) else activePath
+        }
 
     val receivedSats: Long get() = if (amountSats > feeSats) amountSats - feeSats else 0
 
@@ -122,9 +165,38 @@ data class ShrincsVaultState(
             confirmedHeight = 2_738_389,
         )
 
+        /** A mainnet vault for the catalogue: the same contract on Liquid, its own made-up address. */
+        val mainnetSample = testnetSample.copy(
+            network = LiquidNetwork.Mainnet,
+            amountSats = 48_500,
+            feeSats = MAINNET_FEE_SATS,
+            address = "ex1pyphlnkuzm23uf6aam2fl3qu0hwqf4a7nrnpd9ma78qp8ntc2rzxsqx7kfy",
+            confirmedHeight = 3_412_880,
+        )
+
         val loadingInitial = ShrincsVaultState(stage = Stage.Loading, amountSats = 0, feeSats = TESTNET_FEE_SATS, nextLeaf = 1)
 
+        /** Liquid mainnet's fee for a vault spend: about 0.16 sat/vB for its 9,100 or so vB. */
+        const val MAINNET_FEE_SATS = 1_500L
+
+        /** Liquid's fee for sweeping the staging address into the vault. */
+        const val STAGING_SWEEP_FEE_SATS = 300L
+
         const val TESTNET_FEE_SATS = 5_000L
+
+        /**
+         * The least that moves in on mainnet, so every deposit stays above
+         * SideSwap's peg-out minimum after the peg-in's and Liquid's fees.
+         */
+        const val MAINNET_MINIMUM_MOVE_IN_SATS = 30_000L
+
+        /** SideSwap's least peg-out on mainnet (its `min_peg_out_amount`). */
+        const val MAINNET_MINIMUM_PEG_OUT_SATS = 25_000L
+
+        const val TESTNET_MINIMUM_MOVE_IN_SATS = 10_000L
+
+        fun feeSats(network: LiquidNetwork): Long =
+            if (network == LiquidNetwork.Mainnet) MAINNET_FEE_SATS else TESTNET_FEE_SATS
 
         /** Where a testnet spend pays: the Liquid Testnet faucet's own return address. */
         const val FAUCET_RETURN_ADDRESS =
@@ -139,12 +211,14 @@ data class ShrincsVaultSnapshot(
     val errorMessage: String? = null,
     val fundingStatusText: String = "Moving bitcoin in",
     val recentBlocks: List<ChainBlock> = emptyList(),
-    /** False on Bitcoin's main network, where Android does not offer the Liquid vault. */
-    val isAvailable: Boolean = true,
     /** How long the sent spend's block usually takes, for the step ring: a minute, or the catalogue's made-up clock. */
     val sendWait: Double = 60.0,
+    /** Which step a sent spend is on, for the ring over the picture's words; null before one is sent. */
+    val sendProgress: ShrincsSendProgress? = null,
     /** When bitcoin started moving into or out of the vault, while it is; null otherwise. */
     val movingSinceMillis: Long? = null,
+    /** Mainnet: when the wallet's payment to SideSwap for a move in was first seen. */
+    val fundingStartedAtMillis: Long? = null,
     /** The move back out, step by step, from the broadcast; null until a spend is sent. */
     val moveTimeline: ShrincsMoveTimeline? = null,
     /** Blockstream's answer about the sent spend, once it has given one. */
@@ -156,11 +230,22 @@ data class ShrincsVaultSnapshot(
     /**
      * What is moving back out, from the broadcast until Done: the coin's
      * value less the fee. The vault's own coin is spent at once, but the
-     * bitcoin is on its way until Liquid confirms it.
+     * bitcoin is on its way until Liquid confirms it, and on mainnet until
+     * SideSwap pays it out.
      */
     val movingSats: Long? = null,
     /** The vault's deposits and spends, for Home's Recent activity, History and their receipts. */
     val activity: ShrincsActivity = ShrincsActivity(),
+    /** Mainnet: SideSwap's open peg-in (bitcoin into the vault), kept across restarts. */
+    val activePegIn: SideSwapClient.PegOrder? = null,
+    /** Mainnet: SideSwap's open peg-out (back to the wallet), kept across restarts. */
+    val activePegOut: SideSwapClient.PegOrder? = null,
+    /** Every peg-in address made for this vault, so Send names it the vault. */
+    val pegInAddresses: Set<String> = emptySet(),
+    /** Mainnet: a peg-in order is being asked of SideSwap before Send opens on its address. */
+    val isPreparingMoveIn: Boolean = false,
+    /** Mainnet: what SideSwap last said about the peg-out. */
+    val pegOutStatusText: String? = null,
 ) {
     /** True for a payment into or out of this vault (iOS `isShrincsTransaction`). */
     fun isShrincsTransaction(txid: String): Boolean =
@@ -176,6 +261,52 @@ data class ShrincsVaultSnapshot(
     fun blockstreamSpendTxid(txid: String): String? =
         if (txid in activity.spendTxids || state.spendTxid == txid) txid else activity.fundingToSpend[txid]
 
+    val isMainnet: Boolean get() = state.isMainnet
+
+    /** The least that moves in: SideSwap's minimum and its fees on mainnet. */
+    val minimumMoveInSats: Long
+        get() = if (isMainnet) ShrincsVaultState.MAINNET_MINIMUM_MOVE_IN_SATS else ShrincsVaultState.TESTNET_MINIMUM_MOVE_IN_SATS
+
+    /**
+     * A move out is still with SideSwap: its order lives only on this phone,
+     * so deleting the wallet or restoring another loses track of it.
+     */
+    val hasOpenPegOut: Boolean get() = activePegOut?.spendTxid != null
+
+    /** The vault holds coins, or they are on their way in or out. */
+    val hasActiveVault: Boolean
+        get() = when (state.stage) {
+            ShrincsVaultState.Stage.Funding, ShrincsVaultState.Stage.Protected,
+            is ShrincsVaultState.Stage.Signing, is ShrincsVaultState.Stage.Confirming -> true
+            else -> false
+        }
+
+    /** A SideSwap peg-in address made for this vault: Send names it the vault. */
+    fun isPegInAddress(address: String): Boolean = activePegIn?.pegAddress == address || address in pegInAddresses
+
+    /**
+     * What stops a payment into the vault through SideSwap, for the line
+     * under Send's amount: it takes one move in at a time, and at least the
+     * minimum. Null for anyone else.
+     */
+    fun sendNote(address: String?, amountSats: Long, formatSats: (Long) -> String): String? {
+        if (address == null || !isPegInAddress(address)) return null
+        if (hasActiveVault) return ALREADY_HOLDS
+        if (amountSats <= 0L || amountSats >= minimumMoveInSats) return null
+        return "The vault takes ${formatSats(minimumMoveInSats)} or more"
+    }
+
+    /** Whether Send may pay [amountSats] to [address] as far as this vault is concerned. */
+    fun allowsPayment(address: String?, amountSats: Long): Boolean {
+        if (address == null || !isPegInAddress(address)) return true
+        return state.stage == ShrincsVaultState.Stage.Empty && amountSats >= minimumMoveInSats
+    }
+
+    /** SideSwap's order for the spend [txid]: kept with its timeline, or the open one. */
+    fun sideSwapOrderId(txid: String): String? =
+        moveTimeline?.takeIf { it.txid == txid }?.sideSwapOrderId
+            ?: activePegOut?.takeIf { it.spendTxid == txid }?.orderId
+
     /** The amount the vault screen shows: while bitcoin moves back out, what is moving, not the empty vault it left. */
     val shownSats: Long
         get() = when (state.stage) {
@@ -183,6 +314,10 @@ data class ShrincsVaultSnapshot(
                 movingSats?.takeIf { it > 0 } ?: state.amountSats
             else -> state.amountSats
         }
+
+    /** What is on its way in: the deposit once seen, or what SideSwap's order expects. */
+    val comingInSats: Long
+        get() = if (state.amountSats > 0) state.amountSats else activePegIn?.expectedAmountSats ?: 0
 
     /** The newest Liquid block felt knows of, for when the next is due. */
     val lastBlockMillis: Long? get() = recentBlocks.firstOrNull()?.timeMillis
@@ -200,12 +335,13 @@ data class ShrincsVaultSnapshot(
                 ShrincsVaultState.Stage.Funding -> VaultStatus(
                     stage = VaultStatus.Stage.MovingIn,
                     payment = VaultStatus.Payment(
-                        id = state.utxo?.txid ?: "liquid-funding",
-                        sentAtMillis = since,
+                        id = activePegIn?.orderId ?: state.utxo?.txid ?: "liquid-funding",
+                        sentAtMillis = fundingStartedAtMillis ?: since,
                         fee = 0,
-                        usualWaitMillis = 20_000,
+                        // SideSwap waits for Bitcoin's blocks before it sends L-BTC.
+                        usualWaitMillis = if (isMainnet) 20 * 60_000L else 20_000L,
                     ),
-                    amount = state.amountSats,
+                    amount = comingInSats,
                     fee = state.feeSats,
                     address = state.address,
                 )
@@ -225,9 +361,10 @@ data class ShrincsVaultSnapshot(
                     stage = VaultStatus.Stage.MovingOut,
                     payment = VaultStatus.Payment(
                         id = state.spendTxid ?: "liquid-spend",
-                        sentAtMillis = since,
+                        // A move picked up after a restart started when its order did.
+                        sentAtMillis = listOfNotNull(movingSinceMillis, activePegOut?.createdAtMillis).minOrNull() ?: since,
                         fee = state.feeSats,
-                        usualWaitMillis = 60_000,
+                        usualWaitMillis = if (isMainnet) 120_000L else 60_000L,
                     ),
                     spendId = state.spendTxid,
                     // What is moving, not the empty vault it left.
@@ -237,14 +374,48 @@ data class ShrincsVaultSnapshot(
                 )
             }
         }
+
+    companion object {
+        const val ALREADY_HOLDS = "The vault already holds bitcoin"
+    }
 }
 
 /**
- * The Liquid SHRINCS vault (iOS `ShrincsVaultController`), on Liquid Testnet:
- * the Rust signer, Blockstream's Liquid Esplora and the testnet faucet.
- *
- * Android does not offer the vault on Bitcoin's main network. The iPhone's
- * mainnet path swaps through SideSwap with real bitcoin; it is not ported.
+ * What the Liquid vault needs of the Bitcoin wallet on mainnet: an address of
+ * its own for SideSwap to pay back to, a sync once SideSwap has paid, and the
+ * wallet's payment to SideSwap for a move in.
+ */
+interface ShrincsWalletLink {
+    /** A fresh address of the wallet's own, kept from Receive, for SideSwap's payout. */
+    suspend fun moveBackAddress(): String
+
+    /** Keeps [address] from Receive again after a restart, while SideSwap still owes it. */
+    suspend fun keepAddress(address: String)
+
+    /** Looks for SideSwap's payout now. */
+    suspend fun sync()
+
+    /** The wallet's payment to [address], if it has sent one. */
+    fun paymentTo(address: String): WalletTransaction?
+}
+
+private class WalletManagerLink(private val wallet: WalletManager) : ShrincsWalletLink {
+    override suspend fun moveBackAddress(): String = wallet.reserveVaultReceiveAddress().address
+
+    override suspend fun keepAddress(address: String) = wallet.markVaultReceiveAddressUsed(address)
+
+    override suspend fun sync() = wallet.sync()
+
+    override fun paymentTo(address: String): WalletTransaction? =
+        wallet.state.value.transactions.firstOrNull { it.type == TransactionType.Outgoing && it.address == address }
+}
+
+/**
+ * The Liquid SHRINCS vault (iOS `ShrincsVaultController`): the Rust signer,
+ * Blockstream's Liquid Esplora, and the network the wallet is on. A wallet on
+ * Bitcoin puts the vault on Liquid mainnet, where bitcoin moves in and back
+ * through SideSwap's peg-in and peg-out; a wallet on Signet or Regtest puts
+ * it on Liquid Testnet, funded from the faucet.
  *
  * Not live ([isLive] false), it plays the catalogue's made-up spend: nothing
  * is signed or sent, and the digits shown are a real signature's made elsewhere.
@@ -253,11 +424,19 @@ class ShrincsVaultController(
     initial: ShrincsVaultState = ShrincsVaultState.loadingInitial,
     val isLive: Boolean = true,
     signingStep: ShrincsSigningStep = ShrincsSigningStep.Preparing,
-    /** Where the next unused leaf is kept, per vault. Never reuse a leaf. */
+    /** Where the next unused leaf, SideSwap's open orders and the moves' timelines are kept, per vault. Never reuse a leaf. */
     private val prefs: SharedPreferences? = null,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     /** Where the Rust signer runs: it blocks while it works. */
     private val signerContext: CoroutineContext = Dispatchers.Default,
+    /** Liquid itself: Blockstream's Esplora. */
+    private val chain: LiquidChain = LiquidEsplora,
+    /** SideSwap, on mainnet. */
+    private val sideSwap: SideSwapApi = SideSwapClient(),
+    /** The SHRINCS signer. */
+    private val core: ShrincsCore = ShrincsEngine,
+    /** Waits between looks at a move under way. */
+    private val pause: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val mutable = MutableStateFlow(ShrincsVaultSnapshot(state = initial, signingStep = signingStep))
     val snapshot: StateFlow<ShrincsVaultSnapshot> = mutable.asStateFlow()
@@ -266,18 +445,36 @@ class ShrincsVaultController(
 
     private var seed: ByteArray? = null
     private var attachedNetwork: LiquidNetwork? = null
+    private var walletLink: ShrincsWalletLink? = null
     private var following: Job? = null
     private var task: Job? = null
     private var watching: Job? = null
+
+    /**
+     * Follows an open peg-out the spend's own task is not following: one
+     * found after a restart, or one the spend's task was stopped on. It asks
+     * SideSwap until the peg-out ends, wherever the app is showing.
+     */
+    private var pegOutWatch: Job? = null
+
+    /** True while the spend's own task is following the move it sent. */
+    private var isFollowingSpend = false
     private var isConfiguring = false
     private var isRefreshing = false
+    private var isSweepingStaging = false
     private val unblindedValues = HashMap<String, Long>()
     /** When each payment not yet in a block was first seen, so its row keeps one time. */
     private val firstSeenAt = HashMap<String, Long>()
+    private val sweptStagingOutpoints = HashSet<String>()
+
     /** When the sent spend was broadcast, for a timeline picked up partway. */
     private var spendStartedAt: Long? = null
+
     /** While a move found partway through is being picked up: the time its already-done steps are stamped with. */
     private var resumeStamp: Long? = null
+
+    /** Every move's timeline by its spend, kept so a move followed across a restart keeps its times and its order. */
+    private val timelinesByTxid: MutableMap<String, ShrincsMoveTimeline> = loadTimelines()
 
     private fun setState(change: ShrincsVaultState.() -> ShrincsVaultState) =
         mutable.update { snapshot ->
@@ -307,39 +504,57 @@ class ShrincsVaultController(
 
     // region Following the wallet
 
-    /** Follows the wallet: Liquid Testnet for any test network, nothing on Bitcoin's main one. */
+    /**
+     * Follows the wallet: Liquid mainnet for a wallet on Bitcoin, Liquid
+     * Testnet for any test network, nothing without words.
+     */
     fun attach(wallet: WalletManager) {
         if (!isLive || following != null) return
+        walletLink = WalletManagerLink(wallet)
+        followed = this
         following = scope.launch {
+            // A move in on mainnet is the wallet's own payment to SideSwap:
+            // look again as soon as the wallet sees one.
+            launch {
+                wallet.state
+                    .map { it.transactions }
+                    .distinctUntilChanged()
+                    .collect {
+                        val pegIn = snapshot.value.activePegIn ?: return@collect
+                        if (state.stage == ShrincsVaultState.Stage.Empty && walletLink?.paymentTo(pegIn.pegAddress) != null) refresh()
+                    }
+            }
             wallet.state
                 .map { Triple(it.network, it.needsOnboarding, it.isInitialized) }
                 .distinctUntilChanged()
                 .collect { (network, needsOnboarding, initialized) ->
                     if (!initialized) return@collect
                     val words = if (needsOnboarding) null else withContext(Dispatchers.IO) { wallet.backupMnemonic() }
-                    when {
-                        words == null -> disconnect()
-                        network == BitcoinNetwork.Bitcoin || network == null -> {
-                            disconnect()
-                            mutable.update { it.copy(isAvailable = false) }
-                        }
-                        else -> {
-                            mutable.update { it.copy(isAvailable = true) }
-                            configure(words, LiquidNetwork.Testnet)
-                        }
+                    if (words == null) {
+                        disconnect()
+                    } else {
+                        open(words, if (network == BitcoinNetwork.Bitcoin) LiquidNetwork.Mainnet else LiquidNetwork.Testnet)
                     }
                 }
         }
     }
 
+    /** Links the wallet without following it: for tests that answer for the wallet. */
+    internal fun link(wallet: ShrincsWalletLink) {
+        walletLink = wallet
+    }
+
     private fun disconnect() {
         task?.cancel()
+        pegOutWatch?.cancel()
+        pegOutWatch = null
         seed = null
         attachedNetwork = null
         mutable.value = ShrincsVaultSnapshot(state = ShrincsVaultState.loadingInitial.copy(stage = ShrincsVaultState.Stage.Empty))
     }
 
-    private suspend fun configure(mnemonic: String, network: LiquidNetwork) {
+    /** Opens the vault of [mnemonic]'s words on [network], and reads it. */
+    internal suspend fun open(mnemonic: String, network: LiquidNetwork) {
         val derived = ShrincsEngine.deriveSeed(mnemonic.toByteArray(Charsets.UTF_8))
         if (seed?.contentEquals(derived) == true && attachedNetwork == network) {
             if (isConfiguring) return
@@ -350,6 +565,9 @@ class ShrincsVaultController(
         }
         seed = derived
         attachedNetwork = network
+        task?.cancel()
+        pegOutWatch?.cancel()
+        pegOutWatch = null
         isConfiguring = true
         try {
             mutable.value = ShrincsVaultSnapshot(
@@ -357,18 +575,18 @@ class ShrincsVaultController(
                     network = network,
                     stage = ShrincsVaultState.Stage.Loading,
                     amountSats = 0,
-                    feeSats = ShrincsVaultState.TESTNET_FEE_SATS,
+                    feeSats = ShrincsVaultState.feeSats(network),
                     nextLeaf = 1,
                 ),
             )
-            if (!ShrincsEngine.isAvailable) {
+            if (!core.isAvailable) {
                 setError("The SHRINCS signer is not in this build.")
                 setState { copy(stage = ShrincsVaultState.Stage.Empty) }
                 return
             }
-            val info = withContext(signerContext) { ShrincsEngine.vaultInfo(derived, network) }
+            val info = withContext(signerContext) { core.vaultInfo(derived, network) }
             if (!seed.contentEquals(derived) || attachedNetwork != network) return
-            setState { copy(cmr = info.cmr, address = info.address, nextLeaf = loadNextLeaf(info.cmr, network)) }
+            load(info, network)
             refresh()
         } catch (cancel: CancellationException) {
             throw cancel
@@ -380,13 +598,43 @@ class ShrincsVaultController(
         }
     }
 
+    /** The vault's addresses, its leaf counter and any SideSwap order still open, as kept on this phone. */
+    private suspend fun load(info: ShrincsVaultInfo, network: LiquidNetwork) {
+        // A peg-in kept for an address that is not this vault's staging
+        // address is dropped, so it never blocks a new one.
+        val pegIn = loadOrder(pegInKey(info.cmr, network))
+        val keptPegIn = pegIn?.takeIf { it.receiveAddress == info.stagingAddress }
+        if (pegIn != null && keptPegIn == null) prefs?.edit()?.remove(pegInKey(info.cmr, network))?.apply()
+        val pegOut = loadOrder(pegOutKey(info.cmr, network))
+        setState {
+            copy(
+                cmr = info.cmr,
+                address = info.address,
+                stagingAddress = info.stagingAddress,
+                stagingUnconfidentialAddress = info.stagingUnconfidentialAddress,
+                nextLeaf = loadNextLeaf(info.cmr, network),
+                spendTxid = pegOut?.spendTxid ?: spendTxid,
+            )
+        }
+        mutable.update {
+            it.copy(activePegIn = keptPegIn, activePegOut = pegOut, pegInAddresses = loadPegInAddresses(info.cmr, network))
+        }
+        // SideSwap still owes the wallet: keep its address from Receive.
+        pegOut?.takeIf { it.spendTxid != null }?.let { order ->
+            runCatching { walletLink?.keepAddress(order.receiveAddress) }
+        }
+    }
+
     // endregion
 
     // region Watching the network
 
-    /** True while bitcoin is on its way into or out of the vault. */
+    /** True while bitcoin is on its way into or out of the vault, or SideSwap holds an open order. */
     val isWaitingOnNetwork: Boolean
-        get() = state.stage == ShrincsVaultState.Stage.Funding || state.stage is ShrincsVaultState.Stage.Confirming
+        get() = state.stage == ShrincsVaultState.Stage.Funding ||
+            state.stage is ShrincsVaultState.Stage.Confirming ||
+            snapshot.value.activePegIn != null ||
+            snapshot.value.activePegOut != null
 
     /**
      * Looks once now, then keeps looking while bitcoin is moving into or out
@@ -414,20 +662,26 @@ class ShrincsVaultController(
 
     // region Reading the chain
 
-    /** Reads the vault's address from Blockstream's Liquid Esplora. */
+    /** Reads the vault from Blockstream's Liquid Esplora, and on mainnet any open SideSwap order. */
     suspend fun refresh() {
         if (!isLive || state.address.isEmpty() || isRefreshing) return
         isRefreshing = true
         try {
             val address = state.address
             val network = state.network
-            val utxos = LiquidEsplora.utxos(address, network)
-            runCatching { LiquidEsplora.recentBlocks(network) }.getOrNull()
+            val utxos = chain.utxos(address, network)
+            runCatching { chain.recentBlocks(network) }.getOrNull()
                 ?.takeIf { it.isNotEmpty() }
                 ?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
-            runCatching { LiquidEsplora.addressTransactions(address, network) }.getOrNull()
+            runCatching { chain.addressTransactions(address, network) }.getOrNull()
                 ?.let { applyHistory(it, address, network) }
+            val staging = state.stagingUnconfidentialAddress
+            val stagingUtxos = if (staging.isEmpty()) emptyList() else runCatching { chain.utxos(staging, network) }.getOrDefault(emptyList())
             setError(null)
+
+            // L-BTC that arrived at the staging address (SideSwap's peg-in) is
+            // unblinded and swept into the vault.
+            if (stagingUtxos.isNotEmpty() && sweepStagingIfNeeded(stagingUtxos, network)) return
 
             val spendable = utxos.mapNotNull { utxo ->
                 val value = utxo.value ?: resolveValue(utxo.txid, utxo.vout, network)
@@ -439,24 +693,15 @@ class ShrincsVaultController(
                     val keep = stage is ShrincsVaultState.Stage.Confirming || stage is ShrincsVaultState.Stage.Signing
                     copy(utxo = spendable, amountSats = spendable.value, stage = if (keep) stage else ShrincsVaultState.Stage.Protected)
                 }
+                // A peg-in in flight has landed.
+                if (snapshot.value.activePegIn != null) clearActivePegIn()
+            } else if (state.stage is ShrincsVaultState.Stage.Signing) {
+                // A signed spend is sent at once, so its coin leaves the list
+                // while the picture still plays to the key. The spend's own
+                // task moves the vault on; reading it as empty here would drop it.
             } else {
                 setState { copy(utxo = null) }
-                when (val stage = state.stage) {
-                    is ShrincsVaultState.Stage.Confirming -> state.spendTxid?.let { txid ->
-                        resumeTimeline(txid, sentAbout = spendStartedAt ?: System.currentTimeMillis())
-                        try {
-                            LiquidEsplora.confirmedHeight(txid, network)?.let { height ->
-                                noteBlock(height, txid)
-                                setState { copy(confirmedHeight = height, stage = ShrincsVaultState.Stage.Confirmed(stage.path)) }
-                                lookUpBlockstream(txid)
-                            }
-                        } finally {
-                            resumeStamp = null
-                        }
-                    }
-                    is ShrincsVaultState.Stage.Confirmed, ShrincsVaultState.Stage.Funding -> Unit
-                    else -> setState { copy(amountSats = 0, stage = ShrincsVaultState.Stage.Empty) }
-                }
+                if (network == LiquidNetwork.Mainnet) syncMainnetOrdersWhenVaultEmpty() else syncTestnetWhenVaultEmpty(network)
             }
         } catch (cancel: CancellationException) {
             throw cancel
@@ -468,13 +713,153 @@ class ShrincsVaultController(
         }
     }
 
+    private suspend fun syncTestnetWhenVaultEmpty(network: LiquidNetwork) {
+        when (val stage = state.stage) {
+            is ShrincsVaultState.Stage.Confirming -> state.spendTxid?.let { txid ->
+                resumeTimeline(txid, swap = false, sentAbout = spendStartedAt ?: System.currentTimeMillis())
+                try {
+                    chain.confirmedHeight(txid, network)?.let { height ->
+                        noteBlock(height, txid)
+                        setState { copy(confirmedHeight = height, stage = ShrincsVaultState.Stage.Confirmed(stage.path)) }
+                        lookUpBlockstream(txid)
+                    }
+                } finally {
+                    resumeStamp = null
+                }
+            }
+            // Kept until the screen is left; and the faucet's own task waits for its coins.
+            is ShrincsVaultState.Stage.Confirmed, ShrincsVaultState.Stage.Funding -> Unit
+            else -> setState { copy(amountSats = 0, stage = ShrincsVaultState.Stage.Empty) }
+        }
+    }
+
+    /**
+     * The vault holds nothing on Liquid mainnet: a move out still with
+     * SideSwap, a move in on its way to it, or truly empty.
+     */
+    private suspend fun syncMainnetOrdersWhenVaultEmpty() {
+        val pegOut = snapshot.value.activePegOut
+        if (pegOut != null) {
+            val path = state.sentSpendPath
+            try {
+                val spendTxid = pegOut.spendTxid
+                if (spendTxid != null) {
+                    setState { copy(spendTxid = spendTxid) }
+                    resumeTimeline(spendTxid, swap = true, sentAbout = pegOut.createdAtMillis, orderId = pegOut.orderId)
+                    if (snapshot.value.movingSats == null) {
+                        pegOut.expectedAmountSats?.takeIf { it > 0 }?.let { expected -> mutable.update { it.copy(movingSats = expected) } }
+                    }
+                    runCatching { chain.confirmedHeight(spendTxid, LiquidNetwork.Mainnet) }.getOrNull()?.let { height ->
+                        setState { copy(confirmedHeight = height) }
+                        noteBlock(height, spendTxid)
+                    }
+                }
+                // Whatever SideSwap says, or if it cannot be reached, the order
+                // is followed until it ends: not only while a screen is open.
+                val entry = runCatching { sideSwap.pegStatus(pegOut.orderId, isPegIn = false) }.getOrNull()?.list?.firstOrNull()
+                if (entry != null) {
+                    if (applyPegOut(entry, pegOut, path)) return
+                    if (state.stage !is ShrincsVaultState.Stage.Confirmed) setState { copy(stage = ShrincsVaultState.Stage.Confirming(path)) }
+                    return
+                }
+                if (state.stage is ShrincsVaultState.Stage.Confirming) return
+                if (pegOut.spendTxid != null) {
+                    setState { copy(stage = ShrincsVaultState.Stage.Confirming(path)) }
+                    mutable.update {
+                        it.copy(
+                            pegOutStatusText = it.pegOutStatusText ?: "Confirming on Liquid",
+                            sendProgress = it.sendProgress?.takeIf { progress -> progress.swap }
+                                ?: ShrincsSendProgress(count = 3, stepStartedAt = spendStartedAt, swap = true),
+                        )
+                    }
+                    return
+                }
+            } finally {
+                resumeStamp = null
+                keepWatchingOpenPegOut()
+            }
+        }
+
+        val pegIn = snapshot.value.activePegIn
+        if (pegIn != null) {
+            val local = walletLink?.paymentTo(pegIn.pegAddress)
+            val remote = runCatching { sideSwap.pegStatus(pegIn.orderId, isPegIn = true) }.getOrNull()?.list?.firstOrNull()
+            if (local != null || remote != null) {
+                val amount = remote?.amount ?: local?.amount ?: pegIn.expectedAmountSats ?: 0
+                val text = when {
+                    remote != null -> SideSwapPegs.describePegIn(remote)
+                    local?.isPending == false -> "Confirming on Bitcoin (1/2)"
+                    else -> "Confirming on Bitcoin (0/2)"
+                }
+                mutable.update {
+                    it.copy(
+                        fundingStatusText = text,
+                        fundingStartedAtMillis = it.fundingStartedAtMillis ?: local?.dateEpochMillis ?: pegIn.createdAtMillis,
+                    )
+                }
+                setState { copy(amountSats = amount, stage = ShrincsVaultState.Stage.Funding) }
+                return
+            }
+        }
+
+        // Kept until the screen is left.
+        if (state.stage !is ShrincsVaultState.Stage.Confirmed) setState { copy(amountSats = 0, stage = ShrincsVaultState.Stage.Empty) }
+    }
+
+    /**
+     * Unblinds L-BTC that arrived at the vault's confidential staging address
+     * (SideSwap's peg-in pays there) and sweeps it into the vault. Returns
+     * whether it swept.
+     */
+    private suspend fun sweepStagingIfNeeded(stagingUtxos: List<LiquidEsplora.Utxo>, network: LiquidNetwork): Boolean {
+        if (isSweepingStaging) return false
+        val seed = seed ?: return false
+        val candidate = stagingUtxos.firstOrNull { "${it.txid}:${it.vout}" !in sweptStagingOutpoints } ?: return false
+        val outpoint = "${candidate.txid}:${candidate.vout}"
+        isSweepingStaging = true
+        try {
+            setFundingStatus("Locking into the vault")
+            val fundingHex = chain.transactionHex(candidate.txid, network)
+            val sweep = withContext(signerContext) {
+                core.sweepStaging(seed, fundingHex, candidate.vout, ShrincsVaultState.STAGING_SWEEP_FEE_SATS, network)
+            }
+            val txid = chain.broadcast(sweep.rawHex, network)
+            sweptStagingOutpoints += outpoint
+            unblindedValues["$txid:0"] = sweep.amountOut
+            setState {
+                copy(
+                    utxo = ShrincsVaultState.FundingUtxo(txid, 0, sweep.amountOut),
+                    amountSats = sweep.amountOut,
+                    stage = ShrincsVaultState.Stage.Protected,
+                )
+            }
+            if (snapshot.value.activePegIn?.receiveAddress == state.stagingAddress) clearActivePegIn()
+            setFundingStatus("Moving bitcoin in")
+            runCatching { chain.addressTransactions(state.address, network) }.getOrNull()?.let { applyHistory(it, state.address, network) }
+            return true
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            val message = error.message.orEmpty()
+            // Not L-BTC, or too little to pay the sweep's fee: never asked again.
+            if ("not L-BTC" in message || "cover sweep fee" in message) {
+                sweptStagingOutpoints += outpoint
+            } else {
+                setError("Couldn't lock staged L-BTC into vault: $message")
+            }
+            return false
+        } finally {
+            isSweepingStaging = false
+        }
+    }
+
     private suspend fun resolveValue(txid: String, vout: Int, network: LiquidNetwork): Long? {
         val key = "$txid:$vout"
         unblindedValues[key]?.let { return it }
         val seed = seed ?: return null
-        val hex = runCatching { LiquidEsplora.transactionHex(txid, network) }.getOrNull() ?: return null
+        val hex = runCatching { chain.transactionHex(txid, network) }.getOrNull() ?: return null
         val result = runCatching {
-            withContext(signerContext) { ShrincsEngine.unblindOutput(seed, hex, vout, network) }
+            withContext(signerContext) { core.unblindOutput(seed, hex, vout, network) }
         }.getOrNull() ?: return null
         if (!result.isLbtc) return null
         unblindedValues[key] = result.value
@@ -503,12 +888,45 @@ class ShrincsVaultController(
 
     // region Moving bitcoin in
 
+    /**
+     * Mainnet: asks SideSwap for a peg-in order paying the vault's staging
+     * address (or reuses the open one), and gives [deliver] the Bitcoin
+     * address to pay. Moving in is then an ordinary payment on the Send tab.
+     */
+    fun moveIn(deliver: (String) -> Unit) {
+        scope.launch { prepareMainnetMoveInAddress()?.let(deliver) }
+    }
+
+    /** The Bitcoin address that moves bitcoin into the vault through SideSwap, or null if SideSwap could not make one. */
+    suspend fun prepareMainnetMoveInAddress(): String? {
+        if (!isLive || !state.isMainnet || state.stagingAddress.isEmpty() || snapshot.value.isPreparingMoveIn) return null
+        snapshot.value.activePegIn?.takeIf { it.receiveAddress == state.stagingAddress }?.let { return it.pegAddress }
+        setError(null)
+        mutable.update { it.copy(isPreparingMoveIn = true) }
+        return try {
+            val order = sideSwap.createPegIn(state.stagingAddress)
+            val addresses = snapshot.value.pegInAddresses + order.pegAddress
+            mutable.update { it.copy(activePegIn = order, pegInAddresses = addresses) }
+            saveOrder(order, pegInKey(state.cmr, LiquidNetwork.Mainnet))
+            savePegInAddresses(addresses, state.cmr, LiquidNetwork.Mainnet)
+            order.pegAddress
+        } catch (cancel: CancellationException) {
+            throw cancel
+        } catch (error: Exception) {
+            setError(error.message)
+            null
+        } finally {
+            mutable.update { it.copy(isPreparingMoveIn = false) }
+        }
+    }
+
     /** Liquid Testnet: asks the faucet for test L-BTC, and waits for it in the vault. */
     fun fundFromFaucet() {
         if (!isLive || state.address.isEmpty()) {
             setState { copy(amountSats = 100_000, stage = ShrincsVaultState.Stage.Protected) }
             return
         }
+        if (state.isMainnet) return
         task?.cancel()
         setError(null)
         setFundingStatus("Requesting test sats")
@@ -516,11 +934,11 @@ class ShrincsVaultController(
         val address = state.address
         task = scope.launch {
             try {
-                LiquidEsplora.requestFaucet(address)
+                chain.requestFaucet(address)
                 setFundingStatus("Waiting for Liquid mempool")
                 repeat(15) {
                     delay(2_000)
-                    val utxo = runCatching { LiquidEsplora.utxos(address, LiquidNetwork.Testnet) }.getOrNull()
+                    val utxo = runCatching { chain.utxos(address, LiquidNetwork.Testnet) }.getOrNull()
                         ?.firstOrNull { (it.value ?: 0) > state.feeSats }
                     if (utxo?.value != null) {
                         val value = utxo.value
@@ -554,7 +972,8 @@ class ShrincsVaultController(
 
     /**
      * Signs on this phone with the Rust signer, checks it on the BitMachine,
-     * and broadcasts at once. Testnet pays the faucet's return address.
+     * and broadcasts at once. Mainnet pays a SideSwap peg-out back to one of
+     * the wallet's own addresses; testnet pays the faucet's return address.
      */
     fun signAndMoveBack(reduceMotion: Boolean) {
         if (state.stage != ShrincsVaultState.Stage.Protected) return
@@ -567,14 +986,29 @@ class ShrincsVaultController(
                 setError("All 190 stateful leaves have been spent. Stateless proving is not yet enabled.")
                 return
             }
-            if (seed == null || state.utxo == null) {
+            val utxo = state.utxo
+            if (seed == null || utxo == null) {
                 setError("No spendable Liquid UTXO found in vault.")
                 return
+            }
+            if (state.isMainnet) {
+                if (utxo.value <= state.feeSats || utxo.value - state.feeSats < ShrincsVaultState.MAINNET_MINIMUM_PEG_OUT_SATS) {
+                    setError(
+                        "Vault balance (${grouped(utxo.value)} sat) is below SideSwap's " +
+                            "${grouped(ShrincsVaultState.MAINNET_MINIMUM_PEG_OUT_SATS)} sat peg-out minimum after fees.",
+                    )
+                    return
+                }
+                if (walletLink == null) {
+                    setError("Wallet is not ready yet.")
+                    return
+                }
             }
         }
         task?.cancel()
         setStep(ShrincsSigningStep.Preparing)
-        setState { copy(stage = ShrincsVaultState.Stage.Signing(path)) }
+        mutable.update { it.copy(pegOutStatusText = null, sendProgress = null) }
+        setState { copy(btcPayoutTxid = null, btcPayoutSats = null, stage = ShrincsVaultState.Stage.Signing(path)) }
 
         val seed = seed
         val utxo = state.utxo
@@ -585,11 +1019,24 @@ class ShrincsVaultController(
             val leaf = path.leaf
             task = scope.launch {
                 var sent = false
+                var createdPegOut: SideSwapClient.PegOrder? = null
                 try {
-                    val fundingHex = LiquidEsplora.transactionHex(utxo.txid, network)
+                    // Where the spend pays: SideSwap's peg-out, back to the
+                    // wallet, on mainnet; the faucet's return address on testnet.
+                    val destination = if (network == LiquidNetwork.Mainnet) {
+                        val link = walletLink ?: throw ShrincsException("Wallet unavailable.")
+                        val order = sideSwap.createPegOut(link.moveBackAddress(), blocks = 2)
+                        createdPegOut = order
+                        mutable.update { it.copy(activePegOut = order) }
+                        saveOrder(order, pegOutKey(cmr, network))
+                        order.pegAddress
+                    } else {
+                        ShrincsVaultState.FAUCET_RETURN_ADDRESS
+                    }
+                    val fundingHex = chain.transactionHex(utxo.txid, network)
                     setStep(ShrincsSigningStep.Grinding)
                     val result = withContext(signerContext) {
-                        ShrincsEngine.spend(seed, leaf, fundingHex, utxo.vout, ShrincsVaultState.FAUCET_RETURN_ADDRESS, fee, network)
+                        core.spend(seed, leaf, fundingHex, utxo.vout, destination, fee, network)
                     }
                     // Signed and checked here: the picture plays the signature's own digits.
                     setStep(ShrincsSigningStep.Found(result.chainSteps))
@@ -604,18 +1051,35 @@ class ShrincsVaultController(
                     saveNextLeaf(next, cmr, network)
                     setState { copy(nextLeaf = next) }
                     val broadcastStartedAt = System.currentTimeMillis()
-                    val txid = LiquidEsplora.broadcast(result.rawHex, network)
+                    val txid = chain.broadcast(result.rawHex, network)
                     sent = true
-                    spendStartedAt = System.currentTimeMillis()
+                    val sentAt = System.currentTimeMillis()
+                    spendStartedAt = sentAt
+                    val swap = createdPegOut != null
+                    startTimeline(
+                        ShrincsMoveTimeline(
+                            txid = txid,
+                            swap = swap,
+                            broadcastStartedAt = broadcastStartedAt,
+                            sentAt = sentAt,
+                            sideSwapOrderId = createdPegOut?.orderId,
+                        ),
+                    )
+                    val moving = (utxo.value - fee).takeIf { amount -> amount > 0 }
                     mutable.update {
                         it.copy(
-                            moveTimeline = ShrincsMoveTimeline(txid = txid, broadcastStartedAt = broadcastStartedAt, sentAt = System.currentTimeMillis()),
                             blockstreamCheck = null,
                             blockstreamUnreachable = false,
-                            movingSats = (utxo.value - fee).takeIf { amount -> amount > 0 },
+                            movingSats = moving,
+                            sendProgress = ShrincsSendProgress(count = if (swap) 3 else 1, stepStartedAt = sentAt, swap = swap),
                         )
                     }
                     setState { copy(spendTxid = txid, confirmedHeight = null) }
+                    createdPegOut?.let { order ->
+                        val sentOrder = order.copy(spendTxid = txid, expectedAmountSats = moving ?: 0)
+                        mutable.update { it.copy(activePegOut = sentOrder, pegOutStatusText = "Confirming on Liquid (0/2)") }
+                        saveOrder(sentOrder, pegOutKey(cmr, network))
+                    }
 
                     // Sent already; the screen says Sending once the picture reaches the key.
                     val hold = (ShrincsUnfold.holdAfterFound(path, reduceMotion) * 1000).toLong()
@@ -626,29 +1090,14 @@ class ShrincsVaultController(
                     setState { copy(stage = ShrincsVaultState.Stage.Confirming(path)) }
                     lookUpBlockstream(txid)
                     refreshRecentBlocks(network)
-
-                    repeat(60) {
-                        delay(5_000)
-                        // Blockstream not reached yet: ask again, so the second step does not wait on a tap.
-                        if (snapshot.value.moveTimeline?.let { it.txid == txid && it.seenAt == null } == true) {
-                            lookUpBlockstream(txid)
-                        }
-                        val height = LiquidEsplora.confirmedHeight(txid, network)
-                        if (height != null) {
-                            noteBlock(height, txid)
-                            lookUpBlockstream(txid)
-                            refreshRecentBlocks(network)
-                            setState { copy(confirmedHeight = height, utxo = null, stage = ShrincsVaultState.Stage.Confirmed(path)) }
-                            return@launch
-                        }
-                        // The next block's countdown runs from the newest one.
-                        if (snapshot.value.moveTimeline?.seenAt != null) refreshRecentBlocks(network)
-                    }
+                    follow(txid, path, network, broadcastStartedAt)
                 } catch (cancel: CancellationException) {
                     throw cancel
                 } catch (error: Exception) {
-                    // A spend that was sent stays sent: only an unsent one goes back.
+                    // A spend that was sent stays sent: only an unsent one goes
+                    // back, and with it the SideSwap order nothing has paid.
                     if (!sent) {
+                        if (createdPegOut != null) clearActivePegOut()
                         setStep(ShrincsSigningStep.Preparing)
                         setState { copy(stage = ShrincsVaultState.Stage.Protected) }
                     }
@@ -671,6 +1120,7 @@ class ShrincsVaultController(
             mutable.update {
                 it.copy(
                     sendWait = 3.2,
+                    sendProgress = ShrincsSendProgress(stepStartedAt = sentAt, usualWait = 3.2),
                     moveTimeline = ShrincsMoveTimeline(txid = txid, broadcastStartedAt = sentAt - 400, sentAt = sentAt, lookupStartedAt = sentAt),
                     blockstreamCheck = null,
                     blockstreamUnreachable = false,
@@ -701,12 +1151,122 @@ class ShrincsVaultController(
     }
 
     /**
+     * Follows the sent spend until the move ends: Liquid's block, and on
+     * mainnet SideSwap's payout, however long that takes. Often at first,
+     * gently after ([SideSwapPegs.pollIntervalSeconds]). Stopped before the
+     * move ends, the open order's watch takes over.
+     */
+    private suspend fun follow(txid: String, path: ShrincsPath, network: LiquidNetwork, broadcastStartedAt: Long) {
+        isFollowingSpend = true
+        try {
+            while (true) {
+                val failed = snapshot.value.moveTimeline?.sideSwapFailed == true
+                val since = (System.currentTimeMillis() - broadcastStartedAt) / 1000.0
+                pause(SideSwapPegs.pollIntervalSeconds(since, failed) * 1000)
+                // A refresh found the payout first: the move is done.
+                if (network == LiquidNetwork.Mainnet && snapshot.value.activePegOut?.spendTxid != txid) return
+                // Blockstream not reached yet: ask again, so the second step does not wait on a tap.
+                if (snapshot.value.moveTimeline?.let { it.txid == txid && it.seenAt == null } == true) {
+                    lookUpBlockstream(txid)
+                }
+                if (state.confirmedHeight == null) {
+                    val height = runCatching { chain.confirmedHeight(txid, network) }.getOrNull()
+                    if (height != null) {
+                        noteBlock(height, txid)
+                        lookUpBlockstream(txid)
+                        refreshRecentBlocks(network)
+                        setState { copy(confirmedHeight = height, utxo = null) }
+                        if (network == LiquidNetwork.Testnet) {
+                            setState { copy(stage = ShrincsVaultState.Stage.Confirmed(path)) }
+                            return
+                        }
+                    } else if (snapshot.value.moveTimeline?.seenAt != null) {
+                        // The next block's countdown runs from the newest one.
+                        refreshRecentBlocks(network)
+                    }
+                }
+                if (network == LiquidNetwork.Mainnet) {
+                    val order = snapshot.value.activePegOut ?: return
+                    val entry = runCatching { sideSwap.pegStatus(order.orderId, isPegIn = false) }.getOrNull()?.list?.firstOrNull()
+                    if (entry != null && applyPegOut(entry, order, path)) return
+                }
+            }
+        } finally {
+            isFollowingSpend = false
+            keepWatchingOpenPegOut()
+        }
+    }
+
+    /**
+     * What SideSwap says about the open peg-out, applied: the payout has
+     * landed, SideSwap will not pay it, or it is still going. Returns true
+     * once the bitcoin is back, when there is nothing more to follow.
+     */
+    private suspend fun applyPegOut(entry: SideSwapClient.PegTxStatus, order: SideSwapClient.PegOrder, path: ShrincsPath): Boolean {
+        val now = System.currentTimeMillis()
+        val txid = order.spendTxid ?: state.spendTxid
+        mutable.update {
+            it.copy(
+                pegOutStatusText = SideSwapPegs.describePegOut(entry),
+                sendProgress = SideSwapPegs.progress(it.sendProgress ?: ShrincsSendProgress(), entry, spendStartedAt, now),
+            )
+        }
+        if (txid != null) {
+            // The order goes with the move, so its receipt keeps it.
+            updateTimeline(txid) { (if (sideSwapOrderId == null) copy(sideSwapOrderId = order.orderId) else this).notingPaying(entry, stampNow()) }
+        }
+        when (val outcome = SideSwapPegs.outcome(entry)) {
+            is SideSwapPegs.Outcome.PaidOut -> {
+                if (txid != null) updateTimeline(txid) { notingPayout(outcome.payoutTxid, stampNow()) }
+                mutable.update { it.copy(pegOutStatusText = "Sent back to your Bitcoin wallet") }
+                clearActivePegOut()
+                setState {
+                    copy(
+                        btcPayoutTxid = outcome.payoutTxid,
+                        btcPayoutSats = outcome.payoutSats,
+                        utxo = null,
+                        stage = ShrincsVaultState.Stage.Confirmed(path),
+                    )
+                }
+                if (txid != null) lookUpBlockstream(txid)
+                runCatching { walletLink?.sync() }
+                return true
+            }
+            SideSwapPegs.Outcome.NotPaid -> if (txid != null) updateTimeline(txid) { notingNotPaid(entry.txState, stampNow()) }
+            SideSwapPegs.Outcome.Going -> Unit
+        }
+        return false
+    }
+
+    /**
+     * Follows an open peg-out the spend's own task is not following, until
+     * it ends: after a restart, or once the spend's task was stopped. Each
+     * look is an ordinary refresh, so the vault screen, Home's vault row and
+     * the timeline all see what it finds.
+     */
+    private fun keepWatchingOpenPegOut() {
+        if (!isLive || pegOutWatch?.isActive == true || isFollowingSpend || !snapshot.value.hasOpenPegOut) return
+        pegOutWatch = scope.launch {
+            while (true) {
+                val order = snapshot.value.activePegOut?.takeIf { it.spendTxid != null } ?: break
+                if (isFollowingSpend) break
+                val failed = snapshot.value.moveTimeline?.sideSwapFailed == true
+                val since = (System.currentTimeMillis() - order.createdAtMillis) / 1000.0
+                pause(SideSwapPegs.pollIntervalSeconds(since, failed) * 1000)
+                refresh()
+            }
+        }
+    }
+
+    /**
      * Stops a spend that is not yet signed. Once it is signed it is sent at
-     * once, so there is nothing left to stop.
+     * once, so there is nothing left to stop. A SideSwap order made for it
+     * and not yet paid goes with it.
      */
     fun cancelSigning() {
         if (state.stage !is ShrincsVaultState.Stage.Signing || snapshot.value.signingStep.isFound) return
         task?.cancel()
+        if (snapshot.value.activePegOut?.spendTxid == null && snapshot.value.activePegOut != null) clearActivePegOut()
         setStep(ShrincsSigningStep.Preparing)
         setState { copy(stage = ShrincsVaultState.Stage.Protected) }
     }
@@ -715,7 +1275,16 @@ class ShrincsVaultController(
         task?.cancel()
         setStep(ShrincsSigningStep.Preparing)
         spendStartedAt = null
-        mutable.update { it.copy(moveTimeline = null, blockstreamCheck = null, blockstreamUnreachable = false, movingSats = null) }
+        mutable.update {
+            it.copy(
+                moveTimeline = null,
+                blockstreamCheck = null,
+                blockstreamUnreachable = false,
+                movingSats = null,
+                pegOutStatusText = null,
+                sendProgress = null,
+            )
+        }
         if (isLive) {
             setState { copy(stage = ShrincsVaultState.Stage.Empty) }
             scope.launch { refresh() }
@@ -758,15 +1327,13 @@ class ShrincsVaultController(
         val network = state.network
         val cmr = state.cmr
         try {
-            val text = LiquidEsplora.transactionJson(txid, network)
+            val text = chain.transactionJson(txid, network)
             val check = BlockstreamEsploraCheck.decode(text, expectedCmr = cmr, network = network)
             mutable.update { snap ->
                 if (snap.moveTimeline?.txid != txid) return@update snap
-                val timeline = snap.moveTimeline.let { t ->
-                    t.copy(seenAt = t.seenAt ?: System.currentTimeMillis(), witnessChecks = check.witnessChecks)
-                }
-                snap.copy(blockstreamCheck = check, blockstreamUnreachable = false, moveTimeline = timeline)
+                snap.copy(blockstreamCheck = check, blockstreamUnreachable = false)
             }
+            updateTimeline(txid) { copy(seenAt = seenAt ?: System.currentTimeMillis(), witnessChecks = check.witnessChecks) }
         } catch (cancel: CancellationException) {
             // A lookup stopped because whatever asked for it went away is not
             // Blockstream being out of reach: leave what was known. (A blocking
@@ -791,34 +1358,49 @@ class ShrincsVaultController(
         }
     }
 
+    /** The move's timeline for the spend [txid], if felt watched that move. */
+    fun timeline(txid: String): ShrincsMoveTimeline? =
+        snapshot.value.moveTimeline?.takeIf { it.txid == txid } ?: timelinesByTxid[txid]
+
     /**
      * When a step is seen to happen: now, except while a move is being picked
      * up partway through, when what is found already happened.
      */
     private fun stampNow(): Long = resumeStamp ?: System.currentTimeMillis()
 
+    private fun startTimeline(timeline: ShrincsMoveTimeline) {
+        mutable.update { it.copy(moveTimeline = timeline) }
+        save(timeline)
+    }
+
     /**
-     * Picks up the timeline of a move found partway through, when the vault
-     * is confirming a spend it has no timeline for: a new one marked as picked
-     * up now, filled in from what Liquid and Blockstream still say. Returns
-     * whether it was new.
+     * Picks up the timeline of a move found partway through: the one kept
+     * with it, or a new one marked as picked up now, filled in from what
+     * Liquid, Blockstream and SideSwap still say. Returns whether it was new.
      */
-    private fun resumeTimeline(txid: String, sentAbout: Long): Boolean {
-        if (snapshot.value.moveTimeline?.txid == txid) return false
+    private fun resumeTimeline(txid: String, swap: Boolean, sentAbout: Long, orderId: String? = null): Boolean {
+        val kept = snapshot.value.moveTimeline?.takeIf { it.txid == txid } ?: timelinesByTxid[txid]
+        if (kept != null) {
+            if (snapshot.value.moveTimeline?.txid != txid) mutable.update { it.copy(moveTimeline = kept) }
+            // A timeline kept before its order was.
+            if (orderId != null) updateTimeline(txid) { if (sideSwapOrderId == null) copy(sideSwapOrderId = orderId) else this }
+            return false
+        }
         val now = System.currentTimeMillis()
         val sent = minOf(sentAbout, now)
+        startTimeline(
+            ShrincsMoveTimeline(
+                txid = txid,
+                swap = swap,
+                broadcastStartedAt = sent,
+                sentAt = sent,
+                lookupStartedAt = now,
+                sideSwapOrderId = orderId,
+                resumedAt = now,
+            ),
+        )
         mutable.update {
-            it.copy(
-                moveTimeline = ShrincsMoveTimeline(
-                    txid = txid,
-                    broadcastStartedAt = sent,
-                    sentAt = sent,
-                    lookupStartedAt = now,
-                    resumedAt = now,
-                ),
-                blockstreamCheck = it.blockstreamCheck?.takeIf { check -> check.txid == txid },
-                blockstreamUnreachable = false,
-            )
+            it.copy(blockstreamCheck = it.blockstreamCheck?.takeIf { check -> check.txid == txid }, blockstreamUnreachable = false)
         }
         resumeStamp = now
         scope.launch { lookUpBlockstream(txid) }
@@ -826,27 +1408,56 @@ class ShrincsVaultController(
     }
 
     private suspend fun refreshRecentBlocks(network: LiquidNetwork) {
-        runCatching { LiquidEsplora.recentBlocks(network) }.getOrNull()
+        runCatching { chain.recentBlocks(network) }.getOrNull()
             ?.takeIf { it.isNotEmpty() }?.let { blocks -> mutable.update { it.copy(recentBlocks = blocks) } }
     }
 
+    /** Changes the timeline of the spend [txid], whether on screen or kept. */
     private fun updateTimeline(txid: String, change: ShrincsMoveTimeline.() -> ShrincsMoveTimeline) {
-        mutable.update { snap ->
-            val timeline = snap.moveTimeline?.takeIf { it.txid == txid } ?: return@update snap
-            snap.copy(moveTimeline = timeline.change())
-        }
+        val before = snapshot.value.moveTimeline?.takeIf { it.txid == txid } ?: timelinesByTxid[txid] ?: return
+        val after = before.change()
+        if (after == before) return
+        mutable.update { snap -> if (snap.moveTimeline?.txid == txid) snap.copy(moveTimeline = after) else snap }
+        save(after)
     }
 
     private fun noteBlock(height: Int, txid: String) {
         updateTimeline(txid) { copy(blockAt = blockAt ?: stampNow(), blockHeight = height) }
     }
 
+    private fun save(timeline: ShrincsMoveTimeline) {
+        if (!isLive) return
+        timelinesByTxid[timeline.txid] = timeline
+        if (timelinesByTxid.size > KEPT_TIMELINES) {
+            timelinesByTxid.values.sortedBy { it.broadcastStartedAt }
+                .take(timelinesByTxid.size - KEPT_TIMELINES)
+                .forEach { timelinesByTxid.remove(it.txid) }
+        }
+        val prefs = prefs ?: return
+        runCatching {
+            prefs.edit().putString(TIMELINES_KEY, json.encodeToString(timelinesSerializer, timelinesByTxid.values.toList())).apply()
+        }
+    }
+
+    private fun loadTimelines(): MutableMap<String, ShrincsMoveTimeline> {
+        val text = prefs?.getString(TIMELINES_KEY, null) ?: return HashMap()
+        val list = runCatching { json.decodeFromString(timelinesSerializer, text) }.getOrDefault(emptyList())
+        return list.associateByTo(HashMap()) { it.txid }
+    }
+
     // endregion
 
-    // region The leaf counter
+    // region What is kept on this phone
 
-    private fun leafKey(cmr: String, network: LiquidNetwork) =
-        "shrincs.nextLeaf.${if (network == LiquidNetwork.Mainnet) "mainnet" else "testnet"}.$cmr"
+    private fun networkTag(network: LiquidNetwork) = if (network == LiquidNetwork.Mainnet) "mainnet" else "testnet"
+
+    private fun leafKey(cmr: String, network: LiquidNetwork) = "shrincs.nextLeaf.${networkTag(network)}.$cmr"
+
+    private fun pegInKey(cmr: String, network: LiquidNetwork) = "shrincs.pegIn.${networkTag(network)}.$cmr"
+
+    private fun pegOutKey(cmr: String, network: LiquidNetwork) = "shrincs.pegOut.${networkTag(network)}.$cmr"
+
+    private fun pegInAddressesKey(cmr: String, network: LiquidNetwork) = "shrincs.pegInAddrs.${networkTag(network)}.$cmr"
 
     private fun loadNextLeaf(cmr: String, network: LiquidNetwork): Int =
         prefs?.getInt(leafKey(cmr, network), 0)?.takeIf { it > 0 } ?: 1
@@ -856,10 +1467,65 @@ class ShrincsVaultController(
         prefs?.edit()?.putInt(leafKey(cmr, network), leaf)?.commit()
     }
 
+    private fun saveOrder(order: SideSwapClient.PegOrder, key: String) {
+        // Written at once: the order is the only way back to the bitcoin it carries.
+        prefs?.edit()?.putString(key, json.encodeToString(SideSwapClient.PegOrder.serializer(), order))?.commit()
+    }
+
+    private fun loadOrder(key: String): SideSwapClient.PegOrder? {
+        val text = prefs?.getString(key, null) ?: return null
+        return runCatching { json.decodeFromString(SideSwapClient.PegOrder.serializer(), text) }.getOrNull()
+    }
+
+    private fun loadPegInAddresses(cmr: String, network: LiquidNetwork): Set<String> {
+        val text = prefs?.getString(pegInAddressesKey(cmr, network), null) ?: return emptySet()
+        return runCatching { json.decodeFromString(addressesSerializer, text) }.getOrDefault(emptySet())
+    }
+
+    private fun savePegInAddresses(addresses: Set<String>, cmr: String, network: LiquidNetwork) {
+        prefs?.edit()?.putString(pegInAddressesKey(cmr, network), json.encodeToString(addressesSerializer, addresses))?.apply()
+    }
+
+    private fun clearActivePegIn() {
+        // The move in has landed: the next one starts its own clock.
+        mutable.update { it.copy(activePegIn = null, fundingStartedAtMillis = null) }
+        if (state.cmr.isNotEmpty()) prefs?.edit()?.remove(pegInKey(state.cmr, state.network))?.commit()
+    }
+
+    private fun clearActivePegOut() {
+        mutable.update { it.copy(activePegOut = null) }
+        if (state.cmr.isNotEmpty()) prefs?.edit()?.remove(pegOutKey(state.cmr, state.network))?.commit()
+    }
+
     // endregion
 
-    private companion object {
+    companion object {
         /** How long to leave between looks while bitcoin is moving into or out of the vault. */
-        const val WATCH_INTERVAL_MS = 20_000L
+        private const val WATCH_INTERVAL_MS = 20_000L
+
+        private const val TIMELINES_KEY = "shrincs.moveTimelines"
+
+        /** Enough for every move anyone scrolls back to; the oldest go first. */
+        private const val KEPT_TIMELINES = 100
+
+        private val json = Json { ignoreUnknownKeys = true }
+        private val timelinesSerializer = ListSerializer(ShrincsMoveTimeline.serializer())
+        private val addressesSerializer = SetSerializer(String.serializer())
+
+        private fun grouped(value: Long): String = "%,d".format(Locale.getDefault(), value)
+
+        /** The vault that follows the wallet: Settings asks it about a move still with SideSwap. */
+        @Volatile
+        private var followed: ShrincsVaultController? = null
+
+        /**
+         * Added to Settings' Delete wallet and Replace this wallet
+         * confirmations while a move out is still with SideSwap; empty otherwise.
+         */
+        val openMoveWarning: String
+            get() = if (followed?.snapshot?.value?.hasOpenPegOut == true) OPEN_MOVE_WARNING else ""
+
+        const val OPEN_MOVE_WARNING = "\n\nA move out of the Liquid vault is still with SideSwap, and only this phone is " +
+            "following it. Copy its SideSwap order ID from the move's receipt first."
     }
 }
