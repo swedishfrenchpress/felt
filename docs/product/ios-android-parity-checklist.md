@@ -73,7 +73,7 @@ Outside parity by this checklist's own terms, and so left to the Android design 
 
 ### Found by comparing the code (2026-12-11)
 
-Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The owner wants the two apps to match feature for feature. The Liquid SHRINCS vault was removed from both apps on 2026-12-11, and its items have been taken off this list. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
+Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The owner wants the two apps to match feature for feature. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
 
 **The wallet and Settings**
 
