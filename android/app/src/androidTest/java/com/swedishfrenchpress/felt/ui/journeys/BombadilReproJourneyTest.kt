@@ -102,7 +102,7 @@ class BombadilReproJourneyTest {
         robot.tapTag(UiTestTags.WalletViewAll)
             .awaitTag(UiTestTags.HistoryScreen)
             .tapDescription("Filter transactions")
-            .tapText("Completed")
+            .tapText("Completed only")
             .tapDescription("Search history")
             .typeIntoTag(UiTestTags.HistorySearch, "sent")
 
