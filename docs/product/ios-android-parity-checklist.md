@@ -2,6 +2,8 @@
 
 Code-audit baseline: 2026-07-29. Reworked and revalidated: 2026-07-30. Open items code-reverified: 2026-08-01.
 
+Cleaned 2026-12-11: every item about ecash, mints, Lightning, Nostr and Wallet Connect was removed, open or done, because felt is now an on-chain wallet and neither app has those features. Git history keeps them.
+
 This checklist tracks verified differences in cross-platform product behavior. The iOS implementation is the default reference for what the product does; the [Android design charter](../android/DESIGN-ANDROID.md) remains authoritative for how Android looks, moves, and feels.
 
 Parity means the same user outcome, safety guarantees, data correctness, capability, and accessible meaning. It does **not** require identical layouts, controls, gestures, animations, navigation chrome, copy capitalization, punctuation, or feedback timing.
@@ -21,20 +23,15 @@ Priorities describe user impact, not the kind of work:
 
 An item is complete only when the behavior is verified on both platforms, including relevant loading, empty, error, and assistive-technology states. Add automated coverage where the rule can regress below the UI; otherwise record reproducible manual evidence.
 
-Platform-specific capabilities remain intentionally outside parity, including iCloud backup, Android host-card-emulation for NFC receive, native biometric presentation, system back/swipe conventions, and platform-native sheet or navigation treatment.
+Platform-specific capabilities remain intentionally outside parity: the iPhone's Live Activity and iCloud seed backup (PRODUCT.md), native biometric presentation, system back/swipe conventions, and platform-native sheet or navigation treatment.
 
 ## Required parity
 
 ### App shell and Wallet home
 
-
 - [x] **[P1 · iOS → Android] Honor the preferred primary balance unit on Wallet home.** Android always constructs the home balance with sats as the primary value, even when the user selected fiat; iOS uses `amountDisplayPrimary`. Neither Home implementation currently offers an amount-flip control. **Done when:** Android opens with the saved sats/fiat preference and its visible and accessibility values consistently reflect that preference. A Home-specific flip interaction, if desired, is a separate product decision.
 
 - [x] **[P1 · iOS → Android] Gate payment actions on wallet runtime readiness.** iOS shows “Preparing wallet…” and disables Receive/Send until the runtime is ready; Android enables them based on mint presence alone. **Done when:** Android exposes a preparation state and cannot enter a money-moving flow before the runtime is ready.
-
-- [x] **[P1 · Android → iOS] Add the no-mint Wallet empty state and CTA.** Android explains that a mint is needed and provides “Add mint”; iOS shows the generic “No Activity Yet” state even when no mint exists. **Done when:** iOS distinguishes “no mint” from “no activity” and links directly to mint setup.
-
-- [x] **[P1 · iOS → Android] Keep Receive usable without an active mint.** iOS can create an any-mint Cashu Request without an active mint; Android disables Receive on Home and pins new requests to the active mint. **Done when:** Android allows the any-mint ecash receive path without a mint while clearly disabling or explaining receive methods that truly require one.
 
 - [x] **[P1 · iOS → Android] Drive the received-amount beat from an explicit receive event.** Android infers a receive from any balance increase, which can show a false `+amount` after a restore, mint operation, or unrelated balance refresh; iOS uses a receipt notification. **Done when:** Android only shows the beat for a confirmed incoming payment and only lets Home own the success haptic for background receipts that have no in-flow confirmation.
 
@@ -44,18 +41,11 @@ Platform-specific capabilities remain intentionally outside parity, including iC
 
 ### Send — unified destination and payment flow
 
-- [x] **[P1 · iOS → Android] Reject malformed Lightning invoices at destination entry.** Send uses the central payment decoder without a prefix-only BOLT11 fallback. Valid and amountless BOLT11 invoices and the existing BOLT12 fallback retain their routing. **Verification:** All six destination tests passed with native CDK; Android unit/lint/build checks passed. Invalid destination entry was inspected on-device.
-
-
 - [x] **[P1 · iOS → Android] Support fiat-primary amount entry.** iOS converts keypad input according to the saved sats/fiat primary setting; Android’s unified Send amount step always interprets the input as sats. **Done when:** Android entry, Send Max, validation, and amount presentation honor the selected primary unit without changing the sat amount being paid.
 
 - [x] **[P1 · iOS → Android] Honor the preferred unit on payment confirmation.** Android confirmation renders a fixed sat string; iOS keeps the saved primary value and alternate conversion available. **Done when:** Android confirmation leads with the persisted primary unit and makes the alternate value available visually and to accessibility services through a native Android presentation. An identical iOS flip control is not required.
 
-- [x] **[P1 · iOS → Android] Show the Cashu Request fee estimate before payment.** iOS calculates the input fee and shows loading, no-fee, amount, or unavailable state; Android omits a fee row from Cashu Request confirmation. **Done when:** Android reserves and fills a fee row before the Pay action and does not present an unknown estimate as zero.
-
 - [x] **[P1 · iOS → Android] Preserve relevant payment facts through terminal states.** Android’s processing, success, and failure screen can drop facts shown during confirmation. **Done when:** each rail has a documented stable row set across processing, success, and failure: amount and method; mint when applicable; destination for on-chain; network/input fees when applicable; and Cashu Request memo, route, or fee context when applicable.
-
-- [x] **[P1 · Android → iOS] Explain rail-changing fallback and recovery routes.** Android explicitly identifies Lightning fallback, adding a requested mint, or topping up the target mint; iOS can rely only on a mint row or CTA wording. **Done when:** iOS names a route whenever it materially changes how the request will be paid or what recovery will occur. The ordinary compatible-mint route does not need a duplicate “Pay from” label.
 
 - [x] **[P2 · Converge] Remove platform names from payment warnings.** Android says “supported on Android” and “Android can pay…” while iOS says “this wallet.” **Done when:** shared limitations and fallback messages use product language and equivalent terminology on both platforms.
 
@@ -127,94 +117,11 @@ Android was compared with iOS screen by screen after the address-first Send came
 
 Known and kept for now: each request to the server may take 30 seconds on Android against the 15 PRODUCT.md gives. The code keeps 30 on purpose, because Android's client tries a server's addresses one after another (`BdkWalletEngine.kt`, `SERVER_TIMEOUT_SECONDS`). Whether to change it is the owner's call.
 
-### Send — ecash and locked ecash
-
-- [x] **[P1 · iOS → Android] Support fiat-primary entry when creating ecash.** iOS allows sat-denominated ecash to be entered in the preferred fiat unit; Android’s ecash keypad always uses sats. **Done when:** Android entry, validation, Send Max, and the generated amount honor the saved primary unit.
-
-- [x] **[P1 · iOS → Android] Add scanning for a P2PK recipient key.** Android now opens the same scanner-first flow as iOS, including the opt-in “Lock to my key” shortcut and a paste shortcut only when the clipboard contains a valid key. Scans and quick fills use one validation path and the same invalid-key copy.
-
-- [x] **[P2 · iOS → Android] Show a clear confirmed P2PK recipient state.** Android leaves the full technical input field in the amount layout after validation; iOS replaces it with a compact confirmation. **Done when:** Android clearly identifies the validated recipient, distinguishes “your key” where applicable, and provides accessible edit and remove actions. The exact iOS chip treatment is not required.
-
-- [x] **[P2 · iOS → Android] Replace protocol jargon in lock accessibility copy.** Android announces “P2PK off” and “P2PK locked”; iOS describes the user outcome. **Done when:** Android’s visible and assistive copy leads with “Lock ecash” and the recipient effect, with P2PK only as optional supporting terminology.
-
-- [x] **[P1 · Converge] Provide manual claim-status checking when automatic checks are disabled.** Both generated-token screens and pending outgoing ecash details expose “Check Status,” distinguish claimed, unclaimed, and failed checks, and keep errors retryable. **Done when:** users on either platform can run a one-off spent check without re-enabling background polling.
-
-- [x] **[P1 · iOS → Android] Include the send fee on the Claimed receipt.** iOS shows the fee when the token-generation swap charged one; Android’s pending view shows it but the full-screen Claimed terminal drops it. **Done when:** Android’s Claimed details preserve Amount, applicable Fee, and Mint.
-
-### Receive — unified entry and Cashu tokens
-
-- [x] **[P1 · iOS → Android] Create new ecash requests as any-mint requests by default.** iOS creates a NUT-18 request with no mint restriction; Android silently inserts the active mint, changing who can pay. **Done when:** Android leaves the mint list empty unless the user explicitly selects a mint, and tests cover request creation with and without a restriction.
-
-- [x] **[P1 · Converge] Use one Nostr-readiness rule and recovery message.** Android requires both a public key and relays and says “check your relays”; iOS checks initialized identity and points broadly to Settings → Nostr. **Done when:** both validate every prerequisite needed for a deliverable request and name the exact setting that needs attention.
-
-- [x] **[P0 · iOS → Android] Warn before receiving from an unknown mint.** iOS identifies that receiving will add a new mint and asks the user to continue only if they trust it; Android has no equivalent trust warning. **Done when:** Android displays the normalized mint host and explains that the mint will be added; claim remains one-tap after the user has seen the caution (iOS parity).
-
-- [x] **[P1 · iOS → Android] Show the actual P2PK lock target.** Android uses a generic “Requires your key” row only when the key is not held and hides the row when it is held; iOS identifies the recipient. **Done when:** Android always identifies a locked token’s recipient and clearly distinguishes claimable from unclaimable before the user acts.
-
-- [x] **[P1 · Android → iOS] Show the token memo during review.** Android includes a Memo row when present; iOS does not. **Done when:** iOS lets the recipient review the sender’s memo before claiming.
-
-- [x] **[P1 · iOS → Android] Preserve a memo when choosing Receive later.** iOS stores the decoded token memo in the pending receive; Android’s pending-token conversion drops it. **Done when:** the Android History row and later claim retain the original memo.
-
-- [x] **[P0 · iOS → Android] Report the actually paid receive fee.** iOS derives the final fee from gross token value minus the amount credited; Android carries the preview fee into success even if settlement differs. **Done when:** Android’s receipt reconciles the displayed fee against the credited amount and tests cover a settlement that differs from the preview.
-
-### Receive — Lightning, reusable invoices, on-chain, and Cashu Requests
-
-- [x] **[P1 · iOS → Android] Support fiat-primary amount entry on Bitcoin receive rails.** iOS lets a sat Lightning invoice be entered in fiat; Android’s receive keypad uses fixed sat entry. **Done when:** Android entry and validation honor the persisted primary display setting without changing the sat-denominated quote.
-
-- [x] **[P2 · iOS → Android] Honor the preferred unit on generated invoice details.** iOS keeps sats and fiat available under a BOLT11 or fixed BOLT12 QR; Android renders a fixed amount string. **Done when:** Android leads with the saved primary unit and exposes the alternate conversion visually and accessibly through a native presentation.
-
-- [x] **[P1 · iOS → Android] Make expiry the primary one-shot invoice status.** Android now derives the primary status and countdown from one clock. Settlement and issuance states take precedence; reusable offers and on-chain recovery retain their behavior. Regression tests cover the expiry boundary and settlement precedence. **Verification:** Expiry-boundary and settlement-precedence regressions, Android unit/lint/build checks, and before/after invoice captures passed.
-
-- [ ] **[P1 · Android → iOS] Add Total received to reusable-invoice details.** Android shows a cumulative total after BOLT12 payments; iOS swaps to a paid success state but exposes no cumulative total anywhere. **Done when:** iOS exposes the unit-correct cumulative amount.
-
-- [x] **[P1 · Android → iOS] Correlate an open Cashu Request success to a new payment record.** Android watches the request’s received-payment IDs; iOS has a fallback that treats any balance increase while the receive sheet is open as payment for that request. **Done when:** iOS cannot show request success for an unrelated balance increase, with regression coverage for concurrent balance changes.
-
-- [x] **[P2 · Android → iOS] Show Total received in Cashu Request details.** The total row landed in #344. Regression coverage now checks cumulative mint-unit totals across live payments, duplicate delivery, and reopening from persisted History. Requested amounts and payment counts remain separate. **Verification:** Six payment-observation tests passed, including cumulative totals and reopening. Native sat/USD receipt captures and iOS builds passed.
-
 ### History and transaction details
-
-- [x] **[P1 · Android → iOS] Search transaction and request memos.** Android includes memos in History search; iOS searches titles and numeric amounts only. **Done when:** iOS matches memo text case-insensitively for both item types.
-
-- [x] **[P2 · iOS → Android] Search a Cashu Request’s Total received amount.** Android searches positive cumulative received totals alongside requested amounts, titles, and descriptions. Queries are trimmed before matching; filters and ordering remain unchanged. **Verification:** Focused total-search regressions, Android unit/lint/build checks, and matched History search captures passed.
-
-- [x] **[P1 · Converge] Explain all consequences of removing a Cashu Request row.** Both native confirmations state that received funds stay in the wallet, the QR and pending payment routing remain valid, and only the History entry is removed. Removal behavior is unchanged. **Verification:** Android unit/lint/build checks and native confirmation captures passed. The matching iOS build and native removal-sheet capture passed on iOS 26.5.
-
-- [ ] **[P1 · iOS → Android] Add removal for an ordinary parked incoming token.** Android already supports declining a held Cashu Request payment, but it has no equivalent removal for a normal unclaimed token. **Done when:** Android provides a discoverable removal action for ordinary parked tokens and warns that the ecash will be discarded and only the sender can reissue it.
-
-- [ ] **[P2 · iOS → Android] Honor the preferred amount unit in transaction details.** iOS makes sats and fiat available for sat-denominated Lightning/ecash records; Android always displays sats. **Done when:** Android leads with the saved primary setting, exposes the alternate value accessibly, and preserves on-chain and non-sat-unit exceptions.
 
 - [x] **[P2 · iOS → Android] Announce the active History filter.** The filter is labeled “Filter transactions” with an accessibility state of All, Pending only, or Completed only. Menu items expose their selected state; a Compose regression checks every control state. **Verification:** Native Compose checks passed for all three accessibility states; Android unit/lint/build and visual control checks passed.
 
-### Mints list, add, and discovery
-
-- [x] **[P1 · iOS → Android] Add an explicit mint-discovery Retry or Refresh action.** iOS can restart discovery and reload missing previews; Android has no refresh gesture or retry action. **Done when:** Android users can restart discovery without closing the sheet, using a native button or gesture that is visible or accessibly discoverable.
-
-- [x] **[P2 · Converge] Unify discovery-disabled recovery copy.** iOS says WebSockets are required and points to Settings; Android more usefully names Settings → Privacy. **Done when:** both explain why discovery is off and give the exact setting path.
-
-- [x] **[P2 · iOS → Android] Make the discovery empty state reflect an exhausted result.** Android distinguishes active discovery (“Discovering mints…”) and a filtered-zero result (“No matches”), but after discovery completes with zero results it keeps showing “Listening on Nostr…”, mislabeling an exhausted discovery as ongoing; iOS shows a terminal “No Mints Found” with pull-to-retry. **Done when:** Android identifies the exhausted state, safely repeats the query when applicable, and names the Retry or Refresh action that is actually available.
-
-### Mint details
-
-- [x] **[P2 · iOS → Android] Show the fiat secondary balance when enabled.** iOS adds the fiat conversion beneath the sat balance; Android shows only sats plus native non-sat-unit balances. **Done when:** Android mirrors the user’s global fiat-balance preference without converting balances whose unit is not sat.
-
-- [x] **[P1 · iOS → Android] Distinguish cached mint metadata from live refresh state.** Android already shows Checking, Online, and Offline connection states, but it can silently display cached NUT-06 data after a live fetch fails, with no failure message or retry. iOS surfaces the failure with a banner and Offline state, though it too falls back to cached description and payment methods without a stale label. **Done when:** Android identifies loading or refresh, distinguishes cached/stale content from a successful live response, presents a user-facing failure explanation, and offers Retry where useful.
-
-- [x] **[P1 · iOS → Android] Add the Contact section.** iOS renders reported email, web, Nostr, Twitter/X, and Telegram contacts with appropriate actions; Android omits them. **Done when:** Android displays every reported contact, labels the remote source, and opens only safely parsed supported targets.
-
-- [x] **[P1 · iOS → Android] Show reported Terms of Service.** iOS includes the mint’s live Terms link; Android omits it. **Done when:** Android shows a safely parsed external link when reported, clearly identifies the destination, and handles an invalid or absent value without a dead row.
-
-- [x] **[P2 · iOS → Android] Show reported mint software and version.** iOS includes the live software name/version; Android omits it. **Done when:** Android displays the fields when reported and does not invent placeholders for absent values.
-
-- [x] **[P2 · iOS → Android] Add the metadata provenance footer.** iOS says “Information reported by the mint”; Android does not identify the source of remote descriptions, contacts, software, or terms. **Done when:** Android includes an equivalent qualification near the metadata.
-
-- [x] **[P1 · iOS → Android] Preserve and hide absent payment methods.** Android’s domain mapping substitutes BOLT11 when a live NUT-04 or NUT-05 method list is empty, and details always render both directions. **Done when:** Android preserves whether each direction was actually reported, uses compatibility fallback only when metadata is genuinely unknown, and hides a direction the live mint reports as absent.
-
-- [x] **[P1 · iOS → Android] Surface Set as Default progress and errors.** iOS disables the action, shows progress, and renders an inline failure; Android launches the operation with no visible progress or error. **Done when:** Android prevents duplicate submission and clearly reports success or failure without changing the apparent default on failure.
-
 ### Settings — information architecture, display, and destructive actions
-
-- [x] **[P1 · Android → iOS] Retry Lightning-address setup from Settings.** “Try setup again” recovers failed wallet initialization and initializes missing NPC keys from the stored seed. Startup and retries share the in-flight runtime load, and successful runtime recovery restarts the Cashu Request listener. Existing identities, wallet data, and preferences are preserved. Loading and errors remain retryable. **Verification:** The initial implementation passed all 13 NPC service tests, the native setup-state capture on iOS 26.5, and app/test-bundle builds. The follow-up concurrency and listener fixes received static review; tests were not rerun.
-
 
 - [x] **[P2 · iOS → Android] Make App Lock discoverable in a security-oriented Settings location.** Android currently places the toggle under Privacy even though it controls local device access. **Done when:** App Lock is discoverable under a clear security or backup-and-security destination while privacy/background networking controls remain conceptually separate. The exact iOS hierarchy is not required.
 
@@ -230,75 +137,7 @@ Known and kept for now: each request to the server may take 30 seconds on Androi
 
 - [x] **[P2 · iOS → Android] Show when the BTC price was last updated.** iOS includes a relative timestamp beside the price; Android omits it. **Done when:** Android exposes recency and handles never-loaded and stale states.
 
-### Settings — privacy and background behavior
-
-- [x] **[P1 · iOS → Android] Disable periodic invoice checks when incoming checks are off.** Android leaves the child control interactive even though the runtime requires incoming checks before periodic work runs. **Done when:** Android disables the child visually and semantically, preserves its saved preference for later re-enable, and keeps the effective runtime rule as the logical combination of both settings.
-
-- [x] **[P1 · Android → iOS] Keep WebSockets independent of invoice/token polling.** Android correctly notes that WebSockets also power Nostr discovery; iOS disables the toggle when both incoming-invoice and sent-token checks are off. **Done when:** iOS users can enable discovery and live Nostr features independently.
-
-- [x] **[P2 · Converge] Align privacy-setting concepts and consequences.** Labels differ for sent-ecash checks, periodic invoice checks, and automatic receive. **Done when:** both platforms use equivalent plain-language concepts and explain timing, network activity, and consequences. Native label length and sentence structure may differ.
-
-### Settings — Lightning address
-
-- [x] **[P1 · iOS → Android] Replace “Enable Nostr-NPC bridge” with user-facing language.** iOS says “Enable Lightning Address”; Android exposes internal protocol/component names such as “NPC quote handler.” **Done when:** Android leads with the user outcome and moves implementation terminology to optional technical help.
-
-- [ ] **[P1 · iOS → Android] Gate Lightning settings by feature state.** iOS shows disabled explanation, setup progress, initialization warning, or live controls as appropriate; Android always renders the empty address card and all preference/check controls. **Done when:** Android shows only actions meaningful in the current state.
-
-- [x] **[P1 · iOS → Android] Add initialization and setup feedback.** iOS distinguishes active setup from “Wallet not fully initialized”; Android collapses both into an empty address message. **Done when:** Android communicates progress separately from a recoverable initialization problem and gives an actionable recovery.
-
-- [x] **[P2 · iOS → Android] Rename “Check for paid quotes now.”** iOS uses “Check for payments”; Android exposes quote jargon. **Done when:** both use payment language in the primary action.
-
-- [ ] **[P1 · iOS → Android] Expose Lightning-address connection state accessibly.** iOS exposes Connected, Connecting, or error state in the address row’s accessibility label (and errors additionally as visible text); Android encodes state only in a colored dot with no semantics. **Done when:** TalkBack announces the address and current state, and color is never the only signal.
-
-### Settings — Nostr identity and relays
-
-- [x] **[P2 · iOS → Android] Add the Nostr feature introduction.** iOS explains that Nostr powers the Lightning address, npub.cash requests, encrypted backups, and Wallet Connect; Android starts with signer controls. **Done when:** Android provides equivalent user context before technical key management.
-
-- [x] **[P0 · iOS → Android] Do not silently fail signer changes or key generation/reset.** iOS catches and renders errors; Android wraps several operations in `runCatching` and discards failures. **Done when:** every Android identity mutation has progress where needed, visible user-facing failure feedback, and unchanged state on failure.
-
-- [x] **[P0 · iOS → Android] Require an explicit choice before switching to a missing custom key.** Android automatically generates a new identity when the user selects Custom Key without one; iOS prompts to generate or import. **Done when:** selecting Custom Key never creates or replaces an identity implicitly and asks the user to generate or import before the signer changes.
-
-- [x] **[P1 · iOS → Android] Warn next to private-key reveal and copy.** Android already authenticates reveal/copy but shows masked/reveal/copy controls without nearby consequence text. **Done when:** Android explains that the nsec controls the user’s Nostr identity and Lightning address and must not be shared, before or alongside the authenticated actions.
-
-- [x] **[P1 · Converge] Explain the consequences of nsec import.** Both platforms validate imports and report errors, but neither confirms replacement: iOS shows only a Lightning-address footer with no confirmation step; Android shows a bare text field. **Done when:** both state that importing replaces the current custom identity and affects the Lightning address and Nostr apps/messages before confirmation, while keeping validation errors user-facing.
-
-- [x] **[P0 · Converge] Make every identity-replacement warning complete.** Current generate/reset warnings split consequences between platforms, while import and signer-change paths do not consistently confirm replacement. **Done when:** generate, import, reset, and signer-change paths warn as applicable that the Lightning address changes, Nostr apps/messages use a different identity, and the old key is replaced before destructive confirmation.
-
-- [x] **[P2 · iOS → Android] Give key generation native destructive semantics.** Android’s Generate action is visually neutral even though it replaces an identity; iOS uses a destructive confirmation role. **Done when:** Android uses the platform’s destructive semantic role and accessible announcement for the replacement action. It need not copy iOS styling.
-
-- [x] **[P2 · iOS → Android] Add the relay-purpose explanation.** iOS explains that relays synchronize npub.cash-compatible data and backups; Android lists relays without that context. **Done when:** Android explains why changing the relay list affects wallet features.
-
-- [x] **[P1 · Android] Rebuild the Nostr screen on the shared settings recipe.** Android led with a segmented signer picker, two raw `npub`/`hex` inspector rows, an on-screen masked nsec, and five stacked full-width buttons; every sibling settings screen already used `SectionHeader` + `KeyCard` + plain rows + footer. **Done when:** the Nostr screen reads as a sibling of Locked Ecash and of iOS's Nostr screen while staying Material 3.
-
-- [x] **[P0 · Android] Validate relay input instead of failing silently.** `SettingsManager.addRelay` accepted anything and no-opped on invalid or duplicate values, so the Add-relay dialog's error branch was unreachable — typing a bad URL closed the dialog and did nothing. **Done when:** Android requires a `ws://`/`wss://` scheme, rejects duplicates case-insensitively, and shows iOS's wording for both.
-
-- [x] **[P1 · Android] Let a removed relay stay removed.** `SettingsStore.nostrRelays` fell back to the defaults whenever the stored list was empty, so removing the last relay silently restored all three. **Done when:** defaults seed only when the key has never been written, an emptied list persists, and the screen explains which features are off until a relay is added.
-
-- [x] **[P2 · Android] Give the Nostr surface one destructive vocabulary.** Generate used `DestructiveTextButton`, Reset used raw error-coloured text, and Switch was styled neutrally, while the on-screen Generate trigger was the neutral primary CTA. **Done when:** every identity-replacement confirmation uses the same destructive control and the triggers are plain rows.
-
-- [x] **[P2 · Android] Stop announcing copy affordances as "Edit".** `InspectorRow(editable = true)` drew a pencil labelled "Edit npub" for tap-to-copy on the Nostr screen and "Edit Mint" for a picker on Wallet Connect. **Done when:** copy targets read as copy and pickers read as navigation.
-
-- [x] **[Android · Divergence] Confirm before discarding a custom relay list.** *Reset to default relays* asks for confirmation when the current list holds a relay the defaults don't; single-relay removal stays instant. iOS confirms neither. Deliberate: reset is the only relay action that can destroy several custom entries at once.
-
-- [x] **[P2 · iOS] Remove the unreachable "Switch Nostr Key?" confirmation.** `switchSignerType(to:)` always short-circuited to the generate or reset alert, so `pendingSignerType` was never set and the alert was dead code. **Done when:** iOS drops the alert and its warning string; Android keeps its equivalent, where a partially-restored state can still reach the switch path.
-
-- [x] **[P1 · iOS] Make a failed nsec import visible.** `importNsec()` only closed the sheet on success and wrote the error to state rendered *behind* the still-open sheet, so a bech32 decode failure looked like nothing happened. **Done when:** the import sheet renders its own failure.
-
-- [x] **[P2 · iOS] Move the import sheet onto the single-canvas recipe.** `ImportNsecSheet` was the last `Form`-based screen in an otherwise single-canvas Nostr flow. **Done when:** it uses the same section groups, glass field, and footer as the relay and P2PK import surfaces.
-
-### Settings — Wallet Connect and locked-ecash keys
-
-- [x] **[P2 · iOS → Android] Complete the reset-connection recovery warning.** Android already says paired apps will stop working; iOS also explains that access remains broken until the new code is shared. **Done when:** Android states both the disruption and the recovery required before reset.
-
-- [x] **[P1 · Android → iOS] Save a device-key nickname without requiring keyboard Submit.** Android persists each edit; iOS can lose the rename when the user navigates back. **Done when:** iOS saves on change, focus loss, or view disappearance and does not require a hidden keyboard-specific action.
-
-- [ ] **[P2 · Converge] Use complete P2PK import consequence copy.** iOS explains that an imported key can claim locked ecash; Android explains that it is device-only and absent from the seed backup. **Done when:** both state both facts before import.
-
 ### Cross-cutting copy, feedback, and accessibility
-
-- [ ] **[P2 · Android → iOS] Describe every accepted input in the default scanner prompt.** iOS omits Lightning invoice even though it accepts one. **Done when:** each platform’s prompt accurately describes the categories accepted by that platform, including Cashu token/request, Lightning invoice, and Bitcoin address where supported. Exact enumeration and sentence structure may remain native.
-
-- [ ] **[P1 · Converge] Standardize mint identity without hiding the trust boundary.** The apps alternate among friendly name, full URL, host, and shortened URL; friendly names are mint-reported and can collide. **Done when:** compact low-risk surfaces use friendly name with normalized-host fallback; payment confirmations and receipts show friendly name plus normalized host; compact lists may omit scheme/trailing slash; and copy, share, and detail always preserve the full URL.
 
 - [x] **[P2 · Converge] Standardize zero-fee wording by meaning.** The apps alternate among “Free,” “No fee,” and “0 sat” for different concepts. **Done when:** shared copy guidance distinguishes a prospective user charge from an accounting value, and equivalent contexts communicate the same meaning. Platform-native wording may differ.
 
@@ -308,31 +147,13 @@ Known and kept for now: each request to the server may take 30 seconds on Androi
 
 - [ ] **[P2 · Converge] Acknowledge copy success consistently and accessibly.** Some actions change text, some show a check, and some rely on system clipboard feedback. **Done when:** comparable copy actions receive an unambiguous acknowledgement within each platform, assistive technology is notified, and repeated actions cannot produce contradictory state. Visual form and reset timing remain platform-native.
 
-## Product decision
-
-- [ ] **[P1 · Product decision] Decide whether startup pending-token checks are independent.** Android exposes separate startup and ongoing sent-token preferences, but its startup runtime currently requires both; iOS uses the sent-token setting for both behaviors. **Decision is closed when:** product documents either one combined rule or two genuinely independent rules, Android’s runtime matches it, and iOS exposes the same model.
-
 ## Optional, non-blocking polish
 
 These items may improve efficiency or discoverability but are not required for functional parity and should not block a parity release.
 
-- [ ] **[Optional · Converge] Offer direct switch-mint recovery for applicable failures.** Both platforms effectively ship the same retry-then-mint-row path today: iOS wires a “Choose another mint” failure action, but it is gated to the confirmation step and unreachable from the failure screen. **Done when:** a failure another mint can resolve offers a one-step switch that preserves quote context.
-
 - [ ] **[Optional · iOS → Android] Include the History query in the no-results message.** **Done when:** the empty state safely repeats the active query without making the message noisy.
 
 - [ ] **[Optional · Android → iOS] Use filter-specific History empty-state titles.** **Done when:** the empty state names Pending or Completed when that context is more helpful than the existing generic title.
-
-- [ ] **[Optional · iOS → Android] Open an ordinary unclaimed token directly in claim review.** The current two-step route is functionally complete. **Done when:** tapping the row opens claim review and a secondary route preserves access to transaction details.
-
-- [ ] **[Optional · iOS → Android] Add Share mint to top actions.** Copy already covers the required data-access outcome. **Done when:** a clearly labeled action sends the full URL to the native Android share sheet.
-
-- [ ] **[Optional · iOS → Android] Show the Lightning-address last-check time.** **Done when:** a relative timestamp updates after manual or automatic checks and has an accessible full-date value where useful.
-
-- [ ] **[Optional · Android → iOS] Add a persistent visible Copy Lightning address action.** iOS already provides QR, Share, and context-menu access. **Done when:** discoverability evidence supports another control and the added action copies the full address with accessible confirmation.
-
-- [x] **[Optional · Android → iOS] Expose the Nostr public-key hex in an advanced view.** **Done when:** the full value is copyable without displacing npub as the primary identity or cluttering the normal surface.
-
-- [x] **[Optional · iOS → Android] Add Copy to relay rows.** Native text selection or another existing route may already be sufficient. **Done when:** the action copies the full relay URL and acknowledges success accessibly.
 
 - [x] **P1, iOS to Android: Espresso's check on the vault and its receipts.** iOS reads Espresso's public list of vault spends and shows "Checked by Espresso" on the vault screen from Moving out on and on the receipts of the vault's two payments, with the glowing sunburst, the checks, Statistics for nerds and Look again (DESIGN.md, Espresso's check; `EspressoChecks`, `EspressoCheckSection`). Built for iPhone first at the user's request (2026-12-06). **Done when:** Android keeps the same per-wallet record under the wallet's data prefix, downloads the list only while a spend is mined and not yet found (once a minute at most, with the version tag), shows the same states and words, draws the mark from the same outline with the same glow and Reduce Motion behaviour, adds the "Hidden until you move it back" fact while protected, and passes the cases in `EspressoChecksTests`. **Verification (2026-12-07):** ported with `EspressoChecksTest` (the same 17 cases), screenshot baselines of every state in light and dark, and the section wired on the vault screen and both receipts. Not yet seen against Espresso's live list, which needs a vault spent on Bitcoin's main network.
 - [x] **[P1 · iOS → Android] Block confirmation card for on-chain payments.** iOS shows a waiting payment beside the newest blocks on a pending receipt and on the Receive tab's deposit takeover (DESIGN.md, Block confirmation card; motion §6 animation 9). Kept iPhone-only for now at the user's request (2026-12-06). **Done when:** Android asks the server's `/blocks` after each sync, carries each transaction's block height, and draws the same card in Compose with the same words (the Split layout), the amount on your own waiting block, fill, landing, the settled green block on every receipt in place of the green check, and Reduce Motion behaviour, tested against the same cases as `BlockConfirmationTests`. The vault's stages follow once the vault itself ships on Android. **Verification (2026-12-07):** `BlockConfirmationTest` ports every `BlockConfirmationTests` case; on a phone against local regtest, a payment in was watched waiting and landing on the Receive tab, a payment out landing on the check grid, and the vault through Moving in, Protected, the search, Moving out and Back in your wallet.
@@ -350,12 +171,9 @@ These are important, but they belong in dedicated security/privacy, design-syste
 
 - [ ] **[P2 · Style/tooling] Define and lint one in-progress ellipsis rule per platform.** **Done when:** each platform’s copy/style system has a documented, automatically checked typography rule; cross-platform glyph identity is not required.
 
-- [ ] **[P1 · Design system] Unify the inline-error surface across platforms.** The two apps render in-context errors through components that disagree on severity count (Android 4, iOS 3), `error` glyph (outlined circle vs filled triangle), `tinted` default (true vs false), and row alignment — and iOS ships a second surface, `ErrorBannerView`, with no Android counterpart. 12 Android and 8 iOS visual variants in total. **Done when:** one severity vocabulary and one glyph table are shared, iOS collapses to a single notice surface, and the hand-rolled variants named in `inline-error-audit.md` §4 route through the component. See [inline-error-audit.md](inline-error-audit.md).
+- [ ] **[P1 · Design system] Unify the inline-error surface across platforms.** The two apps render in-context errors through components that disagree on severity count (Android 4, iOS 3), `error` glyph (outlined circle vs filled triangle), `tinted` default (true vs false), and row alignment — and iOS ships a second surface, `ErrorBannerView`, with no Android counterpart. 12 Android and 8 iOS visual variants in total. **Done when:** one severity vocabulary and one glyph table are shared, iOS collapses to a single notice surface, and every hand-rolled variant routes through the component.
 
-- [ ] **[P2 · Design system] Retire the hand-rolled inline errors.** Highest priority: `SendView.swift:294` (`sendInputNotice`, a clone of the shared component that drops the VoiceOver severity prefix), the two scanner overlays, and `SendEcashScreen.kt:957` (bare red text under an already-`isError` field). **Done when:** no screen renders raw error-coloured text, which is the contract `InlineNotice`'s own KDoc already claims.
-
-
-- [x] **[P2 · iOS → Android] Animate restore progress in shared restore components.** Material motion animates per-mint state changes and the recovered total, preserves trailing alignment, and can be interrupted. Reduced motion replaces values immediately. **Verification:** Native interruption and reduced-motion regressions, Android unit/lint/build checks, and local transition-recording review passed.
+- [ ] **[P2 · Design system] Retire the hand-rolled inline errors.** **Done when:** no screen renders raw error-coloured text, which is the contract `InlineNotice`'s own KDoc already claims.
 
 - [x] **[P2 · iOS → Android] Read the address when it is copied on the Receive tab.** iOS plays the copy reading (DESIGN.md §6, motion 10): the code opens into the vault grid's cells row by row while the address lights group by group, with a faint tick per group, and Copy reads "Copied" with no check. Android still swaps its word and plays the stock `CONTEXT_CLICK`. **Done when:** Android reads the code and the address from one clock on the same timing (a `VibrationEffect` composition of low ticks 30 ms apart), never restarts a reading mid-way, and collapses to one light tick with reduced motion. **Verification (2026-12-07):** `CopyReadingTest` ports `CopyReadingTests`; recorded on a phone, the code opens into cells row by row as the address lights.
 
@@ -363,8 +181,5 @@ These are important, but they belong in dedicated security/privacy, design-syste
 
 - [x] **[P1 · iOS → Android] Surface wallet startup failures on onboarding.** Android presents initialization failures with user-facing recovery.
 
-- [x] **[P1 · iOS → Android] Validate a custom first-mint URL before staging it.** Android uses the shared validator and keeps malformed-host feedback visible until input changes.
-
 - [x] **[P2 · iOS → Android] Collapse the hidden seed phrase into one accessibility action.** TalkBack exposes one reveal control while hidden and the ordered words only after reveal.
 
-- [x] **[P1 · iOS → Android] Translate per-mint restore failures into wallet-facing copy.** Android preserves Retry and does not expose CDK/FFI implementation text.
