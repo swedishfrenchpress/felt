@@ -111,6 +111,13 @@ class FakeWalletEngine(
     /** The networks with a store on disk, as the real engine keeps one file per network. */
     val storedNetworks = mutableSetOf<BitcoinNetwork>()
 
+    /** The seeds [generateMnemonic] hands out, in turn; [TEST_MNEMONIC] once they run out. */
+    val mnemonicsToGenerate = ArrayDeque<String>()
+
+    /** How many seeds have been generated. */
+    var generatedCount = 0
+        private set
+
     /** Every transaction handed to [broadcastRaw], sent or not, in order. */
     val rawBroadcasts = mutableListOf<ByteArray>()
 
@@ -135,7 +142,10 @@ class FakeWalletEngine(
     private val pendingReceipts = mutableListOf<ConfirmedReceipt>()
     private var nextTxNumber = 0
 
-    override suspend fun generateMnemonic(): String = TEST_MNEMONIC
+    override suspend fun generateMnemonic(): String {
+        generatedCount += 1
+        return mnemonicsToGenerate.removeFirstOrNull() ?: TEST_MNEMONIC
+    }
 
     override suspend fun isValidMnemonic(mnemonic: String): Boolean {
         val words = mnemonic.trim().split(' ')

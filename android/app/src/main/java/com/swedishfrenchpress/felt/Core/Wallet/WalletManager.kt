@@ -231,8 +231,42 @@ class WalletManager(
         startSyncLoop()
     }
 
-    suspend fun generateMnemonicForOnboarding(): String =
-        withLoadingResult { engine.generateMnemonic() }
+    /**
+     * Create Wallet, in onboarding. The new seed is saved and its wallet
+     * opened the moment it is made, as on iOS, so every later Create in the
+     * same onboarding shows the same twelve words: after Back, a switch to
+     * dark mode or a relaunch, the person may already have written them
+     * down. That lasts until the wallet is sealed, deleted, or replaced by
+     * a restore.
+     */
+    suspend fun createWalletForOnboarding(): String = withLoadingResult {
+        unsealedCreatedMnemonic() ?: run {
+            val mnemonic = requireValidMnemonic(engine.generateMnemonic())
+            installWallet(mnemonic, needsOnboarding = true, restoring = false)
+            mnemonic
+        }
+    }
+
+    /**
+     * The seed an earlier Create saved, while onboarding has not been passed
+     * and no restore has taken its place. A seed that cannot be read or is
+     * not valid cannot be shown again, so Create makes a new one instead.
+     */
+    private suspend fun unsealedCreatedMnemonic(): String? {
+        val stored = withContext(Dispatchers.IO) {
+            if (settingsManager.onboardingCompleted ||
+                settingsManager.walletRestoreIncomplete ||
+                !secureStorage.hasMnemonic()
+            ) {
+                return@withContext null
+            }
+            runCatching { secureStorage.loadMnemonic() }
+                .onFailure { AppLogger.wallet.error("The saved seed could not be read", it) }
+                .getOrNull()
+        } ?: return null
+        val normalized = MnemonicInput.normalize(stored)
+        return normalized.takeIf { MnemonicInput.hasSupportedWordCount(it) && engine.isValidMnemonic(it) }
+    }
 
     /**
      * BIP39 checksum check, without installing anything. Seed entry asks
@@ -245,30 +279,20 @@ class WalletManager(
         return engine.isValidMnemonic(normalized)
     }
 
-    /** Installs a new wallet during onboarding. A new wallet needs no scan. */
+    /**
+     * The hold to seal: makes sure the wallet of the words on screen is the
+     * one installed. Create already saved and opened it, so this installs it
+     * only when it is not the one open, for example after the saved wallet
+     * failed to open at launch. A new wallet needs no scan.
+     */
     suspend fun initializeNewWalletForOnboarding(mnemonic: String) {
         val normalized = requireValidMnemonic(mnemonic)
-        // Onboarding resumed after process death: the same seed is already
-        // installed, so there is nothing to do.
         if (mutableState.value.isRuntimeReady &&
             secureStorage.loadMnemonic() == normalized
         ) {
             return
         }
         withLoading { installWallet(normalized, needsOnboarding = true, restoring = false) }
-    }
-
-    /**
-     * Seed persisted by an onboarding run that never completed. A resumed
-     * onboarding must show these same words again, since the user may have
-     * written them down already, instead of silently making a new seed.
-     */
-    suspend fun persistedOnboardingMnemonic(): String? = withContext(Dispatchers.IO) {
-        if (settingsManager.onboardingCompleted || settingsManager.walletRestoreIncomplete) {
-            null
-        } else {
-            secureStorage.loadMnemonic()
-        }
     }
 
     /** True when a restore installed its seed and never finished its scan. */
@@ -591,6 +615,10 @@ class WalletManager(
      */
     private fun startSyncLoop() {
         if (!isOnScreen || !syncsAutomatically || !isWalletOpen || showsSampleActivity) return
+        // Not before onboarding is passed, as on iOS: Create opens the new
+        // wallet while its words are still on screen, and a restore's own
+        // scan does the looking until then. Completing onboarding arms it.
+        if (mutableState.value.needsOnboarding) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()

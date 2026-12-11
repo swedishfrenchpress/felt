@@ -322,8 +322,9 @@ internal fun OnboardingScreen(
                     creating = true
                     createError = null
                     try {
-                        val mnemonic = walletManager.persistedOnboardingMnemonic()
-                            ?: walletManager.generateMnemonicForOnboarding()
+                        // Saved at once, so Back and Create again, or a
+                        // relaunch, shows these same words (iOS createWallet).
+                        val mnemonic = walletManager.createWalletForOnboarding()
                         step = OnboardingStep.ShowMnemonic(mnemonic)
                     } catch (t: Throwable) {
                         if (t is CancellationException) throw t

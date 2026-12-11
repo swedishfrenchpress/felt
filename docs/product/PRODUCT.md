@@ -298,7 +298,11 @@ Reads a plain Bitcoin address or a `bitcoin:` request (BIP21). Anything else
 Welcome, then Create or Restore.
 
 - Create makes a new 12-word seed phrase and walks through the backup step
-  Cashu Me already has.
+  Cashu Me already has. The seed is saved the moment Create is tapped, so
+  Back and Create again, a switch to dark mode, or a relaunch before the
+  wallet is sealed shows the same twelve words: someone may already have
+  written them down. A restore or Delete wallet ends that, and the next
+  Create makes a new seed.
 - Restore takes 12 words, or on iPhone offers the iCloud backup when one
   exists, then
   shows "Looking for your bitcoin" while the wallet scans. A failure to reach
@@ -365,6 +369,7 @@ Bitcoin" row.
 - After Create: no scan on the network the seed was made on. The wallet is
   new. Any network's store opened for the first time otherwise, or made
   again because it did not match, owes a full scan.
+- Nothing is synced on a timer before onboarding is passed.
 - Otherwise a sync of the revealed addresses: when the app comes to the
   foreground, right after a send, every 60 seconds while the app is open and
   something is unconfirmed or the wallet has no payments yet (it is most
