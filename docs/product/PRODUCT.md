@@ -298,7 +298,11 @@ Reads a plain Bitcoin address or a `bitcoin:` request (BIP21). Anything else
 Welcome, then Create or Restore.
 
 - Create makes a new 12-word seed phrase and walks through the backup step
-  Cashu Me already has.
+  Cashu Me already has. The seed is saved the moment Create is tapped, so
+  Back and Create again, a switch to dark mode, or a relaunch before the
+  wallet is sealed shows the same twelve words: someone may already have
+  written them down. A restore or Delete wallet ends that, and the next
+  Create makes a new seed.
 - Restore takes 12 words, or on iPhone offers the iCloud backup when one
   exists, then
   shows "Looking for your bitcoin" while the wallet scans. A failure to reach
@@ -315,7 +319,9 @@ Welcome, then Create or Restore.
   backup of the seed yet: the Cashu Me app felt was forked from did not have
   one at that point, and adding it means taking on Google's Block Store
   library. This is the one known gap between the two apps.
-- Security: app lock with Face ID, fingerprint or passcode.
+- Security: app lock with Face ID, fingerprint or passcode. While it is on,
+  felt starts locked at every launch, whatever the wallet's state:
+  onboarding, a restore's scan picked up again, or a wallet not yet opened.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default
   `https://blockstream.info/api`. While the wallet is on the default and it
@@ -360,7 +366,10 @@ Bitcoin" row.
 **Sync.** All chain data comes from one Esplora server.
 
 - After Restore: a full scan with a stop gap of 20.
-- After Create: no scan is needed. The wallet is new.
+- After Create: no scan on the network the seed was made on. The wallet is
+  new. Any network's store opened for the first time otherwise, or made
+  again because it did not match, owes a full scan.
+- Nothing is synced on a timer before onboarding is passed.
 - Otherwise a sync of the revealed addresses: when the app comes to the
   foreground, right after a send, every 60 seconds while the app is open and
   something is unconfirmed or the wallet has no payments yet (it is most

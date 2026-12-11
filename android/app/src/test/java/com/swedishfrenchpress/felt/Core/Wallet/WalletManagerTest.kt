@@ -226,6 +226,196 @@ class WalletManagerTest {
     }
 
     /**
+     * iOS saves the new seed as Create is tapped. Back and Create again, or
+     * a relaunch before the wallet is sealed, shows the same twelve words:
+     * the person may already have written them down.
+     */
+    @Test
+    fun createSavesItsSeedAtOnceAndEveryLaterCreateShowsTheSameWords() = runBlocking {
+        engine.mnemonicsToGenerate += listOf(FIRST_SEED, SECOND_SEED)
+        val wallet = manager()
+        wallet.initialize()
+
+        val words = wallet.createWalletForOnboarding()
+        assertEquals(FIRST_SEED, words)
+        assertEquals("saved as Create is tapped", FIRST_SEED, storage.loadString(StorageKeys.secureWalletMnemonic))
+        assertTrue(wallet.state.value.needsOnboarding)
+        assertTrue(wallet.state.value.isRuntimeReady)
+        assertFalse(wallet.hasUnfinishedRestore)
+
+        // Back to Welcome, then Create again.
+        assertEquals(FIRST_SEED, wallet.createWalletForOnboarding())
+        assertEquals(1, engine.generatedCount)
+
+        // The process ends before the seal; a new one starts over the same storage.
+        val relaunched = manager()
+        relaunched.initialize()
+        assertTrue(relaunched.state.value.needsOnboarding)
+        assertTrue(relaunched.state.value.isRuntimeReady)
+        assertFalse(relaunched.hasUnfinishedRestore)
+        assertEquals(FIRST_SEED, relaunched.createWalletForOnboarding())
+        assertEquals(1, engine.generatedCount)
+
+        // The hold to seal installs nothing new: the wallet is the one Create made.
+        val deleted = engine.storedWalletsDeleted
+        relaunched.initializeNewWalletForOnboarding(FIRST_SEED)
+        relaunched.completeOnboarding()
+        assertEquals(deleted, engine.storedWalletsDeleted)
+        assertEquals(FIRST_SEED, relaunched.backupMnemonic())
+        assertFalse(relaunched.state.value.needsOnboarding)
+    }
+
+    /** Create then Back, then Restore: the restored seed takes the created one's place. */
+    @Test
+    fun aRestoreAfterCreateReplacesTheCreatedSeed() = runBlocking {
+        engine.mnemonicsToGenerate += listOf(FIRST_SEED, SECOND_SEED)
+        val wallet = manager()
+        wallet.initialize()
+        wallet.createWalletForOnboarding()
+
+        wallet.initializeRestoredWallet(FakeWalletEngine.TEST_MNEMONIC)
+        assertEquals(FakeWalletEngine.TEST_MNEMONIC, wallet.backupMnemonic())
+        assertTrue(wallet.hasUnfinishedRestore)
+        assertTrue(wallet.state.value.needsOnboarding)
+
+        // Its scan could not finish, and the person went back to Create
+        // instead: the restore's words are not shown as a new wallet's.
+        assertEquals(SECOND_SEED, wallet.createWalletForOnboarding())
+        assertEquals(SECOND_SEED, wallet.backupMnemonic())
+        assertFalse(wallet.hasUnfinishedRestore)
+    }
+
+    @Test
+    fun aCreatedSeedLastsUntilTheWalletIsSealedOrDeleted() = runBlocking {
+        engine.mnemonicsToGenerate += listOf(FIRST_SEED, SECOND_SEED)
+        val wallet = manager()
+        wallet.initialize()
+        wallet.createWalletForOnboarding()
+        wallet.initializeNewWalletForOnboarding(FIRST_SEED)
+        wallet.completeOnboarding()
+
+        // Delete Wallet: the next onboarding's Create makes a new seed.
+        wallet.deleteWallet()
+        assertTrue(wallet.state.value.needsOnboarding)
+        assertEquals(SECOND_SEED, wallet.createWalletForOnboarding())
+        assertEquals(2, engine.generatedCount)
+    }
+
+    /** A saved seed that can no longer be read cannot be shown again: Create makes a new one. */
+    @Test
+    fun aSavedSeedThatCannotBeReadIsReplacedByCreate() = runBlocking {
+        engine.mnemonicsToGenerate += listOf(FIRST_SEED)
+        storage.saveString(StorageKeys.secureWalletMnemonic, "not twelve words")
+        val wallet = manager()
+        wallet.initialize()
+
+        assertEquals(FIRST_SEED, wallet.createWalletForOnboarding())
+        assertEquals(FIRST_SEED, wallet.backupMnemonic())
+    }
+
+    /**
+     * iOS starts the timed sync only once onboarding is passed. Create opens
+     * the new wallet while its words are on screen; it waits for the seal.
+     */
+    @Test
+    fun theWalletIsNotSyncedOnATimerDuringOnboarding() = runBlocking {
+        val pauses = Pauses()
+        val wallet = timedManager(pauses)
+        wallet.onAppEnteredForeground()
+        wallet.initialize()
+        wallet.createWalletForOnboarding()
+        wallet.onAppEnteredForeground()
+        delay(200)
+        assertTrue("nothing is scheduled before the seal", pauses.isEmpty)
+        assertEquals(0, engine.serverQuestions)
+
+        wallet.completeOnboarding()
+        pauses.awaitWaitOf(60_000)
+        assertEquals(1, engine.syncCount)
+    }
+
+    /**
+     * iOS: a network's store opened for the first time owes a full scan,
+     * unless the seed was made just now on that network. A created wallet
+     * moved to Signet looks for its coins there in full, once.
+     */
+    @Test
+    fun aCreatedWalletScansInFullTheFirstTimeItOpensOnAnotherNetwork() = runBlocking {
+        val wallet = createdWallet()
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(setOf(BitcoinNetwork.Signet.id), cache.pendingFullScanNetworks)
+        wallet.sync()
+        assertEquals(1, engine.fullScanCount)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+
+        // Back to Bitcoin, where the seed was made, and to Signet again:
+        // both stores are there now, and neither owes another scan.
+        wallet.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+        wallet.sync()
+        assertEquals(1, engine.fullScanCount)
+    }
+
+    /** Relaunched before the seal, the wallet Create made opens its own store: nothing to look for. */
+    @Test
+    fun aCreatedWalletRelaunchedBeforeItsSealOwesNoScan() = runBlocking {
+        val first = manager()
+        first.initialize()
+        first.createWalletForOnboarding()
+
+        val relaunched = manager()
+        relaunched.initialize()
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+    }
+
+    @Test
+    fun theFullScanRuleMatchesIos() {
+        val signet = BitcoinNetwork.Signet
+        // A seed made just now has no history, whatever the store.
+        assertEquals(emptySet<String>(), WalletManager.fullScansOwedAfterOpening(setOf(signet.id), signet, freshSeed = true, createdStore = true))
+        // A store made for a seed that is not new owes one.
+        assertEquals(setOf(signet.id), WalletManager.fullScansOwedAfterOpening(emptySet(), signet, freshSeed = false, createdStore = true))
+        // A store that was already there keeps what it owed, and owes nothing new.
+        assertEquals(setOf(signet.id), WalletManager.fullScansOwedAfterOpening(setOf(signet.id), signet, freshSeed = false, createdStore = false))
+        assertEquals(emptySet<String>(), WalletManager.fullScansOwedAfterOpening(emptySet(), signet, freshSeed = false, createdStore = false))
+        // Only the network opened is touched.
+        val bitcoin = BitcoinNetwork.Bitcoin.id
+        assertEquals(setOf(bitcoin, signet.id), WalletManager.fullScansOwedAfterOpening(setOf(bitcoin), signet, freshSeed = false, createdStore = true))
+        assertEquals(setOf(bitcoin), WalletManager.fullScansOwedAfterOpening(setOf(bitcoin, signet.id), signet, freshSeed = true, createdStore = true))
+    }
+
+    /**
+     * A saved wallet that fails to open is reported, not left preparing,
+     * and Try Again opens it once whatever stood in the way has passed.
+     */
+    @Test
+    fun aSavedWalletThatFailsToOpenSaysSoAndOpensOnTryAgain() = runBlocking {
+        createdWallet()
+        engine.openFailures = 1
+        val relaunched = manager()
+        relaunched.initialize()
+        val failed = relaunched.state.value
+        assertTrue(failed.isInitialized)
+        assertFalse(failed.isRuntimeReady)
+        assertFalse("the shell, and Home, show it", failed.needsOnboarding)
+        assertEquals(
+            "The saved wallet couldn't be opened. Try again. If this keeps happening, restore it from your seed phrase.",
+            failed.startupFailure?.message,
+        )
+
+        relaunched.initialize()
+        val opened = relaunched.state.value
+        assertTrue(opened.isRuntimeReady)
+        assertNull(opened.startupFailure)
+        assertNull(opened.errorMessage)
+        assertEquals(engine.address(0), opened.receiveAddress?.address)
+    }
+
+    /**
      * PRODUCT.md, Sync: pull to refresh is a sync of the revealed addresses,
      * not a full scan. A payment to an address another copy of the wallet
      * handed out is left to Rescan wallet.
@@ -1471,5 +1661,9 @@ class WalletManagerTest {
 
         /** A second valid seed phrase, for a wallet that replaces another. */
         const val OTHER_MNEMONIC = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+
+        /** Seeds for Create to hand out, in turn. */
+        const val FIRST_SEED = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"
+        const val SECOND_SEED = OTHER_MNEMONIC
     }
 }

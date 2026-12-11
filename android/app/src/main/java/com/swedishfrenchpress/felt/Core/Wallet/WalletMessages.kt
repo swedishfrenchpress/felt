@@ -19,6 +19,9 @@ object WalletErrorMessages {
         ).any { it in text }
         return if (unreachable) ServerUnreachable else Generic
     }
+
+    /** Create Wallet failed, in iOS's words: what broke, then the wallet's own line for why. */
+    fun createWallet(error: Throwable): String = "Couldn't create the wallet. ${message(error)}"
 }
 
 /** Resolve any thrown error to the line the screen shows for it. */

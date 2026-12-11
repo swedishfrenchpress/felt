@@ -231,8 +231,42 @@ class WalletManager(
         startSyncLoop()
     }
 
-    suspend fun generateMnemonicForOnboarding(): String =
-        withLoadingResult { engine.generateMnemonic() }
+    /**
+     * Create Wallet, in onboarding. The new seed is saved and its wallet
+     * opened the moment it is made, as on iOS, so every later Create in the
+     * same onboarding shows the same twelve words: after Back, a switch to
+     * dark mode or a relaunch, the person may already have written them
+     * down. That lasts until the wallet is sealed, deleted, or replaced by
+     * a restore.
+     */
+    suspend fun createWalletForOnboarding(): String = withLoadingResult {
+        unsealedCreatedMnemonic() ?: run {
+            val mnemonic = requireValidMnemonic(engine.generateMnemonic())
+            installWallet(mnemonic, needsOnboarding = true, restoring = false)
+            mnemonic
+        }
+    }
+
+    /**
+     * The seed an earlier Create saved, while onboarding has not been passed
+     * and no restore has taken its place. A seed that cannot be read or is
+     * not valid cannot be shown again, so Create makes a new one instead.
+     */
+    private suspend fun unsealedCreatedMnemonic(): String? {
+        val stored = withContext(Dispatchers.IO) {
+            if (settingsManager.onboardingCompleted ||
+                settingsManager.walletRestoreIncomplete ||
+                !secureStorage.hasMnemonic()
+            ) {
+                return@withContext null
+            }
+            runCatching { secureStorage.loadMnemonic() }
+                .onFailure { AppLogger.wallet.error("The saved seed could not be read", it) }
+                .getOrNull()
+        } ?: return null
+        val normalized = MnemonicInput.normalize(stored)
+        return normalized.takeIf { MnemonicInput.hasSupportedWordCount(it) && engine.isValidMnemonic(it) }
+    }
 
     /**
      * BIP39 checksum check, without installing anything. Seed entry asks
@@ -245,30 +279,20 @@ class WalletManager(
         return engine.isValidMnemonic(normalized)
     }
 
-    /** Installs a new wallet during onboarding. A new wallet needs no scan. */
+    /**
+     * The hold to seal: makes sure the wallet of the words on screen is the
+     * one installed. Create already saved and opened it, so this installs it
+     * only when it is not the one open, for example after the saved wallet
+     * failed to open at launch. A new wallet needs no scan.
+     */
     suspend fun initializeNewWalletForOnboarding(mnemonic: String) {
         val normalized = requireValidMnemonic(mnemonic)
-        // Onboarding resumed after process death: the same seed is already
-        // installed, so there is nothing to do.
         if (mutableState.value.isRuntimeReady &&
             secureStorage.loadMnemonic() == normalized
         ) {
             return
         }
         withLoading { installWallet(normalized, needsOnboarding = true, restoring = false) }
-    }
-
-    /**
-     * Seed persisted by an onboarding run that never completed. A resumed
-     * onboarding must show these same words again, since the user may have
-     * written them down already, instead of silently making a new seed.
-     */
-    suspend fun persistedOnboardingMnemonic(): String? = withContext(Dispatchers.IO) {
-        if (settingsManager.onboardingCompleted || settingsManager.walletRestoreIncomplete) {
-            null
-        } else {
-            secureStorage.loadMnemonic()
-        }
     }
 
     /** True when a restore installed its seed and never finished its scan. */
@@ -591,6 +615,10 @@ class WalletManager(
      */
     private fun startSyncLoop() {
         if (!isOnScreen || !syncsAutomatically || !isWalletOpen || showsSampleActivity) return
+        // Not before onboarding is passed, as on iOS: Create opens the new
+        // wallet while its words are still on screen, and a restore's own
+        // scan does the looking until then. Completing onboarding arms it.
+        if (mutableState.value.needsOnboarding) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()
@@ -1030,8 +1058,10 @@ class WalletManager(
             engine.deleteStoredWallets()
             publishMutex.withLock {
                 walletStore.removeAllWalletData()
-                // After Restore every network owes a full scan; after Create
-                // none does, because the wallet is new.
+                // After Restore every network owes a full scan. After Create
+                // the network it was made on does not, because the seed is
+                // new; another network's store owes one when it is first
+                // opened (see [openWallet]).
                 walletStore.pendingFullScanNetworks =
                     if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
                 settingsManager.walletRestoreIncomplete = restoring
@@ -1046,15 +1076,26 @@ class WalletManager(
                     )
                 }
             }
-            openWallet(mnemonic)
+            openWallet(mnemonic, freshSeed = !restoring)
             update { copy(isRuntimeReady = true) }
         }
 
-    private suspend fun openWallet(mnemonic: String) {
+    /**
+     * Opens [mnemonic]'s wallet on the network in use. [freshSeed] is true
+     * only as Create installs a seed it has just made.
+     */
+    private suspend fun openWallet(mnemonic: String, freshSeed: Boolean = false) {
         val session = walletSession.get()
         val settings = settingsManager.state.value
         val opened = engine.open(mnemonic, settings.network, settings.serverUrl)
-        if (opened.replacedStoredWallet) walletStore.pendingFullScanNetworks += settings.network.id
+        val owed = walletStore.pendingFullScanNetworks
+        val nowOwed = fullScansOwedAfterOpening(
+            owed = owed,
+            network = settings.network,
+            freshSeed = freshSeed,
+            createdStore = opened.createdStore,
+        )
+        if (nowOwed != owed) walletStore.pendingFullScanNetworks = nowOwed
         publish(engine.snapshot(), session)
     }
 
@@ -1191,6 +1232,24 @@ class WalletManager(
          */
         fun standardBackupServers(network: BitcoinNetwork, serverUrl: String): List<String> =
             listOfNotNull(network.backupServerUrl.takeIf { serverUrl.trim().trimEnd('/') == network.defaultServerUrl })
+
+        /**
+         * The networks that owe a full scan once [network]'s store has been
+         * opened, as on iOS: a store opened for the first time, or made
+         * again because it did not match, owes one, since its coins can be
+         * found only by looking at every address. A seed made just now on
+         * this network does not: it has no history to look for.
+         */
+        fun fullScansOwedAfterOpening(
+            owed: Set<String>,
+            network: BitcoinNetwork,
+            freshSeed: Boolean,
+            createdStore: Boolean,
+        ): Set<String> = when {
+            freshSeed -> owed - network.id
+            createdStore -> owed + network.id
+            else -> owed
+        }
 
         /** How long to leave before the next timed sync, as the wallet stands (PRODUCT.md, Sync). */
         fun syncIntervalMillis(state: WalletState): Long = when {

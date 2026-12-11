@@ -218,7 +218,6 @@ private fun CashuAppContent(container: AppContainer) {
     val walletState by container.walletManager.state.collectAsState()
     val settings by container.settingsManager.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
-    val isAuthenticated = walletState.isInitialized && !walletState.needsOnboarding
     // StartupTimingMetric's full-display boundary: the cached balance and
     // transaction history have both been decoded into WalletState.
     ReportDrawnWhen { walletState.isInitialized }
@@ -229,13 +228,6 @@ private fun CashuAppContent(container: AppContainer) {
         // A debug build launched into a known state takes it once the wallet
         // has started.
         container.takeDebugLaunch()?.let { container.walletManager.applyDebugLaunch(it) }
-    }
-    LaunchedEffect(isAuthenticated) {
-        if (isAuthenticated) {
-            container.appLockManager.startAuthenticatedSession()
-        } else {
-            container.appLockManager.endAuthenticatedSession()
-        }
     }
 
     // App-process foreground (not Activity): a modal sheet runs in its own

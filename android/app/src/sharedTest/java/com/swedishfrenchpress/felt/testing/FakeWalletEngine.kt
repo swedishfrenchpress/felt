@@ -73,6 +73,9 @@ class FakeWalletEngine(
     /** Makes the next [open] report a stored wallet it had to replace. */
     var replaceStoredWalletOnOpen = false
 
+    /** How many of the next [open] calls fail, as a store that cannot be read would. */
+    var openFailures = 0
+
     /**
      * Runs inside the next [sync], once the server has answered and before
      * the caller hears of it: a sync whose answer is ready but late.
@@ -108,6 +111,16 @@ class FakeWalletEngine(
     var storedWalletsDeleted = 0
         private set
 
+    /** The networks with a store on disk, as the real engine keeps one file per network. */
+    val storedNetworks = mutableSetOf<BitcoinNetwork>()
+
+    /** The seeds [generateMnemonic] hands out, in turn; [TEST_MNEMONIC] once they run out. */
+    val mnemonicsToGenerate = ArrayDeque<String>()
+
+    /** How many seeds have been generated. */
+    var generatedCount = 0
+        private set
+
     /** Every transaction handed to [broadcastRaw], sent or not, in order. */
     val rawBroadcasts = mutableListOf<ByteArray>()
 
@@ -132,7 +145,10 @@ class FakeWalletEngine(
     private val pendingReceipts = mutableListOf<ConfirmedReceipt>()
     private var nextTxNumber = 0
 
-    override suspend fun generateMnemonic(): String = TEST_MNEMONIC
+    override suspend fun generateMnemonic(): String {
+        generatedCount += 1
+        return mnemonicsToGenerate.removeFirstOrNull() ?: TEST_MNEMONIC
+    }
 
     override suspend fun isValidMnemonic(mnemonic: String): Boolean {
         val words = mnemonic.trim().split(' ')
@@ -141,11 +157,19 @@ class FakeWalletEngine(
 
     override suspend fun open(mnemonic: String, network: BitcoinNetwork, serverUrl: String): WalletOpenResult {
         openCount += 1
+        if (openFailures > 0) {
+            openFailures -= 1
+            isOpen = false
+            throw IllegalStateException("The wallet's store could not be opened.")
+        }
         isOpen = true
         this.mnemonic = mnemonic
         this.network = network
         this.serverUrl = serverUrl
-        return WalletOpenResult(replacedStoredWallet = replaceStoredWalletOnOpen.also { replaceStoredWalletOnOpen = false })
+        val replaced = replaceStoredWalletOnOpen.also { replaceStoredWalletOnOpen = false }
+        val created = replaced || network !in storedNetworks
+        storedNetworks += network
+        return WalletOpenResult(replacedStoredWallet = replaced, createdStore = created)
     }
 
     override suspend fun close() {
@@ -199,6 +223,7 @@ class FakeWalletEngine(
     override suspend fun deleteStoredWallets() {
         check(!isOpen) { "The wallet must be closed first." }
         storedWalletsDeleted += 1
+        storedNetworks.clear()
         balanceSats = 0L
         transactions.clear()
         spenders.clear()

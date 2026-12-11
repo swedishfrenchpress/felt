@@ -149,8 +149,14 @@ interface WalletEngine {
 class WalletClosedException : IllegalStateException("The wallet is not open.")
 
 data class WalletOpenResult(
-    /** The stored wallet did not match and was replaced: it needs a full scan. */
+    /** The stored wallet did not match this seed or network, and was replaced. */
     val replacedStoredWallet: Boolean,
+    /**
+     * A new, empty store was made: there was none for this network, or the
+     * one there was replaced. Unless the seed is brand new, its coins are
+     * found only by a full scan (iOS `Opened.createdStore`).
+     */
+    val createdStore: Boolean,
 )
 
 data class ReceiveAddress(

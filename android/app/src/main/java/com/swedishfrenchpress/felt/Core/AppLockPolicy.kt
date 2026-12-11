@@ -5,28 +5,19 @@ internal const val AppLockGracePeriodMillis = 30_000L
 internal data class AppLockRuntime(
     val state: AppLockState,
     val backgroundedAtMillis: Long? = null,
-    val authenticatedSessionStarted: Boolean = false,
 )
 
 internal object AppLockPolicy {
-    fun initial(isAvailable: Boolean): AppLockRuntime =
-        AppLockRuntime(state = AppLockState(isAvailable = isAvailable))
-
-    fun startAuthenticatedSession(
-        runtime: AppLockRuntime,
-        appLockEnabled: Boolean,
-        isAvailable: Boolean,
-    ): AppLockRuntime {
-        if (runtime.authenticatedSessionStarted) return runtime
-        val state = runtime.state.copy(isAvailable = isAvailable)
-        return runtime.copy(
-            state = if (appLockEnabled && isAvailable) state.locked() else state,
-            authenticatedSessionStarted = true,
-        )
+    /**
+     * The lock as the app's process starts: locked whenever App Lock is on
+     * and the phone can authenticate, whatever the wallet's state, as on iOS.
+     * The setting outlives Delete Wallet, so onboarding, a restore's scan
+     * picked up again or a sealed wallet not yet opened start locked too.
+     */
+    fun initial(isAvailable: Boolean, appLockEnabled: Boolean = false): AppLockRuntime {
+        val state = AppLockState(isAvailable = isAvailable)
+        return AppLockRuntime(state = if (appLockEnabled && isAvailable) state.locked() else state)
     }
-
-    fun endAuthenticatedSession(isAvailable: Boolean): AppLockRuntime =
-        initial(isAvailable)
 
     fun setEnabled(
         runtime: AppLockRuntime,
