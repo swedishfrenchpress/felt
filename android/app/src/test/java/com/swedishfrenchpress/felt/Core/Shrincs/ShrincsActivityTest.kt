@@ -48,8 +48,15 @@ class ShrincsActivityTest {
         status = status(null),
     )
 
-    private fun read(vararg txs: LiquidEsplora.AddressTx, unblinded: Map<String, Long> = emptyMap()) =
-        ShrincsActivity.read(txs.toList(), vault, unblinded, defaultFee = 5_000) { 1_800_000_000_000L }
+    private fun read(
+        vararg txs: LiquidEsplora.AddressTx,
+        unblinded: Map<String, Long> = emptyMap(),
+        awaitingPayout: String? = null,
+    ) = ShrincsActivity.read(txs.toList(), vault, unblinded, defaultFee = 5_000, awaitingPayoutTxid = awaitingPayout) { 1_800_000_000_000L }
+
+    private val spendInABlock = spend.copy(status = status(2_738_389))
+
+    private fun ShrincsActivity.row(id: String) = transactions.single { it.id == id }
 
     @Test
     fun aDepositAndItsSpendAreListedNewestFirst() {
@@ -76,6 +83,37 @@ class ShrincsActivityTest {
 
         assertEquals(setOf("spend"), activity.spendTxids)
         assertEquals(mapOf("deposit" to "spend"), activity.fundingToSpend)
+    }
+
+    @Test
+    fun aMoveOutStaysPendingInItsBlockUntilSideSwapPaysItOut() {
+        // Liquid has its block, but the bitcoin is still with SideSwap.
+        val withSideSwap = read(deposit, spendInABlock, awaitingPayout = "spend")
+        assertEquals(TransactionStatus.Pending, withSideSwap.row("spend").status)
+        assertTrue(withSideSwap.row("spend").isPending)
+        // The block is still the spend's own: the receipt's card shows it.
+        assertEquals(2_738_389L, withSideSwap.row("spend").confirmedHeight)
+        // Only the move SideSwap owes waits; the deposit it spent is settled.
+        assertEquals(TransactionStatus.Completed, withSideSwap.row("deposit").status)
+        // Not in a block yet: pending either way.
+        assertEquals(TransactionStatus.Pending, read(deposit, spend, awaitingPayout = "spend").row("spend").status)
+    }
+
+    @Test
+    fun aMoveOutIsDoneOnceSideSwapHasPaidItOut() {
+        // Paid out: nothing is awaited, so its block settles it.
+        val paid = read(deposit, spendInABlock, awaitingPayout = null)
+        assertEquals(TransactionStatus.Completed, paid.row("spend").status)
+        // An order still open for some other spend leaves this one settled.
+        assertEquals(TransactionStatus.Completed, read(deposit, spendInABlock, awaitingPayout = "another spend").row("spend").status)
+    }
+
+    @Test
+    fun aTestnetMoveOutIsDoneAtItsBlockWithNoSideSwapToWaitFor() {
+        // Liquid Testnet pays the faucet: there is no payout, so nothing is awaited.
+        val testnet = read(deposit, spendInABlock)
+        assertEquals(TransactionStatus.Completed, testnet.row("spend").status)
+        assertEquals(TransactionStatus.Pending, read(deposit, spend).row("spend").status)
     }
 
     @Test

@@ -27,12 +27,19 @@ data class ShrincsActivity(
          * [unblindedValues] by outpoint ("txid:vout"), when this phone has
          * unblinded it. [firstSeen] gives the time of a payment not yet in a
          * block, so it keeps one time from one look to the next.
+         *
+         * [awaitingPayoutTxid] is the spend whose bitcoin SideSwap has not yet
+         * paid out, on mainnet. Its row stays pending after Liquid's block,
+         * because the move is done only once the bitcoin is back in the
+         * wallet, which can be half an hour or more later (iOS
+         * `applyAddressHistory`). A testnet spend has no payout to wait for.
          */
         fun read(
             transactions: List<LiquidEsplora.AddressTx>,
             vaultAddress: String,
             unblindedValues: Map<String, Long>,
             defaultFee: Long,
+            awaitingPayoutTxid: String? = null,
             firstSeen: (txid: String) -> Long,
         ): ShrincsActivity {
             val mapped = mutableListOf<WalletTransaction>()
@@ -41,7 +48,7 @@ data class ShrincsActivity(
             for (tx in transactions) {
                 val confirmedAt = tx.status.blockTime?.let { it * 1_000 }
                 val date = confirmedAt ?: firstSeen(tx.txid)
-                val status = if (tx.status.confirmed) TransactionStatus.Completed else TransactionStatus.Pending
+                val confirmed = tx.status.confirmed
                 val height = tx.status.blockHeight?.toLong()
                 val spending = tx.vin.filter { it.prevout?.address == vaultAddress }
                 if (spending.isNotEmpty()) {
@@ -59,7 +66,7 @@ data class ShrincsActivity(
                         amount = if (spent > fee) spent - fee else spent,
                         type = TransactionType.Outgoing,
                         dateEpochMillis = date,
-                        status = status,
+                        status = if (confirmed && tx.txid != awaitingPayoutTxid) TransactionStatus.Completed else TransactionStatus.Pending,
                         fee = fee,
                         address = destination,
                         isSelfTransfer = true,
@@ -76,7 +83,7 @@ data class ShrincsActivity(
                         amount = funded,
                         type = TransactionType.Incoming,
                         dateEpochMillis = date,
-                        status = status,
+                        status = if (confirmed) TransactionStatus.Completed else TransactionStatus.Pending,
                         address = vaultAddress,
                         confirmedHeight = height,
                         confirmedAtMillis = confirmedAt,

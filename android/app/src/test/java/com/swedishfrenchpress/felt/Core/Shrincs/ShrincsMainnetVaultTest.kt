@@ -36,12 +36,13 @@ class ShrincsMainnetVaultTest {
     /** Liquid, in memory. */
     private class FakeChain : LiquidChain {
         val utxos = HashMap<String, List<LiquidEsplora.Utxo>>()
+        val history = HashMap<String, List<LiquidEsplora.AddressTx>>()
         val heights = HashMap<String, Int>()
         val broadcasts = mutableListOf<String>()
         var refuseBroadcast = false
 
         override suspend fun utxos(address: String, network: LiquidNetwork) = utxos[address].orEmpty()
-        override suspend fun addressTransactions(address: String, network: LiquidNetwork) = emptyList<LiquidEsplora.AddressTx>()
+        override suspend fun addressTransactions(address: String, network: LiquidNetwork) = history[address].orEmpty()
         override suspend fun recentBlocks(network: LiquidNetwork) = emptyList<ChainBlock>()
         override suspend fun transactionHex(txid: String, network: LiquidNetwork) = "hex-of-$txid"
         override suspend fun transactionJson(txid: String, network: LiquidNetwork): String = throw LiquidEsplora.EsploraException("offline")
@@ -353,6 +354,53 @@ class ShrincsMainnetVaultTest {
             assertEquals(listOf("bc1qwallet"), wallet.kept)
             assertTrue(snapshot.hasOpenPegOut)
             assertTrue(vault.isWaitingOnNetwork)
+        }
+    }
+
+    @Test
+    fun aMoveOutInItsLiquidBlockStaysPendingUntilSideSwapPays() {
+        val order = SideSwapClient.PegOrder(
+            orderId = "out-kept",
+            pegAddress = "lq1qqpegout",
+            receiveAddress = "bc1qwallet",
+            isPegIn = false,
+            createdAtMillis = System.currentTimeMillis() - 10 * 60_000L,
+            spendTxid = "spend-kept",
+            expectedAmountSats = 48_500,
+        )
+        prefs.values["shrincs.pegOut.mainnet.cmr"] = Json.encodeToString(SideSwapClient.PegOrder.serializer(), order)
+        prefs.values["shrincs.nextLeaf.mainnet.cmr"] = 2
+        chain.heights["spend-kept"] = 3_412_880
+        val block = LiquidEsplora.TxStatus(confirmed = true, blockHeight = 3_412_880, blockTime = 1_765_000_000)
+        chain.history[vaultAddress] = listOf(
+            LiquidEsplora.AddressTx(
+                txid = "spend-kept",
+                fee = ShrincsVaultState.MAINNET_FEE_SATS,
+                vin = listOf(
+                    LiquidEsplora.AddressTx.Vin("deposit", 0, LiquidEsplora.AddressTx.Prevout(vaultAddress, 50_000)),
+                ),
+                vout = listOf(LiquidEsplora.AddressTx.Vout("lq1qqpegout", value = 48_500)),
+                status = block,
+            ),
+            LiquidEsplora.AddressTx(
+                txid = "deposit",
+                vout = listOf(LiquidEsplora.AddressTx.Vout(vaultAddress, value = 50_000)),
+                status = block.copy(blockHeight = 3_412_800),
+            ),
+        )
+        sideSwap.pegOutAnswers = ArrayDeque(listOf(pegOutEntry("Processing", confs = 2)))
+        vault { vault ->
+            fun row() = vault.now.activity.transactions.single { it.id == "spend-kept" }
+            // In Liquid's block, but SideSwap has not paid: still on its way.
+            assertEquals(3_412_880L, row().confirmedHeight)
+            assertEquals(TransactionStatus.Pending, row().status)
+            assertEquals(TransactionStatus.Completed, vault.now.activity.transactions.single { it.id == "deposit" }.status)
+
+            // SideSwap pays: the row is done as the move ends, with no further look at Liquid.
+            sideSwap.pegOutAnswers = ArrayDeque(listOf(pegOutEntry("Done", confs = 2, payout = "btc-payout")))
+            vault.snapshot.first { it.state.stage is ShrincsVaultState.Stage.Confirmed }
+            assertEquals("btc-payout", vault.now.state.btcPayoutTxid)
+            assertEquals(TransactionStatus.Completed, row().status)
         }
     }
 

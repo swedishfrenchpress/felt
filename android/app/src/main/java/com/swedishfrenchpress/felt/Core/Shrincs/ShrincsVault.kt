@@ -467,6 +467,12 @@ class ShrincsVaultController(
     private val firstSeenAt = HashMap<String, Long>()
     private val sweptStagingOutpoints = HashSet<String>()
 
+    /**
+     * The vault address's history as last read, with the address it was read
+     * for, so a payout can settle its row at once without asking Liquid again.
+     */
+    private var lastHistory: Pair<String, List<LiquidEsplora.AddressTx>>? = null
+
     /** When the sent spend was broadcast, for a timeline picked up partway. */
     private var spendStartedAt: Long? = null
 
@@ -565,6 +571,7 @@ class ShrincsVaultController(
         }
         seed = derived
         attachedNetwork = network
+        lastHistory = null
         task?.cancel()
         pegOutWatch?.cancel()
         pegOutWatch = null
@@ -867,12 +874,15 @@ class ShrincsVaultController(
     }
 
     /**
-     * Lists the vault's payments for Home and History. Never reuses a leaf:
-     * if the chain shows more spends than were counted here, the counter
-     * moves on.
+     * Lists the vault's payments for Home and History. A move out that
+     * SideSwap has not yet paid out stays pending (iOS `awaitingPayout`).
+     * Never reuses a leaf: if the chain shows more spends than were counted
+     * here, the counter moves on.
      */
     private fun applyHistory(txs: List<LiquidEsplora.AddressTx>, address: String, network: LiquidNetwork) {
-        val activity = ShrincsActivity.read(txs, address, unblindedValues, state.feeSats) { txid ->
+        lastHistory = address to txs
+        val awaitingPayout = snapshot.value.activePegOut?.spendTxid?.takeIf { state.btcPayoutTxid == null }
+        val activity = ShrincsActivity.read(txs, address, unblindedValues, state.feeSats, awaitingPayout) { txid ->
             firstSeenAt.getOrPut(txid) { System.currentTimeMillis() }
         }
         mutable.update { it.copy(activity = activity) }
@@ -1228,6 +1238,9 @@ class ShrincsVaultController(
                         stage = ShrincsVaultState.Stage.Confirmed(path),
                     )
                 }
+                // The bitcoin is back: its row reads done now, not at the next look.
+                lastHistory?.takeIf { (address, _) -> address == state.address }
+                    ?.let { (address, txs) -> applyHistory(txs, address, state.network) }
                 if (txid != null) lookUpBlockstream(txid)
                 runCatching { walletLink?.sync() }
                 return true
