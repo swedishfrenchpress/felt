@@ -84,6 +84,16 @@ class AppContainer(
         DateDisplay.systemUses24HourClock = DateFormat.is24HourFormat(appContext)
     }
 
+    /**
+     * felt has left the screen, wherever the person was in it: called on the
+     * app process's stop (see [FeltApplication]), not by one screen.
+     */
+    fun onAppEnteredBackground() {
+        // The search stops once the phone sleeps: a checkpoint saved now lets
+        // it go on later without losing what it has done (iOS `VaultManager`).
+        vaultManager.pauseSearch()
+    }
+
     @Synchronized
     fun queueDebugLaunch(launch: DebugLaunch) {
         pendingDebugLaunch = launch
