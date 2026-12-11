@@ -55,6 +55,11 @@ object UiTestTags {
     const val ReceiveNewAddress = "felt.receive.new-address"
     const val ReceiveAddress = "felt.receive.address"
     const val ReceivePayment = "felt.receive.payment"
+    const val ReceiveFaucet = "felt.receive.faucet"
+    const val ReceiveFaucetError = "felt.receive.faucet-error"
+    const val ReceiveFaucetFallbackSheet = "felt.sheet.receive-faucet-fallback"
+    const val ReceiveFaucetFallbackRetry = "felt.receive.faucet-fallback.retry"
+    const val ReceiveFaucetStatusLink = "felt.receive.faucet-status"
 
     const val SendScreen = "felt.screen.send"
     const val SendWindow = "felt.send.window"

@@ -167,7 +167,12 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
   groups to a line. Tapping the QR or the address copies it. Everywhere else
   an address or transaction ID keeps the fixed `first 8…last 6` form.
 - Actions: Copy and Share. There is no "request amount": an address cannot
-  ask for an amount, and the payer decides what to send.
+  ask for an amount, and the payer decides what to send. On Signet only, a
+  "Get test bitcoin" button under them asks felt's Signet faucet
+  (`https://faucet.feltwallet.com`) to send 35,000 test sats to the shown
+  address; on Bitcoin mainnet it is never shown. If the faucet is unavailable,
+  empty, or waiting for a block, a compact sheet offers alternative Signet
+  faucets (copying the shown address on tap) and a link to check faucet status.
 - A refresh button in the top corner gives a new address ("Use new address"
   to a screen reader). The new address and its QR fade into the old ones'
   place. The button is hidden while a payment is showing.

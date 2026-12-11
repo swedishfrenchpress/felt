@@ -46,6 +46,12 @@ enum FeltMotion {
     static let nerdSwitchIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.20).delay(0.10)
     /// A bottom-bar CTA trading places with the next stage's button.
     static let actionSwap: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.18)
+    /// The Receive tab's QR square giving way to an incoming payment, and back:
+    /// the leaving face clears quickly while the arriving face settles in a beat
+    /// later on the strong ease-out curve so the bright QR never collides with
+    /// the amount and blocks.
+    static let takeoverOut: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+    static let takeoverIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.22).delay(0.05)
 
     /// An onboarding or restore step giving way to the next.
     static let stepSwap: Animation = .easeInOut(duration: 0.28)
