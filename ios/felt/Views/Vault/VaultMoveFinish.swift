@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// The end of a vault move, on both vaults and in both directions: from the
-/// moment nothing is left for the person to do, the vault screen says so on a
-/// screen of its own (DESIGN.md, "Move complete").
+/// The end of a vault move, in either direction: from the moment nothing is
+/// left for the person to do, the vault screen says so on a screen of its own
+/// (DESIGN.md, "Move complete").
 ///
 /// The vault's padlock lights row by row in its cells, open for a move out and
 /// shut for a move in, dim until the bitcoin has fully landed. Under it
 /// "Move complete", the amount and where it is, and one line saying there is
 /// nothing to do and what is still happening. Whatever is still being checked
-/// (Blockstream's or Espresso's card) sits under that. The only button,
-/// Back to Home, belongs to the screen's bar.
+/// (Espresso's card) sits under that. The only button, Back to Home, belongs
+/// to the screen's bar.
 struct VaultMoveFinish<Below: View>: View {
     /// A move out: the padlock drawn open.
     let movingOut: Bool
@@ -77,7 +77,7 @@ struct VaultFinishWords: Equatable {
     var line: String
 }
 
-/// The finish's words, one source for both vaults.
+/// The finish's words.
 enum VaultMoveFinishWords {
     static let nothingToDo = "Nothing left for you to do."
 

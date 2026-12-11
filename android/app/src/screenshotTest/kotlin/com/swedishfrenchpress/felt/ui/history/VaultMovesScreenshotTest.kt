@@ -17,14 +17,9 @@ import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
-import com.swedishfrenchpress.felt.Core.Shrincs.LiquidNetwork
-import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultMove
 import com.swedishfrenchpress.felt.Core.Vault.VaultTrip
-import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
@@ -33,14 +28,13 @@ import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.vault.ShrincsMoveTimelineCard
 import java.time.ZoneOffset
 import java.util.Locale
 
-// Moves into and out of the vaults as Home, History and the receipts show
+// Moves into and out of the vault as Home, History and the receipts show
 // them (iOS catalogue pages `vault-move-rows`, `vault-move-in`,
-// `vault-move-out`, and the Liquid vault's receipt). Fixture data on a fixed
-// clock. Distinct viewport sizes keep Layoutlib from reusing a cached layer.
+// `vault-move-out`). Fixture data on a fixed clock. Distinct viewport sizes
+// keep Layoutlib from reusing a cached layer.
 
 private const val NOW = BLOCKS_NOW
 private const val MINUTE = 60_000L
@@ -66,31 +60,6 @@ private fun moveOut(status: TransactionStatus = TransactionStatus.Completed) = W
     confirmedAtMillis = if (status == TransactionStatus.Completed) NOW - 12 * MINUTE else null,
 )
 
-private val liquidSpend = WalletTransaction(
-    id = ShrincsMoveTimeline.SAMPLE_TXID, amount = 95_000L, type = TransactionType.Outgoing,
-    dateEpochMillis = NOW - 6 * MINUTE, status = TransactionStatus.Completed, fee = 5_000L,
-    address = ShrincsVaultState.FAUCET_RETURN_ADDRESS, isSelfTransfer = true,
-    confirmedHeight = 2_738_389L, confirmedAtMillis = NOW - 5 * MINUTE,
-)
-
-private val liquidDeposit = WalletTransaction(
-    id = "d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5", amount = 100_000L,
-    type = TransactionType.Incoming, dateEpochMillis = NOW - 40 * MINUTE, status = TransactionStatus.Completed,
-    address = "tex1pyphlnkuzm23uf6aam2fl3qu0hwqf4a7nrnpd9ma78qp8ntc2rzxsy5s0a3",
-    confirmedHeight = 2_738_352L, confirmedAtMillis = NOW - 39 * MINUTE,
-)
-
-/** A mainnet move out of the Liquid vault, paid out by SideSwap. */
-private val liquidMoveOut = WalletTransaction(
-    id = ShrincsMoveTimeline.SAMPLE_TXID, amount = 47_000L, type = TransactionType.Outgoing,
-    dateEpochMillis = NOW - 3 * MINUTE, status = TransactionStatus.Completed, fee = ShrincsVaultState.MAINNET_FEE_SATS,
-    address = "lq1qqsideswappegout2k4m6p8r0t2v4x6z8b1d3f5h7j9l1n3q5s7u9w", isSelfTransfer = true,
-    confirmedHeight = 3_412_880L, confirmedAtMillis = NOW - 2 * MINUTE,
-)
-
-/** Liquid's newest blocks, a minute apart. */
-private val liquidBlocks = (0 until 6).map { ChainBlock(2_738_394L - it, NOW - (it + 1) * MINUTE) }
-
 private val formatter = AmountFormatter()
 
 private fun amount(transaction: WalletTransaction, showFiat: Boolean = false): AmountDisplayText =
@@ -109,9 +78,6 @@ fun vaultMoveRowsScreenshot() {
         moveIn(TransactionStatus.Pending) to VaultMove.Into(trip),
         moveOut() to VaultMove.OutOf(trip),
         moveIn() to VaultMove.Into(trip),
-        // The Liquid vault's payments, merged in as on the iPhone.
-        liquidSpend to null,
-        liquidDeposit to null,
     )
     Frame(padded = false) {
         Column {
@@ -174,59 +140,6 @@ fun receiptVaultMovingInScreenshot() {
 @Composable
 fun receiptVaultMoveOutScreenshot() {
     Frame { MoveReceipt(moveOut(), VaultMove.OutOf(trip), other = moveIn()) }
-}
-
-@PreviewTest
-@Preview(name = "receipt-liquid-vault-spend", widthDp = 390, heightDp = 820, showBackground = true)
-@Preview(name = "receipt-liquid-vault-spend-dark", widthDp = 390, heightDp = 821, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun receiptLiquidVaultSpendScreenshot() {
-    val check = BlockstreamEsploraCheck.liveTestnetSample
-    Frame {
-        TransactionReceiptContent(
-            transaction = liquidSpend,
-            blocks = liquidBlocks,
-            expectedWaitMillis = null,
-            amount = amount(liquidSpend),
-            fields = TransactionDisplay.detailFields(liquidSpend) { formatter.formatWalletSats(it, false) },
-            onCopy = { _, _ -> },
-            onOpenExplorer = {},
-            // A move felt did not watch: the rail from Blockstream's record, folded.
-            espressoCheck = {
-                ShrincsMoveTimelineCard(
-                    timeline = ShrincsMoveTimeline.record(check.txid, check),
-                    check = check,
-                    isLive = false,
-                )
-            },
-            nowMillis = NOW,
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "receipt-liquid-vault-move-out", widthDp = 390, heightDp = 880, showBackground = true)
-@Preview(name = "receipt-liquid-vault-move-out-dark", widthDp = 390, heightDp = 881, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun receiptLiquidVaultMoveOutScreenshot() {
-    // A move out through SideSwap keeps its order on the receipt, last of
-    // the rows, as on the iPhone; the move felt watched, folded, under them.
-    val timeline = ShrincsMoveTimeline.sample(finished = true, swap = true, now = NOW)
-    Frame {
-        TransactionReceiptContent(
-            transaction = liquidMoveOut,
-            blocks = (0 until 6).map { ChainBlock(3_412_884L - it, NOW - it * MINUTE) },
-            expectedWaitMillis = null,
-            amount = amount(liquidMoveOut),
-            fields = TransactionDisplay.detailFields(liquidMoveOut, timeline.sideSwapOrderId) { formatter.formatWalletSats(it, false) },
-            onCopy = { _, _ -> },
-            onOpenExplorer = {},
-            espressoCheck = {
-                ShrincsMoveTimelineCard(timeline = timeline, isLive = false, network = LiquidNetwork.Mainnet)
-            },
-            nowMillis = NOW,
-        )
-    }
 }
 
 @PreviewTest

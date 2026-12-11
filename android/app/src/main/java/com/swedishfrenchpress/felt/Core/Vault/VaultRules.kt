@@ -78,9 +78,6 @@ sealed interface VaultWay {
      */
     data class NotEnough(val shortfall: VaultShortfall) : VaultWay
 
-    /** The wallet holds too little, with nothing more to say: receive bitcoin first. */
-    data object Receive : VaultWay
-
     /** Bitcoin is on its way to the wallet: nothing to do but wait. */
     data class Waiting(val note: String) : VaultWay
 

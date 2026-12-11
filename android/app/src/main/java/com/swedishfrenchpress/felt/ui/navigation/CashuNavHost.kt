@@ -125,7 +125,6 @@ internal fun CashuNavHost(
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
                 vaultManager = container.vaultManager,
-                shrincsVault = container.shrincsVault,
             )
         }
         composable(Routes.VAULT) {
@@ -137,7 +136,6 @@ internal fun CashuNavHost(
                 onMoveIn = onMoveIntoVault,
                 onReceive = { navController.navigateToTab(TopTab.Receive) },
                 espressoChecks = container.espressoChecks,
-                shrincsVault = container.shrincsVault,
                 contentPadding = contentPadding,
             )
         }
@@ -224,7 +222,6 @@ internal fun CashuNavHost(
             onBackdropVisibilityChanged = { receiptBackdropVisible = it },
             espressoChecks = container.espressoChecks,
             vaultManager = container.vaultManager,
-            shrincsVault = container.shrincsVault,
         )
     }
 }
@@ -264,7 +261,6 @@ private fun NavGraphBuilder.tabDestinations(
         HomeScreen(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
-            shrincsVault = container.shrincsVault,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             onOpenHistory = { navController.navigate(Routes.HISTORY) { launchSingleTop = true } },
@@ -286,7 +282,6 @@ private fun NavGraphBuilder.tabDestinations(
         SendScreen(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
-            shrincsVault = container.shrincsVault,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             flow = sendFlow,

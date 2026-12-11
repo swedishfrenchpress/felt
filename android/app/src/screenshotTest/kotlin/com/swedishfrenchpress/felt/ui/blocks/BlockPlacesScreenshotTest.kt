@@ -33,17 +33,9 @@ import com.swedishfrenchpress.felt.ui.send.SendFactsLine
 import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
 import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.Core.DateDisplay
-import java.time.ZoneOffset
-import java.util.Locale
-import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
-import com.swedishfrenchpress.felt.ui.vault.ShrincsDirectDepositContent
-import com.swedishfrenchpress.felt.ui.vault.ShrincsMoveTimelineCard
 import com.swedishfrenchpress.felt.ui.vault.VaultShortfallContent
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 import com.swedishfrenchpress.felt.ui.vault.VaultSamples
@@ -383,43 +375,6 @@ fun vaultFinishEspressoScreenshot() {
             espressoCheck = { EspressoCheckSection(state = EspressoChecks.State.Looking, useBitcoinSymbol = false) },
             nowMillis = { NOW },
             cardNowMillis = NOW,
-        )
-    }
-}
-
-/** Deposit L-BTC directly: the Liquid vault's address, as the sheet shows it. */
-@PreviewTest
-@Preview(name = "shrincs-direct-deposit", widthDp = 390, heightDp = 560, showBackground = true)
-@Preview(name = "shrincs-direct-deposit-dark", widthDp = 390, heightDp = 561, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun shrincsDirectDepositScreenshot() {
-    Sheet {
-        ShrincsDirectDepositContent(
-            address = ShrincsVaultState.testnetSample.address,
-            isMainnet = false,
-            onCopy = {},
-        )
-    }
-}
-
-/** The finished move's timeline opened, with Blockstream's Statistics for nerds open. */
-@PreviewTest
-@Preview(name = "shrincs-timeline-stats", widthDp = 390, heightDp = 1500, showBackground = true)
-@Preview(name = "shrincs-timeline-stats-dark", widthDp = 390, heightDp = 1501, uiMode = Configuration.UI_MODE_NIGHT_YES)
-@Composable
-fun shrincsTimelineStatsScreenshot() {
-    Frame {
-        ShrincsMoveTimelineCard(
-            timeline = ShrincsMoveTimeline.sample(now = NOW),
-            check = BlockstreamEsploraCheck.liveTestnetSample,
-            isLive = false,
-            costMwu = 26_388_706L,
-            signingMs = 38L,
-            leafIndex = 1,
-            startsOpen = true,
-            statsStartOpen = true,
-            // Times in one zone and clock, whatever the computer drawing them.
-            dates = DateDisplay(locale = Locale.US, uses24HourClock = false, zone = ZoneOffset.UTC),
         )
     }
 }

@@ -7,7 +7,6 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.Navigation.NavigationManager
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoStore
@@ -54,21 +53,9 @@ class AppContainer(
         espresso = espressoChecks,
     ).also { it.start() }
 
-    /**
-     * The Liquid SHRINCS vault: on Liquid mainnet for a wallet on Bitcoin,
-     * moved in and out through SideSwap, and on Liquid Testnet for a test
-     * network. Its leaf counter and SideSwap's open orders are kept apart
-     * from the wallet's data: a one-time leaf must never be used twice, even
-     * after a reset, and an order is the only way back to the bitcoin it carries.
-     */
-    val shrincsVault = ShrincsVaultController(
-        prefs = appContext.getSharedPreferences("shrincs", Context.MODE_PRIVATE),
-    ).also { it.attach(walletManager) }
-
     /** Tells the person when a vault move they left lands. Started by the application. */
     val vaultMoveNotifier = VaultMoveNotifier(
         vault = vaultManager,
-        shrincs = shrincsVault,
         settings = settingsManager,
         deliver = VaultMoveNotifier.systemDelivery(appContext),
     )
@@ -80,10 +67,8 @@ class AppContainer(
     val vaultMoveWatch = VaultMoveWatch(
         wallet = walletManager,
         vault = vaultManager,
-        shrincs = shrincsVault,
         notifier = vaultMoveNotifier,
         schedule = VaultMoveWorker.Schedule(appContext),
-        memory = VaultMoveWorker.Memory(appContext),
         enabled = runtimePolicy.syncAutomatically,
     )
 

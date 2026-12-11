@@ -46,7 +46,6 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsState
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.UpdateCheckFeedback
@@ -184,8 +183,7 @@ fun SettingsScreen(
     if (confirmDelete) {
         ActionConfirmationSheet(
             title = "Delete wallet?",
-            message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone." +
-                ShrincsVaultController.openMoveWarning,
+            message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
             actionLabel = "Delete",
             destructive = true,
             onConfirm = {

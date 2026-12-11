@@ -7,7 +7,6 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		16F988ADB80EC713A0CE6F2A /* ShrincsKit in Frameworks */ = {isa = PBXBuildFile; productRef = E89F8F0F00D72CC87A96A953 /* ShrincsKit */; };
 		58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */ = {isa = PBXBuildFile; productRef = FD78CC33600F4D7D9302223C /* BitcoinDevKit */; };
 		87D696077154A4EA6A7DF040 /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6E1AC06993D406BA0029715A /* VaultKit */; };
 		B087E55CF0D7DD9637D68148 /* feltLiveActivity.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = B3A825ED4DADF9CC5E091001 /* feltLiveActivity.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
@@ -54,7 +53,6 @@
 /* Begin PBXFileReference section */
 		122422AE987F08C09B387E9E /* feltUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		22D23EFFF6F085CDC9ABFCE1 /* feltTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = feltTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
-		5F8F9E19D8CF4520EFAB273E /* ShrincsKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ShrincsKit; path = ShrincsKit; sourceTree = SOURCE_ROOT; };
 		AB4B609F628F620E14EAB689 /* VaultKit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VaultKit; path = VaultKit; sourceTree = SOURCE_ROOT; };
 		B3A825ED4DADF9CC5E091001 /* feltLiveActivity.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = feltLiveActivity.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		B568B8240AA798A52E5B0E9B /* Base.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Base.xcconfig; sourceTree = "<group>"; };
@@ -116,7 +114,6 @@
 			files = (
 				58E994E3348E5048B88DFD6B /* BitcoinDevKit in Frameworks */,
 				87D696077154A4EA6A7DF040 /* VaultKit in Frameworks */,
-				16F988ADB80EC713A0CE6F2A /* ShrincsKit in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -159,7 +156,6 @@
 		79816DC8B7DCC84D978F71E2 /* Packages */ = {
 			isa = PBXGroup;
 			children = (
-				5F8F9E19D8CF4520EFAB273E /* ShrincsKit */,
 				AB4B609F628F620E14EAB689 /* VaultKit */,
 			);
 			name = Packages;
@@ -256,7 +252,6 @@
 			packageProductDependencies = (
 				FD78CC33600F4D7D9302223C /* BitcoinDevKit */,
 				6E1AC06993D406BA0029715A /* VaultKit */,
-				E89F8F0F00D72CC87A96A953 /* ShrincsKit */,
 			);
 			productName = felt;
 			productReference = EC84071E025F05668346F4AB /* felt.app */;
@@ -293,7 +288,6 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				335A9F8A60027008AB726509 /* XCRemoteSwiftPackageReference "bdk-swift" */,
-				C159A2BF423E77788B00FB0B /* XCLocalSwiftPackageReference "ShrincsKit" */,
 				609DC1542B6E431CF6EFA9CB /* XCLocalSwiftPackageReference "VaultKit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -738,10 +732,6 @@
 			isa = XCLocalSwiftPackageReference;
 			relativePath = VaultKit;
 		};
-		C159A2BF423E77788B00FB0B /* XCLocalSwiftPackageReference "ShrincsKit" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = ShrincsKit;
-		};
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
@@ -759,10 +749,6 @@
 		6E1AC06993D406BA0029715A /* VaultKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = VaultKit;
-		};
-		E89F8F0F00D72CC87A96A953 /* ShrincsKit */ = {
-			isa = XCSwiftPackageProductDependency;
-			productName = ShrincsKit;
 		};
 		FD78CC33600F4D7D9302223C /* BitcoinDevKit */ = {
 			isa = XCSwiftPackageProductDependency;

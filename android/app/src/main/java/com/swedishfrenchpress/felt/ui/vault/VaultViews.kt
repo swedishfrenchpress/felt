@@ -164,8 +164,6 @@ fun VaultIntroView(
     onSelectLevel: (VaultLevel) -> Unit = {},
     useBitcoinSymbol: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
-    /** Under the bar, above the content: the choice between the two vaults. */
-    topAccessory: (@Composable () -> Unit)? = null,
 ) {
     // The shortfall the sheet shows, as it was when Move bitcoin in was
     // tapped. It opens only on that tap.
@@ -185,7 +183,6 @@ fun VaultIntroView(
         testTag = UiTestTags.VaultIntro,
         onClose = onClose,
         contentPadding = contentPadding,
-        topAccessory = topAccessory,
         bottomBar = when (way) {
             VaultWay.Unknown -> null
             else -> {
@@ -201,11 +198,6 @@ fun VaultIntroView(
                             text = "Move bitcoin in",
                             onClick = { shortfall = way.shortfall },
                             modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
-                        )
-                        VaultWay.Receive -> PrimaryButton(
-                            text = "Receive bitcoin",
-                            onClick = onReceive,
-                            modifier = Modifier.testTag(UiTestTags.VaultReceive),
                         )
                         is VaultWay.Waiting -> Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
@@ -347,8 +339,6 @@ fun VaultView(
     /** A fixed clock for the card, for previews and screenshots; null follows the phone's. */
     cardNowMillis: Long? = null,
     contentPadding: PaddingValues = PaddingValues(),
-    /** Under the bar, above the content: the choice between the two vaults. */
-    topAccessory: (@Composable () -> Unit)? = null,
 ) {
     val formatter = remember { AmountFormatter() }
     val sats: (Long) -> String = { formatter.formatWalletSats(it, useBitcoinSymbol) }
@@ -465,7 +455,6 @@ fun VaultView(
             }
         },
         contentPadding = contentPadding,
-        topAccessory = topAccessory,
         bottomBar = if (bottomAction == VaultBottomAction.None && notice == null && !keepsBar) {
             null
         } else {
@@ -842,8 +831,6 @@ internal fun VaultScaffold(
     overlay: (@Composable () -> Unit)? = null,
     /** While the vault's search card grows, the rest of the vault steps back. */
     vaultSteppedBack: Boolean = false,
-    /** Held still under the bar, above the scrolling content. */
-    topAccessory: (@Composable () -> Unit)? = null,
     /**
      * Pull to refresh on the scrolling content, Material's own, as on Home
      * and History; the pull ends when this returns. Null: no pull.
@@ -898,7 +885,6 @@ internal fun VaultScaffold(
                 .padding(padding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (topAccessory != null) topAccessory()
             val scroll = rememberScrollState()
             val scrolling: @Composable (Modifier) -> Unit = { modifier ->
                 Box(

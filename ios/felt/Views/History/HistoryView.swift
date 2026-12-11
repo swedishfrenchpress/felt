@@ -4,7 +4,6 @@ import SwiftUI
 struct HistoryView: View {
     @EnvironmentObject var walletManager: WalletManager
     @ObservedObject var settings = SettingsManager.shared
-    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     enum FilterMode: String, CaseIterable, Identifiable {
@@ -159,13 +158,8 @@ struct HistoryView: View {
                 // Opening History asks the server once, so a payment that just
                 // confirmed shows without a pull.
                 await walletManager.sync()
-                await shrincs.attach(to: walletManager)
             }
             .onChange(of: walletManager.transactions) { _, _ in
-                visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
-                rebuildFiltered()
-            }
-            .onChange(of: shrincs.transactions) { _, _ in
                 visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
                 rebuildFiltered()
             }
@@ -234,13 +228,8 @@ struct HistoryView: View {
                 didInitialLoad && !reduceMotion ? FeltMotion.arrival : nil,
                 value: timelineRevision
             )
-            // The wallet and the vault are asked at the same time: neither
-            // answer waits on the other, and the vault looks again by itself
-            // when the wallet's payments change.
             .refreshable {
-                async let wallet: Void = walletManager.refresh()
-                async let vault: Void = shrincs.refresh()
-                _ = await (wallet, vault)
+                await walletManager.refresh()
             }
             .onChange(of: scrollResetToken) { _, _ in
                 if let firstId {
@@ -386,14 +375,8 @@ struct HistoryView: View {
 
     // MARK: - Computed Properties
 
-    /// On-chain Bitcoin transactions merged with live Liquid SHRINCS vault activity.
     private var allTransactions: [WalletTransaction] {
-        var seen = Set<String>()
-        var merged: [WalletTransaction] = []
-        for tx in walletManager.transactions + shrincs.transactions where seen.insert(tx.id).inserted {
-            merged.append(tx)
-        }
-        return merged.sorted { $0.date > $1.date }
+        walletManager.transactions.sorted { $0.date > $1.date }
     }
 
     // MARK: - Empty State

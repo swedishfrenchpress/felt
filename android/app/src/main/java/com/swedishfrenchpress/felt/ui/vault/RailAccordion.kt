@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 internal enum class RailMark { Future, Running, Done, Failed }
 
 /** Whose step it is, as a small mark before its line, in the line's grey. */
-internal enum class RailCredit { Blockstream, Espresso }
+internal enum class RailCredit { Espresso }
 
 /** A text button under a step's line, such as Look again. */
 internal class RailAction(val title: String, val testTag: String, val isBusy: Boolean, val run: () -> Unit)
@@ -416,7 +416,6 @@ private fun RailLine(line: String?, credit: RailCredit?, failed: Boolean, reduce
             if (text != null && credit != null) {
                 Canvas(Modifier.size(11.dp)) {
                     when (credit) {
-                        RailCredit.Blockstream -> drawPath(BlockstreamMark.path(size), color)
                         RailCredit.Espresso -> drawPath(EspressoMark.path(size), color)
                     }
                 }

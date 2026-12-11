@@ -32,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.swedishfrenchpress.felt.Core.MnemonicInput
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
@@ -153,7 +152,7 @@ fun RestoreWalletScreen(
         ActionConfirmationSheet(
             title = "Replace this wallet?",
             message = "Restoring puts another wallet in this one's place. Make sure you have backed up " +
-                "this wallet's seed phrase before continuing. This cannot be undone." + ShrincsVaultController.openMoveWarning,
+                "this wallet's seed phrase before continuing. This cannot be undone.",
             actionLabel = "Replace",
             destructive = true,
             onConfirm = {

@@ -24,7 +24,6 @@ struct SendView: View {
     @ObservedObject private var settings = SettingsManager.shared
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var vault = VaultManager.shared
-    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
@@ -119,7 +118,6 @@ struct SendView: View {
         walletManager.isRuntimeReady && enteredSats > 0 && !exceedsBalance && vaultNote == nil
             && flow.destination.map {
                 vault.allowsPayment(to: $0.address, amount: enteredSats)
-                    && shrincs.allowsPayment(to: $0.address, amount: enteredSats)
             } ?? false
     }
 
@@ -146,11 +144,6 @@ struct SendView: View {
     /// has to be worth the fee of moving it back.
     private var vaultNote: String? {
         guard let destination = flow.destination else { return nil }
-        if shrincs.isPegInAddress(destination.address) {
-            if shrincs.hasActiveVault { return "The vault already holds bitcoin" }
-            guard enteredSats > 0, enteredSats < shrincs.minimumMoveInSats else { return nil }
-            return "The vault takes \(format(shrincs.minimumMoveInSats)) or more"
-        }
         if vault.isUsedVault(destination.address) { return "This vault was used already" }
         guard vault.isVault(destination.address) else { return nil }
         if vault.status != nil { return "The vault already holds bitcoin" }
@@ -396,7 +389,7 @@ struct SendView: View {
     }
 
     private func isVaultAddress(_ address: String) -> Bool {
-        vault.isNamedVault(address) || shrincs.isPegInAddress(address)
+        vault.isNamedVault(address)
     }
 
     /// Under the window: what to do, why something was not taken, or the

@@ -248,6 +248,11 @@ struct EspressoCheckSection: View {
 
     // MARK: - Timing
 
+    /// How long a finished check stays open before it folds.
+    private static let foldHold: Duration = .seconds(1.6)
+    /// The checks land this far apart.
+    private static let tickGap: Duration = .milliseconds(200)
+
     /// Espresso's checks come in one copy of their list. Watched on the vault
     /// screen, they light one after another, a fifth of a second apart, and
     /// the card folds a moment after; anywhere else, or under Reduce Motion,
@@ -257,11 +262,11 @@ struct EspressoCheckSection: View {
         let count = check.namedChecks.count
         if isLive, !reduceMotion {
             while ticked < count {
-                try? await Task.sleep(for: ShrincsMoveTimelineCard.tickGap)
+                try? await Task.sleep(for: Self.tickGap)
                 guard !Task.isCancelled else { return }
                 withAnimation(FeltMotion.crossFade) { ticked += 1 }
             }
-            try? await Task.sleep(for: ShrincsMoveTimelineCard.foldHold)
+            try? await Task.sleep(for: Self.foldHold)
             guard !Task.isCancelled else { return }
         } else {
             ticked = count

@@ -245,12 +245,10 @@ private fun CashuAppContent(container: AppContainer) {
                     container.readPhoneClockFormat()
                     container.priceService.startAutoRefresh()
                     container.walletManager.onAppEnteredForeground()
-                    container.shrincsVault.startWatching()
                     container.appUpdateManager.checkOnAppOpen()
                 }
                 Lifecycle.Event.ON_STOP -> {
                     container.walletManager.onAppEnteredBackground()
-                    container.shrincsVault.stopWatching()
                     container.priceService.stopAutoRefresh()
                 }
                 else -> Unit
@@ -260,7 +258,6 @@ private fun CashuAppContent(container: AppContainer) {
         onDispose {
             processLifecycle.removeObserver(observer)
             container.walletManager.onAppEnteredBackground()
-            container.shrincsVault.stopWatching()
             container.priceService.stopAutoRefresh()
         }
     }
@@ -403,16 +400,13 @@ private fun AuthenticatedShell(container: AppContainer) {
         }
     }
     LaunchedEffect(homeArrival) {
-        // Recent activity lists the Liquid vault's payments with the wallet's.
         combine(
             container.walletManager.state,
-            container.shrincsVault.snapshot.map { it.activity.transactions }.distinctUntilChanged(),
             container.vaultManager.state.map { it.moves }.distinctUntilChanged(),
-        ) { state, liquid, moves ->
-            val rows = state.liveRecentRows(liquid)
-            val liquidIds = liquid.mapTo(HashSet()) { it.id }
-            // Neither vault's moves are arrivals.
-            val snapshot = state.homeSnapshot(rows) { it.id in moves || it.id in liquidIds }
+        ) { state, moves ->
+            val rows = state.liveRecentRows()
+            // Vault moves are not arrivals.
+            val snapshot = state.homeSnapshot(rows) { it.id in moves }
             Triple(snapshot, state.hasLoadedTransactions, rows)
         }
             .distinctUntilChanged { old, new -> old.first == new.first && old.second == new.second }

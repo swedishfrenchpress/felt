@@ -31,9 +31,6 @@ packages:
   # The quantum vault's engine, in this repository.
   VaultKit:
     path: VaultKit
-  # Experimental Liquid SHRINCS (Simplicity) vault engine, in this repository.
-  ShrincsKit:
-    path: ShrincsKit
 targets:
   felt:
     type: application
@@ -49,8 +46,6 @@ targets:
         product: BitcoinDevKit
       - package: VaultKit
         product: VaultKit
-      - package: ShrincsKit
-        product: ShrincsKit
       - target: feltLiveActivity
         embed: true
     settings:

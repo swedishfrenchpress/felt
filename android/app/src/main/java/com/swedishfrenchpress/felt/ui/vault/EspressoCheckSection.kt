@@ -564,10 +564,9 @@ private fun sortedKeys(element: JsonElement): JsonElement = when (element) {
 // region Rows and numbers
 
 /**
- * A label and its value in a check's statistics (Espresso's and
- * Blockstream's), side by side while they fit on one line, the value under
- * its label when they do not. Codes (transaction IDs, hashes) are set in the
- * mono face and can be selected.
+ * A label and its value in Espresso's statistics, side by side while they fit
+ * on one line, the value under its label when they do not. Codes (transaction
+ * IDs, hashes) are set in the mono face and can be selected.
  */
 @Composable
 internal fun NerdFactRow(label: String, value: String, isCode: Boolean = false) {

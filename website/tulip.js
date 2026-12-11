@@ -23,8 +23,7 @@
   // cell lit as found (class "go"), a bloom's three petals, a little smaller
   // so its neighbours stay apart. As in the app's Tulip.cell and bloomCell,
   // but for the bud's height: the app's is 1.3, where its cells have wider
-  // gaps. At 1.3 a bud's tip would reach the bud above it in the site's
-  // tightest picture, the SHRINCS chains.
+  // gaps. At 1.2 a bud's tip stays clear of the bud above it on tighter grids.
   // All three petals run the same way round, so where they overlap they
   // fill, rather than cancel into a hole, and a small wedge fills the notch
   // where the side petals meet under the middle one.
@@ -69,11 +68,6 @@
   }
   // One cell at x, y (its top left corner), w wide, corners of radius r.
   window.feltCell = function (svg, x, y, w, r, cls) { var p = cell(x, y, w, r, cls); svg.appendChild(p); return p; };
-  // The cells drawn in the page's own markup become the same.
-  [].forEach.call(document.querySelectorAll("svg.sv rect.c"), function (n) {
-    var w = +n.getAttribute("width");
-    n.parentNode.replaceChild(cell(+n.getAttribute("x"), +n.getAttribute("y"), w, +n.getAttribute("rx") || w * 0.28, n.getAttribute("class")), n);
-  });
   // In the theme a cell opens into a bloom when it lights, so its shape
   // follows its class. Off, the shape never changes, and nothing watches.
   var watch = window.MutationObserver && new MutationObserver(function (list) {

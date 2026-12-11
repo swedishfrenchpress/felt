@@ -21,9 +21,6 @@ object TransactionDisplay {
     const val PendingStatus = "Pending"
     const val ConfirmedStatus = "Confirmed"
 
-    /** The receipt's row for a Liquid vault move out's SideSwap order. */
-    const val SideSwapOrderLabel = "SideSwap order"
-
     fun title(transaction: WalletTransaction): String = when {
         transaction.isSelfTransfer -> "Sent to yourself"
         transaction.type == TransactionType.Outgoing -> "Bitcoin sent"
@@ -58,14 +55,10 @@ object TransactionDisplay {
     /**
      * The receipt's rows: status, date, the network fee of a payment this
      * wallet sent, then the address and the transaction ID in the fixed
-     * 8…6 form, each copying its full value. A Liquid vault move out keeps
-     * SideSwap's order with it, [sideSwapOrderId], last: SideSwap's support
-     * asks for it, and the open order is cleared once paid out (iOS
-     * `detailRows`).
+     * 8…6 form, each copying its full value (iOS `detailRows`).
      */
     fun detailFields(
         transaction: WalletTransaction,
-        sideSwapOrderId: String? = null,
         formatFee: (Long) -> String,
     ): List<TransactionDetailField> =
         buildList {
@@ -76,16 +69,12 @@ object TransactionDisplay {
                 add(TransactionDetailField("Address", middleTruncated(it), copyValue = it))
             }
             add(TransactionDetailField("Transaction ID", middleTruncated(transaction.id), copyValue = transaction.id))
-            sideSwapOrderId?.let {
-                add(TransactionDetailField(SideSwapOrderLabel, middleTruncated(it), copyValue = it))
-            }
         }
 
     /** What the toast says once a receipt's row is copied (iOS `copyConfirmationMessage`). */
     fun copyConfirmation(label: String): String = when (label) {
         "Address", "Vault address", "Your address" -> "Copied Bitcoin address"
         "Transaction ID" -> "Copied transaction ID"
-        SideSwapOrderLabel -> "Copied SideSwap order ID"
         else -> "Copied ${label.lowercase()}"
     }
 

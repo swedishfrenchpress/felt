@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.ui.history
 
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import androidx.compose.runtime.setValue
@@ -81,7 +80,6 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.WalletManager
-import com.swedishfrenchpress.felt.Core.Shrincs.withLiquidVault
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultMove
 import com.swedishfrenchpress.felt.Core.Vault.VaultSendRule
@@ -115,17 +113,11 @@ fun HistoryScreen(
     contentPadding: PaddingValues,
     /** Names the payments into and out of the wallet's vault as vault moves. */
     vaultManager: VaultManager? = null,
-    /**
-     * The Liquid vault: its payments are listed with the wallet's, and a pull
-     * asks it at the same time as the wallet.
-     */
-    shrincsVault: ShrincsVaultController? = null,
 ) {
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
     val vaultState = vaultManager?.state?.collectAsState()?.value ?: VaultState()
-    val liquidTransactions = shrincsVault?.snapshot?.collectAsState()?.value?.activity?.transactions.orEmpty()
     val scope = rememberCoroutineScope()
 
     var filter by rememberSaveable { mutableStateOf(HistoryFilter.All) }
@@ -151,10 +143,10 @@ fun HistoryScreen(
         }
     }
 
-    // Every transaction, the Liquid vault's too, newest first, filtered and searched.
-    val items by remember(walletState.transactions, liquidTransactions, vaultState.moves, filter, query) {
+    // Every transaction, newest first, filtered and searched.
+    val items by remember(walletState.transactions, vaultState.moves, filter, query) {
         derivedStateOf {
-            filteredHistory(walletState.transactions.withLiquidVault(liquidTransactions), filter, query, vaultState::move)
+            filteredHistory(walletState.transactions, filter, query, vaultState::move)
         }
     }
     val sections by remember(items, nowMillis) {
@@ -241,12 +233,7 @@ fun HistoryScreen(
                 scope.launch {
                     refreshing = true
                     try {
-                        // The wallet and the vault are asked at the same
-                        // time: neither answer waits on the other.
-                        coroutineScope {
-                            launch { walletManager.refresh() }
-                            launch { shrincsVault?.refresh() }
-                        }
+                        walletManager.refresh()
                     } finally {
                         refreshing = false
                     }

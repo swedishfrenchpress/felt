@@ -1,15 +1,5 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import androidx.compose.runtime.collectAsState
-import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsPath
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsSigningStep
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
-
 import com.swedishfrenchpress.felt.ui.debug.CatalogDataStore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
@@ -78,29 +68,7 @@ enum class VaultCatalogPage(val id: String) {
     Settled("vault-settled"),
 
     /** The vault to tap through on a made-up chain, where a block comes a few seconds after each payment. */
-    Demo("vault-demo"),
-
-    /** The Liquid SHRINCS vault, to tap through: a made-up spend, signed with nothing. */
-    Shrincs("vault-shrincs"),
-
-    /** The same, as after a restore without the leaf counter: the stateless fallback signs. */
-    ShrincsStateless("vault-shrincs-stateless"),
-
-    /** The Liquid vault held part-way through a spend, at the step its data names. */
-    ShrincsSigning("vault-shrincs-signing"),
-
-    /**
-     * The move back out, step by step: running, finished and folded, and the
-     * worst (a check that did not pass, Blockstream not reached, SideSwap
-     * late and SideSwap refusing).
-     */
-    ShrincsTimeline("vault-shrincs-timeline"),
-
-    /**
-     * The Liquid vault on Bitcoin's main network, moved through SideSwap, in
-     * the state its data names: empty, moving in, held, moving back, and late.
-     */
-    ShrincsMainnet("vault-shrincs-mainnet");
+    Demo("vault-demo");
 
     companion object {
         fun fromId(id: String?): VaultCatalogPage? = entries.firstOrNull { it.id == id?.trim()?.lowercase() }
@@ -308,149 +276,7 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.Settled ->
             vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data), tip = VaultSamples.TIP + 4)
         VaultCatalogPage.Demo -> VaultDemo(useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
-        VaultCatalogPage.Shrincs -> ShrincsCatalogHost(ShrincsSamples.state(data, stateless = false), useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
-        VaultCatalogPage.ShrincsStateless -> ShrincsCatalogHost(ShrincsSamples.state(data, stateless = true), useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
-        VaultCatalogPage.ShrincsSigning -> ShrincsCatalogHost(
-            ShrincsSamples.signingState(data),
-            step = ShrincsSamples.signingStep(data),
-            useBitcoinSymbol = useBitcoinSymbol,
-            onClose = onClose,
-        )
-        VaultCatalogPage.ShrincsTimeline -> {
-            val samples = remember(data) { ShrincsSamples.timelines(data) }
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background)
-                    .statusBarsPadding()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(20.dp),
-            ) {
-                samples.forEach { sample ->
-                    ShrincsMoveTimelineCard(
-                        timeline = sample.timeline,
-                        check = if (sample.timeline.seenAt == null) null else ShrincsSamples.check(data),
-                        blockstreamUnreachable = sample.unreachable,
-                        lastBlockMillis = now - 25_000,
-                        isLive = sample.live,
-                        useBitcoinSymbol = useBitcoinSymbol,
-                        // What the phone measured of the real testnet spend.
-                        costMwu = ShrincsSamples.COST_MWU,
-                        signingMs = ShrincsSamples.SIGNING_MS,
-                        leafIndex = 1,
-                        network = sample.timeline.network,
-                    )
-                }
-            }
-        }
-        VaultCatalogPage.ShrincsMainnet -> {
-            val sample = remember(data) { ShrincsMainnetSamples.sample(data) }
-            ShrincsMainnetSampleView(sample, useBitcoinSymbol = useBitcoinSymbol, onClose = onClose)
-        }
     }
-}
-
-/** The Liquid vault's made-up states (iOS `VaultCatalogView.shrincsState`). */
-internal object ShrincsSamples {
-    /** The BitMachine's cost and the signer's time for the real Liquid Testnet spend (iOS `liveTestnetSample`). */
-    const val COST_MWU = 26_388_706L
-    const val SIGNING_MS = 38L
-
-    fun state(data: SampleActivity, stateless: Boolean): ShrincsVaultState {
-        val sample = ShrincsVaultState.testnetSample
-        val s = when (data) {
-            SampleActivity.Demo -> sample
-            // Everything there is, and every leaf spent: the fallback signs.
-            SampleActivity.Worst -> sample.copy(
-                amountSats = SampleActivityData.ALL_THE_BITCOIN,
-                feeSats = 530_000,
-                nextLeaf = ShrincsVaultState.MAX_STATEFUL_LEAVES + 1,
-                confirmedHeight = 99_999_999,
-            )
-            SampleActivity.Empty -> sample.copy(stage = ShrincsVaultState.Stage.Empty, amountSats = 0, spendTxid = null)
-            SampleActivity.One -> sample.copy(amountSats = 10_000, nextLeaf = 1)
-            SampleActivity.Huge -> sample.copy(nextLeaf = 189, stage = ShrincsVaultState.Stage.Confirmed(ShrincsPath.Stateful(189)))
-        }
-        return if (stateless) s.copy(stateLost = true) else s
-    }
-
-    fun signingState(data: SampleActivity): ShrincsVaultState {
-        val sample = ShrincsVaultState.testnetSample.copy(spendTxid = null)
-        return when (data) {
-            SampleActivity.Worst -> sample.copy(
-                amountSats = SampleActivityData.ALL_THE_BITCOIN,
-                feeSats = 530_000,
-                nextLeaf = ShrincsVaultState.MAX_STATEFUL_LEAVES + 1,
-                stage = ShrincsVaultState.Stage.Signing(ShrincsPath.StatelessFallback),
-            )
-            SampleActivity.Huge -> sample.copy(nextLeaf = 189, lastSigningMs = 12_450, stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(189)))
-            SampleActivity.One -> sample.copy(lastSigningMs = 38, stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
-            SampleActivity.Demo, SampleActivity.Empty -> sample.copy(stage = ShrincsVaultState.Stage.Signing(ShrincsPath.Stateful(sample.nextLeaf)))
-        }
-    }
-
-    class TimelineSample(val timeline: ShrincsMoveTimeline, val live: Boolean, val unreachable: Boolean = false)
-
-    /**
-     * Timelines for the catalogue: one running and one finished for the data
-     * asked for, through SideSwap on mainnet except for one, which is Liquid
-     * Testnet's; and for worst, Blockstream not reached, a failed check, and
-     * SideSwap late and refusing.
-     */
-    fun timelines(data: SampleActivity): List<TimelineSample> {
-        val swap = data != SampleActivity.One
-        val running = ShrincsMoveTimeline.sample(finished = false, swap = swap)
-        val finished = ShrincsMoveTimeline.sample(swap = swap)
-        val unseen = running.copy(seenAt = null, witnessChecks = null)
-        return when (data) {
-            SampleActivity.Empty -> listOf(TimelineSample(unseen, live = true))
-            SampleActivity.Worst -> listOf(
-                TimelineSample(unseen, live = true, unreachable = true),
-                TimelineSample(running, live = true),
-                TimelineSample(finished.copy(witnessChecks = listOf(true, false, true, true, true), sideSwapBlocks = 5), live = false),
-                TimelineSample(ShrincsMoveTimeline.lateSample(), live = true),
-                TimelineSample(ShrincsMoveTimeline.lateSample(failed = true), live = false),
-            )
-            SampleActivity.Huge -> listOf(TimelineSample(running, live = true), TimelineSample(finished.copy(sideSwapBlocks = 3), live = false))
-            else -> listOf(TimelineSample(running, live = true), TimelineSample(finished, live = false))
-        }
-    }
-
-    /** Blockstream's answer for the catalogue: the real testnet spend, or one whose CMR does not match. */
-    fun check(data: SampleActivity): BlockstreamEsploraCheck {
-        val sample = BlockstreamEsploraCheck.liveTestnetSample
-        return if (data == SampleActivity.Worst) sample.copy(witnessCmrHex = "00".repeat(32)) else sample
-    }
-
-    fun signingStep(data: SampleActivity): ShrincsSigningStep = when (data) {
-        SampleActivity.Empty -> ShrincsSigningStep.Preparing
-        SampleActivity.One, SampleActivity.Huge -> ShrincsSigningStep.Found(ShrincsUnfold.sampleChainSteps)
-        SampleActivity.Demo, SampleActivity.Worst -> ShrincsSigningStep.Grinding
-    }
-}
-
-/** The Liquid vault on a made-up controller: nothing is signed, sent or asked of the network. */
-@Composable
-private fun ShrincsCatalogHost(
-    initial: ShrincsVaultState,
-    useBitcoinSymbol: Boolean,
-    onClose: () -> Unit,
-    step: ShrincsSigningStep = ShrincsSigningStep.Preparing,
-) {
-    val controller = remember(initial, step) { ShrincsVaultController(initial = initial, isLive = false, signingStep = step) }
-    val vault by controller.snapshot.collectAsState()
-    ShrincsVaultView(
-        vault = vault,
-        useBitcoinSymbol = useBitcoinSymbol,
-        onClose = onClose,
-        onMoveIn = controller::fundFromFaucet,
-        onSign = controller::signAndMoveBack,
-        onCancel = controller::cancelSigning,
-        onDone = controller::resetAfterConfirm,
-        onCopyTransactionId = {},
-        onOpenLink = {},
-    )
 }
 
 /**

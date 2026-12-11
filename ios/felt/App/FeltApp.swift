@@ -118,9 +118,6 @@ struct FeltApp: App {
                        PriceService.shared.isEnabled {
                         PriceService.shared.startAutoRefresh()
                     }
-                    if scenePhase != .background {
-                        ShrincsVaultController.shared.startWatching()
-                    }
                 }
                 .onOpenURL { url in
                     navigationManager.handleDeepLink(url: url)
@@ -142,7 +139,6 @@ struct FeltApp: App {
                 guard shouldResumeFromBackground else { break }
                 // Back in the foreground: sync now, and keep syncing.
                 walletManager.startSyncing()
-                ShrincsVaultController.shared.startWatching()
                 if !IntegrationTestConfig.isEnabled && PriceService.shared.isEnabled {
                     PriceService.shared.startAutoRefresh()
                 }
@@ -152,7 +148,6 @@ struct FeltApp: App {
                 // Quiesce the timers so no fresh network request and wallet
                 // write kicks off in the window before suspension.
                 walletManager.stopSyncing()
-                ShrincsVaultController.shared.stopWatching()
                 PriceService.shared.stopAutoRefresh()
                 // While a Live Activity runs, ask iOS for time to sync.
                 PaymentActivities.shared.scheduleRefresh()
