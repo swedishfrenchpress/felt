@@ -216,14 +216,15 @@ final class HomeArrivalCoordinator {
     private let rowGiveUpWait: Duration
 
     /// `quiet` is how long the wallet's writes must pause before a beat;
-    /// `returnPause` is the shorter pause before a replay once home is
-    /// uncovered, when the writes have long settled. Should a receipt ever be
-    /// announced ahead of its row, the row is waited for: after `rowWait` the
-    /// receipt's haptic and announcement play without it, and after
-    /// `rowGiveUpWait` home stops waiting for it.
+    /// `returnPause` lets the navigation transition back to home finish so
+    /// the balance roll and new row arrive clearly in view rather than behind
+    /// the outgoing page. Should a receipt ever be announced ahead of its row,
+    /// the row is waited for: after `rowWait` the receipt's haptic and
+    /// announcement play without it, and after `rowGiveUpWait` home stops
+    /// waiting for it.
     init(
         quiet: Duration = .milliseconds(250),
-        returnPause: Duration = .milliseconds(100),
+        returnPause: Duration = .milliseconds(250),
         rowWait: Duration = .seconds(5),
         rowGiveUpWait: Duration = .seconds(30)
     ) {
@@ -246,10 +247,11 @@ final class HomeArrivalCoordinator {
         scheduleBeat()
     }
 
-    func setPresence(_ presence: HomePresence) {
+    func setPresence(_ presence: HomePresence, reduceMotion: Bool = false) {
         confirm(ledger.setPresence(presence))
         syncShown()
-        scheduleBeat(after: presence == .onScreen ? returnPause : quiet)
+        let pause: Duration = presence == .onScreen ? (reduceMotion ? .zero : returnPause) : quiet
+        scheduleBeat(after: pause)
     }
 
     /// The last known copy of a row the wallet no longer lists, so a row that

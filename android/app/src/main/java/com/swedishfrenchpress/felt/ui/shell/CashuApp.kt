@@ -446,7 +446,7 @@ private fun AuthenticatedShell(container: AppContainer) {
             !lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> HomePresence.Covered
         else -> HomePresence.OnScreen
     }
-    LaunchedEffect(homePresence) { homeArrival.setPresence(homePresence) }
+    LaunchedEffect(homePresence) { homeArrival.setPresence(homePresence, reduceMotion = reducedMotion) }
 
     // Leaving a finished payment is Done: the tab is clear for the next one.
     LaunchedEffect(currentRoute) {

@@ -161,7 +161,7 @@ struct MainWalletView: View {
             arrival.update(live: state.snapshot, rows: liveRecentItems, loaded: state.loaded)
         }
         .onChange(of: presence, initial: true) { _, newPresence in
-            arrival.setPresence(newPresence)
+            arrival.setPresence(newPresence, reduceMotion: reduceMotion)
         }
         .onAppear {
             arrival.onBeat = { playBeat($0) }

@@ -153,9 +153,9 @@ class VaultRegtestJourneyTest {
             .awaitText("Bitcoin sent", timeoutMillis = 60_000)
             .tapText("Done")
 
-        // Back on the vault: the move is complete for the person, the bitcoin
+        // Back on the vault: nothing is left for the person to do, the bitcoin
         // on its way in, and nothing can be moved back yet.
-        robot.awaitText("Move complete", timeoutMillis = 30_000)
+        robot.awaitText("Moving in", timeoutMillis = 30_000)
             .awaitText("on its way into the vault", substring = true)
             .assertTagDoesNotExist(UiTestTags.VaultMoveOut)
         val funding = checkNotNull(vault.state.value.status?.payment?.id) { "The payment in should be shown" }
@@ -165,6 +165,7 @@ class VaultRegtestJourneyTest {
         // A block later it is locked in. The finish stays until the screen
         // is left; opened again, the vault shows itself.
         robot.awaitText("locked in the vault", substring = true, timeoutMillis = 300_000)
+            .awaitText("Move complete")
             .tapTag(UiTestTags.VaultDone)
             .awaitTag(UiTestTags.WalletScreen)
             .tapTag(UiTestTags.WalletVaultRow)
