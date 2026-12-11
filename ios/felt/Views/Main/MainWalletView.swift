@@ -88,6 +88,10 @@ struct MainWalletView: View {
                     )
             }
             .onPreferenceChange(TopInsetHeightKey.self) { topInsetHeight = $0 }
+            // Keep the bar inline even when the Signet mark fills `.principal`,
+            // so UIKit does not open an empty large-title tray or hoist the
+            // pull-to-refresh control above the pinned balance.
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     NavigationLink {
