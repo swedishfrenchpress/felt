@@ -116,13 +116,16 @@ internal fun ShrincsStepRing(
     AnimatedContent(
         targetState = shown,
         transitionSpec = {
-            if (reduceMotion) {
+            val handOver = if (reduceMotion) {
                 fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
             } else {
                 // The widening ring and the fresh one each carry their own timing.
                 (fadeIn(tween(300, delayMillis = 120, easing = StrongEaseOut)) + scaleIn(tween(300, delayMillis = 120, easing = StrongEaseOut), initialScale = 0.9f)) togetherWith
                     (fadeOut(tween(400, easing = StrongEaseOut)) + scaleOut(tween(400, easing = StrongEaseOut), targetScale = 1.45f))
             }
+            // The ring's box never changes size. With a size animation the
+            // box would also clip, and cut the widening ring off square.
+            handOver using null
         },
         modifier = modifier.size(SHRINCS_RING_SIDE).clearAndSetSemantics { },
         label = "shrincs-step-ring",
@@ -134,7 +137,8 @@ internal fun ShrincsStepRing(
             final = !leaving && final,
             startedAt = progress.stepStartedAt ?: shownAt,
             usualWait = progress.usualWait,
-            ripple = if (leaving) 0f else ripple.value,
+            // Read as it is drawn, so the ripple redraws the ring without rebuilding it.
+            ripple = if (leaving) ({ 0f }) else ({ ripple.value }),
             reduceMotion = reduceMotion,
         )
     }
@@ -147,7 +151,7 @@ private fun RingFace(
     /** When the step began, in milliseconds since the epoch. */
     startedAt: Long,
     usualWait: Double,
-    ripple: Float,
+    ripple: () -> Float,
     reduceMotion: Boolean,
 ) {
     var estimate by remember { mutableDoubleStateOf(0.0) }
@@ -186,6 +190,7 @@ private fun RingFace(
         Canvas(Modifier.size(SHRINCS_RING_SIDE)) {
             val stroke = 1.75.dp.toPx()
             val radius = (size.minDimension - stroke) / 2
+            val ripple = ripple()
             if (ripple > 0f && ripple < 1f) {
                 drawCircle(found.copy(alpha = 0.6f * (1 - ripple)), radius = radius * (1 + 2.4f * ripple), style = Stroke(1.2.dp.toPx()))
             }

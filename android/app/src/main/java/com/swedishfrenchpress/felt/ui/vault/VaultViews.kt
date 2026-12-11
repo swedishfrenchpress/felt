@@ -557,10 +557,12 @@ fun VaultView(
         val density = LocalDensity.current
         AnimatedContent(
             targetState = finishShown,
-            // The finish fades up 6 dp on the timeline's arrival; leaving it, a plain fade.
+            // The finish fades up 6 dp on the timeline's arrival; leaving it, a
+            // plain fade. The page's height does not animate: it holds the
+            // taller face through the fade, so neither is clipped.
             transitionSpec = {
                 val arrival = tween<Float>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
-                if (targetState && !reduceMotion) {
+                val swap = if (targetState && !reduceMotion) {
                     (
                         fadeIn(arrival) +
                             slideInVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)) {
@@ -570,6 +572,7 @@ fun VaultView(
                 } else {
                     fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
                 }
+                swap using null
             },
             label = "vault-finish",
         ) { shown ->

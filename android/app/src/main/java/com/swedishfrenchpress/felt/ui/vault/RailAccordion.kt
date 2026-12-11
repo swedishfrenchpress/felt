@@ -2,9 +2,11 @@ package com.swedishfrenchpress.felt.ui.vault
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -45,7 +47,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
@@ -232,8 +234,16 @@ private fun RailHeader(
     ) {
         AnimatedVisibility(
             visible = settled,
-            enter = fadeIn(crossSpec) + (if (reduceMotion) fadeIn(crossSpec) else scaleIn(tween(200, easing = CashuMotion.StrongEaseOut), initialScale = 0.9f)),
-            exit = fadeOut(crossSpec) + (if (reduceMotion) fadeOut(crossSpec) else scaleOut(tween(200, easing = CashuMotion.StrongEaseOut), targetScale = 0.9f)),
+            enter = if (reduceMotion) {
+                fadeIn(crossSpec)
+            } else {
+                fadeIn(crossSpec) + scaleIn(tween(200, easing = CashuMotion.StrongEaseOut), initialScale = 0.9f)
+            },
+            exit = if (reduceMotion) {
+                fadeOut(crossSpec)
+            } else {
+                fadeOut(crossSpec) + scaleOut(tween(200, easing = CashuMotion.StrongEaseOut), targetScale = 0.9f)
+            },
         ) {
             Row {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
@@ -393,7 +403,13 @@ private fun RailLine(line: String?, credit: RailCredit?, failed: Boolean, reduce
     val spec: FiniteAnimationSpec<Float> = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()
     AnimatedContent(
         targetState = line,
-        transitionSpec = { fadeIn(spec) togetherWith fadeOut(spec) },
+        // The line is never clipped as it changes, and its room settles with
+        // the fade instead of on a spring that outlasts it.
+        transitionSpec = {
+            fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ ->
+                if (reduceMotion) snap() else CashuMotion.crossFade()
+            }
+        },
         label = "rail-line",
     ) { text ->
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -517,7 +533,8 @@ internal fun RailNode(mark: RailMark, found: Boolean, reduceMotion: Boolean) {
         label = "rail-node-solid",
     )
     Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(10.dp).alpha(solid)) { railCell(fill) }
+        // Faded as it is drawn, so the fade never rebuilds the cell.
+        Canvas(Modifier.size(10.dp).graphicsLayer { alpha = solid }) { railCell(fill) }
         AnimatedVisibility(
             visible = mark == RailMark.Running,
             enter = fadeIn(CashuMotion.crossFade()),
