@@ -81,25 +81,32 @@ private struct ScreenTitleModifier: ViewModifier {
     @Environment(\.walletNetwork) private var network
 
     func body(content: Content) -> some View {
-        if network == .signet {
-            if #available(iOS 26, *) {
-                // The system's own subtitle slots: under a centred title, and
-                // under a large title, moving into the bar on scroll. A text
-                // subtitle would lose the cell and its colour, so the mark
-                // goes in as a view.
-                content
-                    .navigationTitle(title)
-                    .toolbar {
+        // Keep the network check inside `.toolbar` rather than branching
+        // around `content`: switching branches tears down and recreates the
+        // wrapped screen (resetting a ScrollView's offset behind a sheet).
+        if #available(iOS 26, *) {
+            // The system's own subtitle slots: under a centred title, and
+            // under a large title, moving into the bar on scroll. A text
+            // subtitle would lose the cell and its colour, so the mark
+            // goes in as a view.
+            content
+                .navigationTitle(title)
+                .toolbar {
+                    if network == .signet {
                         ToolbarItem(placement: .subtitle) { SignetMark() }
+                            .withoutSharedBackground()
                         ToolbarItem(placement: .largeSubtitle) {
                             SignetMark(size: .largeSubtitle)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
+                        .withoutSharedBackground()
                     }
-            } else {
-                content
-                    .navigationTitle(title)
-                    .toolbar {
+                }
+        } else {
+            content
+                .navigationTitle(title)
+                .toolbar {
+                    if network == .signet {
                         ToolbarItem(placement: .principal) {
                             VStack(spacing: 1) {
                                 Text(title).font(.headline)
@@ -107,10 +114,9 @@ private struct ScreenTitleModifier: ViewModifier {
                             }
                             .accessibilityElement(children: .combine)
                         }
+                        .withoutSharedBackground()
                     }
-            }
-        } else {
-            content.navigationTitle(title)
+                }
         }
     }
 }

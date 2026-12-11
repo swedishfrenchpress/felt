@@ -74,6 +74,71 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.buttons["settings-network"].label.contains("Signet"), "The network must survive a fresh process")
     }
 
+    /// Changing networks from the bottom of Settings must not reset the
+    /// scroll position behind the sheet when the Signet mark appears or leaves.
+    func testChangingNetworkKeepsSettingsScrollPosition() {
+        navigateToSettings()
+        let scrollView = app.scrollViews.firstMatch
+        let row = app.buttons["settings-network"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        let initialY = row.frame.minY
+
+        for _ in 0..<3 {
+            scrollView.swipeUp()
+        }
+        let scrolledY = row.frame.minY
+        XCTAssertLessThan(
+            scrolledY,
+            initialY - 20,
+            "Settings should be scrolled down before opening Network (initial=\(initialY), scrolled=\(scrolledY))"
+        )
+
+        tapWhenReady(row)
+        XCTAssertTrue(app.buttons["Signet"].waitForExistence(timeout: 5))
+
+        tapWhenReady(app.buttons["Signet"])
+        let signetRow = app.buttons.matching(
+            NSPredicate(format: "identifier == 'settings-network' AND label CONTAINS 'Signet'")
+        ).firstMatch
+        XCTAssertTrue(signetRow.waitForExistence(timeout: 10))
+
+        dismissSheet()
+        XCTAssertTrue(signetRow.waitUntilEnabledAndHittable(timeout: 5))
+        let afterSignetY = signetRow.frame.minY
+        XCTAssertTrue(
+            app.descendants(matching: .any)["Signet network, test coins"].exists,
+            "The Signet mark should appear in the navigation bar"
+        )
+        XCTAssertEqual(
+            afterSignetY,
+            scrolledY,
+            accuracy: 2,
+            "Switching to Signet must keep Settings at its scroll position (before=\(scrolledY), after=\(afterSignetY))"
+        )
+
+        tapWhenReady(signetRow)
+        XCTAssertTrue(app.buttons["Bitcoin"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Bitcoin"])
+        let bitcoinRow = app.buttons.matching(
+            NSPredicate(format: "identifier == 'settings-network' AND label CONTAINS 'Bitcoin'")
+        ).firstMatch
+        XCTAssertTrue(bitcoinRow.waitForExistence(timeout: 10))
+
+        dismissSheet()
+        XCTAssertTrue(bitcoinRow.waitUntilEnabledAndHittable(timeout: 5))
+        let afterBitcoinY = bitcoinRow.frame.minY
+        XCTAssertFalse(
+            app.descendants(matching: .any)["Signet network, test coins"].exists,
+            "The Signet mark should disappear on Bitcoin"
+        )
+        XCTAssertEqual(
+            afterBitcoinY,
+            scrolledY,
+            accuracy: 2,
+            "Switching back to Bitcoin must keep Settings at its scroll position (before=\(scrolledY), after=\(afterBitcoinY))"
+        )
+    }
+
     /// The rows that open a sheet open one: App Icon offers its five icons,
     /// Notifications its one switch, App Lock its switch and when it asks.
     func testSheetRowsOpenTheirSheets() {
