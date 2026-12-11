@@ -290,6 +290,18 @@ final class WalletEngineTests: XCTestCase {
         XCTAssertEqual(error.userFacingWalletMessage, "Amount is too small to send")
     }
 
+    func testMaxTooSmallForTheFeeSaysTheFeeCannotBeCovered() async throws {
+        let engine = try await makeEngine()
+        try await fund(engine, sats: 700)
+        let destination = try await makeEngine().revealNewAddress().address
+
+        // At 5 sat/vB the fee leaves less than the smallest payment there is.
+        let prepared = await engine.prepare(address: destination, amount: .max, rates: Self.rates)
+        guard case .failure(let error) = prepared[.fast] else { return XCTFail("700 sat less the fee is dust") }
+        XCTAssertEqual(error, .insufficientFunds)
+        XCTAssertEqual(error.userFacingWalletMessage, "Not enough bitcoin to cover the network fee")
+    }
+
     func testMaxSendsEverythingSpendableLessTheFee() async throws {
         let engine = try await makeEngine()
         try await fund(engine, sats: 100_000)

@@ -792,7 +792,7 @@ actor WalletEngine {
             } catch let error as WalletError {
                 results[speed] = .failure(error)
             } catch {
-                results[speed] = .failure(.signingFailed)
+                results[speed] = .failure(.preparationFailed)
             }
         }
         // Building reveals the change address; keep that across launches.
@@ -851,7 +851,7 @@ actor WalletEngine {
         do {
             psbt = try builder.finish(wallet: wallet)
         } catch let error as CreateTxError {
-            throw Self.sendError(error)
+            throw Self.sendError(error, amount: amount)
         }
 
         do {
@@ -880,14 +880,16 @@ actor WalletEngine {
         }
     }
 
-    private static func sendError(_ error: CreateTxError) -> WalletError {
+    private static func sendError(_ error: CreateTxError, amount: SendAmount) -> WalletError {
         switch error {
         case .InsufficientFunds, .CoinSelection, .NoUtxosSelected:
             .insufficientFunds
         case .OutputBelowDustLimit:
-            .amountTooSmall
+            // Everything the wallet has, less the fee, is too little to send:
+            // the fee is what it cannot cover.
+            amount == .max ? .insufficientFunds : .amountTooSmall
         default:
-            .signingFailed
+            .preparationFailed
         }
     }
 

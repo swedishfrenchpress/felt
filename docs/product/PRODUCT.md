@@ -451,8 +451,11 @@ fee speed and sends at most one; all of them share the same change address,
 so a review that is closed leaves no unused change address behind.
 
 - "Not enough bitcoin to cover the network fee" when amount plus fee exceeds
-  the spendable balance.
-- "Amount is too small to send" when the output would be dust.
+  the spendable balance, and when Max leaves too little once the fee is paid:
+  the fee is what the wallet cannot cover.
+- "Amount is too small to send" when a typed amount would be dust.
+- "Couldn't prepare this payment. Try again in a moment." when the payment
+  can't be built for any other reason.
 - Sending to one of our own addresses is allowed.
 
 **Requests (BIP21).** `bitcoin:<address>?amount=<BTC>`. The scheme is
