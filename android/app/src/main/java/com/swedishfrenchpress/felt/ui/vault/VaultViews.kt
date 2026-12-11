@@ -1,6 +1,11 @@
 package com.swedishfrenchpress.felt.ui.vault
 
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
+import com.swedishfrenchpress.felt.ui.components.SignetMark
+import com.swedishfrenchpress.felt.ui.components.SignetMarkSize
 import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
+import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -827,14 +832,20 @@ internal fun VaultScaffold(
             .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
-                expandedHeight = TabTopBarHeight,
-                title = { TitleWithSignet {
-                    if (titleContent != null) {
-                        titleContent()
-                    } else if (title != null) {
-                        Text(title, style = CashuTheme.type.sheetTitle)
+                expandedHeight = compactTopBarHeight(),
+                title = {
+                    if (titleContent != null || title != null) {
+                        TitleWithSignet {
+                            if (titleContent != null) {
+                                titleContent()
+                            } else if (title != null) {
+                                Text(title, style = CashuTheme.type.sheetTitle)
+                            }
+                        }
+                    } else if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
+                        SignetMark(SignetMarkSize.Title)
                     }
-                } },
+                },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
                 },

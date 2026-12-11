@@ -116,7 +116,7 @@ fun VaultScreen(
             },
             onCopyTransactionId = { copy(it, "Copied transaction ID") },
             onOpenLink = openLink,
-            onAskToNotify = { if (settingsManager.state.value.notificationsEnabled) askToNotify() },
+            onAskToNotify = { if (walletManager.paymentNotifier?.isActive == true) askToNotify() },
             search = vault.search,
             isPreparingMoveBack = vault.isPreparingMoveBack,
             blocks = walletState.recentBlocks,

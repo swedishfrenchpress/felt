@@ -52,7 +52,7 @@ import org.junit.Test
  *
  * The wallet is the real `WalletManager` over a chain in memory, and the
  * engine is the real one, at level 64 so that a search takes a moment and not
- * seconds. The app's level is 72: only the length of the search differs.
+ * minutes. The app's level is 80: only the length of the search differs.
  */
 class VaultManagerTest {
     private val engine = FakeWalletEngine()
@@ -952,8 +952,11 @@ class VaultManagerTest {
         protectedVault(vault)
 
         vault.moveBack()
-        // Wait until at least one piece has completed so a non-zero checkpoint exists.
-        vault.await("tries > 0") { (it.status?.stage as? VaultStatus.Stage.Opening)?.tries?.let { t -> t >= 262_144L } == true }
+        // Wait until every worker lane has completed at least one piece, which
+        // guarantees piece 0 has finished and the contiguous checkpoint > 0.
+        vault.await("every lane finished >= 1 piece") {
+            it.search?.let { board -> board.lanes.isNotEmpty() && board.lanes.all { done -> done >= 1 } } == true
+        }
         vault.pauseSearch()
 
         val paused = vault.await("paused protected state") { it.status?.stage == VaultStatus.Stage.Protected }

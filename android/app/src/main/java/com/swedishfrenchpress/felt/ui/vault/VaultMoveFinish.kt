@@ -28,6 +28,7 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import java.util.Locale
 
 const val VAULT_MOVE_COMPLETE_TAG = "vault-move-complete"
+const val VAULT_MOVE_TITLE_TAG = "vault-move-title"
 
 /**
  * The end of a vault move (iOS `VaultMoveFinish`): from the moment nothing is
@@ -85,7 +86,10 @@ fun VaultMoveFinish(
                     style = CashuTheme.type.title,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().semantics { heading() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(VAULT_MOVE_TITLE_TAG)
+                        .semantics { heading() },
                 )
             }
             AnimatedContent(

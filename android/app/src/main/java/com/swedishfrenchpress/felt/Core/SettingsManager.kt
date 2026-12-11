@@ -47,6 +47,23 @@ class SettingsManager(
     /** The networks the Network setting offers in this build. */
     val availableNetworks: List<BitcoinNetwork> = BitcoinNetwork.available(offersRegtest)
 
+    init {
+        // Pin the initial app icon once so theme changes stay independent of
+        // the home screen icon, while pre-redesign Tulip wallets and retired
+        // "night" choices migrate cleanly.
+        val rawIcon = settingsStore.appIcon
+        if (rawIcon == null) {
+            val initial = if (AppTheme.fromRaw(settingsStore.theme) == AppTheme.Tulip) {
+                AppIconChoice.Tulip
+            } else {
+                AppIconChoice.Standard
+            }
+            settingsStore.appIcon = initial.rawValue
+        } else if (rawIcon == "night") {
+            settingsStore.appIcon = AppIconChoice.Goth.rawValue
+        }
+    }
+
     private val mutableState = MutableStateFlow(loadState())
     val state: StateFlow<SettingsState> = mutableState.asStateFlow()
 
@@ -150,10 +167,7 @@ class SettingsManager(
             appLockEnabled = settingsStore.appLockEnabled,
             lockBeforeSending = settingsStore.lockBeforeSending,
             notificationsEnabled = settingsStore.notificationsEnabled,
-            // Before the icon was its own choice the Tulip theme set the
-            // Tulip icon, so a Tulip wallet keeps it.
-            appIcon = AppIconChoice.fromRaw(settingsStore.appIcon)
-                ?: if (AppTheme.fromRaw(settingsStore.theme) == AppTheme.Tulip) AppIconChoice.Tulip else AppIconChoice.Standard,
+            appIcon = AppIconChoice.fromRaw(settingsStore.appIcon) ?: AppIconChoice.Standard,
             network = network,
             serverUrl = customServer ?: network.defaultServerUrl,
             usesDefaultServer = customServer == null,

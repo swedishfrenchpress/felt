@@ -32,7 +32,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 /**
@@ -58,23 +61,28 @@ fun NavRow(
     trailingValue: String? = null,
     trailingIcon: ImageVector? = null,
     opensSheet: Boolean = false,
+    destructive: Boolean = false,
 ) {
     val titleColor = tint ?: MaterialTheme.colorScheme.onSurface
     val iconColor = tint ?: MaterialTheme.colorScheme.onSurfaceVariant
     val chevronColor = tint ?: MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = ChevronAlpha)
+    val stacksTrailingValue = trailingValue != null && subtitle == null && LocalDensity.current.fontScale >= 1.5f
     SettingsRowShell(
-        modifier = modifier.clickable(enabled = enabled && !loading, onClick = onClick),
+        modifier = modifier
+            .clickable(enabled = enabled && !loading, role = Role.Button, onClick = onClick)
+            .then(if (destructive) Modifier.semantics { stateDescription = "Destructive action" } else Modifier),
         leadingIcon = leadingIcon,
         iconColor = iconColor,
         title = title,
         titleColor = titleColor,
-        subtitle = subtitle,
+        subtitle = if (stacksTrailingValue) trailingValue else subtitle,
         subtitleColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        subtitleLarge = stacksTrailingValue,
     ) {
         if (loading) {
             LoadingIndicator(modifier = Modifier.size(CashuTheme.spacing.loose))
         } else {
-            if (trailingValue != null) {
+            if (trailingValue != null && !stacksTrailingValue) {
                 Text(
                     text = trailingValue,
                     style = MaterialTheme.typography.bodyLarge,
@@ -173,6 +181,7 @@ private fun SettingsRowShell(
     titleColor: Color,
     subtitle: String?,
     subtitleColor: Color,
+    subtitleLarge: Boolean = false,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -197,7 +206,7 @@ private fun SettingsRowShell(
             if (subtitle != null) {
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = if (subtitleLarge) MaterialTheme.typography.bodyLarge else MaterialTheme.typography.bodySmall,
                     color = subtitleColor,
                     modifier = Modifier.padding(top = 2.dp),
                 )

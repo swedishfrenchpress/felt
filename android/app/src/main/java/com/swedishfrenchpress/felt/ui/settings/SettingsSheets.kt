@@ -8,13 +8,12 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.indication
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -32,6 +31,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -55,12 +55,9 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -72,6 +69,7 @@ import com.swedishfrenchpress.felt.Core.AppIconChoice
 import com.swedishfrenchpress.felt.Core.AppIconSwitcher
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.AppTheme
+import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotifier
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
@@ -83,8 +81,8 @@ import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
 
@@ -106,10 +104,15 @@ internal fun SettingsSheet(
     title: String,
     tag: String,
     onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    CashuModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
+    CashuModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
+    ) {
         Column(
             modifier = Modifier
                 .testTag(tag)
@@ -124,31 +127,28 @@ internal fun SettingsSheet(
 
 /**
  * A row that comes and goes with a switch or a system answer. It opens in
- * place, pushing the rows below and the sheet's edge down with it, and
- * settles in 8dp from where it stays; going, it fades and closes. Reduce
- * Motion keeps only the fade.
+ * place, pushing the rows below and the sheet's edge down with it inside a
+ * clipped slot so it never paints over sibling rows; going, it fades quickly
+ * and closes. Reduce Motion snaps removal and keeps only a fade on arrival.
  */
 @Composable
 private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () -> Unit) {
     val reduceMotion = rememberReducedMotion()
-    val density = LocalDensity.current
-    val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-    val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
-    // No bounce: the row settles, as the sheet does.
-    val slideSpec = quietSpec<IntOffset>()
+    // No bounce: the row settles on the same critically damped curve as iOS `FeltMotion.reflow`.
+    val reflowSize = CashuMotion.reflow<IntSize>()
+    val rowIn = tween<Float>(durationMillis = 200, easing = CashuMotion.StrongEaseOut)
+    val rowOut = tween<Float>(durationMillis = 120, easing = CashuMotion.StrongEaseOut)
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(fadeInSpec) + if (reduceMotion) {
-            EnterTransition.None
+        enter = if (reduceMotion) {
+            fadeIn(CashuMotion.reducedFade())
         } else {
-            expandVertically(sizeSpec, expandFrom = Alignment.Top) +
-                slideInVertically(slideSpec) { with(density) { 8.dp.roundToPx() } }
+            fadeIn(rowIn) + expandVertically(reflowSize, expandFrom = Alignment.Top, clip = true)
         },
-        exit = fadeOut(fadeOutSpec) + if (reduceMotion) {
+        exit = if (reduceMotion) {
             ExitTransition.None
         } else {
-            shrinkVertically(sizeSpec, shrinkTowards = Alignment.Top)
+            fadeOut(rowOut) + shrinkVertically(reflowSize, shrinkTowards = Alignment.Top, clip = true)
         },
     ) {
         Column { content() }
@@ -168,13 +168,24 @@ private fun SheetNote(text: String, modifier: Modifier = Modifier) {
 // MARK: App Icon
 
 @Composable
-internal fun AppIconSheet(settingsManager: SettingsManager, onDismiss: () -> Unit) {
+internal fun AppIconSheet(
+    settingsManager: SettingsManager,
+    onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
+) {
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val haptics = rememberWalletHaptics()
-    SettingsSheet(title = "App Icon", tag = "app-icon-sheet", onDismiss = onDismiss) {
+    SettingsSheet(
+        title = "App Icon",
+        tag = "app-icon-sheet",
+        onDismiss = onDismiss,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
+    ) {
         Column(
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.snug),
+            modifier = Modifier
+                .selectableGroup()
+                .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.snug),
             verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.loose),
         ) {
             AppIconChoice.entries.chunked(3).forEach { row ->
@@ -217,7 +228,6 @@ private fun AppIconTile(
             .clickable(interactionSource = interactions, indication = null, role = Role.RadioButton, onClick = onClick)
             .semantics {
                 this.selected = selected
-                contentDescription = choice.title
             }
             .testTag("app-icon-${choice.rawValue}"),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -298,11 +308,15 @@ private fun HalftoneIconMark(modifier: Modifier = Modifier) {
 // MARK: Notifications
 
 @Composable
-internal fun NotificationsSheet(settingsManager: SettingsManager, onDismiss: () -> Unit) {
+internal fun NotificationsSheet(
+    settingsManager: SettingsManager,
+    onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
+) {
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
-    var systemAllows by remember { mutableStateOf(NotificationManagerCompat.from(context).areNotificationsEnabled()) }
-    val refresh = { systemAllows = NotificationManagerCompat.from(context).areNotificationsEnabled() }
+    var systemDenied by remember { mutableStateOf(PaymentNotifier.isSystemDenied(context)) }
+    val refresh = { systemDenied = PaymentNotifier.isSystemDenied(context) }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh() }
     // Back from Android's settings, the sheet says what they hold now.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -311,21 +325,28 @@ internal fun NotificationsSheet(settingsManager: SettingsManager, onDismiss: () 
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    SettingsSheet(title = "Notifications", tag = "notifications-sheet", onDismiss = onDismiss) {
+    SettingsSheet(
+        title = "Notifications",
+        tag = "notifications-sheet",
+        onDismiss = onDismiss,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
+    ) {
         ToggleRow(
             title = "Allow notifications",
-            checked = settings.notificationsEnabled && systemAllows,
+            checked = settings.notificationsEnabled && !systemDenied,
+            enabled = !systemDenied,
             onCheckedChange = { on ->
                 settingsManager.setNotificationsEnabled(on)
                 if (on && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                     ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 ) {
+                    PaymentNotifier.markPermissionRequested(context)
                     runCatching { permission.launch(Manifest.permission.POST_NOTIFICATIONS) }
                 }
             },
             modifier = Modifier.testTag("notifications-toggle"),
         )
-        SheetReveal(visible = !systemAllows) {
+        SheetReveal(visible = systemDenied) {
             SheetNote("Notifications for felt are off in Android settings.")
             GhostButton(
                 text = "Open Android settings",
@@ -356,14 +377,26 @@ internal fun AppLockSheet(
     settingsManager: SettingsManager,
     appLockManager: AppLockManager,
     onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val settings by settingsManager.state.collectAsState()
     // Read when the sheet is built, before the lock state is collected, so
     // the line under the switch is right from the first frame instead of
     // changing (and resizing the sheet) as it opens.
-    val hasBiometrics = remember {
+    var hasBiometrics by remember {
         appLockManager.refreshAvailability()
-        appLockManager.hasEnrolledBiometrics()
+        mutableStateOf(appLockManager.hasEnrolledBiometrics())
+    }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                appLockManager.refreshAvailability()
+                hasBiometrics = appLockManager.hasEnrolledBiometrics()
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose { lifecycle.removeObserver(observer) }
     }
     val lockState by appLockManager.state.collectAsState()
     val context = LocalContext.current
@@ -371,7 +404,12 @@ internal fun AppLockSheet(
     val scope = rememberCoroutineScope()
     var enabling by remember { mutableStateOf(false) }
     var enableFailed by remember { mutableStateOf(false) }
-    SettingsSheet(title = "App Lock", tag = "app-lock-sheet", onDismiss = onDismiss) {
+    SettingsSheet(
+        title = "App Lock",
+        tag = "app-lock-sheet",
+        onDismiss = onDismiss,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
+    ) {
         ToggleRow(
             title = "Lock felt",
             subtitle = when {
@@ -379,18 +417,22 @@ internal fun AppLockSheet(
                 hasBiometrics -> "Uses your fingerprint or face, or your screen lock."
                 else -> "Uses your screen lock."
             },
-            checked = settings.appLockEnabled,
+            checked = settings.appLockEnabled || enabling,
             onCheckedChange = { on ->
                 enableFailed = false
                 if (!on) {
                     settingsManager.setAppLockEnabled(false)
+                    appLockManager.setEnabled(false)
                 } else {
                     scope.launch {
                         enabling = true
                         try {
                             val ok = enableAppLockAfterAuthentication(
                                 authenticate = { appLockManager.authenticateForAppLockEnablement(activity) },
-                                setEnabled = settingsManager::setAppLockEnabled,
+                                setEnabled = { enabled ->
+                                    settingsManager.setAppLockEnabled(enabled)
+                                    appLockManager.setEnabled(enabled)
+                                },
                             )
                             if (!ok) enableFailed = true
                         } finally {

@@ -106,6 +106,11 @@ fun GroupedAddress(
 fun groupedAddressStyle(): TextStyle =
     CashuTheme.type.monoDisplay.let { it.atSize(it.fontSize, leading = 26f / 17f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
 
+/** iOS `GroupedAddressText(role: .monoBody)`: subheadline mono, 15, its lines 6 apart (Send). */
+@Composable
+fun sendGroupedAddressStyle(): TextStyle =
+    CashuTheme.type.monoBody.let { it.atSize(it.fontSize, leading = 21f / 15f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
+
 /** How a whole address is set in a given width: its groups to a line, and the room that takes. */
 data class GroupedAddressMeasure(val groupsPerLine: Int, val lineCount: Int, val width: Dp, val height: Dp)
 
@@ -114,8 +119,11 @@ data class GroupedAddressMeasure(val groupsPerLine: Int, val lineCount: Int, val
  * a screen that must place something beside it before it is drawn.
  */
 @Composable
-fun measureGroupedAddress(address: String, availableWidth: Dp): GroupedAddressMeasure {
-    val style = groupedAddressStyle()
+fun measureGroupedAddress(
+    address: String,
+    availableWidth: Dp,
+    style: TextStyle = groupedAddressStyle(),
+): GroupedAddressMeasure {
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(address, availableWidth, style, density) {
@@ -151,9 +159,9 @@ fun GroupedAddressLines(
     address: String,
     groupsPerLine: Int,
     modifier: Modifier = Modifier,
+    style: TextStyle = groupedAddressStyle(),
     readingElapsed: () -> Double? = { null },
 ) {
-    val style = groupedAddressStyle()
     val primary = MaterialTheme.colorScheme.onSurface
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
     // The clock is read only while the address is being read; at rest

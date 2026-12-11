@@ -258,16 +258,20 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         VaultCatalogPage.Protected -> vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data))
         VaultCatalogPage.ProtectedNotice ->
             vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), notice = VaultManager.NOT_KNOWN_SENT)
-        VaultCatalogPage.Opening ->
+        VaultCatalogPage.Opening -> {
+            val openingTries = if (data == SampleActivity.Worst) 11_124_111_360L else 820_356_608L
+            val openingElapsed = if (data == SampleActivity.Worst) 132.6 else 21.4
             vault(
-                status = VaultSamples.status(VaultStatus.Stage.Opening(tries = 820_356_608L), now, data = data),
+                status = VaultSamples.status(VaultStatus.Stage.Opening(tries = openingTries), now, data = data),
                 search = VaultSearchBoard(
                     lanes = listOf(8, 7, 8, 7, 8, 7),
-                    tries = 820_356_608L,
-                    elapsedSeconds = 21.4,
+                    tries = openingTries,
+                    elapsedSeconds = openingElapsed,
+                    triesPerSecond = 83_900_000.0,
                     foundBy = null,
                 ),
             )
+        }
         VaultCatalogPage.Sending -> vault(VaultSamples.status(VaultStatus.Stage.Sending, now, data = data))
         VaultCatalogPage.MovingOut -> vault(VaultSamples.status(VaultStatus.Stage.MovingOut, now, data = data))
         VaultCatalogPage.MovedOut -> vault(VaultSamples.status(VaultStatus.Stage.MovedOut, now, data = data))
@@ -293,6 +297,8 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     var inHeight by remember { mutableStateOf<Long?>(null) }
     var sentAt by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var search by remember { mutableStateOf<VaultSearchBoard?>(null) }
+    var pausedTries by remember { mutableStateOf<Long?>(null) }
+    var priorElapsed by remember { mutableStateOf(0.0) }
     var clock by remember { mutableStateOf<Job?>(null) }
     var visit by remember { mutableIntStateOf(0) }
     val blocksAt = remember { mutableStateMapOf<Long, Long>() }
@@ -337,6 +343,7 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
     val sample = VaultSamples.status(current, now, tip = tip, data = CatalogDataStore.data).let { status ->
         status.copy(
             payment = status.payment?.copy(sentAtMillis = sentAt),
+            pausedTries = pausedTries.takeIf { current == VaultStatus.Stage.Protected },
             inHeight = inHeight,
             outHeight = tip.takeIf { current == VaultStatus.Stage.MovedOut },
         )
@@ -356,10 +363,20 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
                 run {
                     val laneCount = Runtime.getRuntime().availableProcessors().coerceIn(4, 8)
                     val lanes = IntArray(laneCount)
+                    val resumedFrom = pausedTries ?: 0L
+                    val resumedElapsed = priorElapsed
                     var tries = 0L
                     val startedAt = System.currentTimeMillis()
-                    search = VaultSearchBoard(lanes = lanes.toList(), tries = 0L, elapsedSeconds = 0.0, foundBy = null)
-                    stage = VaultStatus.Stage.Opening(tries)
+                    search = VaultSearchBoard(
+                        lanes = lanes.toList(),
+                        tries = 0L,
+                        resumedFrom = resumedFrom,
+                        elapsedSeconds = 0.0,
+                        priorElapsedSeconds = resumedElapsed,
+                        triesPerSecond = 83_900_000.0,
+                        foundBy = null,
+                    )
+                    stage = VaultStatus.Stage.Opening(resumedFrom)
                     repeat(24) { step ->
                         delay(180)
                         val idx = step % laneCount
@@ -370,19 +387,29 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
                         search = VaultSearchBoard(
                             lanes = lanes.toList(),
                             tries = tries,
+                            resumedFrom = resumedFrom,
                             elapsedSeconds = elapsed,
+                            priorElapsedSeconds = resumedElapsed,
+                            triesPerSecond = 83_900_000.0,
                             foundBy = null,
                         )
-                        stage = VaultStatus.Stage.Opening(tries)
+                        stage = VaultStatus.Stage.Opening(resumedFrom + tries)
                     }
                     val winner = laneCount / 2
                     lanes[winner] += 1
+                    pausedTries = null
+                    priorElapsed = 0.0
                     search = VaultSearchBoard(
                         lanes = lanes.toList(),
                         tries = tries,
+                        resumedFrom = resumedFrom,
                         elapsedSeconds = (System.currentTimeMillis() - startedAt) / 1000.0,
+                        priorElapsedSeconds = resumedElapsed,
+                        triesPerSecond = 83_900_000.0,
                         foundBy = winner,
                     )
+                    stage = VaultStatus.Stage.Sending
+                    delay(600)
                     sentAt = System.currentTimeMillis() - 60_000L
                     stage = VaultStatus.Stage.MovingOut
                     delay(4_000)
@@ -397,6 +424,11 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
             },
             onCancel = {
                 clock?.cancel()
+                val active = search
+                if (active != null && active.totalTries > 0L) {
+                    pausedTries = active.totalTries
+                    priorElapsed = active.totalElapsedSeconds
+                }
                 search = null
                 stage = VaultStatus.Stage.Protected
             },
@@ -404,6 +436,8 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
                 if (current == VaultStatus.Stage.MovedOut) {
                     clock?.cancel()
                     search = null
+                    pausedTries = null
+                    priorElapsed = 0.0
                     stage = null
                 } else {
                     visit += 1

@@ -34,6 +34,8 @@ import java.util.Currency
 import java.util.Locale
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.FlowSheetTitle
 import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
@@ -55,17 +57,20 @@ fun CurrencyPickerSheet(
     settingsManager: SettingsManager,
     priceService: PriceService,
     onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     val settings by settingsManager.state.collectAsState()
     val price by priceService.state.collectAsState()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val dismiss = rememberSheetDismissAction(sheetState)
+    val haptics = rememberWalletHaptics()
     val fiatOn = settings.showFiatBalance
 
     CashuModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetGesturesEnabled = !dismiss.isDismissing,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
     ) {
         Column(modifier = Modifier.navigationBarsPadding()) {
             FlowSheetTitle(title = "Currency")
@@ -84,6 +89,7 @@ fun CurrencyPickerSheet(
                             )
                         },
                         onClick = {
+                            if (fiatOn) haptics.perform(WalletHaptic.Selection)
                             dismiss {
                                 settingsManager.setShowFiatBalance(false)
                                 priceService.syncFromSettings(refresh = false)
@@ -93,10 +99,11 @@ fun CurrencyPickerSheet(
                     )
                 }
                 items(SettingsManager.supportedFiatCurrencies, key = { it }) { code ->
+                    val isSelected = fiatOn && settings.bitcoinPriceCurrency == code
                     CurrencyRow(
                         title = code,
                         subtitle = currencyDisplayName(code),
-                        selected = fiatOn && settings.bitcoinPriceCurrency == code,
+                        selected = isSelected,
                         leading = {
                             Text(
                                 text = currencySymbol(code),
@@ -105,6 +112,7 @@ fun CurrencyPickerSheet(
                             )
                         },
                         onClick = {
+                            if (!isSelected) haptics.perform(WalletHaptic.Selection)
                             dismiss {
                                 settingsManager.setShowFiatBalance(true)
                                 settingsManager.setBitcoinPriceCurrency(code)

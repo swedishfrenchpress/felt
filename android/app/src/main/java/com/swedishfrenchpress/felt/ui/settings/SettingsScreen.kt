@@ -1,9 +1,12 @@
 package com.swedishfrenchpress.felt.ui.settings
 
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import com.swedishfrenchpress.felt.ui.components.BarTitle
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
-import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import com.swedishfrenchpress.felt.ui.components.animatedBlur
+import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.PaddingValues
@@ -61,7 +64,9 @@ import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastControlle
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
+import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 /**
@@ -114,6 +119,19 @@ fun SettingsScreen(
     var appIconSheetOpen by remember { mutableStateOf(false) }
     var notificationsSheetOpen by remember { mutableStateOf(false) }
     var appLockSheetOpen by remember { mutableStateOf(false) }
+    var sheetBackdropVisible by remember { mutableStateOf(false) }
+    val anySheetOpen = currencyPickerOpen || networkPickerOpen || appIconSheetOpen ||
+        notificationsSheetOpen || appLockSheetOpen || confirmDelete
+    LaunchedEffect(anySheetOpen) { sheetBackdropVisible = anySheetOpen }
+    val reducedMotion = rememberReducedMotion()
+    val sheetBackdropBlur = animateDpAsState(
+        targetValue = if (sheetBackdropVisible && !reducedMotion) 2.dp else 0.dp,
+        animationSpec = tween(
+            durationMillis = if (sheetBackdropVisible) 180 else 30,
+            easing = CashuMotion.StrongEaseOut,
+        ),
+        label = "settings-sheet-backdrop-blur",
+    )
     // A row that opens a page, a sheet or the delete confirmation answers
     // with the selection tick, as iOS's Settings rows do.
     val haptics = rememberWalletHaptics()
@@ -128,13 +146,14 @@ fun SettingsScreen(
         snackbarHost = { SnackbarHost(snackbar) },
         modifier = Modifier
             .testTag(UiTestTags.SettingsScreen)
+            .animatedBlur(sheetBackdropBlur)
             .padding(contentPadding)
             // The shell scaffold's padding already carries the status-bar inset;
             // consume it so the nested TopAppBar doesn't apply it a second time.
             .consumeWindowInsets(contentPadding),
         topBar = {
             CenterAlignedTopAppBar(
-                expandedHeight = TabTopBarHeight,
+                expandedHeight = compactTopBarHeight(),
                 title = { BarTitle("Settings") },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -159,7 +178,7 @@ fun SettingsScreen(
             onAppLock = ticking { appLockSheetOpen = true },
             onOpenServer = ticking(onOpenServer),
             onNetwork = ticking { networkPickerOpen = true },
-            onCheckForUpdates = {
+            onCheckForUpdates = ticking {
                 if (updateState.availableUpdate != null) {
                     appUpdateManager.presentAvailableUpdate()
                 } else {
@@ -178,6 +197,7 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             priceService = priceService,
             onDismiss = { currencyPickerOpen = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
         )
     }
 
@@ -188,6 +208,7 @@ fun SettingsScreen(
             // The sheet stays open, so the check moving to the network shows.
             onSelect = { network ->
                 if (network != (pendingNetwork ?: settings.network)) {
+                    haptics.perform(WalletHaptic.Selection)
                     pendingNetwork = network
                     walletManager.launch {
                         try {
@@ -200,15 +221,24 @@ fun SettingsScreen(
                 }
             },
             onDismiss = { networkPickerOpen = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
         )
     }
 
     if (appIconSheetOpen) {
-        AppIconSheet(settingsManager = settingsManager, onDismiss = { appIconSheetOpen = false })
+        AppIconSheet(
+            settingsManager = settingsManager,
+            onDismiss = { appIconSheetOpen = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
+        )
     }
 
     if (notificationsSheetOpen) {
-        NotificationsSheet(settingsManager = settingsManager, onDismiss = { notificationsSheetOpen = false })
+        NotificationsSheet(
+            settingsManager = settingsManager,
+            onDismiss = { notificationsSheetOpen = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
+        )
     }
 
     if (appLockSheetOpen) {
@@ -216,6 +246,7 @@ fun SettingsScreen(
             settingsManager = settingsManager,
             appLockManager = appLockManager,
             onDismiss = { appLockSheetOpen = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
         )
     }
 
@@ -230,6 +261,7 @@ fun SettingsScreen(
                 deletion.submit()
             },
             onDismiss = { confirmDelete = false },
+            onBackdropVisibilityChanged = { sheetBackdropVisible = it },
         )
     }
 }
@@ -365,7 +397,8 @@ internal fun SettingsList(
                 leadingIcon = Icons.Outlined.SystemUpdate,
                 loading = checkingForUpdates,
                 trailingValue = availableUpdateVersion,
-                showChevron = availableUpdateVersion != null,
+                opensSheet = availableUpdateVersion != null,
+                showChevron = false,
                 onClick = onCheckForUpdates,
                 modifier = Modifier.testTag(UiTestTags.SettingsCheckForUpdates),
             )
@@ -396,6 +429,7 @@ internal fun SettingsList(
                 enabled = !deleting,
                 tint = MaterialTheme.colorScheme.error,
                 showChevron = false,
+                destructive = true,
             )
         }
 

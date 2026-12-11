@@ -18,7 +18,10 @@ enum class AppIconChoice(val rawValue: String, val title: String, internal val a
     Halftone("halftone", "Halftone", "LauncherHalftone");
 
     companion object {
-        fun fromRaw(raw: String?): AppIconChoice? = entries.firstOrNull { it.rawValue == raw }
+        fun fromRaw(raw: String?): AppIconChoice? = when (raw) {
+            "night" -> Goth
+            else -> entries.firstOrNull { it.rawValue == raw }
+        }
     }
 }
 
@@ -63,10 +66,10 @@ object AppIconSwitcher {
 
     /**
      * If no launcher alias is enabled (for example after an update retires an
-     * alias that was active), restores the default one so the app stays on the
-     * home screen. A no-op on normal launches.
+     * alias that was active), restores [fallback] so the app stays on the
+     * home screen with the chosen icon. A no-op on normal launches.
      */
-    fun ensureOneEnabled(context: Context) {
+    fun ensureOneEnabled(context: Context, fallback: AppIconChoice = AppIconChoice.Standard) {
         runCatching {
             val pm = context.packageManager
             val anyEnabled = AppIconChoice.entries.any { choice ->
@@ -76,7 +79,7 @@ object AppIconSwitcher {
                     else -> false
                 }
             }
-            if (!anyEnabled) apply(context, AppIconChoice.Standard)
+            if (!anyEnabled) apply(context, fallback)
         }
     }
 

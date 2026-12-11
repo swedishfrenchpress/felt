@@ -22,7 +22,7 @@ fun KeepAwakeWhileVaultSearches(vaultManager: VaultManager) {
     // recomposes nothing here.
     val searching by remember(vaultManager) {
         vaultManager.state.map { it.isSearching }.distinctUntilChanged()
-    }.collectAsState(initial = vaultManager.state.value.isSearching)
+    }.collectAsState(initial = false)
     KeepScreenOn(enabled = searching)
 }
 

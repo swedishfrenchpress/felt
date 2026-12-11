@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -41,6 +42,8 @@ fun SelectionRow(
      * line up whichever row is chosen.
      */
     trailingValue: String? = null,
+    titleWeight: FontWeight? = null,
+    reservesCheckSpace: Boolean = false,
 ) {
     val contentAlpha = if (enabled) 1f else 0.38f
     Row(
@@ -65,7 +68,7 @@ fun SelectionRow(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyLarge,
+                style = if (titleWeight != null) MaterialTheme.typography.bodyLarge.copy(fontWeight = titleWeight) else MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurface.copy(alpha = contentAlpha),
             )
             if (description != null) {
@@ -84,7 +87,7 @@ fun SelectionRow(
                 maxLines = 1,
             )
         }
-        if (selected || trailingValue != null) {
+        if (selected || trailingValue != null || reservesCheckSpace) {
             Icon(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,

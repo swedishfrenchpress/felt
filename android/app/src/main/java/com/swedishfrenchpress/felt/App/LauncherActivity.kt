@@ -5,13 +5,14 @@ import android.content.Intent
 import android.os.Bundle
 
 /**
- * What the home screen icon opens. Both icons (`LauncherBlocks` and
- * `LauncherTulip`, see AppIconSwitcher) point here, and this hands the launch
- * straight to [MainActivity] in felt's own task, then closes.
+ * What the home screen icon opens. Every `<activity-alias>` in `AppIconSwitcher`
+ * points here, and this hands the launch straight to [MainActivity] in felt's
+ * own task, then closes.
  *
- * Android closes a task whose launch entry is turned off. If the icon opened
- * MainActivity directly, changing the theme, which turns the old icon off,
- * would close felt. Started from here, felt's task never depends on an icon.
+ * Android closes a task whose launch entry is turned off. If an icon opened
+ * MainActivity directly, switching icons in Settings, which turns the old
+ * alias off, would close felt. Started from here, felt's task never depends
+ * on an icon alias.
  */
 class LauncherActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
