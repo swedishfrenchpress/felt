@@ -8,7 +8,7 @@
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
-<meta name="description" content="How felt's Bitcoin PQSB vault works: a lock of 79 hash-locked secrets on Bitcoin today, its two levels, and a Nerd mode in Espresso Systems' own terms.">
+<meta name="description" content="How felt's Bitcoin PQSB vault works: a lock of 79 hash-locked secrets on Bitcoin today at level 80, and a Nerd mode in Espresso Systems' own terms.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="canonical" href="https://feltwallet.com/quantum-vault/pqsb">
@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="felt">
 <meta property="og:url" content="https://feltwallet.com/quantum-vault/pqsb">
 <meta property="og:title" content="How Bitcoin PQSB works: felt">
-<meta property="og:description" content="How felt's Bitcoin PQSB vault works: a lock of 79 hash-locked secrets on Bitcoin today, its two levels, and a Nerd mode in Espresso Systems' own terms.">
+<meta property="og:description" content="How felt's Bitcoin PQSB vault works: a lock of 79 hash-locked secrets on Bitcoin today at level 80, and a Nerd mode in Espresso Systems' own terms.">
 <meta property="og:image" content="https://feltwallet.com/img/og.png?v=4">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -26,7 +26,7 @@
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=4">
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
-<link rel="stylesheet" href="/styles.css?v=86">
+<link rel="stylesheet" href="/styles.css?v=87">
 <script>
   document.documentElement.classList.add("js");
   // The Tulip theme, before first paint: kept from the last page or visit,
@@ -95,7 +95,7 @@
 
             <article class="beat" data-beat="2">
               <h2>Your phone finds the 9 secrets that fit.</h2>
-              <p class="lede">To open the vault, your phone hashes millions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
+              <p class="lede">To open the vault, your phone hashes billions of candidates across its cores until 9 of the 79 secrets match that exact spend. Only this wallet knows them.</p>
               <div class="unlock-meter" id="unlock-meter" aria-hidden="true">
                 <div class="unlock-strip" id="unlock-strip"></div>
                 <div class="unlock-readout">
@@ -150,7 +150,7 @@
             <video muted playsinline preload="auto" poster="/media/vault-seal.jpg" width="720" height="720" aria-label="The vault block confirming through four blocks and morphing into the 79-cell padlock grid">
               <source src="/media/vault-seal.mp4" type="video/mp4">
             </video>
-            <video muted playsinline preload="auto" poster="/media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching millions of tries until nine cells light green">
+            <video muted playsinline preload="auto" poster="/media/vault-unlock.jpg" width="720" height="720" aria-label="Unlocking the vault: the 79-cell grid searching billions of tries until nine cells light green">
               <source src="/media/vault-unlock.mp4" type="video/mp4">
             </video>
             <video muted playsinline preload="auto" poster="/media/vault-out.jpg" width="720" height="720" aria-label="The unlocked bitcoin confirming in a green block and settling back into the wallet">
@@ -164,8 +164,8 @@
 
   <section class="wrap how" id="how">
     <div class="how-head">
-      <p class="say-simple">Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Your phone searches until it finds one. How long that takes depends on the level.</p>
-      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt offers it at level 72, its default, and at level 80.</p>
+      <p class="say-simple">Its script commits to 79 secrets, and a spend must reveal the nine that happen to fit that exact transaction. Your phone searches until it finds one, at Espresso Systems' default level of 80 bits.</p>
+      <p class="say-deep">The same lock in Espresso Systems' own terms. Their paper calls it PQSB-segwit and their repository SegWit PQSB: a P2WSH lock with pins. felt uses it at level 80, Espresso's default.</p>
       <button type="button" class="nerd" id="nerd-toggle" aria-pressed="false" aria-controls="deep">
         <span class="nerd-nine" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span>
         <span>Nerd mode</span>
@@ -174,43 +174,28 @@
     </div>
 
     <div class="simple" id="simple">
-      <div class="seg" role="group" aria-label="Security level">
-        <button type="button" data-level="72" aria-pressed="true">Level 72, felt's default</button>
-        <button type="button" data-level="80" aria-pressed="false">Level 80</button>
-      </div>
       <div class="vcard deck">
-        <div class="stack">
-          <figure class="clip on" data-l="72"><video muted loop playsinline preload="none" poster="/media/search-72.jpg" width="690" height="1080" aria-label="felt's search at level 72: the vault's grid flickers, six lanes fill, then nine cells turn green"><source src="/media/search-72.mp4" type="video/mp4"></video></figure>
-          <figure class="clip" data-l="80"><video muted loop playsinline preload="none" poster="/media/search-80.jpg" width="690" height="1080" aria-label="felt's search at level 80: six lanes fill many times over before nine cells turn green"><source src="/media/search-80.mp4" type="video/mp4"></video></figure>
-        </div>
+        <figure class="clip"><video muted loop playsinline preload="none" poster="/media/search-80.jpg" width="690" height="1080" aria-label="felt's search at level 80: the vault's grid flickers while the cores search before nine cells turn green"><source src="/media/search-80.mp4" type="video/mp4"></video></figure>
         <div class="readout">
-          <div class="stack">
-            <div data-l="72" class="on"><h2>felt's default: a short search.</h2><p>Lighter than the design's authors advise for real value. You choose the level before you move bitcoin in, and it stays with that vault.</p></div>
-            <div data-l="80"><h2>Level 80: far harder to forge while a spend waits, slower to open.</h2><p>The least the design's authors advise for a vault holding real value. felt offers it too, and you can pause the search and pick it up later.</p></div>
+          <div>
+            <h2>Level 80: Espresso's default.</h2>
+            <p>The least the design's authors advise for a vault holding real value. Opening takes minutes, and you can pause the search and pick it up later.</p>
           </div>
           <div class="pairfig">
             <div>
               <p>A thief's chance each try, once your spend is public, at most</p>
-              <div class="stack">
-                <div data-l="72" class="on"><p class="fig">1 in 2<sup>72</sup></p><p class="tiny">4.7 sextillion</p></div>
-                <div data-l="80"><p class="fig">1 in 2<sup>80</sup></p><p class="tiny">1.2 septillion</p></div>
-              </div>
+              <p class="fig">1 in 2<sup>80</sup></p>
+              <p class="tiny">1.2 septillion</p>
             </div>
             <div>
               <p>Your phone's tries, on average</p>
-              <div class="stack">
-                <div data-l="72" class="on"><p class="fig">14.5 <small>million</small></p><p class="tiny">Estimated under a second on an iPhone</p></div>
-                <div data-l="80"><p class="fig">3.7 <small>billion</small></p><p class="tiny">Estimated a minute and a half on average on an iPhone</p></div>
-              </div>
+              <p class="fig">3.7 <small>billion</small></p>
+              <p class="tiny">Estimated a minute and a half on average on an iPhone</p>
             </div>
-          </div>
-          <div class="times">
-            <div class="g256" id="g256" role="img" aria-label="256 squares: one lit at level 72, all lit at level 80"></div>
-            <p class="tiny">One square is the work at level 72. Level 80 is all 256 of them, for your phone and for a thief.</p>
           </div>
         </div>
       </div>
-      <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 72 search is slowed at the start and the level 80 search is cut short. An iPhone's own times have not been measured.</p>
+      <p class="tiny recorded">Recorded from the app in the iPhone Simulator on a Mac, so the seconds on screen are the Mac's. The level 80 search is cut short. An iPhone's own times have not been measured.</p>
       <div class="under">
         <div class="prose">
           <h2>Forging the signature is not enough.</h2>
@@ -284,7 +269,7 @@
               <tr><td><var>T</var></td><td><var>A</var></td><td><var>z<sub>ℓ</sub></var></td></tr>
             </tbody>
           </table>
-          <p class="tiny">The short signature <var>T</var> must have an exact length of <var>D</var> bytes. With <var>b</var> = <var>D</var> − 28 and <var>L</var> = 2<sup>8<var>b</var>−1</sup> − 1, the distance test at a limit of <var>D</var> bytes passes with probability <var>p<sub>D</sub></var> = 4<var>L</var>/<var>q</var>: about 2<sup>−7</sup> at 59 bytes, and 2<sup>−23</sup> at 57, felt's first position.</p>
+          <p class="tiny">The short signature <var>T</var> must have an exact length of <var>D</var> bytes. With <var>b</var> = <var>D</var> − 28 and <var>L</var> = 2<sup>8<var>b</var>−1</sup> − 1, the distance test at a limit of <var>D</var> bytes passes with probability <var>p<sub>D</sub></var> = 4<var>L</var>/<var>q</var>: about 2<sup>−7</sup> at 59 bytes, and 2<sup>−31</sup> at 56, felt's first position.</p>
           <p class="tiny">Script cannot see the first number inside <var>T</var>, so a forger may supply another. Lemma 1 bounds what that buys: acceptance at most <var>p<sub>D</sub></var> + <var>Δ<sub>D</sub></var>, with <var>Δ</var><sub>59</sub> ≈ 2<sup>−82.30</sup>.</p>
         </div>
       </article>
@@ -302,8 +287,8 @@
           <p class="eq"><var>W</var> = 78×75×72×69×71×70×69×68×67 ≈ 2<sup>55.33</sup></p>
           <p class="tiny">Success of one nonce, with <var>a<sub>ℓ</sub></var> = <var>p<sub>D</sub></var> − <var>p</var><sub><var>D</var>−1</sub>, and <var>f</var> ≈ 0.95 the fraction with at most 120 arrangements</p>
           <p class="eq"><var>θ</var> ≈ <var>f</var> <var>W</var> ∏ <var>a<sub>ℓ</sub></var></p>
-          <p class="tiny">Expected nonces at level 72</p>
-          <p class="fig"><var>Q</var><sub>nonce</sub> = 1/<var>θ</var> ≈ 2<sup>23.79</sup></p>
+          <p class="tiny">Expected nonces at level 80</p>
+          <p class="fig"><var>Q</var><sub>nonce</sub> = 1/<var>θ</var> ≈ 2<sup>31.79</sup></p>
         </div>
       </article>
 
@@ -319,9 +304,9 @@
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 6.3, 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
         </div>
         <div class="show">
-          <div class="bits" id="bits" role="img" aria-label="79 squares of bits: 23 from the first position and 7 from each of the other eight, with about 7 taken off for the 120 arrangements"></div>
-          <p class="fig">72.09 <small>bits at level 72</small></p>
-          <p class="tiny">One square is a bit. 23 come from the first position (the top rows) and 7 from each of the other eight. The forger's 120 arrangements take off about 6.9 bits, shown as seven faded squares. The bound's second term is far smaller.</p>
+          <div class="bits" id="bits" role="img" aria-label="87 squares of bits: 31 from the first position and 7 from each of the other eight, with about 7 taken off for the 120 arrangements"></div>
+          <p class="fig">80.09 <small>bits at level 80</small></p>
+          <p class="tiny">One square is a bit. 31 come from the first position (the top rows) and 7 from each of the other eight. The forger's 120 arrangements take off about 6.9 bits, shown as seven faded squares. The bound's second term is far smaller.</p>
         </div>
       </article>
 
@@ -335,7 +320,7 @@
             <thead><tr><th>Level</th><th>Forger's bound a try</th><th>Signer's tries</th><th>Lengths of <var>T</var></th><th>Positions</th><th>Commitments</th><th>Pins</th></tr></thead>
             <tbody>
               <tr><td>64</td><td>2<sup>−64.09</sup></td><td>2<sup>15.79</sup></td><td>58, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
-              <tr class="ours"><td>72, felt's default</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
+              <tr><td>72</td><td>2<sup>−72.09</sup></td><td>2<sup>23.79</sup></td><td>57, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
               <tr class="ours"><td>80, felt</td><td>2<sup>−80.09</sup></td><td>2<sup>31.79</sup></td><td>56, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
               <tr><td>87</td><td>2<sup>−87.00</sup></td><td>2<sup>37.79</sup></td><td>55, then 7 of 59</td><td>8</td><td>88</td><td>6</td></tr>
               <tr><td>88</td><td>2<sup>−88.09</sup></td><td>2<sup>39.79</sup></td><td>55, then 8 of 59</td><td>9</td><td>79</td><td>4</td></tr>
@@ -344,7 +329,7 @@
           </table>
         </div>
         <div class="words">
-          <p>Espresso's repository says "New vaults start at 80 bits for SegWit" and "for SegWit with real value choose 80 bits or more". The paper's tables of SegWit parameters list 80.09, 88.09 and 91.42 bits. Level 72 is in its appendix E, and in the repository: level 80's layout with a first length of 57 bytes. Their Lean files check its target of 72.093 bits. pins.md lists levels 64 and 72 under "What is open": the figures are counted and tested, but, unlike 64, 72 had not been spent on regtest at its real lengths. felt has since spent one on mainnet, in block 978,959.</p>
+          <p>Espresso's repository says "New vaults start at 80 bits for SegWit" and "for SegWit with real value choose 80 bits or more". The paper's tables of SegWit parameters list 80.09, 88.09 and 91.42 bits. felt uses level 80, Espresso's default.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, section 6.4 and appendix E</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/pins.md">pins.md</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/README.md">Repository README</a></p>
         </div>
       </article>
@@ -384,11 +369,11 @@ OP_CHECKSIGVERIFY</code></pre>
         <div class="words"><h2>At rest, in flight, and quantum.</h2></div>
         <div class="three">
           <div><h3>At rest</h3><p class="fig">about 150 <small>bits</small></p><p>Until the owner spends, no opening is public. A forger would have to find preimages of 160-bit hashes. That is the paper's figure for the lock; felt works each vault's secrets out from your 12 words, which carry 128 bits.</p></div>
-          <div><h3>In flight</h3><p class="fig">72 <small>or 80 bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
+          <div><h3>In flight</h3><p class="fig">80 <small>bits, for felt</small></p><p>The forgery target applies between broadcast and confirmation, about ten minutes on average, unless miners delay the spend or the chain is reorganised. A P2WSH output shows only a hash of the script, so no trial can be computed before the spend reveals it.</p></div>
           <div><h3>Quantum</h3><p class="fig">about 2<sup><var>β</var>/2</sup></p><p>Shor's algorithm breaks the ordinary signature. Against the search, the best known quantum attack is Grover's: about that many evaluations at a target of <var>β</var> bits, run one after another. The level figures are classical.</p></div>
         </div>
         <div class="words">
-          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 72 and 80 are both below 90.</p>
+          <p>The spend also carries an ordinary ECDSA signature, so it is secure if either the hash-based construction or ECDSA is unforgeable. The paper writes that "A classical security level of about 90 bits may be enough for some Bitcoin uses" and that "We have not formally established when a security level is sufficient for Bitcoin. That needs further study." felt's 80 is below 90.</p>
           <p class="src"><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/Paper/introspection-pqsb.pdf">Paper, sections 1 and 8.3</a><a href="https://github.com/EspressoSystems/PQSB/blob/4fac166/pqai-btc-everything/implementation-app/docs/security.md">security.md</a></p>
         </div>
       </article>
@@ -493,54 +478,32 @@ OP_CHECKSIGVERIFY</code></pre>
     addEventListener("resize", set);
   })();
 
-  // How the vault works: the level switch, its two recordings, and Nerd mode.
+  // How the vault works: the level 80 recording and Nerd mode.
   (function () {
     var how = document.getElementById("how"), nerd = document.getElementById("nerd-toggle");
     if (!how || !nerd) return;
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var seg = [].slice.call(how.querySelectorAll("[data-level]"));
-    var panes = [].slice.call(how.querySelectorAll("[data-l]"));
-    var videos = [].slice.call(how.querySelectorAll("video"));
-    var level = "72", seen = false;
+    var video = how.querySelector(".deck video");
+    var seen = false;
 
-    // Only the chosen level's recording plays, and only while it is on screen.
-    function play(restart) {
-      videos.forEach(function (v) {
-        var on = v.parentNode.dataset.l === level;
-        if (on && seen && !still.matches) {
-          if (restart) v.currentTime = 0;
-          var p = v.play(); if (p && p.catch) p.catch(function () {});
-        } else v.pause();
-      });
+    // Play the recording only while it is on screen.
+    function play() {
+      if (!video) return;
+      if (seen && !still.matches) {
+        var p = video.play(); if (p && p.catch) p.catch(function () {});
+      } else video.pause();
     }
-    if ("IntersectionObserver" in window) {
-      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; play(false); }, { threshold: 0.2 })
+    if ("IntersectionObserver" in window && video) {
+      new IntersectionObserver(function (e) { seen = e[0].isIntersecting; play(); }, { threshold: 0.2 })
         .observe(how.querySelector(".deck"));
     }
-
-    // 256 squares: one at level 72, all of them at level 80.
-    var g256 = document.getElementById("g256"), squares = [];
-    for (var i = 0; i < 256; i++) {
-      var s = document.createElement("i");
-      if (!i) s.className = "on";
-      g256.appendChild(s); squares.push(s);
-    }
-    seg.forEach(function (b) {
-      b.addEventListener("click", function () {
-        if (b.dataset.level === level) return;
-        level = b.dataset.level;
-        seg.forEach(function (x) { x.setAttribute("aria-pressed", String(x === b)); });
-        panes.forEach(function (x) { x.classList.toggle("on", x.dataset.l === level); });
-        squares.forEach(function (x, j) { x.classList.toggle("on", level === "80" || j === 0); });
-        play(true);
-      });
-    });
+    if (still.addEventListener) still.addEventListener("change", play);
 
     // The pool, drawn by the lock's own rule. A position takes the commitment at
     // place j out of the pool; the i-th pinned position then also takes the i-th
     // commitment below the one just removed.
     var pool = document.getElementById("pool"), cells = [], timers = [];
-    for (i = 0; i < 79; i++) { var c = document.createElement("i"); pool.appendChild(c); cells.push(c); }
+    for (var i = 0; i < 79; i++) { var c = document.createElement("i"); pool.appendChild(c); cells.push(c); }
     function draw() {
       var left = cells.map(function (_, k) { return k; }), steps = [];
       for (var l = 1; l <= 9; l++) {
@@ -558,13 +521,13 @@ OP_CHECKSIGVERIFY</code></pre>
     }
     document.getElementById("draw").addEventListener("click", draw);
 
-    // Bits of the forgery target at level 72: 23 from the first position, 7 from
+    // Bits of the forgery target at level 80: 31 from the first position, 7 from
     // each of the other eight, less 6.9 for the 120 arrangements.
     var bits = document.getElementById("bits");
-    for (i = 0; i < 79; i++) {
+    for (i = 0; i < 87; i++) {
       var bit = document.createElement("i");
-      if (i < 23) bit.className = "first";
-      if (i >= 72) bit.className = "given";
+      if (i < 31) bit.className = "first";
+      if (i >= 80) bit.className = "given";
       bits.appendChild(bit);
     }
 
@@ -573,16 +536,21 @@ OP_CHECKSIGVERIFY</code></pre>
       how.classList.toggle("is-deep", on);
       nerd.setAttribute("aria-pressed", String(on));
       if (on) draw();
-      if (on && !still.matches) {
-        // The nine scramble, then settle.
-        nine.forEach(function (x) {
-          if (x.animate) x.animate(
-            [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
-            { duration: 280, delay: Math.random() * 80, fill: "backwards" });
-        });
+      if (on) {
         var deep = document.getElementById("deep");
-        if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
-          { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        if (still.matches) {
+          if (deep.animate) deep.animate([{ opacity: 0 }, { opacity: 1 }],
+            { duration: 200, easing: "ease" });
+        } else {
+          // The nine scramble, then settle.
+          nine.forEach(function (x) {
+            if (x.animate) x.animate(
+              [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
+              { duration: 280, delay: Math.random() * 80, fill: "backwards" });
+          });
+          if (deep.animate) deep.animate([{ opacity: 0, transform: "translateY(8px)" }, { opacity: 1, transform: "none" }],
+            { duration: 260, easing: "cubic-bezier(0.23, 1, 0.32, 1)" });
+        }
       }
       if (remember) { try { history.replaceState(null, "", on ? "#nerd" : "#how"); } catch (e) {} }
     }
@@ -675,7 +643,7 @@ OP_CHECKSIGVERIFY</code></pre>
           c.classList.toggle("hit", isWin);
           c.style.opacity = isWin ? "1" : "0.14";
         });
-        unlockTries.textContent = "14.5M tries";
+        unlockTries.textContent = "3.7B tries";
         unlockStatus.textContent = "9 of 79 found";
         unlockStatus.classList.add("found");
       } else {
@@ -684,16 +652,18 @@ OP_CHECKSIGVERIFY</code></pre>
         var skey = "S:" + stepKey;
         if (skey === lastUnlockKey) return;
         lastUnlockKey = skey;
-        var tries = Math.round(searchP * 14500000);
+        var tries = Math.round(searchP * 3700000000);
         uCells.forEach(function (c, i) {
           c.classList.remove("hit");
           var h = ((i * 2654435761) ^ (stepKey * 2246822519)) >>> 0;
           var active = (h % 13) === 0;
           c.style.opacity = searchP <= 0.01 ? "0.16" : (active ? "0.88" : "0.16");
         });
-        unlockTries.textContent = tries >= 1000000
-          ? (tries / 1000000).toFixed(1) + "M tries"
-          : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries"));
+        unlockTries.textContent = tries >= 1000000000
+          ? (tries / 1000000000).toFixed(1) + "B tries"
+          : (tries >= 1000000
+            ? Math.round(tries / 1000000) + "M tries"
+            : (tries === 1 ? "1 try" : (tries > 0 ? tries.toLocaleString("en-US") + " tries" : "0 tries")));
         unlockStatus.textContent = "Searching 79 secrets";
         unlockStatus.classList.remove("found");
       }

@@ -159,8 +159,6 @@ final class BombadilPlanner {
                 node.identifier == "settings-server" ||
                 node.identifier == "settings-backup" ||
                 node.identifier == "settings-app-lock" ||
-                node.identifier == "vault-level-72" ||
-                node.identifier == "vault-level-80" ||
                 node.identifier == "receive-copy" ||
                 node.identifier == "receive-new-address" {
                 weight *= (count == 0 ? 2.2 : 0.9)

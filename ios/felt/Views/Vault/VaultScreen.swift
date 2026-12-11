@@ -36,9 +36,7 @@ struct VaultScreen: View {
             } else {
                 VaultIntroView(
                     way: way,
-                    selectedLevel: vault.selectedLevel,
                     publicListURL: publicListURL,
-                    onSelectLevel: vault.selectLevel,
                     onMoveIn: moveIn,
                     onReceive: receive
                 )

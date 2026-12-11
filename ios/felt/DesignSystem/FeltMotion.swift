@@ -39,7 +39,13 @@ enum FeltMotion {
     static let searchGiveBack: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.28)
     /// Details for nerds on the grown search: the grid and words rise or
     /// settle on screen. A spring, so turning it back mid-way keeps its speed.
-    static let nerdRaise: Animation = .smooth(duration: 0.32)
+    static let nerdRaise: Animation = .smooth(duration: 0.26)
+    /// The two-tier search board fading up once the grid has started rising.
+    static let nerdBoardsIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.22).delay(0.08)
+    /// The Nerd switch arriving in the vault search bar once the card has grown.
+    static let nerdSwitchIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.20).delay(0.10)
+    /// A bottom-bar CTA trading places with the next stage's button.
+    static let actionSwap: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.18)
 
     /// An onboarding or restore step giving way to the next.
     static let stepSwap: Animation = .easeInOut(duration: 0.28)

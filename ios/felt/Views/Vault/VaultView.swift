@@ -97,18 +97,19 @@ struct VaultView: View {
                     // In once the card has mostly grown, out at once.
                     NerdSwitch(isOn: $nerdOn)
                         .transition(.asymmetric(
-                            insertion: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelIn.delay(0.2)),
-                            removal: .opacity.animation(FeltMotion.labelOut)
+                            insertion: (reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: 6)))
+                                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.nerdSwitchIn),
+                            removal: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelOut)
                         ))
                 }
                 // One button gives way to the next with a fade, never a cut:
-                // Cancel leaving as the spend is found most of all.
+                // Pause leaving as the spend is found most of all.
                 action
                     .opaqueInBar()
                     .id(actionKey)
-                    .transition(.opacity)
+                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.97)))
             }
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: actionKey)
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: actionKey)
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsSearch)
             .frame(maxWidth: .infinity)
             // Where the Receive and Send tabs put theirs: the page's own
@@ -120,23 +121,6 @@ struct VaultView: View {
         // The search stays on the vault screen, so the title stays too.
         .screenTitle("Quantum vault")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if status.level == .level80 {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Text("Level 80")
-                        .cashuText(.caption)
-                        .foregroundStyle(.secondary)
-                        .monospacedDigit()
-                        .lineLimit(1)
-                        .fixedSize()
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                        .background(Color(.secondarySystemFill), in: Capsule())
-                        .accessibilityLabel("Security level 80")
-                }
-                .withoutSharedBackground()
-            }
-        }
         .onChange(of: status.stage) { _, stage in
             if stage == .movingIn { heldMoveIn = true }
         }
@@ -364,7 +348,7 @@ struct VaultView: View {
             .accessibilityValue(isPreparingMoveBack ? "In progress" : "")
             .accessibilityIdentifier("vault-move-out")
         case .opening:
-            Button(status.level == .level80 ? "Pause" : "Cancel", role: .cancel, action: onCancel)
+            Button("Pause", role: .cancel, action: onCancel)
                 .flatSheetSecondaryButton()
                 .accessibilityIdentifier("vault-cancel")
         case .movingOut, .movedOut:

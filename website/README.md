@@ -49,10 +49,9 @@ is shown with recordings from the app. No build step.
   poster with Reduce Motion. `screen-espresso.mp4` is cut from the highlights
   Espresso take: the vault's "Checked by Espresso" and "Statistics for nerds",
   filled with Espresso's real listing for a mainnet vault.
-  `search-72.mp4` and `search-80.mp4` are the app's "Opening the vault" screen
-  at levels 72 and 80, cut from the highlights `search-levels` footage and made
-  in the iPhone Simulator on a Mac: the first half second of level 72 is played
-  four times slower, and level 80 is cut short. The page says so under them.
+  `search-80.mp4` is the app's "Opening the vault" screen at level 80, cut from
+  the highlights `search-levels` footage and made in the iPhone Simulator on a
+  Mac: the search is cut short. The page says so under it.
 - The vault page has a Nerd mode (also at `#nerd`). The home page's old
   links into it (`#how`, `#nerd` and the parts of Nerd mode), and `#story`,
   forward to the PQSB page before anything draws.

@@ -797,8 +797,7 @@ html:not(.js) .beat { grid-area: auto; }
   .scrub-block { transition: border-color 150ms ease, background-color 150ms ease; }
 }
 
-/* ── How it works: two levels you can switch between, and Nerd mode, the same
-   lock in Espresso's terms. */
+/* ── How it works: level 80, and Nerd mode, the same lock in Espresso's terms. */
 
 .how { padding-block: clamp(112px, 16vh, 180px) 0; }
 .how p, .how h2, .how h3 { margin: 0; text-wrap: pretty; }
@@ -838,15 +837,8 @@ html:not(.js) .beat { grid-area: auto; }
 .nerd[aria-pressed="true"] .nerd-track span { transform: translateX(16px); }
 
 .vcard { min-width: 0; background: #101012; border-radius: 28px; }
-.stack { display: grid; min-width: 0; }
-.stack > * { grid-area: 1 / 1; min-width: 0; opacity: 0; visibility: hidden; filter: blur(4px); transition: opacity 180ms var(--ease-out), filter 180ms var(--ease-out), visibility 0ms linear 180ms; }
-.stack > .on { opacity: 1; visibility: visible; filter: none; transition: opacity 240ms var(--ease-out), filter 240ms var(--ease-out); }
 
 .simple { display: grid; justify-items: center; padding-top: 28px; }
-.seg { display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 2px; padding: 3px; border-radius: 999px; background: rgba(118, 118, 128, 0.24); }
-.seg button { min-height: 36px; padding: 0 18px; border: 0; border-radius: 999px; background: transparent; color: var(--ink); font: 500 14px/1 var(--sans); cursor: pointer; transition: background-color 160ms ease, transform 160ms var(--ease-out); }
-.seg button[aria-pressed="true"] { background: #5b5b60; }
-.seg button:active { transform: scale(0.97); }
 .deck { width: 100%; margin-top: 28px; padding: clamp(18px, 4vw, 48px); display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: clamp(28px, 5vw, 72px); align-items: center; }
 .clip { margin: 0; padding: 18px 14px 10px; border-radius: 20px; background: #000; }
 .clip video { width: 100%; height: auto; aspect-ratio: 690 / 1080; }
@@ -855,10 +847,6 @@ html:not(.js) .beat { grid-area: auto; }
 .readout h2 + p { margin-top: 0.6em; }
 .pairfig { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
 .pairfig > div { display: grid; align-content: start; gap: 2px; }
-.times { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 24px; align-items: center; }
-.g256 { display: grid; grid-template-columns: repeat(16, 1fr); gap: 3px; width: 176px; }
-.g256 i { aspect-ratio: 1; border-radius: 28%; background: var(--ink); opacity: 0.13; transition: opacity 180ms var(--ease-out); }
-.g256 i.on { opacity: 0.9; }
 .simple .recorded { max-width: 44rem; margin-top: 14px; text-align: center; text-wrap: balance; }
 .simple .under { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: clamp(48px, 7vw, 96px); align-items: center; padding-top: clamp(64px, 10vh, 104px); }
 .simple .under h2 { color: var(--ink); }
@@ -958,17 +946,19 @@ html:not(.js) .beat { grid-area: auto; }
 
 #nerd-off { justify-self: center; }
 
-/* Without scripts: level 72, and no switches. */
-html:not(.js) .nerd, html:not(.js) .seg, html:not(.js) .g256 { display: none; }
+/* Without scripts: simple view, and no switches. */
+html:not(.js) .nerd { display: none; }
 
 @media (max-width: 760px) {
   .deck, .simple .under, .chap, .three { grid-template-columns: minmax(0, 1fr); }
   .deck .clip { width: min(100%, 300px); justify-self: center; }
-  .pairfig, .times { grid-template-columns: minmax(0, 1fr); }
+  .pairfig { grid-template-columns: minmax(0, 1fr); }
   .chap .eq { font-size: 15px; white-space: normal; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .stack > *, .stack > .on, .g256 i, .pool i, .nerd-track span { transition: none; filter: none; }
+  .pool i { transition: background-color 150ms ease; }
+  .nerd-track span { transition: none; }
+  .nerd:active, .vbtn:active { transform: none; }
 }
 
 /* ── Closing and footer */
@@ -1208,7 +1198,7 @@ html.tulip .asterisk { --red: var(--petal); }
    gaps are narrower than the app's, so this is as far as a bud can reach in
    its tightest grid, the Unlock strip, before its tip touches the bud above,
    where the two see-through shapes would show their overlap. */
-html.tulip :is(.exp-lock i, .exp-cells i, .x-cells i, .beat-cells i, .unlock-strip i, .nerd-nine i, .g256 i, .pool i, .legend i, .bits i, .scrub-block-dot) {
+html.tulip :is(.exp-lock i, .exp-cells i, .x-cells i, .beat-cells i, .unlock-strip i, .nerd-nine i, .pool i, .legend i, .bits i, .scrub-block-dot) {
   border-radius: 0;
   -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='17.5 8 29 36'%3E%3Cpath d='M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z'/%3E%3C/svg%3E") center / contain no-repeat;
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='17.5 8 29 36'%3E%3Cpath d='M18 14C17 33 23 44 32 44C41 44 47 33 46 14L39.5 21L32 8L24.5 21Z'/%3E%3C/svg%3E") center / contain no-repeat;

@@ -28,6 +28,9 @@ struct VaultSearchView: View {
     /// Nerd mode's two steps, kept apart so the boards never fade while the
     /// grid is still moving the other way.
     @State private var raised = false
+    /// Tracks the scroll container's bottom inset outside any animation so
+    /// toggling Nerd mode never animates layout padding during active hashing.
+    @State private var bottomInsetTrimmed = false
     @State private var boardsShown = false
     @State private var nerdRun = 0
     /// The speed as shown: rounded, and changed at most once a second.
@@ -44,7 +47,6 @@ struct VaultSearchView: View {
     private static let startOffset: CGFloat = 140
 
     private var isFound: Bool { board.isFound && revealsFound }
-    private var isLevel80: Bool { board.level == .level80 }
 
     var body: some View {
         ScrollView {
@@ -79,8 +81,8 @@ struct VaultSearchView: View {
             }
             .padding(.horizontal, 24)
             // The rise is drawn, not laid out: take the same room off the
-            // end, so scrolling to the bottom stops at the last line.
-            .padding(.bottom, 24 - (raised ? lift : 0))
+            // end without animating padding, so scrolling stops at the last line.
+            .padding(.bottom, 24 - (bottomInsetTrimmed ? lift : 0))
         }
         // It scrolls whenever it is taller than the screen: on a small phone
         // with the boards shown, they run on under the bar.
@@ -88,6 +90,7 @@ struct VaultSearchView: View {
         .accessibilityIdentifier("vault-search")
         .onAppear {
             raised = nerdOn
+            bottomInsetTrimmed = nerdOn
             boardsShown = nerdOn
             withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { grown = true }
         }
@@ -108,19 +111,23 @@ struct VaultSearchView: View {
     // MARK: Nerd mode
 
     private func turnNerd(_ on: Bool) {
+        var still = Transaction()
+        still.disablesAnimations = true
         if reduceMotion {
             // No movement: the grid and words take their place at once, and
             // only the boards fade.
-            var still = Transaction()
-            still.disablesAnimations = true
-            withTransaction(still) { raised = on }
+            withTransaction(still) {
+                raised = on
+                bottomInsetTrimmed = on
+            }
             withAnimation(FeltMotion.reducedFade) { boardsShown = on }
             return
         }
         if on {
             nerdRun += 1
+            withTransaction(still) { bottomInsetTrimmed = true }
             withAnimation(FeltMotion.nerdRaise) { raised = true }
-            withAnimation(FeltMotion.labelIn.delay(0.12)) { boardsShown = true }
+            withAnimation(FeltMotion.nerdBoardsIn) { boardsShown = true }
         } else {
             withAnimation(FeltMotion.labelOut) { boardsShown = false }
             nerdRun += 1
@@ -132,6 +139,9 @@ struct VaultSearchView: View {
         guard nerdRun > 0, !nerdOn, raised, !reduceMotion else { return }
         try? await Task.sleep(for: .milliseconds(120))
         guard !Task.isCancelled, !nerdOn else { return }
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { bottomInsetTrimmed = false }
         withAnimation(FeltMotion.nerdRaise) { raised = false }
     }
 
@@ -169,10 +179,10 @@ struct VaultSearchView: View {
             .cashuText(.body)
             .monospacedDigit()
 
-            // Reserve the longest line this level can say, so crossing the
+            // Reserve the longest line this screen can say, so crossing the
             // average or resuming never moves what is under it.
             ZStack {
-                Text(Self.longestStatus(level80: isLevel80, average: averageText)).hidden()
+                Text(Self.pastAverage).hidden()
                 Text(statusLine)
                     .foregroundStyle(.secondary)
                     .contentTransition(.opacity)
@@ -206,7 +216,6 @@ struct VaultSearchView: View {
     private var averageText: String { UInt64(board.expectedTries).millionsText }
 
     private var statusLine: String {
-        guard isLevel80 else { return "About \(averageText) on average. Keep felt open." }
         if Double(board.totalTries) > board.expectedTries { return Self.pastAverage }
         if board.resumedFrom > 0 {
             return "Resumed from \(board.resumedFrom.millionsText) tries. Keep felt open, or pause anytime."
@@ -216,30 +225,17 @@ struct VaultSearchView: View {
 
     private static let pastAverage = "Taking longer than usual, every try has the same odds. Safe to pause."
 
-    static func longestStatus(level80: Bool, average: String) -> String {
-        level80 ? pastAverage : "About \(average) on average. Keep felt open."
-    }
-
     // MARK: Boards
 
     @ViewBuilder
     private var boards: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if isLevel80 {
-                VaultTwoTierBoard(board: board, revealsFound: revealsFound)
-                Text("Each square above is one Level 72 search (14.5 million tries). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
-                    .cashuText(.metadata)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 12)
-            } else {
-                VaultSearchLanes(lanes: board.lanes, foundBy: revealsFound ? board.foundBy : nil)
-                Text("One lane for each of your iPhone's \(board.lanes.count) cores. Each square is 262,144 tries.")
-                    .cashuText(.metadata)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 14)
-            }
+            VaultTwoTierBoard(board: board, revealsFound: revealsFound)
+            Text("Each square above is \(UInt64(board.expectedTries / 256).millionsText) tries (256 squares for the average). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
+                .cashuText(.metadata)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.top, 12)
         }
     }
 
@@ -290,7 +286,7 @@ struct VaultSearchView: View {
 
 /// Level 80 Two-Tier search board:
 /// - Top tier: 32×8 = 256 rounded-cell macro ledger (each square = 1/256th of
-///   the Level 80 average, i.e. one Level 72 search ≈ 14.5M tries). Passes
+///   the Level 80 average, about 14.5M tries). Passes
 ///   past 256 step up cleanly to a brighter pass without pretending to hit 100%.
 /// - Bottom tier: compact per-core micro strip showing live 2^18-try piece
 ///   activity across every CPU core, plus the live measured try rate.
@@ -315,12 +311,12 @@ private struct VaultTwoTierBoard: View {
     private static let microCols = 42
     private static let microTrail = 8
     private static let dimDuration: TimeInterval = 0.2
-    private static var squareTries: Double { VaultLevel.level72.expectedTries }
+    private var squareTries: Double { board.expectedTries / Double(Self.ledgerCount) }
     private static var bloomDelay: TimeInterval { SecretsGrid.bloomLength - 0.1 }
 
     private var isFound: Bool { board.isFound && revealsFound }
     private var isAnimating: Bool { winPhase == .dimming || winPhase == .blooming }
-    private var exactSquares: Double { Double(board.totalTries) / Self.squareTries }
+    private var exactSquares: Double { Double(board.totalTries) / squareTries }
     private var passIndex: Int { Int(floor(exactSquares / Double(Self.ledgerCount))) }
     private var completedSquares: Int { Int(floor(exactSquares)) }
 
@@ -591,99 +587,5 @@ private struct VaultTwoTierBoard: View {
                 cellCanvas.fill(unitCell, with: .color(.primary.opacity(alpha)))
             }
         }
-    }
-}
-
-/// One lane for each search thread, a square for each piece it has gone
-/// through. Every lane is two rows tall from the start and keeps its newest
-/// two rows in view, so nothing under the lanes ever moves, however long the
-/// search runs.
-///
-/// The square that held the spend lights once the grid's nine have: green,
-/// growing over a quarter of a second. Reduce Motion: it is lit at once.
-struct VaultSearchLanes: View {
-    let lanes: [Int]
-    /// The lane whose piece held the spend, once it is shown.
-    let foundBy: Int?
-
-    @Environment(\.feltTheme) private var theme
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var width: CGFloat = 0
-    @State private var foundAt: Date?
-    @State private var lighting = false
-
-    private static let pitch: CGFloat = 9
-    private static let square: CGFloat = 7
-    private static let laneGap: CGFloat = 8
-    private static let rowsReserved = 2
-    private static let rowsShown = 2
-    /// The winning square starts as the grid's last cell finishes.
-    private static var delay: TimeInterval { SecretsGrid.bloomLength - 0.1 }
-
-    var body: some View {
-        TimelineView(.animation(paused: !lighting)) { context in
-            Canvas { canvas, _ in
-                let columns = self.columns
-                let progress = foundAt.map { start -> Double in
-                    let t = min(max((context.date.timeIntervalSince(start) - Self.delay) / SecretsGrid.bloom, 0), 1)
-                    return 1 - pow(1 - t, 4)
-                } ?? 1
-                var top: CGFloat = 0
-                for (lane, done) in lanes.enumerated() {
-                    let won = foundBy == lane
-                    let count = done + (won ? 1 : 0)
-                    let rows = rowCount(count, columns: columns)
-                    // Only the newest rows of a long lane: drop whole rows from the start.
-                    let skipped = max(0, Int(ceil(Double(count) / Double(columns))) - rows) * columns
-                    for index in skipped..<count {
-                        let slot = index - skipped
-                        let rect = CGRect(
-                            x: CGFloat(slot % columns) * Self.pitch,
-                            y: top + CGFloat(slot / columns) * Self.pitch,
-                            width: Self.square, height: Self.square
-                        )
-                        let ink = Color.primary.opacity(foundBy == nil ? 0.55 : 0.3)
-                        if won && index == count - 1 {
-                            if progress < 1 { canvas.fill(theme.cell(in: rect), with: .color(ink)) }
-                            if progress > 0 {
-                                let grow = 1.5 * progress
-                                canvas.fill(theme.openCell(in: rect.insetBy(dx: -grow, dy: -grow)),
-                                            with: .color(theme.found.opacity(progress)))
-                            }
-                        } else {
-                            canvas.fill(theme.cell(in: rect), with: .color(ink))
-                        }
-                    }
-                    top += CGFloat(rows) * Self.pitch + Self.laneGap
-                }
-            }
-        }
-        .frame(height: height)
-        .frame(maxWidth: .infinity)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-        .onChange(of: foundBy != nil) { _, isFound in
-            foundAt = isFound && !reduceMotion ? Date() : nil
-            lighting = foundAt != nil
-        }
-        .task(id: foundAt) {
-            guard foundAt != nil else { return }
-            try? await Task.sleep(for: .seconds(Self.delay + SecretsGrid.bloom))
-            if !Task.isCancelled { lighting = false }
-        }
-    }
-
-    private var columns: Int { max(1, Int((width + Self.pitch - Self.square) / Self.pitch)) }
-
-    private func rowCount(_ count: Int, columns: Int) -> Int {
-        min(Self.rowsShown, max(Self.rowsReserved, Int(ceil(Double(count) / Double(columns)))))
-    }
-
-    private var height: CGFloat {
-        let columns = self.columns
-        let rows = lanes.enumerated().reduce(0) { sum, lane in
-            sum + rowCount(lane.element + (foundBy == lane.offset ? 1 : 0), columns: columns)
-        }
-        return CGFloat(rows) * Self.pitch + CGFloat(max(0, lanes.count - 1)) * Self.laneGap
     }
 }

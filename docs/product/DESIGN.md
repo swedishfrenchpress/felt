@@ -1857,23 +1857,21 @@ after a tap.
 - Under the grid, centred: the tries so far in the `title` role, then this
   iPhone's speed as the search measures it ("About 38 million tries a
   second", rounded to the million and changed at most once a second;
-  "Measuring the speed" until it is known), then the level's average from
-  VaultKit, never written into the words: "About 14.5 million on average.
-  Keep felt open." at Level 72; "About 3.7 billion on average. Keep felt open,
-  or pause anytime." at Level 80, which says "Resumed from … tries" after a
-  pause and "Taking longer than usual, every try has the same odds. Safe to
-  pause." once a search passes the average. The longest line is laid out from
-  the start, so nothing moves when it changes. Nothing counts down.
-- The averages are those of the lock felt makes, Espresso's earlier lock with
-  pins: 2^23.79 tries at Level 72 and 2^31.79 at Level 80. Espresso's newer
-  lock needs about twenty times fewer at these two levels; felt stays on the
-  lock with pins (VAULT.md, "Espresso's newer lock").
-- **Details for nerds** sits in the bar above Pause or Cancel while the
+  "Measuring the speed" until it is known), then the average from VaultKit,
+  never written into the words: "About 3.7 billion on average. Keep felt open,
+  or pause anytime.", which says "Resumed from … tries" after a pause and
+  "Taking longer than usual, every try has the same odds. Safe to pause." once
+  a search passes the average. The longest line is laid out from the start, so
+  nothing moves when it changes. Nothing counts down.
+- The average is that of the lock felt makes, Espresso's earlier lock with
+  pins at Level 80: 2^31.79 tries. Espresso's newer lock needs about twenty
+  times fewer at Level 80; felt stays on the lock with pins (VAULT.md,
+  "Espresso's newer lock").
+- **Details for nerds** sits in the bar above Pause while the
   search runs, in from 0.2 s after the card starts growing. It is the same
-  setting as the vault screen's switch. On, the cores (`VaultSearchLanes`)
-  at Level 72, or the 256-square ledger and the live cores
-  (`VaultTwoTierBoard`) at Level 80, show under the words with the line that
-  says what a square is. They are laid out from the start and only hidden,
+  setting as the vault screen's switch. On, the 256-square ledger and the live
+  cores (`VaultTwoTierBoard`) show under the words with the line that says what
+  a square is. They are laid out from the start and only hidden,
   so turning the switch moves nothing but transforms and opacity: the grid
   shrinks to 60% and the words rise with it (`FeltMotion.nerdRaise`, a
   spring), then the boards fade up 8 pt. Off, the boards fade first
@@ -1888,8 +1886,7 @@ after a tap.
   grew), the vault fading back in a beat behind it, already at Sending.
   Reduce Motion: no growing or rising, only fades; the nine and the square
   light at once.
-- The search is never slowed or padded: at Level 72 the card may only be up
-  for the growing and the 1.8 s.
+- The search is never slowed or padded.
 - Cancelled, paused or failed before a spend is found, the card gives the
   screen back at once.
 
@@ -1928,9 +1925,8 @@ longer explainers sit behind one switch, the website's Nerd mode on the phone
 (`NerdDetails`).
 
 - **What hides behind it:** What to know, What is happening, Signature
-  footprint, and See for yourself, in every stage. The
-  level tiles, the blocks, Espresso's check and the
-  receipt rows always stay on screen.
+  footprint, and See for yourself, in every stage. The blocks, Espresso's check
+  and the receipt rows always stay on screen.
 - **The switch:** a pill with the vault's nine cells, "Details for nerds" and
   a small square switch. Turned on, the nine scramble and settle in the found
   colour and the knob slides across; the sections rise in under it
@@ -2029,9 +2025,7 @@ showed.
   one element that says what it shows ("Next block 927,420, in about 7
   minutes. Block 927,419, just now…"). An empty state whose picture shows no
   data (a system glyph, or the vault's open padlock grid) keeps its title and
-  description. The empty vault is the exception: its title stands alone,
-  because the level tiles and the facts under it already say what the vault
-  is (2026-12-09).
+  description.
   Why: the zero balance and the empty upcoming block already say nothing has
   happened yet; words would restate what is on screen.
 - **Home's empty state is the newest blocks:** the upcoming block and the

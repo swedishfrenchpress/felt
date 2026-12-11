@@ -41,29 +41,6 @@ final class BombadilRegressionUITests: UITestBase {
         )
     }
 
-    func testVaultLevelPickerTilesExposeButtonAccessibilityTrait() {
-        app.launchEnvironment = [
-            "CI_INTEGRATION_TEST": "1",
-            "UITEST_DISABLE_ANIMATIONS": "1",
-            "SHOW_COMPONENT_CATALOG": "vault-demo",
-        ]
-        app.launch()
-
-        let level72 = app.buttons["vault-level-72"]
-        let level80 = app.buttons["vault-level-80"]
-        XCTAssertTrue(level72.waitForExistence(timeout: 15), "Level 72 tile must be exposed as a Button")
-        XCTAssertTrue(level80.waitForExistence(timeout: 5), "Level 80 tile must be exposed as a Button")
-        XCTAssertTrue(level72.isSelected)
-        XCTAssertFalse(level80.isSelected)
-
-        tapWhenReady(level80)
-        let selected = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isSelected == true"),
-            object: level80
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [selected], timeout: 5), .completed)
-    }
-
     func testSendMaxMovesNothingAndStaysInsideViewportAtAccessibilityXXL() {
         app.launchEnvironment = launchEnvironment(for: .seededWallet)
         app.launchEnvironment["UITEST_SAMPLE_ACTIVITY"] = "worst"

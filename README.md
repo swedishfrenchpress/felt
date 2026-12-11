@@ -78,9 +78,10 @@ Bitcoin.
 3. Wait for one block, about ten minutes. The vault goes from "Moving in" to
    "Protected".
 4. Tap **Move back to wallet**. The phone searches for the one transaction that
-   opens the vault, then sends it. Keep felt open while it searches. The
-   vault's card grows to show the tries so far, the phone's speed and the
-   average; Details for nerds adds a lane for each core.
+   opens the vault, then sends it. Keep felt open while it searches, or pause
+   and resume later. The vault's card grows to show the tries so far, the
+   phone's speed and the average; Details for nerds adds the 256-square ledger
+   and live core strips.
 5. Wait for one more block. The bitcoin is back in the wallet, less the network
    fee.
 
@@ -102,10 +103,10 @@ you can check it somewhere that is not felt.
   and what it holds is read from the wallet's own payments.
 - **Only bitcoin in the vault is protected.** In the wallet it is ordinary
   bitcoin.
-- **felt's level is lighter than Espresso advises.** felt uses level 72, so the
-  search is about 14.5 million tries on average. Espresso's default is level 80,
-  about 3.7 billion tries, and for real value they advise 80 or more. A level is
-  the forger's bound on one try, once the spend is public: 1 in 2^72 for felt.
+- **Level 80 security.** felt uses level 80, Espresso's default and stated
+  minimum for SegWit with real value: about 3.7 billion tries on average to
+  open, and at most a 1 in 2^80 chance per try for a forger once the spend is
+  public while it waits for a block.
 - **The proof does not cover every choice.** felt, like Espresso's own lock,
   varies the transaction's locktime and sequence number to search. Their paper
   states its bound for a different kind of nonce. See
