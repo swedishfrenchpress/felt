@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
@@ -66,8 +68,18 @@ class ShrincsVaultJourneyTest {
                 )
             }
         }
-        compose.onNodeWithText("Signing path (leaf 1)", useUnmergedTree = true).assertExists()
-        assertEquals(0, compose.onAllNodesWithText("leaf 2", substring = true, useUnmergedTree = true).fetchSemanticsNodes().size)
+        // The signing path's own row sits behind the Nerd switch. What is on
+        // screen names leaf 1 as the one signing; "Leaf 2 signs the next
+        // spend" may follow, so only a lowercase "leaf 2" (leaf 2 as the
+        // signer) is wrong.
+        assertTrue(
+            compose.onAllNodesWithText("leaf 1", substring = true, ignoreCase = true, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty(),
+        )
+        val namingLeafTwo = compose.onAllNodesWithText("leaf 2", substring = true, useUnmergedTree = true)
+            .fetchSemanticsNodes()
+            .map { node -> node.config.getOrNull(SemanticsProperties.Text).orEmpty().joinToString(" ") }
+        assertEquals(emptyList<String>(), namingLeafTwo)
     }
 
     /**

@@ -7,6 +7,8 @@ import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.test.Compatibility
@@ -53,6 +55,42 @@ class MainActivityJourneyTest {
         assertFalse(app.container.walletManager.state.value.needsOnboarding)
     }
 
+    /**
+     * The words someone writes down are the wallet's words: Back then Create,
+     * or the screen rebuilt as a light/dark switch rebuilds it, shows the same
+     * twelve, and the wallet sealed has them.
+     */
+    @Test
+    fun theSeedWordsStayTheSameThroughOnboarding() {
+        // A second Create that made a new seed would get the second one.
+        val app = launch(FixtureMode.EmptyWallet) { engine ->
+            engine.mnemonicsToGenerate += "legal winner thank year wave sausage worth useful legal winner thank yellow"
+            engine.mnemonicsToGenerate += "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+        }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapTag(UiTestTags.CreateWallet)
+        val written = robot.shownSeedWords()
+        assertEquals("legal winner thank year wave sausage worth useful legal winner thank yellow", written.joinToString(" "))
+
+        robot.tapDescription("Back")
+            .tapTag(UiTestTags.CreateWallet)
+        assertEquals("Back, then Create, shows the same words", written, robot.shownSeedWords())
+
+        app.scenario.recreate()
+        assertEquals("a rebuilt screen shows the same words", written, robot.shownSeedWords())
+
+        robot.awaitEnabledTag(UiTestTags.SeedSaved)
+            .tapTag(UiTestTags.SeedSaved)
+            .awaitTag("onboarding-hold-to-seal")
+        compose.onNodeWithTag("onboarding-hold-to-seal", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        robot.awaitEnabledTag(UiTestTags.OpenRestoredWallet)
+            .tapTag(UiTestTags.OpenRestoredWallet)
+            .awaitTag(UiTestTags.WalletScreen)
+        assertEquals("the wallet sealed has the words written down", written.joinToString(" "), app.engine.mnemonic)
+    }
+
     @Test
     fun restoreFromOnboardingShowsWhatItFoundThenOpensTheWallet() {
         val app = launch(FixtureMode.EmptyWallet) { engine ->
@@ -64,9 +102,9 @@ class MainActivityJourneyTest {
             .tapText("Use Seed Phrase")
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
-            .awaitText("Wallet restored.")
-            .awaitText("Your wallet is ready.")
-            .awaitDescription("Balance: 21,000 sats")
+            .awaitText("Wallet restored")
+            .awaitText("Your bitcoin is back.")
+            .awaitDescription("21,000 sats")
         assertEquals(1, app.engine.fullScanCount)
         assertEquals(FakeWalletEngine.TEST_MNEMONIC, app.engine.mnemonic)
         // Onboarding is not over until the wallet is opened.
@@ -88,7 +126,7 @@ class MainActivityJourneyTest {
             .tapText("Use Seed Phrase")
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
-            .awaitText("Wallet restored.")
+            .awaitText("Wallet restored")
             .awaitText("No bitcoin found for this seed phrase.")
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
@@ -105,7 +143,7 @@ class MainActivityJourneyTest {
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
             .awaitText("Looking for your bitcoin")
-            .awaitText("Couldn't reach the server", substring = true)
+            .awaitText("Couldn't reach the server")
             .assertTagDoesNotExist(UiTestTags.OpenRestoredWallet)
         assertEquals(0, app.engine.fullScanCount)
         // The wallet is installed but onboarding is not over until it has looked.
@@ -113,7 +151,7 @@ class MainActivityJourneyTest {
 
         compose.runOnIdle { app.engine.serverReachable = true }
         robot.tapText("Try Again")
-            .awaitText("Wallet restored.")
+            .awaitText("Wallet restored")
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
         assertEquals(1, app.engine.fullScanCount)
@@ -135,7 +173,7 @@ class MainActivityJourneyTest {
 
         compose.runOnIdle { app.engine.serverReachable = true }
         robot.tapText("Continue")
-            .awaitText("Wallet restored.")
+            .awaitText("Wallet restored")
         assertEquals(1, app.engine.fullScanCount)
     }
 
