@@ -391,8 +391,11 @@ fun VaultView(
     LaunchedEffect(stage) { if (stage == VaultStatus.Stage.MovingIn) heldMoveIn = true }
     val finishReached = VaultFinish.reached(stage, showsSearch, heldMoveIn)
     val appearedAt = remember { System.currentTimeMillis() }
-    // Opened on a finished move, the finish shows at once.
+    // Opened on a finished move, the finish shows at once. A move in never
+    // shows the in-progress view first (its moment played on Send), so it is
+    // on the finish on the first frame with no flash.
     var finishShown by remember { mutableStateOf(finishReached) }
+    val showsFinish = finishReached && (!VaultFinishTiming.waitsForTheMoment(stage) || finishShown)
     var askedToNotify by remember { mutableStateOf(false) }
     val latestStage by rememberUpdatedState(stage)
     LaunchedEffect(finishReached) {
@@ -400,8 +403,11 @@ fun VaultView(
             finishShown = false
             return@LaunchedEffect
         }
-        // Reached while watching: a moment later, once the found spend has been seen.
-        if (!finishShown && System.currentTimeMillis() - appearedAt > VaultFinishTiming.OPENED_ON_IT_MS) {
+        // Reached while watching: a move out's a moment later, once the found
+        // spend has been seen. A move in's moment, Bitcoin sent, played on Send.
+        if (!finishShown && System.currentTimeMillis() - appearedAt > VaultFinishTiming.OPENED_ON_IT_MS &&
+            VaultFinishTiming.waitsForTheMoment(latestStage)
+        ) {
             delay(VaultFinishTiming.AFTER_THE_MOMENT_MS)
         }
         finishShown = true
@@ -415,7 +421,7 @@ fun VaultView(
     // and "Done" are: none of them shouts. While the payment in waits for its
     // block, or the spend is handed to the network, nothing can be done, so
     // no button is shown switched off. The finish brings Back to Home.
-    val bottomAction = if (finishShown) {
+    val bottomAction = if (showsFinish) {
         VaultBottomAction.BackToHome
     } else {
         when (stage) {
@@ -549,7 +555,7 @@ fun VaultView(
     ) {
         val density = LocalDensity.current
         AnimatedContent(
-            targetState = finishShown,
+            targetState = showsFinish,
             // The finish fades up 6 dp on the timeline's arrival; leaving it, a
             // plain fade. The page's height does not animate: it holds the
             // taller face through the fade, so neither is clipped.

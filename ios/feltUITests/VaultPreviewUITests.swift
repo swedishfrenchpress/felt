@@ -21,6 +21,10 @@ final class VaultPreviewUITests: XCTestCase {
         // says so, with Back to Home as its only button.
         let finish = app.descendants(matching: .any)["vault-move-complete"]
         XCTAssertTrue(finish.waitForExistence(timeout: 5), "a move in ends on its finish")
+        // Not complete until it is in a block: until then it is moving in.
+        let title = app.staticTexts["vault-move-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertEqual(title.label, "Moving in")
         let home = app.buttons["vault-done"]
         XCTAssertTrue(home.waitForExistence(timeout: 5))
         XCTAssertEqual(home.label, "Back to Home")
@@ -28,6 +32,7 @@ final class VaultPreviewUITests: XCTestCase {
         // It locks once its block comes; the finish says so and stays until it is left.
         let locked = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'locked in the vault'")).firstMatch
         XCTAssertTrue(locked.waitForExistence(timeout: 10))
+        XCTAssertEqual(title.label, "Move complete")
         home.tap()
 
         let moveOut = app.buttons["vault-move-out"]

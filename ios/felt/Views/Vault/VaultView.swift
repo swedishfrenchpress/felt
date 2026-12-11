@@ -37,7 +37,8 @@ struct VaultView: View {
     @State private var shownAt: Date?
     /// The found spend is shown: only once the screen has landed.
     @State private var revealsFound = true
-    /// The move's finish is on screen (`VaultMoveFinish`).
+    /// The move's finish is on screen (`VaultMoveFinish`) after waiting for a
+    /// move-out moment to play.
     @State private var finishShown = false
     /// Bitcoin was seen moving in while this screen was open, so its finish
     /// stays once it locks, until the screen is left.
@@ -53,7 +54,7 @@ struct VaultView: View {
     var body: some View {
         ZStack {
             Group {
-                if finishShown {
+                if showsFinish {
                     finish
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
                 } else {
@@ -189,7 +190,7 @@ struct VaultView: View {
 
     /// Which button the bar holds, for its fade.
     private var actionKey: Int {
-        if finishShown { return 20 }
+        if showsFinish { return 20 }
         return switch status.stage {
         case .movingIn, .sending: 0
         case .protected: 1
@@ -328,7 +329,7 @@ struct VaultView: View {
 
     @ViewBuilder
     private var action: some View {
-        if finishShown {
+        if showsFinish {
             Button("Back to Home") {
                 HapticFeedback.selection()
                 onDone()
@@ -386,13 +387,23 @@ struct VaultView: View {
         }
     }
 
+    /// Whether the move's finish is on screen right now. A move in never
+    /// shows the in-progress view first (its moment, Bitcoin sent, played on
+    /// Send), so it renders the finish on the very first frame with no flash.
+    private var showsFinish: Bool {
+        guard finishReached else { return false }
+        return !VaultFinishTiming.waitsForTheMoment(status.stage) || finishShown
+    }
+
     /// Opened on a finished move, the finish shows at once; reached while
-    /// watching, a moment later.
+    /// watching, a move out's a moment later. A move in is already on the
+    /// finish through `showsFinish`.
     private func moveToFinish() async {
         guard finishReached else {
             if finishShown { withAnimation(FeltMotion.reducedFade) { finishShown = false } }
             return
         }
+        guard VaultFinishTiming.waitsForTheMoment(status.stage) else { return }
         guard !finishShown else { return }
         if Date().timeIntervalSince(appearedAt) > 0.6 {
             try? await Task.sleep(for: VaultFinishTiming.afterTheMoment)
@@ -420,22 +431,28 @@ struct VaultView: View {
     private var finishWords: VaultFinishWords {
         let symbol = settings.useBitcoinSymbol
         let nothing = VaultMoveFinishWords.nothingToDo
+        let title = VaultMoveFinishWords.title(for: status.stage)
         func amount(_ sats: UInt64, _ place: String) -> String {
             VaultMoveFinishWords.amount(sats, place, useBitcoinSymbol: symbol)
         }
         switch status.stage {
         case .movedOut:
             let block = status.outHeight.map { " It is in block \($0.formatted())." } ?? ""
-            return .init(amountLine: amount(status.received, "back in your wallet"), line: nothing + block)
+            return .init(title: title, amountLine: amount(status.received, "back in your wallet"), line: nothing + block)
         case .movingIn:
             return .init(
+                title: title,
                 amountLine: amount(status.amount, "on its way into the vault"),
                 line: "\(nothing) It locks in the vault once it is in a Bitcoin block."
             )
         case .protected:
-            return .init(amountLine: amount(status.amount, "locked in the vault"), line: "\(nothing) It is behind the vault's lock.")
+            return .init(
+                title: title, amountLine: amount(status.amount, "locked in the vault"),
+                line: "\(nothing) It is behind the vault's lock."
+            )
         default:
             return .init(
+                title: title,
                 amountLine: amount(status.received, "on its way to your wallet"),
                 line: "\(nothing) It is confirming on the Bitcoin network and will show in your balance shortly."
             )

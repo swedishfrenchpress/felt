@@ -242,10 +242,10 @@ class HomeArrivalCoordinator internal constructor(
     /** How long the wallet's writes must pause before a beat. */
     private val quietMillis: Long = 250,
     /**
-     * The shorter pause before a replay once Home is uncovered, when the
-     * writes have long settled.
+     * Wait for the transition back to Home to settle so the balance roll and
+     * new row play clearly in view rather than behind the outgoing screen.
      */
-    private val returnPauseMillis: Long = 100,
+    private val returnPauseMillis: Long = 250,
     /**
      * A receipt can reach Home before the row it belongs to: after
      * [rowWaitMillis] its haptic and announcement play without the row, and
@@ -290,12 +290,17 @@ class HomeArrivalCoordinator internal constructor(
         scheduleBeat()
     }
 
-    internal fun setPresence(presence: HomePresence) {
+    internal fun setPresence(presence: HomePresence, reduceMotion: Boolean = false) {
         confirm(ledger.setPresence(presence))
         // Leaving Home clears the "+N" (iOS clears it on disappear/background).
         if (presence != HomePresence.OnScreen) clearDelta()
         syncShown()
-        scheduleBeat(if (presence == HomePresence.OnScreen) returnPauseMillis else quietMillis)
+        val pause = when {
+            presence != HomePresence.OnScreen -> quietMillis
+            reduceMotion -> 0L
+            else -> returnPauseMillis
+        }
+        scheduleBeat(pause)
     }
 
     /**

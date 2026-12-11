@@ -2160,21 +2160,29 @@ refinements, after a review that argued against the endless turn.
 ### Move complete
 
 *Added 2026-12-09, iOS: a plain ending for a vault move, picked from Finish,
-Settled card, and In place in `dev/prototypes/vault-move-ending`.*
+Settled card, and In place in `dev/prototypes/vault-move-ending`. Changed
+2026-12-11: "Moving in" and "Moving out" until the block lands, and no pause
+before a move in's finish.*
 
 - **When:** as soon as nothing is left for the person to do, not when the
   bitcoin has fully landed. A move out: once its spend is sent and the
   search's screen has gone (its block can take a while). A move in: once the
-  payment in is on its way. Reached while the screen is open, it comes 1.4 s
-  later, once the moment has played; a screen opened on a finished move shows
-  it at once.
+  payment in is on its way. A move out reached while the screen is open comes
+  1.4 s later, once the found cells have been seen. A move in comes at once:
+  its moment, Bitcoin sent, has already played on Send, so Done there lands
+  straight on the finish. A screen opened on a finished move shows it at once.
 - **What it says** (`VaultMoveFinish`): the vault's padlock in its cells
   (`VaultReceiptGrid`), open for a move out and shut for a move in, dim until
-  the bitcoin has landed; "Move complete"; the amount and where it is ("32,865
+  the bitcoin has landed; the title; the amount and where it is ("32,865
   sat on its way to your Bitcoin wallet", "back in your wallet", "on its way
   into the vault", "locked in the vault"); and one line that starts "Nothing
   left for you to do." and says what is still happening. Under it, Espresso's
   check card when checking.
+- **The title says complete only once it is.** A move is not complete until
+  it is in a block, so while it waits the title says which way it is going:
+  "Moving in" or "Moving out", the words the vault row and history already
+  use. Once its block lands with the screen open, the title crossfades to
+  "Move complete" with the lines under it.
 - **One button, Back to Home.** It leaves the vault. A finished move resets
   on its own when its screen is left, so there is no Done and the vault never
   sits on an old move. A move in watched on screen keeps its finish once it

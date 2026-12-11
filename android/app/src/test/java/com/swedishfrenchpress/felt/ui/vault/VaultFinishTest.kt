@@ -9,7 +9,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Locale
 
-/** The Bitcoin vault's finish: when "Move complete" shows and what it says (iOS `VaultView`). */
+/** The Bitcoin vault's finish: when it shows and what it says (iOS `VaultView`). */
 class VaultFinishTest {
     private val sats: (Long) -> String = { "%,d sat".format(Locale.getDefault(), it) }
 
@@ -86,10 +86,26 @@ class VaultFinishTest {
     }
 
     @Test
+    fun aMoveIsCompleteOnlyOnceItIsInABlock() {
+        assertEquals("Moving in", VaultFinish.words(status(Stage.MovingIn), sats).title)
+        assertEquals("Move complete", VaultFinish.words(status(Stage.Protected), sats).title)
+        assertEquals("Moving out", VaultFinish.words(status(Stage.MovingOut), sats).title)
+        assertEquals("Move complete", VaultFinish.words(status(Stage.MovedOut, outHeight = 978_931L), sats).title)
+    }
+
+    @Test
+    fun onlyAMoveOutWaitsForItsMomentBeforeTheFinish() {
+        assertTrue(VaultFinishTiming.waitsForTheMoment(Stage.MovingOut))
+        assertTrue(VaultFinishTiming.waitsForTheMoment(Stage.MovedOut))
+        assertFalse(VaultFinishTiming.waitsForTheMoment(Stage.MovingIn))
+        assertFalse(VaultFinishTiming.waitsForTheMoment(Stage.Protected))
+    }
+
+    @Test
     fun theWordsUseNoSeparatorsOrArrows() {
         for (stage in listOf(Stage.MovingIn, Stage.Protected, Stage.MovingOut, Stage.MovedOut)) {
             val words = VaultFinish.words(status(stage, outHeight = 978_931L), sats)
-            for (text in listOf(words.amountLine, words.line)) {
+            for (text in listOf(words.title, words.amountLine, words.line)) {
                 assertFalse(text, text.any { it in "·•→←↗" })
             }
         }
