@@ -572,9 +572,9 @@ final class BombadilExplorerUITests: UITestBase {
         }
     }
 
-    // MARK: - 7. Vault Level 72 & Level 80 Selector + Search Pause/Resume Audit
+    // MARK: - 7. Vault Level 80 Intro + Search Pause/Resume Audit
 
-    func testVaultLevel72And80InteractiveAudit() throws {
+    func testVaultLevel80InteractiveAudit() throws {
         try requireBombadilEnabled()
         app.terminate()
         app.launchEnvironment = [
@@ -584,22 +584,14 @@ final class BombadilExplorerUITests: UITestBase {
         ]
         app.launch()
 
-        let runner = BombadilRunner(app: app, runId: "vault_levels_\(deviceTag)", seed: 80, profile: .sampleActivity)
-        let level72 = app.buttons["vault-level-72"]
-        let level80 = app.buttons["vault-level-80"]
-        XCTAssertTrue(level72.waitForExistence(timeout: 15))
-        XCTAssertTrue(level80.waitForExistence(timeout: 5))
+        let runner = BombadilRunner(app: app, runId: "vault_level80_\(deviceTag)", seed: 80, profile: .sampleActivity)
+        let moveIn = app.buttons["vault-move-in"]
+        XCTAssertTrue(moveIn.waitForExistence(timeout: 15))
 
         var violations: [BombadilViolation] = []
-        violations.append(contentsOf: runner.auditCurrentScreen(tag: "intro_l72", alwaysSaveScreenshot: true))
-
-        // Select Level 80
-        level80.tap()
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
         violations.append(contentsOf: runner.auditCurrentScreen(tag: "intro_l80", alwaysSaveScreenshot: true))
 
         // Move in at Level 80, wait until protected, open search, pause, resume
-        let moveIn = app.buttons["vault-move-in"]
         tapWhenReady(moveIn, timeout: 10)
         let moveOut = app.buttons["vault-move-out"]
         XCTAssertTrue(moveOut.waitForExistence(timeout: 12))
@@ -619,7 +611,7 @@ final class BombadilExplorerUITests: UITestBase {
             print("BOMBADIL_VIOLATION [\(v.property)] \(v.summary) :: \(v.details)")
         }
         if !violations.isEmpty {
-            XCTFail("Vault Level 72/80 audit found \(violations.count) violation(s)")
+            XCTFail("Vault Level 80 audit found \(violations.count) violation(s)")
         }
     }
 }

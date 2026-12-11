@@ -51,7 +51,7 @@ enum VaultSamples {
         default: 2_122
         }
         let waited: TimeInterval = data == .many ? CatalogSamples.stuck : (late ? 26 * 60 : 4 * 60)
-        let level: VaultLevel = data == .worst ? .level80 : .level72
+        let level: VaultLevel = .level80
         var status = VaultStatus(
             stage: stage,
             payment: waiting
@@ -102,7 +102,7 @@ extension VaultSamples {
     }
 
     static var trip: VaultTrip {
-        VaultTrip(fundingID: moveIn().id, spendID: moveOut().id, held: 10_000, level: .level72)
+        VaultTrip(fundingID: moveIn().id, spendID: moveOut().id, held: 10_000, level: .level80)
     }
 
     /// Recent activity with a vault trip at its top, newest first.
@@ -122,27 +122,27 @@ extension VaultSamples {
         }
     }
 
-    /// Modelled on a real level-72 entry in Espresso's list, with made-up transactions.
+    /// Modelled on a real level-80 entry in Espresso's list, with made-up transactions.
     static let espressoCheck: EspressoCheck? = {
         let json = """
         {"version":1,"chain":"main","updated":1796590735,"start_height":978243,
          "tip":{"height":979065,"hash":"00000000000000000001d38d31a10e7f27be4b6c49efa19b455b971c82ab6620"},
          "entries":[
           {"id":"c81d:funding:0","txid":"c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41e6a28f7b3c05e","kind":"funding","n":0,
-           "mode":"segwit","layout":"p2wsh-pins","level":72,"height":978925,"position":442,"time":1796570412,
+           "mode":"segwit","layout":"p2wsh-pins","level":80,"height":978925,"position":442,"time":1796570412,
            "block_hash":"000000000000000000017f3be0a95c2d84e61b7f09ac3d52e8b4f10c6a97d2b5",
            "miner":{"tag":"Mined by AntPool","pool":"AntPool"},"fee":312,"vsize":189,"fee_rate":1.65,"value":50000,
            "spent_by":{"txid":"4b1f09c2e7a35d6810f2c4b9a7e06d13c58b2f7a9e41d0c63b85f27e19ad04c7","input":0,"height":978931},
            "derived":true,"details":{},"checks":{"script_hash":true},"ok":true},
           {"id":"4b1f:spend:0","txid":"4b1f09c2e7a35d6810f2c4b9a7e06d13c58b2f7a9e41d0c63b85f27e19ad04c7","kind":"spend","n":0,
-           "mode":"segwit","layout":"p2wsh-pins","level":72,"D":[57,59,59,59,59,59,59,59,59],"forgery_bits":72.09,
+           "mode":"segwit","layout":"p2wsh-pins","level":80,"D":[56,59,59,59,59,59,59,59,59],"forgery_bits":80.09,
            "script_bytes":1985,"script_ops":201,"script_sha256":"7d02c4e9a1b85f36e0d94c7b12a8f5e39c60b1d47e2a83f95c0d6b18e47a2f3c",
            "height":978931,"block_hash":"00000000000000000000a41f7c2e9b5d38016fe4c92b7a05d1e3f86b2c49d0e7","position":1277,
            "time":1796574120,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},"fee":2120,"vsize":1060,"fee_rate":2.0,
            "value":50000,"out_value":47880,"funding":{"txid":"c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41e6a28f7b3c05e","vout":0,"height":978925},
            "checks":{"script_hash":true,"relay":true,"model":true,"consensus":true,"rebuilt":true,"arrangements":true,"t_lengths":true},
            "ok":true,"details":{"witness_items":51,"witness_bytes":3854,"model":"accepted","arrangements":120,"cutoff":120,
-           "forgery_bits_spend":72.09,"t_lengths":[57,59,59,59,59,59,59,59,59]}}
+           "forgery_bits_spend":80.09,"t_lengths":[56,59,59,59,59,59,59,59,59]}}
          ],"mempool":[]}
         """
         guard let index = try? EspressoIndex.decode(Data(json.utf8)),
@@ -215,7 +215,7 @@ struct VaultCatalogView: View {
                     .padding(.horizontal, 16)
                 }
             case .intro:
-                VaultIntroView(selectedLevel: data == .worst ? .level80 : .level72) {}
+                VaultIntroView {}
             case .short:
                 // Empty: nothing held and no fee known. Worst: a fee spike.
                 VaultShortfallSheet(
@@ -241,7 +241,7 @@ struct VaultCatalogView: View {
                 )
             case .opening:
                 // Worst: an unlucky search, three times the usual tries.
-                vault(.opening(tries: data == .worst ? 43_453_560 : 3_204_518))
+                vault(.opening(tries: data == .worst ? 11_124_111_360 : 820_356_608))
             case .sending:
                 vault(.sending)
             case .movingOut:
@@ -311,7 +311,6 @@ struct VaultCatalogView: View {
 struct VaultPreviewView: View {
     @State private var status: VaultStatus?
     @State private var search: VaultSearchBoard?
-    @State private var selectedLevel: VaultLevel = .level72
     @State private var pausedTries: UInt64 = 0
     @State private var priorElapsed: TimeInterval = 0
     @State private var tip = VaultSamples.tip
@@ -330,11 +329,7 @@ struct VaultPreviewView: View {
                 // as if the vault were left and opened again.
                 .id(visit)
             } else {
-                VaultIntroView(
-                    selectedLevel: selectedLevel,
-                    onSelectLevel: { selectedLevel = $0 },
-                    onMoveIn: moveIn
-                )
+                VaultIntroView(onMoveIn: moveIn)
             }
         }
         .onDisappear { clock?.cancel() }
@@ -342,9 +337,6 @@ struct VaultPreviewView: View {
 
     private func sample(_ stage: VaultStatus.Stage) -> VaultStatus {
         var sample = VaultSamples.status(stage, tip: tip)
-        sample.level = selectedLevel
-        sample.expectedTries = selectedLevel.expectedTries
-        sample.forgeryBits = selectedLevel.forgeryBits
         sample.pausedTries = stage == .protected && pausedTries > 0 ? pausedTries : nil
         // In the demo the payment has only just gone out.
         if var payment = sample.payment {
@@ -377,14 +369,13 @@ struct VaultPreviewView: View {
     /// twice as fast, then the payment takes three more.
     private func open() {
         run {
-            let level = selectedLevel
             let resumed = pausedTries
             let prior = priorElapsed
-            var board = VaultSearchBoard.starting(level: level, resumedFrom: resumed, priorElapsed: prior, threads: 6)
+            var board = VaultSearchBoard.starting(level: .level80, resumedFrom: resumed, priorElapsed: prior, threads: 6)
             let start = Date()
             search = board
             status = sample(.opening(tries: resumed))
-            let scale: UInt64 = level == .level80 ? 40 : 1
+            let scale: UInt64 = 40
             for _ in 0..<32 {
                 try await Task.sleep(for: .milliseconds(250))
                 for lane in board.lanes.indices {
@@ -411,7 +402,7 @@ struct VaultPreviewView: View {
     }
 
     private func cancel() {
-        if selectedLevel == .level80, let current = search {
+        if let current = search {
             pausedTries = current.totalTries
             priorElapsed = current.totalElapsed
         }

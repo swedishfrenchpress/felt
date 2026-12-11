@@ -2,44 +2,29 @@ import XCTest
 import VaultKit
 @testable import felt
 
-/// Level selection (Pair), Level 80 search board (Two-Tier), and Espresso-checked copy.
+/// Level 80 vault defaults, search board (Two-Tier), and Espresso-checked copy.
 final class VaultLevelTests: XCTestCase {
-    func testBeforeFirstUseCopyMatchesLevelAndEspressoDocs() {
-        let l72 = VaultFact.beforeFirstUse(level: .level72)
-        XCTAssertEqual(l72.count, 3)
-        XCTAssertTrue(l72[0].detail.contains("Same at every level"))
-        XCTAssertTrue(l72[1].title.contains("seconds"))
-        XCTAssertTrue(l72[2].detail.contains("lighter than Espresso's default"))
-        XCTAssertTrue(l72[2].detail.contains("per try"))
-        XCTAssertTrue(l72[2].detail.contains("waits for a block"))
-
-        let l80 = VaultFact.beforeFirstUse(level: .level80)
-        XCTAssertEqual(l80.count, 3)
-        XCTAssertTrue(l80[0].detail.contains("Same at every level"))
-        XCTAssertTrue(l80[1].title.contains("minutes"))
-        XCTAssertTrue(l80[1].detail.contains("pause and resume"))
-        XCTAssertTrue(l80[2].detail.contains("Espresso's default"))
-        XCTAssertTrue(l80[2].detail.contains("per try"))
-        XCTAssertTrue(l80[2].detail.contains("unaudited"))
-        XCTAssertFalse(l80[2].detail.lowercased().contains("recommended for real value"))
+    func testBeforeFirstUseCopyMatchesLevel80AndEspressoDocs() {
+        let facts = VaultFact.beforeFirstUse
+        XCTAssertEqual(facts.count, 3)
+        XCTAssertTrue(facts[0].detail.contains("network fee"))
+        XCTAssertTrue(facts[1].title.contains("minutes"))
+        XCTAssertTrue(facts[1].detail.contains("pause and resume"))
+        XCTAssertTrue(facts[2].title.contains("Level 80"))
+        XCTAssertTrue(facts[2].detail.contains("Espresso's default"))
+        XCTAssertTrue(facts[2].detail.contains("per try"))
+        XCTAssertTrue(facts[2].detail.contains("unaudited"))
+        XCTAssertFalse(facts[2].detail.lowercased().contains("recommended for real value"))
     }
 
-    func testOpeningFactsReflectPauseAtLevel80() {
-        let status72 = VaultStatus(
-            stage: .opening(tries: 1_000_000), amount: 50_000, fee: 2_122,
-            address: "bc1qtest72", level: .level72,
-            expectedTries: VaultLevel.level72.expectedTries, forgeryBits: VaultLevel.level72.forgeryBits
-        )
-        let facts72 = VaultExplainer.facts(for: status72, useBitcoinSymbol: false)
-        XCTAssertTrue(facts72.last?.detail.contains("Cancel is safe") == true)
-
-        let status80 = VaultStatus(
+    func testOpeningFactsReflectPause() {
+        let status = VaultStatus(
             stage: .opening(tries: 500_000_000), amount: 50_000, fee: 2_122,
             address: "bc1qtest80", level: .level80,
             expectedTries: VaultLevel.level80.expectedTries, forgeryBits: VaultLevel.level80.forgeryBits
         )
-        let facts80 = VaultExplainer.facts(for: status80, useBitcoinSymbol: false)
-        XCTAssertTrue(facts80.last?.detail.contains("Pause is safe") == true)
+        let facts = VaultExplainer.facts(for: status, useBitcoinSymbol: false)
+        XCTAssertTrue(facts.last?.detail.contains("Pause is safe") == true)
     }
 
     func testElapsedFormatsSecondsAndMinutesCleanly() {
@@ -63,15 +48,8 @@ final class VaultLevelTests: XCTestCase {
     }
 
     @MainActor
-    func testSameEntropyProducesDistinctAddressesAtLevel72AndLevel80() throws {
-        let mnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
-        let entropy = VaultManager.entropy(mnemonic: mnemonic, network: .bitcoin, index: 0)
-        let v72 = try Vault(entropy: entropy, level: .level72, network: .bitcoin)
-        let v80 = try Vault(entropy: entropy, level: .level80, network: .bitcoin)
-        XCTAssertNotEqual(v72.address, v80.address)
-        XCTAssertNotEqual(v72.scriptPubKey, v80.scriptPubKey)
-        // Exact 256× ratio between Level 72 and Level 80 average tries.
-        XCTAssertEqual(VaultLevel.level80.expectedTries / VaultLevel.level72.expectedTries, 256.0, accuracy: 0.01)
+    func testVaultManagerUsesLevel80() {
+        XCTAssertEqual(VaultManager.level, .level80)
     }
 
     @MainActor
@@ -80,9 +58,9 @@ final class VaultLevelTests: XCTestCase {
         func status(_ stage: VaultStatus.Stage, amount: UInt64 = 20_000, fee: UInt64 = 2_120) -> VaultStatus {
             VaultStatus(
                 stage: stage, amount: amount, fee: fee, address: "bc1qtest",
-                level: .level72,
-                expectedTries: VaultLevel.level72.expectedTries,
-                forgeryBits: VaultLevel.level72.forgeryBits
+                level: .level80,
+                expectedTries: VaultLevel.level80.expectedTries,
+                forgeryBits: VaultLevel.level80.forgeryBits
             )
         }
         XCTAssertEqual(manager.activeVaultSats(nil), 0)

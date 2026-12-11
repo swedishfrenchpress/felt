@@ -6,7 +6,7 @@ import VaultKit
 /// such, found by search, each half pointing at the other, and kept as the
 /// wallet learns more about a trip.
 final class VaultMoveTests: XCTestCase {
-    private let trip = VaultTrip(fundingID: "fund", spendID: "spend", held: 10_000, level: .level72)
+    private let trip = VaultTrip(fundingID: "fund", spendID: "spend", held: 10_000, level: .level80)
 
     private func payment(
         id: String,
@@ -39,7 +39,7 @@ final class VaultMoveTests: XCTestCase {
     }
 
     func testNotingAddsATripThenLearnsItsSpend() throws {
-        let first = VaultTrip(fundingID: "fund", spendID: nil, held: 10_000, level: .level72)
+        let first = VaultTrip(fundingID: "fund", spendID: nil, held: 10_000, level: .level80)
         let added = try XCTUnwrap(VaultMove.noting(first, in: []))
         XCTAssertEqual(added, [first])
 
@@ -52,7 +52,7 @@ final class VaultMoveTests: XCTestCase {
     }
 
     func testALaterLookWithoutTheSpendNeverForgetsIt() {
-        let withoutSpend = VaultTrip(fundingID: "fund", spendID: nil, held: 10_000, level: .level72)
+        let withoutSpend = VaultTrip(fundingID: "fund", spendID: nil, held: 10_000, level: .level80)
         XCTAssertNil(VaultMove.noting(withoutSpend, in: [trip]))
     }
 

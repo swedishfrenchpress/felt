@@ -46,8 +46,8 @@ struct VaultStatus: Equatable {
     /// the size of an ordinary payment.
     var fee: UInt64
     var address: String
-    /// The vault's PQSB security level, fixed when the vault was funded.
-    var level: VaultLevel = .level72
+    /// The vault's PQSB security level.
+    var level: VaultLevel = .level80
     /// The tries the search for the vault's spend takes on average, and the
     /// odds against someone else reusing its secrets, as a power of two.
     var expectedTries: Double = 0
@@ -91,10 +91,10 @@ struct VaultSearchBoard: Equatable {
 
     /// One search, from the moment it starts: its screen opens on a new one.
     var id = UUID()
-    /// The vault's level: level 72 uses 6-core lanes, level 80 uses the two-tier board.
-    var level: VaultLevel = .level72
-    /// Average tries for this level (256 × 14.5M at level 80).
-    var expectedTries: Double = VaultLevel.level72.expectedTries
+    /// The vault's security level.
+    var level: VaultLevel = .level80
+    /// Average tries for this level (about 3.7 billion at level 80).
+    var expectedTries: Double = VaultLevel.level80.expectedTries
     /// Pieces gone through in vain in this run, by thread.
     var lanes: [Int]
     /// Tries completed in this run.
@@ -116,7 +116,7 @@ struct VaultSearchBoard: Equatable {
 
     /// A search about to start on every core.
     static func starting(
-        level: VaultLevel = .level72,
+        level: VaultLevel = .level80,
         resumedFrom: UInt64 = 0,
         priorElapsed: TimeInterval = 0,
         threads: Int = ProcessInfo.processInfo.activeProcessorCount
