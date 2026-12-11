@@ -1,6 +1,5 @@
 package com.swedishfrenchpress.felt.ui.home
 
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.animation.core.animateFloatAsState
@@ -95,7 +94,6 @@ internal const val SERVER_NOTICE_SPOKEN = "Couldn't reach the server. Your balan
 fun HomeScreen(
     walletManager: WalletManager,
     vaultManager: VaultManager,
-    shrincsVault: ShrincsVaultController?,
     settingsManager: SettingsManager,
     priceService: PriceService,
     onOpenHistory: () -> Unit,
@@ -110,10 +108,7 @@ fun HomeScreen(
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
     val vaultState by vaultManager.state.collectAsState()
-    val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
-    // The Bitcoin vault first; the Liquid one when it holds or moves bitcoin
-    // (as on the iPhone).
-    val shownVault = vaultState.status ?: shrincs?.homeRowStatus
+    val shownVault = vaultState.status
     val formatter = remember { AmountFormatter() }
     val haptics = rememberWalletHaptics()
     val scope = rememberCoroutineScope()
@@ -221,14 +216,12 @@ fun HomeScreen(
 
     // The held rows, each rendered from the wallet's current copy of it; a
     // row the wallet no longer lists renders from the coordinator's cache
-    // until the beat that removes it. The Liquid vault's payments are listed
-    // with the wallet's.
-    val liquidTransactions = shrincs?.activity?.transactions.orEmpty()
-    val recentTransactions = remember(shown, walletState.transactions, liquidTransactions) {
+    // until the beat that removes it.
+    val recentTransactions = remember(shown, walletState.transactions) {
         if (shown == null) {
-            walletState.liveRecentRows(liquidTransactions)
+            walletState.liveRecentRows()
         } else {
-            val live = (walletState.transactions + liquidTransactions).associateBy { it.id }
+            val live = walletState.transactions.associateBy { it.id }
             shown.rows.mapNotNull { live[it.id] ?: arrival.cachedRow(it.id) }
         }
     }
@@ -244,12 +237,7 @@ fun HomeScreen(
                 refreshing = true
                 scope.launch {
                     try {
-                        // The wallet and the vault are asked at the same
-                        // time: neither answer waits on the other.
-                        coroutineScope {
-                            launch { walletManager.refresh() }
-                            launch { shrincsVault?.refresh() }
-                        }
+                        walletManager.refresh()
                     } finally {
                         refreshing = false
                     }

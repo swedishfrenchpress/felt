@@ -406,7 +406,7 @@ Bitcoin" row.
   A cold launch while the phone is locked cannot read the seed, and skips the
   sync.
 - While a vault move is on its way and felt is closed: a sync, and a look at
-  both vaults, whenever the phone gives felt background time, asked for five
+  the vault, whenever the phone gives felt background time, asked for five
   minutes after felt is left and again after each look while a move is still
   on its way (iOS background refresh, Android WorkManager, needing a
   network). The look posts the landing notification; it stops once nothing
@@ -501,41 +501,6 @@ is always rejected.
 
 **Fiat.** Prices come from the same public price feed Cashu Me uses. Fiat is a
 display aid. Every amount is stored and sent in satoshis.
-
-## Liquid SHRINCS vault
-
-felt's second quantum vault, on iOS and Android. It is built but not yet
-released on TestFlight, and the website marks it as coming soon.
-
-- **Network.** It follows the wallet's network: on Bitcoin the vault is on
-  Liquid mainnet and holds real L-BTC; on Signet or Regtest it is on Liquid
-  Testnet and is funded from Blockstream's faucet.
-- **Moving in and out.** On mainnet, bitcoin moves into the vault and back
-  through SideSwap's peg-in and peg-out (30,000 sat or more to move in;
-  SideSwap needs at least 25,000 sat to move back). L-BTC sent to the vault's
-  Liquid receive address is swept into the vault.
-- **The lock.** A Simplicity contract, written in SimplicityHL
-  (`ios/ShrincsKit/RustCore/src/shrincs_template.simf`), checks one SHRINCS
-  signature against the vault's key. The address is a Taproot address with a
-  key path nobody holds the key to and one Simplicity leaf (version `0xbe`)
-  committing to the contract's CMR. Every spend carries the program, the
-  signature and padding for its running cost, and every Liquid node runs it.
-  Simplicity has run on Liquid mainnet since July 2025; Bitcoin cannot run it
-  without a soft fork.
-- **The scheme.** SHRINCS-L from Blockstream Research's
-  `shrincs-specification` at commit 85e7794. It does not match the later
-  draft BIP in the `SHRINCS/shrincs-bip` repository, which targets Bitcoin with
-  different parameters and encodings. Moving to the BIP changes every vault
-  address, so wait until it has a number and its parameters settle.
-- **190 spends.** Each spend signs with the next of 190 one-time leaves. The
-  stateless half of SHRINCS is a placeholder, so the vault cannot sign after
-  the leaves run out. A leaf is marked used before the spend is sent.
-- **Restore.** After a restore felt counts the vault's spends on Liquid to find
-  the next leaf. This departs from the specification, which switches to
-  stateless signing after a restore. A spend signed on another phone and not
-  yet seen on Liquid would reuse a leaf, so the vault is for one phone at a
-  time.
-- **Status.** Experimental and unaudited. Use only an amount you could lose.
 
 ## Nothing moves unless you moved it
 

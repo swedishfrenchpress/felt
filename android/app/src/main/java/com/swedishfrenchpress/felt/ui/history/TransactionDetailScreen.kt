@@ -10,18 +10,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultSnapshot
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultState
 import com.swedishfrenchpress.felt.Core.Vault.move
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
-import com.swedishfrenchpress.felt.ui.vault.ShrincsMoveTimelineCard
-import kotlinx.coroutines.CancellationException
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
@@ -97,8 +91,7 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
  * A move to or from the wallet's vault has a receipt of its own: the vault's
  * padlock in place of the block card, the vault named where an address would
  * be, and a row that opens the trip's other half in place (DESIGN.md, Vault
- * moves). A payment into or out of the Liquid vault shows Liquid's blocks,
- * Liquid's explorer and Blockstream's check of the spend.
+ * moves).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,8 +109,6 @@ fun TransactionReceiptSheet(
     espressoCheck: (@Composable () -> Unit)? = null,
     /** Names a payment into or out of the wallet's vault as a vault move. */
     vaultManager: VaultManager? = null,
-    /** The Liquid vault, whose payments have receipts here too. */
-    shrincsVault: ShrincsVaultController? = null,
 ) {
     val sheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -128,8 +119,6 @@ fun TransactionReceiptSheet(
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
     val vaultState = vaultManager?.state?.collectAsState()?.value ?: VaultState()
-    val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
-    val liquidTransactions = shrincs?.activity?.transactions.orEmpty()
     val context = LocalContext.current
     val copy = rememberCopyAction()
     val haptics = rememberWalletHaptics()
@@ -142,7 +131,7 @@ fun TransactionReceiptSheet(
     // Confirmed in place; keep the last copy if the wallet drops it.
     val lastKnown = remember(transaction.id) { mutableMapOf(transaction.id to transaction) }
     fun live(id: String): WalletTransaction? =
-        (walletState.transactions.liveDetail(id) ?: liquidTransactions.liveDetail(id))
+        walletState.transactions.liveDetail(id)
             ?.also { lastKnown[id] = it }
             ?: lastKnown[id]
     val current = live(shownId) ?: transaction
@@ -153,9 +142,8 @@ fun TransactionReceiptSheet(
     val uses24HourClock = DateDisplay.systemUses24HourClock
     // How long a payment this wallet made usually waits for its block.
     var expectedWait by remember(transaction.id) { mutableStateOf<Long?>(null) }
-    val isLiquid = shrincs?.isShrincsTransaction(current.id) == true
     LaunchedEffect(current.id) {
-        if (!isLiquid && current.isPending && current.type == TransactionType.Outgoing) {
+        if (current.isPending && current.type == TransactionType.Outgoing) {
             expectedWait = walletManager.usualWaitMillis(current.id, current.fee, current.dateEpochMillis)
         }
     }
@@ -175,10 +163,6 @@ fun TransactionReceiptSheet(
             delay(EspressoChecks.INTERVAL_MS)
         }
     }
-
-    // The Liquid vault's payments: Blockstream's reading of the vault's
-    // spend, while the receipt is open (iOS `lookUpBlockstreamCheck`).
-    val liquidCheck = rememberLiquidReceiptCheck(current.id, isLiquid, shrincsVault)
 
     ActivityDetailSheet(
         title = title,
@@ -207,7 +191,6 @@ fun TransactionReceiptSheet(
             }
             val shown = live(id) ?: transaction
             val move = vaultState.move(shown)
-            val liquid = shrincs?.isShrincsTransaction(shown.id) == true
             val amount = transactionReceiptAmountDisplay(
                 transaction = shown,
                 formatter = formatter,
@@ -217,11 +200,7 @@ fun TransactionReceiptSheet(
                 currencyCode = priceState.currencyCode,
                 useBitcoinSymbol = settings.useBitcoinSymbol,
             )
-            val explorerUrl = if (liquid) {
-                shrincs?.state?.network?.explorerTransactionUrl(shown.id)
-            } else {
-                walletState.network.transactionUrl(shown.id)
-            }
+            val explorerUrl = walletState.network.transactionUrl(shown.id)
             val onCopy: (String, String) -> Unit = { value, label -> copy(value, TransactionDisplay.copyConfirmation(label)) }
             val shownEspresso = espresso?.state(shown.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
             val checkSection: (@Composable () -> Unit)? = espressoCheck ?: shownEspresso?.let { state ->
@@ -233,7 +212,7 @@ fun TransactionReceiptSheet(
                         onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
                     )
                 }
-            } ?: shrincs?.takeIf { liquid }?.let { snapshot -> liquidTimelineSection(snapshot, shown.id, liquidCheck) }
+            }
             Box(if (blur != null) Modifier.animatedBlur(blur) else Modifier) {
                 if (move != null) {
                     val other = move.otherId?.let { other -> walletState.transactions.firstOrNull { it.id == other } }
@@ -255,16 +234,14 @@ fun TransactionReceiptSheet(
                         espressoCheck = checkSection,
                     )
                 } else {
-                    // A Liquid vault move out: SideSwap's order, kept with the move.
-                    val sideSwapOrderId = if (liquid) shrincsVault?.receiptSideSwapOrderId(shown.id) else null
-                    val fields = remember(shown, sideSwapOrderId, settings.useBitcoinSymbol, uses24HourClock) {
-                        TransactionDisplay.detailFields(shown, sideSwapOrderId) { fee ->
+                    val fields = remember(shown, settings.useBitcoinSymbol, uses24HourClock) {
+                        TransactionDisplay.detailFields(shown) { fee ->
                             formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
                         }
                     }
                     TransactionReceiptContent(
                         transaction = shown,
-                        blocks = if (liquid) shrincs?.recentBlocks.orEmpty() else walletState.recentBlocks,
+                        blocks = walletState.recentBlocks,
                         expectedWaitMillis = expectedWait.takeIf { shown.id == current.id },
                         amount = amount,
                         holdsSecondaryLine = settings.showFiatBalance,
@@ -276,101 +253,6 @@ fun TransactionReceiptSheet(
                 }
             }
         }
-    }
-}
-
-/** What Blockstream has said, on a Liquid vault payment's receipt, about the vault's spend. */
-internal data class LiquidReceiptCheck(
-    /** felt has asked: there is a spend to check. */
-    val asked: Boolean = false,
-    val check: BlockstreamEsploraCheck? = null,
-    val unreachable: Boolean = false,
-    /** Asked again, from Look again. */
-    val isLooking: Boolean = false,
-    val lookAgain: () -> Unit = {},
-)
-
-/**
- * Asks Blockstream about the Liquid vault's spend for [txid] once its receipt
- * opens, reading Liquid's newest blocks for the block card first.
- */
-@Composable
-private fun rememberLiquidReceiptCheck(
-    txid: String,
-    isLiquid: Boolean,
-    shrincsVault: ShrincsVaultController?,
-): LiquidReceiptCheck {
-    var result by remember(txid) { mutableStateOf(LiquidReceiptCheck()) }
-    val scope = rememberCoroutineScope()
-    suspend fun ask() {
-        val vault = shrincsVault ?: return
-        result = try {
-            val check = vault.receiptCheck(txid)
-            LiquidReceiptCheck(asked = check != null, check = check)
-        } catch (cancel: CancellationException) {
-            throw cancel
-        } catch (error: Exception) {
-            LiquidReceiptCheck(asked = true, unreachable = true)
-        }
-    }
-    LaunchedEffect(txid, isLiquid) {
-        val vault = shrincsVault ?: return@LaunchedEffect
-        if (!isLiquid) return@LaunchedEffect
-        vault.refreshBlocks()
-        if (vault.snapshot.value.blockstreamSpendTxid(txid) == null) return@LaunchedEffect
-        result = LiquidReceiptCheck(asked = true)
-        ask()
-    }
-    return result.copy(
-        lookAgain = {
-            if (!result.isLooking) {
-                scope.launch {
-                    result = result.copy(isLooking = true)
-                    ask()
-                }
-            }
-        },
-    )
-}
-
-/**
- * Blockstream's check on a Liquid vault payment's receipt (iOS
- * `espressoSection`'s Liquid half): the timeline of the move felt watched,
- * folded, or the same rail built from Blockstream's record, with no times,
- * for a move felt did not watch and for the payment into the vault. Null
- * while there is no spend to check.
- */
-private fun liquidTimelineSection(
-    snapshot: ShrincsVaultSnapshot,
-    txid: String,
-    receipt: LiquidReceiptCheck,
-): (@Composable () -> Unit)? {
-    val watched = snapshot.moveTimeline?.takeIf { it.txid == txid }
-    if (watched != null) {
-        return {
-            ShrincsMoveTimelineCard(
-                timeline = watched,
-                check = snapshot.blockstreamCheck?.takeIf { it.txid == txid },
-                blockstreamUnreachable = snapshot.blockstreamUnreachable,
-                lastBlockMillis = snapshot.lastBlockMillis,
-                isLive = false,
-                network = snapshot.state.network,
-            )
-        }
-    }
-    if (!receipt.asked) return null
-    val spend = receipt.check?.txid ?: snapshot.blockstreamSpendTxid(txid) ?: txid
-    return {
-        ShrincsMoveTimelineCard(
-            timeline = ShrincsMoveTimeline.record(spend, receipt.check),
-            check = receipt.check,
-            blockstreamUnreachable = receipt.unreachable,
-            lastBlockMillis = snapshot.lastBlockMillis,
-            isLive = false,
-            network = snapshot.state.network,
-            isLooking = receipt.isLooking,
-            onLookAgain = receipt.lookAgain,
-        )
     }
 }
 
@@ -463,7 +345,7 @@ internal fun WalletTransaction.blockStory(expectedWaitMillis: Long?): BlockConfi
     )
 
 
-private val MonospacedLabels = setOf("Address", "Transaction ID", "Network fee", TransactionDisplay.SideSwapOrderLabel)
+private val MonospacedLabels = setOf("Address", "Transaction ID", "Network fee")
 
 // The receipt's amount pair. Direction already lives in the sheet title, so
 // the amount stays quiet and unsigned. Fiat is a subordinate live reference,

@@ -24,7 +24,6 @@ struct MainWalletView: View {
     @State private var isDetailSheetUp = false
     @State private var showsVault = false
     @ObservedObject private var vault = VaultManager.shared
-    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @State private var selectedTransaction: WalletTransaction?
     @State private var isSheetDismissing = false
     @State private var topInsetHeight: CGFloat = 0
@@ -74,13 +73,8 @@ struct MainWalletView: View {
             // Rows dissolve into the pinned top section as they scroll up, and
             // run on under the tab bar, which fades them itself.
             .scrollEdgeFade(top: topInsetHeight, underTabBar: true)
-            // The wallet and the vault are asked at the same time: neither
-            // answer waits on the other, and the vault looks again by itself
-            // when the wallet's payments change.
             .refreshable {
-                async let wallet: Void = walletManager.refresh()
-                async let vault: Void = shrincs.refresh()
-                _ = await (wallet, vault)
+                await walletManager.refresh()
             }
             .safeAreaInset(edge: .top, spacing: 0) {
                 fixedTopSection
@@ -135,7 +129,6 @@ struct MainWalletView: View {
             .task {
                 vault.attach(to: walletManager)
                 await vault.refresh()
-                await shrincs.attach(to: walletManager)
             }
             .sheet(item: $selectedTransaction, onDismiss: { isDetailSheetUp = false }) { transaction in
                 TransactionDetailView(transaction: transaction)
@@ -419,7 +412,7 @@ struct MainWalletView: View {
             if walletManager.isRuntimeReady {
                 VStack(alignment: .leading, spacing: 0) {
                     sectionHeader("Vault")
-                    VaultRow(status: vault.status ?? shrincs.vaultRowStatus) {
+                    VaultRow(status: vault.status) {
                         HapticFeedback.selection()
                         showsVault = true
                     }
@@ -519,22 +512,12 @@ struct MainWalletView: View {
 
     // MARK: - Recent payments
 
-    /// On-chain Bitcoin transactions merged with live Liquid SHRINCS vault activity.
-    private var combinedTransactions: [WalletTransaction] {
-        var seen = Set<String>()
-        var merged: [WalletTransaction] = []
-        for tx in walletManager.transactions + shrincs.transactions where seen.insert(tx.id).inserted {
-            merged.append(tx)
-        }
-        return merged.sorted { $0.date > $1.date }
-    }
-
     /// The rows home shows: the held set while a beat is pending, each row
     /// rendered from the wallet's current copy of it.
     private var recentItems: [WalletTransaction] {
         guard let shown = arrival.shown else { return liveRecentItems }
         let live = Dictionary(
-            combinedTransactions.map { ($0.id, $0) },
+            walletManager.transactions.map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
         return shown.rows.compactMap { live[$0.id] ?? arrival.cachedRow(id: $0.id) }
@@ -542,7 +525,7 @@ struct MainWalletView: View {
 
     private var liveRecentItems: [WalletTransaction] {
         HomeActivity.recentTransactions(
-            from: combinedTransactions,
+            from: walletManager.transactions,
             limit: recentRowCap
         )
     }

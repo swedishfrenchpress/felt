@@ -174,9 +174,6 @@ final class PaymentActivities {
                 let vault = VaultManager.shared
                 vault.attach(to: walletManager)
                 await vault.refresh()
-                let shrincs = ShrincsVaultController.shared
-                await shrincs.attach(to: walletManager)
-                await shrincs.refresh()
                 PaymentActivities.shared.scheduleRefresh()
                 if !Task.isCancelled { task.setTaskCompleted(success: true) }
             }

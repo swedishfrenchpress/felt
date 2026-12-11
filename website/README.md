@@ -5,26 +5,17 @@ for nerds, not safe for secure storage. Its first experiment, a quantum vault,
 is shown with recordings from the app. No build step.
 
 - `index.html`: the home page.
-- `quantum-vault/how-it-works/index.html`: How the vaults work, at
-  `/quantum-vault/how-it-works`: a card for each of felt's two quantum vaults,
-  then the independence note and who made what. Links to the parts of the
-  PQSB explainer that used to live here (`#nerd` and the rest) forward to
-  `/quantum-vault/pqsb` before anything draws.
+- `quantum-vault/how-it-works/index.html`: redirects to `/quantum-vault/pqsb`
+  (preserving any hash) so links to the old path keep working.
 - `quantum-vault/pqsb/index.html`: Bitcoin PQSB, from Espresso Systems. Under
   its title is the vault's story in four steps (Deposit, Sealed, Unlock,
   Settled), at `#story`: they play by themselves while on screen, one
   recording of the app after another, and stop on the last; the tabs above
-  start any step. It never holds the page's scroll. The story was on the home
-  page until felt had a second vault; `/#story` forwards here.
-- `quantum-vault/shrincs/index.html`: Liquid SHRINCS, from Blockstream
-  Research. Its pictures are drawn in the vault's cells by the page's own
-  script.
-- The three vault pages share the home page's bar, footer and Tulip theme.
-  Their paths are absolute
-  (`/styles.css`, `/media/`). Each ends with the same independence note:
+  start any step. It never holds the page's scroll. `/#story` forwards here.
+- The vault page shares the home page's bar, footer and Tulip theme. Its paths
+  are absolute (`/styles.css`, `/media/`). It ends with the independence note:
   felt is not associated with, endorsed, sponsored, reviewed or approved by
-  Espresso Systems, Blockstream, the Liquid Network or SideSwap. Keep it on
-  every vault page.
+  Espresso Systems. Keep it on every vault page.
 - `donate/index.html`: Donate, at `/donate`, linked from the footer of every
   page under felt. One card like the app's receive screen: the coin above it
   (Bitcoin, Monero, Ethereum, Solana), and for bitcoin a switch between
@@ -62,41 +53,26 @@ is shown with recordings from the app. No build step.
   at levels 72 and 80, cut from the highlights `search-levels` footage and made
   in the iPhone Simulator on a Mac: the first half second of level 72 is played
   four times slower, and level 80 is cut short. The page says so under them.
-- Each vault page has a Nerd mode (also at `#nerd`). The home page's old
+- The vault page has a Nerd mode (also at `#nerd`). The home page's old
   links into it (`#how`, `#nerd` and the parts of Nerd mode), and `#story`,
   forward to the PQSB page before anything draws.
   - PQSB: every statement comes from Espresso's paper and repository at commit
     `4fac166`, linked beside each part. Their paper is not openly licensed, so
     quote it only in short passages, and ask Espresso before quoting more.
-  - SHRINCS: every sentence in quotation marks is copied word for word from
-    Blockstream Research's SHRINCS specification at commit `85e7794` and
-    shrincs-cpp (both CC0), or from Jonas Nick's Delving Bitcoin post, and is
-    linked under it. Headings use the specification's own terms. Lines in bold
-    that start a felt note are felt's own words: they say where felt differs,
-    including that felt's vault has no stateless half yet.
-  - Check either against its sources before changing a word or a figure.
+  - Check against its sources before changing a word or a figure.
 - Experiments: an index of names under "Experiments". Each one opens like an
   accordion, as many at once as you like, to show only its story, which ends
   with a card to the experiment's own page where it is explained in depth.
   Every experiment follows that pattern. The quantum vault is the first: its
-  story is one picture of what both vaults have in common, drawn in cells by
-  the page's script. The wallet (the Squared f) stands between Bitcoin PQSB's
-  padlock of 79 cells and Liquid SHRINCS's tree, each on the same nine by
-  nine field. A light carries the bitcoin into one vault and back, then into
-  the other, and three words under the wallet follow it: Move in, Protected,
-  Move back, the app's own. PQSB opens when its search finds the nine cells
-  that fit; SHRINCS when the next leaf signs and its hash climbs to the key.
-  Pointing at a vault, or tapping it, sends the bitcoin that way. It plays
+  story is one picture of moving bitcoin into Bitcoin PQSB and back, drawn in
+  cells by the page's script. The wallet (the Squared f) stands on the left and
+  Bitcoin PQSB's padlock of 79 cells stands on the right, each on the same nine
+  by nine field. A light carries the bitcoin into the vault and back, and two
+  steps between them follow it: Move in, Move back. PQSB opens when its search
+  finds the nine cells that fit. Tapping the vault starts a trip again. It plays
   only while on screen and never holds the page's scroll; with Reduce Motion
-  nothing travels, both vaults stand protected, and choosing one shows it
-  opened.
-  - An empty cell of this picture is drawn at 0.085, fainter than the site's
-    other cells (0.14 to 0.16), so the tree's connectors stand clear of the
-    field. The stylesheet and the script hold the same number.
-  - The words under the picture name each vault's network and design, and
-    say once that the Liquid vault holds L-BTC. The swap and the peg are for
-    the Liquid SHRINCS page.
-  - Its card, in words only, leads to How the vaults work.
+  nothing travels, the vault stands protected, and tapping it toggles it opened.
+  - Its card, in words only, leads to How Bitcoin PQSB works.
   `#quantum-vault`, or a link to anything inside it, opens it. Under it the
   index goes on in three empty rows drawn in dots, each fainter than the
   last, to say more experiments are coming; the next one takes the first

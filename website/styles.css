@@ -329,36 +329,29 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 .page-how .story + .how { padding-top: clamp(72px, 11vh, 120px); }
 .how-back { display: grid; justify-items: center; padding-top: clamp(72px, 11vh, 120px); }
 
-/* ── The quantum vault's story on the home page: the wallet between felt's
-   two vaults, drawn in cells by the page's script. An empty cell is fainter
-   here (0.085) than the site's other cells, so the Liquid vault's tree and
-   its connectors stand clear of the field behind them. The script draws
-   with the same value. */
+/* ── The quantum vault's story on the home page: the wallet and the Bitcoin
+   PQSB vault, drawn in cells by the page's script. */
 .doors { margin-top: clamp(24px, 4vh, 48px); }
-.doors-in { max-width: 58rem; margin-inline: auto; }
+.doors-in { max-width: 38rem; margin-inline: auto; }
 .doors-say { margin: 0 0 clamp(24px, 4vw, 40px); }
 .doors-pic { display: block; width: 100%; height: auto; overflow: visible; }
 .doors-pic .pc { fill: var(--ink); opacity: 0.085; transition: fill 300ms ease; }
 .doors-pic .pc.go { fill: var(--green); }
-/* A spent leaf is an outline, and the stateless half is in dashes. */
-.doors-pic .pc.spent { fill: none; stroke: var(--ink); stroke-width: 1.5px; }
-.doors-pic .pc.ph { fill: none; stroke: var(--ink); stroke-width: 1.2px; stroke-dasharray: 3 3; }
-.doors-pic .ln { stroke: var(--ink); stroke-opacity: 0.26; stroke-width: 1.5px; transition: stroke 200ms ease, stroke-opacity 200ms ease; }
-.doors-pic .ln.go { stroke: var(--green); stroke-opacity: 1; }
 .doors-pic .hit { fill: transparent; cursor: pointer; }
-/* Under the picture: each vault's name under its place, and the two steps
-   under the wallet. The vault the bitcoin is going to is the brighter one. */
+/* Under the picture: the wallet and vault names under their places, and the
+   two steps between them. Whichever holds the bitcoin is the brighter one. */
 .doors-row { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: clamp(8px, 2vw, 24px); align-items: start; margin-top: clamp(16px, 2.4vw, 28px); }
 .door {
   display: grid; gap: 4px; align-content: start; justify-items: start; padding: 0; border: 0; background: none; color: var(--ink);
-  font: inherit; letter-spacing: inherit; text-align: left; cursor: pointer;
+  font: inherit; letter-spacing: inherit; text-align: left;
   opacity: 0.6;
   transition: opacity 200ms ease, transform 160ms var(--ease-out);
 }
+button.door { cursor: pointer; }
 .door.end { justify-items: end; text-align: right; }
 .door.on, .doors.is-still .door { opacity: 1; }
-.door:active { transform: scale(0.99); }
-.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
+button.door:active { transform: scale(0.99); }
+button.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
 .door-name { font-family: var(--display); font-size: clamp(17px, 2.6vw, 30px); line-height: 1.1; font-weight: 600; letter-spacing: -0.012em; }
 .door-line { max-width: 15em; font-size: clamp(13px, 1.6vw, 17px); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
 .doors-steps { list-style: none; display: grid; gap: 6px; justify-items: center; margin: 0; padding: 0; font-size: clamp(13px, 1.6vw, 17px); font-weight: 600; line-height: 1.3; white-space: nowrap; }
@@ -957,55 +950,9 @@ html:not(.js) .beat { grid-area: auto; }
 .how .words .felt-note { color: var(--ink-2); }
 .felt-note strong { color: var(--ink); font-weight: 600; }
 
-/* The SHRINCS pictures, drawn in the vault's cells. Ink only, green where
-   something signs or checks, dashed where felt has only a placeholder. */
-.sv { display: block; width: 100%; height: auto; overflow: visible; }
-.sv-fig { width: min(100%, 320px); margin-inline: auto; }
-.sv .c { fill: rgba(245, 245, 247, 0.16); transition: fill 200ms ease, opacity 200ms ease; }
-.sv.grinding .c { transition: none; }
-.sv .c.ink { fill: var(--ink); }
-.sv .c.dim { fill: rgba(245, 245, 247, 0.32); }
-.sv .c.go { fill: var(--green); }
-.sv .c.spent { fill: none; stroke: rgba(245, 245, 247, 0.5); stroke-width: 1.5; }
-.sv .c.ph { fill: none; stroke: rgba(245, 245, 247, 0.3); stroke-width: 1.2; stroke-dasharray: 3 3; }
-.sv .c.path { fill: none; stroke: var(--ink); stroke-width: 2; }
-.sv .ln { stroke: rgba(245, 245, 247, 0.26); stroke-width: 1.5; transition: stroke 200ms ease; }
-.sv .ln.go { stroke: var(--green); }
-.sv .lb { fill: var(--ink-2); font: 13px var(--sans); }
-.sv-read { min-height: 3em; text-align: center; font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; color: var(--ink); }
-.sv-read span { color: var(--ink-2); }
-.sh-lead { width: 100%; }
-.pair, .two-tables { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; }
-.pair > div { display: grid; gap: 10px; align-content: start; }
-.pair h3 { text-align: center; }
-.two-tables .tiny { margin-top: 10px; }
-
-/* How the vaults work: two cards, then who made what. */
-.hub { display: grid; gap: clamp(16px, 2.4vw, 24px); padding-top: clamp(40px, 6vh, 64px); }
-.hub .exp-feature { width: 100%; max-width: 58rem; }
-.hub-soon { font-family: var(--sans); font-size: 15px; font-weight: 500; letter-spacing: -0.016em; color: var(--ink-2); white-space: nowrap; vertical-align: 0.4em; margin-left: 0.4em; }
-.hub-comb { display: block; width: min(100%, 260px); justify-self: center; }
 .independent { display: grid; gap: 16px; max-width: 44rem; padding-top: clamp(72px, 11vh, 120px); }
 .independent h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; margin: 0; }
 .independent p { margin: 0; color: var(--ink-2); text-wrap: pretty; }
-.credits { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; padding-top: 12px; }
-.credits h3 { margin: 0 0 10px; font-size: 17px; font-weight: 600; }
-.credits ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; font-size: 15px; line-height: 1.5; color: var(--ink-2); }
-html:not(.js) .sv-read { display: none; }
-@media (max-width: 760px) {
-  .pair, .two-tables, .credits { grid-template-columns: minmax(0, 1fr); }
-  /* A phone wraps the longest readouts to three lines: keep room for three,
-     so nothing under a picture moves while it plays. */
-  .sv-read { min-height: 4.5em; }
-  /* The picture shrinks with the card, so its labels start larger and land
-     between 12 and 14 px on screen. */
-  .sv .lb { font-size: 14px; }
-}
-@media (max-width: 359px) { .sv .lb { font-size: 17px; } }
-
-@media (max-width: 560px) {
-  .hub-soon { display: block; margin: 6px 0 0; vertical-align: baseline; }
-}
 
 #nerd-off { justify-self: center; }
 
@@ -1281,24 +1228,11 @@ html.tulip .exp-cells i { transition-property: opacity; }
 html.tulip .nerd[aria-pressed="true"] .nerd-track { background: var(--petal); }
 
 /* Cells drawn in SVG take their shape from tulip.js: buds, and blooms where
-   they light. The lit ones are pink, and a connector that lights is a stem's
-   green. The wallet's f is pink, as on the tulip icon. */
-html.tulip :is(.doors-pic .pc.go, .sv .c.go) { fill: var(--petal); }
-html.tulip :is(.doors-pic .ln.go, .sv .ln.go) { stroke: var(--leaf); }
+   they light. The lit ones are pink, and the wallet's f is pink, as on the
+   tulip icon. */
+html.tulip .doors-pic .pc.go { fill: var(--petal); }
 html.tulip .doors-pic .pc.f { fill: var(--petal); }
 html.tulip .doors-pic .pc { transition: none; }
-/* The SHRINCS pictures sit on a card, and a bud is taller than the square it
-   replaces, so its connectors would run into it. Each bud is filled with a
-   solid colour that matches the see-through one on the card, so it covers
-   the line's end; the outlines are filled with the card itself. */
-html.tulip .sv .c { fill: #353537; transition: opacity 200ms ease; }
-html.tulip .sv.grinding .c { transition: none; }
-html.tulip .sv .c.dim { fill: #595a5b; }
-html.tulip .sv .c.ink { fill: var(--ink); }
-html.tulip .sv .c.go { fill: var(--petal); }
-html.tulip .sv :is(.c.spent, .c.ph, .c.path) { fill: #101012; }
-/* A placeholder's dashes are finer round a bud's smaller outline. */
-html.tulip :is(.doors-pic .pc.ph, .sv .c.ph) { stroke-dasharray: 1.4 1.8; stroke-width: 1px; }
 
 /* The experiments still to come: each empty row's square is a bud in dots. */
 .slot-square .slot-bud { display: none; }

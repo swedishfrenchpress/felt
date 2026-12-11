@@ -14,7 +14,6 @@ struct RailStep: Identifiable {
 
     /// Whose step it is, as a small mark before its line, in the line's grey.
     enum Credit {
-        case blockstream
         case espresso
     }
 
@@ -51,8 +50,8 @@ struct RailStep: Identifiable {
 /// While the thing is under way the card is open and its steps fill in; once
 /// it is settled the card folds to its title and one line, and a tap on the
 /// title opens it again, with whatever else there is to read under the rail.
-/// The surface (a brand's glow and tint) is the caller's. Blockstream's check
-/// and Espresso's check are both drawn with it (DESIGN.md, "Rail accordions").
+/// The surface (a brand's glow and tint) is the caller's. Espresso's check
+/// is drawn with it (DESIGN.md, "Rail accordions").
 struct RailAccordion<Surface: View, Extras: View>: View {
     let title: String
     /// Settled: the line under the title, and the card can fold.
@@ -252,7 +251,6 @@ struct RailAccordion<Surface: View, Extras: View>: View {
             if step.line != nil, let credit = step.credit {
                 Group {
                     switch credit {
-                    case .blockstream: BlockstreamMark()
                     case .espresso: EspressoMark()
                     }
                 }

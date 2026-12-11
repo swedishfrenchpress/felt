@@ -18,7 +18,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * One background look at the vaults while a move is on its way
+ * One background look at the vault while a move is on its way
  * ([VaultMoveWatch]), run by WorkManager in felt's own process, with the
  * same wallet the app uses.
  */
@@ -52,20 +52,6 @@ class VaultMoveWorker(context: Context, params: WorkerParameters) : CoroutineWor
         }
     }
 
-    /** The Liquid vault's move on its way, in the phone's storage. */
-    class Memory(context: Context) : VaultMoveWatch.Memory {
-        private val context = context.applicationContext
-        private val prefs by lazy { this.context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-
-        override var liquidMove: String?
-            get() = prefs.getString(LIQUID_MOVE_KEY, null)
-            set(value) {
-                val edit = prefs.edit()
-                if (value == null) edit.remove(LIQUID_MOVE_KEY) else edit.putString(LIQUID_MOVE_KEY, value)
-                edit.apply()
-            }
-    }
-
     companion object {
         /** The unique work's name: a look waiting, or running. */
         const val NAME = "vault-move-watch"
@@ -74,8 +60,6 @@ class VaultMoveWorker(context: Context, params: WorkerParameters) : CoroutineWor
         const val DELAY_MINUTES = 5L
 
         private const val CONTAINER_TIMEOUT_MS = 30_000L
-        private const val PREFS = "vault-moves"
-        private const val LIQUID_MOVE_KEY = "liquidMoveOnItsWay"
 
         /** A look five minutes on, once the phone has a network. */
         fun request(): OneTimeWorkRequest =

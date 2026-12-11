@@ -92,25 +92,10 @@ class TransactionDisplayTest {
     }
 
     @Test
-    fun aLiquidVaultMoveOutKeepsItsSideSwapOrderLastOnTheReceipt() {
-        val moveOut = transaction(TransactionType.Outgoing, TransactionStatus.Pending, fee = 1_500, selfTransfer = true)
-        val order = "6f0c3b2a9e8d7c6b5a4f3e2d1c0b9a8f"
-        val fields = TransactionDisplay.detailFields(moveOut, sideSwapOrderId = order) { "$it sat" }
-        assertEquals(listOf("Network fee", "Address", "Transaction ID", "SideSwap order"), fields.map { it.label })
-        // The same cut as every opaque string; the copy carries it whole.
-        assertEquals("6f0c3b2a…0b9a8f", fields.last().value)
-        assertEquals(order, fields.last().copyValue)
-        assertEquals("Copied SideSwap order ID", TransactionDisplay.copyConfirmation(fields.last().label))
-        // No order, no row: a move in, a testnet spend, any other payment.
-        assertTrue(TransactionDisplay.detailFields(moveOut) { "$it sat" }.none { it.label == "SideSwap order" })
-    }
-
-    @Test
     fun copyingARowSaysWhatWasCopied() {
         assertEquals("Copied Bitcoin address", TransactionDisplay.copyConfirmation("Address"))
         assertEquals("Copied Bitcoin address", TransactionDisplay.copyConfirmation("Vault address"))
         assertEquals("Copied transaction ID", TransactionDisplay.copyConfirmation("Transaction ID"))
-        assertEquals("Copied SideSwap order ID", TransactionDisplay.copyConfirmation("SideSwap order"))
         assertEquals("Copied network fee", TransactionDisplay.copyConfirmation("Network fee"))
     }
 

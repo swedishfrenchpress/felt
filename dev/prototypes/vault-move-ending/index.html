@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>felt: Move complete</title>
-<meta name="claude:search" content="A prototype of how a vault move ends in felt, the bitcoin wallet, with three versions to flip between: Finish, Settled card and In place. A phone shows the quantum vault screen as a move out or in reaches the point where nothing is left for the person to do, says Move complete, and offers Back to Home. Switches cover the Liquid and Bitcoin vaults, both directions, and light or dark.">
+<meta name="claude:search" content="A prototype of how a vault move ends in felt, the bitcoin wallet, with three versions to flip between: Finish, Settled card and In place. A phone shows the quantum vault screen as a move out or in reaches the point where nothing is left for the person to do, says Move complete, and offers Back to Home. Switches cover both directions, and light or dark.">
 <style>
   /*
     VOICE: felt's vault screens, calm and exact; the harness stays out of the way.
@@ -17,7 +17,7 @@
     --bg: #fff; --ink: #000; --ink-rgb: 0, 0, 0; --bg-rgb: 255, 255, 255;
     --secondary: rgba(60, 60, 67, 0.6); --tertiary: rgba(60, 60, 67, 0.3);
     --fill: rgba(116, 116, 128, 0.08); --fill2: rgba(120, 120, 128, 0.16);
-    --green: #34c759; --green-rgb: 52, 199, 89; --ice: rgb(239, 251, 255);
+    --green: #34c759; --green-rgb: 52, 199, 89;
     --backdrop: #e8e8ec; --panel-ink: #1c1c1e; --note: rgba(28, 28, 30, 0.72); --cta: #ededef;
     --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   }
@@ -25,7 +25,7 @@
     --bg: #000; --ink: #fff; --ink-rgb: 255, 255, 255; --bg-rgb: 0, 0, 0;
     --secondary: rgba(235, 235, 245, 0.6); --tertiary: rgba(235, 235, 245, 0.3);
     --fill: rgba(118, 118, 128, 0.18); --fill2: rgba(120, 120, 128, 0.32);
-    --green: #30d158; --green-rgb: 48, 209, 88; --ice: rgba(0, 195, 255, 0.08);
+    --green: #30d158; --green-rgb: 48, 209, 88;
     --backdrop: #141416; --panel-ink: #f2f2f7; --note: rgba(242, 242, 247, 0.72); --cta: #1c1c1e;
   }
   * { box-sizing: border-box; }
@@ -90,7 +90,6 @@
   .words .h { font: 600 20px/25px -apple-system, sans-serif; }
   .words .l { margin-top: 4px; font: 400 15px/20px -apple-system, sans-serif; color: var(--secondary); }
   .card { margin-top: 20px; border-radius: 16px; background: var(--fill); padding: 14px 16px; display: flex; gap: 12px; align-items: center; position: relative; overflow: hidden; }
-  .card[data-brand="bs"] { background: var(--ice); }
   .card .c { width: 12px; height: 12px; border-radius: 3px; background: var(--green); flex: none; }
   .card .t1 { font: 500 17px/22px -apple-system, sans-serif; }
   .card .t2 { font: 400 13px/18px -apple-system, sans-serif; color: var(--secondary); font-variant-numeric: tabular-nums; }
@@ -148,12 +147,11 @@
 <div class="about" id="about"></div>
 <div class="about-line" id="aboutLine"></div>
 <div class="harness">
-  <div class="row"><div class="lbl">Vault</div><div class="seg" id="segVault"><button data-v="liquid" data-on>Liquid</button><button data-v="bitcoin">Bitcoin</button></div></div>
   <div class="row"><div class="lbl">Move</div><div class="seg" id="segDir"><button data-v="out" data-on>Out</button><button data-v="in">In</button></div></div>
   <div class="row"><div class="lbl">Look</div><div class="seg" id="segMode"><button data-v="light" data-on>Light</button><button data-v="dark">Dark</button></div></div>
   <div class="row"><button class="go" id="again">Play the ending again</button></div>
   <p style="margin-top:18px">Each run starts on the last step under way, then, 1.4 s in, reaches the point where nothing is left for you to do.</p>
-  <p>Liquid out: felt's part ends at the Liquid block; SideSwap's payout can take hours after. Bitcoin out: it ends once the spend is sent, before its block. In: once the deposit is sent.</p>
+  <p>Out: it ends once the spend is sent, before its block. In: once the deposit is sent.</p>
 </div>
 
 <div class="device-wrap"><div class="device">
@@ -177,27 +175,12 @@
 
 <script>
 {
-const app = { vault: 'liquid', dir: 'out', variant: 0, timer: null };
+const app = { dir: 'out', variant: 0, timer: null };
 const $ = (id) => document.getElementById(id);
 
-/* ---------- the words, for each vault and direction ---------- */
+/* ---------- the words, for each direction ---------- */
 function words() {
   const out = app.dir === 'out';
-  if (app.vault === 'liquid') {
-    return out ? {
-      amount: '32,865', running: 'Moving to Bitcoin', runningLine: 'Waiting for the Liquid block',
-      line: 'Nothing left for you to do. SideSwap is sending your bitcoin, and felt will tell you when it lands.',
-      status: 'On its way to your Bitcoin wallet',
-      card: ['Checked by Blockstream', 'Next Liquid block in about 20 s', 'SideSwap is processing the payout', 'bs'],
-      rows: [['Liquid block', '4,180,975'], ['Network fee', '1,500 sat'], ['Transaction ID', 'dcb5df47…0aed4c1d']],
-    } : {
-      amount: '34,365', running: 'Moving in', runningLine: 'Waiting for SideSwap to send L-BTC',
-      line: 'Nothing left for you to do. Your bitcoin locks into the vault once SideSwap sends it to Liquid.',
-      status: 'On its way into the vault',
-      card: null,
-      rows: [['Sent', '15:36'], ['Network fee', '420 sat'], ['Transaction ID', 'a09002ab…7e97df1d']],
-    };
-  }
   return out ? {
     amount: '15,000', running: 'Found it', runningLine: 'Sending the spend',
     line: "Nothing left for you to do. Your bitcoin is confirming on Bitcoin's main network and will show in your balance shortly.",
@@ -229,27 +212,13 @@ function padlock(open, size = 'big') {
   }));
   return `<div class="lock">${g.join('')}</div>`;
 }
-function liquidPic(done) {
-  let comb = '';
-  for (let i = 0; i < 4; i++) {
-    const y = 40 + i * 22;
-    const fill = i === 1 ? (done ? 'var(--green)' : 'currentColor') : i < 1 ? 'none' : 'rgba(var(--ink-rgb),0.18)';
-    const stroke = i < 1 ? 'stroke="rgba(var(--ink-rgb),0.45)" stroke-width="1.5"' : '';
-    comb += `<path class="ln" d="M44 ${y + 6} H70"/><rect x="32" y="${y}" width="12" height="12" rx="3" fill="${fill}" ${stroke}/>`;
-  }
-  let fb = '';
-  for (let r = 0; r < 3; r++) for (let c = 0; c < 8; c++) fb += `<rect x="${176 + c * 11}" y="${44 + r * 12}" width="8" height="8" rx="2" fill="currentColor" opacity="0.3"/>`;
-  return `<div class="pic"><svg viewBox="0 0 280 160"><path class="ln" d="M140 22 V34 H70 M140 34 H210 V40"/><path class="ln" d="M70 34 V140"/>${comb}${fb}
-    ${done ? '<path class="lit" d="M44 68 H70 V34 H140 V22"/>' : ''}
-    <rect x="132" y="6" width="16" height="16" rx="4" fill="${done ? 'var(--green)' : 'currentColor'}"/></svg></div>`;
-}
 function bitcoinPic(done) {
   const cells = (n) => Array.from({ length: n }, () => '<i></i>').join('');
   const yours = done || app.dir === 'in' ? '' : '';
   const blocks = [['Next', 'about 10 min', true], ['978,929', '4 min ago'], ['978,928', '15 min ago'], ['978,927', '23 min ago']];
   return `<div class="blocks">${blocks.map(([h, t, mine]) => `<div class="b${mine && done ? '' : ''}"><div class="h">${mine ? 'Yours' : h}</div><div class="sq">${cells(16)}</div><div>${t}</div></div>`).join('')}</div>`;
 }
-function picture(done) { return app.vault === 'liquid' ? liquidPic(done) : bitcoinPic(done); }
+function picture(done) { return bitcoinPic(done); }
 function card(w, done) {
   if (!w.card) return '';
   const [title, runLine, doneLine, brand] = w.card;
@@ -273,7 +242,7 @@ const VARIANTS = [
       const running = `<div class="content">${hero(w, '', false)}${picture(false)}<div class="words"><div class="h">${w.running}</div><div class="l">${w.runningLine}</div></div>${card(w, false)}${rows(w)}</div>`;
       const finished = `<div class="finish"><div class="lockwrap">${padlock(app.dir === 'out')}</div>
         <div class="title">Move complete</div>
-        <div class="amt2">${w.amount} sat ${app.dir === 'out' ? (app.vault === 'liquid' ? 'on its way to your wallet' : 'on its way to your wallet') : 'on its way into the vault'}</div>
+        <div class="amt2">${w.amount} sat ${app.dir === 'out' ? 'on its way to your wallet' : 'on its way into the vault'}</div>
         <div class="line">${w.line}</div>${card(w, true)}</div>`;
       return `<div class="stack" style="height:100%"><div class="face" data-k="run"${done ? ' data-off' : ''}>${running}</div><div class="face" data-k="done"${done ? '' : ' data-off'} style="position:relative;height:100%">${finished}</div></div>`;
     },
@@ -350,7 +319,6 @@ function seg(id, fn) {
     fn(b.dataset.v);
   }));
 }
-seg('segVault', v => { app.vault = v; mount(); });
 seg('segDir', v => { app.dir = v; mount(); });
 seg('segMode', v => { document.body.dataset.mode = v; });
 $('again').addEventListener('click', mount);

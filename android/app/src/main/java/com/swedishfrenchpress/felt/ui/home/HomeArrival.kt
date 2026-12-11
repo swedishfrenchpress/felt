@@ -402,12 +402,9 @@ internal fun WalletState.homeSnapshot(
     balance = balance,
 )
 
-/**
- * Recent's rows as the wallet lists them right now, with the Liquid vault's
- * payments ([liquid]) merged in.
- */
-internal fun WalletState.liveRecentRows(liquid: List<WalletTransaction> = emptyList()): List<WalletTransaction> =
-    recentPaymentTransactions(transactions + liquid, HOME_RECENT_LIMIT)
+/** Recent's rows as the wallet lists them right now. */
+internal fun WalletState.liveRecentRows(): List<WalletTransaction> =
+    recentPaymentTransactions(transactions, HOME_RECENT_LIMIT)
 
 /** True once the wallet has read its transactions since the runtime started. */
 internal val WalletState.hasLoadedTransactions: Boolean

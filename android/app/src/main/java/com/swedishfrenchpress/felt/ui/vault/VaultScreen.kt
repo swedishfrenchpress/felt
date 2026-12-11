@@ -1,46 +1,28 @@
 package com.swedishfrenchpress.felt.ui.vault
 
-import android.content.Context
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import com.swedishfrenchpress.felt.Core.Vault.rememberVaultNotificationAsk
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ProcessLifecycleOwner
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
+import com.swedishfrenchpress.felt.Core.Vault.rememberVaultNotificationAsk
 import com.swedishfrenchpress.felt.Core.WalletManager
-import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultSnapshot
-import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Text
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** While the vault's screen waits on the network it looks this often. */
 private const val WAITING_SYNC_MS = 20_000L
@@ -60,23 +42,8 @@ fun VaultScreen(
     onReceive: () -> Unit,
     /** Espresso's list of vault spends, read for the vault once its bitcoin moves back out. */
     espressoChecks: EspressoChecks? = null,
-    /** The Liquid SHRINCS vault, offered beside this one: on Liquid mainnet for a wallet on Bitcoin, on Liquid Testnet otherwise. */
-    shrincsVault: ShrincsVaultController? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    val shrincs = shrincsVault?.snapshot?.collectAsState()?.value
-    // Which vault is shown: the one shown last, kept across launches, and
-    // the Liquid one while it is in use and the Bitcoin one is empty.
-    val (rail, setRail) = rememberVaultRail(
-        prefersShrincs = { vaultManager.state.value.status == null && shrincs?.state?.let(::shrincsInUse) == true },
-    )
-    // On every network: a Bitcoin wallet's Liquid vault is on Liquid mainnet.
-    val offersShrincs = shrincsVault != null && shrincs != null
-    val picker: (@Composable () -> Unit)? = if (offersShrincs) {
-        { VaultRailPicker(rail = rail, onPick = setRail) }
-    } else {
-        null
-    }
     // A finished move resets once the vault's screen is left: there is no
     // Done to tap, and the vault never sits on an old move.
     DisposableEffect(vaultManager) {
@@ -100,11 +67,9 @@ fun VaultScreen(
 
     // While this screen is waiting on the network (bitcoin on its way to the
     // wallet, into the vault or back out of it), look often, as the Receive
-    // tab does, so the screen does not sit still for minutes. On either
-    // vault's tab, as on iOS: switching tabs does not start it again. The
-    // Liquid vault looks for itself (ShrincsVaultController.startWatching).
-    // The search's checkpoint on leaving the app, and the phone kept awake
-    // for the search, are the app's (AppContainer.onAppEnteredBackground,
+    // tab does, so the screen does not sit still for minutes. The search's
+    // checkpoint on leaving the app, and the phone kept awake for the search,
+    // are the app's (AppContainer.onAppEnteredBackground,
     // KeepAwakeWhileVaultSearches), so neither depends on this screen.
     val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
     // Only while felt is on screen, as the wallet's own schedule: off screen
@@ -123,20 +88,6 @@ fun VaultScreen(
         }
     }
 
-    if (offersShrincs && rail == VaultRail.Shrincs && shrincsVault != null && shrincs != null) {
-        ShrincsVaultRoute(
-            controller = shrincsVault,
-            vault = shrincs,
-            way = shrincsWay(shrincs, walletState.balance, walletState.transactions),
-            settingsManager = settingsManager,
-            onClose = onClose,
-            onMoveIn = onMoveIn,
-            onReceive = onReceive,
-            picker = picker,
-            contentPadding = contentPadding,
-        )
-        return
-    }
     val espressoScope = rememberCoroutineScope()
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
@@ -169,7 +120,6 @@ fun VaultScreen(
             search = vault.search,
             isPreparingMoveBack = vault.isPreparingMoveBack,
             blocks = walletState.recentBlocks,
-            topAccessory = picker,
             // Espresso's check, from Moving out on, on Bitcoin's main
             // network, in place of the link to their list.
             espressoCheck = espressoState?.let { state ->
@@ -198,132 +148,6 @@ fun VaultScreen(
             onSelectLevel = vaultManager::selectLevel,
             useBitcoinSymbol = settings.useBitcoinSymbol,
             contentPadding = contentPadding,
-            topAccessory = picker,
         )
     }
-}
-
-/** The two vaults (iOS `VaultScreen.Rail`). */
-enum class VaultRail(val label: String) {
-    Pqsb("Bitcoin PQSB"),
-    Shrincs("Liquid SHRINCS"),
-}
-
-const val VAULT_RAIL_PICKER_TAG = "vault-rail-picker"
-
-private const val RAIL_KEY = "vault.selectedRail"
-
-/**
- * The vault on show, kept across launches (iOS `vault.selectedRail`). When
- * [prefersShrincs] says so as the screen opens, the Liquid vault is shown
- * and kept instead.
- */
-@Composable
-private fun rememberVaultRail(prefersShrincs: () -> Boolean): Pair<VaultRail, (VaultRail) -> Unit> {
-    val context = LocalContext.current
-    val prefs = remember(context) { context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE) }
-    var rail by remember {
-        val stored = VaultRail.entries.firstOrNull { it.name == prefs.getString(RAIL_KEY, null) } ?: VaultRail.Pqsb
-        mutableStateOf(stored)
-    }
-    val pick: (VaultRail) -> Unit = { picked ->
-        rail = picked
-        prefs.edit().putString(RAIL_KEY, picked.name).apply()
-    }
-    LaunchedEffect(Unit) { if (prefersShrincs()) pick(VaultRail.Shrincs) }
-    return rail to pick
-}
-
-private fun shrincsInUse(state: ShrincsVaultState): Boolean = when (state.stage) {
-    ShrincsVaultState.Stage.Loading, ShrincsVaultState.Stage.Empty, is ShrincsVaultState.Stage.Confirmed -> false
-    else -> true
-}
-
-/**
- * What the wallet can do about the empty Liquid vault (iOS `shrincsWay`).
- * On Liquid Testnet the faucet fills it, so moving in is always offered. On
- * mainnet it is filled from the wallet's own bitcoin through SideSwap, so a
- * wallet with less than the minimum receives first, and waits for it to be
- * in a block.
- */
-internal fun shrincsWay(vault: ShrincsVaultSnapshot, balanceSats: Long, transactions: List<WalletTransaction>): VaultWay = when {
-    !vault.isMainnet -> VaultWay.MoveIn
-    balanceSats >= vault.minimumMoveInSats -> VaultWay.MoveIn
-    transactions.any { it.isPendingIncoming } -> VaultWay.Waiting(VaultWay.WAITING_NOTE)
-    else -> VaultWay.Receive
-}
-
-/** The platform's own segmented control, under the bar. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun VaultRailPicker(rail: VaultRail, onPick: (VaultRail) -> Unit) {
-    SingleChoiceSegmentedButtonRow(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 20.dp)
-            .padding(top = 8.dp, bottom = 4.dp)
-            .testTag(VAULT_RAIL_PICKER_TAG),
-    ) {
-        VaultRail.entries.forEachIndexed { index, item ->
-            SegmentedButton(
-                selected = rail == item,
-                onClick = { onPick(item) },
-                shape = SegmentedButtonDefaults.itemShape(index = index, count = VaultRail.entries.size),
-                icon = {},
-                label = { Text(item.label, maxLines = 1) },
-                modifier = Modifier.testTag("vault-rail-${item.name.lowercase()}"),
-            )
-        }
-    }
-}
-
-/** The Liquid vault, wired to its controller. */
-@Composable
-private fun ShrincsVaultRoute(
-    controller: ShrincsVaultController,
-    vault: ShrincsVaultSnapshot,
-    way: VaultWay,
-    settingsManager: SettingsManager,
-    onClose: () -> Unit,
-    /** Opens Send on the address that moves bitcoin in: on mainnet, SideSwap's peg-in. */
-    onMoveIn: (address: String) -> Unit,
-    onReceive: () -> Unit,
-    picker: (@Composable () -> Unit)?,
-    contentPadding: PaddingValues,
-) {
-    val settings by settingsManager.state.collectAsState()
-    val context = LocalContext.current
-    val copy = rememberCopyAction()
-    val askToNotify = rememberVaultNotificationAsk()
-    // Fresh on the way in. While bitcoin is moving, the vault keeps looking
-    // for itself on every screen (ShrincsVaultController.startWatching).
-    LaunchedEffect(controller) { controller.refresh() }
-    ShrincsVaultView(
-        vault = vault,
-        useBitcoinSymbol = settings.useBitcoinSymbol,
-        onClose = onClose,
-        way = way,
-        // Mainnet: SideSwap makes a peg-in order, and moving in is an
-        // ordinary payment to its address on the Send tab. Testnet: the faucet.
-        onMoveIn = { if (vault.isMainnet) controller.moveIn(onMoveIn) else controller.fundFromFaucet() },
-        onReceive = onReceive,
-        onSign = controller::signAndMoveBack,
-        onCancel = controller::cancelSigning,
-        // The finish's Back to Home leaves; a confirmed move resets once the screen is left.
-        onDone = controller::resetAfterConfirm,
-        onBackToHome = onClose,
-        onAskToNotify = askToNotify,
-        onRefresh = controller::refresh,
-        // The error that Esplora has not seen the faucet's coins yet asks for this pull.
-        onPull = {
-            controller.refresh()
-            controller.refreshBlockstreamCheck()
-        },
-        onLookAgain = controller::lookAgain,
-        onCopyTransactionId = { copy(it, "Copied transaction ID") },
-        onOpenLink = { url -> runCatching { context.openInBrowser(url) } },
-        onCopy = copy,
-        topAccessory = picker,
-        contentPadding = contentPadding,
-    )
 }

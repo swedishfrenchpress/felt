@@ -8,7 +8,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.util.Locale
 
-/** The clock times on a rail: the same cases as the iPhone's `ShrincsMoveTimelineTests`. */
+/** The clock times on a rail. */
 class RailStampTest {
     @get:Rule
     val icu = IcuDatePatternsRule()

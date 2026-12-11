@@ -79,7 +79,7 @@ struct SettingsView: View {
         .backdropSheet(isPresented: $showDeleteConfirm) {
             ActionConfirmationSheet(
                 title: "Delete wallet?",
-                message: "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone." + ShrincsVaultController.openMoveWarning,
+                message: "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
                 actionLabel: "Delete",
                 destructive: true,
                 action: deleteWallet
@@ -647,7 +647,7 @@ struct RestoreWalletView: View {
         .backdropSheet(isPresented: $showReplaceConfirm) {
             ActionConfirmationSheet(
                 title: "Replace this wallet?",
-                message: "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone." + ShrincsVaultController.openMoveWarning,
+                message: "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone.",
                 actionLabel: "Replace",
                 destructive: true,
                 action: installAndScan

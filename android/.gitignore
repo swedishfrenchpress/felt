@@ -11,6 +11,3 @@ app/build/
 keystore.properties
 *.hprof
 .cxx/
-
-# The SHRINCS signer built by app/build-shrincs-core.sh
-app/src/main/jniLibs/

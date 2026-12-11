@@ -1,4 +1,3 @@
-import ShrincsKit
 import SwiftUI
 
 /// A transaction's receipt: status, amount, network fee (for a payment this
@@ -18,7 +17,6 @@ struct TransactionDetailView: View {
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var espresso = EspressoChecks.shared
     @ObservedObject private var vault = VaultManager.shared
-    @ObservedObject private var shrincs = ShrincsVaultController.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     @State private var contentHeight: CGFloat = 0
@@ -31,17 +29,11 @@ struct TransactionDetailView: View {
         self.seed = transaction
     }
 
-    /// Live row from the wallet (or the Liquid SHRINCS vault) when present;
-    /// falls back to the open-time seed.
+    /// Live row from the wallet when present; falls back to the open-time seed.
     private var transaction: WalletTransaction {
         let id = shownID ?? seed.id
         return walletManager.transactions.first { $0.id == id }
-            ?? shrincs.transactions.first { $0.id == id }
             ?? seed
-    }
-
-    private var isShrincsTransaction: Bool {
-        shrincs.isShrincsTransaction(transaction.id)
     }
 
     private var vaultMove: VaultMove? { vault.move(for: transaction) }
@@ -86,16 +78,9 @@ struct TransactionDetailView: View {
                 try? await Task.sleep(for: .seconds(EspressoChecks.interval))
             }
         }
-        .task(id: "blockstream.\(shown.id)") {
-            guard isShrincsTransaction else { return }
-            await shrincs.refreshRecentBlocks()
-            if shrincs.blockstreamSpendTxid(forTransaction: shown.id) != nil {
-                await shrincs.lookUpBlockstreamCheck(forTransaction: shown.id)
-            }
-        }
         .task(id: shown.id) {
             let transaction = transaction
-            guard !isShrincsTransaction, transaction.isUnsettled, transaction.type == .outgoing else { return }
+            guard transaction.isUnsettled, transaction.type == .outgoing else { return }
             expectedWait = await walletManager.usualWait(forTransaction: transaction.id, fee: transaction.fee, sentAt: transaction.date)
         }
     }
@@ -129,7 +114,7 @@ struct TransactionDetailView: View {
             // has left the strip.
             BlockConfirmationCard(
                 story: story,
-                blocks: isShrincsTransaction ? shrincs.recentBlocks : walletManager.recentBlocks
+                blocks: walletManager.recentBlocks
             )
                 .accessibilityIdentifier(transaction.isUnsettled ? "transaction-detail-pending" : "transaction-detail-status")
 
@@ -164,8 +149,7 @@ struct TransactionDetailView: View {
         }
     }
 
-    /// A vault's payments: what Espresso's own list (Bitcoin PQSB) or
-    /// Blockstream's Liquid Esplora (Liquid SHRINCS) says about the vault,
+    /// A vault's payments: what Espresso's own list says about the vault,
     /// once its bitcoin is moving back out.
     @ViewBuilder
     private var espressoSection: some View {
@@ -175,50 +159,16 @@ struct TransactionDetailView: View {
                 isLooking: espresso.isLooking,
                 onLookAgain: { Task { await espresso.lookUp(force: true) } }
             )
-        } else if let timeline = shrincs.timeline(forTransaction: transaction.id) {
-            // A move felt watched: the same timeline it showed, folded, with
-            // each step's time.
-            ShrincsMoveTimelineCard(
-                timeline: timeline,
-                check: blockstreamCheck(blockstreamState),
-                isLive: false
-            )
-        } else if let blockstreamState {
-            // A move felt did not watch, or the payment into the vault: the
-            // same rail, built from Blockstream's record, with no times.
-            let check = blockstreamCheck(blockstreamState)
-            ShrincsMoveTimelineCard(
-                timeline: .record(txid: check?.txid ?? transaction.id, state: blockstreamState, network: shrincs.state.network),
-                check: check,
-                blockstreamUnreachable: { if case .unreachable = blockstreamState { true } else { false } }(),
-                isLive: false,
-                isLooking: shrincs.isLookingUpBlockstream,
-                onLookAgain: {
-                    Task { await shrincs.lookUpBlockstreamCheck(forTransaction: transaction.id, force: true) }
-                }
-            )
         }
     }
 
     private var explorerURL: URL? {
-        if isShrincsTransaction {
-            return shrincs.state.network.explorerTransactionURL(txid: transaction.id)
-        }
-        return walletManager.network.transactionExplorerURL(txid: transaction.id)
-    }
-
-    private func blockstreamCheck(_ state: BlockstreamCheckState?) -> BlockstreamEsploraCheck? {
-        if case .checked(let check) = state { return check }
-        return nil
-    }
-
-    private var blockstreamState: BlockstreamCheckState? {
-        shrincs.blockstreamState(forTransaction: transaction.id)
+        walletManager.network.transactionExplorerURL(txid: transaction.id)
     }
 
     private func copyRow(_ label: String, value: String, copyValue: String) -> some View {
         PaymentMetadataRow(label: label, value: value, layout: .history,
-                           symbol: "doc.on.doc", hint: "Copies the \(label == "SideSwap order" ? "SideSwap order ID" : label.lowercased()) to clipboard") {
+                           symbol: "doc.on.doc", hint: "Copies the \(label.lowercased()) to clipboard") {
             UIPasteboard.general.string = copyValue
             HapticFeedback.notification(.success)
             ConfirmationToast.show(copyConfirmationMessage(for: label))
@@ -423,11 +373,6 @@ struct TransactionDetailView: View {
             rows.append(("Address", OpaqueString.middleTruncated(address), address))
         }
         rows.append(("Transaction ID", OpaqueString.middleTruncated(transaction.id), transaction.id))
-        // A Liquid vault move out keeps SideSwap's order with it: its
-        // support asks for it, and the open order is cleared once paid out.
-        if isShrincsTransaction, let orderId = shrincs.timeline(forTransaction: transaction.id)?.sideSwapOrderId {
-            rows.append(("SideSwap order", OpaqueString.middleTruncated(orderId), orderId))
-        }
         return rows
     }
 
@@ -435,7 +380,6 @@ struct TransactionDetailView: View {
         switch label {
         case "Address", "Vault address", "Your address": return "Copied Bitcoin address"
         case "Transaction ID": return "Copied transaction ID"
-        case "SideSwap order": return "Copied SideSwap order ID"
         default: return "Copied \(label.lowercased())"
         }
     }
