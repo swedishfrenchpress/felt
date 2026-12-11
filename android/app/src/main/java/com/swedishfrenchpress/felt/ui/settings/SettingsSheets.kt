@@ -415,7 +415,6 @@ internal fun AppLockSheet(
         }
         Column(
             modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.snug),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
         ) {
             Text(
                 text = "felt asks when",
@@ -439,6 +438,9 @@ private fun AsksLine(text: String) {
         text = text,
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        // Spacing lives on each line rather than on the column so a revealed
+        // line's gap opens and closes with it instead of jumping at the end.
+        modifier = Modifier.padding(top = CashuTheme.spacing.micro),
     )
 }
 

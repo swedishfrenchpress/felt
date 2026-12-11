@@ -64,7 +64,8 @@ struct SettingsSheet<Content: View>: View {
 private extension View {
     /// A row that comes and goes with a switch: it settles in 8pt from where
     /// it stays, as the sheet grows to hold it, and fades out quickly, before
-    /// the rows below slide up through it. Reduce Motion keeps only a fade.
+    /// the rows below slide up through it. Reduce Motion fades a row in and
+    /// takes it away at once.
     func sheetRowTransition() -> some View {
         modifier(SheetRowTransition())
     }
@@ -78,7 +79,11 @@ private struct SheetRowTransition: ViewModifier {
             insertion: reduceMotion
                 ? .opacity.animation(FeltMotion.reducedFade)
                 : .opacity.combined(with: .offset(y: 8)),
-            removal: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.rowOut)
+            removal: reduceMotion
+                // Nothing slides under Reduce Motion, so a fade would sit on
+                // the line that has already taken the row's place.
+                ? .identity
+                : .opacity.animation(FeltMotion.rowOut)
         ))
     }
 }
@@ -312,8 +317,10 @@ struct NotificationsSheet: View {
 /// keeps no passcode of its own.
 struct AppLockSheet: View {
     @ObservedObject private var settings = SettingsManager.shared
-    @State private var biometry = AppLockSheet.biometryType()
-    @State private var available = AppLockManager.canEvaluate()
+    /// Built once per sheet (a `StateObject` runs its initializer only once),
+    /// so the line under the switch is right from the first frame without
+    /// asking iOS again on every redraw of Settings behind the sheet.
+    @StateObject private var methods = AppLockMethods()
     @State private var authError: String?
     /// The switch was turned on and the check is up: it holds where it was
     /// put until the check answers.
@@ -364,12 +371,12 @@ struct AppLockSheet: View {
             .foregroundStyle(.secondary)
             .fixedSize(horizontal: false, vertical: true)
         }
-        .task { refresh() }
+        .task { methods.refresh() }
     }
 
     private var methodLine: String {
-        guard available else { return "Set a passcode in iOS Settings to use App Lock." }
-        switch biometry {
+        guard methods.available else { return "Set a passcode in iOS Settings to use App Lock." }
+        switch methods.biometry {
         case .faceID: return "Uses Face ID, or your iPhone passcode."
         case .touchID: return "Uses Touch ID, or your iPhone passcode."
         case .opticID: return "Uses Optic ID, or your iPhone passcode."
@@ -402,14 +409,27 @@ struct AppLockSheet: View {
             }
         )
     }
+}
 
-    private func refresh() {
-        available = AppLockManager.canEvaluate()
+/// What App Lock can use on this iPhone, read when the sheet is built.
+@MainActor
+private final class AppLockMethods: ObservableObject {
+    @Published private(set) var biometry: LABiometryType
+    @Published private(set) var available: Bool
+
+    init() {
         biometry = Self.biometryType()
+        available = AppLockManager.canEvaluate()
     }
 
-    /// Read when the sheet is built, so the line under the switch is right
-    /// from the first frame instead of changing as the sheet opens.
+    /// Reads again once the sheet is up; publishes only what changed.
+    func refresh() {
+        let nowBiometry = Self.biometryType()
+        let nowAvailable = AppLockManager.canEvaluate()
+        if nowBiometry != biometry { biometry = nowBiometry }
+        if nowAvailable != available { available = nowAvailable }
+    }
+
     private static func biometryType() -> LABiometryType {
         let context = LAContext()
         return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
