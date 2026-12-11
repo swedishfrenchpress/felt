@@ -93,6 +93,9 @@ class MemorySettings : SettingsPersistence {
     override var appearance = "system"
     override var theme = "blocks"
     override var appLockEnabled = false
+    override var lockBeforeSending = false
+    override var notificationsEnabled = true
+    override var appIcon: String? = null
     override var onboardingCompleted = false
     override var walletRestoreIncomplete = false
     override var networkId: String? = null

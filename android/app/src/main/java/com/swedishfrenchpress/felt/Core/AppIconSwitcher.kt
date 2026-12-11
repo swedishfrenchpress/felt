@@ -5,30 +5,42 @@ import android.content.Context
 import android.content.pm.PackageManager
 
 /**
- * Switches the home screen launcher icon to match the chosen [AppTheme] via the
- * manifest's `<activity-alias>` components (`LauncherBlocks` and `LauncherTulip`).
+ * The home screen icons offered in Settings, App Icon (iOS `AppIconChoice`).
+ * The icon is its own choice, apart from the theme. Default, Tulip and
+ * Halftone follow the phone's dark setting; Paper and Night are the Squared
+ * f held in one look.
+ */
+enum class AppIconChoice(val rawValue: String, val title: String, internal val aliasName: String) {
+    Standard("standard", "Default", "LauncherBlocks"),
+    Paper("paper", "Paper", "LauncherPaper"),
+    Night("night", "Night", "LauncherNight"),
+    Tulip("tulip", "Tulip", "LauncherTulip"),
+    Halftone("halftone", "Halftone", "LauncherHalftone");
+
+    companion object {
+        fun fromRaw(raw: String?): AppIconChoice? = entries.firstOrNull { it.rawValue == raw }
+    }
+}
+
+/**
+ * Switches the home screen launcher icon via the manifest's
+ * `<activity-alias>` components, one per [AppIconChoice].
  *
- * The active alias is enabled before the previous one is disabled so the launcher
- * always sees an enabled entry, and [PackageManager.DONT_KILL_APP] keeps the
- * Settings screen open while the home screen refreshes in the background.
+ * The chosen alias is enabled before the others are disabled so the launcher
+ * always sees an enabled entry, and [PackageManager.DONT_KILL_APP] keeps
+ * Settings open while the home screen refreshes in the background.
  *
  * Android closes a task whose launch entry is turned off, so the aliases
  * open LauncherActivity, which hands off to MainActivity in a task of its
  * own. felt's task never starts from an alias, and switching leaves it open.
- * Recents shows MainActivity's own icon, the plain felt one, in every theme.
+ * Recents shows MainActivity's own icon, the plain felt one, whichever icon
+ * is chosen.
  */
 object AppIconSwitcher {
-    private const val ALIAS_BLOCKS = "com.swedishfrenchpress.felt.App.LauncherBlocks"
-    private const val ALIAS_TULIP = "com.swedishfrenchpress.felt.App.LauncherTulip"
-
-    fun apply(context: Context, theme: AppTheme) {
+    fun apply(context: Context, choice: AppIconChoice) {
         runCatching {
             val pm = context.packageManager
-            val desired = ComponentName(context, theme.aliasClassName())
-            val others = AppTheme.entries
-                .filter { it != theme }
-                .map { ComponentName(context, it.aliasClassName()) }
-
+            val desired = choice.component(context)
             if (pm.getComponentEnabledSetting(desired) != PackageManager.COMPONENT_ENABLED_STATE_ENABLED) {
                 pm.setComponentEnabledSetting(
                     desired,
@@ -36,10 +48,11 @@ object AppIconSwitcher {
                     PackageManager.DONT_KILL_APP,
                 )
             }
-            for (other in others) {
-                if (pm.getComponentEnabledSetting(other) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
+            for (other in AppIconChoice.entries.filter { it != choice }) {
+                val component = other.component(context)
+                if (pm.getComponentEnabledSetting(component) != PackageManager.COMPONENT_ENABLED_STATE_DISABLED) {
                     pm.setComponentEnabledSetting(
-                        other,
+                        component,
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                         PackageManager.DONT_KILL_APP,
                     )
@@ -48,8 +61,6 @@ object AppIconSwitcher {
         }
     }
 
-    private fun AppTheme.aliasClassName(): String = when (this) {
-        AppTheme.Blocks -> ALIAS_BLOCKS
-        AppTheme.Tulip -> ALIAS_TULIP
-    }
+    private fun AppIconChoice.component(context: Context) =
+        ComponentName(context, "com.swedishfrenchpress.felt.App.$aliasName")
 }

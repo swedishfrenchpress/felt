@@ -26,7 +26,8 @@ import androidx.compose.material.icons.outlined.Payments
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Key
-import androidx.compose.material.icons.outlined.UnfoldMore
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -44,6 +45,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import com.swedishfrenchpress.felt.BuildConfig
+import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsState
@@ -62,8 +64,9 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 /**
- * Settings root: Display, Backup & Security, Connection, About and Danger,
- * with the version footer.
+ * Settings root: Display, App, Backup & Security, Network, About and Danger,
+ * with the version footer. A row that opens a page ends in a chevron; a row
+ * that opens a bottom sheet ends in three dots.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -75,7 +78,7 @@ fun SettingsScreen(
     onClose: () -> Unit,
     onOpenTheme: () -> Unit,
     onOpenBackupRestore: () -> Unit,
-    onOpenAppLock: () -> Unit,
+    appLockManager: AppLockManager,
     onOpenServer: () -> Unit,
     onOpenLicenses: () -> Unit,
     contentPadding: PaddingValues,
@@ -104,6 +107,9 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
+    var appIconSheetOpen by remember { mutableStateOf(false) }
+    var notificationsSheetOpen by remember { mutableStateOf(false) }
+    var appLockSheetOpen by remember { mutableStateOf(false) }
     // A row that opens a page, a sheet or the delete confirmation answers
     // with the selection tick, as iOS's Settings rows do.
     val haptics = rememberWalletHaptics()
@@ -144,7 +150,9 @@ fun SettingsScreen(
             onCurrency = ticking { currencyPickerOpen = true },
             onUseBitcoinSymbol = settingsManager::setUseBitcoinSymbol,
             onOpenBackupRestore = ticking(onOpenBackupRestore),
-            onOpenAppLock = ticking(onOpenAppLock),
+            onAppIcon = ticking { appIconSheetOpen = true },
+            onNotifications = ticking { notificationsSheetOpen = true },
+            onAppLock = ticking { appLockSheetOpen = true },
             onOpenServer = ticking(onOpenServer),
             onNetwork = ticking { networkPickerOpen = true },
             onCheckForUpdates = {
@@ -173,11 +181,27 @@ fun SettingsScreen(
         NetworkPickerSheet(
             networks = settingsManager.availableNetworks,
             selected = settings.network,
+            // The sheet stays open, so the check moving to the network shows.
             onSelect = { network ->
-                networkPickerOpen = false
-                walletManager.launch { walletManager.setNetwork(network) }
+                if (network != settings.network) walletManager.launch { walletManager.setNetwork(network) }
             },
             onDismiss = { networkPickerOpen = false },
+        )
+    }
+
+    if (appIconSheetOpen) {
+        AppIconSheet(settingsManager = settingsManager, onDismiss = { appIconSheetOpen = false })
+    }
+
+    if (notificationsSheetOpen) {
+        NotificationsSheet(settingsManager = settingsManager, onDismiss = { notificationsSheetOpen = false })
+    }
+
+    if (appLockSheetOpen) {
+        AppLockSheet(
+            settingsManager = settingsManager,
+            appLockManager = appLockManager,
+            onDismiss = { appLockSheetOpen = false },
         )
     }
 
@@ -210,7 +234,9 @@ internal fun SettingsList(
     onCurrency: () -> Unit,
     onUseBitcoinSymbol: (Boolean) -> Unit,
     onOpenBackupRestore: () -> Unit,
-    onOpenAppLock: () -> Unit,
+    onAppIcon: () -> Unit,
+    onNotifications: () -> Unit,
+    onAppLock: () -> Unit,
     onOpenServer: () -> Unit,
     onNetwork: () -> Unit,
     onCheckForUpdates: () -> Unit = {},
@@ -242,6 +268,7 @@ internal fun SettingsList(
                 title = "Currency",
                 leadingIcon = Icons.Outlined.Payments,
                 trailingValue = if (settings.showFiatBalance) settings.bitcoinPriceCurrency else "Off",
+                opensSheet = true,
                 onClick = onCurrency,
             )
         }
@@ -252,6 +279,28 @@ internal fun SettingsList(
                 checked = settings.useBitcoinSymbol,
                 onCheckedChange = onUseBitcoinSymbol,
                 modifier = Modifier.testTag(UiTestTags.BitcoinSymbolToggle),
+            )
+        }
+
+        item("app-header") { SectionHeader("App", contentPadding = SettingsHeaderPadding()) }
+        item("app-icon") {
+            NavRow(
+                title = "App Icon",
+                leadingIcon = Icons.Outlined.Apps,
+                trailingValue = settings.appIcon.title,
+                opensSheet = true,
+                onClick = onAppIcon,
+                modifier = Modifier.testTag(UiTestTags.SettingsAppIcon),
+            )
+        }
+        item("notifications") {
+            NavRow(
+                title = "Notifications",
+                leadingIcon = Icons.Outlined.Notifications,
+                trailingValue = if (settings.notificationsEnabled) "On" else "Off",
+                opensSheet = true,
+                onClick = onNotifications,
+                modifier = Modifier.testTag(UiTestTags.SettingsNotifications),
             )
         }
 
@@ -267,7 +316,10 @@ internal fun SettingsList(
             NavRow(
                 title = "App Lock",
                 leadingIcon = Icons.Outlined.Security,
-                onClick = onOpenAppLock,
+                trailingValue = if (settings.appLockEnabled) "On" else "Off",
+                opensSheet = true,
+                onClick = onAppLock,
+                modifier = Modifier.testTag(UiTestTags.SettingsAppLock),
             )
         }
 
@@ -286,7 +338,7 @@ internal fun SettingsList(
                 title = "Network",
                 leadingIcon = Icons.Outlined.Lan,
                 trailingValue = settings.network.displayName,
-                trailingIcon = Icons.Outlined.UnfoldMore,
+                opensSheet = true,
                 onClick = onNetwork,
                 modifier = Modifier.testTag(UiTestTags.SettingsNetwork),
             )

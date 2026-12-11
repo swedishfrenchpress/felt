@@ -48,6 +48,9 @@ object StorageKeys {
     const val settingsHomeBalancePrimary = "settings.homeBalancePrimary"
     const val settingsHideBalances = "settings.hideBalances"
     const val settingsAppLockEnabled = "settings.appLockEnabled"
+    const val settingsLockBeforeSending = "settings.lockBeforeSending"
+    const val settingsNotificationsEnabled = "settings.notificationsEnabled"
+    const val settingsAppIcon = "settings.appIcon"
 
     const val settingsAppearance = "settings.appearance"
     const val settingsTheme = "settings.theme"

@@ -62,6 +62,10 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import com.swedishfrenchpress.felt.Core.AppLockManager
+import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
@@ -149,6 +153,8 @@ internal fun SendScreen(
     walletManager: WalletManager,
     vaultManager: VaultManager,
     settingsManager: SettingsManager,
+    /** Asks before a payment goes out, when App Lock's sending switch is on. */
+    appLockManager: AppLockManager,
     priceService: PriceService,
     flow: SendFlow,
     /** Something covers the tab (the address sheet, the lock): the camera rests. */
@@ -167,6 +173,8 @@ internal fun SendScreen(
     val formatter = remember { AmountFormatter() }
     val haptics = rememberWalletHaptics()
     val clipboard = LocalClipboardManager.current
+    val lockActivity = LocalContext.current.let { remember(it) { it.findFragmentActivity() } }
+    val lockScope = rememberCoroutineScope()
     val balance = walletState.balance
     val step = flow.step
 
@@ -245,6 +253,15 @@ internal fun SendScreen(
 
     SendPage(
         flow = flow,
+        // With App Lock's sending switch on, the screen lock comes first; a
+        // cancelled check leaves the review as it was.
+        onSend = {
+            if (settings.appLockEnabled && settings.lockBeforeSending) {
+                lockScope.launch { if (appLockManager.authenticateToSend(lockActivity)) flow.send() }
+            } else {
+                flow.send()
+            }
+        },
         values = SendPageValues(
             balance = balance,
             showsEmptyState = showsEmptyState,
@@ -370,6 +387,8 @@ internal fun SendPage(
     onToggleMax: () -> Unit,
     onFinished: (showsHistory: Boolean) -> Unit,
     contentPadding: PaddingValues,
+    /** Sends the payment; SendScreen puts App Lock's check in front when it is on. */
+    onSend: () -> Unit = { flow.send() },
     camera: @Composable () -> Unit = {},
 ) {
     val haptics = rememberWalletHaptics()
@@ -453,6 +472,7 @@ internal fun SendPage(
                     onFlip = onFlip,
                     onToggleMax = onToggleMax,
                     onFinished = onFinished,
+                    onSend = onSend,
                     camera = camera,
                 )
             }
@@ -473,6 +493,7 @@ private fun SendSteps(
     onFlip: (AmountDisplayPrimary) -> Unit,
     onToggleMax: () -> Unit,
     onFinished: (showsHistory: Boolean) -> Unit,
+    onSend: () -> Unit,
     camera: @Composable () -> Unit,
 ) {
     val reduceMotion = rememberReducedMotion()
@@ -539,6 +560,7 @@ private fun SendSteps(
                     onFlip = onFlip,
                     onToggleMax = onToggleMax,
                     onFinished = onFinished,
+                    onSend = onSend,
                 )
             } else {
                 LandingFace(
@@ -779,6 +801,7 @@ private fun PayFace(
     onFlip: (AmountDisplayPrimary) -> Unit,
     onToggleMax: () -> Unit,
     onFinished: (showsHistory: Boolean) -> Unit,
+    onSend: () -> Unit,
 ) {
     val haptics = rememberWalletHaptics()
     val formatter = remember { AmountFormatter() }
@@ -958,7 +981,7 @@ private fun PayFace(
                     enabled = values.canSend && flow.canCommit,
                 ) {
                     haptics.perform(WalletHaptic.Selection)
-                    flow.send()
+                    onSend()
                 }
             }
             // The button's place is held while the payment goes out, so Done

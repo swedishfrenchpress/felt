@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core
 
-internal const val AppLockGracePeriodMillis = 30_000L
+/** Time away shorter than this doesn't re-lock: five minutes, as on iOS. */
+internal const val AppLockGracePeriodMillis = 5 * 60_000L
 
 internal data class AppLockRuntime(
     val state: AppLockState,

@@ -37,7 +37,6 @@ import com.swedishfrenchpress.felt.ui.home.HomeScreen
 import com.swedishfrenchpress.felt.ui.receive.ReceiveScreen
 import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.send.SendScreen
-import com.swedishfrenchpress.felt.ui.settings.AppLockScreen
 import com.swedishfrenchpress.felt.ui.settings.BackupRestoreScreen
 import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
 import com.swedishfrenchpress.felt.ui.settings.RescanWalletScreen
@@ -148,7 +147,7 @@ internal fun CashuNavHost(
                 onClose = { navController.popBackStack() },
                 onOpenTheme = { navController.navigate(Routes.SETTINGS_THEME) },
                 onOpenBackupRestore = { navController.navigate(Routes.SETTINGS_BACKUP_RESTORE) },
-                onOpenAppLock = { navController.navigate(Routes.SETTINGS_APP_LOCK) },
+                appLockManager = container.appLockManager,
                 onOpenServer = { navController.navigate(Routes.SETTINGS_SERVER) },
                 onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
                 contentPadding = contentPadding,
@@ -186,14 +185,6 @@ internal fun CashuNavHost(
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
                 vaultManager = container.vaultManager,
-            )
-        }
-        composable(Routes.SETTINGS_APP_LOCK) {
-            AppLockScreen(
-                settingsManager = container.settingsManager,
-                appLockManager = container.appLockManager,
-                onClose = { navController.popBackStack() },
-                contentPadding = contentPadding,
             )
         }
         composable(Routes.SETTINGS_SERVER) {
@@ -283,6 +274,7 @@ private fun NavGraphBuilder.tabDestinations(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
             settingsManager = container.settingsManager,
+            appLockManager = container.appLockManager,
             priceService = container.priceService,
             flow = sendFlow,
             isCovered = sendIsCovered,

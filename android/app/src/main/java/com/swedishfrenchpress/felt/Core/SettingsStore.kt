@@ -23,6 +23,12 @@ interface SettingsPersistence : PriceSettingsStore, AppUpdateSettingsStore {
     /** Theme: how the app draws its pictures, as [AppTheme.rawValue]. */
     var theme: String
     var appLockEnabled: Boolean
+    /** With App Lock on, also ask before a payment is sent. Off until chosen. */
+    var lockBeforeSending: Boolean
+    /** Whether felt posts its notifications. On by default; Android has the last word. */
+    var notificationsEnabled: Boolean
+    /** The chosen launcher icon, or null before one was chosen. */
+    var appIcon: String?
     var onboardingCompleted: Boolean
     var walletRestoreIncomplete: Boolean
 
@@ -80,6 +86,18 @@ class SettingsStore(
     override var appLockEnabled: Boolean
         get() = store.boolean(StorageKeys.settingsAppLockEnabled, false)
         set(value) = store.putBoolean(StorageKeys.settingsAppLockEnabled, value)
+
+    override var lockBeforeSending: Boolean
+        get() = store.boolean(StorageKeys.settingsLockBeforeSending, false)
+        set(value) = store.putBoolean(StorageKeys.settingsLockBeforeSending, value)
+
+    override var notificationsEnabled: Boolean
+        get() = store.boolean(StorageKeys.settingsNotificationsEnabled, true)
+        set(value) = store.putBoolean(StorageKeys.settingsNotificationsEnabled, value)
+
+    override var appIcon: String?
+        get() = store.string(StorageKeys.settingsAppIcon)
+        set(value) = store.putString(StorageKeys.settingsAppIcon, value)
 
     override var onboardingCompleted: Boolean
         get() = store.boolean(StorageKeys.onboardingCompleted, false)

@@ -16,6 +16,12 @@ data class SettingsState(
     val appearance: AppAppearance = AppAppearance.System,
     val theme: AppTheme = AppTheme.Blocks,
     val appLockEnabled: Boolean = false,
+    /** With App Lock on, ask before a payment is sent. Vault moves never ask. */
+    val lockBeforeSending: Boolean = false,
+    /** Whether felt posts its notifications (Settings, Notifications). */
+    val notificationsEnabled: Boolean = true,
+    /** The home screen icon, chosen apart from the theme. */
+    val appIcon: AppIconChoice = AppIconChoice.Standard,
     val network: BitcoinNetwork = BitcoinNetwork.Bitcoin,
     /** The Esplora server in use: the custom one, or the network's default. */
     val serverUrl: String = BitcoinNetwork.Bitcoin.defaultServerUrl,
@@ -52,6 +58,9 @@ class SettingsManager(
     fun setAppearance(value: AppAppearance) = update { settingsStore.appearance = value.rawValue }
     fun setTheme(value: AppTheme) = update { settingsStore.theme = value.rawValue }
     fun setAppLockEnabled(value: Boolean) = update { settingsStore.appLockEnabled = value }
+    fun setLockBeforeSending(value: Boolean) = update { settingsStore.lockBeforeSending = value }
+    fun setNotificationsEnabled(value: Boolean) = update { settingsStore.notificationsEnabled = value }
+    fun setAppIcon(value: AppIconChoice) = update { settingsStore.appIcon = value.rawValue }
     fun setAutoUpdateCheckEnabled(value: Boolean) = update { settingsStore.autoUpdateCheckEnabled = value }
     fun setBitcoinPriceCurrency(value: String) = update {
         val normalized = value.uppercase()
@@ -139,6 +148,12 @@ class SettingsManager(
             appearance = AppAppearance.fromRaw(settingsStore.appearance),
             theme = AppTheme.fromRaw(settingsStore.theme),
             appLockEnabled = settingsStore.appLockEnabled,
+            lockBeforeSending = settingsStore.lockBeforeSending,
+            notificationsEnabled = settingsStore.notificationsEnabled,
+            // Before the icon was its own choice the Tulip theme set the
+            // Tulip icon, so a Tulip wallet keeps it.
+            appIcon = AppIconChoice.fromRaw(settingsStore.appIcon)
+                ?: if (AppTheme.fromRaw(settingsStore.theme) == AppTheme.Tulip) AppIconChoice.Tulip else AppIconChoice.Standard,
             network = network,
             serverUrl = customServer ?: network.defaultServerUrl,
             usesDefaultServer = customServer == null,

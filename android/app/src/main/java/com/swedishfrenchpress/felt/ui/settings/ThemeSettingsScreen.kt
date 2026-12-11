@@ -57,7 +57,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -68,7 +67,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AppAppearance
-import com.swedishfrenchpress.felt.Core.AppIconSwitcher
 import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
@@ -93,8 +91,9 @@ import kotlinx.coroutines.delay
  * One live preview at the top — a receipt's block card playing a payment
  * landing in the chosen theme — and under it a plain list of the themes, each
  * with its app icon, name and one line, followed by the Appearance control.
- * Picking a theme plays the landing again in the new look and switches the
- * launcher icon via [AppIconSwitcher]. Twin of iOS `ThemeSettingsView`.
+ * Picking a theme plays the landing again in the new look. The launcher icon
+ * is chosen apart from the theme, in Settings, App Icon. Twin of iOS
+ * `ThemeSettingsView`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,7 +103,6 @@ fun ThemeSettingsScreen(
     contentPadding: PaddingValues,
 ) {
     val settings by settingsManager.state.collectAsState()
-    val context = LocalContext.current
     val haptics = rememberWalletHaptics()
 
     Scaffold(
@@ -132,7 +130,6 @@ fun ThemeSettingsScreen(
                 if (theme != settings.theme) {
                     haptics.perform(WalletHaptic.Selection)
                     settingsManager.setTheme(theme)
-                    AppIconSwitcher.apply(context, theme)
                 }
             },
             onSelectAppearance = { appearance ->
@@ -194,14 +191,7 @@ internal fun ThemeSettingsContent(
                 onSelect = onSelectAppearance,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp),
-            )
-
-            Text(
-                text = "The app icon changes with the theme.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 2.dp, bottom = 32.dp),
+                    .padding(top = 10.dp, bottom = 32.dp),
             )
         }
     }
@@ -442,8 +432,10 @@ private val SquaredFBars = listOf(
 internal fun ThemeIconMark(
     theme: AppTheme,
     modifier: Modifier = Modifier,
+    /** Holds the icon light or dark (Paper, Night); null follows the app. */
+    dark: Boolean? = null,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
     val borderColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.12f)
     val shape = RoundedCornerShape(percent = 22)
 

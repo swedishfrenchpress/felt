@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Halftone icon, light and dark via values / values-night. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/felt_icon_background" />
+    <foreground android:drawable="@drawable/ic_launcher_halftone_foreground" />
+    <monochrome android:drawable="@drawable/ic_launcher_halftone_monochrome" />
+</adaptive-icon>

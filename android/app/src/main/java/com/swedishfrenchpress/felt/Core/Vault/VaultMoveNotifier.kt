@@ -81,8 +81,8 @@ class VaultMoveNotifier(
     }
 
     private fun post(landing: Landing, id: Int) {
-        // On screen, the finish says it.
-        if (isOnScreen()) return
+        // On screen, the finish says it; off in Settings, nothing is posted.
+        if (isOnScreen() || !settings.state.value.notificationsEnabled) return
         deliver(landing, id)
     }
 

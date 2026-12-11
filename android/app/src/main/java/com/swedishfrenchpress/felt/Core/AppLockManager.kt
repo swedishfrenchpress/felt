@@ -101,6 +101,14 @@ class AppLockManager(
         succeedWhenUnavailable = false,
     )
 
+    /**
+     * Asked before a payment is sent, when App Lock and its sending switch
+     * are both on. With no screen lock left on the phone it lets the payment
+     * through, as unlocking does.
+     */
+    suspend fun authenticateToSend(activity: FragmentActivity?): Boolean =
+        authenticate(activity, "Confirm to send bitcoin", succeedWhenUnavailable = true)
+
     suspend fun authenticateContactless(activity: FragmentActivity?, reason: String): Boolean =
         authenticate(activity, reason, succeedWhenUnavailable = false)
 

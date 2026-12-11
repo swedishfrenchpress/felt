@@ -45,11 +45,19 @@ internal fun NetworkPickerSheet(
             networks.forEach { network ->
                 SelectionRow(
                     title = network.displayName,
+                    description = network.summary(),
                     selected = network == selected,
-                    onClick = { dismiss { onSelect(network) } },
+                    onClick = { onSelect(network) },
                 )
             }
             Spacer(Modifier.height(CashuTheme.spacing.snug))
         }
     }
+}
+
+/** One line under each network's name, as on iOS. */
+private fun BitcoinNetwork.summary(): String = when (this) {
+    BitcoinNetwork.Bitcoin -> "Real bitcoin."
+    BitcoinNetwork.Signet -> "A test network. Its coins are worth nothing."
+    BitcoinNetwork.Regtest -> "A private test chain on your own computer."
 }

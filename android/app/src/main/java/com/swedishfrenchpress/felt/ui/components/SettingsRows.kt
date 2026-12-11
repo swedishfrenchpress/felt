@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.components
 
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Box
@@ -38,6 +39,8 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
  * Settings rows, set as the iPhone's are (iOS `SettingsView.settingsRow`):
  * 20 from the edge, 14 above and below, the icon in secondary ink in a 28
  * wide slot, 14 before the title, and a small chevron in tertiary ink.
+ * A row that opens a bottom sheet passes `opensSheet = true` and ends in
+ * upright three dots instead (DESIGN.md, Settings rows say where a tap goes).
  * Pass `tint = colorScheme.error` for destructive rows.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -54,6 +57,7 @@ fun NavRow(
     showChevron: Boolean = true,
     trailingValue: String? = null,
     trailingIcon: ImageVector? = null,
+    opensSheet: Boolean = false,
 ) {
     val titleColor = tint ?: MaterialTheme.colorScheme.onSurface
     val iconColor = tint ?: MaterialTheme.colorScheme.onSurfaceVariant
@@ -79,6 +83,12 @@ fun NavRow(
                 Spacer(Modifier.width(CashuTheme.spacing.tight))
             }
             when {
+                opensSheet -> Icon(
+                    imageVector = Icons.Filled.MoreVert,
+                    contentDescription = null,
+                    tint = chevronColor,
+                    modifier = Modifier.size(ChevronSize),
+                )
                 trailingIcon != null -> Icon(
                     imageVector = trailingIcon,
                     contentDescription = null,

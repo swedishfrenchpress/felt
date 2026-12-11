@@ -34,17 +34,20 @@ class SecurityJourneyTest {
     @Test fun rejectedAppLockEnablementStaysOffThenSuccessfulRetryPersists() {
         val app = settings()
         robot.tapText("App Lock")
-        val toggle = compose.onNode(isToggleable())
+        // App Lock opens a sheet; its switch is the one tagged in it.
+        val toggle = compose.onNodeWithTag("app-lock-toggle", useUnmergedTree = true)
         toggle.performClick()
-        robot.awaitText("Authentication failed. App Lock was not enabled. Try turning it on again.")
+        robot.awaitText("App Lock is still off. Try turning it on again.")
         toggle.assertIsOff()
         assertFalse(app.container.settingsManager.state.value.appLockEnabled)
         compose.runOnIdle { allowAuthentication = true }
         toggle.performClick()
         compose.waitUntil { app.container.settingsManager.state.value.appLockEnabled }
         toggle.assertIsOn()
+        robot.awaitText("Before sending")
         app.scenario.recreate()
-        compose.onNode(isToggleable()).assertIsOn()
+        robot.tapText("App Lock")
+        compose.onNodeWithTag("app-lock-toggle", useUnmergedTree = true).assertIsOn()
         assertTrue(challenges.contains("Confirm to enable App Lock"))
     }
 
