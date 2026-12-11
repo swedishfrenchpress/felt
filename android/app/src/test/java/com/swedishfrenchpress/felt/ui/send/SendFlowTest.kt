@@ -12,6 +12,8 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
+import com.swedishfrenchpress.felt.Core.Bitcoin.WalletClosedException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
@@ -293,6 +295,30 @@ class SendFlowTest {
     }
 
     @Test
+    fun aWalletThatClosesWhileThePaymentIsBuiltSaysItIsNotReady() {
+        wallet.closed = true
+        val flow = flow()
+        flow.take(link(25_000), holding = false)
+        assertEquals(SendFlow.Step.Review, flow.step)
+        assertNull("nothing can be sent", flow.selectedSend)
+        assertEquals(
+            SendPreparation.Failed(SendProblem.NotReady),
+            flow.selected,
+        )
+        assertEquals("The wallet isn't ready yet. Try again in a moment.", SendProblem.NotReady.message)
+    }
+
+    @Test
+    fun aWalletThatClosesWhileThePaymentIsSentEndsAsAFailure() {
+        val flow = flow()
+        flow.take(link(25_000), holding = false)
+        wallet.closed = true
+        flow.send()
+        assertEquals(SendFlow.Step.Failed, flow.step)
+        assertEquals("The wallet isn't ready yet. Try again in a moment.", flow.failureMessage)
+    }
+
+    @Test
     fun aRefusedPaymentCanBeTriedAgainWithANewlyBuiltOne() {
         wallet.outcome = SendOutcome.Failed(SendFailure.Rejected)
         val flow = flow()
@@ -444,11 +470,15 @@ class SendFlowTest {
         val drafts = mutableListOf<SendDraft>()
         var sends = 0
 
+        /** The wallet was deleted or switched away: the engine throws. */
+        var closed = false
+
         override val network = BitcoinNetwork.Bitcoin
 
         override suspend fun feeRates(): FeeRates? = rates
 
         override suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation> {
+            if (closed) throw WalletClosedException()
             drafts += draft
             return Fees.mapValues { (speed, fee) ->
                 val amount = when (val wanted = draft.amount) {
@@ -460,6 +490,7 @@ class SendFlowTest {
         }
 
         override suspend fun send(prepared: PreparedSend): SendOutcome {
+            if (closed) throw WalletClosedException()
             sends += 1
             return outcome ?: kotlinx.coroutines.awaitCancellation()
         }

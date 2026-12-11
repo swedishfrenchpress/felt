@@ -522,12 +522,15 @@ internal fun filteredHistory(
 internal fun groupHistoryItems(
     items: List<WalletTransaction>,
     nowEpochMillis: Long,
+    /** Whose week it is: "This Week" starts on the locale's first day, Sunday in the US (iOS `Calendar.current`). */
+    locale: java.util.Locale = java.util.Locale.getDefault(),
 ): List<HistorySection> {
     if (items.isEmpty()) return emptyList()
     val zone = java.time.ZoneId.systemDefault()
     val today = java.time.Instant.ofEpochMilli(nowEpochMillis).atZone(zone).toLocalDate()
     val yesterday = today.minusDays(1)
-    val weekStart = today.minusDays(today.dayOfWeek.value.toLong() - 1)
+    val firstDay = java.time.temporal.WeekFields.of(locale).firstDayOfWeek
+    val weekStart = today.with(java.time.temporal.TemporalAdjusters.previousOrSame(firstDay))
     val monthStart = today.withDayOfMonth(1)
     val buckets = linkedMapOf(
         "Today" to mutableListOf<WalletTransaction>(),

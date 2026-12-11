@@ -258,6 +258,9 @@ enum class SendProblem(val message: String) {
     WrongNetwork(BitcoinRequestCopy.WrongNetwork),
     InvalidAddress(BitcoinRequestCopy.NotBitcoin),
     Other("Couldn't prepare this payment. Try again in a moment."),
+
+    /** The wallet closed while the payment was being built (iOS `notInitialized`). */
+    NotReady("The wallet isn't ready yet. Try again in a moment."),
 }
 
 sealed interface SendOutcome {

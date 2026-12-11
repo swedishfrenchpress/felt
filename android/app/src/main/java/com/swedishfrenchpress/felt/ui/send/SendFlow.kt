@@ -17,8 +17,10 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
+import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
 import com.swedishfrenchpress.felt.Core.BitcoinAmountEntryContext
 import com.swedishfrenchpress.felt.Core.WalletManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -70,6 +72,9 @@ internal object SendCopy {
         SendFailure.Signing -> "The wallet couldn't sign this payment. Try again."
         SendFailure.Rejected -> "The server didn't accept this payment. Nothing was sent."
     }
+
+    /** The wallet closed while the payment was on its way (iOS `notInitialized`). */
+    const val NotReady = "The wallet isn't ready yet. Try again in a moment."
 }
 
 /**
@@ -404,7 +409,15 @@ internal class SendFlow(
                 feesUnavailable = true
                 return@launch
             }
-            val results = wallet.prepareSend(SendDraft(destination.address, target), rates)
+            // A wallet deleted or switched to another network in the
+            // meantime has nothing to build from: every speed says so.
+            val results = try {
+                wallet.prepareSend(SendDraft(destination.address, target), rates)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (closed: IllegalStateException) {
+                FeeSpeed.entries.associateWith { SendPreparation.Failed(SendProblem.NotReady) }
+            }
             if (hasCommitted) return@launch
             prepared = results
             preparedAmount = target
@@ -485,13 +498,30 @@ internal class SendFlow(
         sent = payment
         step = Step.Sending
         scope.launch {
-            when (val outcome = wallet.send(payment)) {
+            // The wallet can close under a payment (deleted, or switched to
+            // another network): it ends as a failure that says so.
+            val outcome = try {
+                wallet.send(payment)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (closed: IllegalStateException) {
+                failureMessage = SendCopy.NotReady
+                step = Step.Failed
+                return@launch
+            }
+            when (outcome) {
                 is SendOutcome.Sent -> {
                     val sentAt = now()
                     sentTxid = outcome.txid
                     sentAtMillis = sentAt
                     step = Step.Sent
-                    expectedWaitMillis = wallet.usualWaitMillis(outcome.txid, payment.feeSats, sentAt)
+                    expectedWaitMillis = try {
+                        wallet.usualWaitMillis(outcome.txid, payment.feeSats, sentAt)
+                    } catch (cancellation: CancellationException) {
+                        throw cancellation
+                    } catch (closed: IllegalStateException) {
+                        null
+                    }
                 }
                 is SendOutcome.Unconfirmed -> {
                     sentTxid = outcome.txid
