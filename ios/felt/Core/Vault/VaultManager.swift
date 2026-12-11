@@ -618,6 +618,11 @@ final class VaultManager: ObservableObject {
             switch try await wallet.engine.broadcastRaw(raw) {
             case .sent:
                 holdsResult = true
+                // The spend's id was kept with the trip, before it was sent.
+                if let spendID = loadTrips(mnemonic: mnemonic, network: network)
+                    .first(where: { $0.fundingID == coin.txid })?.spendID {
+                    PaymentNotifier.shared.vaultMoveSent(txid: spendID, amount: coin.amount > fee ? coin.amount - fee : 0)
+                }
                 if status?.stage == .sending {
                     status = VaultStatus(
                         stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,

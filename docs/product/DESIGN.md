@@ -1795,49 +1795,25 @@ green and inverted-ink blocks, read the tulip stages here instead:
   block would claim a promise the network never made.
 - **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
 
-### Live Activity
+### Payment notifications
 
-*Added 2026-12-07, iOS.* A payment on its way, on the Lock Screen and in the
-Dynamic Island, until six blocks are on it (PRODUCT.md, Live Activity). The
-user picked **Digits** from a round of three (Chain, Count, Grid), then three
-riffs on Grid (Digits, Check, Six blocks), then three compact islands (f mark,
-Amount, Meter), then three ways to size the count beside the f (**Matched**,
-Pair, Typed). Prototype: `dev/prototypes/live-activity`. Drawn by
-`feltLiveActivity`; the words are worked out in the app
-(`PaymentActivityContent`, tested in `PaymentActivityContentTests`), so the
-extension only draws.
+*Changed 2026-12-11, iOS.* The Live Activity that counted six blocks on the
+Lock Screen and in the Dynamic Island is retired: it was more than a payment
+needs. In its place, one system notification per payment (PRODUCT.md, Payment
+notifications), posted by the app (`PaymentNotifier`, words in
+`PaymentNotificationText`, tested in `PaymentNotificationTextTests`). It says
+the payment is on its way, then is replaced by the same notification saying
+it is in a block. Vault moves have their own words.
 
-- **The count in the vault's grid.** The 79 cells (62% of the pitch, corners
-  at 28%), at 26% ink. While the payment waits, rows fill from the bottom as
-  its time passes, at 50% ink, as the sent screen's check grid does. In a
-  block, the count lights in green cells, 1 to 6, in a five by seven digit in
-  columns 2 to 6, rows 1 to 7, each lit cell grown 1.3 times. There is **no
-  check**: the check keeps the one meaning it has on the sent screen, in a
-  block. It ends on a green 6 and "Settled".
-- **Lock Screen:** the grid (99 pt) beside the block card's words: the stage
-  (`headline`), its one number under it (`subheadline`, medium, secondary,
-  tabular; the caution colour when late), and the payment 6 pt under that
-  (`subheadline`, secondary, two lines). On the system's own material: felt
-  draws no glass of its own.
-- **Compact island:** felt's own mark on the left, the app icon's f over its
-  grid, without the tile (24 pt). On the right the count, its digit drawn in
-  a **three by five face as tall as "of 6"** beside it, so "2 of 6" reads as
-  one line (15 pt semibold, secondary). While a sent payment waits, only when
-  it is due, "4 min", or "late" in the caution colour; a received one, "0 of
-  6".
-- **Expanded island:** the grid beside the words. The amount is said once, in
-  the line under the stage, never also in the top corner.
-- **Small circle** (two activities): the five by seven digit alone.
-- **Motion:** a new digit lights cell by cell, top to bottom, 40 ms apart,
-  each turning green and growing on the strong ease-out over 240 ms (the
-  check grid's `blockTurn` and `rowStagger`). The count rolls
-  (`.contentTransition(.numericText())`); the words cross-fade. Every change
-  stays well inside the two seconds iOS gives a Live Activity update. Reduce
-  Motion: nothing grows, one 200 ms fade.
-- **Stale:** once iOS marks it out of date, the number says something still
-  true ("due 10:48") and the payment's line says "Last checked at 10:42".
-  Why: felt updates it only when it can ask its own server; a frozen "in 6
-  min" would be a lie.
+- **Android:** the same (ported 2026-12-11), in `Core/Notifications`
+  (`PaymentNotifier`, `PaymentNotificationText`, tested in
+  `PaymentNotifierTest` and `PaymentWatchTest`). Posted on a "Payments"
+  channel at high importance, so it drops in from the top. Its background
+  time is WorkManager's (`PaymentWatch`, `PaymentWatchWorker`): leaving felt
+  with a payment waiting asks for a look five minutes later, needing a
+  network; each look syncs the wallet, and asks for the next only while a
+  payment still waits. Permission is asked as the person taps Send, and at a
+  vault move's finish.
 
 ### Vault search screen
 
@@ -2182,18 +2158,12 @@ Settled card, and In place in `dev/prototypes/vault-move-ending`.*
   on its own when its screen is left, so there is no Done and the vault never
   sits on an old move. A move in watched on screen keeps its finish once it
   locks, until the screen is left; opened again, the vault shows itself.
-- **Told when it lands:** if the person has left, felt posts a notification
-  when the move lands ("Back in your wallet", "Locked in the vault"), asked
-  for permission the first time a finish appears with something still on its
-  way. While a move is on its way felt asks iOS for background time to look,
-  as it does for a payment's Live Activity (`VaultMoveNotifier`). With
-  balances hidden, the notification names no amount.
-- **Android:** the same finish (`VaultFinish` in `VaultMoveFinish.kt`) and
-  notifier. Its background time is WorkManager's (`VaultMoveWatch`,
-  `VaultMoveWorker`): leaving felt with a move on its way asks for a look
-  five minutes later, needing a network; each look syncs the wallet, reads
-  the vault and posts a landing, and asks for the next only while a move is
-  still on its way.
+- **Told by notification:** a move is a payment like any other, with its own
+  words: "Moving into your vault", then "Locked in your vault"; "Moving out
+  of your vault", then "Back in your wallet" (Payment
+  notifications). With balances hidden, the notification names no amount.
+- **Android:** the same finish (`VaultFinish` in `VaultMoveFinish.kt`), and
+  the same payment notifications.
 
 ### Vault moves
 
@@ -2211,7 +2181,7 @@ under History Rows: money moving between your own places.
   `EmptyVaultMark`). The amount carries no sign and is never green; pending is
   the muted amount, as on any row.
 - **No arrival.** A move back plays no "+N" beat, no received haptic, no
-  "Received" announcement and starts no Live Activity.
+  "Received" announcement and no "Payment coming in" notification.
 - **Receipt picture.** In place of the block card, the vault's padlock grid
   (`VaultReceiptGrid`): the 79 cells with the padlock shut for a move in, open
   with nine cells green for a move out. It starts 300 ms after the receipt

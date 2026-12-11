@@ -73,7 +73,7 @@ Outside parity by this checklist's own terms, and so left to the Android design 
 
 ### Found by comparing the code (2026-12-11)
 
-Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The owner wants the two apps to match feature for feature. The Live Activity and the iCloud seed backup stay iPhone only, as PRODUCT.md says.
+Android was compared with iOS screen by screen after the address-first Send came to Android. These are what iOS has that Android lacks or does differently. The owner wants the two apps to match feature for feature. The iCloud seed backup stays iPhone only, as PRODUCT.md says.
 
 **The wallet and Settings**
 
@@ -103,7 +103,7 @@ Android was compared with iOS screen by screen after the address-first Send came
 
 - [x] **P1, iOS to Android: Not Enough to Move In.** iOS keeps Move bitcoin in on the empty vault and opens `VaultShortfallSheet` when the wallet holds less than the minimum plus the fee of moving in: In your wallet, Fee to move in, Still needed, and Receive bitcoin. Android checks the minimum without the fee and turns the button into Receive bitcoin (`VaultRules.kt`). **Done when:** Android matches, fee included (DESIGN.md, Too little to move in). *Done: `VaultWay.NotEnough` compares the balance with the minimum plus `VaultManager.moveInFee` (the normal rate on 153 vB), and Move bitcoin in opens `VaultShortfallSheet.kt`; `VaultRulesTest` pins the rule.*
 
-- [x] **P1, iOS to Android: The Bitcoin vault ends on Move complete.** iOS ends a move on Move complete with Back to Home, resets when the screen is left, and notifies when the move lands (`VaultView.swift`, `VaultMoveNotifier.swift`). Android ends on Done and does not notify. **Done when:** the vault ends and notifies as on iOS. *Done: `VaultView` moves to `VaultMoveFinish` by `VaultFinish`'s rules, with Back to Home, and `VaultScreen` finishes a moved-out vault when it is left; `VaultMoveNotifier` watches the vault (`VaultFinishTest`, `VaultMoveNotifierTest`).*
+- [x] **P1, iOS to Android: The Bitcoin vault ends on Move complete.** iOS ends a move on Move complete with Back to Home, resets when the screen is left, and notifies when the move lands (`VaultView.swift`, `VaultMoveNotifier.swift`). Android ends on Done and does not notify. **Done when:** the vault ends and notifies as on iOS. *Done: `VaultView` moves to `VaultMoveFinish` by `VaultFinish`'s rules, with Back to Home, and `VaultScreen` finishes a moved-out vault when it is left; `VaultMoveNotifier` watched the vault (`VaultFinishTest`); replaced 2026-12-11 by `PaymentNotifier`, which tells of every payment.*
 
 - [x] **P2, iOS to Android: Espresso's check is three timed steps under the block card.** iOS shows In a Bitcoin block, On Espresso's list and Spend checked, each with its time, right under the block card (`EspressoCheckSection.swift`, `VaultView.swift`). Android has the older accordion with summary lines, below the payment rows. **Done when:** Android shows the three steps in the same place (DESIGN.md, Espresso's check). *Done: `EspressoCheckSection.kt` is drawn on `RailAccordion.kt` and sits right under the block card and under the finish (`EspressoRailTest`).*
 
@@ -125,7 +125,7 @@ Three readers compared the apps again, area by area (the vaults, the everyday wa
 
 **The vaults**
 
-- [x] **P1, iOS to Android: Background checks while a vault move is on its way.** iOS asks for background time and posts "Back in your wallet" or "Locked in the vault" when the move lands; Android looked only while its process was on screen, though it promised to tell. *Done: `VaultMoveWatch` and `VaultMoveWorker` on WorkManager (DESIGN.md, A move's finish).*
+- [x] **P1, iOS to Android: Background checks while a vault move is on its way.** iOS asks for background time and posts "Back in your wallet" or "Locked in the vault" when the move lands; Android looked only while its process was on screen, though it promised to tell. *Done: `VaultMoveWatch` and `VaultMoveWorker` on WorkManager (DESIGN.md, A move's finish). Replaced 2026-12-11 by `PaymentWatch` and `PaymentWatchWorker`, which look for any payment's block.*
 - [x] **P2, iOS to Android: The Bitcoin vault search pauses and keeps the phone awake wherever the person is.** *Done: paused from `FeltApplication` on the process leaving the screen; `VaultSearchWakefulness` keeps the phone awake from the app's root.*
 - [x] **P2, iOS to Android: The vault screen's 20-second sync.** *Done: the loop skips while felt is off screen.*
 

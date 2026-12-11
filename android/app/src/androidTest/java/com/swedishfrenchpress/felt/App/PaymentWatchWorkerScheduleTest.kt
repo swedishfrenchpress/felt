@@ -17,16 +17,16 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * WorkManager's side of the background look at a vault move on its way:
+ * WorkManager's side of the background look for a waiting payment's block:
  * one look at a time, under one name, five minutes on and only with a
- * network. What a look does is covered by the JVM tests (`VaultMoveWatchTest`).
+ * network. What a look does is covered by the JVM tests (`PaymentWatchTest`).
  */
 @RunWith(AndroidJUnit4::class)
-class VaultMoveWorkerScheduleTest {
+class PaymentWatchWorkerScheduleTest {
     private val context: Context
         get() = InstrumentationRegistry.getInstrumentation().targetContext
 
-    private val schedule by lazy { VaultMoveWorker.Schedule(context) }
+    private val schedule by lazy { PaymentWatchWorker.Schedule(context) }
 
     @Before
     fun setUp() {
@@ -37,7 +37,7 @@ class VaultMoveWorkerScheduleTest {
     }
 
     private fun looks(): List<WorkInfo> =
-        WorkManager.getInstance(context).getWorkInfosForUniqueWork(VaultMoveWorker.NAME).get()
+        WorkManager.getInstance(context).getWorkInfosForUniqueWork(PaymentWatchWorker.NAME).get()
 
     @Test
     fun leavingTheScreenTwiceAsksForOneLook() {
@@ -47,7 +47,7 @@ class VaultMoveWorkerScheduleTest {
         val look = looks().single()
         assertEquals(WorkInfo.State.ENQUEUED, look.state)
         assertEquals(NetworkType.CONNECTED, look.constraints.requiredNetworkType)
-        assertEquals(TimeUnit.MINUTES.toMillis(VaultMoveWorker.DELAY_MINUTES), look.initialDelayMillis)
+        assertEquals(TimeUnit.MINUTES.toMillis(PaymentWatchWorker.DELAY_MINUTES), look.initialDelayMillis)
     }
 
     @Test

@@ -412,6 +412,7 @@ final class WalletManager: ObservableObject {
         }
         try keychainService.deleteMnemonic()
         clearWalletDefaults()
+        PaymentNotifier.shared.forgetAll()
         mnemonic = nil
         resetPublishedWallet()
         // The iCloud backup survives a local deletion, so the wallet can be
@@ -638,17 +639,16 @@ final class WalletManager: ObservableObject {
         if transactions != snapshot.transactions { transactions = snapshot.transactions }
         if !hasLoadedTransactions { hasLoadedTransactions = true }
 
-        // The Live Activities follow what the wallet now knows: a payment
-        // found coming in starts one, and every running one is brought up to date.
-        // A move back from the vault is the wallet's own bitcoin returning:
-        // it is never an arrival, so it starts no Live Activity and plays no
-        // received beat, haptic or announcement.
+        // A payment found coming in is told, and so is each one waited on
+        // that is now in a block. A move back from the vault is the wallet's
+        // own bitcoin returning: it is never an arrival, so it plays no
+        // received beat, haptic or announcement, and its notification is the
+        // vault's own.
         let vaultMoves = VaultManager.shared
-        PaymentActivities.shared.walletDidSync(
+        PaymentNotifier.shared.walletDidSync(
             previous: previous,
             transactions: snapshot.transactions,
-            tip: recentBlocks.first?.height,
-            startingArrivals: announcingArrivals && wasLoaded,
+            announcing: announcingArrivals && wasLoaded,
             isOwnMove: { vaultMoves.isMove($0) }
         )
 
@@ -773,10 +773,6 @@ final class WalletManager: ObservableObject {
         guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
               walletSession == session else { return }
         if recentBlocks != blocks { recentBlocks = blocks }
-        // A new block is a new count on a payment's Live Activity, and may
-        // be the one a waiting payment was due in.
-        PaymentActivities.shared.blocks = blocks
-        PaymentActivities.shared.update(transactions: transactions, tip: blocks.first?.height)
     }
 
     /// How long a payment this wallet made usually waits for its block,
@@ -828,27 +824,12 @@ final class WalletManager: ObservableObject {
     func broadcast(_ send: PreparedSend) async throws -> BroadcastOutcome {
         let session = walletSession
         let outcome = try await engine.broadcast(id: send.id)
-        let sentAt = Date()
         if let snapshot = try? await engine.snapshot(), walletSession == session {
             publish(snapshot, announcingArrivals: false)
         }
         if case .sent = outcome {
-            // Follow it on the Lock Screen until six blocks are on it. The
-            // usual wait is asked for first: it is what "in 6 min" counts down.
-            Task { [weak self] in
-                guard let self else { return }
-                let wait = await self.usualWait(forTransaction: send.txid, fee: send.fee, sentAt: sentAt)
-                guard self.walletSession == session else { return }
-                PaymentActivities.shared.startSent(
-                    txid: send.txid,
-                    amount: send.amount,
-                    address: send.address,
-                    sentAt: sentAt,
-                    expectedWait: wait,
-                    transactions: self.transactions,
-                    tip: self.recentBlocks.first?.height
-                )
-            }
+            // One notification: on its way now, in a block later.
+            PaymentNotifier.shared.paymentSent(txid: send.txid, amount: send.amount, address: send.address)
         }
         Task { [weak self] in
             // A moment for the server to index what it just accepted.
