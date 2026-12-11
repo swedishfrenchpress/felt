@@ -87,6 +87,7 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
+import com.swedishfrenchpress.felt.Core.Wallet.WalletErrorMessages
 import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.AmountHero
@@ -328,7 +329,7 @@ internal fun OnboardingScreen(
                         step = OnboardingStep.ShowMnemonic(mnemonic)
                     } catch (t: Throwable) {
                         if (t is CancellationException) throw t
-                        createError = t.message ?: "Couldn't create a wallet."
+                        createError = WalletErrorMessages.createWallet(t)
                     } finally {
                         creating = false
                     }
