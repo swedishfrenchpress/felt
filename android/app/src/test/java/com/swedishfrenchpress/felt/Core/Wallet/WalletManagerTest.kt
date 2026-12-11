@@ -226,6 +226,48 @@ class WalletManagerTest {
     }
 
     /**
+     * iOS: a network's store opened for the first time owes a full scan,
+     * unless the seed was made just now on that network. A created wallet
+     * moved to Signet looks for its coins there in full, once.
+     */
+    @Test
+    fun aCreatedWalletScansInFullTheFirstTimeItOpensOnAnotherNetwork() = runBlocking {
+        val wallet = createdWallet()
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(setOf(BitcoinNetwork.Signet.id), cache.pendingFullScanNetworks)
+        wallet.sync()
+        assertEquals(1, engine.fullScanCount)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+
+        // Back to Bitcoin, where the seed was made, and to Signet again:
+        // both stores are there now, and neither owes another scan.
+        wallet.setNetwork(BitcoinNetwork.Bitcoin)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(emptySet<String>(), cache.pendingFullScanNetworks)
+        wallet.sync()
+        assertEquals(1, engine.fullScanCount)
+    }
+
+    @Test
+    fun theFullScanRuleMatchesIos() {
+        val signet = BitcoinNetwork.Signet
+        // A seed made just now has no history, whatever the store.
+        assertEquals(emptySet<String>(), WalletManager.fullScansOwedAfterOpening(setOf(signet.id), signet, freshSeed = true, createdStore = true))
+        // A store made for a seed that is not new owes one.
+        assertEquals(setOf(signet.id), WalletManager.fullScansOwedAfterOpening(emptySet(), signet, freshSeed = false, createdStore = true))
+        // A store that was already there keeps what it owed, and owes nothing new.
+        assertEquals(setOf(signet.id), WalletManager.fullScansOwedAfterOpening(setOf(signet.id), signet, freshSeed = false, createdStore = false))
+        assertEquals(emptySet<String>(), WalletManager.fullScansOwedAfterOpening(emptySet(), signet, freshSeed = false, createdStore = false))
+        // Only the network opened is touched.
+        val bitcoin = BitcoinNetwork.Bitcoin.id
+        assertEquals(setOf(bitcoin, signet.id), WalletManager.fullScansOwedAfterOpening(setOf(bitcoin), signet, freshSeed = false, createdStore = true))
+        assertEquals(setOf(bitcoin), WalletManager.fullScansOwedAfterOpening(setOf(bitcoin, signet.id), signet, freshSeed = true, createdStore = true))
+    }
+
+    /**
      * PRODUCT.md, Sync: pull to refresh is a sync of the revealed addresses,
      * not a full scan. A payment to an address another copy of the wallet
      * handed out is left to Rescan wallet.

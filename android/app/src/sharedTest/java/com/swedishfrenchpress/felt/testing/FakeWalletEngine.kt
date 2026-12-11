@@ -108,6 +108,9 @@ class FakeWalletEngine(
     var storedWalletsDeleted = 0
         private set
 
+    /** The networks with a store on disk, as the real engine keeps one file per network. */
+    val storedNetworks = mutableSetOf<BitcoinNetwork>()
+
     /** Every transaction handed to [broadcastRaw], sent or not, in order. */
     val rawBroadcasts = mutableListOf<ByteArray>()
 
@@ -145,7 +148,10 @@ class FakeWalletEngine(
         this.mnemonic = mnemonic
         this.network = network
         this.serverUrl = serverUrl
-        return WalletOpenResult(replacedStoredWallet = replaceStoredWalletOnOpen.also { replaceStoredWalletOnOpen = false })
+        val replaced = replaceStoredWalletOnOpen.also { replaceStoredWalletOnOpen = false }
+        val created = replaced || network !in storedNetworks
+        storedNetworks += network
+        return WalletOpenResult(replacedStoredWallet = replaced, createdStore = created)
     }
 
     override suspend fun close() {
@@ -199,6 +205,7 @@ class FakeWalletEngine(
     override suspend fun deleteStoredWallets() {
         check(!isOpen) { "The wallet must be closed first." }
         storedWalletsDeleted += 1
+        storedNetworks.clear()
         balanceSats = 0L
         transactions.clear()
         spenders.clear()

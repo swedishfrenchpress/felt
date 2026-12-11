@@ -1030,8 +1030,10 @@ class WalletManager(
             engine.deleteStoredWallets()
             publishMutex.withLock {
                 walletStore.removeAllWalletData()
-                // After Restore every network owes a full scan; after Create
-                // none does, because the wallet is new.
+                // After Restore every network owes a full scan. After Create
+                // the network it was made on does not, because the seed is
+                // new; another network's store owes one when it is first
+                // opened (see [openWallet]).
                 walletStore.pendingFullScanNetworks =
                     if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
                 settingsManager.walletRestoreIncomplete = restoring
@@ -1046,15 +1048,26 @@ class WalletManager(
                     )
                 }
             }
-            openWallet(mnemonic)
+            openWallet(mnemonic, freshSeed = !restoring)
             update { copy(isRuntimeReady = true) }
         }
 
-    private suspend fun openWallet(mnemonic: String) {
+    /**
+     * Opens [mnemonic]'s wallet on the network in use. [freshSeed] is true
+     * only as Create installs a seed it has just made.
+     */
+    private suspend fun openWallet(mnemonic: String, freshSeed: Boolean = false) {
         val session = walletSession.get()
         val settings = settingsManager.state.value
         val opened = engine.open(mnemonic, settings.network, settings.serverUrl)
-        if (opened.replacedStoredWallet) walletStore.pendingFullScanNetworks += settings.network.id
+        val owed = walletStore.pendingFullScanNetworks
+        val nowOwed = fullScansOwedAfterOpening(
+            owed = owed,
+            network = settings.network,
+            freshSeed = freshSeed,
+            createdStore = opened.createdStore,
+        )
+        if (nowOwed != owed) walletStore.pendingFullScanNetworks = nowOwed
         publish(engine.snapshot(), session)
     }
 
@@ -1191,6 +1204,24 @@ class WalletManager(
          */
         fun standardBackupServers(network: BitcoinNetwork, serverUrl: String): List<String> =
             listOfNotNull(network.backupServerUrl.takeIf { serverUrl.trim().trimEnd('/') == network.defaultServerUrl })
+
+        /**
+         * The networks that owe a full scan once [network]'s store has been
+         * opened, as on iOS: a store opened for the first time, or made
+         * again because it did not match, owes one, since its coins can be
+         * found only by looking at every address. A seed made just now on
+         * this network does not: it has no history to look for.
+         */
+        fun fullScansOwedAfterOpening(
+            owed: Set<String>,
+            network: BitcoinNetwork,
+            freshSeed: Boolean,
+            createdStore: Boolean,
+        ): Set<String> = when {
+            freshSeed -> owed - network.id
+            createdStore -> owed + network.id
+            else -> owed
+        }
 
         /** How long to leave before the next timed sync, as the wallet stands (PRODUCT.md, Sync). */
         fun syncIntervalMillis(state: WalletState): Long = when {

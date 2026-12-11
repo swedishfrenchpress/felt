@@ -307,7 +307,7 @@ class BdkWalletEngine(
             create(file, descriptor, changeDescriptor, bdkNetwork)
         }
         session = Session(network, bdkNetwork, wallet, persister, client(serverUrl), normalized(serverUrl))
-        WalletOpenResult(replacedStoredWallet = replaced)
+        WalletOpenResult(replacedStoredWallet = replaced, createdStore = stored == null)
     }
 
     override suspend fun close() = onLane { closeSession() }

@@ -362,7 +362,9 @@ Bitcoin" row.
 **Sync.** All chain data comes from one Esplora server.
 
 - After Restore: a full scan with a stop gap of 20.
-- After Create: no scan is needed. The wallet is new.
+- After Create: no scan on the network the seed was made on. The wallet is
+  new. Any network's store opened for the first time otherwise, or made
+  again because it did not match, owes a full scan.
 - Otherwise a sync of the revealed addresses: when the app comes to the
   foreground, right after a send, every 60 seconds while the app is open and
   something is unconfirmed or the wallet has no payments yet (it is most
