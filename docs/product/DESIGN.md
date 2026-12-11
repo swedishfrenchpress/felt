@@ -1901,8 +1901,7 @@ explainer accordions (`RailAccordion`).*
   stamp carries the date when it was not today ("6 Dec at 17:22:00"). A step
   to come, or one not seen happening, has neither. The user picked this
   (Stacked) over a column of times left of the rail (Gutter) and offsets from
-  one start time (Offsets), in a prototype removed with the Liquid vault (the
-  tag `archive/liquid-shrincs` keeps it).
+  one start time (Offsets), in a prototype since removed.
 - **No icons in circles:** a list of checks under the rail is small cells
   and plain words (`RailCheckList`).
 - **The brand behind it** is the caller's: Espresso's sunburst and cream.
