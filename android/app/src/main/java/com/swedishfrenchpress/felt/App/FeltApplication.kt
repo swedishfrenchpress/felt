@@ -48,7 +48,6 @@ open class FeltApplication : Application() {
             RemovedVaultData.clear(this@FeltApplication)
             val container = createContainer()
             publishContainer(container)
-            container.vaultMoveNotifier.start()
         }
     }
 

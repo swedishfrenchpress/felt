@@ -1805,6 +1805,16 @@ notifications), posted by the app (`PaymentNotifier`, words in
 the payment is on its way, then is replaced by the same notification saying
 it is in a block. Vault moves have their own words.
 
+- **Android:** the same (ported 2026-12-11), in `Core/Notifications`
+  (`PaymentNotifier`, `PaymentNotificationText`, tested in
+  `PaymentNotifierTest` and `PaymentWatchTest`). Posted on a "Payments"
+  channel at high importance, so it drops in from the top. Its background
+  time is WorkManager's (`PaymentWatch`, `PaymentWatchWorker`): leaving felt
+  with a payment waiting asks for a look five minutes later, needing a
+  network; each look syncs the wallet, and asks for the next only while a
+  payment still waits. Permission is asked as the person taps Send, and at a
+  vault move's finish.
+
 ### Vault search screen
 
 *Added 2026-12-07 as a pushed screen (Lanes); changed 2026-12-10 to the Grown
@@ -2152,12 +2162,8 @@ Settled card, and In place in `dev/prototypes/vault-move-ending`.*
   words: "Moving into your vault", then "Locked in your vault"; "Moving out
   of your vault", then "Back in your wallet" (Payment
   notifications). With balances hidden, the notification names no amount.
-- **Android:** the same finish (`VaultFinish` in `VaultMoveFinish.kt`) and
-  notifier. Its background time is WorkManager's (`VaultMoveWatch`,
-  `VaultMoveWorker`): leaving felt with a move on its way asks for a look
-  five minutes later, needing a network; each look syncs the wallet, reads
-  the vault and posts a landing, and asks for the next only while a move is
-  still on its way.
+- **Android:** the same finish (`VaultFinish` in `VaultMoveFinish.kt`), and
+  the same payment notifications.
 
 ### Vault moves
 

@@ -85,6 +85,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import com.swedishfrenchpress.felt.Core.AmountDisplayPrimary
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Notifications.rememberPaymentNotificationAsk
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestCopy
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParse
@@ -781,6 +782,8 @@ private fun PayFace(
     onFinished: (showsHistory: Boolean) -> Unit,
 ) {
     val haptics = rememberWalletHaptics()
+    // Asked as the person sends: the payment's notification needs it.
+    val askToNotify = rememberPaymentNotificationAsk()
     val formatter = remember { AmountFormatter() }
     val step = flow.step
     val margin = HeroAmountMetrics.SideInset
@@ -958,6 +961,7 @@ private fun PayFace(
                     enabled = values.canSend && flow.canCommit,
                 ) {
                     haptics.perform(WalletHaptic.Selection)
+                    askToNotify()
                     flow.send()
                 }
             }

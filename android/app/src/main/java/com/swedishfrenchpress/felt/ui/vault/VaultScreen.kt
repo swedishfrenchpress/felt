@@ -17,7 +17,7 @@ import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
-import com.swedishfrenchpress.felt.Core.Vault.rememberVaultNotificationAsk
+import com.swedishfrenchpress.felt.Core.Notifications.rememberPaymentNotificationAsk
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
@@ -51,7 +51,7 @@ fun VaultScreen(
             if (vaultManager.state.value.status?.stage == VaultStatus.Stage.MovedOut) vaultManager.finish()
         }
     }
-    val askToNotify = rememberVaultNotificationAsk()
+    val askToNotify = rememberPaymentNotificationAsk()
     val walletState by walletManager.state.collectAsState()
     val vault by vaultManager.state.collectAsState()
     // What Espresso's list says about the vault, once its bitcoin is moving
@@ -74,7 +74,7 @@ fun VaultScreen(
     val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
     // Only while felt is on screen, as the wallet's own schedule: off screen
     // it schedules nothing (a move on its way has its background look,
-    // VaultMoveWatch). The app's process says, not this screen's activity.
+    // PaymentWatch). The app's process says, not this screen's activity.
     LaunchedEffect(vaultManager) {
         vaultManager.refresh()
         if (looksUpEspresso) espressoChecks?.lookUp()

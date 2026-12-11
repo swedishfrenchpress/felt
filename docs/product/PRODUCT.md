@@ -267,7 +267,7 @@ alone with the date it settled.
 
 ### Payment notifications
 
-One notification per payment, iPhone only. It appears when the payment is on
+One notification per payment, on iPhone and Android. It appears when the payment is on
 its way, and the same notification is replaced when the payment is in a block.
 
 - **On its way** when a payment is sent, once the server has it, and when a
@@ -398,9 +398,10 @@ Bitcoin" row.
   other one.
 - While the Receive tab is on screen: every 10 seconds, a sync of only the
   shown address.
-- While a payment waits for its block and felt is closed: a sync whenever iOS
-  gives felt background time, asked for at most every five minutes. iOS
-  decides when, from how the phone is used, so the notification can lag
+- While a payment waits for its block and felt is closed: a sync whenever the
+  phone gives felt background time, asked for at most every five minutes
+  (iOS background refresh, Android WorkManager, needing a network). The
+  phone decides when, from how it is used, so the notification can lag
   behind the chain.
   felt has no server of its own and nothing pushes updates: the wallet asks
   the same server as always, and nothing about the payment goes anywhere new.
