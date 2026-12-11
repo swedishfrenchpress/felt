@@ -315,7 +315,9 @@ Welcome, then Create or Restore.
   backup of the seed yet: the Cashu Me app felt was forked from did not have
   one at that point, and adding it means taking on Google's Block Store
   library. This is the one known gap between the two apps.
-- Security: app lock with Face ID, fingerprint or passcode.
+- Security: app lock with Face ID, fingerprint or passcode. While it is on,
+  felt starts locked at every launch, whatever the wallet's state:
+  onboarding, a restore's scan picked up again, or a wallet not yet opened.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default
   `https://blockstream.info/api`. While the wallet is on the default and it

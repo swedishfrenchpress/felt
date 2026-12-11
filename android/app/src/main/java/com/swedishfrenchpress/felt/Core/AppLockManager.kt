@@ -28,23 +28,12 @@ class AppLockManager(
     private val appContext = context.applicationContext
     private val authenticators =
         BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-    private var runtime = AppLockPolicy.initial(isAvailable = canAuthenticate())
+    private var runtime = AppLockPolicy.initial(
+        isAvailable = canAuthenticate(),
+        appLockEnabled = settingsManager.state.value.appLockEnabled,
+    )
     private val mutableState = MutableStateFlow(runtime.state)
     val state: StateFlow<AppLockState> = mutableState.asStateFlow()
-
-    fun startAuthenticatedSession() {
-        applyRuntime(
-            AppLockPolicy.startAuthenticatedSession(
-                runtime = runtime,
-                appLockEnabled = settingsManager.state.value.appLockEnabled,
-                isAvailable = canAuthenticate(),
-            ),
-        )
-    }
-
-    fun endAuthenticatedSession() {
-        applyRuntime(AppLockPolicy.endAuthenticatedSession(isAvailable = canAuthenticate()))
-    }
 
     fun setEnabled(enabled: Boolean) {
         if (!enabled) {
