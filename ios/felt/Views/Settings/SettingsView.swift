@@ -101,7 +101,7 @@ struct SettingsView: View {
                 .presentationDragIndicator(.visible)
         }
         .backdropSheet(isPresented: $showAppIconSheet, onDismiss: { appIcon = .current }) {
-            AppIconSheet()
+            AppIconSheet { appIcon = $0 }
         }
         .backdropSheet(isPresented: $showNotificationsSheet) {
             NotificationsSheet()

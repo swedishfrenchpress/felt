@@ -52,6 +52,7 @@ import com.swedishfrenchpress.felt.Core.SettingsState
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.UpdateCheckFeedback
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
@@ -107,6 +108,9 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
+    // The network just tapped. The check moves to it on the tap, with the
+    // haptic, instead of after the wallet has closed and reopened.
+    var pendingNetwork by remember { mutableStateOf<BitcoinNetwork?>(null) }
     var appIconSheetOpen by remember { mutableStateOf(false) }
     var notificationsSheetOpen by remember { mutableStateOf(false) }
     var appLockSheetOpen by remember { mutableStateOf(false) }
@@ -180,10 +184,19 @@ fun SettingsScreen(
     if (networkPickerOpen) {
         NetworkPickerSheet(
             networks = settingsManager.availableNetworks,
-            selected = settings.network,
+            selected = pendingNetwork ?: settings.network,
             // The sheet stays open, so the check moving to the network shows.
             onSelect = { network ->
-                if (network != settings.network) walletManager.launch { walletManager.setNetwork(network) }
+                if (network != (pendingNetwork ?: settings.network)) {
+                    pendingNetwork = network
+                    walletManager.launch {
+                        try {
+                            walletManager.setNetwork(network)
+                        } finally {
+                            pendingNetwork = null
+                        }
+                    }
+                }
             },
             onDismiss = { networkPickerOpen = false },
         )

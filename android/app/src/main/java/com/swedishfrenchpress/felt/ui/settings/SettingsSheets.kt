@@ -7,7 +7,15 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,6 +34,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -49,6 +58,9 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
@@ -71,6 +83,8 @@ import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
 
 // The bottom sheets Settings opens from a row marked with three dots (iOS
@@ -79,7 +93,12 @@ import kotlinx.coroutines.launch
 // button. A switch saves when it is flipped, and a choice applies when it is
 // tapped, with the sheet left open so the change can be seen.
 
-/** The grabber, a centred title and the content. */
+/**
+ * The grabber, a centred title and the content. When a row comes or goes
+ * ([SheetReveal]) the sheet grows or shrinks to hold it instead of jumping,
+ * as the backup sheet does when the words show. Reduce Motion snaps the
+ * height and keeps the fade.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SettingsSheet(
@@ -89,16 +108,45 @@ internal fun SettingsSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val reduceMotion = rememberReducedMotion()
+    val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     CashuModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .testTag(tag)
-                .navigationBarsPadding(),
+                .navigationBarsPadding()
+                .then(if (reduceMotion) Modifier else Modifier.animateContentSize(animationSpec = sizeSpec)),
         ) {
             FlowSheetTitle(title = title)
             content()
             Spacer(Modifier.height(CashuTheme.spacing.section))
         }
+    }
+}
+
+/**
+ * A row that comes and goes with a switch or a system answer. It settles in
+ * 8dp from where it stays while the sheet grows to hold it, and fades out
+ * without moving.
+ */
+@Composable
+private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () -> Unit) {
+    val reduceMotion = rememberReducedMotion()
+    val density = LocalDensity.current
+    val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    // No bounce: the row settles, as the sheet does.
+    val slideSpec = quietSpec<IntOffset>()
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(fadeInSpec) + if (reduceMotion) {
+            EnterTransition.None
+        } else {
+            slideInVertically(slideSpec) { with(density) { 8.dp.roundToPx() } }
+        },
+        exit = fadeOut(fadeOutSpec),
+    ) {
+        Column { content() }
     }
 }
 
@@ -156,9 +204,12 @@ private fun AppIconTile(
     modifier: Modifier = Modifier,
 ) {
     val ring = if (selected) MaterialTheme.colorScheme.onSurface else Color.Transparent
+    val shape = RoundedCornerShape(percent = 26)
+    // The whole tile takes the tap; the press shows on the icon, in its shape.
+    val interactions = remember { MutableInteractionSource() }
     Column(
         modifier = modifier
-            .clickable(role = Role.RadioButton, onClick = onClick)
+            .clickable(interactionSource = interactions, indication = null, role = Role.RadioButton, onClick = onClick)
             .semantics {
                 this.selected = selected
                 contentDescription = choice.title
@@ -172,7 +223,9 @@ private fun AppIconTile(
                 .widthIn(max = 86.dp)
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .border(2.5.dp, ring, RoundedCornerShape(percent = 26))
+                .clip(shape)
+                .indication(interactions, ripple())
+                .border(2.5.dp, ring, shape)
                 .padding(5.dp),
         ) {
             AppIconMark(choice, Modifier.fillMaxWidth().aspectRatio(1f))
@@ -262,7 +315,7 @@ internal fun NotificationsSheet(settingsManager: SettingsManager, onDismiss: () 
             },
             modifier = Modifier.testTag("notifications-toggle"),
         )
-        if (!systemAllows) {
+        SheetReveal(visible = !systemAllows) {
             SheetNote("Notifications for felt are off in Android settings.")
             GhostButton(
                 text = "Open Android settings",
@@ -337,7 +390,7 @@ internal fun AppLockSheet(
             enabled = !enabling,
             modifier = Modifier.testTag("app-lock-toggle"),
         )
-        if (settings.appLockEnabled) {
+        SheetReveal(visible = settings.appLockEnabled) {
             ToggleRow(
                 title = "Before sending",
                 subtitle = "Ask again before a payment goes out.",
@@ -346,7 +399,7 @@ internal fun AppLockSheet(
                 modifier = Modifier.testTag("app-lock-before-sending"),
             )
         }
-        if (enableFailed) {
+        SheetReveal(visible = enableFailed) {
             InlineNotice(
                 text = "App Lock is still off. Try turning it on again.",
                 severity = NoticeSeverity.Error,
@@ -363,21 +416,23 @@ internal fun AppLockSheet(
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            val lines = buildList {
-                add("You open felt.")
-                add("You come back after five minutes away.")
-                if (settings.appLockEnabled && settings.lockBeforeSending) add("You send a payment.")
-                add("You show your seed phrase. This one always asks, even with App Lock off.")
+            AsksLine("You open felt.")
+            AsksLine("You come back after five minutes away.")
+            SheetReveal(visible = settings.appLockEnabled && settings.lockBeforeSending) {
+                AsksLine("You send a payment.")
             }
-            lines.forEach { line ->
-                Text(
-                    text = line,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            AsksLine("You show your seed phrase. This one always asks, even with App Lock off.")
         }
     }
+}
+
+@Composable
+private fun AsksLine(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** Turns App Lock on only after a live check passes: no one can switch on a lock they can't open. */

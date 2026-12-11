@@ -12,11 +12,19 @@ import UserNotifications
 // MARK: - Chrome
 
 /// A centred title over the content, sized to the content.
+///
+/// `step` names what the content currently shows. When it changes (a row
+/// appears under a switch, a note after a system prompt), the sheet grows or
+/// shrinks over `FeltMotion.reflow` while the new rows fade in, as the backup
+/// sheet does when the words show. Reduce Motion snaps the height and keeps
+/// the fade.
 struct SettingsSheet<Content: View>: View {
     let title: String
     let identifier: String
+    var step: AnyHashable? = nil
     @ViewBuilder let content: () -> Content
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var contentHeight: CGFloat = 0
 
     var body: some View {
@@ -36,10 +44,39 @@ struct SettingsSheet<Content: View>: View {
             .contentFitMeasured { contentHeight = $0 }
         }
         .scrollBounceBehavior(.basedOnSize)
-        .contentFitDetent(contentHeight, estimate: 320, navigationBar: false)
+        .contentFitDetent(
+            contentHeight,
+            estimate: 320,
+            navigationBar: false,
+            step: step,
+            stepResize: step == nil ? nil : .milliseconds(300)
+        )
         .presentationDragIndicator(.visible)
         .flatBottomSheetSurface()
         .accessibilityIdentifier(identifier)
+        // The rows and the sheet's own resize (`stepResize`) run on `reflow`
+        // and move as one.
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: step)
+    }
+}
+
+private extension View {
+    /// A row that comes and goes with a switch: it settles in 8pt from where
+    /// it stays, as the sheet grows to hold it, and fades out without moving.
+    /// Reduce Motion keeps only the fade.
+    func sheetRowTransition() -> some View {
+        modifier(SheetRowTransition())
+    }
+}
+
+private struct SheetRowTransition: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    func body(content: Content) -> some View {
+        content.transition(.asymmetric(
+            insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)),
+            removal: .opacity
+        ))
     }
 }
 
@@ -70,6 +107,9 @@ private struct SheetToggleRow: View {
 // MARK: - App Icon
 
 struct AppIconSheet: View {
+    /// Told what iOS set, so the Settings row reads right while the sheet
+    /// is still closing.
+    var onChange: (AppIconChoice) -> Void = { _ in }
     @State private var selected = AppIconChoice.current
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3)
@@ -100,6 +140,7 @@ struct AppIconSheet: View {
             // icon is never changed, so the tap's choice stays shown.
             AppIconSwitcher.apply(choice) {
                 if !IntegrationTestConfig.isEnabled { selected = AppIconChoice.current }
+                onChange(selected)
             }
         } label: {
             VStack(spacing: 8) {
@@ -192,7 +233,7 @@ struct NotificationsSheet: View {
     @State private var denied = false
 
     var body: some View {
-        SettingsSheet(title: "Notifications", identifier: "notifications-sheet") {
+        SettingsSheet(title: "Notifications", identifier: "notifications-sheet", step: denied) {
             SheetToggleRow(
                 title: "Allow notifications",
                 detail: "felt tells you when a vault move lands while the app is closed.",
@@ -205,6 +246,9 @@ struct NotificationsSheet: View {
                     }
                 )
             )
+            // With iOS holding notifications off, the switch can't take the
+            // change; the note under it says where to make it.
+            .disabled(denied)
 
             if denied {
                 VStack(alignment: .leading, spacing: 8) {
@@ -216,6 +260,7 @@ struct NotificationsSheet: View {
                     }
                     .textLinkButton()
                 }
+                .sheetRowTransition()
             }
         }
         .task { await refresh() }
@@ -250,15 +295,24 @@ struct AppLockSheet: View {
     @State private var biometry: LABiometryType = .none
     @State private var available = true
     @State private var authError: String?
+    /// The switch was turned on and the check is up: it holds where it was
+    /// put until the check answers.
+    @State private var checking = false
+
+    /// What the sheet shows; a change resizes it on `reflow`.
+    private var step: [Bool] {
+        [settings.appLockEnabled, settings.lockBeforeSending, authError != nil]
+    }
 
     var body: some View {
-        SettingsSheet(title: "App Lock", identifier: "app-lock-sheet") {
+        SettingsSheet(title: "App Lock", identifier: "app-lock-sheet", step: step) {
             SheetToggleRow(
                 title: "Lock felt",
                 detail: methodLine,
                 identifier: "app-lock-toggle",
                 isOn: appLockBinding
             )
+            .disabled(checking)
 
             if settings.appLockEnabled {
                 SheetToggleRow(
@@ -267,10 +321,12 @@ struct AppLockSheet: View {
                     identifier: "app-lock-before-sending",
                     isOn: $settings.lockBeforeSending
                 )
+                .sheetRowTransition()
             }
 
             if let authError {
                 InlineNotice(message: authError, severity: .error)
+                    .sheetRowTransition()
             }
 
             VStack(alignment: .leading, spacing: 6) {
@@ -280,6 +336,7 @@ struct AppLockSheet: View {
                 Text("You come back after five minutes away.")
                 if settings.appLockEnabled && settings.lockBeforeSending {
                     Text("You send a payment.")
+                        .sheetRowTransition()
                 }
                 Text("You show your seed phrase. This one always asks, even with App Lock off.")
             }
@@ -301,19 +358,23 @@ struct AppLockSheet: View {
     }
 
     /// Turning it on first passes a live check and stays off on failure: no
-    /// one can switch on a lock they can't open.
+    /// one can switch on a lock they can't open. While the check is up the
+    /// switch stays on, where it was put, so it moves once more at most: back
+    /// off, with the notice, if the check fails.
     private var appLockBinding: Binding<Bool> {
         Binding(
-            get: { settings.appLockEnabled },
+            get: { settings.appLockEnabled || checking },
             set: { newValue in
                 authError = nil
                 guard newValue else {
                     settings.appLockEnabled = false
                     return
                 }
+                checking = true
                 Task {
                     let ok = await AppLockManager.shared.authenticateForAppLockEnablement()
                     settings.appLockEnabled = ok
+                    checking = false
                     if !ok {
                         authError = "App Lock is still off. Try turning it on again."
                     }
@@ -334,6 +395,9 @@ struct AppLockSheet: View {
 
 struct NetworkSheet: View {
     @EnvironmentObject private var walletManager: WalletManager
+    /// The network just tapped. The check moves to it on the tap, with the
+    /// haptic, instead of after the wallet has closed and reopened.
+    @State private var pending: BitcoinNetwork?
 
     var body: some View {
         SettingsSheet(title: "Network", identifier: "network-sheet") {
@@ -346,11 +410,15 @@ struct NetworkSheet: View {
     }
 
     private func row(_ network: BitcoinNetwork) -> some View {
-        let isSelected = walletManager.network == network
+        let isSelected = (pending ?? walletManager.network) == network
         return Button {
             guard !isSelected else { return }
             HapticFeedback.selection()
-            Task { await walletManager.setNetwork(network) }
+            pending = network
+            Task {
+                await walletManager.setNetwork(network)
+                pending = nil
+            }
         } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
