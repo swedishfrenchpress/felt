@@ -108,7 +108,7 @@ fun VaultState.move(transaction: WalletTransaction): VaultMove? {
         VaultTrip(
             fundingId = transaction.id,
             held = transaction.amount,
-            levelBits = (status?.level ?: selectedLevel).bits,
+            levelBits = (status?.level ?: VaultManager.LEVEL).bits,
         ),
     )
 }

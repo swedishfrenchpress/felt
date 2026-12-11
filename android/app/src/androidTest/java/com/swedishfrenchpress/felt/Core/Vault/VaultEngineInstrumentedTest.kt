@@ -112,7 +112,7 @@ class VaultEngineInstrumentedTest {
         assertEquals(6, searched)
     }
 
-    /** Level 72, the app's level, searched in full on the native kernel: 114 million tries in all. */
+    /** Level 72 fixtures searched in full on the native kernel: 114 million tries in all. */
     @Test
     fun level72SearchesOnTheNativeKernelGiveTheIPhoneEnginesSpends() {
         assumeTrue("No native kernel on this device.", Vault.usesHardwareSha256)

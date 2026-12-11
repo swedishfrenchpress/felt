@@ -34,7 +34,7 @@ private const val FUNDING = "c81d3a5f02b9e47c6d10a83f5e27b94c1d06f8a2e53b7c90d41
 private const val UPDATED_MILLIS = 1_796_590_735_000L
 private const val NOW_MILLIS = UPDATED_MILLIS + 7 * 60 * 60 * 1000L
 
-/** Modelled on a real level-72 entry in Espresso's list, with made-up transactions (the iPhone's sample). */
+/** Modelled on a real level-80 entry in Espresso's list, with made-up transactions (the iPhone's sample). */
 private fun sampleCheck(relay: Boolean = true, ok: Boolean = true, checks: String? = null): EspressoCheck {
     val spendChecks = checks
         ?: """{"script_hash":true,"relay":$relay,"model":true,"consensus":true,"rebuilt":true,"arrangements":true,"t_lengths":true}"""
@@ -43,20 +43,20 @@ private fun sampleCheck(relay: Boolean = true, ok: Boolean = true, checks: Strin
      "tip":{"height":979065,"hash":"00000000000000000001d38d31a10e7f27be4b6c49efa19b455b971c82ab6620"},
      "entries":[
       {"id":"c81d:funding:0","txid":"$FUNDING","kind":"funding","n":0,
-       "mode":"segwit","layout":"p2wsh-pins","level":72,"height":978925,"position":442,"time":1796570412,
+       "mode":"segwit","layout":"p2wsh-pins","level":80,"height":978925,"position":442,"time":1796570412,
        "block_hash":"000000000000000000017f3be0a95c2d84e61b7f09ac3d52e8b4f10c6a97d2b5",
        "miner":{"tag":"Mined by AntPool","pool":"AntPool"},"fee":312,"vsize":189,"fee_rate":1.65,"value":50000,
        "spent_by":{"txid":"$SPEND","input":0,"height":978931},
        "derived":true,"details":{},"checks":{"script_hash":true},"ok":true},
       {"id":"4b1f:spend:0","txid":"$SPEND","kind":"spend","n":0,
-       "mode":"segwit","layout":"p2wsh-pins","level":72,"D":[57,59,59,59,59,59,59,59,59],"forgery_bits":72.09,
+       "mode":"segwit","layout":"p2wsh-pins","level":80,"D":[56,59,59,59,59,59,59,59,59],"forgery_bits":80.09,
        "script_bytes":1985,"script_ops":201,"script_sha256":"7d02c4e9a1b85f36e0d94c7b12a8f5e39c60b1d47e2a83f95c0d6b18e47a2f3c",
        "height":978931,"block_hash":"00000000000000000000a41f7c2e9b5d38016fe4c92b7a05d1e3f86b2c49d0e7","position":1277,
        "time":1796574120,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},"fee":2120,"vsize":1060,"fee_rate":2.0,
        "value":50000,"out_value":47880,"funding":{"txid":"$FUNDING","vout":0,"height":978925},
        "checks":$spendChecks,
        "ok":$ok,"details":{"witness_items":51,"witness_bytes":3854,"model":"accepted","arrangements":120,"cutoff":120,
-       "forgery_bits_spend":72.09,"t_lengths":[57,59,59,59,59,59,59,59,59]}}
+       "forgery_bits_spend":80.09,"t_lengths":[56,59,59,59,59,59,59,59,59]}}
      ],"mempool":[]}
     """
     val outcome = EspressoIndex.decode(json).outcome(SPEND, FUNDING, 978_931)

@@ -144,8 +144,6 @@ fun VaultScreen(
             onMoveIn = { vault.addressForMovingIn(walletState.transactions)?.let(onMoveIn) },
             onReceive = onReceive,
             onOpenLink = openLink,
-            selectedLevel = vault.selectedLevel,
-            onSelectLevel = vaultManager::selectLevel,
             useBitcoinSymbol = settings.useBitcoinSymbol,
             contentPadding = contentPadding,
         )

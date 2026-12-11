@@ -179,7 +179,7 @@ class VaultManagerTest {
             "ae83ca99e4f5bfa7dc2f3145e9b76a055606de10445fb27077c08e2c4f3a8338",
             VaultManager.entropy(WORDS, BitcoinNetwork.Bitcoin, 0).toHex(),
         )
-        assertEquals(VaultLevel.LEVEL_72, VaultManager.LEVEL)
+        assertEquals(VaultLevel.LEVEL_80, VaultManager.LEVEL)
     }
 
     @Test
@@ -926,36 +926,15 @@ class VaultManagerTest {
     }
 
     @Test
-    fun selectingLevel80ChangesDepositAddressAndPersistsChoice() = runBlocking<Unit> {
-        fundedWallet()
-        val vault = manager(level = VaultManager.LEVEL)
-        val addr72 = vaultOfTheWords(0, VaultLevel.LEVEL_72).address
-        val addr80 = vaultOfTheWords(0, VaultLevel.LEVEL_80).address
-
-        assertEquals(VaultLevel.LEVEL_72, vault.state.value.selectedLevel)
-        assertEquals(addr72, vault.state.value.addressForMovingIn)
-
-        vault.selectLevel(VaultLevel.LEVEL_80)
-        vault.await("level 80 address") { it.selectedLevel == VaultLevel.LEVEL_80 && it.addressForMovingIn == addr80 }
-        assertEquals(80, store.record?.levelBits)
-
-        // Funding the level 80 vault locks status.level to LEVEL_80.
-        protectedVault(vault, sats = 25_000L)
-        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
-        assertEquals(VaultLevel.LEVEL_80.expectedTries, vault.state.value.status?.expectedTries ?: 0.0, 0.0)
-        // Switching level is ignored once bitcoin is inside the vault.
-        vault.selectLevel(VaultLevel.LEVEL_72)
-        assertEquals(VaultLevel.LEVEL_80, vault.state.value.status?.level)
-    }
-
-    @Test
-    fun restoringMixedLevel72AndLevel80VaultsFromWords() = runBlocking<Unit> {
+    fun defaultVaultUsesLevel80AndRestoresFromWords() = runBlocking<Unit> {
         fundedWallet()
         val here = manager(level = VaultManager.LEVEL)
-        // Fund index 0 directly at Level 80 and confirm.
-        here.selectLevel(VaultLevel.LEVEL_80)
-        here.await("level 80 ready") { it.addressForMovingIn == vaultOfTheWords(0, VaultLevel.LEVEL_80).address }
+        val addr80 = vaultOfTheWords(0, VaultLevel.LEVEL_80).address
+
+        assertEquals(addr80, here.state.value.addressForMovingIn)
         protectedVault(here, sats = 30_000L)
+        assertEquals(VaultLevel.LEVEL_80, here.state.value.status?.level)
+        assertEquals(VaultLevel.LEVEL_80.expectedTries, here.state.value.status?.expectedTries ?: 0.0, 0.0)
 
         // Restore on a brand-new phone with an empty store: discovers the Level 80 vault at index 0.
         val elsewhere = MemoryVaultStore()
@@ -963,7 +942,7 @@ class VaultManagerTest {
         assertEquals(VaultStatus.Stage.Protected, there.state.value.status?.stage)
         assertEquals(VaultLevel.LEVEL_80, there.state.value.status?.level)
         assertEquals(30_000L, there.state.value.status?.amount)
-        assertEquals(vaultOfTheWords(0, VaultLevel.LEVEL_80).address, there.state.value.address)
+        assertEquals(addr80, there.state.value.address)
     }
 
     @Test
