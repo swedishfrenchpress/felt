@@ -345,12 +345,14 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
   display: grid; gap: 4px; align-content: start; justify-items: start; padding: 0; border: 0; background: none; color: var(--ink);
   font: inherit; letter-spacing: inherit; text-align: left;
   opacity: 0.6;
-  transition: opacity 200ms ease, transform 160ms var(--ease-out);
+  transition: opacity 200ms ease;
 }
+/* With Reduce Motion the vault's name is a button: a press dims it at once,
+   and it comes back over the usual 200ms. */
 button.door { cursor: pointer; }
 .door.end { justify-items: end; text-align: right; }
 .door.on, .doors.is-still .door { opacity: 1; }
-button.door:active { transform: scale(0.99); }
+.doors.is-still button.door:active { opacity: 0.6; transition-duration: 0ms; }
 button.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
 .door-name { font-family: var(--display); font-size: clamp(17px, 2.6vw, 30px); line-height: 1.1; font-weight: 600; letter-spacing: -0.012em; }
 .door-line { max-width: 15em; font-size: clamp(13px, 1.6vw, 17px); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }

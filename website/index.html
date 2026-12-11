@@ -29,7 +29,7 @@
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: Experimental. A wallet for nerds, not recommended for secure storage.">
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
-<link rel="stylesheet" href="styles.css?v=85">
+<link rel="stylesheet" href="styles.css?v=86">
 <script>
   // How the vault works has its own page now, and so has the vault's four-step
   // story. Links to their old places on this page (#how, #nerd, the parts of
@@ -130,8 +130,9 @@
     <div class="exp-body" id="vault-body">
   <!-- The vault's story in one picture: the wallet and felt's quantum vault.
        Bitcoin moves into the vault and back. The page's script draws it in
-       cells; it plays by itself while on screen, and tapping the vault replays
-       a trip. -->
+       cells and it plays by itself while on screen. With Reduce Motion it
+       holds still, and the vault's name becomes a button that opens and shuts
+       the padlock. -->
   <section class="wrap doors" id="doors" aria-label="How the quantum vault works, in one picture">
     <div class="doors-in">
       <p class="lede doors-say">Move bitcoin into the vault, and move it back whenever you like.</p>
@@ -139,7 +140,7 @@
       <div class="doors-row">
         <div class="door"><span class="door-name">felt</span><span class="door-line">Your Bitcoin wallet.</span></div>
         <ol class="doors-steps"><li>Move in</li><li>Move back</li></ol>
-        <button type="button" class="door end"><span class="door-name">Bitcoin PQSB</span><span class="door-line">On Bitcoin, from a design by Espresso&nbsp;Systems.</span></button>
+        <div class="door end"><span class="door-name">Bitcoin PQSB</span><span class="door-line">On Bitcoin, from a design by Espresso&nbsp;Systems.</span></div>
       </div>
     </div>
   </section>
@@ -415,16 +416,16 @@
   // each on the same nine by nine field. A light carries the bitcoin into the
   // vault and back, and the two steps between them follow it. To open, PQSB's
   // search runs over its cells until the nine that fit turn green. It plays
-  // while it is on screen, and tapping the vault starts a trip again. With
-  // Reduce Motion nothing travels: the vault stands protected, and choosing it
-  // toggles it opened.
+  // while it is on screen, and nothing restarts it: a tap mid-trip would only
+  // cut the light and the padlock back to the start. With Reduce Motion
+  // nothing travels: the vault stands protected, and the vault's name and
+  // padlock become a button that opens and shuts it.
   (function () {
     var box = document.querySelector(".doors"), svg = box && box.querySelector(".doors-pic");
     if (!svg) return;
     var NS = "http://www.w3.org/2000/svg";
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
     var doors = [].slice.call(box.querySelectorAll(".door"));
-    var vaultBtn = box.querySelector("button.door");
     var steps = [].slice.call(box.querySelectorAll(".doors-steps li"));
 
     // Cell opacities: an empty cell of the field, a glyph with no bitcoin in
@@ -481,12 +482,6 @@
     var wallet = grid(0, 0, 9, 9);
     var track = grid(9, 4, 7, 1);
     var lock = grid(LOCK_COL, 0, 9, 9, function (r, c) { return r === 8 && (c === 0 || c === 8); });
-
-    // Over the vault, a place to tap.
-    var targets = [
-      vaultBtn,
-      make("rect", { x: LOCK_COL * PITCH, y: 0, width: 210, height: 210, "class": "hit" })
-    ].filter(Boolean);
 
     // The light's way out of the f's stem along the middle row into the
     // padlock's body, and back.
@@ -561,6 +556,14 @@
 
     if (still.matches) {
       box.classList.add("is-still");
+      // The vault's name turns into a button, and the padlock is a place to
+      // tap as well.
+      var label = doors[1], button = document.createElement("button");
+      button.type = "button";
+      button.className = label.className;
+      while (label.firstChild) button.appendChild(label.firstChild);
+      label.replaceWith(button);
+      var targets = [button, make("rect", { x: LOCK_COL * PITCH, y: 0, width: 210, height: 210, "class": "hit" })];
       var opened = false;
       function rest() {
         drawWallet(1);
@@ -583,9 +586,6 @@
       if (onScreen && !document.hidden) raf = requestAnimationFrame(frame);
     }
     function run() { if (!raf) { last = performance.now(); raf = requestAnimationFrame(frame); } }
-    targets.forEach(function (b) {
-      b.addEventListener("click", function () { time = 0; run(); });
-    });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && onScreen) run(); });
     draw(0);
     if ("IntersectionObserver" in window) {
