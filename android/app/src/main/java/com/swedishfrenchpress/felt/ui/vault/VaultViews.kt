@@ -1,16 +1,13 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
-import android.os.Build
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.ui.graphics.TransformOrigin
-import com.swedishfrenchpress.felt.ui.theme.delayed
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
 import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -21,48 +18,29 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.TileMode
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -73,9 +51,6 @@ import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.blocks.PadlockGrid
-import com.swedishfrenchpress.felt.ui.blocks.blockInk
-import com.swedishfrenchpress.felt.ui.blocks.drawThemeCell
-import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -86,10 +61,8 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -111,7 +84,6 @@ import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
-import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.Core.Vault.VaultWay
@@ -126,13 +98,10 @@ import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.SpinnerRing
-import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
-import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.components.scrollEndDivider
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
-import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -148,9 +117,8 @@ private const val LineMinScale = 0.5f
 internal const val VAULT_TITLE = "Quantum vault"
 
 /**
- * The vault with nothing in it: the vault's open padlock and its title, the
- * two levels to choose from, what to know behind the nerd switch, and the
- * way in.
+ * The vault with nothing in it: the vault's open padlock, its title and one
+ * line, what to know behind the nerd switch, and the way in.
  */
 @Composable
 fun VaultIntroView(
@@ -161,8 +129,6 @@ fun VaultIntroView(
     onMoveIn: () -> Unit,
     onReceive: () -> Unit,
     onOpenLink: (String) -> Unit,
-    selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
-    onSelectLevel: (VaultLevel) -> Unit = {},
     useBitcoinSymbol: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
@@ -241,41 +207,37 @@ fun VaultIntroView(
         ) {
             // The vault's padlock grid, open: the same 79 cells close into
             // the guarding grid once bitcoin is in and protected.
-            val reduceMotion = rememberReducedMotion()
-            val lockAlpha by animateFloatAsState(
-                targetValue = if (selectedLevel == VaultLevel.LEVEL_80) 0.78f else 0.55f,
-                animationSpec = if (reduceMotion) CashuMotion.reducedFade() else quietSpec(),
-                label = "vault-padlock-level",
-            )
             Box(Modifier.size(140.dp), contentAlignment = Alignment.Center) {
                 PadlockGrid(
                     Modifier.size(115.dp),
                     open = true,
-                    lock = lockAlpha,
                 )
             }
-            // The title alone: the level tiles and the facts under them say
-            // what the vault is.
-            Text(
-                text = "Nothing in the Vault",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Text(
+                    text = "Nothing in the Vault",
+                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "Bitcoin here is locked by hashes, not by a signature a quantum computer could forge. It moves in, and back out, all at once.",
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
         }
-        Spacer(Modifier.height(CashuTheme.spacing.section))
-        VaultLevelPairPicker(
-            selectedLevel = selectedLevel,
-            onSelect = onSelectLevel,
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
-        )
         Spacer(Modifier.height(CashuTheme.spacing.page))
         NerdDetails {
             Spacer(Modifier.height(32.dp))
             SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
-            VaultIntroFactList(
-                selectedLevel = selectedLevel,
+            VaultFactList(
+                facts = VaultExplainer.beforeFirstUse,
                 modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
             )
             if (publicListUrl != null) {
@@ -446,21 +408,6 @@ fun VaultView(
         title = VAULT_TITLE,
         testTag = UiTestTags.VaultScreen,
         onClose = onClose,
-        actions = {
-            if (status.level == VaultLevel.LEVEL_80) {
-                Text(
-                    text = "Level 80",
-                    style = MaterialTheme.typography.labelMedium.withMonoDigits(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false,
-                    modifier = Modifier
-                        .padding(end = CashuTheme.spacing.comfortable)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
-                        .padding(horizontal = CashuTheme.spacing.snug, vertical = CashuTheme.spacing.micro),
-                )
-            }
-        },
         contentPadding = contentPadding,
         bottomBar = if (bottomAction == VaultBottomAction.None && notice == null && !keepsBar) {
             null
@@ -476,17 +423,29 @@ fun VaultView(
                 // Details for nerds, on the search itself: it stays put above
                 // the button, so the boards can be turned on mid-search. In
                 // once the card has mostly grown, out at once.
+                val barDensity = LocalDensity.current
                 AnimatedVisibility(
                     visible = showsSearch,
-                    enter = fadeIn(if (reduceMotion) CashuMotion.reducedFade() else labelIn<Float>().delayed(200)),
-                    exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else labelOut()),
+                    enter = if (reduceMotion) {
+                        fadeIn(CashuMotion.reducedFade())
+                    } else {
+                        fadeIn(CashuMotion.nerdSwitchIn()) +
+                            expandVertically(tween(200, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Bottom) +
+                            slideInVertically(CashuMotion.nerdSwitchIn()) { with(barDensity) { 6.dp.roundToPx() } }
+                    },
+                    exit = if (reduceMotion) {
+                        fadeOut(CashuMotion.reducedFade())
+                    } else {
+                        fadeOut(CashuMotion.nerdOut()) +
+                            shrinkVertically(CashuMotion.nerdOut(), shrinkTowards = Alignment.Bottom)
+                    },
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         NerdSwitch(isOn = nerdOn, onChange = setNerdOn)
                     }
                 }
                 // One button gives way to the next cleanly, never a cut:
-                // Cancel leaving as the spend is found most of all.
+                // Pause leaving as the spend is found most of all.
                 AnimatedContent(
                     targetState = bottomAction,
                     transitionSpec = {
@@ -511,7 +470,7 @@ fun VaultView(
                             loading = isPreparingMoveBack,
                         )
                         VaultBottomAction.Cancel -> PrimaryButton(
-                            if (status.level == VaultLevel.LEVEL_80) "Pause" else "Cancel",
+                            "Pause",
                             onCancel,
                             Modifier.testTag(UiTestTags.VaultCancel),
                         )
@@ -1010,230 +969,6 @@ internal fun vaultLine(status: VaultStatus, sats: (Long) -> String, formatter: A
         VaultStatus.Stage.MovedOut ->
             if (status.fee > 0) "${sats(status.received)} back in your wallet" else "Back in your wallet"
     }
-
-/**
- * Pair strength selector (twin of iOS `VaultLevelPairPicker`): two borderless
- * quiet tiles showing the 1-vs-256 work scale in felt's rounded-cell grammar,
- * with inverted-ink level pills.
- */
-@Composable
-private fun VaultLevelPairPicker(
-    selectedLevel: VaultLevel,
-    onSelect: (VaultLevel) -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = rememberWalletHaptics()
-    val stacked = LocalDensity.current.fontScale >= 1.3f
-
-    fun pick(level: VaultLevel) {
-        if (level == selectedLevel) return
-        haptics.perform(WalletHaptic.Selection)
-        onSelect(level)
-    }
-
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .testTag(UiTestTags.VaultLevelPicker),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (stacked) {
-            Column(
-                modifier = Modifier.selectableGroup(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VaultLevelTile(
-                    level = VaultLevel.LEVEL_72,
-                    time = "Seconds",
-                    subtitle = "Lighter, 1 in 2⁷²",
-                    litSquares = 1,
-                    isSelected = selectedLevel == VaultLevel.LEVEL_72,
-                    tag = UiTestTags.VaultLevel72,
-                    onClick = { pick(VaultLevel.LEVEL_72) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                VaultLevelTile(
-                    level = VaultLevel.LEVEL_80,
-                    time = "Minutes",
-                    subtitle = "Espresso's, 1 in 2⁸⁰",
-                    litSquares = 256,
-                    isSelected = selectedLevel == VaultLevel.LEVEL_80,
-                    tag = UiTestTags.VaultLevel80,
-                    onClick = { pick(VaultLevel.LEVEL_80) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(IntrinsicSize.Max)
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                VaultLevelTile(
-                    level = VaultLevel.LEVEL_72,
-                    time = "Seconds",
-                    subtitle = "Lighter, 1 in 2⁷²",
-                    litSquares = 1,
-                    isSelected = selectedLevel == VaultLevel.LEVEL_72,
-                    tag = UiTestTags.VaultLevel72,
-                    onClick = { pick(VaultLevel.LEVEL_72) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-                VaultLevelTile(
-                    level = VaultLevel.LEVEL_80,
-                    time = "Minutes",
-                    subtitle = "Espresso's, 1 in 2⁸⁰",
-                    litSquares = 256,
-                    isSelected = selectedLevel == VaultLevel.LEVEL_80,
-                    tag = UiTestTags.VaultLevel80,
-                    onClick = { pick(VaultLevel.LEVEL_80) },
-                    modifier = Modifier.weight(1f).fillMaxHeight(),
-                )
-            }
-        }
-        Text(
-            text = "Same network fee either way. The level is locked once funded.",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 2.dp),
-        )
-    }
-}
-
-@Composable
-private fun VaultLevelTile(
-    level: VaultLevel,
-    time: String,
-    subtitle: String,
-    litSquares: Int,
-    isSelected: Boolean,
-    tag: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(16.dp)
-    val reduceMotion = rememberReducedMotion()
-    val interactionSource = remember { MutableInteractionSource() }
-    val pressScale by rememberPressScale(interactionSource)
-    val floatSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else quietSpec()
-    val colorSpec = if (reduceMotion) CashuMotion.reducedFade<androidx.compose.ui.graphics.Color>() else quietSpec()
-
-    val tileAlpha by animateFloatAsState(
-        targetValue = if (isSelected) 1f else 0.72f,
-        animationSpec = floatSpec,
-        label = "vault-tile-alpha",
-    )
-    val bg by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surfaceContainerLow,
-        animationSpec = colorSpec,
-        label = "vault-tile-bg",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isSelected) 0.14f else 0f),
-        animationSpec = colorSpec,
-        label = "vault-tile-border",
-    )
-    val pillBg by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.surfaceContainerHighest,
-        animationSpec = colorSpec,
-        label = "vault-pill-bg",
-    )
-    val pillFg by animateColorAsState(
-        targetValue = if (isSelected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = colorSpec,
-        label = "vault-pill-fg",
-    )
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                alpha = tileAlpha
-                scaleX = pressScale
-                scaleY = pressScale
-            }
-            .clip(shape)
-            .background(bg)
-            .border(BorderStroke(1.dp, borderColor), shape)
-            .selectable(
-                selected = isSelected,
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .semantics(mergeDescendants = true) {
-                contentDescription = "Level ${level.bits}, $time to open, $subtitle"
-            }
-            .testTag(tag)
-            .padding(14.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(bottom = 13.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Top,
-        ) {
-            VaultWorkBlockGrid(
-                litSquares = litSquares,
-                modifier = Modifier.size(64.dp),
-            )
-            Text(
-                text = level.bits.toString(),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold).withMonoDigits(),
-                color = pillFg,
-                maxLines = 1,
-                softWrap = false,
-                modifier = Modifier
-                    .background(pillBg, CircleShape)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            )
-        }
-        Text(
-            text = time,
-            style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-            color = MaterialTheme.colorScheme.onSurface,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.labelMedium.withMonoDigits(),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 2.dp),
-        )
-    }
-}
-
-/** 16×16 grid of felt's rounded cells: 1 cell lit for level 72, all 256 lit for level 80. */
-@Composable
-private fun VaultWorkBlockGrid(
-    litSquares: Int,
-    modifier: Modifier = Modifier,
-) {
-    val theme = CashuTheme.feltTheme
-    val ink = blockInk()
-    Canvas(modifier.clearAndSetSemantics { }) {
-        val cols = 16
-        val pitch = minOf(size.width, size.height) / cols
-        val cell = pitch * 0.64f
-        val originX = (size.width - pitch * cols) / 2f
-        val originY = (size.height - pitch * cols) / 2f
-        for (index in 0 until 256) {
-            val row = index / cols
-            val col = index % cols
-            val isLit = index < litSquares
-            val center = Offset(
-                originX + (col + 0.5f) * pitch,
-                originY + (row + 0.5f) * pitch,
-            )
-            val heroGrow = 1.2.dp.toPx()
-            val side = if (litSquares == 1 && index == 0) cell + heroGrow else cell
-            val alpha = if (isLit) (if (litSquares == 1) 0.96f else 0.84f) else 0.14f
-            drawThemeCell(theme, center, side, ink.copy(alpha = alpha))
-        }
-    }
-}
 
 /**
  * The time alone today; with its day once it is not today, so a payment

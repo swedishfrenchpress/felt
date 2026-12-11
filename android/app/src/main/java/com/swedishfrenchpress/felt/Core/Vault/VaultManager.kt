@@ -81,10 +81,6 @@ class VaultManager(
     /** The vault as the screens draw it. */
     val state: StateFlow<VaultState> = mutableState.asStateFlow()
 
-    /** Levels checked when looking for a vault at an index. */
-    private val candidateLevels: List<VaultLevel> =
-        if (level == LEVEL) AVAILABLE_LEVELS else listOf(level)
-
     /**
      * Held whenever the vault's state is worked out or changed, so that one
      * look at the wallet is finished before the next begins. The search
@@ -172,32 +168,6 @@ class VaultManager(
         val session: Int,
     )
 
-    /**
-     * Chooses the security level for the next empty vault. Ignored once
-     * bitcoin is in the vault, because the level is locked in the address.
-     */
-    fun selectLevel(newLevel: VaultLevel) {
-        if (newLevel !in candidateLevels) return
-        if (mutableState.value.status != null) return
-        mutableState.update { it.copy(selectedLevel = newLevel) }
-        scope.launch {
-            mutex.withLock {
-                if (mutableState.value.status != null) return@withLock
-                val walletState = wallet.state.value
-                val isOpen = walletState.isRuntimeReady && walletState.receiveAddress != null
-                val mnemonic = if (isOpen && !walletState.needsOnboarding) words() else null
-                if (mnemonic != null) {
-                    val tag = walletTag(mnemonic)
-                    val record = load(tag, walletState.network)
-                    if (record.levelBits != newLevel.bits) {
-                        save(tag, walletState.network, record.copy(levelBits = newLevel.bits))
-                    }
-                }
-                look()
-            }
-        }
-    }
-
     /** Reads the vault's state from the wallet's record of its payments. */
     suspend fun refresh() {
         mutex.withLock { look() }
@@ -254,10 +224,6 @@ class VaultManager(
             wallet.markVaultReceiveAddressUsed(destination)
             if (!isStill(session, network)) return
         }
-        val savedLevel = record.levelBits?.let(VaultLevel::of)?.takeIf { it in candidateLevels }
-        if (savedLevel != null && mutableState.value.selectedLevel != savedLevel) {
-            mutableState.update { it.copy(selectedLevel = savedLevel) }
-        }
         registerEarlierVaults(mnemonic, network, below = record.index, owner = owner, session = session)
         if (!isStill(session, network)) return
         // A vault that was used up makes way for the next one. After a
@@ -265,49 +231,28 @@ class VaultManager(
         // they are passed over here one after another, in this one look: a
         // used vault is never offered for a second payment.
         while (true) {
-            val defaultForWallet = if (level != LEVEL) level else mutableState.value.selectedLevel
-            val preferredLevel = record.levelBits?.let(VaultLevel::of)?.takeIf { it in candidateLevels }
-                ?: defaultForWallet.takeIf { it in candidateLevels }
-                ?: level
-            val levelsToCheck = listOf(preferredLevel) + candidateLevels.filter { it != preferredLevel }
-
-            var matched: Pair<Vault, com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin>? = null
-            for (candidateLevel in levelsToCheck) {
-                val candidateVault = vault(mnemonic, tag, network, record.index, candidateLevel)
-                if (candidateVault == null) {
-                    forget()
-                    return
-                }
-                val coin = try {
-                    wallet.coinPaying(candidateVault.scriptPubKey)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (error: Exception) {
-                    // No wallet is open to ask. Nothing is known, so nothing changes.
-                    return
-                }
-                // The wallet may have been deleted or switched while it was asked.
-                if (!isStill(session, network)) return
-                if (coin != null) {
-                    matched = candidateVault to coin
-                    break
-                }
-            }
-
-            val vault = matched?.first ?: vault(mnemonic, tag, network, record.index, preferredLevel)
+            val vault = vault(mnemonic, tag, network, record.index)
             if (vault == null) {
                 forget()
                 return
             }
-            val coin = matched?.second
-            val key = vaultKey(tag, network, record.index, vault.level)
+            val coin = try {
+                wallet.coinPaying(vault.scriptPubKey)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                // No wallet is open to ask. Nothing is known, so nothing changes.
+                return
+            }
+            // The wallet may have been deleted or switched while it was asked.
+            if (!isStill(session, network)) return
+            val key = vaultKey(tag, network, record.index)
             if (key != shownKey) {
-                // Another wallet, network, vault or selected level than the one on screen.
+                // Another wallet, network or vault than the one on screen.
                 shownKey = key
                 holdsResult = false
                 if (passedOver.first != owner) passedOver = owner to emptySet()
                 mutableState.value = VaultState(
-                    selectedLevel = mutableState.value.selectedLevel,
                     address = vault.address,
                     usedAddresses = passedOver.second,
                     // This wallet's moves, shown above: the same on every vault of it.
@@ -350,22 +295,10 @@ class VaultManager(
             }
             note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
 
-            if (vault.level != level && record.levelBits != vault.level.bits) {
-                record = record.copy(levelBits = vault.level.bits)
-                save(tag, network, record)
-            }
-
             if (coin.spentBy != null && coin.isSpendConfirmed && !holdsResult) {
-                // Used up. Mark every level's address at this index as used so
-                // switching levels never collides with an earlier vault.
-                var used = passedOver.second
-                for (candidateLevel in candidateLevels) {
-                    val v = vault(mnemonic, tag, network, record.index, candidateLevel)
-                    if (v != null) used = used + v.address
-                }
-                passedOver = passedOver.first to used
-                val nextLevelBits = mutableState.value.selectedLevel.bits.takeIf { it != level.bits && level == LEVEL }
-                record = VaultRecord(index = record.index + 1, levelBits = nextLevelBits)
+                // Used up. Mark its address as used and move on to the next one.
+                passedOver = passedOver.first to (passedOver.second + vault.address)
+                record = VaultRecord(index = record.index + 1)
                 save(tag, network, record)
                 continue
             }
@@ -479,36 +412,37 @@ class VaultManager(
         val tag = walletTag(mnemonic)
         var foundAll = true
         for (earlier in 0 until below) {
-            var found = false
-            for (candidateLevel in candidateLevels) {
-                // Not kept in [made]: that holds the vault in use.
-                val vault = withContext(workContext) {
-                    runCatching { Vault(entropy(mnemonic, network, earlier), candidateLevel, vaultNetwork) }.getOrNull()
-                } ?: continue
-                val coin = try {
-                    wallet.coinPaying(vault.scriptPubKey)
-                } catch (cancellation: CancellationException) {
-                    throw cancellation
-                } catch (error: Exception) {
-                    // Not known now: tried again on the next look.
-                    return
-                }
-                if (!isStill(session, network)) return
-                coin ?: continue
-                found = true
-                note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
-                val spend = coin.spentBy
-                if (espresso?.isFollowing == true && spend != null) {
-                    espresso.watch(
-                        funding = coin.txid,
-                        spend = spend,
-                        spendConfirmed = coin.isSpendConfirmed,
-                        spendHeight = height(spend),
-                    )
-                }
-                break
+            // Not kept in [made]: that holds the vault in use.
+            val vault = withContext(workContext) {
+                runCatching { Vault(entropy(mnemonic, network, earlier), level, vaultNetwork) }.getOrNull()
             }
-            if (!found) foundAll = false
+            if (vault == null) {
+                foundAll = false
+                continue
+            }
+            val coin = try {
+                wallet.coinPaying(vault.scriptPubKey)
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Exception) {
+                // Not known now: tried again on the next look.
+                return
+            }
+            if (!isStill(session, network)) return
+            if (coin == null) {
+                foundAll = false
+                continue
+            }
+            note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
+            val spend = coin.spentBy
+            if (espresso?.isFollowing == true && spend != null) {
+                espresso.watch(
+                    funding = coin.txid,
+                    spend = spend,
+                    spendConfirmed = coin.isSpendConfirmed,
+                    spendHeight = height(spend),
+                )
+            }
         }
         if (foundAll) earlierFound += owner
     }
@@ -681,28 +615,14 @@ class VaultManager(
         val mnemonic = words() ?: return null
         val tag = walletTag(mnemonic)
         var record = load(tag, network)
-        val defaultForWallet = if (level != LEVEL) level else mutableState.value.selectedLevel
-        val preferredLevel = record.levelBits?.let(VaultLevel::of)?.takeIf { it in candidateLevels }
-            ?: defaultForWallet.takeIf { it in candidateLevels }
-            ?: level
-        val levelsToCheck = listOf(preferredLevel) + candidateLevels.filter { it != preferredLevel }
-
-        var matched: Pair<Vault, com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin>? = null
-        for (candidateLevel in levelsToCheck) {
-            val candidateVault = vault(mnemonic, tag, network, record.index, candidateLevel) ?: continue
-            val coin = try {
-                wallet.coinPaying(candidateVault.scriptPubKey)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                null
-            }
-            if (coin != null) {
-                matched = candidateVault to coin
-                break
-            }
-        }
-        val (vault, coin) = matched ?: return null
+        val vault = vault(mnemonic, tag, network, record.index) ?: return null
+        val coin = try {
+            wallet.coinPaying(vault.scriptPubKey)
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            null
+        } ?: return null
         if (coin.spentBy != null || !coin.isConfirmed || !isStill(session, network)) return null
 
         // Where it pays and what it pays in fees are decided once and kept.
@@ -733,9 +653,8 @@ class VaultManager(
         } else if (record.spendHex == null) {
             vault.requireSpendable(funding, VaultDestination.Address(destination), fee.toULong())
         }
-        val desiredLevelBits = vault.level.bits.takeIf { it != level.bits } ?: record.levelBits
-        if (record.destination != destination || record.fee != fee || record.levelBits != desiredLevelBits) {
-            record = record.copy(levelBits = desiredLevelBits, destination = destination, fee = fee)
+        if (record.destination != destination || record.fee != fee) {
+            record = record.copy(destination = destination, fee = fee)
             save(tag, network, record)
         }
         return Begun(tag, vault, record, funding, coin.amountSats, destination, fee, height(coin.txid))
@@ -963,21 +882,20 @@ class VaultManager(
         tag: String,
         network: BitcoinNetwork,
         index: Int,
-        vaultLevel: VaultLevel,
     ): Vault? {
-        val key = vaultKey(tag, network, index, vaultLevel)
+        val key = vaultKey(tag, network, index)
         made[key]?.let { return it }
         val vaultNetwork = VaultNetwork.of(network.id) ?: return null
         val vault = withContext(workContext) {
-            runCatching { Vault(entropy(mnemonic, network, index), vaultLevel, vaultNetwork) }.getOrNull()
+            runCatching { Vault(entropy(mnemonic, network, index), level, vaultNetwork) }.getOrNull()
         } ?: return null
         if (made.size > 16) made.clear()
         made[key] = vault
         return vault
     }
 
-    private fun vaultKey(tag: String, network: BitcoinNetwork, index: Int, vaultLevel: VaultLevel): String =
-        "$tag.${network.id}.$index.${vaultLevel.bits}"
+    private fun vaultKey(tag: String, network: BitcoinNetwork, index: Int): String =
+        "$tag.${network.id}.$index.${level.bits}"
 
     private fun storageKey(tag: String, network: BitcoinNetwork): String = "vault.v1.${network.id}.$tag"
 
@@ -1014,14 +932,8 @@ class VaultManager(
     // endregion
 
     companion object {
-        /**
-         * Default vault strength: at 72 a phone finds the spend in seconds;
-         * at 80, Espresso's default, it takes minutes.
-         */
-        val LEVEL: VaultLevel = VaultLevel.LEVEL_72
-
-        /** Levels a user can choose before funding a vault. */
-        val AVAILABLE_LEVELS: List<VaultLevel> = listOf(VaultLevel.LEVEL_72, VaultLevel.LEVEL_80)
+        /** Vault strength: level 80 is Espresso's default (1 in 2^80 per try). */
+        val LEVEL: VaultLevel = VaultLevel.LEVEL_80
 
         /**
          * How old the fees the screen's estimate came from may be and still be

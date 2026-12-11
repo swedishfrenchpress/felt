@@ -260,11 +260,11 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
             vault(VaultSamples.status(VaultStatus.Stage.Protected, now, data = data), notice = VaultManager.NOT_KNOWN_SENT)
         VaultCatalogPage.Opening ->
             vault(
-                status = VaultSamples.status(VaultStatus.Stage.Opening(tries = 11_796_480L), now, data = data),
+                status = VaultSamples.status(VaultStatus.Stage.Opening(tries = 820_356_608L), now, data = data),
                 search = VaultSearchBoard(
                     lanes = listOf(8, 7, 8, 7, 8, 7),
-                    tries = 11_796_480L,
-                    elapsedSeconds = 2.4,
+                    tries = 820_356_608L,
+                    elapsedSeconds = 21.4,
                     foundBy = null,
                 ),
             )
@@ -365,7 +365,7 @@ private fun VaultDemo(useBitcoinSymbol: Boolean, onClose: () -> Unit) {
                         val idx = step % laneCount
                         lanes[idx] += 1
                         lanes[(idx + 2) % laneCount] += if (step % 2 == 0) 1 else 0
-                        tries += 450_000L + (0L until 40_000L).random()
+                        tries += 10_500_000L + (0L until 1_000_000L).random()
                         val elapsed = (System.currentTimeMillis() - startedAt) / 1000.0
                         search = VaultSearchBoard(
                             lanes = lanes.toList(),

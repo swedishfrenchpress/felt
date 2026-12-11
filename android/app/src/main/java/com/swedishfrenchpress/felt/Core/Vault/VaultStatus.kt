@@ -25,8 +25,8 @@ data class VaultStatus(
      */
     val fee: Long,
     val address: String,
-    /** The vault's PQSB security level, fixed when the vault was funded. */
-    val level: VaultLevel = VaultLevel.LEVEL_72,
+    /** The vault's PQSB security level. */
+    val level: VaultLevel = VaultLevel.LEVEL_80,
     /**
      * The tries the search for the vault's spend takes on average, and the
      * odds against someone else reusing its secrets, as a power of two.
@@ -129,10 +129,10 @@ data class VaultStatus(
 data class VaultSearchBoard(
     /** One search, from the moment it starts: its screen opens on a new one. */
     val id: String = UUID.randomUUID().toString(),
-    /** The vault's level: level 72 uses lanes, level 80 uses the two-tier board. */
-    val level: VaultLevel = VaultLevel.LEVEL_72,
-    /** Average tries for this level. */
-    val expectedTries: Double = VaultLevel.LEVEL_72.expectedTries,
+    /** The vault's security level. */
+    val level: VaultLevel = VaultLevel.LEVEL_80,
+    /** Average tries for this level (about 3.7 billion at level 80). */
+    val expectedTries: Double = VaultLevel.LEVEL_80.expectedTries,
     /** Pieces gone through in vain in this run, by thread. */
     val lanes: List<Int>,
     /** Tries completed in this run. */
@@ -160,7 +160,7 @@ data class VaultSearchBoard(
 
         /** A search about to start on every core. */
         fun starting(
-            level: VaultLevel = VaultLevel.LEVEL_72,
+            level: VaultLevel = VaultLevel.LEVEL_80,
             resumedFrom: Long = 0L,
             priorElapsedSeconds: Double = 0.0,
             threads: Int = Runtime.getRuntime().availableProcessors(),
@@ -178,8 +178,6 @@ data class VaultSearchBoard(
 data class VaultState(
     /** Null while no bitcoin is in the vault. */
     val status: VaultStatus? = null,
-    /** Strength chosen for the next empty vault. Fixed once funded. */
-    val selectedLevel: VaultLevel = VaultLevel.LEVEL_72,
     /** Why the last attempt to move bitcoin back did not go through. */
     val errorMessage: String? = null,
     /**

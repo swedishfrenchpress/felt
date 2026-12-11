@@ -236,7 +236,16 @@ object CashuMotion {
      * Details for nerds on the grown search: the grid and words rise or
      * settle (iOS `nerdRaise`). A spring, so turning it back mid-way keeps its speed.
      */
-    fun <T> nerdRaise(): FiniteAnimationSpec<T> = smooth(0.32)
+    fun <T> nerdRaise(): FiniteAnimationSpec<T> = smooth(0.26)
+
+    /** The two-tier search board fading up once the grid has started rising (iOS `nerdBoardsIn`). */
+    fun <T> nerdBoardsIn(): FiniteAnimationSpec<T> = tween(220, delayMillis = 80, easing = StrongEaseOut)
+
+    /** The Nerd switch arriving in the vault search bar once the card has grown (iOS `nerdSwitchIn`). */
+    fun <T> nerdSwitchIn(): FiniteAnimationSpec<T> = tween(200, delayMillis = 100, easing = StrongEaseOut)
+
+    /** The Nerd boards or switch leaving cleanly on [StrongEaseOut]. */
+    fun <T> nerdOut(): FiniteAnimationSpec<T> = tween(150, easing = StrongEaseOut)
 
     /**
      * The Send tab's block shrinking into the recipient's mark once an

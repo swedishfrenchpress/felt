@@ -250,28 +250,25 @@ class VaultRulesTest {
     fun theSearchIsExplainedForAPhoneAtTheAppsLevel() {
         val words = VaultExplainer.facts(status(VaultStatus.Stage.Opening(0L)), sats)
         assertEquals("Your phone is searching", words.first().title)
-        assertTrue(words.first().detail.contains("It takes about 14 million tries on average."))
+        assertTrue(words.first().detail.contains("It takes about 3.7 billion tries on average."))
+        assertTrue(words.last().detail.contains("Pause is safe"))
         val protected = VaultExplainer.facts(status(VaultStatus.Stage.Protected), sats)
         // Second, what no one can see until it is opened (as on iPhone).
         assertEquals("Hidden until you move it back", protected[1].title)
         assertEquals("It will cost about 2,122 sat", protected[3].title)
-        val experimental72 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_72).last()
-        assertEquals("Experimental (Level 72)", experimental72.title)
-        assertTrue(experimental72.detail.contains("lighter than Espresso's default"))
-        assertTrue(experimental72.detail.contains("per try"))
-        val experimental80 = VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_80).last()
-        assertEquals("Experimental (Level 80)", experimental80.title)
-        assertTrue(experimental80.detail.contains("Espresso's default"))
-        assertTrue(experimental80.detail.contains("unaudited"))
+        val experimental = VaultExplainer.beforeFirstUse.last()
+        assertEquals("Experimental (Level 80)", experimental.title)
+        assertTrue(experimental.detail.contains("Espresso's default"))
+        assertTrue(experimental.detail.contains("per try"))
+        assertTrue(experimental.detail.contains("unaudited"))
         val out = VaultExplainer.facts(status(VaultStatus.Stage.MovingOut), sats)
         assertEquals(
             "It is waiting for a block. 17,878 sat will arrive in your wallet: what the vault held, less the 2,122 sat fee.",
             out.first().detail,
         )
-        assertTrue(out[1].detail.contains("about one in 5 sextillion for each try"))
+        assertTrue(out[1].detail.contains("about one in 1.3 septillion for each try"))
         val everything = VaultStage.all.flatMap { VaultExplainer.facts(status(it), sats) } +
-            VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_72) +
-            VaultExplainer.beforeFirstUse(VaultLevel.LEVEL_80)
+            VaultExplainer.beforeFirstUse
         assertFalse(everything.any { "iPhone" in it.title || "iPhone" in it.detail })
     }
 

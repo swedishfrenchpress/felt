@@ -85,7 +85,6 @@ class VaultMoveTest {
         val state = VaultState(
             address = vaultAddress,
             usedAddresses = setOf(usedVault),
-            selectedLevel = VaultLevel.LEVEL_80,
         )
         val sent = state.move(payment("new", TransactionType.Outgoing, vaultAddress, TransactionStatus.Pending, amount = 30_000L))
         assertEquals(VaultMove.Into(VaultTrip("new", null, 30_000L, 80)), sent)

@@ -19,7 +19,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -40,6 +39,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
@@ -61,21 +61,16 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Core.Vault.VaultSearchBoard
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
-import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
 import com.swedishfrenchpress.felt.ui.blocks.SecretsGrid
 import com.swedishfrenchpress.felt.ui.blocks.SecretsGridSpec
 import com.swedishfrenchpress.felt.ui.blocks.Tulip
 import com.swedishfrenchpress.felt.ui.blocks.blockInk
-import com.swedishfrenchpress.felt.ui.blocks.drawThemeCell
 import com.swedishfrenchpress.felt.ui.blocks.drawThemeOpenCell
 import com.swedishfrenchpress.felt.ui.blocks.foundColor
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
@@ -86,7 +81,6 @@ import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import java.util.Locale
-import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
@@ -122,7 +116,6 @@ fun VaultSearchView(
 ) {
     val reduceMotion = rememberReducedMotion()
     val isFound = board.isFound && revealsFound
-    val isLevel80 = board.level == VaultLevel.LEVEL_80
     val density = LocalDensity.current
 
     // Growing in: the grid from the card's own grid, the words a beat behind.
@@ -150,17 +143,6 @@ fun VaultSearchView(
     // grid is still moving the other way.
     var raised by remember { mutableStateOf(nerdOn) }
     var boardsShown by remember { mutableStateOf(nerdOn) }
-    LaunchedEffect(nerdOn) {
-        if (nerdOn) {
-            raised = true
-            if (!reduceMotion) delay(120)
-            boardsShown = true
-        } else {
-            boardsShown = false
-            if (!reduceMotion) delay(120)
-            raised = false
-        }
-    }
     val raise by animateFloatAsState(
         targetValue = if (raised) 1f else 0f,
         // Reduce Motion: no movement, the grid and words take their place at once.
@@ -171,11 +153,22 @@ fun VaultSearchView(
         targetValue = if (boardsShown) 1f else 0f,
         animationSpec = when {
             reduceMotion -> CashuMotion.reducedFade()
-            boardsShown -> labelIn()
-            else -> labelOut()
+            boardsShown -> CashuMotion.nerdBoardsIn()
+            else -> CashuMotion.nerdOut()
         },
         label = "vault-search-boards",
     )
+    val latestBoardsAlpha by rememberUpdatedState(boardsAlpha)
+    LaunchedEffect(nerdOn) {
+        if (nerdOn) {
+            raised = true
+            boardsShown = true
+        } else {
+            boardsShown = false
+            if (!reduceMotion && latestBoardsAlpha > 0.05f) delay(80)
+            raised = false
+        }
+    }
 
     val foundProgress by animateFloatAsState(
         targetValue = if (isFound) 1f else 0f,
@@ -243,13 +236,14 @@ fun VaultSearchView(
                 )
             }
 
-            // The rise is drawn, not laid out: report that much less height,
-            // so scrolling to the bottom stops at the last line.
+            // The rise is drawn, not laid out: trim height once on toggle
+            // (never per animation frame), while translationY animates on the GPU.
+            val trimPx = if (raised) liftPx.roundToInt() else 0
             Column(
                 Modifier
                     .layout { measurable, constraints ->
                         val placeable = measurable.measure(constraints)
-                        val height = (placeable.height - (liftPx * raise).roundToInt()).coerceAtLeast(0)
+                        val height = (placeable.height - trimPx).coerceAtLeast(0)
                         layout(placeable.width, height) { placeable.place(0, 0) }
                     }
                     .graphicsLayer { translationY = -liftPx * raise },
@@ -257,7 +251,6 @@ fun VaultSearchView(
                 GrownWords(
                     board = board,
                     isFound = isFound,
-                    isLevel80 = isLevel80,
                     shownRate = shownRate,
                     foundProgress = foundProgress,
                     maxBlurPx = maxBlurPx,
@@ -279,35 +272,20 @@ fun VaultSearchView(
                         }
                         .clearAndSetSemantics { },
                 ) {
-                    if (isLevel80) {
-                        VaultTwoTierBoard(
-                            board = board,
-                            revealsFound = revealsFound,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text = "Each square above is one Level 72 search (14.5 million tries). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
-                            style = CashuTheme.type.metadata,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = CashuTheme.spacing.default),
-                        )
-                    } else {
-                        VaultSearchLanes(
-                            lanes = board.lanes,
-                            foundBy = if (revealsFound) board.foundBy else null,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        Text(
-                            text = "One lane for each of your phone's ${board.lanes.size} cores. Each square is ${BlockConfirmation.number(board.pieceSize.toDouble())} tries.",
-                            style = CashuTheme.type.metadata,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(top = CashuTheme.spacing.comfortable),
-                        )
-                    }
+                    VaultTwoTierBoard(
+                        board = board,
+                        revealsFound = revealsFound,
+                        isDrawn = { boardsAlpha > 0.001f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        text = "Each square above is ${BlockConfirmation.millionsText((board.expectedTries / 256.0).toLong())} tries (256 squares for the average). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
+                        style = CashuTheme.type.metadata,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = CashuTheme.spacing.default),
+                    )
                 }
             }
         }
@@ -330,7 +308,6 @@ private val GROWN_START_OFFSET = 140.dp
 private fun GrownWords(
     board: VaultSearchBoard,
     isFound: Boolean,
-    isLevel80: Boolean,
     shownRate: Double,
     foundProgress: Float,
     maxBlurPx: Float,
@@ -468,7 +445,6 @@ object VaultSearchCopy {
     fun average(board: VaultSearchBoard): String = BlockConfirmation.millionsText(board.expectedTries.toLong())
 
     fun statusLine(board: VaultSearchBoard): String = when {
-        board.level != VaultLevel.LEVEL_80 -> "About ${average(board)} on average. Keep felt open."
         board.totalTries.toDouble() > board.expectedTries -> LONGEST_LEVEL80_STATUS_LINE
         board.resumedFrom > 0L ->
             "Resumed from ${BlockConfirmation.millionsText(board.resumedFrom)} tries. Keep felt open, or pause anytime."
@@ -476,19 +452,19 @@ object VaultSearchCopy {
             "About ${average(board)} on average. Keep felt open, or pause anytime."
     }
 
-    fun longestStatus(board: VaultSearchBoard): String =
-        if (board.level == VaultLevel.LEVEL_80) LONGEST_LEVEL80_STATUS_LINE else statusLine(board)
+    fun longestStatus(board: VaultSearchBoard): String = LONGEST_LEVEL80_STATUS_LINE
 }
 
 /**
  * Level 80 Two-Tier search board (twin of iOS `VaultTwoTierBoard`):
- * - Top tier: 32×8 = 256 rounded-cell macro ledger (each square = one Level 72 search).
+ * - Top tier: 32×8 = 256 rounded-cell macro ledger (each square = 1/256th of the average).
  * - Bottom tier: compact per-core micro strip showing live 2^18-try pieces.
  */
 @Composable
 private fun VaultTwoTierBoard(
     board: VaultSearchBoard,
     revealsFound: Boolean,
+    isDrawn: () -> Boolean = { true },
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReducedMotion()
@@ -532,13 +508,15 @@ private fun VaultTwoTierBoard(
         winProgress = 1f
     }
 
-    val squareTries = VaultLevel.LEVEL_72.expectedTries
+    val squareTries = board.expectedTries / 256.0
     val exactSquares = board.totalTries.toDouble() / squareTries
     val passIndex = floor(exactSquares / 256.0).toInt()
     val completedSquares = floor(exactSquares).toInt()
     val largeText = LocalDensity.current.fontScale >= 1.5f
     val cardShape = RoundedCornerShape(16.dp)
     val cardBg = MaterialTheme.colorScheme.surfaceContainerLow
+    val ledgerTulipCache = remember(theme) { TulipPathCache() }
+    val coresTulipCache = remember(theme) { TulipPathCache() }
 
     Column(
         modifier = modifier,
@@ -566,6 +544,7 @@ private fun VaultTwoTierBoard(
                     .fillMaxWidth()
                     .height(82.dp),
             ) {
+                if (!isDrawn()) return@Canvas
                 val cols = 32
                 val rows = 8
                 val pitch = min(size.width / cols, size.height / rows)
@@ -573,7 +552,7 @@ private fun VaultTwoTierBoard(
                 val originX = (size.width - pitch * cols) / 2f
                 val originY = (size.height - pitch * rows) / 2f
                 val corner = CornerRadius(cell * 0.28f)
-                val unitTulip = if (theme == AppTheme.Tulip) Tulip.cellPath(Offset.Zero, cell) else null
+                val unitTulip = if (theme == AppTheme.Tulip) ledgerTulipCache.pathFor(cell) else null
 
                 val inPass = exactSquares - passIndex * 256.0
                 val whole = floor(inPass).toInt()
@@ -667,6 +646,7 @@ private fun VaultTwoTierBoard(
                     .fillMaxWidth()
                     .height((max(1, board.lanes.size) * 8.5f).dp),
             ) {
+                if (!isDrawn()) return@Canvas
                 val lanes = board.lanes
                 if (lanes.isEmpty()) return@Canvas
                 val cols = 42
@@ -675,7 +655,7 @@ private fun VaultTwoTierBoard(
                 val rowH = size.height / lanes.size
                 val cell = min(pitch * 0.62f, rowH * 0.64f)
                 val corner = CornerRadius(cell * 0.28f)
-                val unitTulip = if (theme == AppTheme.Tulip) Tulip.cellPath(Offset.Zero, cell) else null
+                val unitTulip = if (theme == AppTheme.Tulip) coresTulipCache.pathFor(cell) else null
                 val dim = dimProgress
 
                 lanes.forEachIndexed { laneIndex, done ->
@@ -777,6 +757,20 @@ private fun TwoTierHeaderRow(
     }
 }
 
+private class TulipPathCache {
+    private var cachedSide = Float.NaN
+    private var cachedPath: Path? = null
+
+    fun pathFor(side: Float): Path {
+        val current = cachedPath
+        if (current != null && cachedSide == side) return current
+        return Tulip.cellPath(Offset.Zero, side).also {
+            cachedSide = side
+            cachedPath = it
+        }
+    }
+}
+
 private fun DrawScope.drawCachedCell(
     unitTulip: Path?,
     corner: CornerRadius,
@@ -795,110 +789,5 @@ private fun DrawScope.drawCachedCell(
             size = Size(side, side),
             cornerRadius = corner,
         )
-    }
-}
-
-/**
- * One lane for each search thread, a square for each piece it has gone
- * through. Every lane is two rows tall from the start and keeps its newest
- * two rows in view, so nothing under the lanes ever moves, however long the
- * search runs.
- *
- * The square that held the spend lights once the grid's nine have: green,
- * growing over a quarter of a second. Reduce Motion: it is lit at once.
- */
-@Composable
-fun VaultSearchLanes(
-    lanes: List<Int>,
-    /** The lane whose piece held the spend, once it is shown. */
-    foundBy: Int?,
-    modifier: Modifier = Modifier,
-) {
-    val reduceMotion = rememberReducedMotion()
-    val inspection = LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
-    val tones = rememberBlockTones()
-    val ink = blockInk()
-    val foundColor = theme.foundColor(tones)
-
-    var foundAt by remember { mutableStateOf<Long?>(null) }
-    var nowNanos by remember { mutableLongStateOf(0L) }
-    val isFound = foundBy != null
-    val dimProgress by animateFloatAsState(
-        targetValue = if (isFound) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
-        label = "vault-lanes-dim",
-    )
-
-    val delaySeconds = SecretsGridSpec.BLOOM_LENGTH - 0.1
-    val totalSeconds = delaySeconds + SecretsGridSpec.BLOOM
-
-    LaunchedEffect(isFound, reduceMotion, inspection) {
-        if (!isFound) {
-            foundAt = null
-            return@LaunchedEffect
-        }
-        if (reduceMotion || inspection) {
-            foundAt = null
-            return@LaunchedEffect
-        }
-        val start = withFrameNanos { it }
-        foundAt = start
-        nowNanos = start
-        val end = start + (totalSeconds * 1e9).toLong()
-        while (nowNanos < end) {
-            nowNanos = withFrameNanos { it }
-        }
-        foundAt = null
-    }
-
-    val pitchDp = 9.dp
-    val squareDp = 7.dp
-    val laneGapDp = 8.dp
-    val rowsPerLane = 2
-    val totalHeight = pitchDp * (lanes.size * rowsPerLane) + laneGapDp * max(0, lanes.size - 1)
-
-    BoxWithConstraints(modifier.fillMaxWidth().height(totalHeight)) {
-        val density = LocalDensity.current
-        val pitchPx = with(density) { pitchDp.toPx() }
-        val squarePx = with(density) { squareDp.toPx() }
-        val laneGapPx = with(density) { laneGapDp.toPx() }
-        val columns = max(1, floor((constraints.maxWidth.toFloat() + pitchPx - squarePx) / pitchPx).toInt())
-
-        Canvas(Modifier.fillMaxSize()) {
-            val progress = foundAt?.let { start ->
-                val elapsed = (nowNanos - start) / 1e9
-                CheckGridSpec.strongEaseOut(((elapsed - delaySeconds) / SecretsGridSpec.BLOOM).coerceIn(0.0, 1.0)).toFloat()
-            } ?: 1f
-
-            var top = 0f
-            lanes.forEachIndexed { lane, done ->
-                val won = foundBy == lane
-                val count = done + if (won) 1 else 0
-                val rows = min(rowsPerLane, max(rowsPerLane, ceil(count.toDouble() / columns).toInt()))
-                // Only the newest rows of a long lane: drop whole rows from the start.
-                val skipped = max(0, ceil(count.toDouble() / columns).toInt() - rows) * columns
-                val squareInk = ink.copy(alpha = 0.55f - 0.25f * dimProgress)
-                for (index in skipped until count) {
-                    val slot = index - skipped
-                    val left = (slot % columns) * pitchPx
-                    val y = top + (slot / columns) * pitchPx
-                    val center = Offset(left + squarePx / 2f, y + squarePx / 2f)
-                    if (won && index == count - 1) {
-                        if (progress < 1f) {
-                            drawThemeCell(theme, center, squarePx, squareInk)
-                        }
-                        if (progress > 0f) {
-                            val grow = with(density) { (1.5f * progress).dp.toPx() }
-                            val side = squarePx + grow * 2f
-                            drawThemeOpenCell(theme, center, side, foundColor.copy(alpha = progress))
-                        }
-                    } else {
-                        drawThemeCell(theme, center, squarePx, squareInk)
-                    }
-                }
-                top += rows * pitchPx + laneGapPx
-            }
-        }
     }
 }

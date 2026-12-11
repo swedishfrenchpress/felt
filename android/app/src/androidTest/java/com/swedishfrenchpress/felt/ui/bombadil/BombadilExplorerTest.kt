@@ -172,7 +172,7 @@ class BombadilExplorerTest {
     }
 
     /**
-     * Real-hardware end-to-end BDK + Regtest Send + Vault Level 72/80 +
+     * Real-hardware end-to-end BDK + Regtest Send + Vault Level 80 +
      * native ARM64 SHA-256 search verification with continuous invariant and
      * FrameMetrics auditing.
      */
@@ -257,22 +257,13 @@ class BombadilExplorerTest {
             prev = checkpoint("wallet_after_send_review_recreate", prev)
         }
 
-        // 3. Open Quantum Vault, toggle Level 72 & Level 80 selector, verify layout & recreate
+        // 3. Open Quantum Vault, verify layout & recreate
         robot.tapTag(UiTestTags.WalletVaultRow)
         compose.waitUntil(15_000) {
             hasVisibleTag(UiTestTags.VaultIntro) || hasVisibleTag(UiTestTags.VaultScreen)
         }
         prev = checkpoint("vault_screen_opened", prev)
         saveScreenshot("real_vault_opened.png")
-
-        if (hasVisibleTag(UiTestTags.VaultLevel80)) {
-            robot.tapTag(UiTestTags.VaultLevel80)
-            prev = checkpoint("vault_level_80_selected", prev)
-            saveScreenshot("real_vault_level80.png")
-            robot.tapTag(UiTestTags.VaultLevel72)
-            prev = checkpoint("vault_level_72_selected", prev)
-            saveScreenshot("real_vault_level72.png")
-        }
 
         // Test Vault Move In flow if funded
         if (hasVisibleTag(UiTestTags.VaultMoveIn)) {
@@ -498,7 +489,7 @@ class BombadilExplorerTest {
             }
         }
 
-        // Sweep Vault catalog pages (covers all Vault states including Level 72/80 opening/search/protected/settled)
+        // Sweep Vault catalog pages (covers all Vault states including Level 80 opening/search/protected/settled)
         val catalogPages = listOf(
             VaultCatalogPage.Intro,
             VaultCatalogPage.MovingIn,
