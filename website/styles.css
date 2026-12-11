@@ -979,6 +979,11 @@ footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
   .foot ul a { display: inline-block; padding-block: 7px; }
 }
 @media (hover: hover) and (pointer: fine) { .foot ul a:hover { color: var(--ink-2); } }
+.foot .faucet-link { display: inline-flex; align-items: center; gap: 8px; }
+.foot .faucet-cell { flex: none; width: 8px; height: 8px; border-radius: 28%; background: transparent; transition: background-color 180ms ease; }
+.foot .faucet-link[data-state="up"] .faucet-cell { background: var(--green); }
+.foot .faucet-link[data-state="empty"] .faucet-cell { background: var(--ink-3); }
+.foot .faucet-link[data-state="down"] .faucet-cell { background: var(--red); }
 .foot .legal { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px 40px; align-items: end; padding-top: clamp(56px, 8vh, 88px); }
 .foot .disclaimer { max-width: 44rem; font-size: 13px; line-height: 1.54; letter-spacing: -0.01em; color: var(--ink-2); }
 .foot .disclaimer strong { color: var(--ink); font-weight: 600; }

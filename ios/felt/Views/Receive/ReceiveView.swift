@@ -26,6 +26,10 @@ struct ReceiveView: View {
     @State private var readingStart: Date?
     @State private var readingEndTask: Task<Void, Never>?
     @State private var isOnScreen = false
+    @State private var isRequestingFaucet = false
+    @State private var faucetError: String?
+    @State private var faucetFallbackReason: SignetFaucetError?
+    @State private var faucetTask: Task<Void, Never>?
 
     private static let pollInterval: Duration = .seconds(10)
 
@@ -102,7 +106,15 @@ struct ReceiveView: View {
                                 }
                                 .buttonStyle(PressableButtonStyle())
                                 .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: payload)
+                                .scaleEffect(showsPaymentFace && !reduceMotion ? 0.96 : 1)
+                                .blur(radius: showsPaymentFace && !reduceMotion ? 2 : 0)
                                 .opacity(showsPaymentFace ? 0 : 1)
+                                .animation(
+                                    reduceMotion
+                                        ? FeltMotion.reducedFade
+                                        : (showsPaymentFace ? FeltMotion.takeoverOut : FeltMotion.takeoverIn),
+                                    value: showsPaymentFace
+                                )
                                 .allowsHitTesting(!showsPaymentFace)
                                 .accessibilityHidden(showsPaymentFace)
                                 .accessibilityIdentifier("receive-qr")
@@ -123,11 +135,15 @@ struct ReceiveView: View {
                                         blocks: walletManager.recentBlocks
                                     )
                                     .frame(width: qrSize + 32, height: qrSize + 32)
-                                    .opacity(showsPaymentFace ? 1 : 0)
-                                    .accessibilityHidden(!showsPaymentFace)
+                                    .transition(takeoverTransition)
                                 }
                             }
-                            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsPaymentFace)
+                            .animation(
+                                reduceMotion
+                                    ? FeltMotion.reducedFade
+                                    : (showsPaymentFace ? FeltMotion.takeoverIn : FeltMotion.takeoverOut),
+                                value: showsPaymentFace
+                            )
 
                             addressBlock
                                 // As wide as the code's card, so the address
@@ -162,22 +178,31 @@ struct ReceiveView: View {
                     // One action, so one button: a new address takes the
                     // shown one's place. Gone while a payment is showing,
                     // where Done is the only thing left to do.
-                    if shownPayment == nil {
-                        Button(action: useNewAddress) {
-                            Image(systemName: "arrow.clockwise")
-                                .symbolEffect(.rotate, value: newAddressCount)
-                                .toolbarIconTapTarget()
-                        }
-                        .disabled(address?.canUseNewAddress != true)
-                        .accessibilityLabel("Use new address")
-                        .accessibilityHint("Replaces the address with a new one")
-                        .accessibilityIdentifier("receive-new-address")
+                    Button(action: useNewAddress) {
+                        Image(systemName: "arrow.clockwise")
+                            .symbolEffect(.rotate, value: newAddressCount)
+                            .toolbarIconTapTarget()
                     }
+                    .disabled(showsPaymentFace || address?.canUseNewAddress != true)
+                    .opacity(showsPaymentFace ? 0 : 1)
+                    .allowsHitTesting(!showsPaymentFace)
+                    .accessibilityHidden(showsPaymentFace)
+                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: showsPaymentFace)
+                    .accessibilityLabel("Use new address")
+                    .accessibilityHint("Replaces the address with a new one")
+                    .accessibilityIdentifier("receive-new-address")
                 }
                 .withoutSharedBackground()
             }
             .sheet(isPresented: $showsShareSheet) {
                 ShareSheet(items: [payload])
+            }
+            .sheet(item: $faucetFallbackReason) { reason in
+                SignetFaucetFallbackSheet(
+                    reason: reason,
+                    address: payload,
+                    onRetry: requestSignetBitcoin
+                )
             }
         }
         .accessibilityIdentifier("receive-screen")
@@ -189,8 +214,25 @@ struct ReceiveView: View {
             if visible { tabDidOpen() } else if wasVisible { tabDidClose() }
         }
         .onChange(of: address?.address) {
-            // A new address is not the one being read.
+            // A new address is not the one being read or funded.
             stopReading()
+            resetFaucetState()
+        }
+        .onChange(of: walletManager.network) {
+            resetFaucetState()
+        }
+        .onChange(of: showsPaymentFace) { _, showing in
+            if showing {
+                // Stop polling and dismiss any error immediately, while letting
+                // the loading button fade out cleanly instead of snapping back
+                // to idle text mid-transition.
+                faucetTask?.cancel()
+                faucetTask = nil
+                faucetError = nil
+                faucetFallbackReason = nil
+            } else {
+                isRequestingFaucet = false
+            }
         }
         .onChange(of: watchedAddress, initial: true) { _, watched in
             walletManager.watchedReceiveAddress = watched
@@ -246,46 +288,112 @@ struct ReceiveView: View {
 
     // MARK: - Actions
 
-    /// Copy and Share while the QR is up. Once a payment shows, Done.
-    @ViewBuilder
+    /// Copy and Share while the QR is up, plus the Signet faucet on Signet.
+    /// Once a payment shows, Done. On Signet, a hidden stand-in keeps the footer's
+    /// height constant across the takeover so the QR square and address never drop.
     private var actions: some View {
-        if showsPaymentFace {
-            Button("Done", action: acknowledgePayment)
-                .flatSheetSecondaryButton()
-                .accessibilityIdentifier("receive-done")
-        } else {
-            HStack(spacing: 12) {
-                Button(action: copyAddress) {
-                    // Both words keep their place, so the button never
-                    // changes width as one gives way to the other. The old
-                    // word blurs out quickly and the new one comes into focus
-                    // a beat later; the reading above is the confirmation, so
-                    // the word carries no check.
-                    ZStack {
-                        Text("Copy")
-                            .blur(radius: didCopy && !reduceMotion ? 2 : 0)
-                            .opacity(didCopy ? 0 : 1)
-                            .animation(labelAnimation(leaving: didCopy), value: didCopy)
-                        Text("Copied")
-                            .blur(radius: !didCopy && !reduceMotion ? 2 : 0)
-                            .opacity(didCopy ? 1 : 0)
-                            .animation(labelAnimation(leaving: !didCopy), value: didCopy)
+        ZStack(alignment: .bottom) {
+            if walletManager.network == .signet {
+                VStack(spacing: 12) {
+                    InlineNotice(message: SignetFaucetError.unreachable.message, severity: .error)
+                        .multilineTextAlignment(.center)
+                    Button("Share") {}
+                        .flatSheetSecondaryButton()
+                    Button("Get test bitcoin") {}
+                        .flatSheetSecondaryButton()
+                }
+                .hidden()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+
+            if showsPaymentFace {
+                Button("Done", action: acknowledgePayment)
+                    .flatSheetSecondaryButton()
+                    .accessibilityIdentifier("receive-done")
+                    .transition(.opacity)
+            } else {
+                VStack(spacing: 12) {
+                    if walletManager.network == .signet {
+                        // Keep the error line reserved on Signet so a faucet error
+                        // never shifts the buttons below it.
+                        ZStack(alignment: .center) {
+                            InlineNotice(message: SignetFaucetError.unreachable.message, severity: .error)
+                                .multilineTextAlignment(.center)
+                                .hidden()
+                                .accessibilityHidden(true)
+                            if let faucetError {
+                                InlineNotice(message: faucetError, severity: .error)
+                                    .multilineTextAlignment(.center)
+                                    .transition(.opacity)
+                                    .accessibilityIdentifier("receive-faucet-error")
+                            }
+                        }
+                        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip, value: faucetError)
+                    }
+
+                    HStack(spacing: 12) {
+                        Button(action: copyAddress) {
+                            // Both words keep their place, so the button never
+                            // changes width as one gives way to the other. The old
+                            // word blurs out quickly and the new one comes into focus
+                            // a beat later; the reading above is the confirmation, so
+                            // the word carries no check.
+                            ZStack {
+                                Text("Copy")
+                                    .blur(radius: didCopy && !reduceMotion ? 2 : 0)
+                                    .opacity(didCopy ? 0 : 1)
+                                    .animation(labelAnimation(leaving: didCopy), value: didCopy)
+                                Text("Copied")
+                                    .blur(radius: !didCopy && !reduceMotion ? 2 : 0)
+                                    .opacity(didCopy ? 1 : 0)
+                                    .animation(labelAnimation(leaving: !didCopy), value: didCopy)
+                            }
+                        }
+                        .flatSheetSecondaryButton()
+                        .accessibilityLabel(didCopy ? "Copied" : "Copy")
+                        .accessibilityHint("Copies the Bitcoin address")
+                        .accessibilityIdentifier("receive-copy")
+
+                        Button("Share") {
+                            HapticFeedback.selection()
+                            showsShareSheet = true
+                        }
+                        .flatSheetSecondaryButton()
+                        .accessibilityIdentifier("receive-share")
+                    }
+                    .disabled(address == nil)
+
+                    if walletManager.network == .signet {
+                        Button(action: requestSignetBitcoin) {
+                            LoadingButtonLabel(title: "Get test bitcoin", isLoading: isRequestingFaucet)
+                        }
+                        .flatSheetSecondaryButton()
+                        .disabled(address == nil || isRequestingFaucet)
+                        .accessibilityLabel("Get test bitcoin")
+                        .accessibilityValue(isRequestingFaucet ? "In progress" : "")
+                        .accessibilityHint("Requests test bitcoin from the Signet faucet to this address")
+                        .accessibilityIdentifier("receive-faucet")
                     }
                 }
-                .flatSheetSecondaryButton()
-                .accessibilityLabel(didCopy ? "Copied" : "Copy")
-                .accessibilityHint("Copies the Bitcoin address")
-                .accessibilityIdentifier("receive-copy")
-
-                Button("Share") {
-                    HapticFeedback.selection()
-                    showsShareSheet = true
-                }
-                .flatSheetSecondaryButton()
-                .accessibilityIdentifier("receive-share")
+                .transition(.opacity)
             }
-            .disabled(address == nil)
         }
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: showsPaymentFace)
+    }
+
+    private var takeoverTransition: AnyTransition {
+        if reduceMotion { return .opacity }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .scale(scale: 0.95))
+                .combined(with: .materializeBlur(radius: 2))
+                .animation(FeltMotion.takeoverIn),
+            removal: .opacity
+                .combined(with: .scale(scale: 0.96))
+                .combined(with: .materializeBlur(radius: 2))
+                .animation(FeltMotion.takeoverOut)
+        )
     }
 
     private func labelAnimation(leaving: Bool) -> Animation {
@@ -302,6 +410,7 @@ struct ReceiveView: View {
     }
 
     private func tabDidClose() {
+        resetFaucetState()
         // Leaving with a payment showing is acknowledging it, and the tab
         // hands out a fresh address the next time it is opened.
         guard let payment = incomingPayment else { return }
@@ -309,12 +418,65 @@ struct ReceiveView: View {
         Task { await walletManager.loadReceiveAddress() }
     }
 
+    private func requestSignetBitcoin() {
+        guard walletManager.network == .signet,
+              let targetAddress = address?.address,
+              !isRequestingFaucet else { return }
+
+        HapticFeedback.selection()
+        faucetError = nil
+        isRequestingFaucet = true
+        faucetTask?.cancel()
+        faucetTask = Task { @MainActor in
+            do {
+                _ = try await SignetFaucetClient.shared.claim(address: targetAddress)
+                guard !Task.isCancelled else { return }
+                HapticFeedback.impact(.light)
+
+                // Poll immediately and a few short beats later so the Receive
+                // takeover appears as soon as Esplora indexes the broadcast.
+                let delays: [Duration] = [.zero, .seconds(1.5), .seconds(3), .seconds(5)]
+                for delay in delays {
+                    if delay > .zero {
+                        try? await Task.sleep(for: delay)
+                    }
+                    guard !Task.isCancelled, !showsPaymentFace else { return }
+                    await walletManager.pollReceiveAddress()
+                    if showsPaymentFace { return }
+                }
+                isRequestingFaucet = false
+            } catch let error as SignetFaucetError {
+                guard !Task.isCancelled else { return }
+                HapticFeedback.notification(.error)
+                isRequestingFaucet = false
+                switch error {
+                case .unreachable, .empty, .busy:
+                    faucetFallbackReason = error
+                case .rateLimited, .invalidAddress:
+                    faucetError = error.message
+                }
+            } catch {
+                guard !Task.isCancelled else { return }
+                HapticFeedback.notification(.error)
+                isRequestingFaucet = false
+                faucetFallbackReason = .unreachable
+            }
+        }
+    }
+
+    private func resetFaucetState() {
+        faucetTask?.cancel()
+        faucetTask = nil
+        isRequestingFaucet = false
+        faucetError = nil
+        faucetFallbackReason = nil
+    }
+
     private func acknowledgePayment() {
         HapticFeedback.selection()
         guard let payment = shownPayment else { return }
-        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) {
-            dismissedPaymentID = payment.id
-        }
+        isRequestingFaucet = false
+        dismissedPaymentID = payment.id
         Task { await walletManager.loadReceiveAddress() }
     }
 

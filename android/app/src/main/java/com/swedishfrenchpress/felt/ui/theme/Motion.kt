@@ -288,6 +288,22 @@ object CashuMotion {
     /** Two faces of one thing trading places by opacity, on the strong ease-out curve. */
     fun <T> crossFade(): FiniteAnimationSpec<T> = tween(200, easing = StrongEaseOut)
 
+    /** A bottom-bar CTA or toolbar control trading places (iOS `actionSwap`). */
+    const val ActionSwapMs = 180
+    fun <T> actionSwap(): FiniteAnimationSpec<T> = tween(ActionSwapMs, easing = StrongEaseOut)
+
+    /**
+     * The Receive tab's QR square giving way to an incoming payment, and back
+     * (iOS `takeoverOut`, `takeoverIn`): the leaving face clears quickly while
+     * the arriving face settles in a beat later on [StrongEaseOut].
+     */
+    const val TakeoverOutMs = 150
+    const val TakeoverInMs = 220
+    const val TakeoverInDelayMs = 50
+    fun <T> takeoverOut(): FiniteAnimationSpec<T> = tween(TakeoverOutMs, easing = StrongEaseOut)
+    fun <T> takeoverIn(): FiniteAnimationSpec<T> =
+        tween(TakeoverInMs, delayMillis = TakeoverInDelayMs, easing = StrongEaseOut)
+
     /** What a moving change collapses to under reduced motion (iOS `reducedFade`). */
     fun <T> reducedFade(): FiniteAnimationSpec<T> = tween(200, easing = EaseOut)
 

@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -28,7 +27,6 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
@@ -63,15 +61,13 @@ fun SheetHeader(
     onNavigationClick: (() -> Unit)? = null,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    val onSignet = LocalWalletNetwork.current == BitcoinNetwork.Signet
     Box(
         modifier = modifier
             .fillMaxWidth()
             // Bottom padding sits outside the fixed height so the title stays
             // centred in 48dp and the gap is added below it, not carved out.
-            // On Signet a 2-line title + mark can exceed 44dp at large font scales.
             .padding(bottom = SheetHeaderBottomPadding)
-            .then(if (onSignet) Modifier.heightIn(min = SheetHeaderHeight) else Modifier.height(SheetHeaderHeight))
+            .height(SheetHeaderHeight)
             .padding(horizontal = SheetHeaderEdgePadding),
     ) {
         // Title is absolutely centered; nav / actions draw on top in the corners
@@ -87,20 +83,18 @@ fun SheetHeader(
                 .fillMaxWidth()
                 .padding(horizontal = SheetHeaderTitleSideInset),
         ) { current ->
-            TitleWithSignet {
-                Text(
-                    text = current,
-                    style = CashuTheme.type.sheetTitle,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.Center,
-                    // An empty title holds the header's height and says nothing.
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .then(if (current.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
-                )
-            }
+            Text(
+                text = current,
+                style = CashuTheme.type.sheetTitle,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                // An empty title holds the header's height and says nothing.
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (current.isEmpty()) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() }),
+            )
         }
         // The leading control fades in and out rather than popping: a sheet
         // that grows a back chevron on a later step (Send's amount face) used

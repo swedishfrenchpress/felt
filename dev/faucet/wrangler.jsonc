@@ -1,0 +1,41 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "felt-signet-faucet",
+  "main": "src/worker.mjs",
+  "compatibility_date": "2026-01-01",
+  "workers_dev": false,
+  "routes": [
+    {
+      "pattern": "faucet.feltwallet.com",
+      "custom_domain": true
+    }
+  ],
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  },
+  "vars": {
+    "FAUCET_AMOUNT_SATS": "35000",
+    "RATE_LIMIT_IP_MAX": "5",
+    "RATE_LIMIT_IP_WINDOW_HOURS": "24",
+    "RATE_LIMIT_ADDRESS_WINDOW_HOURS": "24",
+    "RATE_LIMIT_DAILY_MAX": "50"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "FAUCET",
+        "class_name": "FaucetDurableObject"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "FaucetDurableObject"
+      ]
+    }
+  ]
+}
