@@ -193,7 +193,8 @@ fun SettingsScreen(
                         try {
                             walletManager.setNetwork(network)
                         } finally {
-                            pendingNetwork = null
+                            // A later tap owns the check; only the last one clears it.
+                            if (pendingNetwork == network) pendingNetwork = null
                         }
                     }
                 }

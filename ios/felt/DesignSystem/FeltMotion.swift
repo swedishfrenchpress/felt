@@ -47,6 +47,10 @@ enum FeltMotion {
     /// What a moving change collapses to under Reduce Motion.
     static let reducedFade: Animation = .easeOut(duration: 0.2)
 
+    /// A sheet row going away as its switch turns off: quick, so it is gone
+    /// before the rows below have slid up through it.
+    static let rowOut: Animation = .easeOut(duration: 0.12)
+
     /// A payment landing in a list while it shows: the rows below glide down
     /// and the new row fades in where it sits, under the balance's roll.
     static let arrival: Animation = .smooth(duration: 0.4)

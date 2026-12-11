@@ -55,15 +55,16 @@ struct SettingsSheet<Content: View>: View {
         .flatBottomSheetSurface()
         .accessibilityIdentifier(identifier)
         // The rows and the sheet's own resize (`stepResize`) run on `reflow`
-        // and move as one.
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: step)
+        // and move as one. Under Reduce Motion nothing moves: the sheet
+        // snaps and the rows bring their own fade.
+        .animation(reduceMotion ? nil : FeltMotion.reflow, value: step)
     }
 }
 
 private extension View {
     /// A row that comes and goes with a switch: it settles in 8pt from where
-    /// it stays, as the sheet grows to hold it, and fades out without moving.
-    /// Reduce Motion keeps only the fade.
+    /// it stays, as the sheet grows to hold it, and fades out quickly, before
+    /// the rows below slide up through it. Reduce Motion keeps only a fade.
     func sheetRowTransition() -> some View {
         modifier(SheetRowTransition())
     }
@@ -74,8 +75,10 @@ private struct SheetRowTransition: ViewModifier {
 
     func body(content: Content) -> some View {
         content.transition(.asymmetric(
-            insertion: reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)),
-            removal: .opacity
+            insertion: reduceMotion
+                ? .opacity.animation(FeltMotion.reducedFade)
+                : .opacity.combined(with: .offset(y: 8)),
+            removal: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.rowOut)
         ))
     }
 }
@@ -231,9 +234,14 @@ struct NotificationsSheet: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var denied = false
+    /// Counts changes to `denied` after the first reading, which comes in
+    /// while the sheet opens and has to snap. Later ones (after the
+    /// permission prompt, or back from iOS Settings) resize the sheet.
+    @State private var revision = 0
+    @State private var hasRead = false
 
     var body: some View {
-        SettingsSheet(title: "Notifications", identifier: "notifications-sheet", step: denied) {
+        SettingsSheet(title: "Notifications", identifier: "notifications-sheet", step: revision) {
             SheetToggleRow(
                 title: "Allow notifications",
                 detail: "felt tells you when a vault move lands while the app is closed.",
@@ -271,7 +279,19 @@ struct NotificationsSheet: View {
 
     private func refresh() async {
         let status = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-        denied = status == .denied
+        let nowDenied = status == .denied
+        defer { hasRead = true }
+        guard nowDenied != denied else { return }
+        guard hasRead else {
+            // The first reading lands with the sheet still opening: no
+            // animation, so the sheet opens at its real height.
+            var instant = Transaction()
+            instant.disablesAnimations = true
+            withTransaction(instant) { denied = nowDenied }
+            return
+        }
+        denied = nowDenied
+        revision += 1
     }
 
     /// iOS asks only the first time; after a no, the switch points to iOS
@@ -292,8 +312,8 @@ struct NotificationsSheet: View {
 /// keeps no passcode of its own.
 struct AppLockSheet: View {
     @ObservedObject private var settings = SettingsManager.shared
-    @State private var biometry: LABiometryType = .none
-    @State private var available = true
+    @State private var biometry = AppLockSheet.biometryType()
+    @State private var available = AppLockManager.canEvaluate()
     @State private var authError: String?
     /// The switch was turned on and the check is up: it holds where it was
     /// put until the check answers.
@@ -384,9 +404,15 @@ struct AppLockSheet: View {
     }
 
     private func refresh() {
-        let context = LAContext()
         available = AppLockManager.canEvaluate()
-        biometry = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
+        biometry = Self.biometryType()
+    }
+
+    /// Read when the sheet is built, so the line under the switch is right
+    /// from the first frame instead of changing as the sheet opens.
+    private static func biometryType() -> LABiometryType {
+        let context = LAContext()
+        return context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
             ? context.biometryType : .none
     }
 }
@@ -417,7 +443,8 @@ struct NetworkSheet: View {
             pending = network
             Task {
                 await walletManager.setNetwork(network)
-                pending = nil
+                // A later tap owns the check; only the last one clears it.
+                if pending == network { pending = nil }
             }
         } label: {
             HStack(spacing: 12) {

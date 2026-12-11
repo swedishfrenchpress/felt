@@ -9,9 +9,11 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.indication
@@ -38,7 +40,6 @@ import androidx.compose.material3.ripple
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,8 +96,8 @@ import kotlinx.coroutines.launch
 
 /**
  * The grabber, a centred title and the content. When a row comes or goes
- * ([SheetReveal]) the sheet grows or shrinks to hold it instead of jumping,
- * as the backup sheet does when the words show. Reduce Motion snaps the
+ * ([SheetReveal]) it opens or closes in place, so the rows below it and the
+ * sheet's edge move with it instead of jumping. Reduce Motion snaps the
  * height and keeps the fade.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -108,14 +109,11 @@ internal fun SettingsSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val reduceMotion = rememberReducedMotion()
-    val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     CashuModalBottomSheet(onDismissRequest = onDismiss, sheetState = sheetState) {
         Column(
             modifier = Modifier
                 .testTag(tag)
-                .navigationBarsPadding()
-                .then(if (reduceMotion) Modifier else Modifier.animateContentSize(animationSpec = sizeSpec)),
+                .navigationBarsPadding(),
         ) {
             FlowSheetTitle(title = title)
             content()
@@ -125,9 +123,10 @@ internal fun SettingsSheet(
 }
 
 /**
- * A row that comes and goes with a switch or a system answer. It settles in
- * 8dp from where it stays while the sheet grows to hold it, and fades out
- * without moving.
+ * A row that comes and goes with a switch or a system answer. It opens in
+ * place, pushing the rows below and the sheet's edge down with it, and
+ * settles in 8dp from where it stays; going, it fades and closes. Reduce
+ * Motion keeps only the fade.
  */
 @Composable
 private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () -> Unit) {
@@ -135,6 +134,7 @@ private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () ->
     val density = LocalDensity.current
     val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val sizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
     // No bounce: the row settles, as the sheet does.
     val slideSpec = quietSpec<IntOffset>()
     AnimatedVisibility(
@@ -142,9 +142,14 @@ private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () ->
         enter = fadeIn(fadeInSpec) + if (reduceMotion) {
             EnterTransition.None
         } else {
-            slideInVertically(slideSpec) { with(density) { 8.dp.roundToPx() } }
+            expandVertically(sizeSpec, expandFrom = Alignment.Top) +
+                slideInVertically(slideSpec) { with(density) { 8.dp.roundToPx() } }
         },
-        exit = fadeOut(fadeOutSpec),
+        exit = fadeOut(fadeOutSpec) + if (reduceMotion) {
+            ExitTransition.None
+        } else {
+            shrinkVertically(sizeSpec, shrinkTowards = Alignment.Top)
+        },
     ) {
         Column { content() }
     }
@@ -348,17 +353,19 @@ internal fun AppLockSheet(
     onDismiss: () -> Unit,
 ) {
     val settings by settingsManager.state.collectAsState()
+    // Read when the sheet is built, before the lock state is collected, so
+    // the line under the switch is right from the first frame instead of
+    // changing (and resizing the sheet) as it opens.
+    val hasBiometrics = remember {
+        appLockManager.refreshAvailability()
+        appLockManager.hasEnrolledBiometrics()
+    }
     val lockState by appLockManager.state.collectAsState()
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
     val scope = rememberCoroutineScope()
     var enabling by remember { mutableStateOf(false) }
     var enableFailed by remember { mutableStateOf(false) }
-    var hasBiometrics by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        appLockManager.refreshAvailability()
-        hasBiometrics = appLockManager.hasEnrolledBiometrics()
-    }
     SettingsSheet(title = "App Lock", tag = "app-lock-sheet", onDismiss = onDismiss) {
         ToggleRow(
             title = "Lock felt",
