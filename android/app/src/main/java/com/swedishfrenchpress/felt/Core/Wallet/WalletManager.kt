@@ -1,13 +1,17 @@
 package com.swedishfrenchpress.felt.Core
 
+import kotlinx.coroutines.plus
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -21,7 +25,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.plus
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -32,7 +35,6 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.PreparedSend
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.Bitcoin.ReceiveAddress
-import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
@@ -81,6 +83,8 @@ class WalletManager(
     private val waitBetweenSyncs: suspend (Long) -> Unit = { delay(it) },
     /** The pause before a restore's scan is tried once more; a test skips it. */
     private val pauseBeforeScanRetry: suspend () -> Unit = { delay(SCAN_RETRY_PAUSE_MS) },
+    /** The pause between a payment going out and the sync that follows it; a test skips it. */
+    private val pauseAfterSend: suspend () -> Unit = { delay(SYNC_AFTER_SEND_MS) },
     /**
      * The servers to ask when the wallet's own does not answer, given the
      * network and the server in use. See [standardBackupServers].
@@ -104,12 +108,46 @@ class WalletManager(
     /** Incoming payments as they confirm, for the home arrival. */
     val receivedPayments: SharedFlow<ReceivedPaymentEvent> = mutableReceivedPayments.asSharedFlow()
 
+    /**
+     * True for a payment into or out of one of the wallet's vaults. A move
+     * back is the wallet's own bitcoin returning, so it is never announced
+     * as received. Set by the vault's manager when it starts.
+     */
+    @Volatile
+    var isOwnMove: (txid: String) -> Boolean = { false }
+
+    /**
+     * The address the Receive tab has on screen right now. A payment to it
+     * is confirmed there, so Home does not buzz for it a second time.
+     */
+    @Volatile
+    var watchedReceiveAddress: String? = null
+
     /** Serializes opening, replacing and deleting the wallet. */
     private val walletMutex = Mutex()
 
     /** One sync at a time; the timer skips its turn when one is running. */
     private val syncMutex = Mutex()
     private var syncLoopJob: Job? = null
+
+    /**
+     * The sync of the revealed addresses under way, if any. Whoever asks for
+     * a sync of the same wallet while it runs waits for that one instead of
+     * asking the server the same thing again (iOS `syncWallet`).
+     */
+    private val syncUnderWay = AtomicReference<SyncUnderWay?>(null)
+
+    /**
+     * A sync for the wallet [session] counts. [ended] completes true when it
+     * ran to its end, false when it was called off first.
+     */
+    private class SyncUnderWay(val session: Int) {
+        val ended = CompletableDeferred<Boolean>()
+    }
+
+    /** The newest blocks being asked for after the last sync. A pull does not wait for them. */
+    @Volatile
+    private var blocksLoad: Job? = null
 
     /**
      * Counts every time the open wallet is deleted, replaced or moved to
@@ -153,6 +191,10 @@ class WalletManager(
         walletMutex.withLock {
             if (mutableState.value.isRuntimeReady) return@withLock
             withContext(Dispatchers.IO) {
+                // A wallet left on a network this build does not offer opens
+                // on Bitcoin. The balance and history cached for it belong to
+                // the network it left.
+                if (settingsManager.leaveNetworkNotOffered()) forgetCachedWallet()
                 val hasStoredWallet = secureStorage.hasMnemonic()
                 // The last balance and history go on screen before the seed
                 // is decrypted or the wallet's store is opened.
@@ -189,8 +231,42 @@ class WalletManager(
         startSyncLoop()
     }
 
-    suspend fun generateMnemonicForOnboarding(): String =
-        withLoadingResult { engine.generateMnemonic() }
+    /**
+     * Create Wallet, in onboarding. The new seed is saved and its wallet
+     * opened the moment it is made, as on iOS, so every later Create in the
+     * same onboarding shows the same twelve words: after Back, a switch to
+     * dark mode or a relaunch, the person may already have written them
+     * down. That lasts until the wallet is sealed, deleted, or replaced by
+     * a restore.
+     */
+    suspend fun createWalletForOnboarding(): String = withLoadingResult {
+        unsealedCreatedMnemonic() ?: run {
+            val mnemonic = requireValidMnemonic(engine.generateMnemonic())
+            installWallet(mnemonic, needsOnboarding = true, restoring = false)
+            mnemonic
+        }
+    }
+
+    /**
+     * The seed an earlier Create saved, while onboarding has not been passed
+     * and no restore has taken its place. A seed that cannot be read or is
+     * not valid cannot be shown again, so Create makes a new one instead.
+     */
+    private suspend fun unsealedCreatedMnemonic(): String? {
+        val stored = withContext(Dispatchers.IO) {
+            if (settingsManager.onboardingCompleted ||
+                settingsManager.walletRestoreIncomplete ||
+                !secureStorage.hasMnemonic()
+            ) {
+                return@withContext null
+            }
+            runCatching { secureStorage.loadMnemonic() }
+                .onFailure { AppLogger.wallet.error("The saved seed could not be read", it) }
+                .getOrNull()
+        } ?: return null
+        val normalized = MnemonicInput.normalize(stored)
+        return normalized.takeIf { MnemonicInput.hasSupportedWordCount(it) && engine.isValidMnemonic(it) }
+    }
 
     /**
      * BIP39 checksum check, without installing anything. Seed entry asks
@@ -203,30 +279,20 @@ class WalletManager(
         return engine.isValidMnemonic(normalized)
     }
 
-    /** Installs a new wallet during onboarding. A new wallet needs no scan. */
+    /**
+     * The hold to seal: makes sure the wallet of the words on screen is the
+     * one installed. Create already saved and opened it, so this installs it
+     * only when it is not the one open, for example after the saved wallet
+     * failed to open at launch. A new wallet needs no scan.
+     */
     suspend fun initializeNewWalletForOnboarding(mnemonic: String) {
         val normalized = requireValidMnemonic(mnemonic)
-        // Onboarding resumed after process death: the same seed is already
-        // installed, so there is nothing to do.
         if (mutableState.value.isRuntimeReady &&
             secureStorage.loadMnemonic() == normalized
         ) {
             return
         }
         withLoading { installWallet(normalized, needsOnboarding = true, restoring = false) }
-    }
-
-    /**
-     * Seed persisted by an onboarding run that never completed. A resumed
-     * onboarding must show these same words again, since the user may have
-     * written them down already, instead of silently making a new seed.
-     */
-    suspend fun persistedOnboardingMnemonic(): String? = withContext(Dispatchers.IO) {
-        if (settingsManager.onboardingCompleted || settingsManager.walletRestoreIncomplete) {
-            null
-        } else {
-            secureStorage.loadMnemonic()
-        }
     }
 
     /** True when a restore installed its seed and never finished its scan. */
@@ -261,7 +327,26 @@ class WalletManager(
      * "Looking for your bitcoin": the full scan a restore owes. Throws when
      * the server cannot be reached, so the screen can offer Try Again.
      */
-    suspend fun scanRestoredWallet() {
+    suspend fun scanRestoredWallet() = scanForFunds()
+
+    /**
+     * Settings' Rescan wallet: the restore's full scan, without the words. It
+     * finds what a sync cannot see, a payment to an address another copy of
+     * this wallet handed out (the seed restored on a second phone, or in
+     * another app). It runs in the wallet's own scope, so leaving the screen
+     * that asked does not stop it. Throws when the server cannot be reached.
+     */
+    suspend fun rescanWallet() {
+        if (showsSampleActivity) return
+        check(isWalletOpen) { "The wallet is not open." }
+        scope.async { scanForFunds() }.await()
+    }
+
+    /**
+     * A scan of every address, tried once more when the server stalls. What
+     * it finds is not news: nothing in it is announced.
+     */
+    private suspend fun scanForFunds() {
         val session = walletSession.get()
         val network = mutableState.value.network
         val result = syncMutex.withLock {
@@ -433,23 +518,72 @@ class WalletManager(
 
     // region Sync
 
-    /** A sync of the revealed addresses, now, and waited for. */
+    /**
+     * Asks the server about every address the wallet has handed out, then
+     * for its newest blocks, and waits for both. Called while a sync is
+     * under way, it waits for that one instead.
+     */
     suspend fun sync() {
         if (!isWalletOpen || showsSampleActivity) return
-        syncMutex.withLock { syncNow() }
+        syncOrJoin()
+        blocksLoad?.join()
     }
 
     /**
-     * Pull to refresh. Looks for the wallet's coins from scratch, with a full
-     * scan, instead of asking only about the addresses this copy has handed
-     * out, so a payment to an address another copy of the same wallet handed
-     * out (the seed restored on a second phone, or in another app) is found
-     * too. A sync already under way was not from scratch: this waits for it
-     * to finish first.
+     * Pull to refresh: the same sync, over as soon as the balance and the
+     * payments are in. The newest blocks follow on their own, so the pull is
+     * not held for them.
+     *
+     * A sync only asks about the addresses this copy of the wallet has handed
+     * out. A payment to an address another copy handed out is found by
+     * [rescanWallet], which Settings offers as Rescan wallet. Looking from
+     * scratch on every pull took many times longer, and kept every other
+     * question for the server waiting behind it.
      */
     suspend fun refresh() {
         if (!isWalletOpen || showsSampleActivity) return
-        syncMutex.withLock { syncNow(fromScratch = true) }
+        syncOrJoin()
+    }
+
+    /**
+     * Runs a sync of the revealed addresses, or waits for the one under way.
+     * With [skipWhenBusy] (the timer's turn) it does neither while the
+     * server is busy with anything for the wallet: the next turn comes soon
+     * enough.
+     */
+    private suspend fun syncOrJoin(skipWhenBusy: Boolean = false) {
+        while (true) {
+            val running = syncUnderWay.get()
+            if (running != null) {
+                if (skipWhenBusy) return
+                // One for a wallet that has gone away tells this one nothing:
+                // it ends as soon as that wallet closes, and then this asks.
+                if (running.ended.await() && running.session == walletSession.get()) return
+                // That one was called off before it ended, or was not this
+                // wallet's: ask again.
+                continue
+            }
+            val mine = SyncUnderWay(walletSession.get())
+            if (!syncUnderWay.compareAndSet(null, mine)) continue
+            var ended = false
+            try {
+                if (skipWhenBusy) {
+                    if (!syncMutex.tryLock()) return
+                    try {
+                        syncNow()
+                    } finally {
+                        syncMutex.unlock()
+                    }
+                } else {
+                    syncMutex.withLock { syncNow() }
+                }
+                ended = true
+            } finally {
+                syncUnderWay.compareAndSet(mine, null)
+                mine.ended.complete(ended)
+            }
+            return
+        }
     }
 
     /**
@@ -481,6 +615,10 @@ class WalletManager(
      */
     private fun startSyncLoop() {
         if (!isOnScreen || !syncsAutomatically || !isWalletOpen || showsSampleActivity) return
+        // Not before onboarding is passed, as on iOS: Create opens the new
+        // wallet while its words are still on screen, and a restore's own
+        // scan does the looking until then. Completing onboarding arms it.
+        if (mutableState.value.needsOnboarding) return
         if (syncLoopJob?.isActive == true) return
         syncLoopJob = scope.launch {
             syncQuietly()
@@ -517,38 +655,31 @@ class WalletManager(
 
     /** A scheduled sync: skipped when one is already running. */
     private suspend fun syncQuietly() {
-        if (!isWalletOpen || showsSampleActivity || !syncMutex.tryLock()) return
-        try {
-            syncNow()
-        } finally {
-            syncMutex.unlock()
-        }
+        if (!isWalletOpen || showsSampleActivity) return
+        syncOrJoin(skipWhenBusy = true)
     }
 
     /**
-     * Call with [syncMutex] held. A wallet that owes a full scan gets one,
-     * and [fromScratch] asks for one that announces what it finds confirmed.
-     * Every result carries the next unused receive address with it.
+     * Call with [syncMutex] held. A wallet that owes a full scan gets one; a
+     * restore's history is not news, so nothing in it is announced. Every
+     * result carries the next unused receive address with it. The newest
+     * blocks are asked for once the balance and the payments are in, and
+     * not waited for here.
      */
-    private suspend fun syncNow(fromScratch: Boolean = false) {
+    private suspend fun syncNow() {
         val session = walletSession.get()
         val network = mutableState.value.network
         try {
             val owesScan = network.id in walletStore.pendingFullScanNetworks
             val result = askServer(session) {
-                when {
-                    // A restore's history is not news: nothing in it is announced.
-                    owesScan -> engine.fullScan()
-                    fromScratch -> engine.fullScan(announceReceipts = true)
-                    else -> engine.sync()
-                }
+                if (owesScan) engine.fullScan() else engine.sync()
             }
             ifStillOpen(session) {
                 if (owesScan) walletStore.pendingFullScanNetworks -= network.id
                 accept(result)
                 update { copy(isOutOfDate = false) }
             }
-            loadRecentBlocks(session)
+            blocksLoad = scope.launch { loadRecentBlocks(session) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -566,9 +697,20 @@ class WalletManager(
      */
     private suspend fun accept(result: WalletSyncResult) {
         show(result.snapshot)
-        result.confirmedReceipts.forEach { receipt ->
-            mutableReceivedPayments.tryEmit(ReceivedPaymentEvent(receipt.amountSats))
-        }
+        val watched = watchedReceiveAddress
+        result.confirmedReceipts
+            // A move back from the vault plays no arrival.
+            .filterNot { isOwnMove(it.txid) }
+            .forEach { receipt ->
+                val address = mutableState.value.transactions.firstOrNull { it.id == receipt.txid }?.address
+                mutableReceivedPayments.tryEmit(
+                    ReceivedPaymentEvent(
+                        amount = receipt.amountSats,
+                        // A payment the Receive tab watched land was confirmed there.
+                        homeOwned = address == null || address != watched,
+                    ),
+                )
+            }
     }
 
     private fun stopSyncLoop() {
@@ -581,15 +723,32 @@ class WalletManager(
     // region Receive
 
     /**
-     * "Use new address". Null while 20 or more revealed addresses are unused.
-     * The address is the caller's to show: the wallet's own next unused
-     * address stays the lowest one nobody has paid yet.
+     * "Use new address": reveals the next address, and Receive shows it from
+     * now on, across tabs and launches, until it is paid or replaced. Null
+     * while 20 or more revealed addresses are unused.
      */
     suspend fun useNewReceiveAddress(): ReceiveAddress? {
         val session = walletSession.get()
+        val network = mutableState.value.network
         val revealed = engine.revealNextReceiveAddress()
+        if (revealed != null && session == walletSession.get()) {
+            withContext(Dispatchers.IO) { walletStore.setPinnedReceiveIndex(network.id, revealed.index) }
+        }
         publish(engine.snapshot(), session)
         return revealed
+    }
+
+    /**
+     * The address Receive shows: the one "Use new address" gave while nobody
+     * has paid it, otherwise the lowest unused one. A paid one is let go of.
+     * Call off the main thread.
+     */
+    private fun receiveAddressToShow(snapshot: WalletSnapshot): ReceiveAddress {
+        val network = mutableState.value.network.id
+        val pinned = walletStore.pinnedReceiveIndex(network) ?: return snapshot.receiveAddress
+        snapshot.unusedReceiveAddresses.firstOrNull { it.index == pinned }?.let { return it }
+        walletStore.setPinnedReceiveIndex(network, null)
+        return snapshot.receiveAddress
     }
 
     /**
@@ -655,25 +814,11 @@ class WalletManager(
         engine.prepareSend(draft, rates)
 
     /**
-     * What Max would send to [address] at the normal speed: everything
-     * spendable, less that transaction's fee. Null when it cannot be worked
-     * out now (no fee estimates, or nothing to send).
-     */
-    suspend fun maxSendAmount(address: String?): Long? {
-        // Made-up coins cannot be built into a transaction: the whole
-        // made-up balance stands.
-        if (showsSampleActivity) return null
-        val target = address ?: mutableState.value.receiveAddress?.address ?: return null
-        val rates = feeRates() ?: return null
-        val preparation = engine.prepareSend(SendDraft(target, SendAmount.Max), rates)[FeeSpeed.Default]
-        return (preparation as? SendPreparation.Ready)?.prepared?.amountSats
-    }
-
-    /**
      * Signs and broadcasts once. A payment that went out is in the balance
-     * and the history at once, and a sync follows. Once started it runs to
-     * its end even if the screen that asked goes away, so the wallet never
-     * loses track of a payment it made.
+     * and the history at once, and a sync follows two seconds later, once
+     * the server has had a moment to take in what it just accepted. Once
+     * started it runs to its end even if the screen that asked goes away, so
+     * the wallet never loses track of a payment it made.
      */
     suspend fun send(prepared: PreparedSend): SendOutcome = withContext(NonCancellable) {
         val session = walletSession.get()
@@ -682,7 +827,12 @@ class WalletManager(
             // The wallet may be deleted in the very moment the payment
             // lands: then there is nothing left to show it in.
             ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
-            if (syncsAutomatically) scope.launch { syncQuietly() }
+            if (syncsAutomatically) {
+                scope.launch {
+                    pauseAfterSend()
+                    if (session == walletSession.get()) sync()
+                }
+            }
         }
         outcome
     }
@@ -806,20 +956,19 @@ class WalletManager(
     }
 
     /**
-     * Moves the wallet to another network, in any build. The seed stays the
-     * same; each network has its own store and its own server.
+     * Moves the wallet to another network this build offers (Regtest only in
+     * a debug build). The seed stays the same; each network has its own
+     * store and its own server.
      */
     suspend fun setNetwork(network: BitcoinNetwork) {
-        if (network == mutableState.value.network) return
+        if (network == mutableState.value.network || network !in settingsManager.availableNetworks) return
         walletMutex.withLock {
             endWalletSession()
             engine.close()
             publishMutex.withLock {
                 settingsManager.setNetwork(network)
                 // The cached balance and history belong to the network just left.
-                walletStore.balance = 0
-                walletStore.saveTransactions(emptyList())
-                walletStore.saveFirstSeen(emptyMap())
+                forgetCachedWallet()
                 update {
                     copy(
                         network = network,
@@ -909,8 +1058,10 @@ class WalletManager(
             engine.deleteStoredWallets()
             publishMutex.withLock {
                 walletStore.removeAllWalletData()
-                // After Restore every network owes a full scan; after Create
-                // none does, because the wallet is new.
+                // After Restore every network owes a full scan. After Create
+                // the network it was made on does not, because the seed is
+                // new; another network's store owes one when it is first
+                // opened (see [openWallet]).
                 walletStore.pendingFullScanNetworks =
                     if (restoring) BitcoinNetwork.entries.mapTo(HashSet()) { it.id } else emptySet()
                 settingsManager.walletRestoreIncomplete = restoring
@@ -925,16 +1076,34 @@ class WalletManager(
                     )
                 }
             }
-            openWallet(mnemonic)
+            openWallet(mnemonic, freshSeed = !restoring)
             update { copy(isRuntimeReady = true) }
         }
 
-    private suspend fun openWallet(mnemonic: String) {
+    /**
+     * Opens [mnemonic]'s wallet on the network in use. [freshSeed] is true
+     * only as Create installs a seed it has just made.
+     */
+    private suspend fun openWallet(mnemonic: String, freshSeed: Boolean = false) {
         val session = walletSession.get()
         val settings = settingsManager.state.value
         val opened = engine.open(mnemonic, settings.network, settings.serverUrl)
-        if (opened.replacedStoredWallet) walletStore.pendingFullScanNetworks += settings.network.id
+        val owed = walletStore.pendingFullScanNetworks
+        val nowOwed = fullScansOwedAfterOpening(
+            owed = owed,
+            network = settings.network,
+            freshSeed = freshSeed,
+            createdStore = opened.createdStore,
+        )
+        if (nowOwed != owed) walletStore.pendingFullScanNetworks = nowOwed
         publish(engine.snapshot(), session)
+    }
+
+    /** Forgets the last balance and history shown, which belong to a network the wallet has left. */
+    private fun forgetCachedWallet() {
+        walletStore.balance = 0
+        walletStore.saveTransactions(emptyList())
+        walletStore.saveFirstSeen(emptyMap())
     }
 
     private fun loadCachedState(needsOnboarding: Boolean) {
@@ -965,15 +1134,17 @@ class WalletManager(
     private suspend fun show(snapshot: WalletSnapshot) {
         if (showsSampleActivity) {
             // The made-up balance and history stay; only the address is real.
+            val receive = withContext(Dispatchers.IO) { receiveAddressToShow(snapshot) }
             update {
                 copy(
-                    receiveAddress = snapshot.receiveAddress,
+                    receiveAddress = receive,
                     canUseNewAddress = snapshot.canRevealReceiveAddress,
                 )
             }
             return
         }
-        val transactions = withContext(Dispatchers.IO) {
+        val (receive, transactions) = withContext(Dispatchers.IO) {
+            val receive = receiveAddressToShow(snapshot)
             val knownFirstSeen = walletStore.loadFirstSeen()
             val now = nowMillis()
             // When this phone first saw each transaction, so a payment keeps
@@ -989,13 +1160,13 @@ class WalletManager(
             )
             if (walletStore.balance != snapshot.balanceSats) walletStore.balance = snapshot.balanceSats
             if (mutableState.value.transactions != mapped) walletStore.saveTransactions(mapped)
-            mapped
+            receive to mapped
         }
         // One write, so the balance and the row that explains it land together.
         update {
             copy(
                 balance = snapshot.balanceSats,
-                receiveAddress = snapshot.receiveAddress,
+                receiveAddress = receive,
                 canUseNewAddress = snapshot.canRevealReceiveAddress,
             ).withLoadedTransactions(transactions)
         }
@@ -1038,6 +1209,9 @@ class WalletManager(
         /** How long a restore's scan waits before it is tried once more. */
         const val SCAN_RETRY_PAUSE_MS = 2_000L
 
+        /** How long after a send its sync waits, for the server to take in what it just accepted. */
+        const val SYNC_AFTER_SEND_MS = 2_000L
+
         /**
          * After a sync the server did not answer. Three minutes of "Couldn't
          * reach the server" is too long to leave someone waiting on a payment.
@@ -1058,6 +1232,24 @@ class WalletManager(
          */
         fun standardBackupServers(network: BitcoinNetwork, serverUrl: String): List<String> =
             listOfNotNull(network.backupServerUrl.takeIf { serverUrl.trim().trimEnd('/') == network.defaultServerUrl })
+
+        /**
+         * The networks that owe a full scan once [network]'s store has been
+         * opened, as on iOS: a store opened for the first time, or made
+         * again because it did not match, owes one, since its coins can be
+         * found only by looking at every address. A seed made just now on
+         * this network does not: it has no history to look for.
+         */
+        fun fullScansOwedAfterOpening(
+            owed: Set<String>,
+            network: BitcoinNetwork,
+            freshSeed: Boolean,
+            createdStore: Boolean,
+        ): Set<String> = when {
+            freshSeed -> owed - network.id
+            createdStore -> owed + network.id
+            else -> owed
+        }
 
         /** How long to leave before the next timed sync, as the wallet stands (PRODUCT.md, Sync). */
         fun syncIntervalMillis(state: WalletState): Long = when {

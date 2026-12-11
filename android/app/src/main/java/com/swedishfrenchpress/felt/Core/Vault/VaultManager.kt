@@ -26,6 +26,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import com.swedishfrenchpress.felt.Core.AppLogger
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.FeeEstimates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
@@ -39,6 +40,7 @@ import com.swedishfrenchpress.felt.vaultkit.VaultLevel
 import com.swedishfrenchpress.felt.vaultkit.VaultNetwork
 import com.swedishfrenchpress.felt.vaultkit.VaultSearchCheckpoint
 import com.swedishfrenchpress.felt.vaultkit.VaultSearchProgress
+import com.swedishfrenchpress.felt.vaultkit.VaultSpend
 import com.swedishfrenchpress.felt.vaultkit.VaultSpendOptions
 
 /**
@@ -143,6 +145,9 @@ class VaultManager(
      */
     fun start() {
         if (following?.isActive == true) return
+        // The wallet asks the vault which payments are its moves: a move back
+        // is the wallet's own bitcoin returning, never a payment received.
+        wallet.isOwnMove = { txid -> mutableState.value.isMove(txid) }
         following = scope.launch {
             wallet.state
                 .map {
@@ -239,6 +244,9 @@ class VaultManager(
         val tag = walletTag(mnemonic)
         val owner = "$tag.${network.id}"
         espresso?.use(owner = owner, network = network)
+        // The moves known from before, at once, so a row never reads as a
+        // payment with someone else while the vaults are looked at again.
+        show(loadTrips(tag, network))
         var record = load(tag, network)
         // BDK only persists used state from transactions in its store; re-mark
         // a reserved move-back destination after restart until it is broadcast.
@@ -302,6 +310,8 @@ class VaultManager(
                     selectedLevel = mutableState.value.selectedLevel,
                     address = vault.address,
                     usedAddresses = passedOver.second,
+                    // This wallet's moves, shown above: the same on every vault of it.
+                    moves = mutableState.value.moves,
                 )
             }
 
@@ -325,18 +335,20 @@ class VaultManager(
                         emptyAt = walletState.transactions,
                     )
                 }
-                // Known before the first payment in, for the least it may be.
+                // Known before the first payment in, for the least it may be,
+                // with the fee of the payment that moves it in.
                 if (!includeOnboarding) {
                     if (mutableState.value.feeEstimate == null) {
                         val estimate = estimateFee(vault, network)
                         if (!isStill(session, network)) return
-                        if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                        if (estimate != null) mutableState.update { estimate.appliedTo(it) }
                     } else if (recentRates(network) == null) {
                         renewEstimate(vault, tag, network, session)
                     }
                 }
                 return
             }
+            note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
 
             if (vault.level != level && record.levelBits != vault.level.bits) {
                 record = record.copy(levelBits = vault.level.bits)
@@ -362,7 +374,7 @@ class VaultManager(
                     // The first estimate is waited for, so the screen opens with it.
                     val estimate = estimateFee(vault, network)
                     if (!isStill(session, network)) return
-                    if (estimate != null) mutableState.update { it.copy(feeEstimate = estimate) }
+                    if (estimate != null) mutableState.update { estimate.appliedTo(it) }
                 } else if (recentRates(network) == null) {
                     // An old one is never waited on: the vault's screen is
                     // shown at once with it, and the new one replaces it.
@@ -441,14 +453,19 @@ class VaultManager(
     private fun isStill(session: Int, network: BitcoinNetwork): Boolean =
         wallet.session == session && wallet.state.value.network == network
 
-    /** Wallets whose earlier vaults were handed to [espresso] this run. */
-    private val espressoRegistered = mutableSetOf<String>()
+    /** Wallets whose earlier vaults were all found this run. */
+    private val earlierFound = mutableSetOf<String>()
 
     /**
-     * The vaults this wallet used before the current one, handed to
-     * [espresso] once per wallet each run, so their receipts show Espresso's
-     * check too: a vault used up before Espresso's record was kept, or one
-     * found again after a restore. Bitcoin's main network only.
+     * The vaults this wallet used before the current one, looked for once
+     * per wallet each run: each one's trip is kept, so its payments read as
+     * vault moves (a vault used before trips were kept, or one found again
+     * after a restore), and on Bitcoin's main network it is handed to
+     * [espresso] so its receipts show Espresso's check too.
+     *
+     * Every vault below the one in use was used, so each must have a coin.
+     * One missing means the wallet's history is not all read yet, and the
+     * next look tries again.
      */
     private suspend fun registerEarlierVaults(
         mnemonic: String,
@@ -457,10 +474,12 @@ class VaultManager(
         owner: String,
         session: Int,
     ) {
-        val espresso = espresso ?: return
-        if (below <= 0 || !espresso.isFollowing || owner in espressoRegistered) return
+        if (below <= 0 || owner in earlierFound) return
         val vaultNetwork = VaultNetwork.of(network.id) ?: return
+        val tag = walletTag(mnemonic)
+        var foundAll = true
         for (earlier in 0 until below) {
+            var found = false
             for (candidateLevel in candidateLevels) {
                 // Not kept in [made]: that holds the vault in use.
                 val vault = withContext(workContext) {
@@ -475,19 +494,23 @@ class VaultManager(
                     return
                 }
                 if (!isStill(session, network)) return
-                val spend = coin?.spentBy
-                if (coin != null && spend != null) {
+                coin ?: continue
+                found = true
+                note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
+                val spend = coin.spentBy
+                if (espresso?.isFollowing == true && spend != null) {
                     espresso.watch(
                         funding = coin.txid,
                         spend = spend,
                         spendConfirmed = coin.isSpendConfirmed,
                         spendHeight = height(spend),
                     )
-                    break
                 }
+                break
             }
+            if (!found) foundAll = false
         }
-        espressoRegistered += owner
+        if (foundAll) earlierFound += owner
     }
 
     /** The height of the block a transaction of this wallet is in, for the block card. */
@@ -566,13 +589,16 @@ class VaultManager(
                     begun.tag,
                     network,
                     begun.record.copy(
-                        spendHex = found.toHex(),
+                        spendHex = found.rawTransactionHex,
                         checkpoint = null,
                         elapsedBeforePause = null,
                     ),
                 )
+                // Known as a move back before the wallet first sees it, so
+                // it never arrives as a payment received.
+                note(begun.trip(spendId = found.txid), begun.tag, network)
             }
-            found
+            found.rawTransaction
         }
         // The wallet was deleted or switched during the search. The spend is
         // kept with its own wallet; the one open now has nothing to send.
@@ -591,9 +617,11 @@ class VaultManager(
                 )
             }
         }
-        return when (wallet.broadcastRaw(raw)) {
+        return when (val outcome = wallet.broadcastRaw(raw)) {
             is RawBroadcastOutcome.Sent -> {
                 mutex.withLock {
+                    // A kept spend sent again is the same move back.
+                    note(begun.trip(spendId = outcome.txid), begun.tag, network)
                     holdsResult = true
                     mutableState.update { current ->
                         // A look at the wallet may have shown it out already, with its payment.
@@ -632,6 +660,9 @@ class VaultManager(
         /** The block that took the bitcoin in, for the block card. */
         val inHeight: Long?,
     ) {
+        /** The vault's trip, with its spend. */
+        fun trip(spendId: String) = VaultTrip(funding.txid, spendId, amount, vault.level.bits)
+
         fun status(stage: VaultStatus.Stage) = VaultStatus(
             stage = stage,
             amount = amount,
@@ -710,7 +741,7 @@ class VaultManager(
     }
 
     /** Runs the search. Null when it was paused or stopped by the user. */
-    private suspend fun find(begun: Begun, network: BitcoinNetwork): ByteArray? {
+    private suspend fun find(begun: Begun, network: BitcoinNetwork): VaultSpend? {
         isSearching = true
         val resumeCheckpoint = begun.record.checkpoint?.let(VaultSearchCheckpoint::decode)
         val resumedTries = resumeCheckpoint?.tries?.toLong() ?: 0L
@@ -769,7 +800,7 @@ class VaultManager(
                             ),
                         )
                     }
-                    spend.rawTransaction
+                    spend
                 } catch (cancellation: CancellationException) {
                     // Save the latest checkpoint so resuming picks up right where it left off.
                     val report = last.get()
@@ -867,14 +898,16 @@ class VaultManager(
                 if (!isStill(session, network) || mutableState.value.feeEstimate == null) return@withLock
                 val feeDecided = load(tag, network).fee != null
                 mutableState.update { state ->
+                    val moveBack = estimate.moveBack ?: return@update state.copy(moveInFee = estimate.moveIn)
                     // On screen at once, unless the vault moved on or its fee was decided meanwhile.
                     val shown = state.status?.takeIf {
                         !feeDecided && it.address == vault.address &&
                             (it.stage == VaultStatus.Stage.Protected || it.stage == VaultStatus.Stage.MovingIn)
                     }
                     state.copy(
-                        feeEstimate = estimate,
-                        status = shown?.copy(fee = estimate) ?: state.status,
+                        feeEstimate = moveBack,
+                        moveInFee = estimate.moveIn,
+                        status = shown?.copy(fee = moveBack) ?: state.status,
                     )
                 }
             }
@@ -896,11 +929,24 @@ class VaultManager(
         return rates
     }
 
-    private suspend fun estimateFee(vault: Vault, network: BitcoinNetwork): Long? {
+    /**
+     * What the going fees make of the vault's two payments: [moveBack], what
+     * its spend would pay (null when its size cannot be worked out yet), and
+     * [moveIn], about what the payment into it pays.
+     */
+    private class FeeEstimate(val moveBack: Long?, val moveIn: Long) {
+        /** The estimate on [state]; one with no spend size keeps the last for moving back. */
+        fun appliedTo(state: VaultState): VaultState =
+            state.copy(feeEstimate = moveBack ?: state.feeEstimate, moveInFee = moveIn)
+    }
+
+    /** Null when the going fees cannot be loaded. */
+    private suspend fun estimateFee(vault: Vault, network: BitcoinNetwork): FeeEstimate? {
         val rates = recentRates(network) ?: loadRates(network) ?: return null
-        val destination = wallet.state.value.receiveAddress?.address ?: return null
-        val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull() ?: return null
-        return fee(rates, size)
+        val moveIn = moveInFee(rates)
+        val destination = wallet.state.value.receiveAddress?.address ?: return FeeEstimate(null, moveIn)
+        val size = runCatching { vault.spendVirtualSize(VaultDestination.Address(destination)) }.getOrNull()
+        return FeeEstimate(size?.let { fee(rates, it) }, moveIn)
     }
 
     private class FeesUnavailable : Exception()
@@ -933,6 +979,28 @@ class VaultManager(
         "$tag.${network.id}.$index.${vaultLevel.bits}"
 
     private fun storageKey(tag: String, network: BitcoinNetwork): String = "vault.v1.${network.id}.$tag"
+
+    /**
+     * Trips are kept apart from the vault's record, which is saved whole
+     * from copies read earlier: a copy saved late never loses a trip.
+     */
+    private fun tripsKey(tag: String, network: BitcoinNetwork): String = "vault.trips.v1.${network.id}.$tag"
+
+    private suspend fun loadTrips(tag: String, network: BitcoinNetwork): List<VaultTrip> = withContext(workContext) {
+        VaultTrip.decode(store.load(tripsKey(tag, network)))
+    }
+
+    /** Keeps a trip, or what was learned about one, and shows it. */
+    private suspend fun note(trip: VaultTrip, tag: String, network: BitcoinNetwork) {
+        val trips = VaultMove.noting(trip, loadTrips(tag, network)) ?: return
+        withContext(workContext) { store.save(tripsKey(tag, network), VaultTrip.encode(trips)) }
+        show(trips)
+    }
+
+    private fun show(trips: List<VaultTrip>) {
+        val index = VaultMove.index(trips)
+        if (index != mutableState.value.moves) mutableState.update { it.copy(moves = index) }
+    }
 
     private suspend fun load(tag: String, network: BitcoinNetwork): VaultRecord = withContext(workContext) {
         store.load(storageKey(tag, network))?.let(VaultRecord::decode) ?: VaultRecord()
@@ -979,6 +1047,22 @@ class VaultManager(
 
         private const val KWU_PER_VB = 250.0
         private const val TEN_MINUTES_MS = 10 * 60 * 1000L
+
+        /**
+         * About the size of the payment that moves bitcoin in, in virtual
+         * bytes: one of the wallet's own inputs, the vault's output and change.
+         */
+        const val MOVE_IN_VIRTUAL_SIZE: Double = 153.0
+
+        /**
+         * About what the payment that moves bitcoin in pays the network: the
+         * normal rate, the speed Send starts on, on [MOVE_IN_VIRTUAL_SIZE],
+         * never under 1 sat/vB, rounded up to a whole satoshi.
+         */
+        fun moveInFee(rates: FeeRates): Long {
+            val normal = rates.satPerKwu(FeeSpeed.Normal) / KWU_PER_VB
+            return ceil(maxOf(normal, FeeEstimates.MIN_SAT_PER_VB) * MOVE_IN_VIRTUAL_SIZE).toLong()
+        }
 
         /**
          * What a vault's spend of [virtualSize] virtual bytes pays: the fast

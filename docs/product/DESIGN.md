@@ -2000,15 +2000,16 @@ are worked out in `ShrincsUnfold` and pinned by `ShrincsUnfoldTests`.
 - **Android** (added 2026-12-08, at the user's request to port SHRINCS and
   audit both platforms): the same picture, words and catalogue pages
   (`ShrincsVaultPicture.kt`, `ShrincsUnfold.kt`, pinned by
-  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. On
-  Liquid Testnet only: the choice between the two vaults is not shown on
-  Bitcoin's main network, because the iPhone's mainnet path swaps real
-  bitcoin through SideSwap and is not ported. The found colour is the app's
-  received green. The picture's two counts follow the system text size only
-  up to 1.3x, as the iPhone caps them.
+  `ShrincsUnfoldTest`), signing with the iPhone's own Rust through JNA. The
+  found colour is the app's received green. The picture's two counts follow
+  the system text size only up to 1.3x, as the iPhone caps them.
   The waiting light, Liquid's climb and ripple, the step ring
-  (`ShrincsStepRing.kt`) and the finished words came across on 2026-12-09;
-  with Liquid Testnet only there is one step, so the ring never hands over.
+  (`ShrincsStepRing.kt`) and the finished words came across on 2026-12-09.
+  Since 2026-12-11 the vault is on Liquid mainnet for a wallet on Bitcoin,
+  as on the iPhone: the picture lights at Liquid's block while SideSwap
+  still pays (its Confirming phase), the slower paler climbs follow, the
+  ring hands over through SideSwap's steps, and the words say Confirming on
+  Liquid, Moving to Bitcoin and Back in your wallet.
 - **The one-leaf rule has one exception:** a finished spend names the leaf
   that signs the next one, as the leaf after ("Leaf 3 signs the next
   spend"). Both explorers allow that line and nothing else.
@@ -2175,10 +2176,15 @@ scrolled for while the move was happening.
   words, glow and catalogue page (`ShrincsMoveTimelineCard.kt`,
   `ShrincsMoveTimeline.kt`, Blockstream's checks read in
   `BlockstreamEsploraCheck.kt`), with the stacked clock times (`RailStamp.kt`),
-  a move picked up partway, and the amount kept while it moves out. Liquid
-  Testnet only, so four steps and no SideSwap note. Not yet there: Statistics
-  for nerds in the opened card, the timeline on the spend's receipt, and a
-  shared rail component, since Android's Espresso check is not a rail.
+  a move picked up partway, and the amount kept while it moves out. Since
+  2026-12-11 also on mainnet: SideSwap's two steps with their asterisk and
+  note, the late and refused payout with Contact SideSwap, the slow payout
+  followed until it lands, and the timeline and its order ID kept across a
+  restart (`SideSwapClient.kt`, `SideSwapPegs.kt`). Statistics for nerds in
+  the opened card came the same day, and the rail's parts are shared with
+  Espresso's check (`RailAccordion.kt`). The spend's receipt in History
+  shows the rail read from Blockstream's record (`VaultMoveReceipt.kt`),
+  without the step times iOS keeps for a past move.
 
 ### The Send tab
 
@@ -2311,9 +2317,8 @@ showed.
   (Still, Lit line, Hollow) in `dev/prototypes/send-empty-state`.
   Why: at zero the keypad offers nothing to do, and a button that only opens
   the keypad onto a zero adds a step that leads nowhere.
-- **Android:** the empty state as it was before 2026-12-10, standing in for the
-  keypad, in Compose (ported 2026-12-07). The address-first Send is not on
-  Android yet. See the parity checklist.
+- **Android:** the same empty block in Compose (ported 2026-12-07), standing in
+  for the window since the address-first Send came to Android on 2026-12-10.
 - **Too little to move in** *(2026-12-09, iOS)*. The empty vault always
   offers Move bitcoin in. When the wallet holds less than the vault's
   minimum plus about the fee of the payment that moves it in, the button
@@ -2329,6 +2334,7 @@ showed.
   in `dev/prototypes/vault-move-in-minimum`.
   Why: a funded wallet below the minimum used to see only Receive bitcoin,
   with no reason given, and read it as a deposit the app had missed.
+  Android followed on 2026-12-11 (`VaultShortfallSheet.kt`).
 
 ### Espresso's check
 
@@ -2396,7 +2402,9 @@ refinements, after a review that argued against the endless turn.
   this record existed are registered once per run from the wallet's own
   payments. A listing whose checks felt cannot read says "Couldn't read
   Espresso's checks", with no glow: never passed on nothing.
-- **Android:** the same, in Compose (ported 2026-12-07). See the parity checklist.
+- **Android:** the same, in Compose (ported 2026-12-07), and drawn as the
+  same rail under the block card since 2026-12-11 (`EspressoCheckSection.kt`
+  on `RailAccordion.kt`).
 
 ### Move complete
 
@@ -2431,6 +2439,14 @@ In place), in `dev/prototypes/vault-move-ending`.*
   way. While a move is on its way felt asks iOS for background time to look,
   as it does for a payment's Live Activity (`VaultMoveNotifier`). With
   balances hidden, the notification names no amount.
+- **Android:** both vaults since 2026-12-11 (`VaultFinish` and
+  `ShrincsFinish` in `VaultMoveFinish.kt`), and the notifier watches both.
+  Its background time is WorkManager's (`VaultMoveWatch`,
+  `VaultMoveWorker`): leaving felt with a move on its way asks for a look
+  five minutes later, needing a network; each look syncs the wallet, reads
+  both vaults and posts a landing, and asks for the next only while a move is
+  still on its way. A Liquid move kept on leaving lets a process started for
+  the look tell the move's last stage from its landing.
 
 ### Vault moves
 

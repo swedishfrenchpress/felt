@@ -238,6 +238,41 @@ object CashuMotion {
      */
     fun <T> nerdRaise(): FiniteAnimationSpec<T> = smooth(0.32)
 
+    /**
+     * The Send tab's block shrinking into the recipient's mark once an
+     * address is read, and growing back (DESIGN.md §6, "Mark carry"; iOS
+     * `markCarry`): 0.3 s on the strong ease-out. It follows a read, so it
+     * starts at once. A spring at rest starts with no speed, and the block
+     * hesitated before it moved. Back in the middle of it starts a new run
+     * from where the block stands.
+     */
+    fun <T> markCarry(): FiniteAnimationSpec<T> = tween(MarkCarryMs, easing = StrongEaseOut)
+    const val MarkCarryMs = 300
+
+    /**
+     * Max filling with ink, or emptying (iOS `inkFlip`): its fill and its
+     * words trade light for dark on the strong ease-out, so they pass each
+     * other in a frame or two. On a spring's soft start the words sat grey
+     * on grey for several frames.
+     */
+    fun <T> inkFlip(): FiniteAnimationSpec<T> = tween(200, easing = StrongEaseOut)
+
+    /**
+     * The Send page's faces trading places (iOS `SharedAxis.stagedOut`,
+     * `stagedIn`): the leaving one is gone in 90 ms, the arriving one comes
+     * in over the 210 ms after, both on the strong ease-out. Nothing eases in.
+     */
+    fun <T> stagedOut(): FiniteAnimationSpec<T> = tween(SharedAxisOutMs, easing = StrongEaseOut)
+    fun <T> stagedIn(): FiniteAnimationSpec<T> =
+        tween(SharedAxisInMs, delayMillis = SharedAxisOutMs, easing = StrongEaseOut)
+
+    /**
+     * The page under the mark arriving (iOS `payFaceIn`): it waits 0.14 s,
+     * until the block has passed where the amount stands, then fades in over
+     * 0.16 s to finish with the carry.
+     */
+    fun <T> payFaceIn(): FiniteAnimationSpec<T> = tween(160, delayMillis = 140, easing = StrongEaseOut)
+
     /** A face, row or block arriving, or content reflowing around it (iOS `reflow`). */
     fun <T> reflow(): FiniteAnimationSpec<T> = smooth(0.3)
 

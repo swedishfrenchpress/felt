@@ -102,7 +102,7 @@ class BombadilReproJourneyTest {
         robot.tapTag(UiTestTags.WalletViewAll)
             .awaitTag(UiTestTags.HistoryScreen)
             .tapDescription("Filter transactions")
-            .tapText("Completed")
+            .tapText("Completed only")
             .tapDescription("Search history")
             .typeIntoTag(UiTestTags.HistorySearch, "sent")
 
@@ -119,15 +119,15 @@ class BombadilReproJourneyTest {
     fun historyWhitespaceQueryShowsEmptyStateNotNoResults() {
         val app = launch()
 
-        // Confirm the one pending transaction first so "Pending" in the filter
-        // menu is unique and selecting it yields zero matching rows.
+        // Confirm the one pending transaction first so selecting "Pending
+        // only" yields zero matching rows.
         app.engine.confirm(app.history.pendingTxid)
         app.sync()
 
         robot.tapTag(UiTestTags.WalletViewAll)
             .awaitTag(UiTestTags.HistoryScreen)
             .tapDescription("Filter transactions")
-            .tapText("Pending")
+            .tapText("Pending only")
             .awaitText("Nothing Here")
             .tapDescription("Search history")
             .typeIntoTag(UiTestTags.HistorySearch, "   ")

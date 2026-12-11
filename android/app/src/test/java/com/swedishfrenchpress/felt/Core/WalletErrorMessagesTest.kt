@@ -43,4 +43,17 @@ class WalletErrorMessagesTest {
             assertFalse(message.contains("/data/"))
         }
     }
+
+    /** iOS: "Couldn't create the wallet. {user-facing message}", never the engine's own text. */
+    @Test
+    fun aFailedCreateSaysSoInTheWalletsOwnWords() {
+        assertEquals(
+            "Couldn't create the wallet. The wallet couldn't finish that action. Try again in a moment.",
+            WalletErrorMessages.createWallet(IllegalStateException("Persist(errorMessage=sqlite: disk full)")),
+        )
+        assertEquals(
+            "Couldn't create the wallet. Couldn't reach the server. Check your connection and try again.",
+            WalletErrorMessages.createWallet(IOException("Esplora: connection refused")),
+        )
+    }
 }

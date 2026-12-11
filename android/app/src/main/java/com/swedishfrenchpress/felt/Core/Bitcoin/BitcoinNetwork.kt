@@ -2,7 +2,8 @@ package com.swedishfrenchpress.felt.Core.Bitcoin
 
 /**
  * The chains felt can hold a wallet on: [Bitcoin] until another is chosen in
- * Settings, which every build offers (PRODUCT.md, Networks).
+ * Settings. Every build offers Signet; only a debug build offers [Regtest]
+ * (PRODUCT.md, Networks, and [available]).
  */
 enum class BitcoinNetwork(
     /** Stable id for settings, file names and launch arguments. */
@@ -66,6 +67,15 @@ enum class BitcoinNetwork(
     companion object {
         fun fromId(id: String?): BitcoinNetwork? =
             entries.firstOrNull { it.id.equals(id?.trim(), ignoreCase = true) }
+
+        /**
+         * The networks the Network setting offers. Bitcoin and Signet are in
+         * every build. Regtest, whose server runs on a developer's computer,
+         * is only in a debug build: on a phone as well as the emulator,
+         * since `adb reverse` lets a phone reach the computer's server.
+         */
+        fun available(offersRegtest: Boolean): List<BitcoinNetwork> =
+            if (offersRegtest) entries else entries - Regtest
     }
 }
 

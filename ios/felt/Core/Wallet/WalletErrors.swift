@@ -16,6 +16,8 @@ enum WalletError: LocalizedError, Equatable {
     case broadcastRejected
     /// The payment built for the review is gone; it has to be built again.
     case reviewExpired
+    /// The payment could not be built, for a reason that is not the amount.
+    case preparationFailed
     case signingFailed
     case address(BitcoinRequestError)
     case storage
@@ -39,6 +41,8 @@ enum WalletError: LocalizedError, Equatable {
             "The server didn't accept this payment. Nothing was sent."
         case .reviewExpired:
             "This review is out of date. Check it and send again."
+        case .preparationFailed:
+            "Couldn't prepare this payment. Try again in a moment."
         case .signingFailed:
             "The wallet couldn't sign this payment. Try again."
         case .address(let reason):

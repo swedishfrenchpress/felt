@@ -28,14 +28,11 @@ import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.NumberPad
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
 import com.swedishfrenchpress.felt.ui.components.QrCard
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.send.ScanBlockButton
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 @PreviewTest
@@ -258,51 +255,6 @@ fun paymentRequestQrScreenshot() {
 }
 
 @PreviewTest
-@Preview(name = "payment-success", widthDp = 390, heightDp = 640, showBackground = true)
-@Composable
-fun paymentSuccessScreenshot() {
-    PreviewFrame(contentPadding = 0.dp) {
-        PaymentStatusScreen(
-            phase = PaymentStatusPhase.Success,
-            title = "Bitcoin sent",
-            successAmount = "2,500 sat",
-            onDone = {},
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "payment-failure", widthDp = 390, heightDp = 640, showBackground = true)
-@Composable
-fun paymentFailureScreenshot() {
-    PreviewFrame(contentPadding = 0.dp) {
-        PaymentStatusScreen(
-            phase = PaymentStatusPhase.Failure,
-            title = "Payment failed",
-            detail = "The server didn't accept this payment. Nothing was sent.",
-            doneLabel = "Try Again",
-            onDone = {},
-        )
-    }
-}
-
-@PreviewTest
-@Preview(name = "payment-not-confirmed", widthDp = 390, heightDp = 640, showBackground = true)
-@Composable
-fun paymentNotConfirmedScreenshot() {
-    PreviewFrame(contentPadding = 0.dp) {
-        PaymentStatusScreen(
-            phase = PaymentStatusPhase.Failure,
-            title = "Payment not confirmed",
-            detail = "Couldn't confirm that this payment was sent. Look for it in History before sending again.",
-            awaitingConfirmation = true,
-            doneLabel = "View in History",
-            onDone = {},
-        )
-    }
-}
-
-@PreviewTest
 @Preview(name = "settings-controls", widthDp = 390, heightDp = 260, showBackground = true)
 @Composable
 fun settingsControlsScreenshot() {
@@ -364,7 +316,6 @@ private fun CompactMethodSheetPreview() {
                     placeholder = "Bitcoin address",
                     modifier = Modifier.weight(1f),
                 )
-                ScanBlockButton(onClick = {})
             }
         }
     }

@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.Core
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
 data class SettingsState(
@@ -26,6 +27,8 @@ data class SettingsState(
 
 class SettingsManager(
     private val settingsStore: SettingsPersistence,
+    /** Whether this build offers Regtest: a debug build does, a release build never. */
+    offersRegtest: Boolean = BuildConfig.DEBUG,
 ) {
     companion object {
         val supportedFiatCurrencies = listOf(
@@ -34,6 +37,9 @@ class SettingsManager(
             "RUB", "SEK", "SGD", "THB", "TRY", "ZAR",
         )
     }
+
+    /** The networks the Network setting offers in this build. */
+    val availableNetworks: List<BitcoinNetwork> = BitcoinNetwork.available(offersRegtest)
 
     private val mutableState = MutableStateFlow(loadState())
     val state: StateFlow<SettingsState> = mutableState.asStateFlow()
@@ -82,6 +88,18 @@ class SettingsManager(
     }
 
     /**
+     * Moves a wallet left on a network this build does not offer (Regtest,
+     * chosen in an older release) onto Bitcoin. True when it did: what was
+     * cached for the wallet belongs to the network left behind.
+     */
+    internal fun leaveNetworkNotOffered(): Boolean {
+        val stored = BitcoinNetwork.fromId(settingsStore.networkId) ?: return false
+        if (stored in availableNetworks) return false
+        setNetwork(BitcoinNetwork.Bitcoin)
+        return true
+    }
+
+    /**
      * Stores the server for the current network only; null restores the
      * default. [WalletManager.setServer] checks it and points the wallet at it.
      */
@@ -105,9 +123,11 @@ class SettingsManager(
     }
 
     private fun loadState(): SettingsState = settingsStore.withReadSnapshot {
-        // Bitcoin until another network is chosen, in every build
-        // (PRODUCT.md, Networks).
-        val network = BitcoinNetwork.fromId(settingsStore.networkId) ?: BitcoinNetwork.Bitcoin
+        // Bitcoin until another network is chosen, and in place of one this
+        // build does not offer (PRODUCT.md, Networks).
+        val network = BitcoinNetwork.fromId(settingsStore.networkId)
+            ?.takeIf { it in availableNetworks }
+            ?: BitcoinNetwork.Bitcoin
         val customServer = settingsStore.serverUrl(network)
         SettingsState(
             useBitcoinSymbol = settingsStore.useBitcoinSymbol,

@@ -35,11 +35,12 @@ import com.swedishfrenchpress.felt.ui.history.TransactionReceiptSheet
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
 import com.swedishfrenchpress.felt.ui.home.HomeScreen
 import com.swedishfrenchpress.felt.ui.receive.ReceiveScreen
-import com.swedishfrenchpress.felt.ui.send.SendFlowState
+import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.send.SendScreen
 import com.swedishfrenchpress.felt.ui.settings.AppLockScreen
 import com.swedishfrenchpress.felt.ui.settings.BackupRestoreScreen
 import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
+import com.swedishfrenchpress.felt.ui.settings.RescanWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
@@ -51,17 +52,21 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 /**
  * The NavHost: the three tabs, and History, the vault and Settings pushed over
  * the Wallet tab. A transaction's receipt is a bottom sheet over whichever list
- * it was opened from. The Send sheet is hosted by the shell (see
- * `ui.shell.WalletFlowSheetHost`), and the scanner is a shell overlay.
+ * it was opened from. The sheet for typing an address is hosted by the shell
+ * (see `ui.shell.WalletFlowSheetHost`); the one scanner is the Send tab's block.
  */
 @Composable
 internal fun CashuNavHost(
     navController: NavHostController,
     container: AppContainer,
     contentPadding: PaddingValues,
-    sendFlow: SendFlowState,
+    sendFlow: SendFlow,
+    /** Something covers the Send tab, so its camera rests. */
+    sendIsCovered: Boolean,
+    /** The Wallet tab's scan button: on to the Send tab, whose block is the scanner. */
     onScan: () -> Unit,
-    onSendContinue: () -> Unit,
+    onEnterAddress: () -> Unit,
+    onSendFinished: (showsHistory: Boolean) -> Unit,
     /** Move bitcoin in: an ordinary payment to the vault's address, from the Send tab. */
     onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
@@ -101,8 +106,10 @@ internal fun CashuNavHost(
             container = container,
             contentPadding = contentPadding,
             sendFlow = sendFlow,
+            sendIsCovered = sendIsCovered,
             onScan = onScan,
-            onSendContinue = onSendContinue,
+            onEnterAddress = onEnterAddress,
+            onSendFinished = onSendFinished,
             onOpenTransaction = { transaction -> receiptTransaction = transaction },
             homeArrival = homeArrival,
         )
@@ -117,6 +124,8 @@ internal fun CashuNavHost(
                 onOpenTransaction = { transaction -> receiptTransaction = transaction },
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
+                vaultManager = container.vaultManager,
+                shrincsVault = container.shrincsVault,
             )
         }
         composable(Routes.VAULT) {
@@ -162,7 +171,15 @@ internal fun CashuNavHost(
                 appLockManager = container.appLockManager,
                 onClose = { navController.popBackStack() },
                 onOpenRestore = { navController.navigate(Routes.SETTINGS_RESTORE) },
+                onOpenRescan = { navController.navigate(Routes.SETTINGS_RESCAN) },
                 contentPadding = contentPadding,
+            )
+        }
+        composable(Routes.SETTINGS_RESCAN) {
+            RescanWalletScreen(
+                walletManager = container.walletManager,
+                settingsManager = container.settingsManager,
+                onClose = { navController.popBackStack() },
             )
         }
         composable(Routes.SETTINGS_RESTORE) {
@@ -206,6 +223,8 @@ internal fun CashuNavHost(
             onDismissRequest = { receiptTransaction = null },
             onBackdropVisibilityChanged = { receiptBackdropVisible = it },
             espressoChecks = container.espressoChecks,
+            vaultManager = container.vaultManager,
+            shrincsVault = container.shrincsVault,
         )
     }
 }
@@ -214,9 +233,11 @@ private fun NavGraphBuilder.tabDestinations(
     navController: NavHostController,
     container: AppContainer,
     contentPadding: PaddingValues,
-    sendFlow: SendFlowState,
+    sendFlow: SendFlow,
+    sendIsCovered: Boolean,
     onScan: () -> Unit,
-    onSendContinue: () -> Unit,
+    onEnterAddress: () -> Unit,
+    onSendFinished: (showsHistory: Boolean) -> Unit,
     onOpenTransaction: (WalletTransaction) -> Unit,
     homeArrival: HomeArrivalCoordinator,
 ) {
@@ -265,11 +286,14 @@ private fun NavGraphBuilder.tabDestinations(
         SendScreen(
             walletManager = container.walletManager,
             vaultManager = container.vaultManager,
+            shrincsVault = container.shrincsVault,
             settingsManager = container.settingsManager,
             priceService = container.priceService,
             flow = sendFlow,
-            onContinue = onSendContinue,
-            onScan = onScan,
+            isCovered = sendIsCovered,
+            usesTestCamera = container.runtimePolicy.useDeterministicCameraPermission,
+            onEnterAddress = onEnterAddress,
+            onFinished = onSendFinished,
             contentPadding = contentPadding,
         )
     }

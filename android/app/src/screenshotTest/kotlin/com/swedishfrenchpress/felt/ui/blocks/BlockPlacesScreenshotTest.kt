@@ -24,15 +24,27 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusPhase
-import com.swedishfrenchpress.felt.ui.components.PaymentStatusScreen
-import com.swedishfrenchpress.felt.ui.components.SentPayment
 import com.swedishfrenchpress.felt.ui.history.TransactionReceiptContent
 import com.swedishfrenchpress.felt.ui.history.transactionReceiptAmountDisplay
 import com.swedishfrenchpress.felt.ui.home.NewestBlocksStrip
 import com.swedishfrenchpress.felt.ui.receive.ReceivePaymentFace
 import com.swedishfrenchpress.felt.ui.receive.receiveStory
+import com.swedishfrenchpress.felt.ui.send.SendFactsLine
+import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
+import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.Core.DateDisplay
+import java.time.ZoneOffset
+import java.util.Locale
+import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
+import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
+import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
+import com.swedishfrenchpress.felt.ui.vault.ShrincsDirectDepositContent
+import com.swedishfrenchpress.felt.ui.vault.ShrincsMoveTimelineCard
+import com.swedishfrenchpress.felt.ui.vault.VaultShortfallContent
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 import com.swedishfrenchpress.felt.ui.vault.VaultSamples
 import com.swedishfrenchpress.felt.ui.vault.VaultIntroView
@@ -190,42 +202,38 @@ fun receiveReceivedScreenshot() {
 
 @Composable
 private fun Sent(landedHeight: Long?, sentMinutesAgo: Long = 4) {
-    PaymentStatusScreen(
-        phase = PaymentStatusPhase.Success,
-        title = "Bitcoin sent",
-        successAmount = "25,000 sat",
-        onDone = {},
-        sent = SentPayment(
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        SendStatusBlock(
+            phase = SendStatusPhase.Sent,
             sentAtMillis = NOW - sentMinutesAgo * MINUTE,
             expectedWaitMillis = 10 * MINUTE,
             landedHeight = landedHeight,
-            recipient = TransactionDisplay.middleTruncated(ADDRESS),
-            facts = listOf("Network fee" to "705 sat", "Total" to "25,705 sat"),
             nowMillis = NOW,
-        ),
-    )
+        )
+        SendFactsLine(fee = "705 sat", total = "25,705 sat", modifier = Modifier.padding(top = 32.dp))
+    }
 }
 
 @PreviewTest
-@Preview(name = "send-sent", widthDp = 390, heightDp = 860, showBackground = true)
-@Preview(name = "send-sent-dark", widthDp = 390, heightDp = 861, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "send-sent", widthDp = 390, heightDp = 320, showBackground = true)
+@Preview(name = "send-sent-dark", widthDp = 390, heightDp = 321, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun sendSentScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = null) }
+    Frame { Sent(landedHeight = null) }
 }
 
 @PreviewTest
-@Preview(name = "send-sent-late", widthDp = 390, heightDp = 862, showBackground = true)
+@Preview(name = "send-sent-late", widthDp = 390, heightDp = 322, showBackground = true)
 @Composable
 fun sendSentLateScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = null, sentMinutesAgo = 26) }
+    Frame { Sent(landedHeight = null, sentMinutesAgo = 26) }
 }
 
 @PreviewTest
-@Preview(name = "send-landed", widthDp = 390, heightDp = 863, showBackground = true)
+@Preview(name = "send-landed", widthDp = 390, heightDp = 323, showBackground = true)
 @Composable
 fun sendLandedScreenshot() {
-    Frame(padded = false) { Sent(landedHeight = 978_930L) }
+    Frame { Sent(landedHeight = 978_930L) }
 }
 
 // endregion
@@ -336,7 +344,97 @@ fun vaultSettledScreenshot() {
     Frame(padded = false) { Vault(VaultStatus.Stage.MovedOut, tip = TIP + 4) }
 }
 
+/** Not Enough to Move In: the sheet's body on the sheet's own surface. */
+@PreviewTest
+@Preview(name = "vault-shortfall", widthDp = 390, heightDp = 420, showBackground = true)
+@Preview(name = "vault-shortfall-dark", widthDp = 390, heightDp = 421, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "vault-shortfall-large-text", widthDp = 390, heightDp = 760, fontScale = 2f, showBackground = true)
+@Composable
+fun vaultShortfallScreenshot() {
+    Sheet {
+        VaultShortfallContent(
+            shortfall = VaultShortfall(least = 10_000L, held = 7_420L, moveInFee = 612L),
+            useBitcoinSymbol = false,
+            onReceive = {},
+        )
+    }
+}
+
+/** A move out's finish with Espresso's check under it, still reading their list. */
+@PreviewTest
+@Preview(name = "vault-finish-espresso", widthDp = 390, heightDp = 1109, showBackground = true)
+@Preview(name = "vault-finish-espresso-dark", widthDp = 390, heightDp = 1110, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun vaultFinishEspressoScreenshot() {
+    Frame(padded = false) {
+        VaultView(
+            status = VaultSamples.status(VaultStatus.Stage.MovingOut, NOW),
+            notice = null,
+            explorerUrl = "https://mempool.space",
+            publicListUrl = null,
+            useBitcoinSymbol = false,
+            onClose = {},
+            onMoveOut = {},
+            onCancel = {},
+            onDone = {},
+            onCopyTransactionId = {},
+            onOpenLink = {},
+            blocks = SampleActivityData.blocks(NOW, TIP),
+            espressoCheck = { EspressoCheckSection(state = EspressoChecks.State.Looking, useBitcoinSymbol = false) },
+            nowMillis = { NOW },
+            cardNowMillis = NOW,
+        )
+    }
+}
+
+/** Deposit L-BTC directly: the Liquid vault's address, as the sheet shows it. */
+@PreviewTest
+@Preview(name = "shrincs-direct-deposit", widthDp = 390, heightDp = 560, showBackground = true)
+@Preview(name = "shrincs-direct-deposit-dark", widthDp = 390, heightDp = 561, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun shrincsDirectDepositScreenshot() {
+    Sheet {
+        ShrincsDirectDepositContent(
+            address = ShrincsVaultState.testnetSample.address,
+            isMainnet = false,
+            onCopy = {},
+        )
+    }
+}
+
+/** The finished move's timeline opened, with Blockstream's Statistics for nerds open. */
+@PreviewTest
+@Preview(name = "shrincs-timeline-stats", widthDp = 390, heightDp = 1500, showBackground = true)
+@Preview(name = "shrincs-timeline-stats-dark", widthDp = 390, heightDp = 1501, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Composable
+fun shrincsTimelineStatsScreenshot() {
+    Frame {
+        ShrincsMoveTimelineCard(
+            timeline = ShrincsMoveTimeline.sample(now = NOW),
+            check = BlockstreamEsploraCheck.liveTestnetSample,
+            isLive = false,
+            costMwu = 26_388_706L,
+            signingMs = 38L,
+            leafIndex = 1,
+            startsOpen = true,
+            statsStartOpen = true,
+            // Times in one zone and clock, whatever the computer drawing them.
+            dates = DateDisplay(locale = Locale.US, uses24HourClock = false, zone = ZoneOffset.UTC),
+        )
+    }
+}
+
 // endregion
+
+/** A sheet's body, at the top of the compact sheet's surface. */
+@Composable
+private fun Sheet(content: @Composable () -> Unit) {
+    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+        Surface(modifier = Modifier.fillMaxSize(), color = CashuTheme.colors.compactSheetContainer) {
+            Box(modifier = Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) { content() }
+        }
+    }
+}
 
 @Composable
 private fun Frame(padded: Boolean = true, content: @Composable () -> Unit) {

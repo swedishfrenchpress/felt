@@ -3,6 +3,8 @@ package com.swedishfrenchpress.felt.ui.settings
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +43,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -48,7 +52,9 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.CashuTextField
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNoticeHost
@@ -59,17 +65,21 @@ import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.quietSpec
 
 internal object ServerCopy {
     const val Explanation = "felt asks this server about your addresses. Use your own server for more privacy."
     const val Unreachable = "Couldn't connect to this server"
+    const val Saved = "Saved"
 }
 
 /**
  * Settings, Server: the Esplora server the wallet asks about its addresses.
  * A custom URL is checked before it is saved, and "Use default" puts the
  * network's own server back. The network's public servers are offered by
- * name in a menu at the end of the field.
+ * name in a menu at the end of the field. The check's answer is said on the
+ * line under the field: "Saved" in the quiet ink, with the success buzz, or
+ * why it could not be saved, with the error buzz (iOS `ServerSettingsView`).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,6 +95,8 @@ fun ServerScreen(
     var url by remember(settings.serverUrl) { mutableStateOf(settings.serverUrl) }
     var checking by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf(false) }
+    val haptics = rememberWalletHaptics()
 
     var publicServersOpen by remember { mutableStateOf(false) }
 
@@ -94,14 +106,22 @@ fun ServerScreen(
     val saveAddress: (String) -> Unit = saveAddress@{ address ->
         val wanted = address.trim().trimEnd('/')
         if (wanted.isEmpty() || wanted == settings.serverUrl || checking) return@saveAddress
+        haptics.perform(WalletHaptic.Selection)
         keyboardController?.hide()
         checking = true
         error = null
+        saved = false
         scope.launch {
             try {
                 // The network's own address is its default, not a custom one.
                 val custom = wanted.takeUnless { it == settings.network.defaultServerUrl }
-                if (!walletManager.setServer(custom)) error = ServerCopy.Unreachable
+                if (walletManager.setServer(custom)) {
+                    haptics.perform(WalletHaptic.Success)
+                    saved = true
+                } else {
+                    haptics.perform(WalletHaptic.Error)
+                    error = ServerCopy.Unreachable
+                }
             } finally {
                 checking = false
             }
@@ -140,6 +160,7 @@ fun ServerScreen(
                 onValueChange = {
                     url = it
                     error = null
+                    saved = false
                 },
                 modifier = Modifier
                     .fillMaxWidth()
@@ -205,13 +226,21 @@ fun ServerScreen(
             )
             // The line the check's answer is said on is always there, so an
             // answer landing seconds after Save never moves Save.
-            InlineNoticeHost(
-                text = error,
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable),
-                contentModifier = Modifier.padding(top = CashuTheme.spacing.snug),
-                severity = NoticeSeverity.Error,
-                reservesLine = true,
-            )
+            Box(modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable)) {
+                InlineNoticeHost(
+                    text = error,
+                    contentModifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                    severity = NoticeSeverity.Error,
+                    reservesLine = true,
+                )
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = saved && error == null,
+                    enter = fadeIn(quietSpec()),
+                    exit = fadeOut(quietSpec()),
+                ) {
+                    ServerSavedLine()
+                }
+            }
             SettingsFooterText(ServerCopy.Explanation)
             Column(
                 modifier = Modifier
@@ -232,8 +261,12 @@ fun ServerScreen(
                     context = TextButtonContext.Screen,
                     text = "Use default",
                     onClick = {
+                        haptics.perform(WalletHaptic.Selection)
                         error = null
-                        scope.launch { walletManager.setServer(null) }
+                        scope.launch {
+                            walletManager.setServer(null)
+                            saved = true
+                        }
                     },
                     enabled = !settings.usesDefaultServer && !checking,
                     modifier = Modifier.testTag(UiTestTags.ServerUseDefault),
@@ -241,4 +274,21 @@ fun ServerScreen(
             }
         }
     }
+}
+
+/**
+ * "Saved", on the line under the server's field: the quiet ink and no
+ * glyph, as the words carry it. Said aloud when it appears.
+ */
+@Composable
+internal fun ServerSavedLine(modifier: Modifier = Modifier) {
+    Text(
+        text = ServerCopy.Saved,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = modifier
+            .padding(top = CashuTheme.spacing.snug)
+            .testTag(UiTestTags.ServerSaved)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+    )
 }

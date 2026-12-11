@@ -81,4 +81,46 @@ class ShrincsFinishTest {
             }
         }
     }
+
+    // region Mainnet, through SideSwap
+
+    private val mainnet = ShrincsVaultState.mainnetSample
+
+    @Test
+    fun aMoveOutOnMainnetFinishesAtItsLiquidBlockWhileSideSwapPays() {
+        assertFalse(ShrincsFinish.reached(Stage.Confirming(path), answered = true, heldMoveIn = false, inLiquidBlockOnMainnet = false))
+        assertTrue(ShrincsFinish.reached(Stage.Confirming(path), answered = false, heldMoveIn = false, inLiquidBlockOnMainnet = true))
+        // Still on its way: worth telling when SideSwap pays.
+        assertTrue(ShrincsFinish.stillOnItsWay(Stage.Confirming(path)))
+        val words = ShrincsFinish.words(mainnet.copy(stage = Stage.Confirming(path)), sats, shownSats = 47_000)
+        assertEquals("${sats(47_000)} on its way to your Bitcoin wallet", words.amountLine)
+        assertEquals("Nothing left for you to do. SideSwap is sending your bitcoin, and felt will tell you when it lands.", words.line)
+    }
+
+    @Test
+    fun aMoveOutOnMainnetEndsWithWhatSideSwapPaid() {
+        val words = ShrincsFinish.words(mainnet.copy(stage = Stage.Confirmed(path), btcPayoutSats = 46_100), sats, shownSats = 47_000)
+        assertEquals("${sats(46_100)} back in your Bitcoin wallet", words.amountLine)
+        assertEquals("Nothing left for you to do. It is confirming on the Bitcoin network and will show in your balance shortly.", words.line)
+    }
+
+    @Test
+    fun aMoveInOnMainnetWaitsForSideSwap() {
+        val words = ShrincsFinish.words(mainnet.copy(stage = Stage.Funding, amountSats = 0), sats, comingInSats = 40_000)
+        assertEquals("${sats(40_000)} on its way into the vault", words.amountLine)
+        assertEquals("Nothing left for you to do. It locks into the vault once SideSwap sends it to Liquid.", words.line)
+    }
+
+    @Test
+    fun theVaultsFactsOnMainnetSayTheSwapAndThePhone() {
+        val titles = shrincsFacts(mainnet).map { it.title }
+        assertEquals(
+            listOf("Reusable vault address", "Two paths, one public key", "Automatic swap on Liquid Mainnet", "Each move is followed on this phone"),
+            titles,
+        )
+        assertEquals(3, shrincsFacts(base).size)
+        for (fact in shrincsFacts(mainnet)) assertFalse(fact.detail, (fact.title + fact.detail).any { it in "·•→←↗[]" })
+    }
+
+    // endregion
 }

@@ -1,5 +1,9 @@
 package com.swedishfrenchpress.felt.ui.home
 
+import com.swedishfrenchpress.felt.Core.WalletState
+import com.swedishfrenchpress.felt.Models.TransactionStatus
+import com.swedishfrenchpress.felt.Models.TransactionType
+import com.swedishfrenchpress.felt.Models.WalletTransaction
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
@@ -141,6 +145,50 @@ class HomeArrivalLedgerTest {
             HomeBeat(landed, 2_500L, emptyList()),
             ledger.takeBeat(),
         )
+    }
+
+    @Test
+    fun `a payment the Receive tab watched land is not replayed on home`() {
+        val ledger = loaded(HomePresence.Covered)
+        ledger.update(landed, loaded = true)
+        val watched = HomeReceipt(2_500, homeOwned = false)
+        assertEquals("Receive already buzzed for it", emptyList<HomeReceipt>(), ledger.receive(watched))
+
+        ledger.setPresence(HomePresence.OnScreen)
+        assertEquals(
+            "the rows and balance move, with no +N",
+            HomeBeat(landed, 0L, emptyList()),
+            ledger.takeBeat(),
+        )
+    }
+
+    @Test
+    fun `a watched payment landing on screen plays its plus N without a second buzz`() {
+        val ledger = loaded(HomePresence.OnScreen)
+        val watched = HomeReceipt(2_500, homeOwned = false)
+        assertEquals(emptyList<HomeReceipt>(), ledger.receive(watched))
+        ledger.update(landed, loaded = true)
+        assertEquals(HomeBeat(landed, 2_500L, emptyList()), ledger.takeBeat())
+    }
+
+    @Test
+    fun `a vault move back is no row a receipt waits for`() {
+        fun row(id: String) = WalletTransaction(
+            id = id, amount = 2_500, type = TransactionType.Incoming, dateEpochMillis = 1L,
+            status = TransactionStatus.Completed,
+        )
+        val wallet = WalletState(balance = 3_500, transactions = listOf(row("move-back"), row("old")))
+        val rows = wallet.liveRecentRows()
+        val moveBack = wallet.homeSnapshot(rows) { it.id == "move-back" }
+        assertEquals(listOf(false, true), moveBack.rows.map { it.isIncoming })
+
+        // The move back confirms in the same sync as a payment received.
+        val ledger = HomeArrivalLedger(HomePresence.OnScreen).apply {
+            update(snapshot(listOf("old" to true), sats = 1_000), loaded = true)
+        }
+        ledger.receive(paid)
+        ledger.update(moveBack, loaded = true)
+        assertTrue("still waiting for the received payment's row", ledger.isAwaitingRow)
     }
 
     @Test

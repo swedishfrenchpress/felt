@@ -198,6 +198,11 @@ data class VaultState(
     /** What moving back would cost now, in sat, once the going fees are known. */
     val feeEstimate: Long? = null,
     /**
+     * About what the payment that moves bitcoin in pays the network, at the
+     * speed Send starts on. Null until the fee rates are known.
+     */
+    val moveInFee: Long? = null,
+    /**
      * Addresses of this wallet's vaults that were seen used while the app
      * ran. A vault is used once: a payment still on its way to one of them
      * (typed before the wallet's history showed it used) is refused.
@@ -208,6 +213,12 @@ data class VaultState(
      * it has found the spend. Null when no search was run, or it was stopped.
      */
     val search: VaultSearchBoard? = null,
+    /**
+     * Every payment into or out of one of this wallet's vaults, by
+     * transaction ID: the vault in use and every one used before it, found
+     * again from the words after a restore. See [move].
+     */
+    val moves: Map<String, VaultMove> = emptyMap(),
 ) {
     /**
      * The least worth moving in: it has to be worth the fee of moving it
@@ -217,11 +228,26 @@ data class VaultState(
         get() = maxOf(VaultManager.LEAST_AMOUNT, (feeEstimate ?: 0L) * 3)
 
     /**
+     * What the wallet has to hold before it can move in: the least the vault
+     * takes, and the fee of the payment that moves it in.
+     */
+    val amountNeededToMoveIn: Long
+        get() = minimumAmount + (moveInFee ?: 0L)
+
+    /**
      * The wallet's own records were read and show no payment into the
      * current vault. Until then nothing is known, and nothing may be paid in.
      */
     val isKnownEmpty: Boolean
         get() = emptyAt != null
+
+    /**
+     * The search for the vault's spend is running. The phone stops it when
+     * it sleeps, so felt keeps the phone awake until the search ends,
+     * wherever the person is in the app (iOS turns off the idle timer).
+     */
+    val isSearching: Boolean
+        get() = status?.stage is VaultStatus.Stage.Opening && search?.isFound != true
 
     /**
      * The address to pay to move bitcoin in. Null while the vault holds

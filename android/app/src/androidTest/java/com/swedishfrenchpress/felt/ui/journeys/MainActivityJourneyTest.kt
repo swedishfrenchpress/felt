@@ -1,10 +1,14 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.junit4.accessibility.enableAccessibilityChecks
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.hasNoClickAction
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.test.Compatibility
@@ -51,6 +55,42 @@ class MainActivityJourneyTest {
         assertFalse(app.container.walletManager.state.value.needsOnboarding)
     }
 
+    /**
+     * The words someone writes down are the wallet's words: Back then Create,
+     * or the screen rebuilt as a light/dark switch rebuilds it, shows the same
+     * twelve, and the wallet sealed has them.
+     */
+    @Test
+    fun theSeedWordsStayTheSameThroughOnboarding() {
+        // A second Create that made a new seed would get the second one.
+        val app = launch(FixtureMode.EmptyWallet) { engine ->
+            engine.mnemonicsToGenerate += "legal winner thank year wave sausage worth useful legal winner thank yellow"
+            engine.mnemonicsToGenerate += "letter advice cage absurd amount doctor acoustic avoid letter advice cage above"
+        }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapTag(UiTestTags.CreateWallet)
+        val written = robot.shownSeedWords()
+        assertEquals("legal winner thank year wave sausage worth useful legal winner thank yellow", written.joinToString(" "))
+
+        robot.tapDescription("Back")
+            .tapTag(UiTestTags.CreateWallet)
+        assertEquals("Back, then Create, shows the same words", written, robot.shownSeedWords())
+
+        app.scenario.recreate()
+        assertEquals("a rebuilt screen shows the same words", written, robot.shownSeedWords())
+
+        robot.awaitEnabledTag(UiTestTags.SeedSaved)
+            .tapTag(UiTestTags.SeedSaved)
+            .awaitTag("onboarding-hold-to-seal")
+        compose.onNodeWithTag("onboarding-hold-to-seal", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        robot.awaitEnabledTag(UiTestTags.OpenRestoredWallet)
+            .tapTag(UiTestTags.OpenRestoredWallet)
+            .awaitTag(UiTestTags.WalletScreen)
+        assertEquals("the wallet sealed has the words written down", written.joinToString(" "), app.engine.mnemonic)
+    }
+
     @Test
     fun restoreFromOnboardingShowsWhatItFoundThenOpensTheWallet() {
         val app = launch(FixtureMode.EmptyWallet) { engine ->
@@ -62,9 +102,9 @@ class MainActivityJourneyTest {
             .tapText("Use Seed Phrase")
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
-            .awaitText("Wallet restored.")
-            .awaitText("Your wallet is ready.")
-            .awaitDescription("Balance: 21,000 sats")
+            .awaitText("Wallet restored")
+            .awaitText("Your bitcoin is back.")
+            .awaitDescription("21,000 sats")
         assertEquals(1, app.engine.fullScanCount)
         assertEquals(FakeWalletEngine.TEST_MNEMONIC, app.engine.mnemonic)
         // Onboarding is not over until the wallet is opened.
@@ -86,7 +126,7 @@ class MainActivityJourneyTest {
             .tapText("Use Seed Phrase")
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
-            .awaitText("Wallet restored.")
+            .awaitText("Wallet restored")
             .awaitText("No bitcoin found for this seed phrase.")
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
@@ -103,7 +143,7 @@ class MainActivityJourneyTest {
             .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
             .tapText("Continue")
             .awaitText("Looking for your bitcoin")
-            .awaitText("Couldn't reach the server", substring = true)
+            .awaitText("Couldn't reach the server")
             .assertTagDoesNotExist(UiTestTags.OpenRestoredWallet)
         assertEquals(0, app.engine.fullScanCount)
         // The wallet is installed but onboarding is not over until it has looked.
@@ -111,9 +151,29 @@ class MainActivityJourneyTest {
 
         compose.runOnIdle { app.engine.serverReachable = true }
         robot.tapText("Try Again")
-            .awaitText("Wallet restored.")
+            .awaitText("Wallet restored")
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
+        assertEquals(1, app.engine.fullScanCount)
+    }
+
+    /** iOS offers Back beside Try Again: the words are still there to check. */
+    @Test
+    fun restoreThatCannotReachTheServerCanGoBackToTheWords() {
+        val app = launch(FixtureMode.EmptyWallet) { it.serverReachable = false }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapText("Restore Wallet")
+            .tapText("Use Seed Phrase")
+            .enterSeedPhrase(FakeWalletEngine.TEST_MNEMONIC)
+            .tapText("Continue")
+            .awaitText("Try Again")
+            .tapDescription("Back")
+            .awaitText("Enter your 12 words")
+
+        compose.runOnIdle { app.engine.serverReachable = true }
+        robot.tapText("Continue")
+            .awaitText("Wallet restored")
         assertEquals(1, app.engine.fullScanCount)
     }
 
@@ -129,10 +189,11 @@ class MainActivityJourneyTest {
             .awaitText("Share")
             .tapTab(Routes.SEND)
             .awaitTag(UiTestTags.SendScreen)
-            // Nothing to spend: the empty block stands where the keypad would,
-            // with nothing to continue with.
+            // Nothing to spend: the empty block stands in for the window, and
+            // with nothing to send no address is asked for.
             .awaitTag(UiTestTags.SendEmptyState)
         compose.onAllNodesWithTag(UiTestTags.SendContinue, useUnmergedTree = true).assertCountEquals(0)
+        compose.onAllNodesWithTag(UiTestTags.SendEnterAddress, useUnmergedTree = true).assertCountEquals(0)
         robot.tapTab(Routes.HOME)
             .awaitTag(UiTestTags.WalletScreen)
             .tapTab(Routes.SEND)
@@ -185,30 +246,39 @@ class MainActivityJourneyTest {
     }
 
     @Test
-    fun bitcoinLinkWithoutAmountPinsItsAddressOnTheSendTab() {
+    fun bitcoinLinkWithoutAmountTurnsTheSendTabToTheAmount() {
         launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:${AppTestFixture.RecipientAddress}")
 
         robot.awaitTag(UiTestTags.SendScreen)
-            .awaitTag(UiTestTags.SendRecipient)
+            // Handed in from outside, the address is not held: the page is
+            // the amount at once, with nothing over it.
+            .awaitTag(UiTestTags.SendContinue)
             .awaitDescription("Recipient ${AppTestFixture.RecipientAddress}")
-            // The address is set; what is missing is the amount.
             .assertTagDoesNotExist(UiTestTags.SendSheet)
-            .tapDescription("Remove address")
+        // The recipient is read, not pressed: Back is the one way back.
+        compose.onNodeWithTag(UiTestTags.SendRecipient, useUnmergedTree = true).assert(hasNoClickAction())
+        robot.tapTag(UiTestTags.SendBack)
+            .awaitTag(UiTestTags.SendEnterAddress)
             .assertTagDoesNotExist(UiTestTags.SendRecipient)
     }
 
     @Test
-    fun bitcoinLinkWithAnAmountOpensTheReview() {
+    fun bitcoinLinkWithAnAmountTurnsTheSendTabToTheReview() {
         launch(
             FixtureMode.FundedWithHistory,
             deepLink = "bitcoin:${AppTestFixture.RecipientAddress}?amount=0.00012",
         )
 
-        robot.awaitTag(UiTestTags.SendSheet)
-            .awaitTag(UiTestTags.SendPaymentSubmit)
+        robot.awaitTag(UiTestTags.SendPaymentSubmit)
             .awaitText("Send ₿12,000")
-            .awaitText("Network fee")
-            .awaitText("Total")
+            .awaitTag(UiTestTags.SendFeeSpeeds)
+            // The review shows what is still to decide: no total, no fee row.
+            .assertTextDoesNotExist("Total")
+            .assertTagDoesNotExist(UiTestTags.SendSheet)
+            // Back from it is the keypad, with the link's amount on it.
+            .tapTag(UiTestTags.SendBack)
+            .awaitTag(UiTestTags.SendContinue)
+            .awaitDescription("Send amount: 12,000 sats")
     }
 
     @Test
@@ -216,32 +286,23 @@ class MainActivityJourneyTest {
         val signetAddress = FakeAddresses.receive(BitcoinNetwork.Signet, 7)
         launch(FixtureMode.FundedWithHistory, deepLink = "bitcoin:$signetAddress")
 
-        robot.awaitText("This address is for a different Bitcoin network")
+        robot.awaitText("This address is for a test network. This wallet is on Bitcoin mainnet.")
             .assertTagDoesNotExist(UiTestTags.SendSheet)
             .assertTagDoesNotExist(UiTestTags.SendRecipient)
     }
 
+    /** There is one scanner, the Send tab's block: Scan on the Wallet tab goes there. */
     @Test
-    fun scannerCanCloseAfterCameraPermissionDenyAndAllow() {
-        launch(FixtureMode.Seeded)
+    fun walletScanGoesToTheSendTabsBlock() {
+        launch(FixtureMode.FundedWithHistory)
 
         robot.awaitTag(UiTestTags.WalletScreen)
             .tapTag(UiTestTags.WalletScan)
-            .awaitTag(UiTestTags.ScannerRoot)
-            .awaitText("Scan QR Code")
-            .awaitText("Camera Access Needed")
-            .awaitDescription("Close")
-            .tapDescription("Close")
-            .awaitTag(UiTestTags.WalletScreen)
-            .tapTag(UiTestTags.WalletScan)
-            .awaitTag(UiTestTags.ScannerRoot)
-            .awaitText("Scan QR Code")
-            .awaitText("Camera Access Needed")
-            .tapText("Allow Camera")
-            .awaitText("Camera Ready")
-            .awaitDescription("Close")
-            .tapDescription("Close")
-            .awaitTag(UiTestTags.WalletScreen)
+            .awaitTag(UiTestTags.SendScreen)
+            .awaitTag(UiTestTags.SendWindow)
+            .awaitTag(UiTestTags.SendPaste)
+            .awaitTag(UiTestTags.SendEnterAddress)
+            .awaitText("Scan a code or paste an address")
     }
 
     @Test

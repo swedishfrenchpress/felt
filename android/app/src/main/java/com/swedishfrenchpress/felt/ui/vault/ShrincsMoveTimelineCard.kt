@@ -47,11 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -81,13 +79,18 @@ import com.swedishfrenchpress.felt.Core.Shrincs.BlockstreamEsploraCheck
 import com.swedishfrenchpress.felt.Core.Shrincs.LiquidNetwork
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsMoveTimeline
 import com.swedishfrenchpress.felt.Core.DateDisplay
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.runtime.saveable.rememberSaveable
+import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.Core.RailStamp
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
-import androidx.compose.material3.ButtonDefaults
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
+import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -100,10 +103,9 @@ object ShrincsTimelineTags {
     const val HEADER = "shrincs-move-timeline-header"
     const val EXPLORER = "shrincs-move-timeline-explorer"
     const val LOOK_AGAIN = "blockstream-look-again"
+    const val SIDESWAP_CONTACT = "sideswap-contact"
+    const val SIDESWAP_NOTE = "shrincs-move-timeline-sideswap-note"
 }
-
-/** Where a step is, for the rail's cell. */
-internal enum class ShrincsRailMark { Future, Running, Done, Failed }
 
 /** How long a finished timeline stays open before it folds. */
 private const val FOLD_HOLD_MS = 1_600L
@@ -120,9 +122,11 @@ private val CardShape = RoundedCornerShape(16.dp)
  * The whole route is drawn from the start, faint, and fills in. Each step is
  * a cell on a rail: faint while it is still to come, four small cells
  * lighting in turn while it runs, solid once it is done. A finished step
- * draws its stretch of the rail down to the next. The step that confirms the
- * move lights the found colour. Each step keeps how long it took, so the
- * finished timeline reads like a receipt.
+ * draws its stretch of the rail down to the next. Liquid's block and, on
+ * mainnet, SideSwap's payout light the found colour. SideSwap's two steps are
+ * marked with an asterisk, and a note under the rail says whose they are.
+ * Each step keeps how long it took, so the finished timeline reads like a
+ * receipt.
  *
  * On the vault screen the card arrives open as felt first asks Blockstream
  * about the spend, and folds to one line once the move is done. A tap on its
@@ -144,6 +148,18 @@ fun ShrincsMoveTimelineCard(
     isLooking: Boolean = false,
     /** Asks Blockstream again, offered while it could not be reached. Null: not offered. */
     onLookAgain: (() -> Unit)? = null,
+    /** For the fee in Statistics for nerds. */
+    useBitcoinSymbol: Boolean = false,
+    /** What this phone measured of the spend, for Statistics for nerds: the BitMachine's cost, the signer's time and the leaf. */
+    costMwu: Long? = null,
+    signingMs: Long? = null,
+    leafIndex: Int? = null,
+    /** A finished card open from the start, for a catalog page or a still. */
+    startsOpen: Boolean = false,
+    /** Statistics for nerds open from the start, for a catalog page or a still. */
+    statsStartOpen: Boolean = false,
+    /** How dates and clock times are written; null follows the phone. A still passes a fixed zone. */
+    dates: DateDisplay? = null,
 ) {
     val reduceMotion = rememberReducedMotion()
     val haptics = rememberWalletHaptics()
@@ -153,7 +169,7 @@ fun ShrincsMoveTimelineCard(
     val startsDone = remember(timeline.txid) {
         timeline.isFinished && (!isLive || (timeline.finishedAt?.let { opened - it > 2_000 } ?: false))
     }
-    var folded by remember(timeline.txid) { mutableStateOf(startsDone) }
+    var folded by remember(timeline.txid) { mutableStateOf(startsDone && !startsOpen) }
     // The finished words are in the title: from the moment it folds.
     var settled by remember(timeline.txid) { mutableStateOf(startsDone) }
     // How many of the five witness checks are shown as passed so far.
@@ -164,9 +180,9 @@ fun ShrincsMoveTimelineCard(
 
     // The clocks move on once a second while anything runs.
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(timeline.isFinished) {
+    LaunchedEffect(timeline.hasEnded) {
         now = System.currentTimeMillis()
-        while (!timeline.isFinished) {
+        while (!timeline.hasEnded) {
             delay(1_000 - System.currentTimeMillis() % 1_000)
             now = System.currentTimeMillis()
         }
@@ -252,6 +268,7 @@ fun ShrincsMoveTimelineCard(
             ) {
                 Rail(
                     timeline = timeline,
+                    fixedDates = dates,
                     check = check,
                     ticked = ticked,
                     witnessCount = witnessCount,
@@ -262,11 +279,33 @@ fun ShrincsMoveTimelineCard(
                     isLooking = isLooking,
                     onLookAgain = onLookAgain,
                 )
-                if (settled) {
-                    ExplorerLink(
-                        url = check?.explorerUrl ?: network.explorerTransactionUrl(timeline.txid),
-                        modifier = Modifier.padding(top = 14.dp),
+                if (timeline.swap) {
+                    // Whose the asterisked steps are: SideSwap's, not Blockstream's.
+                    Text(
+                        "*" + ShrincsMoveTimeline.SIDESWAP_NOTE,
+                        style = CashuTheme.type.metadata,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .padding(top = 14.dp)
+                            .semantics { contentDescription = ShrincsMoveTimeline.SIDESWAP_NOTE }
+                            .testTag(ShrincsTimelineTags.SIDESWAP_NOTE),
                     )
+                }
+                if (settled) {
+                    Column(Modifier.padding(top = 14.dp)) {
+                        if (check != null) {
+                            BlockstreamNerdStats(
+                                check = check,
+                                useBitcoinSymbol = useBitcoinSymbol,
+                                costMwu = costMwu,
+                                signingMs = signingMs,
+                                leafIndex = leafIndex,
+                                startsOpen = statsStartOpen,
+                                fixedDates = dates,
+                            )
+                        }
+                        ExplorerLink(url = check?.explorerUrl ?: network.explorerTransactionUrl(timeline.txid))
+                    }
                 }
             }
         }
@@ -317,7 +356,7 @@ private fun Header(
         ) {
             Row {
                 Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) {
-                    Canvas(Modifier.size(12.dp)) { cell(if (passedAll) found else failed) }
+                    Canvas(Modifier.size(12.dp)) { railCell(if (passedAll) found else failed) }
                 }
                 Spacer(Modifier.width(12.dp))
             }
@@ -362,19 +401,19 @@ private fun Header(
 
 // region The rail
 
-private data class RailRow(val step: ShrincsMoveTimeline.Step, val mark: ShrincsRailMark)
+private data class RailRow(val step: ShrincsMoveTimeline.Step, val mark: RailMark)
 
 /**
  * When a step happened by the clock: when it landed, or since when it has
  * run. None for a step still to come or one not seen happening.
  */
-internal fun railMoment(timeline: ShrincsMoveTimeline, step: ShrincsMoveTimeline.Step, mark: ShrincsRailMark): RailStamp.Moment? {
+internal fun railMoment(timeline: ShrincsMoveTimeline, step: ShrincsMoveTimeline.Step, mark: RailMark): RailStamp.Moment? {
     if (!timeline.showsTime(step)) return null
     return when (mark) {
-        ShrincsRailMark.Done, ShrincsRailMark.Failed -> step.end?.let { RailStamp.Moment(it, since = false) }
-        ShrincsRailMark.Running ->
+        RailMark.Done, RailMark.Failed -> step.end?.let { RailStamp.Moment(it, since = false) }
+        RailMark.Running ->
             if (step.kind == ShrincsMoveTimeline.Kind.Checks) null else step.start?.let { RailStamp.Moment(it, since = true) }
-        ShrincsRailMark.Future -> null
+        RailMark.Future -> null
     }
 }
 
@@ -382,39 +421,47 @@ internal fun railMoment(timeline: ShrincsMoveTimeline, step: ShrincsMoveTimeline
  * Each step's mark. The checks run while they tick in, and nothing after
  * them starts until the last one has landed.
  */
-internal fun railMarks(timeline: ShrincsMoveTimeline, ticked: Int, witnessCount: Int): List<ShrincsRailMark> {
+internal fun railMarks(timeline: ShrincsMoveTimeline, ticked: Int, witnessCount: Int): List<RailMark> {
     var checksShownDone = false
     return timeline.steps.map { step ->
         when (step.kind) {
             ShrincsMoveTimeline.Kind.Checks -> when {
-                timeline.seenAt == null -> ShrincsRailMark.Future
-                ticked < witnessCount -> ShrincsRailMark.Running
+                timeline.seenAt == null -> RailMark.Future
+                ticked < witnessCount -> RailMark.Running
                 else -> {
                     checksShownDone = true
-                    if (timeline.witnessFailures > 0) ShrincsRailMark.Failed else ShrincsRailMark.Done
+                    if (timeline.witnessFailures > 0) RailMark.Failed else RailMark.Done
                 }
             }
             ShrincsMoveTimeline.Kind.Sent, ShrincsMoveTimeline.Kind.Seen -> when {
-                step.isDone -> ShrincsRailMark.Done
-                step.isRunning -> ShrincsRailMark.Running
-                else -> ShrincsRailMark.Future
+                step.isDone -> RailMark.Done
+                step.isRunning -> RailMark.Running
+                else -> RailMark.Future
             }
             else -> when {
-                !checksShownDone -> if (step.isDone && timeline.seenAt == null) ShrincsRailMark.Done else ShrincsRailMark.Future
-                step.isDone -> ShrincsRailMark.Done
-                step.isRunning -> ShrincsRailMark.Running
-                else -> ShrincsRailMark.Future
+                // SideSwap said it will not pay out: a failed step, with the
+                // same way to SideSwap's support as a late one.
+                step.kind == ShrincsMoveTimeline.Kind.Payout && timeline.sideSwapFailed -> RailMark.Failed
+                !checksShownDone -> if (step.isDone && timeline.seenAt == null) RailMark.Done else RailMark.Future
+                step.isDone -> RailMark.Done
+                step.isRunning -> RailMark.Running
+                else -> RailMark.Future
             }
         }
     }
 }
 
-/** The step that lights the found colour: Liquid's block, which confirms the move. */
-private fun lights(kind: ShrincsMoveTimeline.Kind) = kind == ShrincsMoveTimeline.Kind.Block
+/** The steps that light the found colour: Liquid's block, which confirms the move, and SideSwap's payout. */
+private fun lights(kind: ShrincsMoveTimeline.Kind) = kind == ShrincsMoveTimeline.Kind.Block || kind == ShrincsMoveTimeline.Kind.Payout
+
+/** The step's title, SideSwap's marked with an asterisk. */
+internal fun railTitle(timeline: ShrincsMoveTimeline, kind: ShrincsMoveTimeline.Kind): String =
+    timeline.stepTitle(kind) + if (kind.isSideSwap) "*" else ""
 
 @Composable
 private fun Rail(
     timeline: ShrincsMoveTimeline,
+    fixedDates: DateDisplay?,
     check: BlockstreamEsploraCheck?,
     ticked: Int,
     witnessCount: Int,
@@ -426,15 +473,18 @@ private fun Rail(
     onLookAgain: (() -> Unit)?,
 ) {
     val rows = timeline.steps.zip(railMarks(timeline, ticked, witnessCount)) { step, mark -> RailRow(step, mark) }
+    val contactSideSwap = rememberContactSideSwap(timeline.sideSwapOrderId)
     // Written in the phone's region and on its clock; redrawn when the clock setting changes.
     val clock = DateDisplay.systemUses24HourClock
-    val dates = remember(clock) { DateDisplay() }
+    val dates = fixedDates ?: remember(clock) { DateDisplay() }
     val stamps = RailStamp.stamps(rows.map { railMoment(timeline, it.step, it.mark) }, now, dates)
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         rows.forEachIndexed { index, row ->
             val line = stepLine(timeline, row, check, ticked, blockstreamUnreachable, lastBlockMillis, now)
             val offersLookAgain = row.step.kind == ShrincsMoveTimeline.Kind.Seen &&
-                row.mark == ShrincsRailMark.Running && blockstreamUnreachable
+                row.mark == RailMark.Running && blockstreamUnreachable
+            val offersContact = (row.mark == RailMark.Running || row.mark == RailMark.Failed) &&
+                timeline.offersSideSwapContact(row.step.kind, now)
             RailRowView(
                 timeline = timeline,
                 row = row,
@@ -446,8 +496,11 @@ private fun Rail(
                 isLast = index == rows.lastIndex,
                 now = now,
                 reduceMotion = reduceMotion,
-                lookAgain = if (offersLookAgain) onLookAgain else null,
-                isLooking = isLooking,
+                action = when {
+                    offersContact -> RailAction(ShrincsMoveTimeline.CONTACT_SIDESWAP, ShrincsTimelineTags.SIDESWAP_CONTACT, isBusy = false, run = contactSideSwap)
+                    offersLookAgain && onLookAgain != null -> RailAction("Look again", ShrincsTimelineTags.LOOK_AGAIN, isLooking, onLookAgain)
+                    else -> null
+                },
             )
         }
     }
@@ -465,14 +518,13 @@ private fun RailRowView(
     isLast: Boolean,
     now: Long,
     reduceMotion: Boolean,
-    lookAgain: (() -> Unit)?,
-    isLooking: Boolean,
+    action: RailAction?,
 ) {
     val kind = row.step.kind
     val found = lights(kind)
     val spoken = spoken(timeline, row, line, now).let { if (stamp.isEmpty()) it else "$it. $stamp" }
     val titleColor by animateColorAsState(
-        targetValue = if (row.mark == ShrincsRailMark.Future) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
+        targetValue = if (row.mark == RailMark.Future) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
         animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
         label = "rail-title",
     )
@@ -481,8 +533,8 @@ private fun RailRowView(
             .fillMaxWidth()
             .height(IntrinsicSize.Min)
             .then(
-                // With Look again under it, the row keeps its button reachable.
-                if (lookAgain == null) {
+                // With an action under it, the row keeps its button reachable.
+                if (action == null) {
                     Modifier.clearAndSetSemantics {
                         contentDescription = timeline.stepTitle(kind)
                         stateDescription = spoken
@@ -501,8 +553,8 @@ private fun RailRowView(
             }
             if (!isLast) {
                 RailSegment(
-                    filled = row.mark == ShrincsRailMark.Done || row.mark == ShrincsRailMark.Failed,
-                    found = found && row.mark == ShrincsRailMark.Done,
+                    filled = row.mark == RailMark.Done || row.mark == RailMark.Failed,
+                    found = found && row.mark == RailMark.Done,
                     reduceMotion = reduceMotion,
                     modifier = Modifier.padding(top = 3.dp).weight(1f),
                 )
@@ -518,19 +570,19 @@ private fun RailRowView(
             Row(Modifier.fillMaxWidth().heightIn(min = 20.dp), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        timeline.stepTitle(kind),
+                        railTitle(timeline, kind),
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                         color = titleColor,
                         modifier = Modifier.weight(1f, fill = false),
                     )
                     AnimatedVisibility(
-                        visible = kind == ShrincsMoveTimeline.Kind.Checks && row.mark == ShrincsRailMark.Running,
+                        visible = kind == ShrincsMoveTimeline.Kind.Checks && row.mark == RailMark.Running,
                         enter = fadeIn(if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()),
                         exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()),
                     ) {
                         Row {
                             Spacer(Modifier.width(8.dp))
-                            CheckTicks(count = witnessCount, ticked = ticked)
+                            RailTicks(count = witnessCount, lit = ticked)
                         }
                     }
                 }
@@ -545,7 +597,7 @@ private fun RailRowView(
             // The line, and under the step's time, when it happened by the clock.
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f)) {
-                    Detail(kind = kind, line = line, failed = row.mark == ShrincsRailMark.Failed, reduceMotion = reduceMotion)
+                    Detail(kind = kind, line = line, failed = row.mark == RailMark.Failed, reduceMotion = reduceMotion)
                 }
                 AnimatedVisibility(
                     visible = stamp.isNotEmpty(),
@@ -564,16 +616,16 @@ private fun RailRowView(
                     }
                 }
             }
-            if (lookAgain != null) {
+            if (action != null) {
                 Row(Modifier.padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     GhostButton(
-                        text = "Look again",
-                        onClick = lookAgain,
+                        text = action.title,
+                        onClick = action.run,
                         context = TextButtonContext.Compact,
-                        enabled = !isLooking,
-                        modifier = Modifier.alignedToText().testTag(ShrincsTimelineTags.LOOK_AGAIN),
+                        enabled = !action.isBusy,
+                        modifier = Modifier.alignedToText().testTag(action.testTag),
                     )
-                    if (isLooking) {
+                    if (action.isBusy) {
                         Spacer(Modifier.width(10.dp))
                         Box(Modifier.clearAndSetSemantics { }) { RunningCells(reduceMotion = reduceMotion) }
                     }
@@ -583,22 +635,12 @@ private fun RailRowView(
     }
 }
 
-/**
- * A text button's words lined up with the text above it: its own inset is
- * kept for the press ripple but drawn out past the column's edge.
- */
-private fun Modifier.alignedToText(): Modifier = layout { measurable, constraints ->
-    val inset = ButtonDefaults.TextButtonContentPadding.calculateLeftPadding(layoutDirection).roundToPx()
-    val placeable = measurable.measure(constraints)
-    layout((placeable.width - inset).coerceAtLeast(0), placeable.height) { placeable.place(-inset, 0) }
-}
-
 private fun stepTime(timeline: ShrincsMoveTimeline, row: RailRow, now: Long): String {
     if (row.step.kind == ShrincsMoveTimeline.Kind.Checks || !timeline.showsTime(row.step)) return ""
     return when (row.mark) {
-        ShrincsRailMark.Running -> row.step.start?.let { ShrincsMoveTimeline.runningDuration((now - it) / 1000.0) } ?: ""
-        ShrincsRailMark.Done, ShrincsRailMark.Failed -> row.step.duration?.let(ShrincsMoveTimeline::duration) ?: ""
-        ShrincsRailMark.Future -> ""
+        RailMark.Running -> row.step.start?.let { ShrincsMoveTimeline.runningDuration((now - it) / 1000.0) } ?: ""
+        RailMark.Done, RailMark.Failed -> row.step.duration?.let(ShrincsMoveTimeline::duration) ?: ""
+        RailMark.Future -> ""
     }
 }
 
@@ -613,9 +655,9 @@ private fun stepLine(
 ): String? {
     val kind = row.step.kind
     return when (row.mark) {
-        ShrincsRailMark.Future -> null
-        ShrincsRailMark.Done, ShrincsRailMark.Failed -> timeline.doneLine(kind)
-        ShrincsRailMark.Running -> {
+        RailMark.Future -> null
+        RailMark.Done, RailMark.Failed -> timeline.doneLine(kind)
+        RailMark.Running -> {
             if (kind == ShrincsMoveTimeline.Kind.Checks && ticked > 0) {
                 check?.shortLine(ticked - 1) ?: timeline.runningLine(kind, now, lastBlockMillis)
             } else {
@@ -628,13 +670,17 @@ private fun stepLine(
 private fun spoken(timeline: ShrincsMoveTimeline, row: RailRow, line: String?, now: Long): String {
     val seen = timeline.showsTime(row.step)
     val where = when (row.mark) {
-        ShrincsRailMark.Future -> return "To come"
-        ShrincsRailMark.Running ->
+        RailMark.Future -> return "To come"
+        RailMark.Running ->
             row.step.start?.takeIf { seen }?.let { "Under way, ${ShrincsMoveTimeline.spokenDuration((now - it) / 1000.0)}" } ?: "Under way"
-        ShrincsRailMark.Done -> row.step.duration?.takeIf { seen }?.let { "Done, ${ShrincsMoveTimeline.spokenDuration(it)}" } ?: "Done"
-        ShrincsRailMark.Failed -> "Did not pass"
+        RailMark.Done -> row.step.duration?.takeIf { seen }?.let { "Done, ${ShrincsMoveTimeline.spokenDuration(it)}" } ?: "Done"
+        RailMark.Failed -> if (row.step.kind.isSideSwap) "Not paid out" else "Did not pass"
     }
-    val credit = if (row.step.kind.isBlockstream) "Blockstream. " else ""
+    val credit = when {
+        row.step.kind.isBlockstream -> "Blockstream. "
+        row.step.kind.isSideSwap -> "SideSwap. "
+        else -> ""
+    }
     return listOf(where, credit + (line ?: "")).filter { it.isNotEmpty() }.joinToString(". ")
 }
 
@@ -668,110 +714,153 @@ private fun Detail(kind: ShrincsMoveTimeline.Kind, line: String?, failed: Boolea
 
 // endregion
 
-// region The rail's parts
+// region Statistics for nerds
 
-/** A rounded cell, felt's cell, filling the draw area. */
-private fun DrawScope.cell(color: Color, side: Float = size.minDimension, topLeft: Offset = Offset.Zero) {
-    drawRoundRect(color = color, topLeft = topLeft, size = Size(side, side), cornerRadius = CornerRadius(side * 0.28f))
-}
-
-/** A step's cell on the rail. */
-@Composable
-private fun RailNode(mark: ShrincsRailMark, found: Boolean, reduceMotion: Boolean) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val foundColor = CashuTheme.colors.received
-    val failedColor = MaterialTheme.colorScheme.error
-    val fill by animateColorAsState(
-        targetValue = when (mark) {
-            ShrincsRailMark.Future, ShrincsRailMark.Running -> ink.copy(alpha = 0.12f)
-            ShrincsRailMark.Done -> if (found) foundColor else ink.copy(alpha = 0.82f)
-            ShrincsRailMark.Failed -> failedColor
-        },
-        animationSpec = CashuMotion.crossFade(),
-        label = "rail-node",
-    )
-    val solid by animateFloatAsState(
-        targetValue = if (mark == ShrincsRailMark.Running) 0f else 1f,
-        animationSpec = CashuMotion.crossFade(),
-        label = "rail-node-solid",
-    )
-    Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
-        Canvas(Modifier.size(10.dp).alpha(solid)) { cell(fill) }
-        AnimatedVisibility(
-            visible = mark == ShrincsRailMark.Running,
-            enter = fadeIn(CashuMotion.crossFade()),
-            exit = fadeOut(CashuMotion.crossFade()),
-        ) {
-            RunningCells(reduceMotion = reduceMotion)
-        }
-    }
+/** Test tags, the iPhone app's accessibility identifiers. */
+object BlockstreamTags {
+    const val NERD_STATS = "blockstream-nerd-stats"
+    const val COPY_JSON = "blockstream-copy-json"
 }
 
 /**
- * Four small cells lighting in turn, round the square: the rail's mark for
- * the step under way, in the vault's own cell language, not a spinner. Drawn
- * only when a cell changes, a quarter of a second apart; five times slower
- * with reduced motion.
+ * Everything Blockstream's Esplora API returns about the SHRINCS spend, and
+ * what this phone measured of it, as Espresso's statistics are drawn (iOS
+ * `BlockstreamNerdStats`): the spend, the lock and where the answer came
+ * from, codes in the mono face and selectable, with "Copy Blockstream's
+ * transaction JSON".
  */
 @Composable
-private fun RunningCells(reduceMotion: Boolean) {
-    val beat = if (reduceMotion) 1_200L else 240L
-    val ink = MaterialTheme.colorScheme.onSurface
-    var lit by remember { mutableIntStateOf(0) }
-    LaunchedEffect(beat) {
-        while (true) {
-            val t = System.currentTimeMillis()
-            lit = ORDER[((t / beat) % 4).toInt()]
-            delay(beat - t % beat)
-        }
+private fun BlockstreamNerdStats(
+    check: BlockstreamEsploraCheck,
+    useBitcoinSymbol: Boolean,
+    costMwu: Long?,
+    signingMs: Long?,
+    leafIndex: Int?,
+    startsOpen: Boolean,
+    fixedDates: DateDisplay?,
+) {
+    var isOpen by rememberSaveable { mutableStateOf(startsOpen) }
+    val formatter = remember { AmountFormatter() }
+    val uses24HourClock = DateDisplay.systemUses24HourClock
+    val dates = fixedDates ?: remember(uses24HourClock) { DateDisplay() }
+    val groups = remember(check, useBitcoinSymbol, costMwu, signingMs, leafIndex, dates) {
+        blockstreamNerdGroups(
+            check = check,
+            sats = { formatter.formatWalletSats(it, useBitcoinSymbol) },
+            dates = dates,
+            costMwu = costMwu,
+            signingMs = signingMs,
+            leafIndex = leafIndex,
+        )
     }
-    Canvas(Modifier.size(10.dp)) {
-        val side = 4.dp.toPx()
-        val gap = 2.dp.toPx()
-        val shown = lit
-        for (row in 0..1) for (column in 0..1) {
-            val color = ink.copy(alpha = if (row * 2 + column == shown) 0.78f else 0.16f)
-            cell(color, side, Offset(column * (side + gap), row * (side + gap)))
-        }
-    }
-}
-
-/** Top left, top right, bottom right, bottom left. */
-private val ORDER = intArrayOf(0, 1, 3, 2)
-
-/** The stretch of rail under a step, filled from the top once the step is done. */
-@Composable
-private fun RailSegment(filled: Boolean, found: Boolean, reduceMotion: Boolean, modifier: Modifier = Modifier) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val foundColor = CashuTheme.colors.received
-    val spec: FiniteAnimationSpec<Float> =
-        if (reduceMotion) CashuMotion.reducedFade() else tween(CashuMotion.RailFillMs, easing = CashuMotion.StrongEaseOut)
-    val reach by animateFloatAsState(if (filled || reduceMotion) 1f else 0f, spec, label = "rail-fill")
-    val shown by animateFloatAsState(if (filled) 1f else 0f, spec, label = "rail-fill-alpha")
-    Canvas(modifier.width(2.dp).fillMaxHeight()) {
-        val radius = CornerRadius(1.dp.toPx())
-        drawRoundRect(ink.copy(alpha = 0.1f), cornerRadius = radius)
-        if (shown > 0.003f && reach > 0.003f) {
-            drawRoundRect(
-                color = if (found) foundColor.copy(alpha = 0.7f) else ink.copy(alpha = 0.5f),
-                size = Size(size.width, size.height * reach),
-                cornerRadius = radius,
-                alpha = shown,
+    val copy = rememberCopyAction()
+    Disclosure(
+        isOpen = isOpen,
+        onToggle = { isOpen = !isOpen },
+        headerPadding = PaddingValues(vertical = 12.dp),
+        modifier = Modifier.testTag(BlockstreamTags.NERD_STATS),
+        header = {
+            Text(
+                text = "Statistics for nerds",
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+        },
+    ) {
+        Column(modifier = Modifier.padding(top = 4.dp), verticalArrangement = Arrangement.spacedBy(22.dp)) {
+            groups.forEach { group ->
+                Column {
+                    Text(
+                        text = group.title,
+                        style = CashuTheme.type.metadata,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                    group.rows.forEach { NerdFactRow(it.label, it.value, it.isCode) }
+                }
+            }
+            GhostButton(
+                text = "Copy Blockstream's transaction JSON",
+                onClick = { copy(check.rawJson, "Copied Blockstream's JSON") },
+                context = TextButtonContext.Compact,
+                modifier = Modifier.alignedToText().testTag(BlockstreamTags.COPY_JSON),
             )
         }
     }
 }
 
-/** Five small cells beside "Signature checked", lighting as the checks land. */
-@Composable
-private fun CheckTicks(count: Int, ticked: Int) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    Canvas(Modifier.width((6 * count + 3 * (count - 1)).dp).height(6.dp)) {
-        val side = 6.dp.toPx()
-        val pitch = 9.dp.toPx()
-        for (index in 0 until count) {
-            cell(ink.copy(alpha = if (index < ticked) 0.82f else 0.12f), side, Offset(index * pitch, 0f))
+internal data class NerdStatRow(val label: String, val value: String, val isCode: Boolean = false)
+
+internal data class NerdStatGroup(val title: String, val rows: List<NerdStatRow>)
+
+/** The groups Blockstream's statistics show, in iOS's order and words. */
+internal fun blockstreamNerdGroups(
+    check: BlockstreamEsploraCheck,
+    sats: (Long) -> String,
+    dates: DateDisplay,
+    costMwu: Long?,
+    signingMs: Long?,
+    leafIndex: Int?,
+): List<NerdStatGroup> {
+    val spend = buildList {
+        add(NerdStatRow("Transaction ID", check.txid, isCode = true))
+        add(NerdStatRow("Version / Locktime", "v${check.version}, locktime ${grouped(check.locktime)}"))
+        check.blockHeight?.let { add(NerdStatRow("Block", grouped(it.toLong()))) }
+        check.blockHash?.let { add(NerdStatRow("Block hash", it, isCode = true)) }
+        check.blockTimeSeconds?.takeIf { it > 0 }?.let { add(NerdStatRow("Block time", dates.dateAndTimeWithSeconds(it * 1000))) }
+        add(NerdStatRow("Fee", "${sats(check.fee)} at ${twoDecimals(check.feeRate)} sat/vB"))
+        add(
+            NerdStatRow(
+                "Size & weight",
+                "${grouped(check.vsize.toLong())} vB (${grouped(check.size.toLong())} B raw, ${grouped(check.weight.toLong())} WU)",
+            ),
+        )
+        if (check.witnessLengths.isNotEmpty()) {
+            val lengths = check.witnessLengths.joinToString(", ") { "${grouped(it.toLong())} B" }
+            add(NerdStatRow("Witness stack (${check.witnessLengths.size})", lengths, isCode = true))
         }
+    }
+    val lock = buildList {
+        add(NerdStatRow("Scheme", "SHRINCS_L (W=4, L=64, SWN=140, HSF=189)", isCode = true))
+        add(NerdStatRow("Taproot leaf", "${check.leafVersionHex ?: "unknown"} (TapSimplicity)", isCode = true))
+        add(NerdStatRow("Program CMR", check.witnessCmrHex ?: check.expectedCmr, isCode = true))
+        check.prunedProgramBytes?.let { add(NerdStatRow("Pruned program", "${grouped(it.toLong())} bytes")) }
+        check.witnessPayloadBytes?.let { add(NerdStatRow("SHRINCS witness", "${grouped(it.toLong())} bytes (incl. budget padding)")) }
+        costMwu?.let { add(NerdStatRow("BitMachine cost", "${grouped(it)} mWU (${twoDecimals(it / 1_000_000.0)}M)")) }
+        signingMs?.let { ms ->
+            add(NerdStatRow("On-device signing", if (ms >= 10_000) "${twoDecimals(ms / 1_000.0)} s" else "${grouped(ms)} ms"))
+        }
+        leafIndex?.let { add(NerdStatRow("Stateful leaf", "q = $it of ${ShrincsVaultState.MAX_STATEFUL_LEAVES}")) }
+    }
+    val api = listOf(
+        NerdStatRow("Network", if (check.network == LiquidNetwork.Mainnet) "Liquid Mainnet (Elements)" else "Liquid Testnet (Elements)"),
+        NerdStatRow("Esplora JSON", check.apiUrl, isCode = true),
+        NerdStatRow("Explorer", check.explorerUrl, isCode = true),
+    )
+    return listOf(
+        NerdStatGroup("The spend that opened the vault", spend),
+        NerdStatGroup("The Simplicity SHRINCS lock", lock),
+        NerdStatGroup("Blockstream Esplora API", api),
+    )
+}
+
+// endregion
+
+// region SideSwap's support
+
+/**
+ * SideSwap's support asks for the order: it goes on the clipboard, then
+ * SideSwap's support page opens.
+ */
+@Composable
+private fun rememberContactSideSwap(orderId: String?): () -> Unit {
+    val copy = rememberCopyAction()
+    val context = LocalContext.current
+    return {
+        if (orderId != null) copy(orderId, "Copied SideSwap order ID")
+        runCatching { context.openInBrowser(ShrincsMoveTimeline.SIDESWAP_SUPPORT_URL) }
     }
 }
 

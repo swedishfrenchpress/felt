@@ -38,6 +38,9 @@ object StorageKeys {
     /** A restore was started and its scan has not finished. */
     const val walletRestoreIncomplete = "wallet.restoreIncomplete"
 
+    /** The receive address "Use new address" gave, by its index, kept per network until it is paid. */
+    fun walletPinnedReceiveIndex(networkId: String) = "wallet.pinnedReceiveIndex.$networkId"
+
     const val settingsUseBitcoinSymbol = "settings.useBitcoinSymbol"
     const val settingsShowFiatBalance = "settings.showFiatBalance"
     const val settingsBitcoinPriceCurrency = "settings.bitcoinPriceCurrency"

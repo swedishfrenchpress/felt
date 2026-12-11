@@ -12,17 +12,27 @@ data class BitcoinRequest(
 )
 
 /**
- * What typed, pasted, scanned or linked text turned out to be. The three
- * refusals each have their own words (PRODUCT.md, Send and Scanner).
+ * What typed, pasted, scanned or linked text turned out to be. A refusal says
+ * what it was given wherever felt can tell (`docs/product/copy-guidance.md`,
+ * Refusals say what they were given).
  */
 sealed interface BitcoinRequestParse {
     data class Valid(val request: BitcoinRequest) : BitcoinRequestParse
 
-    /** Not an address or a `bitcoin:` request at all. */
+    /** Not an address or a `bitcoin:` request at all, as far as felt can tell. */
     data object NotBitcoin : BitcoinRequestParse
 
-    /** A real address, for a network this wallet is not on. */
-    data object WrongNetwork : BitcoinRequestParse
+    /**
+     * A Lightning invoice or LNURL: a real way to be paid, but not one an
+     * on-chain wallet can pay.
+     */
+    data object Lightning : BitcoinRequestParse
+
+    /**
+     * A real address, for a network this wallet is not on: the one it is
+     * spelled for, where its spelling tells, and the one the wallet is on.
+     */
+    data class WrongNetwork(val address: AddressNetwork?, val wallet: BitcoinNetwork) : BitcoinRequestParse
 
     /** A request that requires something felt does not do. */
     data object Unsupported : BitcoinRequestParse
@@ -32,22 +42,60 @@ sealed interface BitcoinRequestParse {
         get() = when (this) {
             is Valid -> null
             NotBitcoin -> BitcoinRequestCopy.NotBitcoin
-            WrongNetwork -> BitcoinRequestCopy.WrongNetwork
+            Lightning -> BitcoinRequestCopy.Lightning
+            is WrongNetwork -> BitcoinRequestCopy.wrongNetwork(address, wallet)
             Unsupported -> BitcoinRequestCopy.Unsupported
         }
+
+    /**
+     * Something whole that felt will never be able to pay, as against a typo
+     * or an address half typed. It is said as soon as it is seen.
+     */
+    val isFinishedEntry: Boolean
+        get() = this is WrongNetwork || this == Lightning
+}
+
+/**
+ * What an address's spelling says it is for. Testnet and Signet spell their
+ * addresses alike, so they are one answer.
+ */
+enum class AddressNetwork(val spokenName: String) {
+    Mainnet("Bitcoin mainnet"),
+    Test("a test network"),
+    Regtest("Regtest"),
 }
 
 object BitcoinRequestCopy {
     const val NotBitcoin = "Not a Bitcoin address"
+    const val Lightning = "This is for Lightning. felt sends to Bitcoin addresses only."
+
+    /** For an address of another network whose spelling does not say which. */
     const val WrongNetwork = "This address is for a different Bitcoin network"
     const val Unsupported = "This Bitcoin request isn't supported"
+
+    /** Both networks named: the one the address is for, and the wallet's own. */
+    fun wrongNetwork(address: AddressNetwork?, wallet: BitcoinNetwork): String =
+        if (address == null) {
+            WrongNetwork
+        } else {
+            "This address is for ${address.spokenName}. This wallet is on ${wallet.spokenName}."
+        }
+
+    /** The wallet's network as a refusal names it. */
+    private val BitcoinNetwork.spokenName: String
+        get() = when (this) {
+            BitcoinNetwork.Bitcoin -> "Bitcoin mainnet"
+            BitcoinNetwork.Signet -> "Signet"
+            BitcoinNetwork.Regtest -> "Regtest"
+        }
 }
 
 /**
  * Reads a plain address or a BIP21 request, `bitcoin:<address>?amount=<BTC>`.
  * The scheme is case-insensitive, `label` and `message` are ignored, a
  * `lightning=` parameter is ignored in favour of the on-chain address, and
- * any `req-` parameter is refused because felt understands none of them.
+ * any `req-` parameter is refused because felt understands none of them. A
+ * Lightning invoice on its own is named as one.
  */
 object BitcoinRequestParser {
     private const val SCHEME = "bitcoin:"
@@ -58,6 +106,7 @@ object BitcoinRequestParser {
     fun parse(input: String, network: BitcoinNetwork): BitcoinRequestParse {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return BitcoinRequestParse.NotBitcoin
+        if (isLightning(trimmed)) return BitcoinRequestParse.Lightning
         val isUri = trimmed.startsWith(SCHEME, ignoreCase = true)
         val body = if (isUri) trimmed.substring(SCHEME.length).removePrefix("//") else trimmed
         val addressPart = body.substringBefore('?')
@@ -66,21 +115,32 @@ object BitcoinRequestParser {
         // query is a web link or some other payload.
         if (!isUri && query.isNotEmpty()) return BitcoinRequestParse.NotBitcoin
 
-        val family = BitcoinAddressValidator.family(addressPart)
-            ?: return BitcoinRequestParse.NotBitcoin
-        if (!family.matches(network)) return BitcoinRequestParse.WrongNetwork
-
         var amountSats: Long? = null
+        var unsupported = false
+        var namesLightning = false
         for (parameter in query.split('&')) {
             if (parameter.isEmpty()) continue
             val key = decode(parameter.substringBefore('=')).lowercase()
             val value = decode(parameter.substringAfter('=', missingDelimiterValue = ""))
             when {
-                key.startsWith("req-") -> return BitcoinRequestParse.Unsupported
+                key.startsWith("req-") -> unsupported = true
+                key == "lightning" -> namesLightning = true
                 key == "amount" && amountSats == null ->
-                    amountSats = amountSats(value) ?: return BitcoinRequestParse.Unsupported
+                    amountSats = amountSats(value) ?: run {
+                        unsupported = true
+                        null
+                    }
             }
         }
+
+        // A request with only a Lightning invoice has nothing on chain to pay.
+        if (addressPart.isEmpty() && namesLightning) return BitcoinRequestParse.Lightning
+        val family = BitcoinAddressValidator.family(addressPart)
+            ?: return BitcoinRequestParse.NotBitcoin
+        if (!family.matches(network)) {
+            return BitcoinRequestParse.WrongNetwork(address = family.addressNetwork, wallet = network)
+        }
+        if (unsupported) return BitcoinRequestParse.Unsupported
         return BitcoinRequestParse.Valid(
             BitcoinRequest(
                 address = BitcoinAddressValidator.normalized(addressPart),
@@ -88,6 +148,30 @@ object BitcoinRequestParser {
             ),
         )
     }
+
+    /**
+     * A Lightning invoice or LNURL, with or without its `lightning:` scheme.
+     * A Lightning address is left out on purpose: it is spelled exactly as
+     * an email address is.
+     */
+    fun isLightning(text: String): Boolean {
+        val body = text.trim().lowercase()
+        if (body.startsWith(LIGHTNING_SCHEME)) return body.length > LIGHTNING_SCHEME.length
+        if (body.length < 20 || body.any { it !in 'a'..'z' && it !in '0'..'9' }) return false
+        return LIGHTNING_PREFIXES.any { body.startsWith(it) }
+    }
+
+    private const val LIGHTNING_SCHEME = "lightning:"
+    private val LIGHTNING_PREFIXES = listOf("lnbc", "lntb", "lnurl")
+
+    /** The network an address family is spelled for. */
+    private val BitcoinAddressValidator.AddressFamily.addressNetwork: AddressNetwork
+        get() = when (this) {
+            BitcoinAddressValidator.AddressFamily.Mainnet -> AddressNetwork.Mainnet
+            BitcoinAddressValidator.AddressFamily.TestBech32,
+            BitcoinAddressValidator.AddressFamily.TestBase58 -> AddressNetwork.Test
+            BitcoinAddressValidator.AddressFamily.RegtestBech32 -> AddressNetwork.Regtest
+        }
 
     /**
      * `amount` in whole bitcoin, digits and one decimal point only. Null for

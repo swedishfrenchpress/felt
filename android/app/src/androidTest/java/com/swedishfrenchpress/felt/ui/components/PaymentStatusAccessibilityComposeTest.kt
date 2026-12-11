@@ -5,16 +5,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.test.core.graphics.writeToTestStorage
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -25,6 +22,8 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
+import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
 import com.swedishfrenchpress.felt.ui.setCashuContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -39,14 +38,10 @@ class PaymentStatusAccessibilityComposeTest {
     @Test
     fun changingStatusTitleIsAPoliteLiveRegion() {
         compose.setCashuContent {
-            PaymentStatusScreen(
-                phase = PaymentStatusPhase.Success,
-                title = "Payment sent",
-                onDone = {},
-            )
+            SendStatusBlock(phase = SendStatusPhase.Sent, nowMillis = 0L)
         }
 
-        val semantics = compose.onNodeWithText("Payment sent")
+        val semantics = compose.onNodeWithText("Bitcoin sent", substring = true)
             .fetchSemanticsNode()
             .config
 
@@ -94,33 +89,4 @@ class PaymentStatusAccessibilityComposeTest {
         value.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
         assertFalse(layouts.single().hasVisualOverflow)
     }
-
-    @Test
-    fun successAmountFadesInDuringTheProcessingMorph() {
-        val phase = mutableStateOf(PaymentStatusPhase.Processing)
-        compose.mainClock.autoAdvance = false
-        compose.setCashuContent(darkTheme = true) {
-            Surface {
-                PaymentStatusScreen(phase = phase.value,
-                    title = if (phase.value == PaymentStatusPhase.Processing) "Processing" else "Payment sent",
-                    successAmount = "27,237 sat", onDone = {})
-            }
-        }
-        compose.mainClock.advanceTimeBy(1_000)
-        compose.runOnIdle { phase.value = PaymentStatusPhase.Success }
-        compose.mainClock.advanceTimeByFrame()
-        compose.mainClock.advanceTimeBy(32)
-        fun amountBrightness(): Float {
-            val pixels = compose.onNodeWithContentDescription("Amount: 27,237 sat", useUnmergedTree = true)
-                .captureToImage().toPixelMap()
-            var sum = 0f
-            for (y in 0 until pixels.height) for (x in 0 until pixels.width) sum += pixels[x, y].red
-            return sum / (pixels.width * pixels.height)
-        }
-        val entering = amountBrightness()
-        compose.mainClock.advanceTimeBy(700)
-        val settled = amountBrightness()
-        assertTrue("Amount must fade with the status, not appear at full opacity", settled > entering + 0.02f)
-    }
-
 }

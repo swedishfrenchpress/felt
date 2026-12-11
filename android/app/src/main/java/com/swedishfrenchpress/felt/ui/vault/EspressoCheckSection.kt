@@ -26,21 +26,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.ExpandMore
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
@@ -49,7 +44,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -66,7 +60,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -75,7 +68,6 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import java.text.NumberFormat
@@ -90,6 +82,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.DateDisplay
+import com.swedishfrenchpress.felt.Core.RailStamp
 import com.swedishfrenchpress.felt.Core.Vault.EspressoCheck
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoEntry
@@ -114,8 +107,6 @@ object EspressoTags {
     const val ExplorerLink = "espresso-explorer-link"
 }
 
-private val SectionShape = RoundedCornerShape(16.dp)
-
 /** The glow's side, and where it hangs off the section's top right corner. */
 private val GlowSide = 250.dp
 private val GlowOffsetX = 78.dp
@@ -131,15 +122,27 @@ private val GlowBlurRadius = 44.dp
 /** Room around the glow for its blur to spread into before it is cut. */
 private val GlowBleed = 80.dp
 
+/** The checks land this far apart on the vault screen. */
+private const val TICK_GAP_MS = 200L
+
+/** How long a checked card stays open on the vault screen before it folds. */
+private const val FOLD_HOLD_MS = 1_600L
+
+private const val SOURCE_LINE = "From Espresso Systems' public list of vault spends, not from felt."
+
 /**
- * What Espresso's public list says about a vault, as a section that opens:
- * a second opinion that does not come from this app. On the vault screen
- * from the moment its bitcoin moves back out, and on the receipts of the
- * payments into and out of the vault.
+ * What Espresso's public list says about a vault, as a rail
+ * ([RailAccordion]): a second opinion that does not come from this app. On
+ * the vault screen from the moment its bitcoin moves back out, right under
+ * the block card, and on the receipts of the payments into and out of the
+ * vault.
  *
- * Once Espresso has checked the vault, their sunburst glows behind the
- * section in their colours and turns, very slowly, while it is on screen
- * (DESIGN.md, "Espresso's check"). Until then it is grey.
+ * The rail's steps: the spend in a Bitcoin block, found on Espresso's list,
+ * and checked by their tools. While it is under way the card is open; once
+ * Espresso has checked the spend it folds to one line. Espresso's sunburst
+ * glows behind it in their colours once checked, and turns very slowly
+ * while it is on screen (DESIGN.md, "Espresso's check"). Until then it is
+ * grey.
  *
  * The same as `EspressoCheckSection` in the iPhone app.
  */
@@ -149,6 +152,12 @@ fun EspressoCheckSection(
     useBitcoinSymbol: Boolean,
     modifier: Modifier = Modifier,
     isLooking: Boolean = false,
+    /**
+     * On the vault screen, while the move is watched: the checks tick in as
+     * they land and the card folds by itself once Espresso has checked it.
+     */
+    isLive: Boolean = false,
+    /** A checked card open from the start, for a catalog page or a still. */
     startsOpen: Boolean = false,
     /** "Statistics for nerds" open from the start, for a catalog page or a still. */
     statsStartOpen: Boolean = false,
@@ -158,52 +167,78 @@ fun EspressoCheckSection(
     /** The time it is, in milliseconds; a test or a still stands in for the clock. */
     nowMillis: () -> Long = System::currentTimeMillis,
 ) {
-    var isOpen by rememberSaveable { mutableStateOf(startsOpen) }
     val check = (state as? EspressoChecks.State.Checked)?.check
     val isChecked = check?.passed == true
+    val checkCount = check?.namedChecks?.size ?: 0
     val reduceMotion = rememberReducedMotion()
+    var settled by rememberSaveable { mutableStateOf(check != null) }
+    var folded by rememberSaveable { mutableStateOf(check != null && !startsOpen) }
+    var ticked by rememberSaveable { mutableIntStateOf(checkCount) }
 
+    // Espresso's checks come in one copy of their list. Watched on the vault
+    // screen, they light one after another, a fifth of a second apart, and
+    // the card folds a moment after; anywhere else, or with reduced motion,
+    // at once.
+    LaunchedEffect(check != null) {
+        if (check == null || settled) return@LaunchedEffect
+        if (isLive && !reduceMotion) {
+            while (ticked < checkCount) {
+                delay(TICK_GAP_MS)
+                ticked += 1
+            }
+            delay(FOLD_HOLD_MS)
+        } else {
+            ticked = checkCount
+        }
+        settled = true
+        folded = true
+    }
+
+    val uses24HourClock = DateDisplay.systemUses24HourClock
+    val shownDates = dates ?: remember(uses24HourClock) { DateDisplay() }
     val tint by animateColorAsState(
-        targetValue = if (isOpen && isChecked) EspressoPalette.cream() else MaterialTheme.colorScheme.surfaceContainer,
+        targetValue = if (!folded && isChecked) EspressoPalette.cream() else MaterialTheme.colorScheme.surfaceContainer,
         animationSpec = tween(CashuMotion.EspressoTintMs, easing = CashuMotion.EaseOut),
         label = "espresso-tint",
     )
-
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .clip(SectionShape)
-            .background(tint)
-            .testTag(EspressoTags.Section),
-    ) {
+    val context = LocalContext.current
+    RailAccordion(
+        title = "Checked by Espresso",
+        settled = settled,
+        folded = folded,
+        steps = espressoSteps(state, ticked, isLooking, onLookAgain, nowMillis(), shownDates),
+        testTag = EspressoTags.Section,
+        onToggle = { folded = !folded },
+        containerColor = tint,
+        modifier = modifier,
+        settledLine = check?.let(::espressoSettledLine),
+        settledPassed = check?.verdict == EspressoCheck.Verdict.Passed,
+        footnote = SOURCE_LINE,
         // Grey while waiting, Espresso's colours once passed. A failed or
-        // unreadable check gets none: nothing here may soften it. The glow is
-        // larger than the section and hangs off its corner, so it rides on
-        // the section's own shape and is cut to it.
-        if (check == null || check.verdict == EspressoCheck.Verdict.Passed) {
-            Box(Modifier.matchParentSize()) {
-                EspressoGlow(isOpen = isOpen, isChecked = isChecked, modifier = Modifier.hangingOffTopEnd())
+        // unreadable check gets none: nothing here may soften it. The glow
+        // is larger than the section and hangs off its corner, so it rides
+        // on the section's own shape and is cut to it.
+        glow = if (check == null || check.verdict == EspressoCheck.Verdict.Passed) {
+            { EspressoGlow(isOpen = !folded, isChecked = isChecked, modifier = Modifier.hangingOffTopEnd()) }
+        } else {
+            null
+        },
+    ) {
+        if (check != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+                RailCheckList(check.namedChecks.map { RailCheckItem(it.title, it.detail, it.passed) })
+                Facts(check, nowMillis)
+                Column {
+                    NerdStats(check, useBitcoinSymbol, statsStartOpen, dates)
+                    RailLink(
+                        title = "Open it in Espresso's explorer",
+                        // It tells Espresso which transaction was looked up.
+                        clickLabel = "open Espresso's explorer in your browser. It shows them which transaction you looked up",
+                        testTag = EspressoTags.ExplorerLink,
+                        onClick = { runCatching { context.openInBrowser(EspressoIndex.pageUrl(check.spend.txid)) } },
+                    )
+                }
             }
-        }
-        Disclosure(
-            isOpen = isOpen,
-            onToggle = { isOpen = !isOpen },
-            headerPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
-            header = { Header(state, check) },
-        ) {
-            Content(
-                state = state,
-                check = check,
-                isLooking = isLooking,
-                onLookAgain = onLookAgain,
-                useBitcoinSymbol = useBitcoinSymbol,
-                nowMillis = nowMillis,
-                statsStartOpen = statsStartOpen,
-                dates = dates,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(bottom = 18.dp),
-            )
         }
     }
 }
@@ -223,198 +258,122 @@ private fun Modifier.hangingOffTopEnd(): Modifier = layout { measurable, constra
     }
 }
 
-// region Header
+// region The steps
 
-@Composable
-private fun Header(state: EspressoChecks.State, check: EspressoCheck?) {
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        when (check?.verdict) {
-            EspressoCheck.Verdict.Passed -> VerdictMark(passed = true)
-            EspressoCheck.Verdict.Failed -> VerdictMark(passed = false)
-            EspressoCheck.Verdict.Unreadable, null -> Unit
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = "Checked by Espresso",
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = espressoSummary(state),
-                style = CashuTheme.type.metadata,
-                color = if (check?.verdict == EspressoCheck.Verdict.Failed) {
-                    MaterialTheme.colorScheme.error
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                },
-            )
-        }
-    }
-}
-
-@Composable
-private fun VerdictMark(passed: Boolean) {
-    Icon(
-        imageVector = if (passed) Icons.Filled.CheckCircle else Icons.Filled.Cancel,
-        contentDescription = null,
-        tint = if (passed) CashuTheme.colors.received else MaterialTheme.colorScheme.error,
-        modifier = Modifier.size(CheckMarkSize),
+/**
+ * The rail's three steps, stamped by the clock where Espresso's list says
+ * when: the spend's block, and when their list was updated with it.
+ */
+internal fun espressoSteps(
+    state: EspressoChecks.State,
+    ticked: Int,
+    isLooking: Boolean,
+    onLookAgain: () -> Unit,
+    nowMillis: Long,
+    dates: DateDisplay,
+): List<RailStep> {
+    val check = (state as? EspressoChecks.State.Checked)?.check
+    val steps = listOf(blockStep(state, check), listStep(state, isLooking, onLookAgain, nowMillis), checksStep(check, ticked))
+    val stamps = RailStamp.stamps(
+        listOf(
+            check?.spend?.time?.let { RailStamp.Moment((it * 1000).toLong(), since = false) },
+            check?.list?.updated?.let { RailStamp.Moment((it * 1000).toLong(), since = false) },
+            null,
+        ),
+        nowMillis,
+        dates,
     )
+    return steps.mapIndexed { index, step -> step.copy(stamp = stamps[index]) }
 }
 
-private val CheckMarkSize = 24.dp
-
-/** The one line under the title, closed or open. */
-internal fun espressoSummary(state: EspressoChecks.State): String = when (state) {
-    EspressoChecks.State.WaitingForBlock -> "Once its block comes"
-    EspressoChecks.State.Looking -> "Looking at Espresso's list"
-    is EspressoChecks.State.NotListed -> when {
-        state.unreachable -> "Couldn't reach Espresso's list"
-        state.scannedPast -> "Not on Espresso's list"
-        else -> "Not on their list yet"
+private fun blockStep(state: EspressoChecks.State, check: EspressoCheck?): RailStep {
+    val title = "In a Bitcoin block"
+    if (state == EspressoChecks.State.WaitingForBlock) {
+        return RailStep(
+            id = "block",
+            title = title,
+            mark = RailMark.Running,
+            line = "Waiting for its block. Espresso checks only spends in a block.",
+            spoken = "Under way. Waiting for its block",
+        )
     }
-    is EspressoChecks.State.Checked -> {
-        val checks = state.check.namedChecks
-        val failed = checks.count { !it.passed }
-        when (state.check.verdict) {
-            EspressoCheck.Verdict.Passed -> "Passed all ${checks.size} checks"
-            EspressoCheck.Verdict.Unreadable -> "Couldn't read Espresso's checks"
-            EspressoCheck.Verdict.Failed ->
-                if (failed == 0) "Espresso flagged this spend" else "$failed of ${checks.size} checks did not pass"
+    val line = check?.spend?.height?.let { "Block ${grouped(it)}" } ?: "In a block"
+    return RailStep(id = "block", title = title, mark = RailMark.Done, line = line, spoken = "Done. $line")
+}
+
+private fun listStep(state: EspressoChecks.State, isLooking: Boolean, onLookAgain: () -> Unit, nowMillis: Long): RailStep {
+    val step = RailStep(id = "list", title = "On Espresso's list", mark = RailMark.Future, credit = RailCredit.Espresso)
+    val lookAgain = RailAction(title = "Look again", testTag = EspressoTags.LookAgain, isBusy = isLooking, run = onLookAgain)
+    val shown = when (state) {
+        EspressoChecks.State.WaitingForBlock -> step
+        EspressoChecks.State.Looking -> step.copy(mark = RailMark.Running, line = "Reading Espresso's list")
+        is EspressoChecks.State.NotListed -> when {
+            state.unreachable -> step.copy(mark = RailMark.Running, line = "Couldn't reach Espresso's list", action = lookAgain)
+            state.scannedPast -> step.copy(
+                mark = RailMark.Failed,
+                line = "Their list read past its block without it. Their scanner may have missed it; your bitcoin is back either way.",
+                action = lookAgain,
+            )
+            else -> {
+                val whenLooked = state.lookedAtMillis?.let { ", looked ${namedRelative(it, nowMillis)}" } ?: ""
+                step.copy(mark = RailMark.Running, line = "Not on it yet. They rebuild it about once a block$whenLooked", action = lookAgain)
+            }
         }
+        // When their list had it is the stamp beside this line.
+        is EspressoChecks.State.Checked -> step.copy(mark = RailMark.Done, line = "Found on their list")
+    }
+    return shown.copy(spoken = spoken(shown))
+}
+
+private fun checksStep(check: EspressoCheck?, ticked: Int): RailStep {
+    val step = RailStep(id = "checks", title = "Spend checked", mark = RailMark.Future, credit = RailCredit.Espresso, spoken = "To come")
+    check ?: return step
+    val named = check.namedChecks
+    val shown = if (ticked < named.size) {
+        step.copy(
+            mark = RailMark.Running,
+            ticks = named.size to ticked,
+            line = if (ticked > 0) named[ticked - 1].title else "Reading their checks",
+        )
+    } else {
+        val failed = named.count { !it.passed }
+        when (check.verdict) {
+            EspressoCheck.Verdict.Passed -> step.copy(mark = RailMark.Done, line = "${named.size} of ${named.size} checks passed")
+            EspressoCheck.Verdict.Failed -> step.copy(
+                mark = RailMark.Failed,
+                line = if (failed == 0) "Espresso flagged this spend" else "$failed of ${named.size} checks did not pass",
+            )
+            EspressoCheck.Verdict.Unreadable -> step.copy(mark = RailMark.Failed, line = "Couldn't read Espresso's checks")
+        }
+    }
+    return shown.copy(spoken = spoken(shown))
+}
+
+private fun spoken(step: RailStep): String {
+    val where = when (step.mark) {
+        RailMark.Future -> "To come"
+        RailMark.Running -> "Under way"
+        RailMark.Done -> "Done"
+        RailMark.Failed -> "Did not pass"
+    }
+    return listOfNotNull(where, step.line?.let { "Espresso. $it" }).joinToString(". ")
+}
+
+/** The one line under the title once Espresso has checked the spend. */
+internal fun espressoSettledLine(check: EspressoCheck): String {
+    val checks = check.namedChecks
+    val failed = checks.count { !it.passed }
+    return when (check.verdict) {
+        EspressoCheck.Verdict.Passed -> "Passed all ${checks.size} checks"
+        EspressoCheck.Verdict.Unreadable -> "Couldn't read Espresso's checks"
+        EspressoCheck.Verdict.Failed ->
+            if (failed == 0) "Espresso flagged this spend" else "$failed of ${checks.size} checks did not pass"
     }
 }
 
 // endregion
 
-// region Content
-
-@Composable
-private fun Content(
-    state: EspressoChecks.State,
-    check: EspressoCheck?,
-    isLooking: Boolean,
-    onLookAgain: () -> Unit,
-    useBitcoinSymbol: Boolean,
-    nowMillis: () -> Long,
-    statsStartOpen: Boolean,
-    dates: DateDisplay?,
-    modifier: Modifier = Modifier,
-) {
-    Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-        Text(
-            text = espressoExplanation(state, nowMillis()),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (check != null) {
-            CheckList(check.namedChecks.map { CheckRow(it.title, it.detail, it.passed) })
-            Facts(check, nowMillis)
-            NerdStats(check, useBitcoinSymbol, statsStartOpen, dates)
-            Source(spend = check.spend.txid)
-        } else {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
-                Text(
-                    text = "What Espresso will check",
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                CheckList(EspressoCheck.KNOWN_CHECKS.map { CheckRow(it.title, detail = null, passed = null) })
-            }
-            if (state is EspressoChecks.State.NotListed) LookAgain(isLooking, onLookAgain)
-            Text(
-                text = SOURCE_LINE,
-                style = CashuTheme.type.metadata,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-private const val SOURCE_LINE = "From Espresso Systems' public list of vault spends, not from felt."
-
-internal fun espressoExplanation(state: EspressoChecks.State, nowMillis: Long): String = when (state) {
-    EspressoChecks.State.WaitingForBlock ->
-        "Espresso checks a vault spend once it is in a block. Yours should be on their list a few minutes after that."
-    EspressoChecks.State.Looking -> "felt is reading Espresso's public list of vault spends."
-    is EspressoChecks.State.NotListed -> when {
-        state.unreachable -> "felt couldn't download Espresso's list. Check your connection and look again."
-        state.scannedPast ->
-            "Espresso's list has read past the block your spend is in and does not include it. Their scanner may have missed it. Your bitcoin is back in your wallet either way."
-        else -> {
-            val whenLooked = state.lookedAtMillis?.let { " felt looked ${namedRelative(it, nowMillis)}." } ?: ""
-            "Their list is updated about once a block, so a spend this new may not be on it yet.$whenLooked"
-        }
-    }
-    is EspressoChecks.State.Checked -> when (state.check.verdict) {
-        EspressoCheck.Verdict.Passed ->
-            "Espresso Systems, who designed the vault, found your spend on Bitcoin and checked it with their own tools. Every check passed."
-        EspressoCheck.Verdict.Failed ->
-            "Espresso Systems, who designed the vault, found your spend on Bitcoin, and their own tools flagged it. What did not pass is marked below."
-        EspressoCheck.Verdict.Unreadable ->
-            "Espresso Systems list your spend, but felt can't read how they checked it. Their explorer shows it."
-    }
-}
-
-private data class CheckRow(val title: String, val detail: String?, val passed: Boolean?)
-
-@Composable
-private fun CheckList(rows: List<CheckRow>) {
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        rows.forEach { row ->
-            Row(
-                // One stop for TalkBack: the check, what it means, and how it went.
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) {
-                        stateDescription = when (row.passed) {
-                            true -> "Passed"
-                            false -> "Did not pass"
-                            null -> "Not checked yet"
-                        }
-                    },
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                CheckMark(row.passed)
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = row.title,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (row.passed == null) FontWeight.Normal else FontWeight.Medium,
-                        color = if (row.passed == null) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.onSurface
-                        },
-                    )
-                    if (row.detail != null) {
-                        Text(
-                            text = row.detail,
-                            style = CashuTheme.type.metadata,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun CheckMark(passed: Boolean?) {
-    val (icon, tint) = when (passed) {
-        true -> Icons.Filled.CheckCircle to CashuTheme.colors.received
-        false -> Icons.Filled.Cancel to MaterialTheme.colorScheme.error
-        null -> Icons.Outlined.Circle to MaterialTheme.colorScheme.outline
-    }
-    Icon(imageVector = icon, contentDescription = null, tint = tint, modifier = Modifier.size(CheckMarkSize))
-}
+// region Once it is checked
 
 @Composable
 private fun Facts(check: EspressoCheck, nowMillis: () -> Long) {
@@ -429,48 +388,7 @@ private fun Facts(check: EspressoCheck, nowMillis: () -> Long) {
         }
     }
     Column {
-        rows.forEach { (label, value) -> EspressoFactRow(label, value) }
-    }
-}
-
-@Composable
-private fun LookAgain(isLooking: Boolean, onLookAgain: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        GhostButton(
-            text = "Look again",
-            onClick = onLookAgain,
-            context = TextButtonContext.Compact,
-            enabled = !isLooking,
-            modifier = Modifier.alignedToText().testTag(EspressoTags.LookAgain),
-        )
-        if (isLooking) {
-            CircularProgressIndicator(
-                modifier = Modifier.size(16.dp),
-                strokeWidth = 2.dp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-    }
-}
-
-@Composable
-private fun Source(spend: String) {
-    val context = LocalContext.current
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(text = SOURCE_LINE, style = CashuTheme.type.metadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(
-            text = "Open it in Espresso's explorer",
-            style = CashuTheme.type.metadata.copy(textDecoration = TextDecoration.Underline),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier
-                .heightIn(min = 24.dp)
-                .clickable(
-                    role = Role.Button,
-                    // It tells Espresso which transaction was looked up.
-                    onClickLabel = "open Espresso's explorer in your browser. It shows them which transaction you looked up",
-                ) { runCatching { context.openInBrowser(EspressoIndex.pageUrl(spend)) } }
-                .testTag(EspressoTags.ExplorerLink),
-        )
+        rows.forEach { (label, value) -> NerdFactRow(label, value) }
     }
 }
 
@@ -521,7 +439,7 @@ private fun NerdStats(check: EspressoCheck, useBitcoinSymbol: Boolean, startsOpe
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(bottom = 4.dp),
                     )
-                    group.rows.forEach { EspressoFactRow(it.label, it.value, it.isCode) }
+                    group.rows.forEach { NerdFactRow(it.label, it.value, it.isCode) }
                 }
             }
             GhostButton(
@@ -646,12 +564,13 @@ private fun sortedKeys(element: JsonElement): JsonElement = when (element) {
 // region Rows and numbers
 
 /**
- * A label and its value in Espresso's section, side by side while they fit
- * on one line, the value under its label when they do not. Codes
- * (transaction IDs, hashes) are set in the mono face and can be selected.
+ * A label and its value in a check's statistics (Espresso's and
+ * Blockstream's), side by side while they fit on one line, the value under
+ * its label when they do not. Codes (transaction IDs, hashes) are set in the
+ * mono face and can be selected.
  */
 @Composable
-private fun EspressoFactRow(label: String, value: String, isCode: Boolean = false) {
+internal fun NerdFactRow(label: String, value: String, isCode: Boolean = false) {
     val labelStyle = CashuTheme.type.metadata
     val valueStyle = if (isCode) CashuTheme.type.monoCaption else CashuTheme.type.metadata
     val measurer = rememberTextMeasurer()
@@ -686,19 +605,9 @@ private fun EspressoFactRow(label: String, value: String, isCode: Boolean = fals
     }
 }
 
-/**
- * A text button's words lined up with the text above it: its own inset is
- * kept for the press ripple but drawn out past the column's edge.
- */
-private fun Modifier.alignedToText(): Modifier = layout { measurable, constraints ->
-    val inset = ButtonDefaults.TextButtonContentPadding.calculateLeftPadding(layoutDirection).roundToPx()
-    val placeable = measurable.measure(constraints)
-    layout((placeable.width - inset).coerceAtLeast(0), placeable.height) { placeable.place(-inset, 0) }
-}
+internal fun twoDecimals(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
 
-private fun twoDecimals(value: Double): String = String.format(Locale.getDefault(), "%.2f", value)
-
-private fun grouped(value: Long): String = NumberFormat.getIntegerInstance().format(value)
+internal fun grouped(value: Long): String = NumberFormat.getIntegerInstance().format(value)
 
 /**
  * A time in words relative to now, as the iPhone's named relative dates read:
@@ -736,7 +645,7 @@ internal fun namedRelative(thenMillis: Long, nowMillis: Long): String {
  * Reduce Motion it only fades.
  */
 @Composable
-private fun Disclosure(
+internal fun Disclosure(
     isOpen: Boolean,
     onToggle: () -> Unit,
     headerPadding: PaddingValues,

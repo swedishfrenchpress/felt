@@ -48,8 +48,7 @@ class SheetConfigurationJourneyTest {
             val draft = "bc1qunfinished"
             robot.awaitTag(UiTestTags.WalletScreen)
                 .tapTab(Routes.SEND)
-                .tapKeys("2500")
-                .tapTag(UiTestTags.SendContinue)
+                .tapTag(UiTestTags.SendEnterAddress)
                 .typeIntoTag(UiTestTags.SendDestination, draft)
             compose.onNodeWithTag(UiTestTags.SendDestination).assertTextContains(draft)
 

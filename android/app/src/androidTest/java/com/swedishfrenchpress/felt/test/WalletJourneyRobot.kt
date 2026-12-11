@@ -1,6 +1,9 @@
 package com.swedishfrenchpress.felt.test
 
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -16,6 +19,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
@@ -50,6 +54,15 @@ class WalletJourneyRobot(
         val matcher = hasContentDescription(description)
         await(matcher, timeoutMillis)
         compose.onNodeWithContentDescription(description, useUnmergedTree = true).assertIsDisplayed()
+        return this
+    }
+
+    /**
+     * Waits until the node with this tag can be used: for a button that
+     * shows before it listens, as Send does while its fees are worked out.
+     */
+    fun awaitEnabledTag(tag: String, timeoutMillis: Long = DefaultTimeout): WalletJourneyRobot {
+        await(hasTestTag(tag) and isEnabled(), timeoutMillis)
         return this
     }
 
@@ -188,6 +201,29 @@ class WalletJourneyRobot(
         return compose.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode().boundsInWindow
     }
 
+    /** Where the node with this content description sits in its window, once the screen has settled. */
+    fun boundsOfDescription(description: String): Rect {
+        awaitDescription(description)
+        compose.waitForIdle()
+        return compose.onNodeWithContentDescription(description, useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInWindow
+    }
+
+    /**
+     * Waits until the node with this tag says it is in a state whose words
+     * hold [text], or, with [present] false, until they no longer do: for a
+     * control that says what it is through its state, as Max does.
+     */
+    fun awaitState(tag: String, text: String, present: Boolean = true): WalletJourneyRobot {
+        val matcher = hasTestTag(tag) and SemanticsMatcher("state holds \"$text\"") { node ->
+            val state = node.config.getOrNull(SemanticsProperties.StateDescription).orEmpty()
+            state.contains(text) == present
+        }
+        await(matcher, DefaultTimeout)
+        return this
+    }
+
     /** Where the node with this text sits in its window, once the screen has settled. */
     fun boundsOfText(text: String, substring: Boolean = false): Rect {
         awaitText(text, substring)
@@ -198,20 +234,61 @@ class WalletJourneyRobot(
     }
 
     /** Create Wallet, reveal and acknowledge the seed, and land on the Wallet tab. */
+    /**
+     * Create Wallet as onboarding has it now: the twelve tiles shown, Continue,
+     * the seal (by its accessibility action, as TalkBack's double tap seals),
+     * then Open Wallet.
+     */
     fun completeCreateWallet(): WalletJourneyRobot {
         awaitTag(UiTestTags.OnboardingRoot)
             .tapTag(UiTestTags.CreateWallet)
-            .awaitText("Your seed phrase", substring = true)
-            .tapTag(UiTestTags.RevealSeed)
-            .awaitTag(UiTestTags.SeedPhrase)
-            .tapTag(UiTestTags.AcknowledgeSeed)
+        showAllSeedWords()
+        awaitEnabledTag(UiTestTags.SeedSaved)
             .tapTag(UiTestTags.SeedSaved)
+            .awaitTag(SEAL_TAG)
+        compose.onNodeWithTag(SEAL_TAG, useUnmergedTree = true).performSemanticsAction(SemanticsActions.OnClick)
+        awaitEnabledTag(UiTestTags.OpenRestoredWallet)
+            .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
         return this
     }
 
+    /** On the seed words: every tile turned over with Show all, unless they are already. */
+    fun showAllSeedWords(): WalletJourneyRobot {
+        awaitText("Your seed phrase", substring = true)
+        await(seedTile(12), DefaultTimeout)
+        if (tileDescription(1).endsWith("hidden")) tapTag(SEED_TOGGLE_ALL_TAG)
+        compose.waitUntil(DefaultTimeout) { (1..12).none { tileDescription(it).endsWith("hidden") } }
+        return this
+    }
+
+    /** The twelve words as the tiles show them, in order. */
+    fun shownSeedWords(): List<String> {
+        showAllSeedWords()
+        return (1..12).map { tileDescription(it).substringAfter(", ") }
+    }
+
+    private fun tileDescription(index: Int): String =
+        compose.onNode(seedTile(index), useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .config.getOrNull(SemanticsProperties.ContentDescription)
+            ?.firstOrNull()
+            .orEmpty()
+
     /** A bottom-bar tab, by its route. The bar has icons only, so text cannot find it. */
     fun tapTab(route: String): WalletJourneyRobot = tapTag(UiTestTags.tab(route))
+
+    /**
+     * On the Send tab's window: Enter address, the address typed, and the
+     * page turned to the amount once the sheet has closed and the address
+     * has been read.
+     */
+    fun enterAddress(address: String): WalletJourneyRobot {
+        tapTag(UiTestTags.SendEnterAddress)
+        typeIntoTag(UiTestTags.SendDestination, address)
+        assertTagDoesNotExist(UiTestTags.SendSheet)
+        return awaitTag(UiTestTags.SendContinue)
+    }
 
     /** Types an amount on the keypad, one key at a time. */
     fun tapKeys(digits: String): WalletJourneyRobot {
@@ -246,3 +323,8 @@ class WalletJourneyRobot(
         const val DefaultTimeout = 12_000L
     }
 }
+
+private const val SEAL_TAG = "onboarding-hold-to-seal"
+private const val SEED_TOGGLE_ALL_TAG = "onboarding-seed-toggle-all"
+/** A seed tile, by what it says: its semantics are its own, so its test tag is cleared with the rest. */
+private fun seedTile(index: Int) = hasContentDescription("Word $index, ", substring = true)

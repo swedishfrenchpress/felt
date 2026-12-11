@@ -46,10 +46,13 @@ import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.SettingsState
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultController
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.UpdateCheckFeedback
+import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationSheet
 import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.NavRow
@@ -101,6 +104,15 @@ fun SettingsScreen(
     var confirmDelete by remember { mutableStateOf(false) }
     var currencyPickerOpen by remember { mutableStateOf(false) }
     var networkPickerOpen by remember { mutableStateOf(false) }
+    // A row that opens a page, a sheet or the delete confirmation answers
+    // with the selection tick, as iOS's Settings rows do.
+    val haptics = rememberWalletHaptics()
+    val ticking: (() -> Unit) -> () -> Unit = { open ->
+        {
+            haptics.perform(WalletHaptic.Selection)
+            open()
+        }
+    }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
@@ -128,13 +140,13 @@ fun SettingsScreen(
             deleting = deleting,
             checkingForUpdates = updateState.phase is AppUpdatePhase.Checking,
             availableUpdateVersion = updateState.availableUpdate?.versionName,
-            onTheme = onOpenTheme,
-            onCurrency = { currencyPickerOpen = true },
+            onTheme = ticking(onOpenTheme),
+            onCurrency = ticking { currencyPickerOpen = true },
             onUseBitcoinSymbol = settingsManager::setUseBitcoinSymbol,
-            onOpenBackupRestore = onOpenBackupRestore,
-            onOpenAppLock = onOpenAppLock,
-            onOpenServer = onOpenServer,
-            onNetwork = { networkPickerOpen = true },
+            onOpenBackupRestore = ticking(onOpenBackupRestore),
+            onOpenAppLock = ticking(onOpenAppLock),
+            onOpenServer = ticking(onOpenServer),
+            onNetwork = ticking { networkPickerOpen = true },
             onCheckForUpdates = {
                 if (updateState.availableUpdate != null) {
                     appUpdateManager.presentAvailableUpdate()
@@ -143,8 +155,8 @@ fun SettingsScreen(
                 }
             },
             onAutoUpdateCheckChange = settingsManager::setAutoUpdateCheckEnabled,
-            onOpenLicenses = onOpenLicenses,
-            onDelete = { if (!deleting) confirmDelete = true },
+            onOpenLicenses = ticking(onOpenLicenses),
+            onDelete = ticking { if (!deleting) confirmDelete = true },
             modifier = Modifier.padding(padding),
         )
     }
@@ -159,6 +171,7 @@ fun SettingsScreen(
 
     if (networkPickerOpen) {
         NetworkPickerSheet(
+            networks = settingsManager.availableNetworks,
             selected = settings.network,
             onSelect = { network ->
                 networkPickerOpen = false
@@ -171,7 +184,8 @@ fun SettingsScreen(
     if (confirmDelete) {
         ActionConfirmationSheet(
             title = "Delete wallet?",
-            message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
+            message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone." +
+                ShrincsVaultController.openMoveWarning,
             actionLabel = "Delete",
             destructive = true,
             onConfirm = {

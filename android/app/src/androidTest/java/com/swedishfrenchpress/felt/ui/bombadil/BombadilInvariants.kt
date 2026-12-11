@@ -30,7 +30,6 @@ class BombadilInvariantChecker {
         UiTestTags.SettingsThemeScreen,
         UiTestTags.ServerScreen,
         UiTestTags.OnboardingRoot,
-        UiTestTags.ScannerRoot,
     )
 
     fun evaluateStep(
@@ -298,9 +297,7 @@ class BombadilInvariantChecker {
 
     fun identifyScreenTag(nodes: List<ExtractedNode>): Pair<String, String?> {
         val visibleTags = nodes.mapNotNull { it.testTag }
-        val modalTag = visibleTags.firstOrNull {
-            it.startsWith("felt.sheet.") || it == UiTestTags.SendFeeSpeeds
-        }
+        val modalTag = visibleTags.firstOrNull { it.startsWith("felt.sheet.") }
         val screenTag = visibleTags.firstOrNull { it in knownScreenTags }
             ?: visibleTags.firstOrNull { it.startsWith("felt.screen.") || it.startsWith("felt.vault.") }
             ?: "unknown"

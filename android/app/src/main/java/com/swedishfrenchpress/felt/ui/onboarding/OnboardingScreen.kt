@@ -41,6 +41,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -87,6 +88,7 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
+import com.swedishfrenchpress.felt.Core.Wallet.WalletErrorMessages
 import com.swedishfrenchpress.felt.Core.Wallet.userFacingWalletMessage
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.AmountHero
@@ -94,15 +96,14 @@ import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.IconSwap
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
-import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.ScrollFadeBand
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.components.WalletStartupFailureNotice
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanCopy
 import com.swedishfrenchpress.felt.ui.restore.SealSeedEntryBar
 import com.swedishfrenchpress.felt.ui.restore.pasteSeedPhrase
 import com.swedishfrenchpress.felt.ui.restore.rememberRestoreScanState
-import com.swedishfrenchpress.felt.ui.restore.rememberSeedPhraseEntryState
 import com.swedishfrenchpress.felt.ui.restore.restoreSeedInstallErrorMessage
 import com.swedishfrenchpress.felt.ui.restore.runSeedChecksum
 import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
@@ -114,6 +115,7 @@ import com.swedishfrenchpress.felt.ui.theme.rememberAppeared
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.scaledBy
 import com.swedishfrenchpress.felt.ui.theme.withSlashedZero
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -125,7 +127,7 @@ import kotlinx.coroutines.launch
 // flies into the centre Wallet tab on completion. No ribbon shader, no checkbox.
 // ---------------------------------------------------------------------------
 
-private sealed interface OnboardingStep {
+internal sealed interface OnboardingStep {
     data object Welcome : OnboardingStep
     data class ShowMnemonic(val mnemonic: String) : OnboardingStep
     data class SealWallet(val mnemonic: String) : OnboardingStep
@@ -179,16 +181,26 @@ internal fun OnboardingScreen(
     settingsManager: SettingsManager,
     handoff: OnboardingHandoffController,
     vaultManager: VaultManager? = null,
+    place: OnboardingPlace = viewModel(),
 ) {
     val scope = rememberCoroutineScope()
     val haptics = rememberWalletHaptics()
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
 
-    var step: OnboardingStep by remember {
-        mutableStateOf(
-            if (walletManager.hasUnfinishedRestore) OnboardingStep.RestoreScan else OnboardingStep.Welcome,
-        )
+    // The step, the tiles seen and the restore's words live in [place], so
+    // rebuilding the activity (a switch to dark mode) keeps them.
+    var step: OnboardingStep by remember(place) {
+        place.step {
+            if (walletManager.hasUnfinishedRestore) OnboardingStep.RestoreScan else OnboardingStep.Welcome
+        }
+    }
+    // Once onboarding is passed and has left the screen, the next one (after
+    // Delete Wallet) starts from the beginning.
+    DisposableEffect(place) {
+        onDispose {
+            if (!walletManager.state.value.needsOnboarding) place.reset()
+        }
     }
     var creating by remember { mutableStateOf(false) }
     var retryingStartup by remember { mutableStateOf(false) }
@@ -200,7 +212,7 @@ internal fun OnboardingScreen(
     // Seal 12-tile backup state
     var openSeedTile by remember { mutableStateOf<Int?>(null) }
     var allSeedShown by remember { mutableStateOf(false) }
-    var seenSeedIndices by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    var seenSeedIndices by place.seenSeedIndices
 
     // Hold-to-seal state + wallet initialization on lock
     val sealHold = rememberSealHoldState()
@@ -212,11 +224,12 @@ internal fun OnboardingScreen(
     var stageGridRect by remember { mutableStateOf<Rect?>(null) }
 
     // Restore 12-tile state
-    val seedState = rememberSeedPhraseEntryState()
+    val seedState = place.seedEntry
     val seedClipboard = LocalClipboardManager.current
     val focusManager = LocalFocusManager.current
     var restoreBatchFill by remember { mutableStateOf(false) }
-    var prevRestoreCount by remember { mutableIntStateOf(0) }
+    // From the words already typed, so a rebuilt screen does not play them in as a paste.
+    var prevRestoreCount by remember { mutableIntStateOf(seedState.enteredCount) }
 
     LaunchedEffect(seedState.enteredCount) {
         restoreBatchFill = (seedState.enteredCount - prevRestoreCount) > 1
@@ -247,6 +260,7 @@ internal fun OnboardingScreen(
 
     fun openCreatedWallet(mnemonic: String) {
         if (finishing) return
+        haptics.perform(WalletHaptic.Selection)
         scope.launch {
             finishing = true
             createError = null
@@ -282,6 +296,7 @@ internal fun OnboardingScreen(
 
     fun openRestoredWallet() {
         if (openingWallet) return
+        haptics.perform(WalletHaptic.Selection)
         openingWallet = true
         walletManager.clearError()
         handoff.begin(
@@ -320,12 +335,13 @@ internal fun OnboardingScreen(
                     creating = true
                     createError = null
                     try {
-                        val mnemonic = walletManager.persistedOnboardingMnemonic()
-                            ?: walletManager.generateMnemonicForOnboarding()
+                        // Saved at once, so Back and Create again, or a
+                        // relaunch, shows these same words (iOS createWallet).
+                        val mnemonic = walletManager.createWalletForOnboarding()
                         step = OnboardingStep.ShowMnemonic(mnemonic)
                     } catch (t: Throwable) {
                         if (t is CancellationException) throw t
-                        createError = t.message ?: "Couldn't create a wallet."
+                        createError = WalletErrorMessages.createWallet(t)
                     } finally {
                         creating = false
                     }
@@ -436,10 +452,17 @@ internal fun OnboardingScreen(
         }
     }
 
+    // A scan that could not reach the server can go back to the words, as
+    // iOS's restore offers Back beside Try Again. While it runs, or once it
+    // has found the wallet, there is no going back.
+    val scanFailed = scanState?.failure != null && !scanState.scanning
+    val backToWords: () -> Unit = { step = OnboardingStep.RestoreInput }
+
     val canNavigateBack = step is OnboardingStep.ShowMnemonic ||
         (step is OnboardingStep.SealWallet && !sealHold.isSealed) ||
         step is OnboardingStep.RestoreMethod ||
-        step is OnboardingStep.RestoreInput
+        step is OnboardingStep.RestoreInput ||
+        (step is OnboardingStep.RestoreScan && scanFailed)
 
     BackHandler(enabled = canNavigateBack) {
         when (val current = step) {
@@ -453,6 +476,7 @@ internal fun OnboardingScreen(
                 focusManager.clearFocus()
                 step = OnboardingStep.RestoreMethod
             }
+            OnboardingStep.RestoreScan -> if (scanFailed) backToWords()
             else -> Unit
         }
     }
@@ -613,6 +637,7 @@ internal fun OnboardingScreen(
                             useBitcoinSymbol = settings.useBitcoinSymbol,
                             completing = openingWallet,
                             onGridPositioned = { stageGridRect = it },
+                            onBack = backToWords.takeIf { scanFailed },
                         )
                     }
                 }
@@ -680,18 +705,13 @@ internal fun WelcomeStageContent(
         Spacer(Modifier.weight(1f))
 
         if (startupFailure != null) {
-            Column(
+            WalletStartupFailureNotice(
+                failure = startupFailure,
+                retrying = retryingStartup,
+                onRetry = onRetryStartup,
+                retryTestTag = UiTestTags.RetryWalletStartup,
                 modifier = Modifier.padding(horizontal = CtaPadding),
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-            ) {
-                InlineNotice(text = startupFailure.message, severity = NoticeSeverity.Error)
-                PrimaryButton(
-                    text = startupFailure.recoveryActionLabel,
-                    onClick = onRetryStartup,
-                    loading = retryingStartup,
-                    modifier = Modifier.testTag(UiTestTags.RetryWalletStartup),
-                )
-            }
+            )
             Spacer(Modifier.height(CashuTheme.spacing.snug))
         }
         if (errorText != null) {
@@ -1014,6 +1034,8 @@ private fun SealRestoreScanStage(
     useBitcoinSymbol: Boolean,
     completing: Boolean,
     onGridPositioned: (Rect) -> Unit,
+    /** Back to the words, offered once the scan has failed. */
+    onBack: (() -> Unit)? = null,
 ) {
     val appeared = rememberAppeared()
     val reducedMotion = rememberReducedMotion()
@@ -1032,7 +1054,24 @@ private fun SealRestoreScanStage(
         modifier = Modifier.fillMaxSize(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Spacer(Modifier.height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight))
+        // The bar's room is always kept, so Back coming in moves nothing.
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(OnboardingMetrics.BarTopInset + OnboardingMetrics.BarHeight),
+        ) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = onBack != null,
+                enter = fadeIn(tween(180, easing = SealEaseOut)),
+                exit = fadeOut(tween(120, easing = SealEaseOut)),
+                modifier = Modifier.padding(
+                    start = OnboardingMetrics.BarStartInset,
+                    top = OnboardingMetrics.BarTopInset,
+                ),
+            ) {
+                OnboardingBackButton(onBack = { onBack?.invoke() })
+            }
+        }
         Spacer(Modifier.weight(1f))
 
         SealCellGrid(

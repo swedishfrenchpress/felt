@@ -11,10 +11,28 @@ import java.net.URL
 import java.net.URLEncoder
 
 /**
+ * What the Liquid vault reads from Liquid and sends to it. Blockstream's
+ * Esplora in the app ([LiquidEsplora]); a fake in the controller's tests, so
+ * nothing there reaches a real network.
+ */
+interface LiquidChain {
+    suspend fun utxos(address: String, network: LiquidNetwork): List<LiquidEsplora.Utxo>
+    suspend fun addressTransactions(address: String, network: LiquidNetwork): List<LiquidEsplora.AddressTx>
+    suspend fun recentBlocks(network: LiquidNetwork): List<ChainBlock>
+    suspend fun transactionHex(txid: String, network: LiquidNetwork): String
+    suspend fun transactionJson(txid: String, network: LiquidNetwork): String
+
+    suspend fun confirmedHeight(txid: String, network: LiquidNetwork): Int?
+    suspend fun broadcast(rawHex: String, network: LiquidNetwork): String
+
+    suspend fun requestFaucet(address: String): String
+}
+
+/**
  * Blockstream's Liquid Esplora, for the SHRINCS vault, and the Liquid Testnet
  * faucet (iOS `LiquidEsplora`). Every call runs on the IO dispatcher.
  */
-object LiquidEsplora {
+object LiquidEsplora : LiquidChain {
     @Serializable
     data class Utxo(val txid: String, val vout: Int, val value: Long? = null, val asset: String? = null)
 
@@ -54,31 +72,31 @@ object LiquidEsplora {
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    suspend fun utxos(address: String, network: LiquidNetwork): List<Utxo> =
+    override suspend fun utxos(address: String, network: LiquidNetwork): List<Utxo> =
         json.decodeFromString(get("${network.esploraBaseUrl}/address/$address/utxo", "Esplora UTXO lookup failed."))
 
-    suspend fun addressTransactions(address: String, network: LiquidNetwork): List<AddressTx> =
+    override suspend fun addressTransactions(address: String, network: LiquidNetwork): List<AddressTx> =
         json.decodeFromString(get("${network.esploraBaseUrl}/address/$address/txs", "Esplora transaction history lookup failed."))
 
-    suspend fun recentBlocks(network: LiquidNetwork): List<ChainBlock> =
+    override suspend fun recentBlocks(network: LiquidNetwork): List<ChainBlock> =
         ChainBlock.decodeEsploraBlocks(get("${network.esploraBaseUrl}/blocks", "Esplora recent blocks lookup failed."))
 
-    suspend fun transactionHex(txid: String, network: LiquidNetwork): String =
+    override suspend fun transactionHex(txid: String, network: LiquidNetwork): String =
         get("${network.esploraBaseUrl}/tx/$txid/hex", "Couldn't fetch funding transaction hex.").trim()
             .ifEmpty { throw EsploraException("Couldn't fetch funding transaction hex.") }
 
-    suspend fun transactionJson(txid: String, network: LiquidNetwork): String =
+    override suspend fun transactionJson(txid: String, network: LiquidNetwork): String =
         get("${network.esploraBaseUrl}/tx/$txid", "Esplora could not find the transaction.")
 
     /** The block a transaction is in, or null while it waits for one. */
-    suspend fun confirmedHeight(txid: String, network: LiquidNetwork): Int? {
+    override suspend fun confirmedHeight(txid: String, network: LiquidNetwork): Int? {
         val status = runCatching {
             json.decodeFromString<TxStatus>(get("${network.esploraBaseUrl}/tx/$txid/status", ""))
         }.getOrNull() ?: return null
         return if (status.confirmed) status.blockHeight else null
     }
 
-    suspend fun broadcast(rawHex: String, network: LiquidNetwork): String = withContext(Dispatchers.IO) {
+    override suspend fun broadcast(rawHex: String, network: LiquidNetwork): String = withContext(Dispatchers.IO) {
         val connection = URL("${network.esploraBaseUrl}/tx").openConnection() as HttpURLConnection
         try {
             connection.requestMethod = "POST"
@@ -103,7 +121,7 @@ object LiquidEsplora {
     }
 
     /** Liquid Testnet only: asks the public faucet for test L-BTC. */
-    suspend fun requestFaucet(address: String): String =
+    override suspend fun requestFaucet(address: String): String =
         get(
             "https://liquidtestnet.com/faucet?address=${URLEncoder.encode(address, "UTF-8")}&action=lbtc",
             "Liquid Testnet faucet did not respond.",

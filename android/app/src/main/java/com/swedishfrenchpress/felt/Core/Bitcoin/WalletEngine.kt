@@ -55,12 +55,11 @@ interface WalletEngine {
     suspend fun snapshot(): WalletSnapshot
 
     /**
-     * A scan of every address, with a stop gap of 20. After a restore, whose
-     * history is not news, nothing is announced. Pull to refresh scans again
-     * with [announceReceipts], and hears of the payments that confirmed
-     * since, as a sync does.
+     * A scan of every address, with a stop gap of 20: a restore's, and
+     * Settings' Rescan wallet. What it finds is not news, so nothing in it is
+     * announced.
      */
-    suspend fun fullScan(announceReceipts: Boolean = false): WalletSyncResult
+    suspend fun fullScan(): WalletSyncResult
 
     /** A sync of the addresses the wallet has revealed so far. */
     suspend fun sync(): WalletSyncResult
@@ -150,8 +149,14 @@ interface WalletEngine {
 class WalletClosedException : IllegalStateException("The wallet is not open.")
 
 data class WalletOpenResult(
-    /** The stored wallet did not match and was replaced: it needs a full scan. */
+    /** The stored wallet did not match this seed or network, and was replaced. */
     val replacedStoredWallet: Boolean,
+    /**
+     * A new, empty store was made: there was none for this network, or the
+     * one there was replaced. Unless the seed is brand new, its coins are
+     * found only by a full scan (iOS `Opened.createdStore`).
+     */
+    val createdStore: Boolean,
 )
 
 data class ReceiveAddress(
@@ -167,9 +172,15 @@ data class WalletSnapshot(
      */
     val balanceSats: Long,
     val transactions: List<ChainTransaction>,
-    /** The next unused receive address. */
+    /** The next unused receive address: the lowest one nobody has paid. */
     val receiveAddress: ReceiveAddress,
     val canRevealReceiveAddress: Boolean,
+    /**
+     * Every revealed receive address nobody has paid yet, lowest first, so
+     * the wallet can tell whether the one "Use new address" gave is still
+     * unpaid.
+     */
+    val unusedReceiveAddresses: List<ReceiveAddress>,
 )
 
 data class WalletSyncResult(
@@ -253,6 +264,9 @@ enum class SendProblem(val message: String) {
     WrongNetwork(BitcoinRequestCopy.WrongNetwork),
     InvalidAddress(BitcoinRequestCopy.NotBitcoin),
     Other("Couldn't prepare this payment. Try again in a moment."),
+
+    /** The wallet closed while the payment was being built (iOS `notInitialized`). */
+    NotReady("The wallet isn't ready yet. Try again in a moment."),
 }
 
 sealed interface SendOutcome {

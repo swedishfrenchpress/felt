@@ -31,6 +31,7 @@ class MemoryWalletCache : WalletCache {
     private var transactions = emptyList<WalletTransaction>()
     private var firstSeen = emptyMap<String, Long>()
     override var pendingFullScanNetworks: Set<String> = emptySet()
+    private val pinnedReceiveIndices = mutableMapOf<String, Int>()
 
     override fun loadTransactions(): List<WalletTransaction> = transactions
 
@@ -44,11 +45,18 @@ class MemoryWalletCache : WalletCache {
         this.firstSeen = firstSeen
     }
 
+    override fun pinnedReceiveIndex(networkId: String): Int? = pinnedReceiveIndices[networkId]
+
+    override fun setPinnedReceiveIndex(networkId: String, index: Int?) {
+        if (index == null) pinnedReceiveIndices.remove(networkId) else pinnedReceiveIndices[networkId] = index
+    }
+
     override fun removeAllWalletData() {
         balance = 0L
         transactions = emptyList()
         firstSeen = emptyMap()
         pendingFullScanNetworks = emptySet()
+        pinnedReceiveIndices.clear()
     }
 }
 
@@ -59,9 +67,12 @@ class MemoryVaultStore : VaultRecordStore {
     /** Every record written, oldest first. */
     val writes = mutableListOf<VaultRecord>()
 
-    /** The only record there is, or null. Tests use one wallet on one network. */
+    /**
+     * The only record there is, or null. Tests use one wallet on one network.
+     * The vault's trips, kept beside it, are not its record.
+     */
     val record: VaultRecord?
-        get() = values.values.singleOrNull()?.let(VaultRecord::decode)
+        get() = values.filterKeys { it.startsWith("vault.v1.") }.values.singleOrNull()?.let(VaultRecord::decode)
 
     override fun load(key: String): String? = values[key]
 

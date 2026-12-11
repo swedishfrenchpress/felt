@@ -1,6 +1,10 @@
 package com.swedishfrenchpress.felt.App
 
 import android.app.Application
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -86,5 +90,22 @@ open class FeltApplication : Application() {
         pendingDebugLaunch?.let(container::queueDebugLaunch)
         pendingDebugLaunch = null
         mutableContainer.value = container
+        followProcess(container)
+    }
+
+    /**
+     * Tells the container when felt leaves the screen. The process's
+     * lifecycle, not an activity's or a screen's: a sheet in its own window,
+     * a pushed page or another tab never counts as leaving, and the app's
+     * activity being rebuilt does not either.
+     */
+    private fun followProcess(container: AppContainer) {
+        ContextCompat.getMainExecutor(this).execute {
+            ProcessLifecycleOwner.get().lifecycle.addObserver(
+                object : DefaultLifecycleObserver {
+                    override fun onStop(owner: LifecycleOwner) = container.onAppEnteredBackground()
+                },
+            )
+        }
     }
 }

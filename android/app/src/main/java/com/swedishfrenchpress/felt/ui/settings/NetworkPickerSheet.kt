@@ -17,12 +17,14 @@ import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
 /**
- * Which chain the wallet runs on, offered in every build. The same seed has
- * a separate wallet on each, so switching shows that network's own balance.
+ * Which chain the wallet runs on: [networks] are the ones this build offers
+ * (Regtest only in a debug build). The same seed has a separate wallet on
+ * each, so switching shows that network's own balance.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun NetworkPickerSheet(
+    networks: List<BitcoinNetwork>,
     selected: BitcoinNetwork,
     onSelect: (BitcoinNetwork) -> Unit,
     onDismiss: () -> Unit,
@@ -40,7 +42,7 @@ internal fun NetworkPickerSheet(
                 .selectableGroup(),
         ) {
             FlowSheetTitle(title = "Network")
-            BitcoinNetwork.entries.forEach { network ->
+            networks.forEach { network ->
                 SelectionRow(
                     title = network.displayName,
                     selected = network == selected,

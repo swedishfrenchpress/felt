@@ -200,6 +200,37 @@ like a port, make the Android-native choice instead.
   cross-fades, and a terminal that shows its rows while processing
   (`showRowsDuringProcessing`) enters with the fade alone, without the 0.96
   settle, so those rows land where the review's were.)*
+- **The Send tab** *(2026-12-10)*: the address-first Send of DESIGN.md §5 (The
+  Send tab), in Compose. Its steps and their rules are `ui/send/SendFlow.kt`,
+  walked by `SendFlowTest`; the page is `SendScreen.kt`. What is Android's own:
+  - The amount and its conversion stay centred, as every big amount on Android
+    is. The recipient's row, the mark and the whole address, is centred over
+    them and never starts inside the 24 dp margin. iOS sets all of it flush
+    left; the checklist leaves this to the charter.
+  - The block shrinks into the mark by scale and offset in one graphics layer,
+    on `CashuMotion.markCarry()`: 0.3 s on the strong ease-out, iOS's own
+    curve, because it follows a read and must start at once. A spring from
+    rest started with no speed, and the block hesitated before it moved. Back
+    in the middle of it starts again from where the block stands. The words
+    under the block are gone in 90 ms as it leaves; the page under the mark,
+    with the address beside it, waits 0.14 s and fades in over 0.16 s
+    (`payFaceIn`), ending with the carry. Reduced motion: the block
+    cross-fades, nothing travels.
+  - The keypad, the speeds and the result, and the bar's title, trade places
+    by the staged fade on the strong ease-out (`stagedOut`, `stagedIn`): out
+    in 90 ms, in over the 210 ms after. The app's shared `fadeThrough` keeps
+    its own curve; changing it for every screen is a separate decision. The
+    speeds' choice slides on a spring with no bounce (`smooth(0.25)`): on
+    Material's spatial spring it overshot the tile it chose. Max's fill and
+    its words come from one value on `inkFlip`, 0.2 s on the strong ease-out:
+    on a spring's soft start the words sat grey on grey.
+  - The camera is CameraX's `PreviewView` in its compatible mode, so the
+    block's face can clip and fade it. It is asked for the first time the tab
+    wants it, never again by itself: after a refusal the block says so, and a
+    tap on it asks once more or opens Settings.
+  - The full-screen scanner, the Send sheet, `PaymentStatusScreen` and
+    `TwoFaceScreen` are gone: Send was their last user. Notes above that name
+    them, or the scanner's overlay, describe how things were.
 - **Numbers are quiet**: `AmountText` cross-fades the whole string on change
   (`Spring.StiffnessMedium`, no per-digit slide) — the same restrained
   transition every other amount swap uses (`AmountFlipDisplay`, `BalanceDisplay`).

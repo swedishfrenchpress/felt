@@ -52,12 +52,13 @@ class SettingsManagerTest {
 
     /**
      * The network choice is not a debug feature: there is nothing to switch
-     * it on with, so a release build has it too (PRODUCT.md, Networks).
+     * it on with, so a release build has it too (PRODUCT.md, Networks). Here
+     * the build is a debug one, which offers Regtest as well.
      */
     @Test
     fun everyBuildCanSwitchNetworkAndEachHasItsOwnDefaultServer() {
         val store = MemorySettings()
-        val manager = SettingsManager(store)
+        val manager = SettingsManager(store, offersRegtest = true)
         assertEquals(BitcoinNetwork.Bitcoin, manager.state.value.network)
         assertEquals("https://blockstream.info/api", manager.state.value.serverUrl)
 
@@ -73,9 +74,9 @@ class SettingsManagerTest {
     @Test
     fun theChosenNetworkIsReadBackAtTheNextLaunchAndAnUnknownOneIsBitcoin() {
         val store = MemorySettings()
-        SettingsManager(store).setNetwork(BitcoinNetwork.Regtest)
+        SettingsManager(store, offersRegtest = true).setNetwork(BitcoinNetwork.Regtest)
 
-        val nextLaunch = SettingsManager(store)
+        val nextLaunch = SettingsManager(store, offersRegtest = true)
         assertEquals(BitcoinNetwork.Regtest, nextLaunch.state.value.network)
         assertEquals("http://10.0.2.2:3000", nextLaunch.state.value.serverUrl)
 
@@ -83,6 +84,38 @@ class SettingsManagerTest {
         assertEquals(BitcoinNetwork.Bitcoin, SettingsManager(store).state.value.network)
         store.networkId = null
         assertEquals(BitcoinNetwork.Bitcoin, SettingsManager(store).state.value.network)
+    }
+
+    /**
+     * PRODUCT.md, Networks: Regtest's server runs on a developer's computer,
+     * so only a debug build offers it, on a phone too, since `adb reverse`
+     * lets a phone reach that computer. A release build never offers it, and
+     * a wallet left on it opens on Bitcoin.
+     */
+    @Test
+    fun onlyADebugBuildOffersRegtestAndAReleaseReadsAWalletLeftOnItAsBitcoin() {
+        val store = MemorySettings()
+        val debug = SettingsManager(store, offersRegtest = true)
+        assertEquals(
+            listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet, BitcoinNetwork.Regtest),
+            debug.availableNetworks,
+        )
+        debug.setNetwork(BitcoinNetwork.Regtest)
+
+        val release = SettingsManager(store, offersRegtest = false)
+        assertEquals(listOf(BitcoinNetwork.Bitcoin, BitcoinNetwork.Signet), release.availableNetworks)
+        assertEquals(BitcoinNetwork.Bitcoin, release.state.value.network)
+        assertEquals("https://blockstream.info/api", release.state.value.serverUrl)
+
+        // Leaving it says so once, and the setting is Bitcoin from then on.
+        assertTrue(release.leaveNetworkNotOffered())
+        assertEquals("bitcoin", store.networkId)
+        assertFalse(release.leaveNetworkNotOffered())
+
+        // Signet is in every build, and is never left.
+        release.setNetwork(BitcoinNetwork.Signet)
+        assertFalse(release.leaveNetworkNotOffered())
+        assertEquals(BitcoinNetwork.Signet, SettingsManager(store, offersRegtest = false).state.value.network)
     }
 
     @Test

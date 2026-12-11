@@ -30,47 +30,52 @@ class ScannerPermissionStateTest {
     }
 
     @Test
-    fun frameProcessorCompletesOncePerSessionAndRearmsOnNewSession() {
+    fun aGoodCodeEndsTheScanOnce() {
         val processor = ScannerFrameProcessor()
         val address = "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"
 
-        val first = processor.process(sessionId = 1, rawCode = "  $address  ", rejection = { null })
-        assertEquals(ScannerFrameOutcome.Completed(sessionId = 1, content = address), first)
+        val first = processor.process(rawCode = "  $address  ", rejection = { null })
+        assertEquals(ScannerFrameOutcome.Completed(address), first)
 
-        // Duplicate frames in the same session are dropped off-main.
-        assertNull(processor.process(sessionId = 1, rawCode = address, rejection = { error("already done") }))
-
-        // Rapidly reopening bumps sessionId, immediately re-arming processing.
-        val reopened = processor.process(sessionId = 2, rawCode = address, rejection = { null })
-        assertEquals(ScannerFrameOutcome.Completed(sessionId = 2, content = address), reopened)
+        // The camera delivers the same code many times a second: once taken, nothing more is said.
+        assertNull(processor.process(rawCode = address, rejection = { error("already done") }))
+        assertNull(processor.process(rawCode = "hello", rejection = { error("already done") }))
     }
 
     @Test
-    fun aRefusedCodeIsSaidOnceAndTheCameraKeepsLooking() {
-        val processor = ScannerFrameProcessor()
+    fun aRefusedCodeIsSaidOnceWhileItStaysInView() {
+        var now = 0L
+        val processor = ScannerFrameProcessor(forgetAfterMillis = 1_500, now = { now })
         val refuse: (String) -> String? = { code -> "Not a Bitcoin address".takeUnless { code.startsWith("bc1") } }
 
-        val refused = processor.process(sessionId = 1, rawCode = "lnbc1invoice", rejection = refuse)
-        assertEquals(ScannerFrameOutcome.Rejected(sessionId = 1, message = "Not a Bitcoin address"), refused)
+        val refused = processor.process(rawCode = "hello", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Rejected("Not a Bitcoin address"), refused)
 
-        // The camera delivers the same code many times a second.
-        assertNull(processor.process(sessionId = 1, rawCode = "lnbc1invoice", rejection = { error("judged twice") }))
+        // Held in front of the camera, frame after frame, it is not said again.
+        repeat(10) {
+            now += 100
+            assertNull(processor.process(rawCode = "hello", rejection = { error("judged twice") }))
+        }
 
         // Another code is judged afresh, and a good one still ends the scan.
-        val other = processor.process(sessionId = 1, rawCode = "https://example.com", rejection = refuse)
-        assertEquals(ScannerFrameOutcome.Rejected(sessionId = 1, message = "Not a Bitcoin address"), other)
-        val accepted = processor.process(sessionId = 1, rawCode = "bc1qgood", rejection = refuse)
-        assertEquals(ScannerFrameOutcome.Completed(sessionId = 1, content = "bc1qgood"), accepted)
+        now += 100
+        val other = processor.process(rawCode = "https://example.com", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Rejected("Not a Bitcoin address"), other)
+        val accepted = processor.process(rawCode = "bc1qgood", rejection = refuse)
+        assertEquals(ScannerFrameOutcome.Completed("bc1qgood"), accepted)
     }
 
     @Test
-    fun aCodeRefusedInOneOpeningIsJudgedAgainInTheNext() {
-        val processor = ScannerFrameProcessor()
+    fun aRefusedCodeShownAgainLaterIsSaidAgain() {
+        var now = 0L
+        val processor = ScannerFrameProcessor(forgetAfterMillis = 1_500, now = { now })
         val refuse: (String) -> String? = { "Not a Bitcoin address" }
-        processor.process(sessionId = 1, rawCode = "hello", rejection = refuse)
+        processor.process(rawCode = "hello", rejection = refuse)
+        // Out of view long enough for the refusal under the block to have gone.
+        now += 2_000
         assertEquals(
-            ScannerFrameOutcome.Rejected(sessionId = 2, message = "Not a Bitcoin address"),
-            processor.process(sessionId = 2, rawCode = "hello", rejection = refuse),
+            ScannerFrameOutcome.Rejected("Not a Bitcoin address"),
+            processor.process(rawCode = "hello", rejection = refuse),
         )
     }
 }

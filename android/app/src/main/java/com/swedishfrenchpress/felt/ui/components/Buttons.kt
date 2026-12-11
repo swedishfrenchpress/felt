@@ -258,8 +258,12 @@ fun PrimaryButton(
                     )
                 } else {
                     val labelStyle = CashuTheme.type.buttonLabel
+                    // A label with an amount ("Send ₿25,000") sets its ₿ in
+                    // the app's own face, as every amount does. Left to the
+                    // system's fallback font, the taller fallback made the
+                    // button a pixel taller than "Continue" in the same place.
                     Text(
-                        text = current,
+                        text = bitcoinAmountText(current),
                         modifier = morph,
                         style = labelStyle,
                         textAlign = if (fitsLabel) TextAlign.Center else TextAlign.Unspecified,

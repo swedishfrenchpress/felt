@@ -19,7 +19,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultSnapshot
 import com.swedishfrenchpress.felt.Core.Shrincs.ShrincsVaultState
+import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.ui.blocks.VaultReceiptGrid
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
@@ -108,26 +110,92 @@ data class VaultFinishWords(
     val line: String,
 )
 
-/** The Liquid vault's finish: when it shows and what it says (iOS `ShrincsVaultView`'s finish). */
-internal object ShrincsFinish {
+/** The Bitcoin vault's finish: when it shows and what it says (iOS `VaultView`'s finish). */
+internal object VaultFinish {
+    /**
+     * Nothing is left for the person to do: a move out once its spend is
+     * sent and the search's screen has gone (its block may take a while, and
+     * felt keeps watching), and a move in once the payment in is sent. A
+     * move in watched while the screen is open keeps its finish once it
+     * locks, until the screen is left.
+     */
+    fun reached(stage: VaultStatus.Stage, showsSearch: Boolean, heldMoveIn: Boolean): Boolean = when (stage) {
+        VaultStatus.Stage.MovingOut, VaultStatus.Stage.MovedOut -> !showsSearch
+        VaultStatus.Stage.MovingIn -> true
+        VaultStatus.Stage.Protected -> heldMoveIn
+        is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> false
+    }
+
+    /** A move out: the padlock drawn open. */
+    fun movingOut(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut
+
+    /** The bitcoin has fully landed: the padlock at full ink. */
+    fun landed(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovedOut || stage == VaultStatus.Stage.Protected
+
+    /** Something is still on its way when the finish shows: worth a notification when it lands. */
+    fun stillOnItsWay(stage: VaultStatus.Stage): Boolean =
+        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovingIn
+
+    fun words(status: VaultStatus, sats: (Long) -> String): VaultFinishWords {
+        val nothing = VaultFinishTiming.NOTHING_TO_DO
+        fun amount(value: Long, place: String) = "${sats(value)} $place"
+        return when (status.stage) {
+            VaultStatus.Stage.MovedOut -> {
+                val block = status.outHeight?.let { " It is in block ${"%,d".format(Locale.getDefault(), it)}." } ?: ""
+                VaultFinishWords(amountLine = amount(status.received, "back in your wallet"), line = nothing + block)
+            }
+            VaultStatus.Stage.MovingIn -> VaultFinishWords(
+                amountLine = amount(status.amount, "on its way into the vault"),
+                line = "$nothing It locks in the vault once it is in a Bitcoin block.",
+            )
+            VaultStatus.Stage.Protected -> VaultFinishWords(
+                amountLine = amount(status.amount, "locked in the vault"),
+                line = "$nothing It is behind the vault's lock.",
+            )
+            else -> VaultFinishWords(
+                amountLine = amount(status.received, "on its way to your wallet"),
+                line = "$nothing It is confirming on the Bitcoin network and will show in your balance shortly.",
+            )
+        }
+    }
+}
+
+/** When both vaults move to their finish, and the words every finish starts with. */
+internal object VaultFinishTiming {
     const val NOTHING_TO_DO = "Nothing left for you to do."
 
     /**
      * When a move reaches its finish on a screen that is open, the screen
-     * moves to it this long later, once the picture has played the moment.
+     * moves to it this long later, once what was playing (the Liquid
+     * vault's light reaching its key, the search's found cells) has been seen.
      */
     const val AFTER_THE_MOMENT_MS = 1_400L
 
     /** Opened this soon before the finish is reached, the screen counts as opened on it: shown at once. */
     const val OPENED_ON_IT_MS = 600L
+}
+
+/** The Liquid vault's finish: when it shows and what it says (iOS `ShrincsVaultView`'s finish). */
+internal object ShrincsFinish {
+    const val NOTHING_TO_DO = VaultFinishTiming.NOTHING_TO_DO
 
     /**
      * Nothing is left for the person to do: a move out once Liquid has the
      * spend in a block (and the picture has said so), and a move in once the
      * deposit is on its way. A move in watched while the screen is open keeps
-     * its finish once it locks, until the screen is left.
+     * its finish once it locks, until the screen is left. On mainnet a move
+     * out is done with at its Liquid block ([inLiquidBlockOnMainnet]):
+     * SideSwap may take hours more to pay, and felt keeps watching.
      */
-    fun reached(stage: ShrincsVaultState.Stage, answered: Boolean, heldMoveIn: Boolean): Boolean = when (stage) {
+    fun reached(
+        stage: ShrincsVaultState.Stage,
+        answered: Boolean,
+        heldMoveIn: Boolean,
+        inLiquidBlockOnMainnet: Boolean = false,
+    ): Boolean = when (stage) {
+        is ShrincsVaultState.Stage.Confirming -> inLiquidBlockOnMainnet
         is ShrincsVaultState.Stage.Confirmed -> answered
         ShrincsVaultState.Stage.Funding -> true
         ShrincsVaultState.Stage.Protected -> heldMoveIn
@@ -145,11 +213,36 @@ internal object ShrincsFinish {
     /** Something is still on its way when the finish shows: worth a notification when it lands. */
     fun stillOnItsWay(stage: ShrincsVaultState.Stage): Boolean = !landed(stage)
 
-    fun words(state: ShrincsVaultState, sats: (Long) -> String): VaultFinishWords {
+    /** What the vault's finish says, from all the screen knows. */
+    fun words(vault: ShrincsVaultSnapshot, sats: (Long) -> String): VaultFinishWords =
+        words(vault.state, sats, shownSats = vault.shownSats, comingInSats = vault.comingInSats)
+
+    /**
+     * What the finish says. [shownSats] is what is moving back out, and
+     * [comingInSats] what is on its way in, where the screen knows more than
+     * the vault's own coin.
+     */
+    fun words(
+        state: ShrincsVaultState,
+        sats: (Long) -> String,
+        shownSats: Long = state.amountSats,
+        comingInSats: Long = state.amountSats,
+    ): VaultFinishWords {
         val net = state.networkLabel
         fun amount(value: Long, place: String) = "${sats(value)} $place"
         return when (state.stage) {
-            is ShrincsVaultState.Stage.Confirmed -> {
+            // Mainnet: in a Liquid block, while SideSwap sends the bitcoin back.
+            is ShrincsVaultState.Stage.Confirming -> VaultFinishWords(
+                amountLine = amount(shownSats, "on its way to your Bitcoin wallet"),
+                line = "$NOTHING_TO_DO SideSwap is sending your bitcoin, and felt will tell you when it lands.",
+            )
+            // Mainnet: SideSwap has paid the bitcoin out.
+            is ShrincsVaultState.Stage.Confirmed -> if (state.isMainnet) {
+                VaultFinishWords(
+                    amountLine = amount(state.btcPayoutSats ?: shownSats, "back in your Bitcoin wallet"),
+                    line = "$NOTHING_TO_DO It is confirming on the Bitcoin network and will show in your balance shortly.",
+                )
+            } else {
                 val block = state.confirmedHeight?.let { " in block ${"%,d".format(Locale.getDefault(), it)}" } ?: ""
                 VaultFinishWords(
                     amountLine = amount(state.receivedSats, "back on $net"),
@@ -161,8 +254,12 @@ internal object ShrincsFinish {
                 line = "$NOTHING_TO_DO It is held by SHRINCS on $net.",
             )
             else -> VaultFinishWords(
-                amountLine = if (state.amountSats > 0) amount(state.amountSats, "on its way into the vault") else "On its way into the vault",
-                line = "$NOTHING_TO_DO It locks into the vault once the coins are in a Liquid block.",
+                amountLine = if (comingInSats > 0) amount(comingInSats, "on its way into the vault") else "On its way into the vault",
+                line = if (state.isMainnet) {
+                    "$NOTHING_TO_DO It locks into the vault once SideSwap sends it to Liquid."
+                } else {
+                    "$NOTHING_TO_DO It locks into the vault once the coins are in a Liquid block."
+                },
             )
         }
     }

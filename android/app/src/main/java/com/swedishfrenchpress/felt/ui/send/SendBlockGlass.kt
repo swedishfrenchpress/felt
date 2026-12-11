@@ -4,6 +4,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,11 +24,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /*
- * The block card's waiting glass, as the Send tab draws it twice: the Scan
- * block beside the Send to field and the empty block of Send's empty state
- * (iOS `ScanBlockButton` and `SendEmptyState`). Kept here, in the Send tab's
- * own files, so the two read as one drawing without leaning on the block
- * card's port.
+ * The block card's waiting glass, as the Send tab draws it twice: the window
+ * an address is read through and the empty block of Send's empty state (iOS
+ * `SendWindow` and `SendEmptyState`). Kept here, in the Send tab's own files,
+ * so the two read as one drawing without leaning on the block card's port.
  */
 
 /** iOS `secondarySystemFill` without its blue tint: grey 120 at 16% (light) or 32% (dark). */
@@ -61,24 +61,43 @@ internal fun BlockGlass(
     modifier: Modifier = Modifier,
     drawFace: DrawScope.() -> Unit,
 ) {
+    BlockGlassFrame(side = side, modifier = modifier) {
+        Canvas(Modifier.fillMaxSize()) { drawFace() }
+    }
+}
+
+/**
+ * The same block with anything on its face: [face] fills the face and is
+ * clipped to it. With [solid] the page's own colour lies under the glass, so
+ * a block that moves over other content never shows it through itself.
+ */
+@Composable
+internal fun BlockGlassFrame(
+    side: Dp,
+    modifier: Modifier = Modifier,
+    solid: Boolean = false,
+    face: @Composable BoxScope.() -> Unit,
+) {
     val fill = blockGlassFill()
     val frame = RoundedCornerShape(side * FrameCornerShare)
-    val face = RoundedCornerShape(side * FrameCornerShare * FaceCornerShare)
+    val faceShape = RoundedCornerShape(side * FrameCornerShare * FaceCornerShare)
     Box(
         modifier = modifier
             .size(side)
             .clip(frame)
+            .then(if (solid) Modifier.background(MaterialTheme.colorScheme.background, frame) else Modifier)
             .background(fill, frame)
             .border(1.dp, MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f), frame),
         contentAlignment = Alignment.Center,
     ) {
-        Canvas(
+        Box(
             modifier = Modifier
                 .padding(side * FaceInsetShare)
                 .fillMaxSize()
-                .clip(face)
+                .clip(faceShape)
                 .background(fill),
-        ) { drawFace() }
+            content = face,
+        )
     }
 }
 

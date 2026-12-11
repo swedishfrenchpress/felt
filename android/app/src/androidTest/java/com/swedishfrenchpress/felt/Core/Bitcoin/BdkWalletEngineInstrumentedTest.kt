@@ -50,6 +50,9 @@ class BdkWalletEngineInstrumentedTest {
         val snapshot = engine.snapshot()
 
         assertFalse(opened.replacedStoredWallet)
+        // A first open makes the network's store: the wallet manager owes it
+        // a full scan unless the seed is new.
+        assertTrue(opened.createdStore)
         // The BIP84 test vector: m/84'/0'/0'/0/0.
         assertEquals(ReceiveAddress(0, "bc1qcr8te4kr609gcawutmrza0j4xv80jy8z306fyu"), snapshot.receiveAddress)
         assertEquals(0L, snapshot.balanceSats)
@@ -146,6 +149,7 @@ class BdkWalletEngineInstrumentedTest {
         val reopened = engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
 
         assertFalse(reopened.replacedStoredWallet)
+        assertFalse(reopened.createdStore)
         // Indexes 0 to 3 were handed out before; none is handed out twice.
         assertEquals(4, engine.revealNextReceiveAddress()?.index)
     }
@@ -160,6 +164,7 @@ class BdkWalletEngineInstrumentedTest {
         val opened = engine.open(other, BitcoinNetwork.Bitcoin, NO_SERVER)
 
         assertTrue(opened.replacedStoredWallet)
+        assertTrue(opened.createdStore)
         assertNotEquals(first, engine.snapshot().receiveAddress.address)
         // And it is this seed's store now: opening it again replaces nothing.
         engine.close()
@@ -173,10 +178,14 @@ class BdkWalletEngineInstrumentedTest {
         repeat(2) { engine.revealNextReceiveAddress() }
 
         // Switching network opens another file and leaves this one alone.
-        assertFalse(engine.open(ABANDON, BitcoinNetwork.Signet, NO_SERVER).replacedStoredWallet)
+        val signet = engine.open(ABANDON, BitcoinNetwork.Signet, NO_SERVER)
+        assertFalse(signet.replacedStoredWallet)
+        assertTrue("Signet's store is made the first time", signet.createdStore)
         assertEquals(0, engine.snapshot().receiveAddress.index)
 
-        assertFalse(engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER).replacedStoredWallet)
+        val bitcoin = engine.open(ABANDON, BitcoinNetwork.Bitcoin, NO_SERVER)
+        assertFalse(bitcoin.replacedStoredWallet)
+        assertFalse(bitcoin.createdStore)
         assertEquals(3, engine.revealNextReceiveAddress()?.index)
     }
 

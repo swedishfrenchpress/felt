@@ -2,6 +2,7 @@ package com.swedishfrenchpress.felt.ui.history
 
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.Locale
 import com.swedishfrenchpress.felt.Core.HistoryFilter
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
@@ -85,6 +86,21 @@ class HistoryListTest {
             groups.map { it.transactions.single().id },
         )
         assertTrue(groupHistoryItems(emptyList(), now).isEmpty())
+    }
+
+    /** "This Week" starts on the locale's own first day, as on the iPhone. */
+    @Test
+    fun theWeekStartsOnTheLocalesFirstDay() {
+        val zone = ZoneId.systemDefault()
+        // Tuesday 26 May 2026; the payment was on Sunday the 24th.
+        val now = LocalDateTime.of(2026, 5, 26, 12, 0).atZone(zone).toInstant().toEpochMilli()
+        val sunday = received.copy(
+            id = "sunday",
+            dateEpochMillis = LocalDateTime.of(2026, 5, 24, 9, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+
+        assertEquals("This Week", groupHistoryItems(listOf(sunday), now, Locale.US).single().title)
+        assertEquals("This Month", groupHistoryItems(listOf(sunday), now, Locale.forLanguageTag("sv-SE")).single().title)
     }
 
     /** A pasted address is repeated cut in the middle, never wrapped anywhere. */

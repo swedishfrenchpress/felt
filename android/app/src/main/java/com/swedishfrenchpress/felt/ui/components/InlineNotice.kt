@@ -40,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -87,6 +88,8 @@ enum class NoticeSeverity { Error, Caution, Info, Success }
  * containers retain their matching content role for contrast.
  *
  * @param detail optional second line for amounts and supporting specifics
+ * @param title optional leading line, in the primary ink and a heavier
+ *   weight, with [text] under it as its explanation (iOS `InlineNotice`'s title)
  * @param showsContainer opt into a tonal fill and padding; defaults to plain text.
  *   For notices that float on a bare surface rather than sitting inside a list
  *   or card — the Send amount faces, where the only other things on screen are
@@ -101,6 +104,7 @@ fun InlineNotice(
     modifier: Modifier = Modifier,
     severity: NoticeSeverity,
     detail: String? = null,
+    title: String? = null,
     showsContainer: Boolean = false,
     centered: Boolean = false,
 ) {
@@ -151,6 +155,15 @@ fun InlineNotice(
                 },
             ) {
                 val align = if (centered) TextAlign.Center else TextAlign.Start
+                if (title != null) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (showsContainer) content else MaterialTheme.colorScheme.onSurface,
+                        textAlign = align,
+                    )
+                }
                 Text(
                     text = text,
                     style = MaterialTheme.typography.bodyMedium,

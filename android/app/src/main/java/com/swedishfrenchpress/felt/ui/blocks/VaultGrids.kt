@@ -171,6 +171,21 @@ object CheckGridSpec {
     val landLength: Double
         get() = TURN_DELAY + (strokeOrder.size - 1) * STROKE_STAGGER + CELL_TURN
 
+    /**
+     * A marked check's ink, and when its first cell takes it: while the cells
+     * are still coming in, so the check is there as they settle.
+     */
+    const val MARK_INK = 0.95f
+    const val MARK_DELAY = 0.3
+
+    /** From the grid coming in to the last cell of a marked check inked, in seconds. */
+    val markLength: Double
+        get() = MARK_DELAY + (strokeOrder.size - 1) * STROKE_STAGGER + CELL_TURN
+
+    /** 0 to 1 for one of the check's cells taking its ink, [since] seconds after a marked grid came in. */
+    fun markProgress(since: Double, order: Int): Double =
+        strongEaseOut(((since - (MARK_DELAY + order * STROKE_STAGGER)) / CELL_TURN).coerceIn(0.0, 1.0))
+
     /** The app's strong ease-out, near enough for a canvas: a quartic out. */
     fun strongEaseOut(u: Double): Double = 1 - (1 - u).pow(4)
 }
@@ -335,9 +350,13 @@ fun PadlockGrid(
  *
  * @param level how far its time has run, 0 to 1: the rows under it are a tone brighter.
  * @param landed its block is found.
+ * @param marked a check in ink from the start: what was done is done and now
+ *   waits for its block (a payment sent). The ink turns to the found colour
+ *   when the block is found, so colour still means confirmed. Without it the
+ *   grid stays plain until then.
  */
 @Composable
-fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
+fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier, marked: Boolean = false) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
     val theme = CashuTheme.feltTheme
@@ -353,6 +372,9 @@ fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
     var landedAt by remember { mutableStateOf<Long?>(if (landed && still) LONG_AGO else null) }
     var landedFrom by remember { mutableStateOf(if (landed) 1.0 else 0.0) }
     var mounted by remember { mutableStateOf(false) }
+    // A marked check is simply there once the entrance is over, or where
+    // there is none to follow (reduced motion, a preview's one frame).
+    var entered by remember { mutableStateOf(still) }
 
     LaunchedEffect(landed) {
         if (!mounted) {
@@ -368,7 +390,11 @@ fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
             }
             if (reduceMotion || inspection) return@LaunchedEffect
             appeared = System.nanoTime()
-            clock.run(CheckGridSpec.ENTER_LENGTH + (if (landed) CheckGridSpec.landLength else 0.0) + 0.1) { appeared = null }
+            val entrance = maxOf(CheckGridSpec.ENTER_LENGTH, if (marked) CheckGridSpec.markLength else 0.0)
+            clock.run(entrance + (if (landed) CheckGridSpec.landLength else 0.0) + 0.1) {
+                entered = true
+                appeared = null
+            }
             return@LaunchedEffect
         }
         if (!landed) {
@@ -399,17 +425,28 @@ fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier) {
             var alpha = (VaultGrid.REST + (VaultGrid.LOCK_REST - VaultGrid.REST) * under).toFloat()
             val seen = appeared?.let { VaultGrid.seen(index, secondsBetween(it, now)) } ?: 1f
             val center = grid.center(index)
+            val order = CheckGridSpec.strokeOrder[index]
+            // A marked grid's check takes its ink cell by cell, in the order
+            // a check is drawn, as the cells come in.
+            val inked = if (marked && order != null) {
+                val progress = when {
+                    entered -> 1.0
+                    else -> appeared?.let { CheckGridSpec.markProgress(secondsBetween(it, now), order) } ?: 0.0
+                }
+                alpha + (CheckGridSpec.MARK_INK - alpha) * progress.toFloat()
+            } else {
+                alpha
+            }
             if (!landed) {
-                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * seen))
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = inked * seen))
                 continue
             }
-            val order = CheckGridSpec.strokeOrder[index]
             val turn = turnProgress(since, order, reduceMotion).toFloat()
             if (order != null) {
                 // The ink goes as the green comes in over it, a little larger;
                 // in the Tulip theme, a pink bloom over the bud.
                 val grown = grid.cell * (1 + 0.3f * (if (reduceMotion) 1f else turn))
-                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = alpha * (1 - turn) * seen))
+                drawThemeCell(theme, center, grid.cell, ink.copy(alpha = inked * (1 - turn) * seen))
                 drawThemeOpenCell(theme, center, grown, foundColor.copy(alpha = turn * seen))
             } else {
                 alpha += (VaultGrid.REST - alpha) * turn

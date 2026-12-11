@@ -265,3 +265,6 @@ five for a full sentence.
 - iOS: `BitcoinRequestError.message`, pinned by
   `BitcoinRequestParserTests.testMessagesAreTheSpecifiedWords`; the hold is
   `SendFlow.refusalHold(for:)`.
+- Android: `BitcoinRequestParse.message` (words in `BitcoinRequestCopy`),
+  pinned by `BitcoinRequestParserTest.theRefusalsAreTheSpecifiedWords`; the
+  hold is `SendFlow.refusalHoldMillis`.

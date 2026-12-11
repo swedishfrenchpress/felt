@@ -45,6 +45,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -55,6 +56,7 @@ import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
+import com.swedishfrenchpress.felt.Core.Vault.move
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.displayText
@@ -70,6 +72,7 @@ import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
+import com.swedishfrenchpress.felt.ui.components.WalletStartupFailureNotice
 import com.swedishfrenchpress.felt.ui.components.balanceHeroHeight
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
@@ -126,12 +129,31 @@ fun HomeScreen(
     // and the row fades in where it stands once the wallet is ready, so the
     // rows never move down to make room for it.
     val vaultReady = walletState.isRuntimeReady
+    // A saved wallet that could not be opened is said here, with Try Again,
+    // in the vault's place, as iOS says it on Home. Nothing under it can be
+    // trusted until the wallet opens.
+    val startupFailure = (walletState.homeWalletOpening as? HomeWalletOpening.Failed)?.failure
+    var retryingStartup by remember { mutableStateOf(false) }
+    val retryStartup: () -> Unit = {
+        if (!retryingStartup) {
+            retryingStartup = true
+            scope.launch {
+                try {
+                    walletManager.initialize()
+                } finally {
+                    retryingStartup = false
+                }
+            }
+        }
+    }
     val vaultAlpha by animateFloatAsState(
         targetValue = if (vaultReady) 1f else 0f,
         animationSpec = quietSpec(),
         label = "vault-section",
     )
-    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (vaultReady || !walletState.needsOnboarding) {
+    val vaultSection: (@Composable (measured: Boolean) -> Unit)? = if (
+        vaultReady || (!walletState.needsOnboarding && startupFailure == null)
+    ) {
         { measured ->
             Column(
                 modifier = if (vaultReady) {
@@ -158,6 +180,22 @@ fun HomeScreen(
     } else {
         null
     }
+    val failureSection: (@Composable (measured: Boolean) -> Unit)? = startupFailure?.let { failure ->
+        { measured ->
+            WalletStartupFailureNotice(
+                failure = failure,
+                retrying = retryingStartup,
+                onRetry = retryStartup,
+                retryTestTag = UiTestTags.WalletRetryStartup.takeUnless { measured },
+                modifier = Modifier
+                    .then(if (measured) Modifier else Modifier.testTag(UiTestTags.WalletErrorNotice))
+                    .padding(horizontal = CashuTheme.spacing.loose)
+                    .padding(top = CashuTheme.spacing.snug),
+            )
+        }
+    }
+    // The list's first item: the vault, or why the wallet did not open.
+    val topSection = vaultSection ?: failureSection
 
     // The balance and rows as home shows them: held while something covers
     // home, then moved in one beat by the shell's HomeArrivalCoordinator.
@@ -183,12 +221,14 @@ fun HomeScreen(
 
     // The held rows, each rendered from the wallet's current copy of it; a
     // row the wallet no longer lists renders from the coordinator's cache
-    // until the beat that removes it.
-    val recentTransactions = remember(shown, walletState.transactions) {
+    // until the beat that removes it. The Liquid vault's payments are listed
+    // with the wallet's.
+    val liquidTransactions = shrincs?.activity?.transactions.orEmpty()
+    val recentTransactions = remember(shown, walletState.transactions, liquidTransactions) {
         if (shown == null) {
-            walletState.liveRecentRows()
+            walletState.liveRecentRows(liquidTransactions)
         } else {
-            val live = walletState.transactions.associateBy { it.id }
+            val live = (walletState.transactions + liquidTransactions).associateBy { it.id }
             shown.rows.mapNotNull { live[it.id] ?: arrival.cachedRow(it.id) }
         }
     }
@@ -204,8 +244,12 @@ fun HomeScreen(
                 refreshing = true
                 scope.launch {
                     try {
-                        walletManager.refresh()
-                        shrincsVault?.refresh()
+                        // The wallet and the vault are asked at the same
+                        // time: neither answer waits on the other.
+                        coroutineScope {
+                            launch { walletManager.refresh() }
+                            launch { shrincsVault?.refresh() }
+                        }
                     } finally {
                         refreshing = false
                     }
@@ -236,7 +280,8 @@ fun HomeScreen(
                         // going moves nothing. The last known balance and
                         // history stay on screen.
                         status = when {
-                            !walletState.isRuntimeReady -> HomeBalanceStatus(PREPARING_WALLET_LABEL)
+                            walletState.homeWalletOpening == HomeWalletOpening.Opening ->
+                                HomeBalanceStatus(PREPARING_WALLET_LABEL)
                             walletState.isOutOfDate -> HomeBalanceStatus(
                                 text = SERVER_NOTICE,
                                 spoken = SERVER_NOTICE_SPOKEN,
@@ -257,8 +302,8 @@ fun HomeScreen(
         // Only measure the vault section when the empty state needs the room
         // left under it; skipping this subcomposition when rows exist avoids
         // double-composing VaultRow on every layout pass.
-        val vaultSectionDp = if (recentTransactions.isEmpty() && vaultSection != null) {
-            subcompose(HomeSlot.VaultMeasure) { Box(Modifier.clearAndSetSemantics {}) { vaultSection(true) } }.first()
+        val vaultSectionDp = if (recentTransactions.isEmpty() && topSection != null) {
+            subcompose(HomeSlot.VaultMeasure) { Box(Modifier.clearAndSetSemantics {}) { topSection(true) } }.first()
                 .measure(constraints.copy(minHeight = 0)).height.toDp()
         } else {
             0.dp
@@ -283,7 +328,7 @@ fun HomeScreen(
                 // Always the list's first item, empty until the wallet is
                 // open: a vault row arriving above the rows would otherwise
                 // push them down and leave the list scrolled past its header.
-                item(key = "vault", contentType = "vault") { vaultSection?.invoke(false) }
+                item(key = "vault", contentType = "vault") { topSection?.invoke(false) }
                 if (recentTransactions.isNotEmpty()) {
                     // Its own item, there at its full height in the frame
                     // the rows arrive in, fading in with them. Inside an
@@ -340,10 +385,12 @@ fun HomeScreen(
                                 currencyCode = settings.bitcoinPriceCurrency,
                                 useBitcoinSymbol = settings.useBitcoinSymbol,
                             )
+                            val move = vaultState.move(tx)
                             TransactionRow(
                                 model = TransactionRowModel(
                                     transaction = tx,
-                                    title = TransactionDisplay.title(tx),
+                                    title = TransactionDisplay.title(tx, move),
+                                    vaultMove = move,
                                     timestamp = formatRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     shortTimestamp = formatShortRelativeTimestamp(tx.dateEpochMillis, dates = dates),
                                     primaryAmount = amountDisplay.primary,
@@ -446,7 +493,7 @@ private fun PinnedTop(
             ) {
                 ToolbarIcon(
                     imageVector = Icons.Outlined.CropFree,
-                    contentDescription = "Scan QR",
+                    contentDescription = "Scan QR Code",
                     tint = MaterialTheme.colorScheme.onSurface,
                 )
             }

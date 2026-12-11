@@ -6,32 +6,52 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AppLockPolicyTest {
+    /**
+     * iOS starts locked whenever App Lock is on and the phone can
+     * authenticate. The lock knows nothing of the wallet, so this holds in
+     * onboarding, during a restore's scan picked up again and before a
+     * sealed wallet is opened, as much as on Home.
+     */
     @Test
-    fun enabledAvailableSessionStartsLockedAndObscured() {
-        val runtime = AppLockPolicy.startAuthenticatedSession(
-            runtime = AppLockPolicy.initial(isAvailable = true),
-            appLockEnabled = true,
-            isAvailable = true,
-        )
+    fun aColdLaunchWithAppLockOnStartsLockedAndObscured() {
+        val runtime = AppLockPolicy.initial(isAvailable = true, appLockEnabled = true)
 
-        assertTrue(runtime.authenticatedSessionStarted)
         assertTrue(runtime.state.isLocked)
         assertTrue(runtime.state.isObscured)
+        assertTrue(runtime.state.isAvailable)
+        assertEquals(null, runtime.backgroundedAtMillis)
+    }
+
+    @Test
+    fun aColdLaunchWithAppLockOffStartsUnlocked() {
+        val runtime = AppLockPolicy.initial(isAvailable = true, appLockEnabled = false)
+
+        assertFalse(runtime.state.isLocked)
+        assertFalse(runtime.state.isObscured)
         assertTrue(runtime.state.isAvailable)
     }
 
     @Test
-    fun enabledUnavailableSessionRemainsUnlocked() {
-        val runtime = AppLockPolicy.startAuthenticatedSession(
-            runtime = AppLockPolicy.initial(isAvailable = false),
-            appLockEnabled = true,
-            isAvailable = false,
-        )
+    fun aColdLaunchThatCannotAuthenticateStartsUnlockedEvenWithAppLockOn() {
+        val runtime = AppLockPolicy.initial(isAvailable = false, appLockEnabled = true)
 
-        assertTrue(runtime.authenticatedSessionStarted)
         assertFalse(runtime.state.isLocked)
         assertFalse(runtime.state.isObscured)
         assertFalse(runtime.state.isAvailable)
+    }
+
+    @Test
+    fun aLockedColdLaunchStaysLockedThroughTheFirstForeground() {
+        val launched = AppLockPolicy.initial(isAvailable = true, appLockEnabled = true)
+
+        val active = AppLockPolicy.appBecameActive(
+            runtime = launched,
+            appLockEnabled = true,
+            nowMillis = 1_000,
+        )
+
+        assertTrue(active.state.isLocked)
+        assertTrue(active.state.isObscured)
     }
 
     @Test
@@ -39,7 +59,6 @@ class AppLockPolicyTest {
         val locked = AppLockRuntime(
             state = AppLockState(isLocked = true, isObscured = true, isAvailable = true),
             backgroundedAtMillis = 10,
-            authenticatedSessionStarted = true,
         )
 
         val runtime = AppLockPolicy.setEnabled(locked, enabled = false)

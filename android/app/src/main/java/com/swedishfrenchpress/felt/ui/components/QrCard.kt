@@ -11,6 +11,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -52,7 +53,9 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
  * White-cushioned QR code. A tap copies [content]; a long press offers Copy
  * and Share. The card answers the finger as the app's buttons do, with the
  * same small press scale. The 20dp corner comes from the M3 'large' shape
- * token; 16dp padding cushions the code off the white surface.
+ * token; 16dp padding cushions the code off the white surface. An empty
+ * [content] is a card with no code yet, which the code fades into when it
+ * comes (pass [loading] with it).
  */
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -128,13 +131,17 @@ fun QrCard(
                 animationSpec = if (reduceMotion) snap() else quietSpec(),
                 label = "qr-content",
             ) { shown ->
-                QRCodeView(
-                    content = shown,
-                    modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
-                    // Only the code on show is read, never one fading out.
-                    readingElapsed = if (shown == content) readingElapsed else { { null } },
-                    readingGroups = readingGroups,
-                )
+                if (shown.isEmpty()) {
+                    Box(Modifier.fillMaxSize())
+                } else {
+                    QRCodeView(
+                        content = shown,
+                        modifier = Modifier.fillMaxWidth().alpha(qrAlpha),
+                        // Only the code on show is read, never one fading out.
+                        readingElapsed = if (shown == content) readingElapsed else { { null } },
+                        readingGroups = readingGroups,
+                    )
+                }
             }
             if (loading) {
                 LoadingIndicator(

@@ -298,7 +298,11 @@ Reads a plain Bitcoin address or a `bitcoin:` request (BIP21). Anything else
 Welcome, then Create or Restore.
 
 - Create makes a new 12-word seed phrase and walks through the backup step
-  Cashu Me already has.
+  Cashu Me already has. The seed is saved the moment Create is tapped, so
+  Back and Create again, a switch to dark mode, or a relaunch before the
+  wallet is sealed shows the same twelve words: someone may already have
+  written them down. A restore or Delete wallet ends that, and the next
+  Create makes a new seed.
 - Restore takes 12 words, or on iPhone offers the iCloud backup when one
   exists, then
   shows "Looking for your bitcoin" while the wallet scans. A failure to reach
@@ -308,14 +312,16 @@ Welcome, then Create or Restore.
 ### Settings
 
 - Backup: view the seed phrase, restore, and on iPhone the optional backup
-  of the seed to iCloud Keychain (off by default). On iPhone "Rescan wallet"
-  is here too: it runs the restore's full scan again without asking for the
-  words, shows "Looking for your bitcoin" while it runs, and ends on the
-  balance. Android has no cloud
+  of the seed to iCloud Keychain (off by default). "Rescan wallet" is here
+  too: it runs the restore's full scan again without asking for the words,
+  shows "Looking for your bitcoin" while it runs, and ends on the balance.
+  Android has no cloud
   backup of the seed yet: the Cashu Me app felt was forked from did not have
   one at that point, and adding it means taking on Google's Block Store
   library. This is the one known gap between the two apps.
-- Security: app lock with Face ID, fingerprint or passcode.
+- Security: app lock with Face ID, fingerprint or passcode. While it is on,
+  felt starts locked at every launch, whatever the wallet's state:
+  onboarding, a restore's scan picked up again, or a wallet not yet opened.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default
   `https://blockstream.info/api`. While the wallet is on the default and it
@@ -360,7 +366,10 @@ Bitcoin" row.
 **Sync.** All chain data comes from one Esplora server.
 
 - After Restore: a full scan with a stop gap of 20.
-- After Create: no scan is needed. The wallet is new.
+- After Create: no scan on the network the seed was made on. The wallet is
+  new. Any network's store opened for the first time otherwise, or made
+  again because it did not match, owes a full scan.
+- Nothing is synced on a timer before onboarding is passed.
 - Otherwise a sync of the revealed addresses: when the app comes to the
   foreground, right after a send, every 60 seconds while the app is open and
   something is unconfirmed or the wallet has no payments yet (it is most
@@ -396,6 +405,12 @@ Bitcoin" row.
   the same server as always, and nothing about the payment goes anywhere new.
   A cold launch while the phone is locked cannot read the seed, and skips the
   sync.
+- While a vault move is on its way and felt is closed: a sync, and a look at
+  both vaults, whenever the phone gives felt background time, asked for five
+  minutes after felt is left and again after each look while a move is still
+  on its way (iOS background refresh, Android WorkManager, needing a
+  network). The look posts the landing notification; it stops once nothing
+  is on its way.
 - Every applied update is persisted before the UI is told about it.
 - BDK calls never run on the main thread. Calls on the wallet and its store
   never run two at a time, and neither do conversations with the server.
@@ -451,8 +466,11 @@ fee speed and sends at most one; all of them share the same change address,
 so a review that is closed leaves no unused change address behind.
 
 - "Not enough bitcoin to cover the network fee" when amount plus fee exceeds
-  the spendable balance.
-- "Amount is too small to send" when the output would be dust.
+  the spendable balance, and when Max leaves too little once the fee is paid:
+  the fee is what the wallet cannot cover.
+- "Amount is too small to send" when a typed amount would be dust.
+- "Couldn't prepare this payment. Try again in a moment." when the payment
+  can't be built for any other reason.
 - Sending to one of our own addresses is allowed.
 
 **Requests (BIP21).** `bitcoin:<address>?amount=<BTC>`. The scheme is
@@ -471,11 +489,13 @@ included, can switch in Settings to Signet
 as its backup, the same order as on Bitcoin). Regtest (a local Esplora server,
 `http://localhost:3000` unless another is set under Server) is offered only in
 a debug build running in the Simulator, the one place where localhost is the
-developer's Mac; on a phone it could never connect. A wallet left on Regtest
-opens on Bitcoin in a build that does not offer it. The choice is remembered
-across launches. Each network has its own store and its own server setting;
-the seed is the same on all of them. An address for another network is always
-rejected.
+developer's Mac; on a phone it could never connect. On Android, Regtest is
+offered in any debug build, on a phone too, since `adb reverse` lets the phone
+reach the computer's server; a release build never offers it. A wallet left on
+Regtest opens on Bitcoin in a build that does not offer it. The choice is
+remembered across launches. Each network has its own store and its own server
+setting; the seed is the same on all of them. An address for another network
+is always rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 
@@ -484,8 +504,8 @@ display aid. Every amount is stored and sent in satoshis.
 
 ## Liquid SHRINCS vault
 
-felt's second quantum vault, on iOS. It is built but not yet released on
-TestFlight, and the website marks it as coming soon.
+felt's second quantum vault, on iOS and Android. It is built but not yet
+released on TestFlight, and the website marks it as coming soon.
 
 - **Network.** It follows the wallet's network: on Bitcoin the vault is on
   Liquid mainnet and holds real L-BTC; on Signet or Regtest it is on Liquid
