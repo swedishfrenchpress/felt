@@ -2,8 +2,8 @@ import SwiftUI
 
 /// The vault screen's longer explainers, behind one switch: the website's
 /// Nerd mode on the iPhone. Off, the screen keeps only what is needed to use
-/// the vault; on, the sections come back under the switch. One setting for
-/// both vaults, kept across launches.
+/// the vault; on, the sections come back under the switch. One setting, kept
+/// across launches.
 struct NerdDetails<Content: View>: View {
     @AppStorage("vault.nerdMode") private var savedOn = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

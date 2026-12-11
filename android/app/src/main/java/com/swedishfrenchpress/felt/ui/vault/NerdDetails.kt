@@ -78,14 +78,14 @@ private const val NERD_KEY = "vault.nerdMode"
  * The vault screen's longer explainers, behind one switch: the website's Nerd
  * mode on the phone (iOS `NerdDetails`). Off, the screen keeps only what is
  * needed to use the vault; on, the sections come back under the switch. One
- * setting for both vaults, kept across launches.
+ * setting, kept across launches.
  */
 @Composable
 internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val context = LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE) }
     var isOn by remember { mutableStateOf(prefs.getBoolean(NERD_KEY, false)) }
-    // Both vaults' switches follow the one setting.
+    // Every switch on screen follows the one setting.
     DisposableEffect(prefs) {
         val listener = SharedPreferences.OnSharedPreferenceChangeListener { p, key ->
             if (key == NERD_KEY) isOn = p.getBoolean(NERD_KEY, false)

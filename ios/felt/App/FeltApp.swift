@@ -65,6 +65,7 @@ struct FeltApp: App {
         PaymentActivities.registerBackgroundRefresh(walletManager: walletManager)
         // Tells the person when a vault move they left lands.
         VaultMoveNotifier.shared.start()
+        RemovedVaultData.clear()
         _navigationManager = StateObject(wrappedValue: NavigationManager(
             selectedTab: IntegrationTestConfig.initialTab.flatMap(AppTab.init(rawValue:)) ?? .wallet
         ))

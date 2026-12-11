@@ -45,6 +45,7 @@ open class FeltApplication : Application() {
         // Application.onCreate can return immediately and Android can draw
         // the first frame.
         startupScope.launch {
+            RemovedVaultData.clear(this@FeltApplication)
             val container = createContainer()
             publishContainer(container)
             container.vaultMoveNotifier.start()
