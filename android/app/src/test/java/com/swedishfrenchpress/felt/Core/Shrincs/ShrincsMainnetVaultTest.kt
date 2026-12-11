@@ -319,6 +319,22 @@ class ShrincsMainnetVaultTest {
         assertEquals(confirmed.moveTimeline, vault.timeline("txid-of-spend-raw"))
         // What moved back is what the amount shows until Done.
         assertEquals(50_000L - ShrincsVaultState.MAINNET_FEE_SATS, confirmed.shownSats)
+        // Its receipt keeps SideSwap's order after the open one is cleared.
+        assertEquals("out-1", vault.receiptSideSwapOrderId("txid-of-spend-raw"))
+    }
+
+    @Test
+    fun aMoveInsReceiptHasNoSideSwapOrder() = vault { vault ->
+        // Moved in through SideSwap's peg-in and swept into the vault.
+        vault.prepareMainnetMoveInAddress()
+        chain.utxos[stagingLookup] = listOf(LiquidEsplora.Utxo("peg-in-payout", 1, value = null))
+        vault.refresh()
+        val sweep = vault.now.state.utxo!!.txid
+        assertTrue(vault.now.isShrincsTransaction(sweep))
+        // A move in keeps no timeline, so its receipt names no order, as on the iPhone.
+        assertNull(vault.receiptSideSwapOrderId(sweep))
+        // Nor does a payment that is not the vault's.
+        assertNull(vault.receiptSideSwapOrderId("a bitcoin payment"))
     }
 
     @Test

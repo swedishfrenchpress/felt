@@ -1376,6 +1376,14 @@ class ShrincsVaultController(
         snapshot.value.moveTimeline?.takeIf { it.txid == txid } ?: timelinesByTxid[txid]
 
     /**
+     * SideSwap's order for the receipt of the vault payment [txid]: a move
+     * out on mainnet, from its kept timeline. Null for a move in, which keeps
+     * no timeline, and for a testnet spend, which has no order.
+     */
+    fun receiptSideSwapOrderId(txid: String): String? =
+        if (snapshot.value.isShrincsTransaction(txid)) timeline(txid)?.sideSwapOrderId else null
+
+    /**
      * When a step is seen to happen: now, except while a move is being picked
      * up partway through, when what is found already happened.
      */
