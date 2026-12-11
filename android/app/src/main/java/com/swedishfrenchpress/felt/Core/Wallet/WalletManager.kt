@@ -1070,6 +1070,7 @@ class WalletManager(
             update { copy(isRuntimeReady = false) }
             engine.close()
             engine.deleteStoredWallets()
+            paymentNotifier?.forgetAll()
             publishMutex.withLock {
                 walletStore.removeAllWalletData()
                 // After Restore every network owes a full scan. After Create

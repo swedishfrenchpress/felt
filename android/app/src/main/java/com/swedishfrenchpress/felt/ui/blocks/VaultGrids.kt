@@ -611,10 +611,18 @@ internal class SeededRandom(seed: ULong) {
  * @param settled the bitcoin has fully landed.
  */
 @Composable
-fun VaultReceiptGrid(open: Boolean, settled: Boolean, modifier: Modifier = Modifier) {
+fun VaultReceiptGrid(
+    open: Boolean,
+    settled: Boolean,
+    modifier: Modifier = Modifier,
+    animateEntrance: Boolean = true,
+) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
-    val still = reduceMotion || inspection
+    // Latched at mount so a pending receipt settling on screen never flips
+    // `still` mid-entrance and snaps the remaining padlock/found cells to 1.
+    val playsEntrance = remember { animateEntrance }
+    val still = reduceMotion || inspection || !playsEntrance
     val theme = CashuTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
@@ -623,42 +631,62 @@ fun VaultReceiptGrid(open: Boolean, settled: Boolean, modifier: Modifier = Modif
     val clock = remember { GridClock(scope) }
     var appearedAt by remember { mutableStateOf<Long?>(null) }
     var settledAt by remember { mutableStateOf<Long?>(null) }
-    var faded by remember { mutableStateOf(!reduceMotion) }
+    var mounted by remember { mutableStateOf(false) }
+    var faded by remember { mutableStateOf(!reduceMotion || !playsEntrance) }
 
-    LaunchedEffect(Unit) {
-        if (still) {
-            faded = true
+    LaunchedEffect(settled) {
+        if (!mounted) {
+            mounted = true
+            if (still) {
+                faded = true
+                return@LaunchedEffect
+            }
+            // Mounted already settled: no dim-to-bright step, and the full
+            // padlock + found-secrets entrance runs without being cut short.
+            appearedAt = System.nanoTime()
+            clock.run(VaultReceiptGridSpec.LENGTH + 0.1)
             return@LaunchedEffect
         }
-        appearedAt = System.nanoTime()
-        clock.run(VaultReceiptGridSpec.LENGTH + 0.1)
-    }
-    LaunchedEffect(settled) {
         if (!settled) {
             settledAt = null
             return@LaunchedEffect
         }
-        // Already landed when it first came in: no brightening to show.
-        if (appearedAt == null && !still) return@LaunchedEffect
-        settledAt = System.nanoTime()
-        clock.run((if (still) 0.2 else CheckGridSpec.TOP_UP_LENGTH) + 0.1)
+        // Under Reduce Motion or non-animated receipts, settledInk eases smoothly via Compose state.
+        if (still) return@LaunchedEffect
+        val now = System.nanoTime()
+        settledAt = now
+        val elapsedEntrance = appearedAt?.let { secondsBetween(it, now) } ?: Double.POSITIVE_INFINITY
+        val remainingEntrance = (VaultReceiptGridSpec.LENGTH - elapsedEntrance).coerceAtLeast(0.0)
+        clock.run(max(remainingEntrance, CheckGridSpec.TOP_UP_LENGTH) + 0.1)
     }
     val fade by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (faded) 1f else 0f,
         animationSpec = com.swedishfrenchpress.felt.ui.theme.CashuMotion.reducedFade(),
         label = "receipt-grid-fade",
     )
+    val stillLockInk by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (settled) 1f else VaultReceiptGridSpec.DIM.toFloat(),
+        animationSpec = androidx.compose.animation.core.tween(
+            durationMillis = 200,
+            easing = com.swedishfrenchpress.felt.ui.theme.CashuMotion.StrongEaseOut,
+        ),
+        label = "receipt-grid-settled-ink",
+    )
 
     Canvas(
         modifier
             .size(VaultReceiptGridSpec.SIZE_DP.dp)
             .clearAndSetSemantics { }
-            .then(if (reduceMotion) Modifier.graphicsLayer { alpha = fade } else Modifier),
+            .then(if (reduceMotion && playsEntrance) Modifier.graphicsLayer { alpha = fade } else Modifier),
     ) {
         val now = clock.now
         val grid = GridLayout(size, 0.62f)
         val rows = if (open) VaultGrid.openRows else VaultGrid.lockRows
-        val lockInk = VaultReceiptGridSpec.lockInk(settled, settledAt?.let { secondsBetween(it, now) }, still)
+        val lockInk = if (still) {
+            stillLockInk.toDouble()
+        } else {
+            VaultReceiptGridSpec.lockInk(settled, settledAt?.let { secondsBetween(it, now) }, still = false)
+        }
         val since = appearedAt?.let { secondsBetween(it, now) }
         for (index in 0 until VaultGrid.COUNT) {
             val center = grid.center(index)
@@ -708,8 +736,8 @@ internal object VaultReceiptGridSpec {
     fun lockInk(settled: Boolean, sinceSettled: Double?, still: Boolean): Double {
         if (!settled) return DIM
         sinceSettled ?: return 1.0
-        val u = if (still) min(1.0, max(0.0, sinceSettled / 0.2))
-        else CheckGridSpec.strongEaseOut(min(1.0, max(0.0, sinceSettled / CheckGridSpec.TOP_UP_LENGTH)))
+        val duration = if (still) 0.2 else CheckGridSpec.TOP_UP_LENGTH
+        val u = CheckGridSpec.strongEaseOut(min(1.0, max(0.0, sinceSettled / duration)))
         return DIM + (1 - DIM) * u
     }
 }

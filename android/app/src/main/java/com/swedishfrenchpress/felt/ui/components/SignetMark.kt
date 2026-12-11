@@ -19,7 +19,6 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 
@@ -52,8 +51,8 @@ fun SignetMark(size: SignetMarkSize = SignetMarkSize.Subtitle, modifier: Modifie
     }
     val style = when (size) {
         SignetMarkSize.Title -> CashuTheme.type.sheetTitle
-        SignetMarkSize.Subtitle -> MaterialTheme.typography.labelMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.Medium)
-        SignetMarkSize.LargeSubtitle -> MaterialTheme.typography.labelLarge.copy(fontSize = 15.sp, fontWeight = FontWeight.Medium)
+        SignetMarkSize.Subtitle -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
+        SignetMarkSize.LargeSubtitle -> MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
     }
     Row(
         modifier = modifier.clearAndSetSemantics { contentDescription = "Signet network, test coins" },

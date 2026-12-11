@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core.Notifications
 
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotificationText.Kind
 import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotificationText.Stage
 import com.swedishfrenchpress.felt.Core.SettingsManager
@@ -16,7 +17,10 @@ import org.junit.Test
 /** One notification per payment, and its words (iOS `PaymentNotificationTextTests`). */
 class PaymentNotifierTest {
     private val settingsStore = MemorySettings().apply { useBitcoinSymbol = true }
+    private val settingsManager = SettingsManager(settingsStore)
     private val notes = mutableListOf<PaymentNotifier.Note>()
+    private var clearedDelivered = 0
+    private var clearedSchedule = 0
     private var onScreen = false
     private val store = object : PaymentNotifier.Store {
         var saved: Map<String, PaymentNotifier.Waiting> = emptyMap()
@@ -27,11 +31,13 @@ class PaymentNotifierTest {
     }
 
     private fun notifier() = PaymentNotifier(
-        settings = SettingsManager(settingsStore),
+        settings = settingsManager,
         store = store,
         deliver = { notes += it },
         isVaultAddress = { it == VAULT },
         isOnScreen = { onScreen },
+        clearDelivered = { clearedDelivered += 1 },
+        onCleared = { clearedSchedule += 1 },
     )
 
     private fun sats(amount: Long) = AmountFormatter().formatWalletSats(amount, useBitcoinSymbol = true)
@@ -146,6 +152,66 @@ class PaymentNotifierTest {
     fun aPaymentWaitedOnOutlivesTheProcess() {
         notifier().paymentSent("tx", 1_000L, "bc1qexample")
         assertTrue(notifier().hasWaiting)
+    }
+
+    @Test
+    fun turningNotificationsOffStopsBackgroundWaitAndPrunesConfirmedWithoutStaleReplay() {
+        val notifier = notifier()
+        onScreen = true
+        notifier.paymentSent("tx", 10_000L, "bc1qexample")
+        assertTrue(notifier.hasWaiting)
+
+        // Turning off in Settings stops background polling right away.
+        settingsManager.setNotificationsEnabled(false)
+        assertFalse(notifier.hasWaiting)
+
+        // While off, confirmation drains the waiting entry silently.
+        val confirmed = transaction("tx", TransactionType.Outgoing, TransactionStatus.Completed)
+        notifier.walletDidSync(emptyList(), listOf(confirmed), announcing = true, isOwnMove = { false })
+        assertTrue(notes.isEmpty())
+
+        // Turning notifications back on later never replays stale "on its way" or "sent".
+        settingsManager.setNotificationsEnabled(true)
+        onScreen = false
+        notifier.appDidLeave()
+        notifier.walletDidSync(listOf(confirmed), listOf(confirmed), announcing = true, isOwnMove = { false })
+        assertTrue(notes.isEmpty())
+        assertFalse(notifier.hasWaiting)
+    }
+
+    @Test
+    fun forgetAllClearsWaitingDeliveredNotificationsAndBackgroundSchedule() {
+        val notifier = notifier()
+        onScreen = true
+        notifier.paymentSent("tx", 5_000L, "bc1qexample")
+        assertTrue(notifier.hasWaiting)
+
+        notifier.forgetAll()
+        assertFalse(notifier.hasWaiting)
+        assertEquals(1, clearedDelivered)
+        assertEquals(1, clearedSchedule)
+    }
+
+    @Test
+    fun switchingNetworksDoesNotAnnounceOrDropAnotherNetworksWaitingPayment() {
+        val notifier = notifier()
+        onScreen = true
+        settingsManager.setNetwork(BitcoinNetwork.Signet)
+        notifier.paymentSent("signet-tx", 5_000L, "tb1qexampleaddress0000")
+
+        // Switch to Bitcoin before leaving the app: Signet's waiting payment stays quiet.
+        settingsManager.setNetwork(BitcoinNetwork.Bitcoin)
+        onScreen = false
+        notifier.appDidLeave()
+        assertTrue(notes.isEmpty())
+        notifier.walletDidSync(emptyList(), emptyList(), announcing = true, isOwnMove = { false })
+        assertTrue(notes.isEmpty())
+
+        // Switching back to Signet lets it report normally.
+        settingsManager.setNetwork(BitcoinNetwork.Signet)
+        notifier.appDidLeave()
+        assertEquals(1, notes.size)
+        assertEquals("Payment on its way", notes.single().title)
     }
 
     // endregion

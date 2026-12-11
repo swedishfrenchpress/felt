@@ -20,7 +20,6 @@ class MainActivity : FragmentActivity() {
         // that matches the Compose LoadingScreen (light/dark via values-night).
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        AppIconSwitcher.ensureOneEnabled(this)
         enableEdgeToEdge()
         // A consumed launch link must not navigate again when Android recreates
         // the activity (rotation, theme change, or process state restoration).

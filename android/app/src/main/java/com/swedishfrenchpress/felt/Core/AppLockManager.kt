@@ -54,6 +54,7 @@ class AppLockManager(
     }
 
     fun appBecameActive() {
+        refreshAvailability()
         applyRuntime(
             AppLockPolicy.appBecameActive(
                 runtime = runtime,

@@ -179,6 +179,7 @@ internal fun MaxCapsule(
                         color = words.copy(alpha = 0.6f),
                         maxLines = 1,
                         softWrap = false,
+                        autoSize = style.shrinkingToFit(0.4f),
                     )
                 }
             }
@@ -637,8 +638,15 @@ internal fun SendFactsLine(fee: String, total: String, modifier: Modifier = Modi
     BoxWithConstraints(modifier.fillMaxWidth().semantics(mergeDescendants = true) {}) {
         val fact: @Composable (Pair<String, String>) -> Unit = { (label, value) ->
             Row(horizontalArrangement = Arrangement.spacedBy(FactGap)) {
-                Text(label, style = style, color = secondary, maxLines = 1)
-                Text(bitcoinAmountText(value), style = style, color = ink, maxLines = 1)
+                Text(label, style = style, color = secondary, maxLines = 1, softWrap = false)
+                Text(
+                    bitcoinAmountText(value),
+                    style = style,
+                    color = ink,
+                    maxLines = 1,
+                    softWrap = false,
+                    autoSize = style.shrinkingToFit(0.5f),
+                )
             }
         }
         val oneLine = facts.sumOf { (label, value) ->

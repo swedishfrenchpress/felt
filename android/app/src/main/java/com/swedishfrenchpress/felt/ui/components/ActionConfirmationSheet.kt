@@ -12,7 +12,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,13 +39,13 @@ fun ActionConfirmationSheet(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
     destructive: Boolean = false,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var submitted by remember { mutableStateOf(false) }
-    ModalBottomSheet(
+    CashuModalBottomSheet(
         onDismissRequest = onDismiss,
-        dragHandle = { SheetGrabber() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        scrimColor = CashuTheme.colors.sheetScrim,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
     ) {
         ActionConfirmationContent(
             title = title,

@@ -52,6 +52,10 @@ class PaymentNotifier(
     private val isOnScreen: () -> Boolean = ::processIsOnScreen,
     /** False in deterministic UI tests. */
     private val enabled: Boolean = true,
+    /** Removes delivered notifications from the system shade when the wallet is forgotten. */
+    private val clearDelivered: () -> Unit = {},
+    /** Runs when all waiting payments are forgotten, e.g. to cancel queued background checks. */
+    private val onCleared: () -> Unit = {},
 ) {
     /** A payment waiting for its block. */
     @Serializable
@@ -62,6 +66,8 @@ class PaymentNotifier(
         val sinceMillis: Long,
         /** "On its way" has been posted. */
         val told: Boolean = false,
+        /** Which network this payment belongs to (null for entries saved before network tagging). */
+        val networkId: String? = null,
     )
 
     /** Where the payments waited on are kept, so a background look still knows them. */
@@ -81,11 +87,18 @@ class PaymentNotifier(
 
     /** A payment waits for its block: worth looking in the background for. */
     val hasWaiting: Boolean
-        @Synchronized get() = waiting.isNotEmpty()
+        @Synchronized get() = isEnabled && waiting.isNotEmpty()
+
+    /** Whether notifications are enabled both by runtime policy (false in UI tests) and Settings. */
+    val isActive: Boolean
+        get() = isEnabled
 
     /** Off in UI tests, or when the person turned notifications off in Settings. */
     private val isEnabled: Boolean
         get() = enabled && settings.state.value.notificationsEnabled
+
+    private val currentNetworkId: String
+        get() = settings.state.value.network.id
 
     // region On its way
 
@@ -94,13 +107,13 @@ class PaymentNotifier(
     fun paymentSent(txid: String, amount: Long, address: String, nowMillis: Long = System.currentTimeMillis()) {
         val kind = if (isVaultAddress(address)) Kind.IntoVault else Kind.Sent
         val short = if (kind == Kind.Sent) TransactionDisplay.middleTruncated(address) else null
-        startWaiting(txid, Waiting(kind, amount, short, nowMillis))
+        startWaiting(txid, Waiting(kind, amount, short, nowMillis, networkId = currentNetworkId))
     }
 
     /** A move out of the vault, once the server has it. [amount] is what comes back, after the fee. */
     @Synchronized
     fun vaultMoveSent(txid: String, amount: Long, nowMillis: Long = System.currentTimeMillis()) {
-        startWaiting(txid, Waiting(Kind.OutOfVault, amount, sinceMillis = nowMillis))
+        startWaiting(txid, Waiting(Kind.OutOfVault, amount, sinceMillis = nowMillis, networkId = currentNetworkId))
     }
 
     /** With felt on screen, "on its way" is kept for when the person leaves ([appDidLeave]). */
@@ -118,7 +131,8 @@ class PaymentNotifier(
     @Synchronized
     fun appDidLeave() {
         if (!isEnabled) return
-        val untold = waiting.filterValues { !it.told }
+        val activeNetwork = currentNetworkId
+        val untold = waiting.filterValues { !it.told && (it.networkId == null || it.networkId == activeNetwork) }
         if (untold.isEmpty()) return
         waiting = waiting + untold.mapValues { it.value.copy(told = true) }
         untold.forEach { (txid, payment) -> post(txid, payment, Stage.OnItsWay, silent = false) }
@@ -141,12 +155,13 @@ class PaymentNotifier(
         isOwnMove: (String) -> Boolean,
         nowMillis: Long = System.currentTimeMillis(),
     ) {
-        if (!isEnabled) return
-        if (announcing) {
+        val activeEnabled = isEnabled
+        val activeNetwork = currentNetworkId
+        if (activeEnabled && announcing) {
             PaymentNotificationText.arrivals(previous, transactions)
                 .filter { it.id !in waiting && !isOwnMove(it.id) }
                 .forEach { arrival ->
-                    val payment = Waiting(Kind.Received, arrival.amount, sinceMillis = nowMillis)
+                    val payment = Waiting(Kind.Received, arrival.amount, sinceMillis = nowMillis, networkId = activeNetwork)
                     if (PaymentNotificationText.isInBlock(arrival)) {
                         post(arrival.id, payment, Stage.Done, silent = isOnScreen())
                     } else {
@@ -154,12 +169,16 @@ class PaymentNotifier(
                     }
                 }
         }
+        if (waiting.isEmpty()) return
         val byId = transactions.associateBy { it.id }
         val remaining = waiting.filter { (txid, payment) ->
+            if (payment.networkId != null && payment.networkId != activeNetwork) {
+                return@filter nowMillis - payment.sinceMillis <= FORGET_AFTER_MS
+            }
             val transaction = byId[txid]
             when {
                 transaction != null && PaymentNotificationText.isInBlock(transaction) -> {
-                    post(txid, payment, Stage.Done, silent = isOnScreen())
+                    if (activeEnabled) post(txid, payment, Stage.Done, silent = isOnScreen())
                     false
                 }
                 // Dropped or replaced, or the wallet itself is gone. A payment
@@ -176,6 +195,8 @@ class PaymentNotifier(
     @Synchronized
     fun forgetAll() {
         waiting = emptyMap()
+        clearDelivered()
+        onCleared()
     }
 
     // endregion
@@ -215,6 +236,54 @@ class PaymentNotifier(
         }
 
         private const val KEY = "waiting"
+        private const val PERMISSION_ASKED_KEY = "permission_asked"
+        private const val PREFS_NAME = "payment-notifications"
+
+        /** Records that felt has presented the Android 13+ notification permission prompt. */
+        fun markPermissionRequested(context: Context) {
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean(PERMISSION_ASKED_KEY, true)
+                .apply()
+        }
+
+        /** Whether felt has already asked the system for notification permission. */
+        fun wasPermissionRequested(context: Context): Boolean =
+            context.applicationContext
+                .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(PERMISSION_ASKED_KEY, false)
+
+        /**
+         * True when notifications are turned off or denied in Android settings
+         * (matching iOS `UNAuthorizationStatus.denied`). On a fresh Android 13+
+         * install before felt has ever asked for `POST_NOTIFICATIONS`, this is
+         * false (`notDetermined`), so Settings does not falsely claim
+         * notifications were turned off in Android settings.
+         */
+        fun isSystemDenied(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) return wasPermissionRequested(context)
+            }
+            if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return true
+            return isPaymentsChannelMuted(context)
+        }
+
+        private fun isPaymentsChannelMuted(context: Context): Boolean {
+            val manager = context.getSystemService(NotificationManager::class.java) ?: return false
+            val channel = manager.getNotificationChannel(CHANNEL_ID) ?: return false
+            return channel.importance == NotificationManager.IMPORTANCE_NONE
+        }
+
+        /** Clears any delivered payment notifications from the system shade. */
+        fun systemClear(context: Context): () -> Unit = {
+            val app = context.applicationContext
+            runCatching { NotificationManagerCompat.from(app).cancelAll() }
+        }
 
         /**
          * Posts on the phone's "Payments" channel, which drops in from the
@@ -225,6 +294,11 @@ class PaymentNotifier(
 
         private fun notify(context: Context, note: Note) {
             if (!canNotify(context)) return
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            ) {
+                return
+            }
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (manager.getNotificationChannel(CHANNEL_ID) == null) {
                 manager.deleteNotificationChannel(OLD_CHANNEL_ID)
@@ -252,9 +326,10 @@ class PaymentNotifier(
             runCatching { NotificationManagerCompat.from(context).notify(note.tag, NOTIFICATION_ID, notification) }
         }
 
-        /** Whether felt may post: the switch in Settings, and from Android 13 the permission. */
+        /** Whether felt may post: system settings, channel importance, and from Android 13 the permission. */
         fun canNotify(context: Context): Boolean {
             if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+            if (isPaymentsChannelMuted(context)) return false
             return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         }
@@ -274,6 +349,7 @@ fun rememberPaymentNotificationAsk(): () -> Unit {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
+            PaymentNotifier.markPermissionRequested(context)
             runCatching { launcher.launch(Manifest.permission.POST_NOTIFICATIONS) }
         }
     }

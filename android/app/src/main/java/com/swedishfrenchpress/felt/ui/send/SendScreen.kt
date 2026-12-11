@@ -118,13 +118,14 @@ import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.NumberPad
 import com.swedishfrenchpress.felt.ui.components.NumberPadMinimumKeyHeight
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
-import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.components.entryNoteRoom
 import com.swedishfrenchpress.felt.ui.components.findActivity
 import com.swedishfrenchpress.felt.ui.components.fittingEntryScale
 import com.swedishfrenchpress.felt.ui.components.measureGroupedAddress
 import com.swedishfrenchpress.felt.ui.components.rememberCopyReadingState
+import com.swedishfrenchpress.felt.ui.components.sendGroupedAddressStyle
 import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
@@ -260,7 +261,7 @@ internal fun SendScreen(
         // cancelled check leaves the review as it was.
         onSend = {
             val commit = {
-                if (settings.notificationsEnabled) askToNotify()
+                if (walletManager.paymentNotifier?.isActive == true) askToNotify()
                 flow.send()
             }
             if (settings.appLockEnabled && settings.lockBeforeSending) {
@@ -273,6 +274,7 @@ internal fun SendScreen(
             balance = balance,
             showsEmptyState = showsEmptyState,
             shownSats = shownSats,
+            exceedsBalance = exceedsBalance,
             primary = flow.entryContext.primary,
             btcPrice = entryFiatPrice,
             currencyCode = priceState.currencyCode,
@@ -343,6 +345,7 @@ internal data class SendPageValues(
     val showsEmptyState: Boolean,
     /** The amount on show, in satoshis. */
     val shownSats: Long,
+    val exceedsBalance: Boolean = false,
     val primary: AmountDisplayPrimary,
     val btcPrice: Double?,
     val currencyCode: String,
@@ -436,7 +439,7 @@ internal fun SendPage(
                         Box(Modifier.testTag(UiTestTags.SendBack)) { BarBackButton(onClick = back) }
                     }
                 },
-                expandedHeight = TabTopBarHeight,
+                expandedHeight = compactTopBarHeight(),
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
                 ),
@@ -531,17 +534,46 @@ private fun SendSteps(
         val pageWidth = maxWidth
         val pageHeight = maxHeight
         val margin = HeroAmountMetrics.SideInset
-        val markSide = recipientMarkSide()
-        // The address beside the mark is set no wider than the room there.
-        val beside = shownAddress?.let { measureGroupedAddress(it, pageWidth - margin * 2 - markSide - RecipientGap) }
-        val under = shownAddress?.let { measureGroupedAddress(it, pageWidth - margin * 2) }
+        val density = LocalDensity.current
+        val scrolls = density.fontScale >= 1.35f
+        val addressStyle = sendGroupedAddressStyle()
+        val measurer = rememberTextMeasurer()
+        val rawMarkSide = recipientMarkSide()
+        val besideWidth = (pageWidth - margin * 2 - rawMarkSide - RecipientGap).coerceAtLeast(0.dp)
+        val twoGroupWidth = remember(addressStyle, density) {
+            with(density) { measurer.measure("0000 0000", addressStyle, softWrap = false, maxLines = 1).size.width.toDp() }
+        }
+        // At large text sizes where two groups no longer fit beside the mark,
+        // stack the address under the mark across the full width (iOS `stacksRecipient`).
+        val stacksRecipient = !isVault && pageWidth > 0.dp && twoGroupWidth > besideWidth
+        val markSide = if (stacksRecipient) minOf(rawMarkSide, RecipientPlace.StackedMarkCap) else rawMarkSide
+        val beside = shownAddress?.let { measureGroupedAddress(it, besideWidth, style = addressStyle) }
+        val under = shownAddress?.let { measureGroupedAddress(it, (pageWidth - margin * 2).coerceAtLeast(0.dp), style = addressStyle) }
+        val activeAddressMeasure = if (stacksRecipient) under else beside
         val vaultName = vaultNameSize()
         val place = RecipientPlace(
             width = pageWidth,
             markSide = markSide,
-            wordsHeight = if (isVault) vaultName.second else beside?.height ?: 0.dp,
+            wordsHeight = if (isVault) vaultName.second else activeAddressMeasure?.height ?: 0.dp,
+            stacked = stacksRecipient,
         )
 
+        Box(
+            modifier = if (scrolls && paying) {
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxSize()
+            },
+        ) {
+            Box(
+                modifier = if (scrolls && paying) {
+                    Modifier.fillMaxWidth().heightIn(min = pageHeight)
+                } else {
+                    Modifier.fillMaxSize()
+                },
+            ) {
         // The page after the address waits for the block to pass before it
         // shows, and leaves as any face does. Nothing in either face moves.
         AnimatedContent(
@@ -550,7 +582,7 @@ private fun SendSteps(
                 val arriving = if (targetState) CashuMotion.payFaceIn<Float>() else CashuMotion.stagedIn()
                 (fadeIn(arriving) togetherWith fadeOut(CashuMotion.stagedOut())).using(null)
             },
-            modifier = Modifier.fillMaxSize(),
+            modifier = if (scrolls && paying) Modifier.fillMaxWidth().heightIn(min = pageHeight) else Modifier.fillMaxSize(),
             label = "send-face",
         ) { isPaying ->
             if (isPaying) {
@@ -559,8 +591,9 @@ private fun SendSteps(
                     values = values,
                     place = place,
                     address = shownAddress,
-                    groupsPerLine = beside?.groupsPerLine ?: 1,
+                    groupsPerLine = activeAddressMeasure?.groupsPerLine ?: 2,
                     isVault = isVault,
+                    scrolls = scrolls,
                     pageWidth = pageWidth,
                     pageHeight = pageHeight,
                     onFlip = onFlip,
@@ -682,7 +715,8 @@ private fun SendSteps(
                             } else {
                                 GroupedAddressLines(
                                     address = shown.address,
-                                    groupsPerLine = under?.groupsPerLine ?: 1,
+                                    groupsPerLine = under?.groupsPerLine ?: 2,
+                                    style = addressStyle,
                                     readingElapsed = { reading.elapsed },
                                 )
                             }
@@ -738,6 +772,8 @@ private fun SendSteps(
                     .pointerInput(Unit) { detectTapGestures { flow.finishReading() } }
                     .clearAndSetSemantics { },
             )
+        }
+            }
         }
     }
 }
@@ -802,6 +838,7 @@ private fun PayFace(
     address: String?,
     groupsPerLine: Int,
     isVault: Boolean,
+    scrolls: Boolean,
     pageWidth: Dp,
     pageHeight: Dp,
     onFlip: (AmountDisplayPrimary) -> Unit,
@@ -813,6 +850,7 @@ private fun PayFace(
     val formatter = remember { AmountFormatter() }
     val step = flow.step
     val margin = HeroAmountMetrics.SideInset
+    val addressStyle = sendGroupedAddressStyle()
     val noteRoom = entryNoteRoom(values.note, pageWidth - margin * 2)
     // The amount is set once for the whole page, from the room the keypad
     // leaves it, so it is the same size when the speeds take the keypad's place.
@@ -820,7 +858,11 @@ private fun PayFace(
         height = pageHeight - (RecipientTop + place.rowHeight + AmountTop + MaxRoom + KeypadMinimum + FooterRoom),
         noteRoom = noteRoom,
     )
-    Column(Modifier.fillMaxSize()) {
+    Column(
+        modifier = if (scrolls) Modifier.fillMaxWidth().heightIn(min = pageHeight) else Modifier.fillMaxSize(),
+        verticalArrangement = if (scrolls) Arrangement.SpaceBetween else Arrangement.Top,
+    ) {
+        Column(Modifier.fillMaxWidth()) {
         // Who is being paid, read whole as one thing. It is not a button:
         // Back is the one way back, so a touch on the address while checking
         // it does nothing.
@@ -836,13 +878,17 @@ private fun PayFace(
         ) {
             Box(
                 Modifier
-                    .align(Alignment.CenterStart)
-                    .offset(x = place.wordsStart),
+                    .align(if (place.stacked) Alignment.TopStart else Alignment.CenterStart)
+                    .offset(x = place.wordsOffset.x, y = place.wordsOffset.y),
             ) {
                 when {
                     address == null -> Unit
                     isVault -> VaultName()
-                    else -> GroupedAddressLines(address = address, groupsPerLine = groupsPerLine)
+                    else -> GroupedAddressLines(
+                        address = address,
+                        groupsPerLine = groupsPerLine,
+                        style = addressStyle,
+                    )
                 }
             }
         }
@@ -854,6 +900,11 @@ private fun PayFace(
             btcPrice = values.btcPrice,
             currencyCode = values.currencyCode,
             useBitcoinSymbol = values.useBitcoinSymbol,
+            color = if (values.exceedsBalance && step == SendFlow.Step.Amount && values.shownSats > 0L) {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                MaterialTheme.colorScheme.onSurface
+            },
             // The keys as typed, while they are being typed. Max and
             // everything after the keypad show a worked-out amount instead.
             entryRaw = flow.amountRaw.takeIf { step == SendFlow.Step.Amount && !flow.isUsingMax },
@@ -888,6 +939,7 @@ private fun PayFace(
                 MaxCapsule(isOn = flow.isUsingMax, detail = values.maxDetail, onToggle = onToggleMax)
             }
         }
+        }
 
         val lower = when {
             flow.hasCommitted -> LowerFace.Status
@@ -906,10 +958,16 @@ private fun PayFace(
         var lastPhase by remember { mutableStateOf<SendStatusPhase>(phase ?: SendStatusPhase.Sending) }
         if (phase != null && lastPhase != phase) lastPhase = phase
         val sent = flow.sent
+        Column(
+            modifier = if (scrolls) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = if (scrolls) Arrangement.Bottom else Arrangement.Top,
+        ) {
         Box(
-            Modifier
-                .weight(1f)
-                .fillMaxWidth(),
+            modifier = if (scrolls) {
+                Modifier.fillMaxWidth().heightIn(min = KeypadMinimum)
+            } else {
+                Modifier.weight(1f).fillMaxWidth()
+            },
         ) {
             // The keypad, the speeds and the result trade places by the
             // staged fade, each where it stands. None of them moves.
@@ -937,11 +995,13 @@ private fun PayFace(
                     modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable),
                 )
             }
-            LowerFaceSlot(visible = lower == LowerFace.Status, modifier = Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize()) {
+            LowerFaceSlot(
+                visible = lower == LowerFace.Status,
+                modifier = if (scrolls) Modifier.fillMaxWidth() else Modifier.fillMaxSize(),
+            ) {
+                Column(if (scrolls) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                     Box(
-                        Modifier
-                            .weight(1f)
+                        modifier = (if (scrolls) Modifier.padding(vertical = CashuTheme.spacing.section) else Modifier.weight(1f))
                             .fillMaxWidth()
                             .testTag(UiTestTags.SendStatus),
                         contentAlignment = Alignment.Center,
@@ -1024,6 +1084,7 @@ private fun PayFace(
                 .graphicsLayer { alpha = buttonAlpha }
                 .then(if (button.hidden) Modifier.clearAndSetSemantics { } else Modifier),
         )
+        }
     }
 }
 
@@ -1156,9 +1217,15 @@ internal class RecipientPlace(
     val width: Dp,
     val markSide: Dp,
     val wordsHeight: Dp,
+    /** True at large text sizes where two 4-character groups no longer fit beside the mark. */
+    val stacked: Boolean = false,
 ) {
-    /** What the mark and its address take: a row a finger can find, though it is not pressed. */
-    val rowHeight: Dp = max(max(markSide, wordsHeight), MinimumRow)
+    /** What the mark and its address take: one row, or the mark with the address under it. */
+    val rowHeight: Dp = if (stacked) {
+        markSide + StackGap + max(wordsHeight, MinimumRow)
+    } else {
+        max(max(markSide, wordsHeight), MinimumRow)
+    }
 
     val markScale: Float = markSide / SendWindowSide
 
@@ -1171,18 +1238,26 @@ internal class RecipientPlace(
      */
     private val rowStart: Dp = HeroAmountMetrics.SideInset
 
-    /** The mark, at the start of its row and centred on it. */
-    val mark: DpOffset = DpOffset(rowStart, RecipientTop + (rowHeight - markSide) / 2)
+    /** The mark, at the start of its row (top-aligned when stacked, vertically centred otherwise). */
+    val mark: DpOffset = DpOffset(rowStart, RecipientTop + if (stacked) 0.dp else (rowHeight - markSide) / 2)
 
-    /** Where the address starts, beside the mark. */
-    val wordsStart: Dp = rowStart + markSide + RecipientGap
+    /** Where the address starts: beside the mark, or flush-left under it when [stacked]. */
+    val wordsStart: Dp = if (stacked) rowStart else rowStart + markSide + RecipientGap
+
+    val wordsOffset: DpOffset = if (stacked) {
+        DpOffset(rowStart, markSide + StackGap + (max(wordsHeight, MinimumRow) - wordsHeight) / 2)
+    } else {
+        DpOffset(wordsStart, 0.dp)
+    }
 
     /** The top of the words' row under the block. */
     val wordsUnderWindow: Dp = WindowTop + SendWindowSide + RecipientGap
 
-    private companion object {
-        val WindowTop = 10.dp
-        val MinimumRow = 48.dp
+    companion object {
+        private val WindowTop = 10.dp
+        private val MinimumRow = 48.dp
+        private val StackGap = 8.dp
+        val StackedMarkCap = 72.dp
     }
 }
 

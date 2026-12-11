@@ -70,7 +70,7 @@ import kotlinx.coroutines.launch
 
 const val VAULT_NERD_SWITCH_TAG = "vault-nerd-switch"
 
-/** The vault screens' own settings, kept across launches: the nerd switch and the vault on show. */
+/** The vault screen's own settings, kept across launches: the nerd switch. */
 internal const val VAULT_PREFS = "felt.vault"
 private const val NERD_KEY = "vault.nerdMode"
 

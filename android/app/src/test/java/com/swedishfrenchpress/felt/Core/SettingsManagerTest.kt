@@ -148,4 +148,31 @@ class SettingsManagerTest {
         assertFalse(manager.state.value.hideBalances)
         assertEquals(AmountDisplayPrimary.Sats.rawValue, manager.state.value.homeBalancePrimary)
     }
+
+    @Test
+    fun appIconStaysIndependentOfThemeAndMigratesLegacyNightAndTulip() {
+        // Fresh install: switching theme to Tulip never hijacks the Default app icon.
+        val freshStore = MemorySettings()
+        val fresh = SettingsManager(freshStore)
+        assertEquals(AppIconChoice.Standard, fresh.state.value.appIcon)
+        fresh.setTheme(AppTheme.Tulip)
+        assertEquals(AppIconChoice.Standard, fresh.state.value.appIcon)
+
+        // Pre-redesign Tulip wallet (theme == "tulip", appIcon unset): keeps Tulip once,
+        // and stays Tulip even if theme changes back to Blocks.
+        val legacyTulipStore = MemorySettings().apply {
+            theme = AppTheme.Tulip.rawValue
+            appIcon = null
+        }
+        val legacyTulip = SettingsManager(legacyTulipStore)
+        assertEquals(AppIconChoice.Tulip, legacyTulip.state.value.appIcon)
+        legacyTulip.setTheme(AppTheme.Blocks)
+        assertEquals(AppIconChoice.Tulip, legacyTulip.state.value.appIcon)
+
+        // Retired "night" raw value migrates cleanly to Goth.
+        val legacyNightStore = MemorySettings().apply { appIcon = "night" }
+        val legacyNight = SettingsManager(legacyNightStore)
+        assertEquals(AppIconChoice.Goth, legacyNight.state.value.appIcon)
+        assertEquals("goth", legacyNightStore.appIcon)
+    }
 }

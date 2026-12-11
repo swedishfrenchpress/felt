@@ -45,6 +45,12 @@ class PaymentWatch(
         if (hasWaiting()) schedule.ask() else schedule.cancel()
     }
 
+    /** Stops any queued background look, as when the wallet is deleted or notifications are cleared. */
+    fun cancel() {
+        if (!enabled) return
+        schedule.cancel()
+    }
+
     /**
      * One look in the background. Never alongside the app's own: while felt
      * is on screen the app syncs, so the look asks only for the next one.

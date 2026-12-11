@@ -11,6 +11,7 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -148,7 +149,14 @@ internal fun VaultMoveReceiptContent(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
         ) {
-            VaultReceiptGrid(open = !move.isInto, settled = transaction.status == TransactionStatus.Completed)
+            val isSettled = transaction.status == TransactionStatus.Completed
+            val animateEntrance = remember(transaction.id) { !isSettled }
+            VaultReceiptGrid(
+                open = !move.isInto,
+                settled = isSettled,
+                // Settled historical receipts open at rest without replaying the 1.2s celebration.
+                animateEntrance = animateEntrance,
+            )
             // As the block card's words: a quiet fade when the move lands.
             Crossfade(
                 targetState = words,

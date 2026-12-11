@@ -53,23 +53,27 @@ class AppContainer(
         espresso = espressoChecks,
     ).also { it.start() }
 
+    /**
+     * Looks for a waiting payment's block while felt is off screen, through
+     * WorkManager ([PaymentWatchWorker]). Nothing runs by itself in UI tests.
+     */
+    private val paymentWatchSchedule = PaymentWatchWorker.Schedule(appContext)
+
     /** One notification per payment: on its way, then in a block. */
     val paymentNotifier = PaymentNotifier(
         settings = settingsManager,
         store = PaymentNotifier.preferencesStore(appContext),
         deliver = PaymentNotifier.systemDelivery(appContext),
+        clearDelivered = PaymentNotifier.systemClear(appContext),
+        onCleared = { if (runtimePolicy.syncAutomatically) paymentWatchSchedule.cancel() },
         isVaultAddress = { vaultManager.state.value.isNamedVault(it) },
         enabled = runtimePolicy.syncAutomatically,
     ).also { walletManager.paymentNotifier = it }
 
-    /**
-     * Looks for a waiting payment's block while felt is off screen, through
-     * WorkManager ([PaymentWatchWorker]). Nothing runs by itself in UI tests.
-     */
     val paymentWatch = PaymentWatch(
         wallet = walletManager,
         notifier = paymentNotifier,
-        schedule = PaymentWatchWorker.Schedule(appContext),
+        schedule = paymentWatchSchedule,
         enabled = runtimePolicy.syncAutomatically,
     )
 
@@ -78,6 +82,10 @@ class AppContainer(
     private var pendingDebugLaunch: DebugLaunch? = null
 
     init {
+        com.swedishfrenchpress.felt.Core.AppIconSwitcher.ensureOneEnabled(
+            appContext,
+            fallback = settingsManager.state.value.appIcon,
+        )
         readPhoneClockFormat()
     }
 

@@ -18,8 +18,11 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.max
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 
 /**
@@ -47,19 +50,21 @@ fun TabTopBar(
     navigationIcon: @Composable () -> Unit = {},
     actions: @Composable RowScope.() -> Unit = {},
 ) {
+    val collapsed = scrollBehavior.state.collapsedFraction > 0.5f
+    val compactHeight = compactTopBarHeight()
     LargeFlexibleTopAppBar(
         title = { Text(title, fontWeight = FontWeight.Bold) },
-        // On Signet the mark sits under the large title, as on the iPhone.
+        // On Signet the mark sits under the large title, shrinking with the bar as it collapses.
         subtitle = if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
-            { SignetMark(SignetMarkSize.LargeSubtitle) }
+            { SignetMark(if (collapsed) SignetMarkSize.Subtitle else SignetMarkSize.LargeSubtitle) }
         } else {
             null
         },
         modifier = modifier,
         // The iPhone's large-title bar: its 44 row, and the title under it
         // where iOS sets it.
-        collapsedHeight = TabTopBarHeight,
-        expandedHeight = 104.dp,
+        collapsedHeight = compactHeight,
+        expandedHeight = max(104.dp, compactHeight + 60.dp),
         scrollBehavior = scrollBehavior,
         navigationIcon = navigationIcon,
         colors = TopAppBarDefaults.topAppBarColors(
@@ -68,6 +73,20 @@ fun TabTopBar(
         ),
         actions = actions,
     )
+}
+
+/**
+ * Compact top-bar height: 44dp at standard scale, growing on Signet at large
+ * text sizes so a 2-line title + Signet subtitle never clips vertically.
+ */
+@Composable
+fun compactTopBarHeight(): Dp {
+    val scale = LocalDensity.current.fontScale
+    return if (LocalWalletNetwork.current == BitcoinNetwork.Signet && scale > 1.1f) {
+        max(TabTopBarHeight, (38f * scale).dp)
+    } else {
+        TabTopBarHeight
+    }
 }
 
 /**
