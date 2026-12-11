@@ -96,9 +96,9 @@ import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.IconSwap
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
-import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.ScrollFadeBand
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
+import com.swedishfrenchpress.felt.ui.components.WalletStartupFailureNotice
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanCopy
 import com.swedishfrenchpress.felt.ui.restore.SealSeedEntryBar
@@ -705,18 +705,13 @@ internal fun WelcomeStageContent(
         Spacer(Modifier.weight(1f))
 
         if (startupFailure != null) {
-            Column(
+            WalletStartupFailureNotice(
+                failure = startupFailure,
+                retrying = retryingStartup,
+                onRetry = onRetryStartup,
+                retryTestTag = UiTestTags.RetryWalletStartup,
                 modifier = Modifier.padding(horizontal = CtaPadding),
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-            ) {
-                InlineNotice(text = startupFailure.message, severity = NoticeSeverity.Error)
-                PrimaryButton(
-                    text = startupFailure.recoveryActionLabel,
-                    onClick = onRetryStartup,
-                    loading = retryingStartup,
-                    modifier = Modifier.testTag(UiTestTags.RetryWalletStartup),
-                )
-            }
+            )
             Spacer(Modifier.height(CashuTheme.spacing.snug))
         }
         if (errorText != null) {

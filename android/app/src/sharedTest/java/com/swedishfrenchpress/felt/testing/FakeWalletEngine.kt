@@ -73,6 +73,9 @@ class FakeWalletEngine(
     /** Makes the next [open] report a stored wallet it had to replace. */
     var replaceStoredWalletOnOpen = false
 
+    /** How many of the next [open] calls fail, as a store that cannot be read would. */
+    var openFailures = 0
+
     /**
      * Runs inside the next [sync], once the server has answered and before
      * the caller hears of it: a sync whose answer is ready but late.
@@ -154,6 +157,11 @@ class FakeWalletEngine(
 
     override suspend fun open(mnemonic: String, network: BitcoinNetwork, serverUrl: String): WalletOpenResult {
         openCount += 1
+        if (openFailures > 0) {
+            openFailures -= 1
+            isOpen = false
+            throw IllegalStateException("The wallet's store could not be opened.")
+        }
         isOpen = true
         this.mnemonic = mnemonic
         this.network = network

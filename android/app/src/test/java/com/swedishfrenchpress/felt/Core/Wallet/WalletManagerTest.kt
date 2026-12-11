@@ -389,6 +389,33 @@ class WalletManagerTest {
     }
 
     /**
+     * A saved wallet that fails to open is reported, not left preparing,
+     * and Try Again opens it once whatever stood in the way has passed.
+     */
+    @Test
+    fun aSavedWalletThatFailsToOpenSaysSoAndOpensOnTryAgain() = runBlocking {
+        createdWallet()
+        engine.openFailures = 1
+        val relaunched = manager()
+        relaunched.initialize()
+        val failed = relaunched.state.value
+        assertTrue(failed.isInitialized)
+        assertFalse(failed.isRuntimeReady)
+        assertFalse("the shell, and Home, show it", failed.needsOnboarding)
+        assertEquals(
+            "The saved wallet couldn't be opened. Try again. If this keeps happening, restore it from your seed phrase.",
+            failed.startupFailure?.message,
+        )
+
+        relaunched.initialize()
+        val opened = relaunched.state.value
+        assertTrue(opened.isRuntimeReady)
+        assertNull(opened.startupFailure)
+        assertNull(opened.errorMessage)
+        assertEquals(engine.address(0), opened.receiveAddress?.address)
+    }
+
+    /**
      * PRODUCT.md, Sync: pull to refresh is a sync of the revealed addresses,
      * not a full scan. A payment to an address another copy of the wallet
      * handed out is left to Rescan wallet.
