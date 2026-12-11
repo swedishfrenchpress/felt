@@ -147,7 +147,9 @@ struct FeltApp: App {
                 // write kicks off in the window before suspension.
                 walletManager.stopSyncing()
                 PriceService.shared.stopAutoRefresh()
-                // While a payment waits for its block, ask iOS for time to sync.
+                // A payment still waiting drops in as "on its way" as the
+                // person leaves, and iOS is asked for time to look for its block.
+                PaymentNotifier.shared.appDidLeave()
                 PaymentNotifier.shared.scheduleRefresh()
             @unknown default:
                 break

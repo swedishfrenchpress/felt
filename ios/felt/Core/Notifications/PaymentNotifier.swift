@@ -1,9 +1,12 @@
 import BackgroundTasks
 import Foundation
+import UIKit
 import UserNotifications
 
 /// Tells the person about a payment with one notification: when it is on its
-/// way, and again, in its place, when it is in a block. A payment sent, a
+/// way, and again, in its place, when it is in a block. "On its way" waits
+/// until the person leaves felt, since the screen already says it; it drops
+/// in as a banner as they go, and "in a block" replaces it later. A payment sent, a
 /// payment coming in, and a move into or out of the vault each have their own
 /// words (`PaymentNotificationText`).
 ///
@@ -17,12 +20,14 @@ final class PaymentNotifier: NSObject {
     /// The background refresh that looks for a block while a payment waits.
     nonisolated static let refreshTaskID = "com.swedishfrenchpress.felt.payment-refresh"
 
-    /// A payment told as on its way, still waiting for its block.
+    /// A payment waiting for its block.
     private struct Waiting: Codable {
         var kind: PaymentNotificationText.Kind
         var amount: UInt64
         var address: String?
         var since: Date
+        /// "On its way" has been posted.
+        var told: Bool?
     }
 
     private static let waitingKey = "paymentNotifier.waiting"
@@ -72,11 +77,32 @@ final class PaymentNotifier: NSObject {
         startWaiting(txid: txid, Waiting(kind: .outOfVault, amount: amount, since: Date()), askFirst: true)
     }
 
+    /// Starts waiting on a payment. With felt open, "on its way" is kept
+    /// for when the person leaves (`appDidLeave`); otherwise it is posted now.
     private func startWaiting(txid: String, _ payment: Waiting, askFirst: Bool) {
         guard isEnabled, waiting[txid] == nil else { return }
+        var payment = payment
+        // Asked the first time the person sends: iOS asks only once.
+        if askFirst {
+            posting.append(Task {
+                _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
+            })
+        }
+        if UIApplication.shared.applicationState != .active {
+            payment.told = true
+            post(txid: txid, kind: payment.kind, stage: .onItsWay, amount: payment.amount, address: payment.address)
+        }
         waiting[txid] = payment
-        post(txid: txid, kind: payment.kind, stage: .onItsWay, amount: payment.amount,
-             address: payment.address, askFirst: askFirst)
+    }
+
+    /// The person left felt: each payment still waiting, and not yet told,
+    /// drops in as "on its way".
+    func appDidLeave() {
+        guard isEnabled else { return }
+        for (txid, payment) in waiting where payment.told != true {
+            waiting[txid]?.told = true
+            post(txid: txid, kind: payment.kind, stage: .onItsWay, amount: payment.amount, address: payment.address)
+        }
     }
 
     // MARK: - After a sync
@@ -133,8 +159,7 @@ final class PaymentNotifier: NSObject {
         kind: PaymentNotificationText.Kind,
         stage: PaymentNotificationText.Stage,
         amount: UInt64,
-        address: String?,
-        askFirst: Bool = false
+        address: String?
     ) {
         let settings = SettingsManager.shared
         let amountText = settings.hideBalances ? nil : AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
@@ -146,13 +171,11 @@ final class PaymentNotifier: NSObject {
         // The same identifier both times: "in a block" takes the place of
         // "on its way", so each payment is one notification.
         let request = UNNotificationRequest(identifier: "payment-\(txid)", content: content, trigger: nil)
+        // After any permission request already on its way.
+        let earlier = posting
         posting.append(Task {
-            let center = UNUserNotificationCenter.current()
-            // Asked the first time the person sends: iOS asks only once.
-            if askFirst {
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
-            }
-            try? await center.add(request)
+            for task in earlier { await task.value }
+            try? await UNUserNotificationCenter.current().add(request)
         })
     }
 

@@ -271,7 +271,9 @@ One notification per payment, iPhone only. It appears when the payment is on
 its way, and the same notification is replaced when the payment is in a block.
 
 - **On its way** when a payment is sent, once the server has it, and when a
-  sync first finds a payment coming in. Never for a restore's history, a
+  sync first finds a payment coming in. While felt is open the screen
+  already says it, so this one waits until the person leaves felt, and drops
+  in as a banner as they go. Never for a restore's history, a
   payment to yourself, or a UI test.
 - **In a block** at its first confirmation. There is no count of blocks after
   that.
@@ -281,9 +283,10 @@ its way, and the same notification is replaced when the payment is in a block.
   out of your vault" and "Back in your wallet" for a move out. While balances
   are hidden, no amount is named.
 - **Permission** is asked the first time the person sends or moves bitcoin.
-- **Outside felt** it shows as a banner with a sound. While felt is open the
-  screen already says it, so there is no banner; the notification still goes
-  to Notification Center, where it is replaced once the payment is in a block.
+- **Outside felt** it shows as a banner with a sound, which iOS dismisses on
+  its own unless the person has chosen persistent banners in Settings. With
+  felt open, a payment that lands in a block goes quietly to Notification
+  Center, with no banner.
 
 ### Scanner
 
