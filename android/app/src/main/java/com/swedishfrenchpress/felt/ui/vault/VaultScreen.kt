@@ -12,6 +12,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
@@ -105,11 +107,15 @@ fun VaultScreen(
     // for the search, are the app's (AppContainer.onAppEnteredBackground,
     // KeepAwakeWhileVaultSearches), so neither depends on this screen.
     val waiting by rememberUpdatedState(VaultWay.isWaitingOnTheNetwork(walletState.balance, vault))
+    // Only while felt is on screen, as the wallet's own schedule: off screen
+    // it schedules nothing (a move on its way has its background look,
+    // VaultMoveWatch). The app's process says, not this screen's activity.
     LaunchedEffect(vaultManager) {
         vaultManager.refresh()
         if (looksUpEspresso) espressoChecks?.lookUp()
         while (true) {
             delay(WAITING_SYNC_MS)
+            if (!ProcessLifecycleOwner.get().lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) continue
             if (waiting) walletManager.sync()
             // Espresso's list, only while the vault's spend is in a block and
             // not yet found in it. At most once a minute.
