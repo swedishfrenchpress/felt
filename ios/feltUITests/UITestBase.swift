@@ -88,6 +88,15 @@ class UITestBase: XCTestCase {
     /// Saves a screenshot to the folder named by `FELT_SCREENSHOT_DIR` in the
     /// test runner's environment (pass it to xcodebuild as
     /// `TEST_RUNNER_FELT_SCREENSHOT_DIR`). Without it, nothing is written.
+    /// Closes a content-fit sheet the way a person does: drags its grabber
+    /// down. felt's sheets have no close button.
+    func dismissSheet() {
+        let grabber = app.buttons["Sheet Grabber"]
+        XCTAssertTrue(grabber.waitUntilEnabledAndHittable(timeout: 10))
+        grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+    }
+
     func saveScreenshot(_ name: String) {
         guard let directory = ProcessInfo.processInfo.environment["FELT_SCREENSHOT_DIR"],
               !directory.isEmpty else { return }

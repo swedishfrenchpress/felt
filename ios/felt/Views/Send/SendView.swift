@@ -808,9 +808,19 @@ struct SendView: View {
         flow.continueToReview(balance: walletManager.balance)
     }
 
+    /// With App Lock's sending switch on, Face ID or the passcode comes
+    /// first; a cancelled check leaves the review as it was.
     private func send() {
         HapticFeedback.selection()
-        flow.send()
+        let settings = SettingsManager.shared
+        guard settings.appLockEnabled, settings.lockBeforeSending else {
+            flow.send()
+            return
+        }
+        Task { @MainActor in
+            guard await AppLockManager.shared.authenticateToSend() else { return }
+            flow.send()
+        }
     }
 
     private func back() {

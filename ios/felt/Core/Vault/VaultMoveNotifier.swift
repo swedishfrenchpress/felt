@@ -37,6 +37,7 @@ final class VaultMoveNotifier {
     /// Asked once a move reaches its finish with something still on its way,
     /// when the screen says felt will tell them. iOS asks only the first time.
     func requestPermission() {
+        guard SettingsManager.shared.notificationsEnabled else { return }
         Task {
             _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
         }
@@ -59,7 +60,8 @@ final class VaultMoveNotifier {
     }
 
     private func post(title: String, body: String) {
-        guard UIApplication.shared.applicationState != .active else { return }
+        guard UIApplication.shared.applicationState != .active,
+              SettingsManager.shared.notificationsEnabled else { return }
         let content = UNMutableNotificationContent()
         content.title = title
         // Balances hidden: say it landed, not how much.

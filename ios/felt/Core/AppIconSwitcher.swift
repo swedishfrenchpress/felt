@@ -1,20 +1,66 @@
 import UIKit
 
-/// Sets the home screen icon to the theme's: the Squared f for Blocks, its
-/// tulip version for Tulip (`AppIcon-Tulip`). iOS confirms the change with an
-/// alert of its own, which no app can hide, so it is only asked for when the
-/// icon is actually different, and never under UI tests, where the alert
-/// would cover the screen.
+/// The home screen icons offered in Settings, App Icon. The icon is its own
+/// choice, apart from the theme. Each one with a dark version follows the
+/// iPhone's light or dark home screen, as iOS does for every icon; Paper and
+/// Night are the Squared f held in one look.
+enum AppIconChoice: String, CaseIterable, Identifiable {
+    case standard
+    case paper
+    case night
+    case tulip
+    case halftone
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .standard: "Default"
+        case .paper: "Paper"
+        case .night: "Night"
+        case .tulip: "Tulip"
+        case .halftone: "Halftone"
+        }
+    }
+
+    /// The alternate icon's asset name, or nil for the main one. Every name
+    /// here is listed in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`.
+    var iconName: String? {
+        switch self {
+        case .standard: nil
+        case .paper: "AppIcon-Paper"
+        case .night: "AppIcon-Night"
+        case .tulip: "AppIcon-Tulip"
+        case .halftone: "AppIcon-Halftone"
+        }
+    }
+
+    /// The icon on the home screen now. iOS keeps it, so felt stores nothing.
+    @MainActor
+    static var current: AppIconChoice {
+        let name = UIApplication.shared.alternateIconName
+        return allCases.first { $0.iconName == name } ?? .standard
+    }
+}
+
+/// Sets the home screen icon. iOS confirms the change with an alert of its
+/// own, which no app can hide, so it is only asked for when the icon is
+/// actually different, and never under UI tests, where the alert would cover
+/// the screen.
 @MainActor
 enum AppIconSwitcher {
-    static func apply(_ theme: AppTheme) {
-        guard !IntegrationTestConfig.isEnabled else { return }
+    static func apply(_ choice: AppIconChoice, completion: @escaping @MainActor () -> Void = {}) {
         let app = UIApplication.shared
-        guard app.supportsAlternateIcons, app.alternateIconName != theme.iconName else { return }
-        app.setAlternateIconName(theme.iconName) { error in
+        guard !IntegrationTestConfig.isEnabled, app.supportsAlternateIcons,
+              app.alternateIconName != choice.iconName else {
+            completion()
+            return
+        }
+        app.setAlternateIconName(choice.iconName) { error in
             if let error {
                 AppLogger.ui.error("Could not change the app icon: \(error.localizedDescription, privacy: .public)")
             }
+            Task { @MainActor in completion() }
         }
     }
 }

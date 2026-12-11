@@ -66,19 +66,26 @@ class SettingsManager: ObservableObject {
         }
     }
 
+    /// With App Lock on, ask for Face ID or the passcode before a payment is
+    /// sent. Vault moves never ask.
+    @Published var lockBeforeSending: Bool {
+        didSet { settingsStore.lockBeforeSending = lockBeforeSending }
+    }
+
+    /// Whether felt posts its notifications (Settings, Notifications).
+    @Published var notificationsEnabled: Bool {
+        didSet { settingsStore.notificationsEnabled = notificationsEnabled }
+    }
+
     /// Light, dark, or whatever the system is set to.
     @Published var appearance: AppAppearance {
         didSet { settingsStore.appearance = appearance.rawValue }
     }
 
     /// How the app draws its pictures: glass blocks, or tulips. The app icon
-    /// follows it.
+    /// is chosen apart from it, in Settings, App Icon.
     @Published var theme: AppTheme {
-        didSet {
-            settingsStore.theme = theme.rawValue
-            guard theme != oldValue else { return }
-            AppIconSwitcher.apply(theme)
-        }
+        didSet { settingsStore.theme = theme.rawValue }
     }
 
     // MARK: - Initialization
@@ -92,6 +99,8 @@ class SettingsManager: ObservableObject {
         self.homeBalancePrimary = AmountDisplayPrimary(rawValue: settingsStore.homeBalancePrimary) ?? .sats
         self.hideBalances = settingsStore.hideBalances
         self.appLockEnabled = settingsStore.appLockEnabled
+        self.lockBeforeSending = settingsStore.lockBeforeSending
+        self.notificationsEnabled = settingsStore.notificationsEnabled
         self.appearance = AppAppearance(rawValue: settingsStore.appearance) ?? .system
         self.theme = IntegrationTestConfig.theme ?? AppTheme(rawValue: settingsStore.theme) ?? .blocks
 
@@ -137,8 +146,7 @@ enum AmountDisplayPrimary: String, Codable {
 }
 
 /// The Theme setting: how the app draws its pictures. Blocks is felt's own
-/// look; Tulip draws every block as a tulip (DESIGN.md, the Tulip look) and
-/// changes the app icon to match.
+/// look; Tulip draws every block as a tulip (DESIGN.md, the Tulip look).
 enum AppTheme: String, CaseIterable, Identifiable {
     case blocks
     case tulip
@@ -157,14 +165,6 @@ enum AppTheme: String, CaseIterable, Identifiable {
         switch self {
         case .blocks: "Glass blocks that fill as a payment waits, and the vault’s grid."
         case .tulip: "Buds that bloom when your bitcoin lands, on a print of archive tulips."
-        }
-    }
-
-    /// The alternate app icon it sets, or nil for the main one.
-    var iconName: String? {
-        switch self {
-        case .blocks: nil
-        case .tulip: "AppIcon-Tulip"
         }
     }
 }

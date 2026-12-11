@@ -50,7 +50,7 @@ final class AppLockPresentationTests: XCTestCase {
         XCTAssertTrue(protection.windowLevel > window.windowLevel)
         XCTAssertTrue(window.accessibilityElementsHidden)
         XCTAssertFalse(manager.isLocked, "Short switches retain the existing grace period")
-        time += 31
+        time += 5 * 60 + 1
         manager.appBecameActive()
         XCTAssertTrue(manager.isLocked)
         // Let the initial automatic attempt finish, then explicitly retry/cancel.
@@ -59,7 +59,7 @@ final class AppLockPresentationTests: XCTestCase {
         XCTAssertFalse(cancelled)
         XCTAssertFalse(protection.isHidden)
         manager.appResignedActive()
-        time += 31
+        time += 5 * 60 + 1
         manager.appBecameActive()
         XCTAssertTrue(protector.protectionWindow === protection)
         XCTAssertTrue(root.presentedViewController === payment)
@@ -82,9 +82,9 @@ final class AppLockPresentationTests: XCTestCase {
         let manager = AppLockManager(enabled: { enabled }, available: { true }, now: { time }, evaluation: { _ in false })
         enabled = true
         manager.appResignedActive()
-        time += 20
+        time += 4 * 60
         manager.appResignedActive()
-        time += 11
+        time += 61
         manager.appBecameActive()
         XCTAssertTrue(manager.isLocked)
     }

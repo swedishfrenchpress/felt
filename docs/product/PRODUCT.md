@@ -322,6 +322,17 @@ Welcome, then Create or Restore.
 - Security: app lock with Face ID, fingerprint or passcode. While it is on,
   felt starts locked at every launch, whatever the wallet's state:
   onboarding, a restore's scan picked up again, or a wallet not yet opened.
+  It asks again after five minutes away, never for a shorter trip to another
+  app. It uses what iOS offers: Face ID or Touch ID when set up for felt, and
+  the phone's passcode otherwise or when that fails; felt keeps no passcode
+  of its own. An optional switch also asks before a payment is sent. Vault
+  moves never ask. Showing the seed always asks, even with App Lock off.
+- Notifications: one switch. Off, felt posts nothing; on, it posts when a
+  vault move lands while felt is closed. A no in iOS Settings wins, and the
+  sheet says so.
+- App icon: chosen apart from the theme. Default (the Squared f, white in
+  light and black in dark), Paper and Night (the Squared f held in one look),
+  Tulip and Halftone.
 - Display: theme, fiat currency, bitcoin unit.
 - Server: the Esplora server felt asks about your addresses. Default
   `https://blockstream.info/api`. While the wallet is on the default and it

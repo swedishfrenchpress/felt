@@ -4,8 +4,8 @@ import SwiftUI
 /// live preview at the top, a receipt's block card playing a payment landing
 /// in the chosen theme, and under it a plain list of the themes, each with
 /// its app icon, name and one line. Picking a theme plays the landing again
-/// in the new one and changes the home screen icon, which iOS confirms with
-/// an alert of its own. The user picked this layout (Specimen) from three
+/// in the new one. The home screen icon is chosen apart from the theme, in
+/// Settings, App Icon. The user picked this layout (Specimen) from three
 /// prototyped side by side (DESIGN.md, the Tulip look).
 struct ThemeSettingsView: View {
     @ObservedObject private var settings = SettingsManager.shared
@@ -25,12 +25,6 @@ struct ThemeSettingsView: View {
 
                 appearanceRow
                     .padding(.top, 10)
-
-                Text("The app icon changes with the theme.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .padding(.horizontal, 4)
-                    .padding(.top, 2)
                     .padding(.bottom, 32)
             }
             .padding(.horizontal)

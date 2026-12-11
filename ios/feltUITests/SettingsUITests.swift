@@ -24,7 +24,8 @@ final class SettingsUITests: UITestBase {
         navigateToSettings()
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
         for identifier in [
-            "settings-theme", "settings-currency", "settings-backup", "settings-app-lock",
+            "settings-theme", "settings-currency", "settings-app-icon", "settings-notifications",
+            "settings-backup", "settings-app-lock",
             "settings-server", "settings-network", "settings-delete-wallet",
         ] {
             XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be listed")
@@ -48,6 +49,7 @@ final class SettingsUITests: UITestBase {
             XCTAssertTrue(app.buttons[network].waitForExistence(timeout: 5), "\(network) should be offered")
         }
         tapWhenReady(app.buttons["Signet"])
+        dismissSheet()
         XCTAssertTrue(
             app.buttons.matching(NSPredicate(format: "identifier == 'settings-network' AND label CONTAINS 'Signet'"))
                 .firstMatch.waitForExistence(timeout: 10),
@@ -70,6 +72,39 @@ final class SettingsUITests: UITestBase {
         navigateToSettings()
         XCTAssertTrue(app.buttons["settings-network"].waitForExistence(timeout: 10))
         XCTAssertTrue(app.buttons["settings-network"].label.contains("Signet"), "The network must survive a fresh process")
+    }
+
+    /// The rows that open a sheet open one: App Icon offers its five icons,
+    /// Notifications its one switch, App Lock its switch and when it asks.
+    func testSheetRowsOpenTheirSheets() {
+        navigateToSettings()
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
+
+        tapWhenReady(app.buttons["settings-app-icon"])
+        for icon in ["standard", "paper", "night", "tulip", "halftone"] {
+            XCTAssertTrue(app.buttons["app-icon-\(icon)"].waitForExistence(timeout: 5), "\(icon) should be offered")
+        }
+        saveScreenshot("settings-sheet-app-icon")
+        tapWhenReady(app.buttons["app-icon-halftone"])
+        XCTAssertTrue(app.buttons["app-icon-halftone"].isSelected, "The tapped icon should be the chosen one")
+        dismissSheet()
+
+        tapWhenReady(app.buttons["settings-notifications"])
+        XCTAssertTrue(app.switches["notifications-toggle"].waitForExistence(timeout: 5))
+        saveScreenshot("settings-sheet-notifications")
+        dismissSheet()
+
+        tapWhenReady(app.buttons["settings-app-lock"])
+        XCTAssertTrue(app.switches["app-lock-toggle"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.switches["app-lock-before-sending"].exists, "Before sending shows only with App Lock on")
+        saveScreenshot("settings-sheet-app-lock")
+        dismissSheet()
+
+        tapWhenReady(app.buttons["settings-network"])
+        XCTAssertTrue(app.buttons["Bitcoin"].waitForExistence(timeout: 5))
+        saveScreenshot("settings-sheet-network")
+        dismissSheet()
+        saveScreenshot("settings-rows")
     }
 
     /// The Server screen names the default server, explains itself, and has
@@ -245,7 +280,8 @@ final class SettingsUITests: UITestBase {
 
     func testSecurityAndBackupScreensReturnToSettings() {
         navigateToSettings()
-        for title in ["App Lock", "Backup & Restore", "Server"] {
+        // App Lock opens a sheet now, not a page.
+        for title in ["Backup & Restore", "Server"] {
             let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
             tapWhenReady(row)
             XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5))
@@ -260,8 +296,8 @@ final class SettingsUITests: UITestBase {
         navigateToSettings()
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["nav-back"].exists)
-        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "App Lock")).firstMatch)
-        XCTAssertTrue(app.navigationBars["App Lock"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["settings-backup"])
+        XCTAssertTrue(app.navigationBars["Backup & Restore"].waitForExistence(timeout: 5))
         let edge = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
         edge.press(
             forDuration: 0.01,
@@ -336,17 +372,17 @@ final class SettingsUITests: UITestBase {
         // Reproduce the persisted setting left by the successful-auth test.
         launchWithAuthentication("allow")
         navigateToSettings()
-        tapWhenReady(app.buttons["App Lock"])
-        setSwitch(app.switches.firstMatch, toOn: true)
-        XCTAssertEqual(app.switches.firstMatch.value as? String, "1")
+        tapWhenReady(app.buttons["settings-app-lock"])
+        setSwitch(app.switches["app-lock-toggle"], toOn: true)
+        XCTAssertEqual(app.switches["app-lock-toggle"].value as? String, "1")
 
         launchWithAuthentication("unavailable")
         navigateToSettings()
-        tapWhenReady(app.buttons["App Lock"])
-        let toggle = app.switches.firstMatch
+        tapWhenReady(app.buttons["settings-app-lock"])
+        let toggle = app.switches["app-lock-toggle"]
         XCTAssertEqual(toggle.value as? String, "0", "A fresh test wallet must reset App Lock")
         tapSwitchControl(toggle)
-        XCTAssertTrue(app.staticTexts["Authentication failed. App Lock was not enabled. Try turning it on again."]
+        XCTAssertTrue(app.staticTexts["App Lock is still off. Try turning it on again."]
             .waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
     }
@@ -354,11 +390,11 @@ final class SettingsUITests: UITestBase {
     func testRejectedAuthenticationCannotEnableAppLock() {
         launchWithAuthentication("deny")
         navigateToSettings()
-        tapWhenReady(app.buttons["App Lock"])
-        let toggle = app.switches.firstMatch
+        tapWhenReady(app.buttons["settings-app-lock"])
+        let toggle = app.switches["app-lock-toggle"]
         setSwitch(toggle, toOn: false)
         tapSwitchControl(toggle)
-        XCTAssertTrue(app.staticTexts["Authentication failed. App Lock was not enabled. Try turning it on again."]
+        XCTAssertTrue(app.staticTexts["App Lock is still off. Try turning it on again."]
             .waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
     }
@@ -366,14 +402,17 @@ final class SettingsUITests: UITestBase {
     func testSuccessfulAppLockEnablementPersistsAfterRelaunch() {
         launchWithAuthentication("allow")
         navigateToSettings()
-        tapWhenReady(app.buttons["App Lock"])
-        let toggle = app.switches.firstMatch
+        tapWhenReady(app.buttons["settings-app-lock"])
+        let toggle = app.switches["app-lock-toggle"]
         setSwitch(toggle, toOn: true)
         let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == '1'"), object: toggle)
         XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
+        XCTAssertTrue(app.switches["app-lock-before-sending"].waitForExistence(timeout: 5),
+                      "With App Lock on, the sheet offers to ask before sending")
         relaunchPreservingWallet()
         navigateToSettings()
-        tapWhenReady(app.buttons["App Lock"])
+        tapWhenReady(app.buttons["settings-app-lock"])
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
     }
 

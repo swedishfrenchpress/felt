@@ -125,8 +125,9 @@ final class AppLockManager: ObservableObject {
 
     /// Wall-clock time the app last resigned active; consumed on return.
     private var backgroundedAt: Date?
-    /// Quick app-switches shorter than this don't re-lock.
-    private let gracePeriod: TimeInterval = 30
+    /// Time away shorter than this doesn't re-lock: five minutes, so a quick
+    /// trip to another app never asks again.
+    private let gracePeriod: TimeInterval = 5 * 60
 
     private let enabled: @MainActor () -> Bool
     private let available: @MainActor () -> Bool
@@ -167,6 +168,13 @@ final class AppLockManager: ObservableObject {
     @discardableResult
     func authenticate(reason: String = "Unlock your wallet") async -> Bool {
         await authenticate(reason: reason, succeedWhenUnavailable: true)
+    }
+
+    /// Asked before a payment is sent, when App Lock and its sending switch
+    /// are both on. With no passcode left on the phone it lets the payment
+    /// through, as unlocking does.
+    func authenticateToSend() async -> Bool {
+        await authenticate(reason: "Confirm to send bitcoin", succeedWhenUnavailable: true)
     }
 
     /// Enabling a lock must require a successful device-owner challenge.

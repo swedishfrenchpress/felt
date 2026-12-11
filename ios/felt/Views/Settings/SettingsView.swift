@@ -1,5 +1,4 @@
 import SwiftUI
-import LocalAuthentication
 
 struct SettingsView: View {
     @EnvironmentObject var walletManager: WalletManager
@@ -9,6 +8,12 @@ struct SettingsView: View {
     @State private var showBackup = false
     @State private var showDeleteConfirm = false
     @State private var showCurrencySheet = false
+    @State private var showAppIconSheet = false
+    @State private var showNotificationsSheet = false
+    @State private var showAppLockSheet = false
+    @State private var showNetworkSheet = false
+    /// Read when the App Icon sheet closes; iOS keeps the icon, not felt.
+    @State private var appIcon = AppIconChoice.current
     @State private var walletActionError: String?
 
     var body: some View {
@@ -24,12 +29,31 @@ struct SettingsView: View {
                     )
                 }
 
+                sectionGroup(title: "App") {
+                    sheetRow("App Icon", icon: "app", value: appIcon.title, identifier: "settings-app-icon") {
+                        showAppIconSheet = true
+                    }
+                    sheetRow(
+                        "Notifications",
+                        icon: "bell",
+                        value: settings.notificationsEnabled ? "On" : "Off",
+                        identifier: "settings-notifications"
+                    ) {
+                        showNotificationsSheet = true
+                    }
+                }
+
                 sectionGroup(title: "Backup & Security") {
                     navRow("Backup & Restore", icon: "key", identifier: "settings-backup") {
                         backupDetailView
                     }
-                    navRow("App Lock", icon: "lock.shield", identifier: "settings-app-lock") {
-                        securityDetailView
+                    sheetRow(
+                        "App Lock",
+                        icon: "lock.shield",
+                        value: settings.appLockEnabled ? "On" : "Off",
+                        identifier: "settings-app-lock"
+                    ) {
+                        showAppLockSheet = true
                     }
                 }
 
@@ -75,6 +99,19 @@ struct SettingsView: View {
             CurrencyPickerSheet()
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
+        }
+        .backdropSheet(isPresented: $showAppIconSheet, onDismiss: { appIcon = .current }) {
+            AppIconSheet()
+        }
+        .backdropSheet(isPresented: $showNotificationsSheet) {
+            NotificationsSheet()
+        }
+        .backdropSheet(isPresented: $showAppLockSheet) {
+            AppLockSheet()
+        }
+        .backdropSheet(isPresented: $showNetworkSheet) {
+            NetworkSheet()
+                .environmentObject(walletManager)
         }
         .backdropSheet(isPresented: $showDeleteConfirm) {
             ActionConfirmationSheet(
@@ -173,9 +210,7 @@ struct SettingsView: View {
             Spacer(minLength: 8)
 
             if showChevron {
-                Image(systemName: "chevron.right")
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                RowMarkView(mark: .page)
             }
         }
         .padding(.horizontal, 4)
@@ -201,7 +236,8 @@ struct SettingsView: View {
             valueRow(
                 "Currency",
                 icon: "coloncurrencysign",
-                value: settings.showFiatBalance ? settings.bitcoinPriceCurrency : "Off"
+                value: settings.showFiatBalance ? settings.bitcoinPriceCurrency : "Off",
+                mark: .sheet
             )
         }
         .buttonStyle(.plain)
@@ -209,29 +245,40 @@ struct SettingsView: View {
     }
 
     /// The chain the wallet runs on. The row is in every build; the networks
-    /// it offers are `BitcoinNetwork.available`.
+    /// its sheet offers are `BitcoinNetwork.available`.
     private var networkRow: some View {
-        Menu {
-            Picker("Network", selection: Binding(
-                get: { walletManager.network },
-                set: { network in Task { await walletManager.setNetwork(network) } }
-            )) {
-                ForEach(BitcoinNetwork.available) { network in
-                    Text(network.displayName).tag(network)
-                }
-            }
-        } label: {
-            valueRow("Network", icon: "point.3.connected.trianglepath.dotted", value: walletManager.network.displayName, opensMenu: true)
+        sheetRow(
+            "Network",
+            icon: "point.3.connected.trianglepath.dotted",
+            value: walletManager.network.displayName,
+            identifier: "settings-network"
+        ) {
+            showNetworkSheet = true
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("settings-network")
     }
 
-    /// A row with a trailing value + chevron (a tap target that opens a sheet,
-    /// a menu or a page). A row that opens a menu in place says so with the
-    /// up-and-down chevron, as a system pop-up button does; the plain chevron
-    /// promises a page.
-    private func valueRow(_ title: String, icon: String, value: String, opensMenu: Bool = false) -> some View {
+    /// A row that opens a bottom sheet: its value, then three dots.
+    private func sheetRow(
+        _ title: String,
+        icon: String,
+        value: String,
+        identifier: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button {
+            HapticFeedback.selection()
+            action()
+        } label: {
+            valueRow(title, icon: icon, value: value, mark: .sheet)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(identifier)
+    }
+
+    /// A row with a trailing value and the mark for where a tap goes: a
+    /// chevron for a page, three dots for a bottom sheet (DESIGN.md, Settings
+    /// rows).
+    private func valueRow(_ title: String, icon: String, value: String, mark: RowMark = .page) -> some View {
         HStack(spacing: 14) {
             SettingsRowIcon(systemName: icon)
 
@@ -257,9 +304,7 @@ struct SettingsView: View {
                     .foregroundStyle(.secondary)
             }
 
-            Image(systemName: opensMenu ? "chevron.up.chevron.down" : "chevron.right")
-                .font(.caption.weight(.semibold))
-                .foregroundStyle(.tertiary)
+            RowMarkView(mark: mark)
         }
         .padding(.horizontal, 4)
         .padding(.vertical, 14)
@@ -312,17 +357,6 @@ struct SettingsView: View {
         .bottomSheetBackdropHost()
     }
 
-    private var securityDetailView: some View {
-        ScrollView {
-            SecuritySettingsSection()
-                .padding(.horizontal)
-                .padding(.bottom, 32)
-        }
-        .screenTitle("App Lock")
-        .bareBackButton()
-        .toolbarBackground(.hidden, for: .navigationBar)
-    }
-
     private func deleteWallet() {
         Task { @MainActor in
             do {
@@ -334,76 +368,31 @@ struct SettingsView: View {
     }
 }
 
-// MARK: - Security Settings Section
+// MARK: - Row Marks
 
-struct SecuritySettingsSection: View {
-    @ObservedObject var settings = SettingsManager.shared
+/// Where a settings row goes: a page (chevron) or a bottom sheet (three dots).
+enum RowMark {
+    case page
+    case sheet
+}
 
-    @State private var biometryNoun = "Face ID"
-    @State private var biometryAvailable = true
-    @State private var authError: String?
+struct RowMarkView: View {
+    let mark: RowMark
 
     var body: some View {
-        LazyVStack(spacing: 0) {
-            SettingsSectionGroup(nil) {
-                Toggle(isOn: appLockBinding) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Require \(biometryNoun)")
-                        Text("Ask for \(biometryNoun) when opening the wallet.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 14)
-            }
-
-            SettingsSectionFooter {
-                VStack(alignment: .leading, spacing: 8) {
-                    if let authError {
-                        InlineNotice(message: authError, severity: .error)
-                    }
-                    if !biometryAvailable {
-                        Text("Set a device passcode in iOS Settings to use App Lock.")
-                    }
-                    Text("Your seed phrase always requires authentication to reveal, even when App Lock is off.")
-                }
+        Group {
+            switch mark {
+            case .page:
+                Image(systemName: "chevron.right")
+            case .sheet:
+                Image(systemName: "ellipsis")
+                    .rotationEffect(.degrees(90))
             }
         }
-        .task { refreshBiometry() }
-    }
-
-    /// Enabling first confirms with a live auth and reverts to off on failure —
-    /// you can't switch on a lock you can't satisfy.
-    private var appLockBinding: Binding<Bool> {
-        Binding(
-            get: { settings.appLockEnabled },
-            set: { newValue in
-                authError = nil
-                guard newValue else {
-                    settings.appLockEnabled = false
-                    return
-                }
-                Task {
-                    let ok = await AppLockManager.shared.authenticateForAppLockEnablement()
-                    settings.appLockEnabled = ok
-                    if !ok {
-                        authError = "Authentication failed. App Lock was not enabled. Try turning it on again."
-                    }
-                }
-            }
-        )
-    }
-
-    private func refreshBiometry() {
-        let context = LAContext()
-        let available = context.canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
-        biometryAvailable = available
-        switch context.biometryType {
-        case .faceID: biometryNoun = "Face ID"
-        case .touchID: biometryNoun = "Touch ID"
-        default: biometryNoun = available ? "your passcode" : "Face ID"
-        }
+        .font(.caption.weight(.semibold))
+        .foregroundStyle(.tertiary)
+        .frame(width: 14)
+        .accessibilityHidden(true)
     }
 }
 

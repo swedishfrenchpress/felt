@@ -1553,6 +1553,16 @@ timings, words and Reduce Motion behaviour below are unchanged; only the faces
 and the grid's cells are new, and where the bullets below describe glass,
 green and inverted-ink blocks, read the tulip stages here instead:
 
+- **Settings rows say where a tap goes** *(2026-12-11)*. A row that opens a
+  page ends in a chevron (Theme, Backup & Restore, Server). A row that opens
+  a bottom sheet ends in three dots, upright (Currency, App Icon,
+  Notifications, App Lock, Network). A switch row and Delete Wallet carry no
+  mark. The sheets (`SettingsSheets.swift`) are built like felt's other
+  content-fit sheets: a centred title, the drag indicator, a swipe down to
+  close, no close or Done button: a switch saves when flipped and a
+  choice applies when tapped, with the sheet left open so the change shows.
+  Why: the user wanted one rule for every row, taken from how Family's
+  settings mark pages and sheets apart.
 - **The Theme page** *(2026-12-07, the user's pick, Specimen, from three
   layouts prototyped side by side: Specimen, Pair, Gallery)*. Settings, Theme
   pushes it (`ThemeSettingsView`); the row's value is the theme's name. At the
@@ -1561,15 +1571,25 @@ green and inverted-ink blocks, read the tulip stages here instead:
   each theme picked. Under it the themes as a plain list, each with its app
   icon drawn in code (`ThemeIconMark`), its name and one line, and a check on
   the one in use. Then Appearance (System, Light, Dark) as a segmented
-  control, and "The app icon changes with the theme." Picking a theme gives a
+  control. Picking a theme gives a
   selection haptic; the preview cross-fades to the new theme over
   `FeltMotion.crossFade` with a 2 pt blur while the two cards pass, so their
   different words never ghost (a plain fade under Reduce Motion).
-- **The app icon follows the theme.** Tulip sets the alternate icon
-  `AppIcon-Tulip` (`AppIconSwitcher`): the Squared f, its grid drawn as buds
-  and the f in tulip pink, with dark and tinted versions
-  (`docs/brand/app-icon-tulip*.svg`). iOS confirms the change with its own
-  alert, which no app can hide; it is never asked for under UI tests.
+- **The app icon is its own choice** *(2026-12-11, the user's pick of
+  Paper, Night, Halftone and Tulip from three sets prototyped side by side:
+  Inks, Pictures, Cells)*. Settings, App Icon opens a sheet of five, drawn
+  in code (`AppIconMark`), the one in use ringed in ink: Default (the
+  Squared f, which iOS shows white in light and black in dark), Paper and
+  Night (the Squared f held white or black), Tulip (the f in tulip pink on
+  a grid of buds, `docs/brand/app-icon-tulip*.svg`) and Halftone (the grid
+  as dots that grow toward the f, `docs/brand/app-icon-halftone*.svg`).
+  Every icon with a dark version follows the iPhone's home screen, as iOS
+  does; its tinted version is the dark one. The theme no longer changes the
+  icon. Each alternate is listed in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`
+  in `ios/project.yml`, or iOS refuses to set it. iOS confirms a change with
+  its own alert, which no app can hide; it is never asked for under UI tests.
+  Why: the user wanted the icon separate from the theme, kept Tulip because
+  the Tulip look stays, and wanted light and dark to follow iOS.
 - The theme reaches every drawing through the environment (`feltTheme`), set
   at the root from `SettingsManager.theme`; `UITEST_THEME=tulip` draws a
   catalog page or a UI test in it.

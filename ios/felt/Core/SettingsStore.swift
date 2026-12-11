@@ -47,6 +47,19 @@ final class SettingsStore {
         set { set(newValue, forKey: StorageKeys.appLockEnabled) }
     }
 
+    /// With App Lock on, also ask before a payment is sent. Off until chosen.
+    var lockBeforeSending: Bool {
+        get { bool(StorageKeys.lockBeforeSending, default: false) }
+        set { set(newValue, forKey: StorageKeys.lockBeforeSending) }
+    }
+
+    /// Whether felt posts its notifications. On by default; iOS's own
+    /// permission still has the last word.
+    var notificationsEnabled: Bool {
+        get { bool(StorageKeys.notificationsEnabled, default: true) }
+        set { set(newValue, forKey: StorageKeys.notificationsEnabled) }
+    }
+
     /// "system", "light" or "dark".
     var appearance: String {
         get { value(StorageKeys.appearance) ?? "system" }
