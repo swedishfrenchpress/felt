@@ -5,13 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.LockOpen
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.ui.blocks.BlockFace
+import com.swedishfrenchpress.felt.ui.components.EmptyVaultMark
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -124,18 +122,7 @@ private fun VaultRowMark(status: VaultStatus?) {
             BlockFace(BlockConfirmation.Kind.Waiting(vaultRowFill(status, System.currentTimeMillis())), VaultMarkSize)
         VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening ->
             BlockFace(BlockConfirmation.Kind.Vault, VaultMarkSize)
-        null, VaultStatus.Stage.MovedOut -> Box(contentAlignment = Alignment.Center) {
-            // Empty: the glass block with nothing in it, unlocked. A grid
-            // would be speckle at this size.
-            BlockFace(BlockConfirmation.Kind.Waiting(0.0), VaultMarkSize)
-            Icon(
-                imageVector = Icons.Filled.LockOpen,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                // Material's padlock fills 16 of its 24: 10 dp wide, as iOS draws `lock.open.fill`.
-                modifier = Modifier.size(15.dp),
-            )
-        }
+        null, VaultStatus.Stage.MovedOut -> EmptyVaultMark(VaultMarkSize)
     }
 }
 

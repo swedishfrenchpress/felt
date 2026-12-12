@@ -5,15 +5,33 @@ import SwiftUI
 /// vault is empty, and on a move out of the vault.
 struct EmptyVaultMark: View {
     var size: CGFloat = LedgerRowMetrics.iconSize
+    @Environment(\.feltTheme) private var theme
 
     var body: some View {
         ZStack {
             BlockFace(kind: .waiting(fill: 0), size: size)
-            Image(systemName: "lock.open.fill")
-                .resizable()
-                .scaledToFit()
-                .foregroundStyle(.secondary)
-                .frame(width: size * 10 / 36)
+            switch theme {
+            case .blocks:
+                Image(systemName: "lock.open.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .foregroundStyle(.secondary)
+                    .frame(width: size * 10 / 36)
+            case .tulip:
+                // Drawn with the tulip's own padlock shapes so it sits centered
+                // in the bud and matches the locked vault bud. Masked onto one
+                // secondary fill so the shackle and body never double-blend.
+                Rectangle()
+                    .fill(.secondary)
+                    .mask {
+                        ZStack {
+                            Tulip.Shackle(open: true)
+                                .stroke(.black, style: StrokeStyle(lineWidth: 1.9 * size / Tulip.box, lineCap: .round))
+                            Tulip.LockBody(open: true)
+                                .fill(.black)
+                        }
+                    }
+            }
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)

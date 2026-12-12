@@ -801,20 +801,33 @@ enum Tulip {
     }
 
     struct Shackle: Shape {
+        var open = false
+
         func path(in rect: CGRect) -> Path {
             scaled(rect) { p in
-                p.move(to: CGPoint(x: 29, y: 28))
-                p.addLine(to: CGPoint(x: 29, y: 25.5))
-                p.addCurve(to: CGPoint(x: 35, y: 25.5), control1: CGPoint(x: 29, y: 21.5), control2: CGPoint(x: 35, y: 21.5))
-                p.addLine(to: CGPoint(x: 35, y: 28))
+                if open {
+                    p.move(to: CGPoint(x: 29, y: 28.5))
+                    p.addLine(to: CGPoint(x: 29, y: 24))
+                    p.addCurve(to: CGPoint(x: 35, y: 24), control1: CGPoint(x: 29, y: 20), control2: CGPoint(x: 35, y: 20))
+                } else {
+                    p.move(to: CGPoint(x: 29, y: 28))
+                    p.addLine(to: CGPoint(x: 29, y: 25.5))
+                    p.addCurve(to: CGPoint(x: 35, y: 25.5), control1: CGPoint(x: 29, y: 21.5), control2: CGPoint(x: 35, y: 21.5))
+                    p.addLine(to: CGPoint(x: 35, y: 28))
+                }
             }
         }
     }
 
     struct LockBody: Shape {
+        var open = false
+
         func path(in rect: CGRect) -> Path {
             scaled(rect) { p in
-                p.addRoundedRect(in: CGRect(x: 26.75, y: 27.5, width: 10.5, height: 8.5), cornerSize: CGSize(width: 2, height: 2))
+                p.addRoundedRect(
+                    in: CGRect(x: 26.75, y: open ? 28 : 27.5, width: 10.5, height: 8.5),
+                    cornerSize: CGSize(width: 2, height: 2)
+                )
             }
         }
     }
