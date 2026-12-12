@@ -1,4 +1,5 @@
 import Foundation
+import Security
 import SwiftUI
 
 /// Tracks whether onboarding was fully passed. The seed is saved the moment a
@@ -94,6 +95,7 @@ final class WalletManager: ObservableObject {
     private let storeDirectory: URL
     private(set) var mnemonic: String?
     private var hasInitialized = false
+    private var isInitializing = false
 
     /// The address the Receive tab has on screen right now. A payment to it is
     /// confirmed there, so home does not buzz for it a second time.
@@ -197,7 +199,9 @@ final class WalletManager: ObservableObject {
 
     /// Initialize the wallet - call this from App.task
     func initialize() async {
-        guard !hasInitialized else { return }
+        guard !hasInitialized, !isInitializing else { return }
+        isInitializing = true
+        defer { isInitializing = false }
         hasInitialized = true
 
         // UI-test support: wipe any persisted wallet so onboarding always
@@ -218,12 +222,20 @@ final class WalletManager: ObservableObject {
         await loadWalletState()
     }
 
+    /// Retries initialization after returning to the foreground if a cold
+    /// background launch ran while the device Keychain was locked.
+    func retryInitializeIfNeeded() async {
+        guard !isRuntimeReady, !hasInitialized else { return }
+        await initialize()
+    }
+
     private func loadWalletState() async {
         do {
             // Keychain I/O is synchronous. Read it away from the main actor so
             // the first frame is never held behind Security.framework.
+            let keychain = keychainService
             let storedMnemonic = try await Task.detached(priority: .userInitiated) {
-                try KeychainService().loadMnemonic()
+                try keychain.loadMnemonic()
             }.value
             let shouldLoad = OnboardingCompletionState.shouldLoadStoredWallet(
                 hasStoredMnemonic: storedMnemonic != nil,
@@ -247,6 +259,12 @@ final class WalletManager: ObservableObject {
                 isRuntimeReady = true
                 isInitialized = true
             }
+        } catch KeychainError.loadFailed(errSecInteractionNotAllowed) {
+            // Cold background launch while the device is locked: leave
+            // initialization unlatched so foreground unlock retries cleanly.
+            AppLogger.wallet.info("Wallet initialization deferred while device is locked")
+            hasInitialized = false
+            isRuntimeReady = false
         } catch {
             AppLogger.wallet.error("Wallet initialization failed")
             errorMessage = error.userFacingWalletMessage
@@ -374,6 +392,7 @@ final class WalletManager: ObservableObject {
     private func install(mnemonic phrase: String, freshSeed: Bool) async throws {
         endWalletSession()
         await engine.close()
+        VaultManager.shared.clearMemoryCache()
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
@@ -424,11 +443,12 @@ final class WalletManager: ObservableObject {
         defer { isLoading = false }
         endWalletSession()
         await engine.close()
+        try keychainService.deleteMnemonic()
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
-        try keychainService.deleteMnemonic()
         clearWalletDefaults()
+        VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
         mnemonic = nil
         resetPublishedWallet()

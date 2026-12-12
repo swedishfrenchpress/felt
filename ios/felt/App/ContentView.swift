@@ -123,6 +123,10 @@ final class AppLockManager: ObservableObject {
     /// Drives the app-switcher privacy cover, independent of `isLocked`.
     @Published private(set) var isObscured = false
 
+    /// Active sensitive screens (such as seed display or restore) that require
+    /// the app-switcher privacy cover even when App Lock is off.
+    private var sensitiveScreens: Set<UUID> = []
+
     /// Monotonic time the app last resigned active; consumed on return.
     /// ContinuousClock advances across device sleep and ignores wall-clock edits.
     private var backgroundedAt: ContinuousClock.Instant?
@@ -241,20 +245,42 @@ final class AppLockManager: ObservableObject {
         backgroundedAt = nil
     }
 
+    /// Marks whether a sensitive screen (such as seed display or entry) is
+    /// visible so the privacy cover protects app-switcher snapshots even when
+    /// App Lock is off.
+    func setSensitiveScreen(_ id: UUID, active: Bool) {
+        if active {
+            sensitiveScreens.insert(id)
+        } else {
+            sensitiveScreens.remove(id)
+            if !isEnabled, sensitiveScreens.isEmpty, !isLocked {
+                isObscured = false
+            }
+        }
+    }
+
     // MARK: Scene phase
 
     /// Call on `.inactive` and `.background`. Raises the privacy cover and starts
     /// the grace clock. Ignored while we're driving our own auth sheet.
     func appResignedActive() {
-        guard isEnabled, !isAuthenticating else { return }
-        if backgroundedAt == nil { backgroundedAt = now() }
-        isObscured = true
+        guard !isAuthenticating else { return }
+        if isEnabled {
+            if backgroundedAt == nil { backgroundedAt = now() }
+            isObscured = true
+        } else if !sensitiveScreens.isEmpty {
+            isObscured = true
+        }
     }
 
     /// Call on `.active`. Locks if the grace window elapsed; otherwise drops the
     /// cover. Ignored while our own auth sheet is up (it also cycles scene phase).
     func appBecameActive() {
-        guard isEnabled, !isAuthenticating else { return }
+        guard !isAuthenticating else { return }
+        guard isEnabled else {
+            isObscured = false
+            return
+        }
         if isLocked { isObscured = true; return }
 
         if let backgroundedAt {
@@ -345,6 +371,23 @@ struct PrivacyCoverView: View {
                 .foregroundStyle(.tertiary)
         }
         .accessibilityLabel("Wallet hidden")
+    }
+}
+
+private struct SensitiveScreenPrivacyModifier: ViewModifier {
+    @State private var token = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onAppear { AppLockManager.shared.setSensitiveScreen(token, active: true) }
+            .onDisappear { AppLockManager.shared.setSensitiveScreen(token, active: false) }
+    }
+}
+
+extension View {
+    /// Protects this screen in app-switcher snapshots even when App Lock is off.
+    func sensitiveScreenPrivacy() -> some View {
+        modifier(SensitiveScreenPrivacyModifier())
     }
 }
 

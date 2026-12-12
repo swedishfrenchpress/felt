@@ -27,8 +27,20 @@ struct SceneForegroundResumeGate {
     }
 }
 
+/// Disables third-party keyboard extensions app-wide so seed entry and wallet
+/// inputs always use the system keyboard.
+final class FeltAppDelegate: NSObject, UIApplicationDelegate {
+    func application(
+        _ application: UIApplication,
+        shouldAllowExtensionPointIdentifier extensionPointIdentifier: UIApplication.ExtensionPointIdentifier
+    ) -> Bool {
+        extensionPointIdentifier != .keyboard
+    }
+}
+
 @main
 struct FeltApp: App {
+    @UIApplicationDelegateAdaptor(FeltAppDelegate.self) private var appDelegate
     @StateObject private var walletManager: WalletManager
     @StateObject private var navigationManager: NavigationManager
     @StateObject private var appLockManager: AppLockManager
@@ -134,6 +146,9 @@ struct FeltApp: App {
             )
             switch newPhase {
             case .active:
+                if !walletManager.isRuntimeReady {
+                    Task { await walletManager.retryInitializeIfNeeded() }
+                }
                 guard shouldResumeFromBackground else { break }
                 // Back in the foreground: sync now, and keep syncing.
                 walletManager.startSyncing()

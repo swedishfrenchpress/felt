@@ -908,10 +908,16 @@ actor WalletEngine {
                 throw WalletError.signingFailed
             }
             let transaction = try psbt.extractTx()
-            let scriptBytes = script.toBytes()
-            let recipientAmount = transaction.output()
-                .filter { $0.scriptPubkey.toBytes() == scriptBytes }
-                .reduce(UInt64(0)) { $0 + $1.value.toSat() }
+            let recipientAmount: UInt64
+            switch amount {
+            case .exact(let sats):
+                recipientAmount = sats
+            case .max:
+                let scriptBytes = script.toBytes()
+                recipientAmount = transaction.output()
+                    .filter { $0.scriptPubkey.toBytes() == scriptBytes }
+                    .reduce(UInt64(0)) { $0 + $1.value.toSat() }
+            }
             let send = PreparedSend(
                 id: UUID(),
                 address: destination.description,

@@ -166,7 +166,8 @@ final class PaymentNotifier: NSObject {
     ) {
         let settings = SettingsManager.shared
         let amountText = settings.hideBalances ? nil : AmountFormatter.sats(amount, useBitcoinSymbol: settings.useBitcoinSymbol)
-        let text = PaymentNotificationText.text(kind: kind, stage: stage, amount: amountText, address: address)
+        let visibleAddress = PaymentNotificationText.visibleAddress(address, hideBalances: settings.hideBalances)
+        let text = PaymentNotificationText.text(kind: kind, stage: stage, amount: amountText, address: visibleAddress)
         let content = UNMutableNotificationContent()
         content.title = text.title
         content.body = text.body

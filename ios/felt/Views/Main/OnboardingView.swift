@@ -4,6 +4,7 @@ struct OnboardingView: View {
     @EnvironmentObject var walletManager: WalletManager
     @EnvironmentObject var handoff: OnboardingHandoffCoordinator
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var restore = RestoreFlowState()
     @State private var currentStep: OnboardingStep = .welcome
@@ -428,6 +429,13 @@ struct OnboardingView: View {
             .padding(.bottom, 16)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .sensitiveScreenPrivacy()
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, !AppLockManager.shared.isAuthenticating {
+                openSeedTile = nil
+                allSeedShown = false
+            }
+        }
         .onAppear {
             mnemonicWords = walletManager.getMnemonicWords()
             openSeedTile = nil
@@ -668,6 +676,7 @@ struct OnboardingView: View {
         .scrollEdgeFade(bottom: 0)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(FeltMotion.settle, value: errorMessage)
+        .sensitiveScreenPrivacy()
         .onAppear {
             previousRestoreCount = restore.seedEntry.enteredCount
             restoreBatchFill = false

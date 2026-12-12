@@ -102,6 +102,33 @@ final class AppLockPresentationTests: XCTestCase {
         XCTAssertTrue(manager.isObscured)
     }
 
+    func testSensitiveScreenObscuresAppSwitcherEvenWhenAppLockIsOff() {
+        let manager = AppLockManager(enabled: { false }, available: { true }, evaluation: { _ in false })
+        let token = UUID()
+
+        manager.appResignedActive()
+        XCTAssertFalse(manager.isObscured, "Ordinary screens do not obscure when App Lock is off")
+
+        manager.setSensitiveScreen(token, active: true)
+        manager.appResignedActive()
+        XCTAssertTrue(manager.isObscured, "Sensitive seed screens must obscure on inactive even with App Lock off")
+        XCTAssertFalse(manager.isLocked)
+
+        manager.appBecameActive()
+        XCTAssertFalse(manager.isObscured)
+
+        manager.setSensitiveScreen(token, active: false)
+        manager.appResignedActive()
+        XCTAssertFalse(manager.isObscured)
+    }
+
+    func testAppDelegateBlocksThirdPartyKeyboardExtensions() {
+        let delegate = FeltAppDelegate()
+        XCTAssertFalse(
+            delegate.application(UIApplication.shared, shouldAllowExtensionPointIdentifier: .keyboard)
+        )
+    }
+
     private func present(_ controller: UIViewController, from presenter: UIViewController) async {
         await withCheckedContinuation { continuation in
             presenter.present(controller, animated: false) { continuation.resume() }

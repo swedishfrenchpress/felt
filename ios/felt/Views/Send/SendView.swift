@@ -251,6 +251,9 @@ struct SendView: View {
         .onChange(of: walletManager.balance) { _, balance in
             flow.balanceChanged(balance)
         }
+        .onChange(of: walletManager.network) { _, _ in
+            flow.reset()
+        }
         .onChange(of: navigationManager.incomingRequest, initial: true) { _, request in
             guard request != nil, let incoming = navigationManager.consumeIncomingRequest() else { return }
             // A payment that has gone is done with: the new one starts clean.

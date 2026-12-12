@@ -322,6 +322,18 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertEqual(snapshot.balance, 100_000 - 30_000 - send.fee)
     }
 
+    func testExactSelfSendReportsRequestedAmount() async throws {
+        server = try FakeEsploraServer()
+        let engine = WalletEngine()
+        let own = try await openWallet(engine)
+        try await fund(engine, sats: 100_000)
+        let prepared = await engine.prepare(
+            address: own.address, amount: .exact(30_000), rates: Self.rates
+        )
+        let send = try XCTUnwrap(try? prepared[.normal]?.get())
+        XCTAssertEqual(send.amount, 30_000)
+    }
+
     func testAPaymentTheServerRefusesIsNotKept() async throws {
         server = try FakeEsploraServer()
         server.answerBroadcasts(.refuse)
