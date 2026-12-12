@@ -111,14 +111,18 @@ enum BitcoinRequestParser {
         var namesLightning = false
         for pair in query.split(separator: "&") {
             let keyValue = pair.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            let key = String(keyValue[0]).lowercased()
-            let value = keyValue.count > 1
-                ? (String(keyValue[1]).removingPercentEncoding ?? String(keyValue[1]))
-                : ""
+            guard let decodedKey = String(keyValue[0]).removingPercentEncoding else {
+                return .failure(.unsupported)
+            }
+            let key = decodedKey.lowercased()
+            let rawValue = keyValue.count > 1 ? String(keyValue[1]) : ""
             switch key {
             case "amount":
-                guard amount == nil else { continue }
-                guard let sats = satoshis(fromBitcoin: value) else { return .failure(.unsupported) }
+                guard amount == nil else { return .failure(.unsupported) }
+                guard let decodedValue = rawValue.removingPercentEncoding,
+                      let sats = satoshis(fromBitcoin: decodedValue) else {
+                    return .failure(.unsupported)
+                }
                 amount = sats
             case "lightning":
                 namesLightning = true

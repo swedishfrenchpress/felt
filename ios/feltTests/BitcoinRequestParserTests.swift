@@ -91,9 +91,25 @@ final class BitcoinRequestParserTests: XCTestCase {
             .failure(.unsupported)
         )
         XCTAssertEqual(
+            parse("bitcoin:\(mainnetAddress)?%72eq-something=50&amount=0.001"),
+            .failure(.unsupported),
+            "Percent-encoded req- parameters must still be recognized and rejected"
+        )
+        XCTAssertEqual(
             parse("bitcoin:\(mainnetAddress)?somethingyoudontunderstand=50&amount=0.001"),
             .success(BitcoinRequest(address: mainnetAddress, amountSats: 100_000)),
             "A parameter that is not required is skipped"
+        )
+    }
+
+    func testDuplicateAmountParametersAreRejected() {
+        XCTAssertEqual(
+            parse("bitcoin:\(mainnetAddress)?amount=0.001&amount=1.0"),
+            .failure(.unsupported)
+        )
+        XCTAssertEqual(
+            parse("bitcoin:\(mainnetAddress)?amount=0.001&am%6funt=0.002"),
+            .failure(.unsupported)
         )
     }
 

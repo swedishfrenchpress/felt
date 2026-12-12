@@ -80,10 +80,18 @@ final class EspressoChecks: ObservableObject {
         self.load = load
     }
 
+    private nonisolated static let session: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }()
+
     /// Downloads the list, giving up as soon as it is larger than the list
     /// can be, before the rest of it is held in memory.
     nonisolated static func download(_ request: URLRequest) async throws -> (Data, URLResponse) {
-        let (bytes, response) = try await URLSession.shared.bytes(for: request)
+        let (bytes, response) = try await session.bytes(for: request)
         let limit = EspressoIndex.maximumBytes
         guard response.expectedContentLength <= Int64(limit) else { throw URLError(.dataLengthExceedsMaximum) }
         var data = Data()

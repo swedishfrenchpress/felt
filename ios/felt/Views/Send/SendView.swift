@@ -48,6 +48,8 @@ struct SendView: View {
     /// How tall the words under the window stand: one line of hint at most
     /// sizes, several at the largest, and a read address taller still.
     @State private var wordsHeight: CGFloat = 0
+    /// True while Face ID or passcode confirmation is in progress before sending.
+    @State private var isAuthenticatingSend = false
     #if DEBUG
     /// The catalog's stand-in for the wallet seeing the payment's block.
     @State private var previewLandedHeight: UInt32?
@@ -128,16 +130,29 @@ struct SendView: View {
             if exceedsBalance { return AmountNote(text: "Not enough bitcoin", severity: .caution) }
             return vaultNote.map { AmountNote(text: $0, severity: .caution) }
         case .review:
+            if let vaultNote {
+                return AmountNote(text: vaultNote, severity: .caution)
+            }
             if flow.feesUnavailable {
                 return AmountNote(text: WalletError.feesUnavailable.userFacingWalletMessage, severity: .caution)
             }
             if !flow.isLoadingFees, case .failure(let error) = flow.selected {
                 return AmountNote(text: error.userFacingWalletMessage, severity: .caution)
             }
+            if !flow.isLoadingFees, let send = flow.selectedSend, send.hasUnusuallyHighFee {
+                return AmountNote(text: "Network fee is unusually high", severity: .caution)
+            }
             return nil
         default:
             return nil
         }
+    }
+
+    private var vaultCheckSats: UInt64 {
+        if flow.step == .review, let send = flow.selectedSend {
+            return send.amount
+        }
+        return enteredSats
     }
 
     /// What stops a payment into the vault. A vault takes one payment, and it
@@ -147,8 +162,20 @@ struct SendView: View {
         if vault.isUsedVault(destination.address) { return "This vault was used already" }
         guard vault.isVault(destination.address) else { return nil }
         if vault.status != nil { return "The vault already holds bitcoin" }
-        guard enteredSats > 0, enteredSats < vault.minimumAmount else { return nil }
+        guard vaultCheckSats > 0, vaultCheckSats < vault.minimumAmount else { return nil }
         return "The vault takes \(format(vault.minimumAmount)) or more"
+    }
+
+    private var canSendReview: Bool {
+        guard flow.step == .review,
+              !flow.isLoadingFees,
+              !isAuthenticatingSend,
+              let send = flow.selectedSend,
+              let destination = flow.destination,
+              vaultNote == nil else {
+            return false
+        }
+        return vault.allowsPayment(to: destination.address, amount: send.amount)
     }
 
     /// Nothing to spend and nothing started: the window gives way to the
@@ -684,7 +711,7 @@ struct SendView: View {
                                 .minimumScaleFactor(0.4)
                         }
                         .flatSheetSecondaryButton()
-                        .disabled(flow.selectedSend == nil || flow.isLoadingFees)
+                        .disabled(!canSendReview)
                         .accessibilityIdentifier("send-commit")
                         .transition(SharedAxis.fadeThrough)
                     }
@@ -823,15 +850,27 @@ struct SendView: View {
     /// With App Lock's sending switch on, Face ID or the passcode comes
     /// first; a cancelled check leaves the review as it was.
     private func send() {
+        guard canSendReview, let targetSend = flow.selectedSend else { return }
         HapticFeedback.selection()
         let settings = SettingsManager.shared
         guard settings.appLockEnabled, settings.lockBeforeSending else {
-            flow.send()
+            flow.send(expectedID: targetSend.id)
             return
         }
+        isAuthenticatingSend = true
         Task { @MainActor in
+            defer { isAuthenticatingSend = false }
             guard await AppLockManager.shared.authenticateToSend() else { return }
-            flow.send()
+            guard flow.step == .review,
+                  !flow.isLoadingFees,
+                  let current = flow.selectedSend,
+                  current.id == targetSend.id,
+                  let destination = flow.destination,
+                  vaultNote == nil,
+                  vault.allowsPayment(to: destination.address, amount: current.amount) else {
+                return
+            }
+            flow.send(expectedID: targetSend.id)
         }
     }
 

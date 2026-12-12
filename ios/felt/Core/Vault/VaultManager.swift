@@ -466,13 +466,21 @@ final class VaultManager: ObservableObject {
                 let rates = try await ratesForMovingBack(from: wallet, network: network)
                 let previewAddress = try await wallet.engine.receiveAddress().address
                 let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
-                let previewFee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(previewSize)).rounded(.up))
+                guard let previewFee = Self.feeSats(
+                    rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(previewSize)
+                ) else {
+                    throw WalletError.feesUnavailable
+                }
                 // Check spendability before reserving a dedicated address so a
                 // refused request (e.g. fee >= amount) never consumes one.
                 try vault.requireSpendable(funding: funding, to: .address(previewAddress), fee: previewFee)
                 let destination = try await wallet.reserveVaultReceiveAddress().address
                 let size = try vault.spendVirtualSize(to: .address(destination))
-                let fee = UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+                guard let fee = Self.feeSats(
+                    rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size)
+                ) else {
+                    throw WalletError.feesUnavailable
+                }
                 try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
                 record.destination = destination
                 record.fee = fee
@@ -678,10 +686,23 @@ final class VaultManager: ObservableObject {
 
     private func estimateFee(for vault: Vault, network: BitcoinNetwork) async -> UInt64? {
         guard let wallet, let rates = try? await ratesForMovingBack(from: wallet, network: network) else { return nil }
-        moveInFee = UInt64((max(rates.normal, FeeRates.floorSatPerVb) * Self.moveInVirtualSize).rounded(.up))
+        moveInFee = Self.feeSats(
+            rate: rates.normal, floor: FeeRates.floorSatPerVb, virtualSize: Self.moveInVirtualSize
+        )
         guard let destination = try? await wallet.engine.receiveAddress().address,
               let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
-        return UInt64((max(rates.fast, Self.minimumFeeRate) * Double(size)).rounded(.up))
+        return Self.feeSats(rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size))
+    }
+
+    /// Computes an integer satoshi fee from a sat/vB rate and virtual size,
+    /// clamping the rate to `[floor, FeeRates.maxSatPerVb]` so non-finite or
+    /// extreme values never trap.
+    static func feeSats(rate: Double, floor: Double, virtualSize: Double) -> UInt64? {
+        guard rate.isFinite, virtualSize.isFinite, virtualSize > 0 else { return nil }
+        let clampedRate = min(max(rate, floor), FeeRates.maxSatPerVb)
+        let total = (clampedRate * virtualSize).rounded(.up)
+        guard total.isFinite, total >= 0, total < Double(UInt64.max) else { return nil }
+        return UInt64(total)
     }
 
     // MARK: - The vault and what is kept about it

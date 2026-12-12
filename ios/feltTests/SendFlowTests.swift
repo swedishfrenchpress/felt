@@ -183,6 +183,25 @@ final class SendFlowTests: XCTestCase {
         XCTAssertNil(flow.sent)
     }
 
+    func testSendRefusesMismatchedPreparedID() {
+        let prepared = PreparedSend(id: UUID(), address: address, amount: 25_000, fee: 300, txid: "abc")
+        let flow = SendFlow(
+            preview: .review,
+            destination: link(25_000),
+            amount: 25_000,
+            prepared: [.normal: .success(prepared)]
+        )
+        flow.wallet = WalletManager(
+            settingsStore: SettingsStore(storage: InMemoryStorage()),
+            defaults: UserDefaults(suiteName: "felt-sendflow-\(UUID().uuidString)")!,
+            keychainService: KeychainService(serviceName: "com.swedishfrenchpress.felt.tests.\(UUID().uuidString)"),
+            storeDirectory: FileManager.default.temporaryDirectory.appendingPathComponent("felt-sf-\(UUID().uuidString)")
+        )
+        flow.send(expectedID: UUID(), now: Date().addingTimeInterval(10))
+        XCTAssertEqual(flow.step, .review)
+        XCTAssertNil(flow.sent)
+    }
+
     func testResetClearsTheTabForTheNextPayment() {
         let flow = SendFlow()
         flow.take(link(25_000), holding: false)

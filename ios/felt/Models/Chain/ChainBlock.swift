@@ -10,6 +10,10 @@ struct ChainBlock: Equatable, Sendable, Identifiable {
 
     var id: UInt32 { height }
 
+    /// Plausible Unix timestamp range (1970 through year 2100) so abnormal
+    /// server values cannot overflow date calculations.
+    static let validTimestampRange: ClosedRange<TimeInterval> = 0...4_102_444_800
+
     /// Reads an Esplora server's answer to `GET /blocks`: the newest blocks,
     /// newest first. Anything else in each entry is ignored. The answer is
     /// put in height order, newest first, whatever order it came in.
@@ -21,6 +25,7 @@ struct ChainBlock: Equatable, Sendable, Identifiable {
         let entries = try JSONDecoder().decode([Entry].self, from: data)
         var seen = Set<UInt32>()
         return entries
+            .filter { $0.timestamp.isFinite && validTimestampRange.contains($0.timestamp) }
             .filter { seen.insert($0.height).inserted }
             .map { ChainBlock(height: $0.height, time: Date(timeIntervalSince1970: $0.timestamp)) }
             .sorted { $0.height > $1.height }

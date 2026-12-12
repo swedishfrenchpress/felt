@@ -50,6 +50,9 @@ enum FeeSpeed: String, CaseIterable, Identifiable, Sendable {
 struct FeeRates: Equatable, Sendable {
     /// The lowest rate the wallet will ever use.
     static let floorSatPerVb: Double = 1
+    /// Upper sanity bound on sat/vB rates for Bitcoin mainnet and Regtest so an
+    /// abnormal server response cannot quote absurd fees or overflow integer casts.
+    static let maxSatPerVb: Double = 5_000
 
     let fast: Double
     let normal: Double
@@ -78,7 +81,9 @@ struct FeeRates: Equatable, Sendable {
     }
 
     static func satPerKwu(_ satPerVb: Double) -> UInt64 {
-        UInt64((max(satPerVb, floorSatPerVb) * 250).rounded(.up))
+        guard satPerVb.isFinite else { return UInt64(floorSatPerVb * 250) }
+        let clamped = min(max(satPerVb, floorSatPerVb), maxSatPerVb)
+        return UInt64((clamped * 250).rounded(.up))
     }
 
     /// Picks each speed's rate from the server's estimates (confirmation target
@@ -106,7 +111,7 @@ struct FeeRates: Equatable, Sendable {
 
         guard let fastRate = rate(for: .fast), let normalRate = rate(for: .normal),
               let slowRate = rate(for: .slow) else { return nil }
-        let ceiling = network == .signet ? signetCeilingSatPerVb : .infinity
+        let ceiling = network == .signet ? signetCeilingSatPerVb : maxSatPerVb
         let slow = max(min(slowRate, ceiling), floorSatPerVb)
         let normal = max(min(normalRate, ceiling), slow)
         let fast = max(min(fastRate, ceiling), normal)
@@ -185,11 +190,15 @@ struct MempoolHistogram: Equatable, Sendable {
         struct Body: Decodable { let fee_histogram: [[Double]] }
         let body = try JSONDecoder().decode(Body.self, from: data)
         let bands = body.fee_histogram
-            .filter { $0.count == 2 && $0[0].isFinite && $0[1].isFinite && $0[1] >= 0 }
+            .filter { $0.count == 2 && $0[0].isFinite && $0[1].isFinite && $0[1] >= 0 && $0[1] <= 1e15 }
             .map { (floor: $0[0], vsize: $0[1]) }
             .sorted { $0.floor > $1.floor }
         return MempoolHistogram(bands: bands)
     }
+
+    /// Cap ETA calculations at 10,000 blocks (~70 days) so abnormal server
+    /// histograms can never overflow `Int`.
+    static let maxBlocksUntilMined = 10_000
 
     /// The vB paying more than `feeRate`. In the band that holds `feeRate`,
     /// the share above it is taken as spread evenly across the band.
@@ -213,7 +222,13 @@ struct MempoolHistogram: Equatable, Sendable {
     /// Which coming block a payment at `feeRate` gets into, if no
     /// better-paying payment arrives first: 1 for the next one.
     func blocksUntilMined(feeRate: Double) -> Int {
-        Int(vsizeAhead(of: feeRate) / Self.blockVsize) + 1
+        let ahead = vsizeAhead(of: feeRate)
+        guard ahead.isFinite, ahead >= 0 else { return Self.maxBlocksUntilMined }
+        let blocks = ahead / Self.blockVsize
+        guard blocks.isFinite, blocks < Double(Self.maxBlocksUntilMined) else {
+            return Self.maxBlocksUntilMined
+        }
+        return Int(blocks) + 1
     }
 
     /// How long until that block, from now: ten minutes a block.

@@ -405,9 +405,12 @@ final class SendFlow: ObservableObject {
     // MARK: Sending
 
     /// Sends the payment built for the chosen speed. A tap that lands before
-    /// the button has taken Continue's place is not a tap on Send.
-    func send(now: Date = Date()) {
+    /// the button has taken Continue's place is not a tap on Send. When
+    /// `expectedID` is provided, refuses to broadcast if the prepared payment
+    /// changed in the meantime.
+    func send(expectedID: UUID? = nil, now: Date = Date()) {
         guard step == .review, now >= commitAllowedAt, let send = selectedSend, let wallet else { return }
+        if let expectedID, send.id != expectedID { return }
         sent = send
         step = .sending
         Task { [weak self] in

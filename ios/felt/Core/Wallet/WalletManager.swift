@@ -176,8 +176,17 @@ final class WalletManager: ObservableObject {
         let network = Self.launchNetwork(settingsStore: settingsStore)
         self.network = network
         self.serverURL = IntegrationTestConfig.serverURL
-            ?? settingsStore.serverURL(network: network)
-            ?? network.defaultServerURL
+            ?? Self.validatedStoredServerURL(for: network, settingsStore: settingsStore)
+    }
+
+    private static func validatedStoredServerURL(for network: BitcoinNetwork, settingsStore: SettingsStore) -> String {
+        guard let stored = settingsStore.serverURL(network: network) else {
+            return network.defaultServerURL
+        }
+        if case .allowed(let normalized, _) = ServerURLPolicy.validate(stored, network: network) {
+            return normalized
+        }
+        return network.defaultServerURL
     }
 
     private static func launchNetwork(settingsStore: SettingsStore) -> BitcoinNetwork {
@@ -861,16 +870,28 @@ final class WalletManager: ObservableObject {
         WalletEngine.normalizedServerURL(serverURL) == network.defaultServerURL
     }
 
-    /// Checks a server and, if it answers for this network, switches to it.
-    /// Returns false when it could not be reached; nothing is saved then.
-    func setServer(url: String) async -> Bool {
-        let normalized = WalletEngine.normalizedServerURL(url)
-        guard let parsed = URL(string: normalized), let scheme = parsed.scheme?.lowercased(),
-              scheme == "https" || scheme == "http", parsed.host != nil else { return false }
+    enum ServerUpdateResult: Equatable, Sendable {
+        case saved
+        case requiresHTTPS
+        case unreachable
+    }
+
+    /// Checks a server and, if it satisfies the transport policy and answers
+    /// for this network, switches to it. Nothing is saved on failure.
+    func setServer(url: String) async -> ServerUpdateResult {
+        let normalized: String
+        switch ServerURLPolicy.validate(url, network: network) {
+        case .allowed(let valid, _):
+            normalized = valid
+        case .requiresHTTPS:
+            return .requiresHTTPS
+        case .invalid:
+            return .unreachable
+        }
         let session = walletSession
-        guard await engine.canConnect(to: normalized), walletSession == session else { return false }
+        guard await engine.canConnect(to: normalized), walletSession == session else { return .unreachable }
         await applyServer(normalized, stored: normalized == network.defaultServerURL ? nil : normalized)
-        return true
+        return .saved
     }
 
     /// "Use default": back to the network's own server.
@@ -897,7 +918,7 @@ final class WalletManager: ObservableObject {
         await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
-        serverURL = settingsStore.serverURL(network: newNetwork) ?? newNetwork.defaultServerURL
+        serverURL = Self.validatedStoredServerURL(for: newNetwork, settingsStore: settingsStore)
         pinnedReceiveIndex = nil
         resetPublishedWallet()
         do {

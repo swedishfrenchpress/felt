@@ -108,6 +108,7 @@ struct NewestBlocks: Equatable {
     /// On Regtest a block comes only when someone mines one: "next".
     static func upcomingLabel(minutesSinceNewest minutes: Double, network: BitcoinNetwork) -> String {
         guard network != .regtest else { return "next" }
+        guard minutes.isFinite else { return "soon" }
         let left = usualGap - max(0, minutes)
         return left >= 1 ? "in ~\(Int(left.rounded())) min" : "soon"
     }
@@ -116,6 +117,7 @@ struct NewestBlocks: Equatable {
     /// then still. Empty on Regtest, which has no usual gap.
     static func upcomingFill(minutesSinceNewest minutes: Double, network: BitcoinNetwork) -> Double {
         guard network != .regtest else { return 0 }
+        guard minutes.isFinite else { return fillCeiling }
         return min(max(0, minutes) / usualGap, 1) * fillCeiling
     }
 

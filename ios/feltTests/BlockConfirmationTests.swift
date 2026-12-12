@@ -38,6 +38,25 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertThrowsError(try ChainBlock.decodeEsploraBlocks(Data("<html>".utf8)))
     }
 
+    func testIgnoresOutOfRangeTimestampsAndHandlesExtremeDatesSafely() throws {
+        let json = """
+        [{"height":100,"timestamp":1800000000},
+         {"height":101,"timestamp":1e300},
+         {"height":102,"timestamp":-500},
+         {"height":103,"timestamp":9999999999999}]
+        """
+        let blocks = try ChainBlock.decodeEsploraBlocks(Data(json.utf8))
+        XCTAssertEqual(blocks.map(\.height), [100])
+
+        XCTAssertFalse(BlockConfirmation.ago(.distantPast, now: now).isEmpty)
+        XCTAssertEqual(BlockConfirmation.ago(.distantFuture, now: now), "just now")
+        XCTAssertNil(BlockConfirmation.minutesLate(sentAt: now, expected: .infinity, now: now, blocks: []))
+        XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: .infinity, now: now), "")
+        XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 1e20, now: now), "in >1 y")
+        XCTAssertEqual(BlockConfirmation.dueText(sentAt: now, expected: 1e300, now: now), "in >1 y")
+        XCTAssertEqual(NewestBlocks.upcomingLabel(minutesSinceNewest: .nan, network: .bitcoin), "soon")
+    }
+
     // MARK: - A payment waiting
 
     func testWaitingPaymentLeadsThenTheThreeNewestBlocks() {

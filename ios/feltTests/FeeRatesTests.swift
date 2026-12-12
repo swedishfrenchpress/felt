@@ -136,4 +136,43 @@ final class FeeRatesTests: XCTestCase {
         XCTAssertEqual(histogram.blocksUntilMined(feeRate: 60), 1)
         XCTAssertEqual(histogram.blocksUntilMined(feeRate: 50), 1)
     }
+
+    func testMainnetCeilingAndExtremeNumbersNeverTrap() {
+        let rates = FeeRates.select(from: [1: 1_000_000, 6: 50_000, 144: 10_000], network: .bitcoin)
+        XCTAssertEqual(
+            rates,
+            FeeRates(fast: FeeRates.maxSatPerVb, normal: FeeRates.maxSatPerVb, slow: FeeRates.maxSatPerVb)
+        )
+        XCTAssertEqual(FeeRates.satPerKwu(.infinity), 250)
+        XCTAssertEqual(FeeRates.satPerKwu(.nan), 250)
+        XCTAssertEqual(FeeRates.satPerKwu(1e300), UInt64(FeeRates.maxSatPerVb * 250))
+
+        let hugeHistogram = MempoolHistogram(bands: [(100, 1e300), (1, 1e300)])
+        XCTAssertEqual(hugeHistogram.blocksUntilMined(feeRate: 1), MempoolHistogram.maxBlocksUntilMined)
+    }
+
+    func testHighFeeWarningFlagsDisproportionateOrLargeFees() {
+        let normal = PreparedSend(id: UUID(), address: "bc1qtest", amount: 50_000, fee: 500, txid: "a")
+        XCTAssertFalse(normal.hasUnusuallyHighFee)
+
+        let smallPaymentNormalFee = PreparedSend(id: UUID(), address: "bc1qtest", amount: 2_000, fee: 400, txid: "b")
+        XCTAssertFalse(smallPaymentNormalFee.hasUnusuallyHighFee)
+
+        let highPercent = PreparedSend(id: UUID(), address: "bc1qtest", amount: 40_000, fee: 6_000, txid: "c")
+        XCTAssertTrue(highPercent.hasUnusuallyHighFee)
+
+        let highAbsolute = PreparedSend(id: UUID(), address: "bc1qtest", amount: 10_000_000, fee: 120_000, txid: "d")
+        XCTAssertTrue(highAbsolute.hasUnusuallyHighFee)
+    }
+
+    @MainActor
+    func testVaultFeeCalculationClampsAndRejectsNonFinite() {
+        XCTAssertNil(VaultManager.feeSats(rate: .infinity, floor: 2, virtualSize: 150))
+        XCTAssertNil(VaultManager.feeSats(rate: .nan, floor: 2, virtualSize: 150))
+        XCTAssertNil(VaultManager.feeSats(rate: 10, floor: 2, virtualSize: 0))
+        XCTAssertEqual(
+            VaultManager.feeSats(rate: 1_000_000, floor: 2, virtualSize: 100),
+            UInt64(FeeRates.maxSatPerVb * 100)
+        )
+    }
 }

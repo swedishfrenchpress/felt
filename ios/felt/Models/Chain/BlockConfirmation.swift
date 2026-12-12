@@ -137,7 +137,7 @@ struct BlockConfirmation: Equatable {
 
     init(story: Story, blocks: [ChainBlock], now: Date) {
         let newest = blocks.first
-        let next = newest.map { $0.height + 1 }
+        let next = newest.flatMap { $0.height < UInt32.max ? $0.height + 1 : nil }
 
         /// How many blocks have come after `height`; `nil` when no blocks are known.
         func depth(_ height: UInt32) -> Int? {
@@ -370,12 +370,18 @@ struct BlockConfirmation: Equatable {
     /// server that has not answered for days, or Regtest's genesis block from
     /// 2011, never reads "312 h ago".
     static func ago(_ time: Date, now: Date) -> String {
-        let minutes = Int(now.timeIntervalSince(time) / 60)
-        if minutes < 1 { return "just now" }
+        let rawMinutes = now.timeIntervalSince(time) / 60
+        guard rawMinutes.isFinite else {
+            return time.formatted(.dateTime.day().month(.abbreviated).year())
+        }
+        if rawMinutes < 1 { return "just now" }
+        if rawMinutes >= Double(30 * 24 * 60) {
+            return time.formatted(.dateTime.day().month(.abbreviated).year())
+        }
+        let minutes = Int(rawMinutes)
         if minutes < 90 { return "\(minutes) min ago" }
         if minutes < 48 * 60 { return "\(minutes / 60) h ago" }
-        if minutes < 30 * 24 * 60 { return "\(minutes / (24 * 60)) d ago" }
-        return time.formatted(.dateTime.day().month(.abbreviated).year())
+        return "\(minutes / (24 * 60)) d ago"
     }
 
     /// "16 min late", "2 h late", "3 d late": the steps of `ago`, so a
@@ -396,18 +402,22 @@ struct BlockConfirmation: Equatable {
     /// block came after it was sent, more may have come than the list holds,
     /// so the clock decides; with no blocks known at all, likewise.
     static func minutesLate(sentAt: Date, expected: TimeInterval?, now: Date, blocks: [ChainBlock]) -> Int? {
-        guard let expected else { return nil }
+        guard let expected, expected.isFinite, expected >= 0 else { return nil }
         let over = now.timeIntervalSince(sentAt) - expected
-        guard over >= lateGrace else { return nil }
+        guard over.isFinite, over >= lateGrace else { return nil }
         let since = blocks.filter { $0.time > sentAt }.count
-        let due = max(1, Int((expected / MempoolHistogram.blockInterval).rounded()))
+        let rawDue = (expected / MempoolHistogram.blockInterval).rounded()
+        let due = rawDue.isFinite && rawDue < Double(Int.max) ? max(1, Int(rawDue)) : Int.max
         if since < due, since < blocks.count { return nil }
-        return Int(over / 60)
+        let rawMinutes = over / 60
+        guard rawMinutes.isFinite else { return nil }
+        return rawMinutes >= Double(Int.max) ? Int.max : Int(rawMinutes)
     }
 
     static func fill(sentAt: Date, expected: TimeInterval?, now: Date) -> Double {
         let elapsed = max(0, now.timeIntervalSince(sentAt))
-        guard let expected, expected > 0 else {
+        guard elapsed.isFinite else { return 1 }
+        guard let expected, expected.isFinite, expected > 0 else {
             return min(unknownFillCeiling, elapsed / assumedWait * unknownFillCeiling)
         }
         return min(1, elapsed / expected)
@@ -416,10 +426,13 @@ struct BlockConfirmation: Equatable {
     /// "in 6 min", "in 3 h", "due now" once its time has passed with no
     /// block to leave it out, or nothing when no one knows.
     static func dueText(sentAt: Date, expected: TimeInterval?, now: Date) -> String {
-        guard let expected else { return "" }
+        guard let expected, expected.isFinite, expected >= 0 else { return "" }
         let left = expected - now.timeIntervalSince(sentAt)
+        guard left.isFinite else { return "" }
         if left <= 0 { return "due now" }
-        let minutes = max(1, Int((left / 60).rounded(.up)))
+        let rawMinutes = (left / 60).rounded(.up)
+        guard rawMinutes.isFinite, rawMinutes <= Double(365 * 24 * 60) else { return "in >1 y" }
+        let minutes = max(1, Int(rawMinutes))
         return minutes < 90 ? "in \(minutes) min" : "in \(Int((Double(minutes) / 60).rounded())) h"
     }
 

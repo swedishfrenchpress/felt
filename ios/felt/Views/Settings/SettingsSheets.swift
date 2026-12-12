@@ -538,3 +538,34 @@ struct NetworkSheet: View {
         }
     }
 }
+
+// MARK: - Custom Server Info
+
+struct ServerInfoSheet: View {
+    var body: some View {
+        SettingsSheet(title: "Custom server", identifier: "server-info-sheet") {
+            Text("felt connects to an Esplora server to check your balances, load fees, and send transactions. Your seed phrase and private keys never leave this device.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Public servers")
+                    .font(.subheadline.weight(.semibold))
+                Text("Public servers must use https:// so traffic stays encrypted between your device and the server.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Local network")
+                    .font(.subheadline.weight(.semibold))
+                Text("Plain http:// is only allowed for servers on your local network or private VPN, such as localhost, .local, 192.168.x.x, 10.x.x.x, or Tailscale (100.64.x.x).")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+    }
+}

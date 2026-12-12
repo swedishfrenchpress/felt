@@ -173,6 +173,21 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertFalse(accepted)
     }
 
+    func testCanConnectFailsClosedWithoutAnOpenWallet() async throws {
+        server = try FakeEsploraServer()
+        let engine = WalletEngine()
+        let accepted = await engine.canConnect(to: server.url)
+        XCTAssertFalse(accepted)
+    }
+
+    func testCanConnectRejectsPublicHTTPOnMainnet() async throws {
+        server = try FakeEsploraServer()
+        let engine = WalletEngine()
+        try await openWallet(engine, network: .bitcoin)
+        let accepted = await engine.canConnect(to: "http://example.com/api")
+        XCTAssertFalse(accepted)
+    }
+
     // MARK: A server that is slow to answer
 
     /// Deleting the wallet starts by closing it. A sync that is waiting for
