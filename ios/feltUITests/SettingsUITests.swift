@@ -369,6 +369,48 @@ final class SettingsUITests: UITestBase {
         XCTAssertFalse(app.buttons["wallet-settings-button"].exists)
     }
 
+    /// Deleting a wallet from the bottom of Settings and restoring it through
+    /// onboarding must land on Home with a fresh navigation stack, not back on
+    /// Settings at the old scroll position.
+    func testDeletingWalletAndRestoringLandsOnWalletHome() {
+        launchWithAuthentication("allow")
+        navigateToSettings()
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
+        let scrollView = app.scrollViews.firstMatch
+        for _ in 0..<3 {
+            scrollView.swipeUp()
+        }
+        tapWhenReady(app.buttons["settings-delete-wallet"])
+        XCTAssertTrue(app.staticTexts["Delete wallet?"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Delete"])
+
+        tapWhenReady(app.buttons["Restore Wallet"], timeout: 15)
+        tapWhenReady(app.buttons["Use Seed Phrase"], timeout: 10)
+        let field = app.textFields.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        focusTextField(field)
+        field.typeText(Array(repeating: "abandon", count: 11).joined(separator: " ") + " about ")
+        XCTAssertTrue(app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["onboarding-restore-continue"], timeout: 10)
+        XCTAssertTrue(app.staticTexts["No bitcoin found for this seed phrase."].waitForExistence(timeout: 20))
+        tapWhenReady(app.buttons["onboarding-open-wallet"], timeout: 10)
+
+        waitForMainTab()
+        waitForSelectedTab("Wallet")
+        XCTAssertTrue(
+            app.buttons["wallet-settings-button"].waitForExistence(timeout: 10),
+            "Restoring after Delete Wallet must land on the Wallet home screen"
+        )
+        XCTAssertFalse(
+            screen("settings-screen").exists,
+            "Restoring after Delete Wallet must not reopen Settings"
+        )
+        XCTAssertFalse(
+            app.navigationBars["Settings"].exists,
+            "Settings must not remain pushed on the navigation stack"
+        )
+    }
+
     func testSecurityAndBackupScreensReturnToSettings() {
         navigateToSettings()
         // App Lock opens a sheet now, not a page.

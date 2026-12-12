@@ -21,6 +21,7 @@ struct ContentView: View {
                         .transition(.opacity)
                 } else {
                     MainTabView()
+                        .id(walletManager.shellGeneration)
                         .transition(.opacity)
                 }
             } else {
@@ -43,6 +44,9 @@ struct ContentView: View {
             handoff.session == nil ? .easeInOut(duration: 0.35) : nil,
             value: walletManager.needsOnboarding
         )
+        .onChange(of: walletManager.shellGeneration) {
+            navigationManager.reset()
+        }
         .onChange(of: navigationManager.heldDeepLink) { deliverDeepLinkIfReady() }
         .onChange(of: walletManager.isRuntimeReady, initial: true) { deliverDeepLinkIfReady() }
         .onChange(of: walletManager.needsOnboarding) { deliverDeepLinkIfReady() }

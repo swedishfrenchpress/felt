@@ -64,6 +64,10 @@ final class WalletManager: ObservableObject {
     /// Whether the user needs to go through onboarding
     @Published var needsOnboarding = false
 
+    /// Incremented when a wallet is deleted so the root tab shell gets a fresh
+    /// view identity and navigation/scroll state after onboarding completes.
+    @Published private(set) var shellGeneration = 0
+
     /// Whether an operation is in progress
     @Published var isLoading = false
 
@@ -207,7 +211,7 @@ final class WalletManager: ObservableObject {
         // UI-test support: wipe any persisted wallet so onboarding always
         // shows from a known-empty state.
         if IntegrationTestConfig.isEnabled && IntegrationTestConfig.shouldResetWallet {
-            try? await deleteWallet()
+            try? await deleteWallet(advancingShellGeneration: false)
         }
 
         if IntegrationTestConfig.shouldSeedWallet {
@@ -438,7 +442,7 @@ final class WalletManager: ObservableObject {
 
     /// Deletes the wallet from this device and returns to onboarding. Never
     /// waits for the server: closing the engine drops whatever it was asking.
-    func deleteWallet() async throws {
+    func deleteWallet(advancingShellGeneration: Bool = true) async throws {
         isLoading = true
         defer { isLoading = false }
         endWalletSession()
@@ -457,6 +461,9 @@ final class WalletManager: ObservableObject {
         // removing the remote copy so creating a new wallet cannot overwrite it.
         defaults.set(false, forKey: StorageKeys.iCloudBackupEnabled)
         objectWillChange.send()
+        if advancingShellGeneration {
+            shellGeneration += 1
+        }
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true

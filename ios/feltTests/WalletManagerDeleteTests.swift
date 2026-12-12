@@ -244,4 +244,28 @@ final class WalletManagerDeleteTests: XCTestCase {
         XCTAssertFalse(manager.hasDifferentICloudBackup())
         XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
     }
+
+    func testDeletingWalletAdvancesShellGenerationWithoutResettingInPlaceSettingsActions() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        manager.completeOnboarding()
+        XCTAssertEqual(manager.shellGeneration, 0)
+
+        await manager.setNetwork(.signet)
+        XCTAssertEqual(manager.shellGeneration, 0, "Changing networks in Settings must keep the Settings stack alive")
+
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic, keepingOnboardingCompleted: true)
+        XCTAssertEqual(manager.shellGeneration, 0, "In-app restore must keep its scan screen alive")
+
+        try await manager.deleteWallet()
+        XCTAssertEqual(manager.shellGeneration, 1, "Deleting the wallet must retire the previous tab shell identity")
+
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        manager.completeOnboarding()
+        XCTAssertEqual(manager.shellGeneration, 1)
+
+        try await manager.deleteWallet()
+        XCTAssertEqual(manager.shellGeneration, 2)
+    }
 }

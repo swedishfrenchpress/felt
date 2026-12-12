@@ -69,6 +69,14 @@ final class NavigationManager: ObservableObject {
         selectedTab = .wallet
     }
 
+    /// Clears all navigation state after a wallet is deleted so the next
+    /// wallet starts on Home with no leftover pushed destinations or links.
+    func reset() {
+        openWallet()
+        incomingRequest = nil
+        heldDeepLink = nil
+    }
+
     /// "View in History" from a payment that could not be confirmed.
     func openHistory() {
         if showsVault { showsVault = false }
