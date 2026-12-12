@@ -135,19 +135,36 @@ fun VaultIntroView(
     onReceive: () -> Unit,
     onOpenLink: (String) -> Unit,
     useBitcoinSymbol: Boolean = false,
+    /** True before the first mainnet move into the vault on this wallet. */
+    requiresDisclaimer: Boolean = false,
+    onAcceptDisclaimer: () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(),
 ) {
     // The shortfall the sheet shows, as it was when Move bitcoin in was
     // tapped. It opens only on that tap.
     var shortfall by remember { mutableStateOf<VaultShortfall?>(null) }
-    // Enough arrived while the sheet was up: it has nothing left to say.
-    LaunchedEffect(way) { if (way !is VaultWay.NotEnough) shortfall = null }
+    // First-use mainnet disclaimer sheet shown before continuing to Send.
+    var showsDisclaimer by remember { mutableStateOf(false) }
+    // State changed while a sheet was up: dismiss whichever no longer applies.
+    LaunchedEffect(way) {
+        if (way !is VaultWay.NotEnough) shortfall = null
+        if (way !is VaultWay.MoveIn) showsDisclaimer = false
+    }
     shortfall?.let { shown ->
         VaultShortfallSheet(
             shortfall = shown,
             useBitcoinSymbol = useBitcoinSymbol,
             onReceive = onReceive,
             onDismiss = { shortfall = null },
+        )
+    }
+    if (showsDisclaimer) {
+        VaultDisclaimerSheet(
+            onAccept = {
+                onAcceptDisclaimer()
+                onMoveIn()
+            },
+            onDismiss = { showsDisclaimer = false },
         )
     }
     VaultScaffold(
@@ -162,7 +179,13 @@ fun VaultIntroView(
                     when (way) {
                         VaultWay.MoveIn -> PrimaryButton(
                             text = "Move bitcoin in",
-                            onClick = onMoveIn,
+                            onClick = {
+                                if (requiresDisclaimer) {
+                                    showsDisclaimer = true
+                                } else {
+                                    onMoveIn()
+                                }
+                            },
                             modifier = Modifier.testTag(UiTestTags.VaultMoveIn),
                         )
                         // Still Move bitcoin in: it says what is short, and why.

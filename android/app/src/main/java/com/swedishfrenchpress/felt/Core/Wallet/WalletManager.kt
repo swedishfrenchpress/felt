@@ -99,7 +99,12 @@ class WalletManager(
         update { copy(isLoading = false, errorMessage = error.message ?: error::class.simpleName) }
     }
     private val scope = scope + exceptionHandler
-    private val mutableState = MutableStateFlow(WalletState(network = settingsManager.state.value.network))
+    private val mutableState = MutableStateFlow(
+        WalletState(
+            network = settingsManager.state.value.network,
+            vaultDisclaimerAccepted = walletStore.vaultDisclaimerAccepted,
+        ),
+    )
     val state: StateFlow<WalletState> = mutableState.asStateFlow()
     private val mutableReceivedPayments = MutableSharedFlow<ReceivedPaymentEvent>(
         extraBufferCapacity = 16,
@@ -401,6 +406,13 @@ class WalletManager(
     /** Invoked when a different wallet is installed so in-memory vault caches clear. */
     @Volatile
     var onWalletReplaced: (() -> Unit)? = null
+
+    /** Records that this wallet has accepted the mainnet experimental-vault disclaimer. */
+    fun acceptVaultDisclaimer() {
+        if (mutableState.value.vaultDisclaimerAccepted) return
+        walletStore.vaultDisclaimerAccepted = true
+        update { copy(vaultDisclaimerAccepted = true) }
+    }
 
     /**
      * Deletes the wallet from this phone and returns to onboarding. Never
@@ -1165,6 +1177,7 @@ class WalletManager(
                 isLoading = false,
                 needsOnboarding = needsOnboarding,
                 transactions = transactions,
+                vaultDisclaimerAccepted = walletStore.vaultDisclaimerAccepted,
             )
         }
     }

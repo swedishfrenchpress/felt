@@ -51,6 +51,8 @@ enum class VaultCatalogPage(val id: String) {
     Intro("vault-intro"),
     /** The wallet holds too little: Move bitcoin in opens Not Enough to Move In. */
     IntroShort("vault-intro-short"),
+    /** First mainnet move in: Move bitcoin in opens the experimental-vault disclaimer. */
+    Disclaimer("vault-disclaimer"),
     IntroWaiting("vault-intro-waiting"),
     MovingIn("vault-moving-in"),
     MovingInLate("vault-moving-in-late"),
@@ -251,6 +253,17 @@ fun VaultCatalog(page: VaultCatalogPage, useBitcoinSymbol: Boolean, onClose: () 
         }
         VaultCatalogPage.Intro -> intro(VaultWay.MoveIn)
         VaultCatalogPage.IntroShort -> intro(VaultWay.NotEnough(VaultSamples.shortfall(data)))
+        VaultCatalogPage.Disclaimer -> VaultIntroView(
+            way = VaultWay.MoveIn,
+            publicListUrl = VaultExplainer.publicListUrl(null),
+            onClose = onClose,
+            onMoveIn = {},
+            onReceive = {},
+            onOpenLink = {},
+            useBitcoinSymbol = useBitcoinSymbol,
+            requiresDisclaimer = true,
+            onAcceptDisclaimer = {},
+        )
         VaultCatalogPage.IntroWaiting -> intro(VaultWay.Waiting(VaultWay.WAITING_NOTE))
         VaultCatalogPage.MovingIn -> vault(VaultSamples.status(VaultStatus.Stage.MovingIn, now, data = data))
         VaultCatalogPage.MovingInLate ->

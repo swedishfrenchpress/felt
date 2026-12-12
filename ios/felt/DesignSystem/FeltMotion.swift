@@ -157,6 +157,27 @@ enum FeltMotion {
     static let labelOut: Animation = .easeOut(duration: 0.16)
     static let labelIn: Animation = .smooth(duration: 0.26).delay(0.06)
 
+    // MARK: Hold to confirm
+
+    /// How long a press-and-hold confirmation takes to fill completely.
+    static let holdDuration: TimeInterval = 1.2
+    /// Linear sweep while holding: honest time passing, never eased.
+    static func holdFill(remaining: TimeInterval) -> Animation {
+        .linear(duration: max(remaining, 0))
+    }
+    /// Fast snap-back when released before completing: strong ease-out.
+    static let holdResetDuration: TimeInterval = 0.2
+    static let holdReset: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: holdResetDuration)
+    static let holdResetCurve = UnitCurve.bezier(
+        startControlPoint: UnitPoint(x: 0.23, y: 1),
+        endControlPoint: UnitPoint(x: 0.32, y: 1)
+    )
+    /// Matches press release (0.18 s) so the button finishes settling at full
+    /// scale and ink before the sheet begins dismissing.
+    static let holdCompleteSettle: Duration = .milliseconds(180)
+    /// How long the in-place "Keep holding" hint stays after an accidental tap.
+    static let holdHintDisplay: Duration = .milliseconds(1200)
+
     // MARK: Copy reading
 
     /// One reading through the Receive tab's code and address when the address

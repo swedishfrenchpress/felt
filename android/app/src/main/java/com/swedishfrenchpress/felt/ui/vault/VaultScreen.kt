@@ -145,6 +145,8 @@ fun VaultScreen(
             onReceive = onReceive,
             onOpenLink = openLink,
             useBitcoinSymbol = settings.useBitcoinSymbol,
+            requiresDisclaimer = walletState.requiresVaultDisclaimer,
+            onAcceptDisclaimer = walletManager::acceptVaultDisclaimer,
             contentPadding = contentPadding,
         )
     }

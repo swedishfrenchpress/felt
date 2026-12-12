@@ -84,6 +84,21 @@ object CashuMotion {
     const val LabelInMs = 260
     const val LabelInDelayMs = 60
 
+    // Hold to confirm (iOS `FeltMotion.holdDuration`, `holdReset`, `holdCompleteSettle`, `holdHintDisplay`).
+
+    /** How long a press-and-hold confirmation takes to fill completely. */
+    const val HoldDurationMs = 1200
+
+    /** Fast snap-back when released before completing, on [StrongEaseOut]. */
+    const val HoldResetMs = 200
+    fun <T> holdReset(): FiniteAnimationSpec<T> = tween(HoldResetMs, easing = StrongEaseOut)
+
+    /** Matches press release so the button finishes settling before the sheet dismisses. */
+    const val HoldCompleteSettleMs = 180L
+
+    /** How long the in-place "Keep holding" hint stays after an accidental tap. */
+    const val HoldHintDisplayMs = 1200L
+
     /**
      * One reading through the Receive tab's code and address when the address
      * is copied (DESIGN.md §6, "Copy reading"; iOS `CashuMotion.CopyReading`).

@@ -27,8 +27,13 @@ against Bitcoin Core's consensus library.
 1. **Open the vault.** On the Wallet tab, tap **Quantum vault**. The row is
    always there.
 2. **Move bitcoin in.** Tap **Move bitcoin in**, type an amount (10,000 sat or
-   more) and send. This is felt's ordinary Send screen with "Quantum vault" as
-   the recipient. Every vault uses Level 80, Espresso's default.
+   more) and send. On Bitcoin mainnet, the first time a wallet moves bitcoin
+   into the vault, a compact bottom sheet explains that PQSB vaults are
+   unaudited experimental research code and asks the person to hold **Hold to
+   accept** before continuing. Once accepted it is remembered for that wallet
+   (resetting if the wallet is deleted); Signet skips it. This is felt's
+   ordinary Send screen with "Quantum vault" as the recipient. Every vault uses
+   Level 80, Espresso's default.
 3. **Wait for one block,** about ten minutes. The vault screen goes from
    "Moving in" to "Protected".
 4. **Move it back.** Tap **Move back to wallet**. The phone searches for the

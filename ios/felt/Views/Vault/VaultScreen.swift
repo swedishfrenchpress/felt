@@ -37,6 +37,8 @@ struct VaultScreen: View {
                 VaultIntroView(
                     way: way,
                     publicListURL: publicListURL,
+                    requiresDisclaimer: walletManager.requiresVaultDisclaimer,
+                    onAcceptDisclaimer: walletManager.acceptVaultDisclaimer,
                     onMoveIn: moveIn,
                     onReceive: receive
                 )

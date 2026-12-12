@@ -60,8 +60,14 @@ data class WalletState(
      * the last ones known stay when the server does not answer.
      */
     val recentBlocks: List<ChainBlock> = emptyList(),
+    /** Whether this wallet has accepted the mainnet experimental-vault disclaimer. */
+    val vaultDisclaimerAccepted: Boolean = false,
 ) {
     /** Something is waiting for its first block, so the wallet syncs more often. */
     val hasUnconfirmed: Boolean
         get() = transactions.any { it.isPending }
+
+    /** True before the first mainnet move into the vault on this wallet. */
+    val requiresVaultDisclaimer: Boolean
+        get() = network == BitcoinNetwork.Bitcoin && !vaultDisclaimerAccepted
 }

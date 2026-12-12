@@ -31,6 +31,11 @@ interface WalletCache {
     fun pinnedReceiveIndex(networkId: String): Int?
     fun setPinnedReceiveIndex(networkId: String, index: Int?)
 
+    /** Whether this wallet has accepted the mainnet experimental-vault disclaimer. */
+    var vaultDisclaimerAccepted: Boolean
+        get() = false
+        set(_) {}
+
     fun removeAllWalletData()
 
     /**
@@ -103,6 +108,10 @@ class WalletStore(
         val key = StorageKeys.walletPinnedReceiveIndex(networkId)
         if (index == null) store.remove(key) else store.putLong(key, index.toLong())
     }
+
+    override var vaultDisclaimerAccepted: Boolean
+        get() = store.boolean(StorageKeys.walletVaultDisclaimerAccepted, false)
+        set(value) = store.putBoolean(StorageKeys.walletVaultDisclaimerAccepted, value)
 
     override fun walletString(key: String): String? = store.string(key)
 
