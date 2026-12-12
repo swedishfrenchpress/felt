@@ -34,8 +34,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -50,7 +48,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.AppLockManager
+import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.SheetHeader
 import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
@@ -84,7 +84,7 @@ fun BackupSeedSheet(
     } + FeltTheme.spacing.default * 2
     val revealedText = remember(words) { words.joinToString(" ") }
 
-    val haptics = LocalHapticFeedback.current
+    val haptics = rememberWalletHaptics()
     val context = LocalContext.current
     val confirmationToastController = LocalConfirmationToastController.current
     val authenticate = rememberWalletAuthenticationLauncher(appLockManager)
@@ -196,11 +196,12 @@ fun BackupSeedSheet(
                     text = if (revealed) "Copy Recovery Phrase" else "Reveal Recovery Phrase",
                     onClick = {
                         if (revealed) {
-                            authenticate("Copy your seed phrase") {
-                                // On this device only, marked sensitive, and
-                                // for a minute only.
+                            if (revealedText.isNotEmpty()) {
+                                // Already authenticated to reveal; leaving the app clears
+                                // the revealed words. On this device only, marked sensitive,
+                                // and for a minute only.
                                 SeedPhraseClipboard.copy(context, revealedText)
-                                haptics.performHapticFeedback(HapticFeedbackType.Confirm)
+                                haptics.perform(WalletHaptic.Success)
                                 confirmationToastController?.show("Copied recovery phrase")
                             }
                         } else {

@@ -97,4 +97,20 @@ final class NavigationManagerTests: XCTestCase {
         XCTAssertFalse(nav.showsHistory)
         XCTAssertFalse(nav.showsVault)
     }
+
+    func testResetClearsTabsPushedPagesRequestsAndDeepLinks() throws {
+        let nav = NavigationManager(selectedTab: .send)
+        nav.deliver(BitcoinRequest(address: address, amountSats: 25_000), returningToVault: true)
+        nav.showsHistory = true
+        nav.showsVault = true
+        nav.handleDeepLink(url: try XCTUnwrap(URL(string: "bitcoin:\(address)")))
+
+        nav.reset()
+
+        XCTAssertEqual(nav.selectedTab, .wallet)
+        XCTAssertFalse(nav.showsHistory)
+        XCTAssertFalse(nav.showsVault)
+        XCTAssertNil(nav.incomingRequest)
+        XCTAssertNil(nav.heldDeepLink)
+    }
 }

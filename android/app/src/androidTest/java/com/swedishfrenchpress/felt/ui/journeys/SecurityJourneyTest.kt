@@ -61,6 +61,11 @@ class SecurityJourneyTest {
         compose.runOnIdle { allowAuthentication = true }
         robot.tapText("Reveal Recovery Phrase").awaitText("Copy Recovery Phrase")
         assertTrue(challenges.contains("Reveal your seed phrase"))
+        val challengesAfterReveal = challenges.size
+        // Copying an already-revealed phrase needs no second challenge and confirms with a toast.
+        compose.runOnIdle { allowAuthentication = false }
+        robot.tapText("Copy Recovery Phrase").awaitText("Copied recovery phrase")
+        assertEquals(challengesAfterReveal, challenges.size)
         robot.pressSystemBack().tapText("Backup seed phrase").awaitText("Reveal Recovery Phrase")
         robot.assertTextDoesNotExist("Copy Recovery Phrase")
     }
