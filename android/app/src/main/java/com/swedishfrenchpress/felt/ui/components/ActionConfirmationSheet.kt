@@ -27,7 +27,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /** The shared compact confirmation, also used by Generate new key. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -42,7 +42,7 @@ fun ActionConfirmationSheet(
     onBackdropVisibilityChanged: (Boolean) -> Unit = {},
 ) {
     var submitted by remember { mutableStateOf(false) }
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
@@ -79,13 +79,13 @@ internal fun ActionConfirmationContent(
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(bottom = CashuTheme.spacing.section),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+            .padding(horizontal = FeltTheme.spacing.comfortable)
+            .padding(bottom = FeltTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Text(
             text = title,
-            style = CashuTheme.type.sheetTitle,
+            style = FeltTheme.type.sheetTitle,
             textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().semantics { heading() },
         )
@@ -110,12 +110,12 @@ internal fun ActionConfirmationContent(
         val fontScale = LocalDensity.current.fontScale
         BoxWithConstraints {
             if (maxWidth < 320.dp || fontScale >= 1.3f) {
-                Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug)) {
+                Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug)) {
                     PrimaryButton(actionLabel, onConfirm, actionModifier, enabled = enabled, colors = colors)
                     SecondaryButton("Cancel", onDismiss)
                 }
             } else {
-                Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug)) {
                     SecondaryButton("Cancel", onDismiss, Modifier.weight(1f))
                     PrimaryButton(actionLabel, onConfirm, actionModifier.weight(1f), enabled = enabled, colors = colors)
                 }

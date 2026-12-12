@@ -18,7 +18,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.Until
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
@@ -35,7 +35,7 @@ class AppLockPresentationTest {
         var paid = 0
         var dismissed = 0
         var attempts = 0
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column { Text("Wallet balance"); Text(draft) }
             ModalBottomSheet(onDismissRequest = { dismissed++ }) {
                 Text(draft)
@@ -82,7 +82,7 @@ class AppLockPresentationTest {
 
     @Test fun privacyCoverUsesTheSameModalBoundaryAndRestoresTheScreen() {
         var covered by mutableStateOf(false)
-        compose.setCashuContent {
+        compose.setFeltContent {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Full-screen receipt") }
             if (covered) AppLockDialog { PrivacyCover() }
         }
@@ -96,7 +96,7 @@ class AppLockPresentationTest {
     }
     @Test fun cancelledAuthenticationReturnsFocusToTheGate() {
         var authenticating by mutableStateOf(false)
-        compose.setCashuContent {
+        compose.setFeltContent {
             AppLockDialog(isAuthenticating = authenticating) {
                 AppLockGateContent(isAuthenticating = authenticating, onUnlock = { authenticating = true })
             }

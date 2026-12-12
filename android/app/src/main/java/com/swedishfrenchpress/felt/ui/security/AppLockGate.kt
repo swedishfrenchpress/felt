@@ -36,7 +36,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 @Composable
 fun SecureWindowEffect(enabled: Boolean) {
@@ -129,9 +129,9 @@ internal fun AppLockGateContent(
         Column(
             modifier = Modifier
                 .align(Alignment.Center)
-                .padding(horizontal = CashuTheme.spacing.comfortable),
+                .padding(horizontal = FeltTheme.spacing.comfortable),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             Icon(
                 imageVector = Icons.Outlined.Lock,
@@ -152,7 +152,7 @@ internal fun AppLockGateContent(
                 textAlign = TextAlign.Center,
             )
             if (isAuthenticating) {
-                Spacer(Modifier.height(CashuTheme.spacing.snug))
+                Spacer(Modifier.height(FeltTheme.spacing.snug))
                 LoadingIndicator()
             }
         }
@@ -163,7 +163,7 @@ internal fun AppLockGateContent(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(CashuTheme.spacing.comfortable),
+                .padding(FeltTheme.spacing.comfortable),
         )
     }
 }

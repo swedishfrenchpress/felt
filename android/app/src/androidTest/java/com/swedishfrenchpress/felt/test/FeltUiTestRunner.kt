@@ -12,7 +12,7 @@ import java.util.Locale
  * creation. Android Test Orchestrator launches a fresh process for every test,
  * so an installed fixture can never bleed into the next journey.
  */
-class CashuUiTestRunner : AndroidJUnitRunner() {
+class FeltUiTestRunner : AndroidJUnitRunner() {
     override fun onCreate(arguments: Bundle?) {
         Locale.setDefault(Locale.US)
         super.onCreate(arguments)

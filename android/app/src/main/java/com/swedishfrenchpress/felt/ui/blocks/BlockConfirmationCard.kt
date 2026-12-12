@@ -43,8 +43,8 @@ import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.components.morphBlur
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.delayed
@@ -172,7 +172,7 @@ private fun BlockConfirmationContent(
         }
 
         if (showsStatus) {
-            val wordsSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+            val wordsSpec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
             AnimatedContent(
                 targetState = model,
                 contentKey = { it.title },
@@ -220,11 +220,11 @@ private fun SceneSwitcher(
         going.snapTo(0f)
         coroutineScope {
             if (reduceMotion) {
-                launch { going.animateTo(1f, CashuMotion.reducedFade()) }
-                arriving.animateTo(1f, CashuMotion.reducedFade())
+                launch { going.animateTo(1f, FeltMotion.reducedFade()) }
+                arriving.animateTo(1f, FeltMotion.reducedFade())
             } else {
-                launch { going.animateTo(1f, CashuMotion.blockScene()) }
-                arriving.animateTo(1f, CashuMotion.blockScene<Float>().delayed(450))
+                launch { going.animateTo(1f, FeltMotion.blockScene()) }
+                arriving.animateTo(1f, FeltMotion.blockScene<Float>().delayed(450))
             }
         }
         leaving = null
@@ -333,7 +333,7 @@ private const val LabelLine = 18f
  */
 @Composable
 internal fun blockLabelStyle(): TextStyle =
-    CashuTheme.type.metadata.atSize(13.sp, leading = LabelLine / 13f).copy(textAlign = TextAlign.Center).withMonoDigits()
+    FeltTheme.type.metadata.atSize(13.sp, leading = LabelLine / 13f).copy(textAlign = TextAlign.Center).withMonoDigits()
 
 /** Blocks shrink to fit a narrow screen and never grow past 64. */
 internal fun blockSize(width: Dp): Dp =
@@ -357,22 +357,22 @@ private fun BlockStrip(model: BlockConfirmation, labelHeight: Dp) {
             x = ::x,
             zIndex = { index -> if (model.leads && index == 0) 10f else (6 - index).toFloat() },
             // Each block a moment after the one before it.
-            move = { index -> if (reduceMotion) null else CashuMotion.blockSlide<Float>().delayed(index * CashuMotion.BlockCascadeMs) },
+            move = { index -> if (reduceMotion) null else FeltMotion.blockSlide<Float>().delayed(index * FeltMotion.BlockCascadeMs) },
             // A new block comes in from the leading edge; one that leaves the
             // waiting payment out comes from behind it. The oldest fades out.
             enter = { _, index ->
                 if (reduceMotion) {
-                    StripTransition(0.dp, 1f, CashuMotion.reducedFade())
+                    StripTransition(0.dp, 1f, FeltMotion.reducedFade())
                 } else {
                     val from = if (model.leads && index == 1) -(size + BlockGap + Apart) else (-46).dp
-                    StripTransition(from, 0.9f, CashuMotion.blockSlide())
+                    StripTransition(from, 0.9f, FeltMotion.blockSlide())
                 }
             },
             exit = { _, _ ->
                 if (reduceMotion) {
-                    StripTransition(0.dp, 1f, CashuMotion.reducedFade())
+                    StripTransition(0.dp, 1f, FeltMotion.reducedFade())
                 } else {
-                    StripTransition(28.dp, 0.9f, CashuMotion.blockSlide())
+                    StripTransition(28.dp, 0.9f, FeltMotion.blockSlide())
                 }
             },
         ) { item -> BlockColumn(item, size, labelHeight) }
@@ -389,7 +389,7 @@ private fun BlockColumn(item: BlockConfirmation.Item, size: Dp, labelHeight: Dp)
         else -> tones.ink
     }
     val bottomColor = when {
-        item.bottomIsCaution -> CashuTheme.colors.cautionText
+        item.bottomIsCaution -> FeltTheme.colors.cautionText
         isLead -> tones.ink
         else -> tones.secondary
     }
@@ -454,7 +454,7 @@ internal fun BlockLabel(
                     leaving = shown
                     shown = text
                     fade.snapTo(0f)
-                    fade.animateTo(1f, CashuMotion.crossFade())
+                    fade.animateTo(1f, FeltMotion.crossFade())
                     leaving = null
                 }
                 leaving?.let { LabelText(it, style, color, floor, Modifier.graphicsLayer { alpha = 1f - fade.value }) }

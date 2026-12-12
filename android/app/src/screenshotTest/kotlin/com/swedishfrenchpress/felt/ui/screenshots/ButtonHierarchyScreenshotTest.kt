@@ -19,7 +19,7 @@ import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SecondaryButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 @PreviewTest
 @Preview(name = "buttons-light", widthDp = 390)
@@ -27,7 +27,7 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 @Preview(name = "buttons-large-text", widthDp = 320, fontScale = 2f, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun sharedButtonHierarchy() {
-    CashuTheme {
+    FeltTheme {
         Surface {
             Column(
                 modifier = Modifier.padding(16.dp),

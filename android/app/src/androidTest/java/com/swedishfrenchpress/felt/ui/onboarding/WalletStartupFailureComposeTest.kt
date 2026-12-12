@@ -7,7 +7,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -26,7 +26,7 @@ class WalletStartupFailureComposeTest {
             message = "The wallet couldn't start. Try again in a moment.",
         )
 
-        compose.setCashuContent {
+        compose.setFeltContent {
             // The production frame: welcome chassis + stage, exactly as
             // OnboardingScreen composes them.
             OnboardingScaffold(

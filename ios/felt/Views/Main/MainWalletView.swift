@@ -13,7 +13,7 @@ struct MainWalletView: View {
     @ObservedObject private var appLock = AppLockManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var receivedFeedback = ReceivedBalanceFeedback()
@@ -35,13 +35,13 @@ struct MainWalletView: View {
     /// home canvas, and it grows with the text size, so large-text users are
     /// not cropped by a box sized for the default.
     private var heroHeight: CGFloat {
-        CashuTextRole.amountHero.lineHeight(at: typeSize, fonts: fonts)
+        FeltTextRole.amountHero.lineHeight(at: typeSize, fonts: fonts)
             + balanceLineSpacing + statusLineHeight
     }
 
     /// Reserved status-line slot under the primary amount.
     private var statusLineHeight: CGFloat {
-        CashuTextRole.body.lineHeight(at: typeSize, fonts: fonts)
+        FeltTextRole.body.lineHeight(at: typeSize, fonts: fonts)
     }
     /// Move the converted line upward without changing the hero footprint:
     /// remove 2pt above it and reserve the same 2pt below it.
@@ -360,8 +360,8 @@ struct MainWalletView: View {
     }
 
     /// The beat's type, so its hidden asterisks drop to the right centre line.
-    private var semiboldBody: CashuTextRole {
-        var role = CashuTextRole.body
+    private var semiboldBody: FeltTextRole {
+        var role = FeltTextRole.body
         role.weight = .semibold
         return role
     }
@@ -511,7 +511,7 @@ struct MainWalletView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .cashuText(.overline)
+            .feltText(.overline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)

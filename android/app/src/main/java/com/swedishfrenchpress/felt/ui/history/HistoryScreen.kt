@@ -89,7 +89,7 @@ import com.swedishfrenchpress.felt.Core.Vault.move
 import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.CashuSearchBar
+import com.swedishfrenchpress.felt.ui.components.FeltSearchBar
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.IconSwap
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
@@ -100,7 +100,7 @@ import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.onboarding.LocalAmbientMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -201,7 +201,7 @@ fun HistoryScreen(
                                 icon = if (filter == HistoryFilter.All)
                                     Icons.Outlined.FilterList else Icons.Filled.FilterList,
                                 contentDescription = "Filter transactions",
-                                iconSize = CashuTheme.iconSizes.toolbar,
+                                iconSize = FeltTheme.iconSizes.toolbar,
                             )
                         }
                         DropdownMenu(
@@ -253,14 +253,14 @@ fun HistoryScreen(
                     enter = expandVertically(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold)) + fadeIn(),
                     exit = shrinkVertically(spring(stiffness = Spring.StiffnessMediumLow, visibilityThreshold = IntSize.VisibilityThreshold)) + fadeOut(),
                 ) {
-                    CashuSearchBar(
+                    FeltSearchBar(
                         value = query,
                         onValueChange = { query = it },
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(
-                                horizontal = CashuTheme.spacing.comfortable,
-                                vertical = CashuTheme.spacing.snug,
+                                horizontal = FeltTheme.spacing.comfortable,
+                                vertical = FeltTheme.spacing.snug,
                             )
                             .testTag(UiTestTags.HistorySearch)
                             .focusRequester(searchFocusRequester),
@@ -370,8 +370,8 @@ internal fun HistoryTimeline(
         state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(
-            top = CashuTheme.spacing.snug,
-            bottom = CashuTheme.spacing.section,
+            top = FeltTheme.spacing.snug,
+            bottom = FeltTheme.spacing.section,
         ),
     ) {
         sections.forEach { section ->
@@ -383,9 +383,9 @@ internal fun HistoryTimeline(
                 SectionHeader(
                     section.title.uppercase(),
                     contentPadding = PaddingValues(
-                        start = CashuTheme.spacing.loose,
-                        end = CashuTheme.spacing.loose,
-                        top = if (section == sections.first()) CashuTheme.spacing.comfortable else CashuTheme.spacing.section,
+                        start = FeltTheme.spacing.loose,
+                        end = FeltTheme.spacing.loose,
+                        top = if (section == sections.first()) FeltTheme.spacing.comfortable else FeltTheme.spacing.section,
                         bottom = 14.dp,
                     ),
                 )

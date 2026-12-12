@@ -18,7 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.SampleActivityData
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // felt's blocks and the vault's grids, as the block confirmation card and the
 // screens around it draw them (DESIGN.md, Block confirmation card). Fixture
@@ -99,7 +99,7 @@ private fun Card(story: BlockConfirmation.Story) {
 
 @Composable
 internal fun BlocksFrame(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.fillMaxSize().padding(16.dp),

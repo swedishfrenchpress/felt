@@ -24,7 +24,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
 import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -37,7 +37,7 @@ class PaymentStatusAccessibilityComposeTest {
 
     @Test
     fun changingStatusTitleIsAPoliteLiveRegion() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             SendStatusBlock(phase = SendStatusPhase.Sent, nowMillis = 0L)
         }
 
@@ -51,7 +51,7 @@ class PaymentStatusAccessibilityComposeTest {
     fun largeTextStacksReadOnlyAndEditableValuesWithoutTruncation() {
         val mint = "A receiving mint with a deliberately long descriptive name"
         val fee = "21,000,000 sat"
-        compose.setCashuContent(fontScale = 2f) {
+        compose.setFeltContent(fontScale = 2f) {
             Surface(Modifier.testTag("accessible-payment-details")) {
                 Column(Modifier.width(320.dp).verticalScroll(rememberScrollState())) {
                     InspectorRow("Mint", mint)
@@ -77,7 +77,7 @@ class PaymentStatusAccessibilityComposeTest {
     @Test
     fun longMintNameStacksAtDefaultTextSize() {
         val mint = "A receiving mint with a deliberately long descriptive name"
-        compose.setCashuContent {
+        compose.setFeltContent {
             Surface {
                 Column(Modifier.width(320.dp)) { InspectorRow("Mint", mint) }
             }

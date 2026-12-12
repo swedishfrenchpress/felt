@@ -7,7 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * Quiet explanatory prose under a settings section (iOS `SettingsSectionFooter`).
@@ -19,10 +19,10 @@ fun SettingsFooterText(
     text: String,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(
-        start = CashuTheme.spacing.comfortable,
-        end = CashuTheme.spacing.comfortable,
-        top = CashuTheme.spacing.snug,
-        bottom = CashuTheme.spacing.default,
+        start = FeltTheme.spacing.comfortable,
+        end = FeltTheme.spacing.comfortable,
+        top = FeltTheme.spacing.snug,
+        bottom = FeltTheme.spacing.default,
     ),
 ) {
     Text(

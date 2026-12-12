@@ -29,7 +29,7 @@ private val DefaultIconSize = 24.dp
  * Identity is the [icon] itself: pass a stable [ImageVector] per state so the
  * swap only animates on a real state change (never mid-display).
  *
- * Pass [iconSize] = [com.swedishfrenchpress.felt.ui.theme.CashuTheme.iconSizes.toolbar] for
+ * Pass [iconSize] = [com.swedishfrenchpress.felt.ui.theme.FeltTheme.iconSizes.toolbar] for
  * top-bar chrome (filter, etc.) so it matches [ToolbarIcon].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -15,7 +15,7 @@ struct CurrencyAmountDisplay: View {
     /// The rung of the amount ladder this instance sits on. A role, never a
     /// point size: six sizes serving this one job is how the same number ended
     /// up rendering in two typefaces on adjacent screens.
-    var role: CashuTextRole = .amountHero
+    var role: FeltTextRole = .amountHero
     /// Live-entry mode: the raw typed string. When set, the primary line renders
     /// the typed value verbatim (partial decimals included) instead of deriving
     /// from `sats`; the secondary line still shows `sats` converted. Display-only
@@ -148,13 +148,13 @@ struct CurrencyAmountDisplay: View {
                     // One line, never split mid-number ("₿123,456,78" / "6"): at the
                     // accessibility sizes a long conversion scales down to fit
                     // instead. Only there, since scaling and the digit roll
-                    // don't mix (`CashuTextRole.amountRow`). Set inside the role,
+                    // don't mix (`FeltTextRole.amountRow`). Set inside the role,
                     // which would otherwise lift the line limit.
                     .lineLimit(1)
                     .minimumScaleFactor(typeSize.isAccessibilitySize ? 0.5 : 1)
                     // Regular weight: it is already the dimmer ink, and
                     // semibold on top of that said two things at once.
-                    .cashuText(.body)
+                    .feltText(.body)
                     // Where it can scale, the conversion cross-fades instead of
                     // rolling: mid-roll the digits report a tiny width and the
                     // scale factor shrinks the line toward its floor and back.
@@ -198,7 +198,7 @@ struct AmountNoteLine: View {
 
     var body: some View {
         Text(note.text)
-            .cashuText(.body)
+            .feltText(.body)
             .foregroundStyle(note.severity.noteForeground)
             .multilineTextAlignment(alignment == .leading ? .leading : .center)
             .fixedSize(horizontal: false, vertical: true)
@@ -224,7 +224,7 @@ struct AmountNoteLine: View {
     /// The line's height with nothing in it.
     static var placeholder: some View {
         Text(" ")
-            .cashuText(.body)
+            .feltText(.body)
             .hidden()
             .accessibilityHidden(true)
     }

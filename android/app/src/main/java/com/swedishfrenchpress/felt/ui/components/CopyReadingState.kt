@@ -8,7 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion.CopyReading
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch

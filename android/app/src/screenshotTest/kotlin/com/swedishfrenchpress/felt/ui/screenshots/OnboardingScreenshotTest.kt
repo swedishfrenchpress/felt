@@ -45,7 +45,7 @@ import com.swedishfrenchpress.felt.ui.onboarding.welcomeChassis
 import com.swedishfrenchpress.felt.ui.restore.RestoreSeedStageContent
 import com.swedishfrenchpress.felt.ui.restore.SeedEntryCopy
 import com.swedishfrenchpress.felt.ui.restore.rememberSeedPhraseEntryState
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // ---------------------------------------------------------------------------
 // Pixel-regression baselines for the onboarding chassis + stages (restyle
@@ -533,7 +533,7 @@ private fun OnboardingFrame(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    CashuTheme(darkTheme = darkTheme) {
+    FeltTheme(darkTheme = darkTheme) {
         // Deliberately `Modifier.background`, NOT `Surface` — production paints
         // the onboarding canvas exactly this way (OnboardingScreen's root
         // modifier). A `Surface` here would provide `LocalContentColor` that

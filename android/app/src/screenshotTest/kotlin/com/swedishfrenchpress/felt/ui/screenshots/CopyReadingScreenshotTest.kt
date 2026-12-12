@@ -21,7 +21,7 @@ import com.swedishfrenchpress.felt.ui.components.CopyButton
 import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.QrCard
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // The Receive tab's copy reading (DESIGN.md §6, "Copy reading"): the code, the
 // address and Copy at rest, after a copy, and one frame part-way through the
@@ -63,7 +63,7 @@ fun copyReadingMidwayScreenshot() {
 @Composable
 private fun ReceiveFace(elapsed: Double?, copied: Boolean) {
     val groups = AddressGrouping.groups(ADDRESS).size
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.padding(16.dp),

@@ -19,7 +19,7 @@ import com.swedishfrenchpress.felt.R
  * with no error anywhere — so `GeistFeatureTest` asserts `tnum` is live.
  *
  * Variable axis is `wght` 100–900 only; there is no `opsz`, which is why the
- * per-role tracking table in [CashuTracking] is authored by hand.
+ * per-role tracking table in [FeltTracking] is authored by hand.
  */
 private fun geistSans(weight: Int) = Font(
     R.font.geist,
@@ -70,7 +70,7 @@ val BitcoinSymbol = FontFamily(
  * Geist Sans + Geist Mono land in their own stage; see DESIGN-ANDROID.md.
  */
 @Immutable
-data class CashuFonts(
+data class FeltFonts(
     val sans: FontFamily,
     val mono: FontFamily,
     /**
@@ -97,7 +97,7 @@ data class CashuFonts(
      * shipped face at the weights amounts use.
      */
     val asteriskDropRatio: Float,
-    val tracking: CashuTracking,
+    val tracking: FeltTracking,
 ) {
     companion object {
         /**
@@ -106,13 +106,13 @@ data class CashuFonts(
          * to. Retained as the comparison point for the Geist swap and for
          * screenshot A/B; not what the app provides.
          */
-        val System = CashuFonts(
+        val System = FeltFonts(
             sans = FontFamily.SansSerif,
             mono = FontFamily.Monospace,
             capHeightRatio = 0.711f,
             ascentRatio = 0.927f,
             asteriskDropRatio = 0.161f,
-            tracking = CashuTracking.Roboto,
+            tracking = FeltTracking.Roboto,
         )
 
         /**
@@ -124,9 +124,9 @@ data class CashuFonts(
          * Worth knowing: Geist's cap height (0.710) and x-height (0.530) are
          * within a thousandth of Roboto's. The two faces are metrically near
          * interchangeable, so the Material scale's own tracking carries over
-         * unchanged — see [CashuTracking.Geist].
+         * unchanged — see [FeltTracking.Geist].
          */
-        val Geist = CashuFonts(
+        val Geist = FeltFonts(
             sans = GeistSans,
             mono = GeistMono,
             capHeightRatio = 0.710f,
@@ -134,7 +134,7 @@ data class CashuFonts(
             // 0.1925 at medium, 0.1905 at semibold; the outline's default
             // instance, which `GeistFontTest` reads, sits at 0.199.
             asteriskDropRatio = 0.191f,
-            tracking = CashuTracking.Geist,
+            tracking = FeltTracking.Geist,
         )
     }
 }
@@ -153,7 +153,7 @@ data class CashuFonts(
  * table load-bearing rather than decorative.
  */
 @Immutable
-data class CashuTracking(
+data class FeltTracking(
     val amountHero: Float,
     val amountConfirm: Float,
     val amountCompact: Float,
@@ -175,7 +175,7 @@ data class CashuTracking(
          * `displayMedium`/`displaySmall` (both 0.0) do not provide — M3's own
          * `displayLarge` ships -0.2sp at 57sp for the same reason.
          */
-        val Roboto = CashuTracking(
+        val Roboto = FeltTracking(
             amountHero = -0.015f,
             amountConfirm = -0.010f,
             amountCompact = -0.005f,
@@ -206,4 +206,4 @@ data class CashuTracking(
     }
 }
 
-val LocalCashuFonts = staticCompositionLocalOf { CashuFonts.Geist }
+val LocalFeltFonts = staticCompositionLocalOf { FeltFonts.Geist }

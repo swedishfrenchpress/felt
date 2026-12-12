@@ -82,7 +82,7 @@ import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.LocalFeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -245,7 +245,7 @@ private fun ThemeSpecimenCard(
         landedGeneration = targetGeneration
     }
 
-    val selectionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val selectionSpec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
     val interactionSource = remember { MutableInteractionSource() }
     val pressScaleState = rememberPressScale(interactionSource, enabled = !selected)
     val pressAlphaState = rememberReducedPressAlpha(interactionSource, enabled = reduceMotion && !selected)
@@ -464,8 +464,8 @@ private fun AppearanceSwatchTile(
     modifier: Modifier = Modifier,
 ) {
     val reduceMotion = rememberReducedMotion()
-    val selectionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
-    val colorSpec = if (reduceMotion) CashuMotion.reducedFade<Color>() else CashuMotion.crossFade()
+    val selectionSpec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
+    val colorSpec = if (reduceMotion) FeltMotion.reducedFade<Color>() else FeltMotion.crossFade()
     val interactionSource = remember { MutableInteractionSource() }
     val pressScaleState = rememberPressScale(interactionSource, enabled = !selected)
     val pressAlphaState = rememberReducedPressAlpha(interactionSource, enabled = reduceMotion && !selected)

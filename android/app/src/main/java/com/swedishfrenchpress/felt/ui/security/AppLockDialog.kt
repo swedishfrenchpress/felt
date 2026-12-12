@@ -47,7 +47,7 @@ internal fun AppLockDialog(isAuthenticating: Boolean = false, content: @Composab
     val onFocusChanged = remember { mutableListOf<(Boolean) -> Unit>() }
     val dialog = remember(context, source) {
         // The gate must be opaque from its first frame, including after a re-show.
-        object : Dialog(context, R.style.Theme_CashuWallet_AppLock) {
+        object : Dialog(context, R.style.Theme_Felt_AppLock) {
             @Suppress("OVERRIDE_DEPRECATION")
             override fun onWindowFocusChanged(hasFocus: Boolean) {
                 super.onWindowFocusChanged(hasFocus)

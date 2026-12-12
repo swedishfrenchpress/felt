@@ -65,12 +65,12 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.ButtonMinHeight
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.theme.CapsuleShape
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -144,10 +144,10 @@ fun VaultDisclaimerSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val dismissAction = rememberSheetDismissAction(sheetState)
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CashuTheme.colors.compactSheetContainer,
+        containerColor = FeltTheme.colors.compactSheetContainer,
     ) {
         CompactSheetContent {
             VaultDisclaimerContent(
@@ -258,9 +258,9 @@ internal fun HoldToAcceptButton(
                 frame.nowSec = (frameNanos / 1_000_000_000.0).toFloat()
 
                 if (isHolding && !completed) {
-                    val next = (frame.progress + dt / (CashuMotion.HoldDurationMs / 1000f)).coerceAtMost(1f)
+                    val next = (frame.progress + dt / (FeltMotion.HoldDurationMs / 1000f)).coerceAtMost(1f)
                     frame.progress = next
-                    val ticks = CashuMotion.HoldSparkTicks
+                    val ticks = FeltMotion.HoldSparkTicks
                     var reached = 0
                     for (mark in ticks) {
                         if (next >= mark) reached++
@@ -278,17 +278,17 @@ internal fun HoldToAcceptButton(
                         haptics.perform(WalletHaptic.Success)
                         settleJob?.cancel()
                         settleJob = scope.launch {
-                            delay(CashuMotion.HoldCompleteSettleMs)
+                            delay(FeltMotion.HoldCompleteSettleMs)
                             currentOnComplete()
                         }
                     }
                 } else if (isDraining && !completed) {
                     frame.drainElapsed += dt
-                    val u = (frame.drainElapsed / (CashuMotion.HoldResetMs / 1000f)).coerceIn(0f, 1f)
+                    val u = (frame.drainElapsed / (FeltMotion.HoldResetMs / 1000f)).coerceIn(0f, 1f)
                     val eased = if (reduceMotion) {
-                        CashuMotion.EaseOut.transform(u)
+                        FeltMotion.EaseOut.transform(u)
                     } else {
-                        CashuMotion.StrongEaseOut.transform(u)
+                        FeltMotion.StrongEaseOut.transform(u)
                     }
                     val next = (frame.drainFrom * (1f - eased)).coerceAtLeast(0f)
                     if (next < 0.001f || u >= 1f) {
@@ -314,7 +314,7 @@ internal fun HoldToAcceptButton(
             haptics.perform(WalletHaptic.Selection)
             hintJob?.cancel()
             hintJob = scope.launch {
-                delay(CashuMotion.HoldHintDisplayMs)
+                delay(FeltMotion.HoldHintDisplayMs)
                 showingHint = false
             }
         }
@@ -333,7 +333,7 @@ internal fun HoldToAcceptButton(
         }
         isDraining = false
         isHolding = true
-        frame.lastTickIndex = CashuMotion.HoldSparkTicks.count { frame.progress >= it }
+        frame.lastTickIndex = FeltMotion.HoldSparkTicks.count { frame.progress >= it }
         haptics.perform(WalletHaptic.LightImpact)
     }
 
@@ -630,24 +630,24 @@ private fun HoldButtonLabel(
 
     val titleAlpha by animateFloatAsState(
         targetValue = if (showingHint) 0f else 1f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else if (showingHint) labelOut() else labelIn(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else if (showingHint) labelOut() else labelIn(),
         label = "hold-title-alpha",
     )
     val hintAlpha by animateFloatAsState(
         targetValue = if (showingHint) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else if (showingHint) labelIn() else labelOut(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else if (showingHint) labelIn() else labelOut(),
         label = "hold-hint-alpha",
     )
 
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = CashuTheme.spacing.section, vertical = 18.dp),
+            .padding(horizontal = FeltTheme.spacing.section, vertical = 18.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = title,
-            style = CashuTheme.type.buttonLabel,
+            style = FeltTheme.type.buttonLabel,
             color = color,
             textAlign = TextAlign.Center,
             modifier = Modifier.graphicsLayer {
@@ -662,7 +662,7 @@ private fun HoldButtonLabel(
         )
         Text(
             text = hintTitle,
-            style = CashuTheme.type.buttonLabel,
+            style = FeltTheme.type.buttonLabel,
             color = color,
             textAlign = TextAlign.Center,
             modifier = Modifier.graphicsLayer {

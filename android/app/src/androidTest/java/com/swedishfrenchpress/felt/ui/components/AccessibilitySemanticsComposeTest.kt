@@ -39,7 +39,7 @@ import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -56,7 +56,7 @@ class AccessibilitySemanticsComposeTest {
         var rowClicks = 0
         var privacyEnabled = true
 
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column(
                 Modifier
                     .width(360.dp)
@@ -147,7 +147,7 @@ class AccessibilitySemanticsComposeTest {
 
     @Test
     fun balanceAccessibilityNamesThePreferredPrimaryAmount() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             BalanceDisplay(
                 amount = AmountDisplayText(
                     primary = "\$20.00",
@@ -166,7 +166,7 @@ class AccessibilitySemanticsComposeTest {
     @Test
     fun balanceIsTappableWithoutFiatAndNamesWhereTheTapGoes() {
         var taps = 0
-        compose.setCashuContent {
+        compose.setFeltContent {
             BalanceDisplay(
                 amount = AmountDisplayText(
                     primary = "42 sat",
@@ -188,7 +188,7 @@ class AccessibilitySemanticsComposeTest {
 
     @Test
     fun hiddenBalanceReadsHiddenAndShowsNoDigits() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             BalanceDisplay(
                 amount = AmountFormatter.HiddenBalance,
                 receivedDelta = AmountFormatter.HiddenDelta,
@@ -224,7 +224,7 @@ class AccessibilitySemanticsComposeTest {
             primaryAmount = "21 sat",
             secondaryAmount = "\$0.01",
         )
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column(Modifier.width(360.dp)) {
                 TransactionRow(model = visible, onClick = {}, modifier = Modifier.testTag("visibleRow"))
                 TransactionRow(

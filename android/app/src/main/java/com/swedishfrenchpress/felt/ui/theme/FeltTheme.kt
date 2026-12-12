@@ -22,17 +22,17 @@ import com.swedishfrenchpress.felt.Core.AppTheme
 /** The theme the app's pictures are drawn in (Settings, Theme). */
 val LocalFeltTheme = compositionLocalOf { AppTheme.Blocks }
 
-object CashuTheme {
-    val colors: CashuColors
-        @Composable get() = LocalCashuColors.current
-    val spacing: CashuSpacing
-        @Composable get() = LocalCashuSpacing.current
-    val iconSizes: CashuIconSizes
-        @Composable get() = LocalCashuIconSizes.current
-    val type: CashuTypeRoles
-        @Composable get() = LocalCashuTypeRoles.current
-    val fonts: CashuFonts
-        @Composable get() = LocalCashuFonts.current
+object FeltTheme {
+    val colors: FeltColors
+        @Composable get() = LocalFeltColors.current
+    val spacing: FeltSpacing
+        @Composable get() = LocalFeltSpacing.current
+    val iconSizes: FeltIconSizes
+        @Composable get() = LocalFeltIconSizes.current
+    val type: FeltTypeRoles
+        @Composable get() = LocalFeltTypeRoles.current
+    val fonts: FeltFonts
+        @Composable get() = LocalFeltFonts.current
     val feltTheme: AppTheme
         @Composable get() = LocalFeltTheme.current
 }
@@ -60,13 +60,13 @@ internal val AppLayoutDirection: LayoutDirection = LayoutDirection.Ltr
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CashuTheme(
+fun FeltTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     theme: AppTheme = AppTheme.Blocks,
     content: @Composable () -> Unit,
 ) {
     val colorScheme = if (darkTheme) DarkInkColorScheme else LightInkColorScheme
-    val cashuColors = if (darkTheme) DarkCashuColors else LightCashuColors
+    val feltColors = if (darkTheme) DarkFeltColors else LightFeltColors
 
     // Status/navigation bar tinting. enableEdgeToEdge() makes the bars transparent;
     // here we only flip the icon-tint (light vs dark) based on background luminance.
@@ -82,20 +82,20 @@ fun CashuTheme(
         }
     }
 
-    val fonts = CashuFonts.Geist
-    val spacing = remember { CashuSpacing() }
-    val iconSizes = remember { CashuIconSizes() }
-    val typeRoles = remember(fonts) { cashuTypeRoles(fonts) }
-    val typography = remember(fonts) { cashuTypography(fonts) }
+    val fonts = FeltFonts.Geist
+    val spacing = remember { FeltSpacing() }
+    val iconSizes = remember { FeltIconSizes() }
+    val typeRoles = remember(fonts) { feltTypeRoles(fonts) }
+    val typography = remember(fonts) { feltTypography(fonts) }
     val motionScheme = remember { MotionScheme.expressive() }
     val reducedMotion = LocalReducedMotion.current ?: observeReducedMotion()
 
     CompositionLocalProvider(
-        LocalCashuColors provides cashuColors,
-        LocalCashuSpacing provides spacing,
-        LocalCashuIconSizes provides iconSizes,
-        LocalCashuFonts provides fonts,
-        LocalCashuTypeRoles provides typeRoles,
+        LocalFeltColors provides feltColors,
+        LocalFeltSpacing provides spacing,
+        LocalFeltIconSizes provides iconSizes,
+        LocalFeltFonts provides fonts,
+        LocalFeltTypeRoles provides typeRoles,
         LocalReducedMotion provides reducedMotion,
         LocalFeltTheme provides theme,
         LocalLayoutDirection provides AppLayoutDirection,
@@ -103,7 +103,7 @@ fun CashuTheme(
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
             motionScheme = motionScheme,
-            shapes = CashuShapes,
+            shapes = FeltShapes,
             typography = typography,
             content = content,
         )

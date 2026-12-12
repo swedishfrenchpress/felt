@@ -18,7 +18,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 private val SpinnerSize = 16.dp
@@ -40,11 +40,11 @@ fun OnchainDepositProgress(
     Column(
         modifier = modifier,
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
     ) {
         AmountText(
             text = amountLabel,
-            style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
+            style = FeltTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
         )

@@ -27,7 +27,7 @@ import com.swedishfrenchpress.felt.ui.components.AmountText
 import com.swedishfrenchpress.felt.ui.components.DirectionIconCircle
 import com.swedishfrenchpress.felt.ui.components.LEDGER_ROW_STACK_FONT_SCALE
 import com.swedishfrenchpress.felt.ui.components.LedgerRowLayout
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import androidx.compose.ui.platform.LocalDensity
 
 /**
@@ -60,7 +60,7 @@ fun VaultRow(
             .semantics { contentDescription = spoken.joinToString(", ") }
             .clickable(role = Role.Button, onClickLabel = "Open the vault", onClick = onClick)
             // An activity row's own padding, so the two kinds of row line up.
-            .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.comfortable),
         icon = {
             // The vault's own block, small, as its screen shows it: glass
             // filling while bitcoin moves in or out, the locked vault block
@@ -100,7 +100,7 @@ fun VaultRow(
                 Box(Modifier.clearAndSetSemantics {}) {
                     AmountText(
                         text = amountText,
-                        style = CashuTheme.type.amountRow,
+                        style = FeltTheme.type.amountRow,
                         color = MaterialTheme.colorScheme.onSurface,
                         animated = true,
                         maxLines = 1,

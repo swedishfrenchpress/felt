@@ -5,7 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -18,7 +18,7 @@ class PrimaryButtonAccessibilityComposeTest {
 
     @Test
     fun loadingButtonRetainsActionNameAndProgressState() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             PrimaryButton(
                 text = "Pay",
                 onClick = {},

@@ -49,7 +49,7 @@ struct VaultRow: View {
     @ScaledMetric(relativeTo: .body) private var bodyLineHeight: CGFloat = 22
     @ScaledMetric(relativeTo: .body) private var titleFloor: CGFloat = LedgerRowMetrics.titleFloor
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var icon: some View {
@@ -80,7 +80,7 @@ struct VaultRow: View {
                 .lineLimit(lineLimit)
             Text(Self.statusLine(status))
                 .lineLimit(1)
-                .cashuText(.metadata)
+                .feltText(.metadata)
                 .foregroundStyle(.secondary)
         }
     }
@@ -99,16 +99,16 @@ struct VaultRow: View {
                     switch display {
                     case .hidden:
                         HiddenDigitsText(role: .amountRow)
-                            .cashuText(.amountRow)
+                            .feltText(.amountRow)
                     case .shown(let text):
                         // Scales down rather than being cut short.
                         Text(text)
-                            .cashuText(.amountRow)
+                            .feltText(.amountRow)
                     }
                 }
                 // Pinned to the unscaled line box, so scaling never shrinks
                 // the row next to its neighbours.
-                .frame(height: CashuTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
+                .frame(height: FeltTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
                 .id(settings.hideBalances)
                 .transition(.opacity)
             }

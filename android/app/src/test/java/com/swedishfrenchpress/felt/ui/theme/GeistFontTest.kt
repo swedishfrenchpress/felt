@@ -140,7 +140,7 @@ class GeistFontTest {
     /**
      * Geist varies on weight alone. Without an optical-size axis nothing
      * compensates display sizes automatically, which is what makes the
-     * hand-authored [CashuTracking] table load-bearing rather than cosmetic.
+     * hand-authored [FeltTracking] table load-bearing rather than cosmetic.
      */
     @Test
     fun `Geist varies on weight only`() {
@@ -149,19 +149,19 @@ class GeistFontTest {
     }
 
     /**
-     * Pins the metrics [CashuFonts.Geist] declares. The cap-aligned unit in the
+     * Pins the metrics [FeltFonts.Geist] declares. The cap-aligned unit in the
      * amount lockup is computed from these; a drift here mis-aligns it silently.
      */
     @Test
     fun `declared metrics match the shipped faces`() {
-        assertEquals(CashuFonts.Geist.capHeightRatio, sans.capHeightRatio, 0.001f)
-        assertEquals(CashuFonts.Geist.ascentRatio, sans.ascentRatio, 0.001f)
-        assertEquals(CashuFonts.Geist.capHeightRatio, mono.capHeightRatio, 0.001f)
-        assertEquals(CashuFonts.Geist.ascentRatio, mono.ascentRatio, 0.001f)
+        assertEquals(FeltFonts.Geist.capHeightRatio, sans.capHeightRatio, 0.001f)
+        assertEquals(FeltFonts.Geist.ascentRatio, sans.ascentRatio, 0.001f)
+        assertEquals(FeltFonts.Geist.capHeightRatio, mono.capHeightRatio, 0.001f)
+        assertEquals(FeltFonts.Geist.ascentRatio, mono.ascentRatio, 0.001f)
     }
 
     /**
-     * Pins [CashuFonts.asteriskDropRatio]: how far private mode's asterisks
+     * Pins [FeltFonts.asteriskDropRatio]: how far private mode's asterisks
      * drop for their centre to meet the digits' centre (half the cap height).
      * Read from the shipped outline's default instance, which sits within a
      * hundredth of an em of the weights amounts use, so a face whose `*` sits
@@ -170,18 +170,18 @@ class GeistFontTest {
     @Test
     fun `declared asterisk drop matches the shipped face`() {
         val drop = sans.glyphMidRatio('*') - sans.capHeightRatio / 2f
-        assertEquals(CashuFonts.Geist.asteriskDropRatio, drop, 0.01f)
+        assertEquals(FeltFonts.Geist.asteriskDropRatio, drop, 0.01f)
     }
 
     /**
      * Records the finding that settled the tracking question: Geist and Roboto
      * are metrically near-identical, so Material's Roboto-tuned reading
      * tracking transfers unchanged instead of needing a Geist-specific table.
-     * If a future release moves these, revisit [CashuTracking.Geist].
+     * If a future release moves these, revisit [FeltTracking.Geist].
      */
     @Test
     fun `Geist stays metrically interchangeable with Roboto`() {
-        assertEquals(CashuFonts.System.capHeightRatio, sans.capHeightRatio, 0.005f)
+        assertEquals(FeltFonts.System.capHeightRatio, sans.capHeightRatio, 0.005f)
         assertEquals(0.528f, sans.xHeightRatio, 0.005f)
     }
 }

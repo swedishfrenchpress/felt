@@ -329,7 +329,7 @@ struct SendView: View {
         .background {
             // Two of the address's groups, set as the address is, to measure.
             Text(verbatim: "0000 0000")
-                .cashuText(.monoBody)
+                .feltText(.monoBody)
                 .fixedSize()
                 .hidden()
                 .accessibilityHidden(true)

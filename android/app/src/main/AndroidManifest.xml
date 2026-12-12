@@ -22,7 +22,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
-        android:theme="@style/Theme.CashuWallet">
+        android:theme="@style/Theme.Felt">
 
         <!-- Text size, bold text, display size, window resizes, and light/dark
              uiMode reach Compose as a configuration update instead of recreating
@@ -36,7 +36,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
-            android:theme="@style/Theme.CashuWallet.Splash">
+            android:theme="@style/Theme.Felt.Splash">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />

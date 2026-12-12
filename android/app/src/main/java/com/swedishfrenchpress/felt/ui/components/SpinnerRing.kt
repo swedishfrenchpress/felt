@@ -19,7 +19,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 private val SpinnerRingSize = 40.dp
@@ -31,7 +31,7 @@ private const val SpinnerSweepDegrees = 324f
 /**
  * The processing spinner shared by every pay flow — a Canvas port of the iOS
  * `SpinnerRing` (AuthorizingOverlay.swift): a trimmed circle stroke with round
- * caps rotating once per [CashuMotion.SpinnerPeriodMs], linear, forever.
+ * caps rotating once per [FeltMotion.SpinnerPeriodMs], linear, forever.
  *
  * Under reduce-motion the custom loop is replaced by the platform
  * [CircularProgressIndicator], mirroring the iOS fallback to a plain
@@ -57,7 +57,7 @@ fun SpinnerRing(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(CashuMotion.SpinnerPeriodMs, easing = LinearEasing),
+            animation = tween(FeltMotion.SpinnerPeriodMs, easing = LinearEasing),
         ),
         label = "spinner-ring-rotation",
     )

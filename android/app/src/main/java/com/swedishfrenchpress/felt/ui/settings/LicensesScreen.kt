@@ -27,7 +27,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.swedishfrenchpress.felt.R
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * Third-party notices.
@@ -71,7 +71,7 @@ fun LicensesScreen(
                 .fillMaxSize()
                 .padding(innerPadding)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = CashuTheme.spacing.comfortable),
+                .padding(horizontal = FeltTheme.spacing.comfortable),
         ) {
             SectionHeader("Geist")
             Text(
@@ -85,9 +85,9 @@ fun LicensesScreen(
                 // The licence is a legal text, not prose the reader is being
                 // invited into: set it small, quiet, and monospaced so it is
                 // legible and unmistakably not app copy.
-                style = CashuTheme.type.monoCaption,
+                style = FeltTheme.type.monoCaption,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = CashuTheme.spacing.comfortable),
+                modifier = Modifier.padding(vertical = FeltTheme.spacing.comfortable),
             )
         }
     }

@@ -34,7 +34,7 @@ android {
             ?.takeIf { it.isNotEmpty() }
             ?: "https://github.com/swedishfrenchpress/felt/releases/latest/download/android-update.json"
         buildConfigField("String", "UPDATE_MANIFEST_URL", "\"$updateManifestUrl\"")
-        testInstrumentationRunner = "com.swedishfrenchpress.felt.test.CashuUiTestRunner"
+        testInstrumentationRunner = "com.swedishfrenchpress.felt.test.FeltUiTestRunner"
         testInstrumentationRunnerArguments["clearPackageData"] = "true"
         testInstrumentationRunnerArguments["useTestStorageService"] = "true"
         vectorDrawables {

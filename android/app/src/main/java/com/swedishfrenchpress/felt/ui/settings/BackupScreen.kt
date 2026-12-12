@@ -55,7 +55,7 @@ import com.swedishfrenchpress.felt.ui.components.SheetHeader
 import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.security.rememberWalletAuthenticationLauncher
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -81,7 +81,7 @@ fun BackupSeedSheet(
     val textMeasurer = rememberTextMeasurer()
     val minimumWordWidth = with(LocalDensity.current) {
         textMeasurer.measure("12. " + "m".repeat(maxOf(8, words.maxOfOrNull { it.length } ?: 8)), wordStyle).size.width.toDp()
-    } + CashuTheme.spacing.default * 2
+    } + FeltTheme.spacing.default * 2
     val revealedText = remember(words) { words.joinToString(" ") }
 
     val haptics = LocalHapticFeedback.current
@@ -116,7 +116,7 @@ fun BackupSeedSheet(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { SheetGrabber() },
-        scrimColor = CashuTheme.colors.sheetScrim,
+        scrimColor = FeltTheme.colors.sheetScrim,
         properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
@@ -128,8 +128,8 @@ fun BackupSeedSheet(
                 modifier = Modifier
                     .navigationBarsPadding()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(bottom = CashuTheme.spacing.section)
+                    .padding(horizontal = FeltTheme.spacing.comfortable)
+                    .padding(bottom = FeltTheme.spacing.section)
                     .then(
                         if (reduceMotion) {
                             Modifier
@@ -137,7 +137,7 @@ fun BackupSeedSheet(
                             Modifier.animateContentSize(animationSpec = contentSizeSpec)
                         },
                     ),
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+                verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
             ) {
                 SheetHeader(title = "Backup Wallet")
 
@@ -167,8 +167,8 @@ fun BackupSeedSheet(
                 ) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = minimumWordWidth),
-                        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
-                        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+                        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
+                        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
                         modifier = Modifier
                             .fillMaxWidth()
                             .heightIn(max = 260.dp),
@@ -186,7 +186,7 @@ fun BackupSeedSheet(
                                         color = MaterialTheme.colorScheme.surfaceContainer,
                                         shape = MaterialTheme.shapes.medium,
                                     )
-                                    .padding(CashuTheme.spacing.default),
+                                    .padding(FeltTheme.spacing.default),
                             )
                         }
                     }

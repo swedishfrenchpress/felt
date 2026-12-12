@@ -30,7 +30,7 @@ import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.restore.WalletScanPhase
 import com.swedishfrenchpress.felt.ui.restore.WalletScanStep
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import kotlinx.coroutines.CancellationException
 
 /** Rescan wallet, in words. */

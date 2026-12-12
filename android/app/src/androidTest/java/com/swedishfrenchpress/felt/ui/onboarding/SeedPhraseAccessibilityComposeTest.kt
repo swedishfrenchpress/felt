@@ -31,7 +31,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -130,7 +130,7 @@ class SeedPhraseAccessibilityComposeTest {
     @Test
     fun reenteringTheStageHidesThePhraseAgain() {
         val onStage = mutableStateOf(true)
-        compose.setCashuContent {
+        compose.setFeltContent {
             if (onStage.value) {
                 ShowMnemonicStageContent(mnemonic = words.joinToString(" "), onBack = {})
             } else {
@@ -182,7 +182,7 @@ class SeedPhraseAccessibilityComposeTest {
     @Test
     fun narrowLargeTextShowsEveryRecoveryWordWhole() {
         val longWords = List(12) { "abstract" }
-        compose.setCashuContent(fontScale = 2f) {
+        compose.setFeltContent(fontScale = 2f) {
             Box(Modifier.width(280.dp).verticalScroll(rememberScrollState())) {
                 SeedPhraseReveal(words = longWords, revealed = true, onToggle = {})
             }
@@ -206,7 +206,7 @@ class SeedPhraseAccessibilityComposeTest {
     }
 
     private fun setSeedPhraseContent() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             var revealed by remember { mutableStateOf(false) }
             SeedPhraseReveal(
                 words = words,

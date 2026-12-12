@@ -102,7 +102,7 @@ import com.swedishfrenchpress.felt.ui.send.EnterAddressSheet
 import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.send.asSendWallet
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.update.AppUpdateSheet
 import com.swedishfrenchpress.felt.ui.vault.KeepAwakeWhileVaultSearches
@@ -122,7 +122,7 @@ import com.swedishfrenchpress.felt.ui.vault.VaultCatalogPage
  * that page, for typing an address ([WalletFlowSheetHost]).
  */
 @Composable
-fun CashuApp(
+fun FeltApp(
     containerFlow: StateFlow<AppContainer?>,
     /** Debug builds only: a page of made-up screens to show in the app's place. */
     debugCatalog: StateFlow<String?>? = null,
@@ -140,7 +140,7 @@ fun CashuApp(
     val appearance = settingsState?.appearance
     val feltTheme = settingsState?.theme ?: com.swedishfrenchpress.felt.Core.AppTheme.Blocks
     SystemNightMode(appearance)
-    CashuTheme(
+    FeltTheme(
         darkTheme = appearance?.isDark ?: isSystemInDarkTheme(),
         theme = feltTheme,
     ) {
@@ -166,7 +166,7 @@ fun CashuApp(
                         onClose = onCloseDebugCatalog,
                     )
                 } else {
-                    CashuAppContent(container = checkNotNull(container))
+                    FeltAppContent(container = checkNotNull(container))
                 }
                 if (BuildConfig.DEBUG && CatalogDataStore.active && container != null) {
                     val current = checkNotNull(container)
@@ -217,7 +217,7 @@ private fun SystemNightMode(appearance: AppAppearance?) {
 }
 
 @Composable
-private fun CashuAppContent(container: AppContainer) {
+private fun FeltAppContent(container: AppContainer) {
     val walletState by container.walletManager.state.collectAsState()
     val settings by container.settingsManager.state.collectAsState()
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -605,7 +605,7 @@ private fun LoadingScreen() {
                     progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             LoadingIndicator()
             Text(

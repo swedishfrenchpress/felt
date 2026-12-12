@@ -70,8 +70,8 @@ import com.swedishfrenchpress.felt.ui.blocks.SecretsGrid
 import com.swedishfrenchpress.felt.ui.components.bitcoinAmountText
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
@@ -105,7 +105,7 @@ internal fun MaxCapsule(
     val pressScale by rememberPressScale(interactionSource)
     val ink by animateFloatAsState(
         targetValue = if (isOn) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.inkFlip(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.inkFlip(),
         label = "max-ink",
     )
     val full = MaterialTheme.colorScheme.onSurface
@@ -158,7 +158,7 @@ internal fun MaxCapsule(
                 }
                 .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
         ) {
             Text(text = "Max", style = style.copy(fontWeight = FontWeight.SemiBold), color = words, maxLines = 1)
             if (detail != null) {
@@ -223,7 +223,7 @@ internal fun FeeSpeedTiles(
     // tile it chose read as unsure of it. Read only where the fill is drawn.
     val place = animateFloatAsState(
         targetValue = FeeSpeed.entries.indexOf(selected).toFloat(),
-        animationSpec = if (reduceMotion) snap() else CashuMotion.smooth(0.25),
+        animationSpec = if (reduceMotion) snap() else FeltMotion.smooth(0.25),
         label = "fee-speed-choice",
     )
     val group = modifier
@@ -341,9 +341,9 @@ private fun FeeSpeedTile(
     }
     if (stacked) {
         Row(
-            modifier = shell.padding(horizontal = CashuTheme.spacing.comfortable),
+            modifier = shell.padding(horizontal = FeltTheme.spacing.comfortable),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(speed.title, style = titleStyle, color = ink)
@@ -353,7 +353,7 @@ private fun FeeSpeedTile(
         }
     } else {
         Column(
-            modifier = shell.padding(horizontal = CashuTheme.spacing.micro),
+            modifier = shell.padding(horizontal = FeltTheme.spacing.micro),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Text(
@@ -482,11 +482,11 @@ internal fun SendStatusBlock(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
     ) {
         Crossfade(
             targetState = pictureKey,
-            animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.reflow(),
+            animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.reflow(),
             label = "send-status-picture",
         ) { picture ->
             Box(Modifier.size(StatusPictureSize), contentAlignment = Alignment.Center) {
@@ -503,7 +503,7 @@ internal fun SendStatusBlock(
                     )
                     2 -> StatusGlyph(failed = true, tint = MaterialTheme.colorScheme.error)
                     // It has not failed, so it wears the pending clock.
-                    else -> StatusGlyph(failed = false, tint = CashuTheme.colors.pending)
+                    else -> StatusGlyph(failed = false, tint = FeltTheme.colors.pending)
                 }
             }
         }
@@ -512,7 +512,7 @@ internal fun SendStatusBlock(
                 .fillMaxWidth()
                 .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
         ) {
             // Faded through, not crossed: "Sending" is gone before "Bitcoin
             // sent" comes in.
@@ -526,12 +526,12 @@ internal fun SendStatusBlock(
                     text = shown,
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = if (landed && shown == SendCopy.ConfirmedTitle) {
-                        CashuTheme.colors.received
+                        FeltTheme.colors.received
                     } else {
                         MaterialTheme.colorScheme.onSurface
                     },
                     textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = CashuTheme.spacing.page),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = FeltTheme.spacing.page),
                 )
             }
             AnimatedContent(
@@ -544,7 +544,7 @@ internal fun SendStatusBlock(
                 Text(
                     text = shown.text.ifEmpty { " " },
                     style = MaterialTheme.typography.bodyMedium.withMonoDigits(),
-                    color = if (shown.late) CashuTheme.colors.cautionText else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (shown.late) FeltTheme.colors.cautionText else MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
                 )
@@ -663,7 +663,7 @@ internal fun SendFactsLine(fee: String, total: String, modifier: Modifier = Modi
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
             ) {
                 facts.forEach { fact(it) }
             }

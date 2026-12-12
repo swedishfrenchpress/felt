@@ -59,7 +59,7 @@ import org.junit.runner.RunWith
  *     -e bombadilSeed 42 \
  *     -e bombadilSteps 120 \
  *     -e bombadilRegtestSeed "word1-word2-..." \
- *     com.swedishfrenchpress.felt.debug.test/com.swedishfrenchpress.felt.test.CashuUiTestRunner
+ *     com.swedishfrenchpress.felt.debug.test/com.swedishfrenchpress.felt.test.FeltUiTestRunner
  */
 @FullOnly
 @RunWith(AndroidJUnit4::class)

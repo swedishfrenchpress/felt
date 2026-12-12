@@ -20,7 +20,7 @@ import com.swedishfrenchpress.felt.Core.Vault.EspressoCheck
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.EspressoIndex
 import com.swedishfrenchpress.felt.Core.Vault.EspressoOutcome
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
 
 // Espresso's check in each of its states (DESIGN.md, "Espresso's check"),
@@ -160,7 +160,7 @@ fun espressoFailedScreenshot() {
 
 @Composable
 private fun Frame(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.padding(20.dp),

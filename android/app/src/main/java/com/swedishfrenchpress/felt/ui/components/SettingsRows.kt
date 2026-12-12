@@ -36,7 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * Settings rows, set as the iPhone's are (iOS `SettingsView.settingsRow`):
@@ -80,7 +80,7 @@ fun NavRow(
         subtitleLarge = stacksTrailingValue,
     ) {
         if (loading) {
-            LoadingIndicator(modifier = Modifier.size(CashuTheme.spacing.loose))
+            LoadingIndicator(modifier = Modifier.size(FeltTheme.spacing.loose))
         } else {
             if (trailingValue != null && !stacksTrailingValue) {
                 Text(
@@ -88,7 +88,7 @@ fun NavRow(
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(Modifier.width(CashuTheme.spacing.tight))
+                Spacer(Modifier.width(FeltTheme.spacing.tight))
             }
             when {
                 opensSheet -> Icon(
@@ -187,7 +187,7 @@ private fun SettingsRowShell(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CashuTheme.spacing.loose, vertical = 13.dp),
+            .padding(horizontal = FeltTheme.spacing.loose, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingIcon != null) {
@@ -212,7 +212,7 @@ private fun SettingsRowShell(
                 )
             }
         }
-        Spacer(Modifier.width(CashuTheme.spacing.snug))
+        Spacer(Modifier.width(FeltTheme.spacing.snug))
         Row(verticalAlignment = Alignment.CenterVertically) { trailing() }
     }
 }

@@ -290,7 +290,7 @@ struct HistoryView: View {
 
     private func sectionHeader(_ title: String) -> some View {
         Text(title)
-            .cashuText(.overline)
+            .feltText(.overline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 4)

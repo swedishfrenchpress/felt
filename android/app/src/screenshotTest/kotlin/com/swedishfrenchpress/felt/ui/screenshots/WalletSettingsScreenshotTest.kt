@@ -23,7 +23,7 @@ import com.swedishfrenchpress.felt.ui.restore.WalletScanPhase
 import com.swedishfrenchpress.felt.ui.restore.WalletScanStep
 import com.swedishfrenchpress.felt.ui.settings.RescanCopy
 import com.swedishfrenchpress.felt.ui.settings.ServerSavedLine
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // The wallet and Settings as iOS has them: Rescan wallet's search, the
 // Server screen's "Saved", a refused seed phrase's titled notice, and the
@@ -100,7 +100,7 @@ fun receivePlaceholderScreenshot() {
 
 @Composable
 private fun ScanFrame(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()

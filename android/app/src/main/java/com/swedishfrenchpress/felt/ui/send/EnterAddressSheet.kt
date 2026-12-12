@@ -39,14 +39,14 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParse
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinRequestParser
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.ui.components.CashuTextField
+import com.swedishfrenchpress.felt.ui.components.FeltTextField
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNoticeHost
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.SheetHeader
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import kotlinx.coroutines.delay
 
@@ -159,18 +159,18 @@ internal fun EnterAddressFace(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
+            .padding(horizontal = FeltTheme.spacing.comfortable)
             .navigationBarsPadding()
             .imePadding()
             .verticalScroll(rememberScrollState()),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        CashuTextField(
+        FeltTextField(
             value = destination,
             onValueChange = onDestinationChange,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = CashuTheme.spacing.default)
+                .padding(vertical = FeltTheme.spacing.default)
                 .focusRequester(focusRequester)
                 .testTag(UiTestTags.SendDestination),
             placeholder = "Bitcoin address",
@@ -209,7 +209,7 @@ internal fun EnterAddressFace(
         InlineNoticeHost(
             text = inputHint,
             severity = NoticeSeverity.Caution,
-            contentModifier = Modifier.padding(top = CashuTheme.spacing.default),
+            contentModifier = Modifier.padding(top = FeltTheme.spacing.default),
             reservesLine = true,
         )
     }

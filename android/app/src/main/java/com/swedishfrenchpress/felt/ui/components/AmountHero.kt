@@ -30,8 +30,8 @@ import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.AmountUnitScale
 import com.swedishfrenchpress.felt.ui.theme.BitcoinSymbol
-import com.swedishfrenchpress.felt.ui.theme.CashuFonts
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltFonts
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.asSubordinateUnit
 import com.swedishfrenchpress.felt.ui.theme.oneStepDown
 import com.swedishfrenchpress.felt.ui.theme.scaledBy
@@ -100,8 +100,8 @@ fun AmountHero(
     alignment: Alignment.Horizontal = Alignment.CenterHorizontally,
 ) {
     val leading = alignment == Alignment.Start
-    val role = CashuTheme.type.amount(scale)
-    val fonts = CashuTheme.fonts
+    val role = FeltTheme.type.amount(scale)
+    val fonts = FeltTheme.fonts
     val unitInk = MaterialTheme.colorScheme.onSurfaceVariant
     val measurer = rememberTextMeasurer()
     BoxWithConstraints(
@@ -186,7 +186,7 @@ const val AmountHeroMinScale = 0.15f
 /** The height an [AmountHero] occupies, for parents that must pre-reserve it. */
 @Composable
 fun amountHeroHeight(scale: AmountScale): Dp =
-    with(LocalDensity.current) { CashuTheme.type.amount(scale).lineHeight.toDp() }
+    with(LocalDensity.current) { FeltTheme.type.amount(scale).lineHeight.toDp() }
 
 /**
  * Composes the value and its unit into a single styled string.
@@ -195,7 +195,7 @@ fun amountHeroHeight(scale: AmountScale): Dp =
  * the digits are unmistakably the subject. At parity the unit occupies roughly a
  * third of the lockup while carrying none of the information.
  */
-private fun lockup(parts: AmountParts, style: TextStyle, fonts: CashuFonts, secondary: Color): AnnotatedString {
+private fun lockup(parts: AmountParts, style: TextStyle, fonts: FeltFonts, secondary: Color): AnnotatedString {
     val unitStyle = style.asSubordinateUnit()
 
     // Center the unit beside the digits. Compose applies this shift against

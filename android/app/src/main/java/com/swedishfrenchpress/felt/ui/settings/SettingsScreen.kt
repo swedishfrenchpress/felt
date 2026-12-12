@@ -68,8 +68,8 @@ import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import kotlinx.coroutines.launch
@@ -137,7 +137,7 @@ fun SettingsScreen(
         targetValue = if (sheetBackdropVisible && !reducedMotion) 2.dp else 0.dp,
         animationSpec = tween(
             durationMillis = if (sheetBackdropVisible) 180 else 30,
-            easing = CashuMotion.StrongEaseOut,
+            easing = FeltMotion.StrongEaseOut,
         ),
         label = "settings-sheet-backdrop-blur",
     )
@@ -316,7 +316,7 @@ internal fun SettingsList(
             .then(modifier)
             .testTag(UiTestTags.SettingsList),
         // Generous bottom inset so the footer clears the navigation bar.
-        contentPadding = PaddingValues(bottom = CashuTheme.spacing.section + CashuTheme.spacing.snug),
+        contentPadding = PaddingValues(bottom = FeltTheme.spacing.section + FeltTheme.spacing.snug),
     ) {
         item("display-header") { SectionHeader("Display", contentPadding = SettingsHeaderPadding(top = 25.dp)) }
         item("theme") {
@@ -453,7 +453,7 @@ internal fun SettingsList(
         }
 
         item("footer") {
-            Spacer(Modifier.height(CashuTheme.spacing.section))
+            Spacer(Modifier.height(FeltTheme.spacing.section))
             Text(
                 text = "felt ${BuildConfig.VERSION_NAME}",
                 style = MaterialTheme.typography.bodySmall,

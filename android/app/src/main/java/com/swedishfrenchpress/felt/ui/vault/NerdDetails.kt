@@ -62,8 +62,8 @@ import com.swedishfrenchpress.felt.ui.blocks.foundColor
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.Core.AppTheme
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
@@ -95,7 +95,7 @@ internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable Col
     }
     val reduceMotion = rememberReducedMotion()
     val rise = with(LocalDensity.current) { 8.dp.roundToPx() }
-    val spec = CashuMotion.DisclosureMs
+    val spec = FeltMotion.DisclosureMs
 
     Column(modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -107,17 +107,17 @@ internal fun NerdDetails(modifier: Modifier = Modifier, content: @Composable Col
         AnimatedVisibility(
             visible = isOn,
             enter = if (reduceMotion) {
-                fadeIn(CashuMotion.reducedFade())
+                fadeIn(FeltMotion.reducedFade())
             } else {
-                fadeIn(tween(spec, easing = CashuMotion.StrongEaseOut)) +
-                    slideInVertically(tween(spec, easing = CashuMotion.StrongEaseOut)) { rise } +
-                    expandVertically(tween(spec, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Top)
+                fadeIn(tween(spec, easing = FeltMotion.StrongEaseOut)) +
+                    slideInVertically(tween(spec, easing = FeltMotion.StrongEaseOut)) { rise } +
+                    expandVertically(tween(spec, easing = FeltMotion.StrongEaseOut), expandFrom = Alignment.Top)
             },
             exit = if (reduceMotion) {
-                fadeOut(CashuMotion.reducedFade())
+                fadeOut(FeltMotion.reducedFade())
             } else {
-                fadeOut(tween(160, easing = CashuMotion.StrongEaseOut)) +
-                    shrinkVertically(tween(spec, easing = CashuMotion.StrongEaseOut), shrinkTowards = Alignment.Top)
+                fadeOut(tween(160, easing = FeltMotion.StrongEaseOut)) +
+                    shrinkVertically(tween(spec, easing = FeltMotion.StrongEaseOut), shrinkTowards = Alignment.Top)
             },
         ) {
             Column(Modifier.fillMaxWidth(), content = content)
@@ -157,7 +157,7 @@ private val ScrambleDelays = listOf(20, 70, 0, 50, 30, 80, 10, 60, 40)
  */
 @Composable
 internal fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val found = theme.foundColor(tones)
     val ink = MaterialTheme.colorScheme.onSurface
@@ -189,12 +189,12 @@ internal fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
 
     val trackColor by animateColorAsState(
         if (isOn) found else ink.copy(alpha = 0.14f),
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else quietSpec(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else quietSpec(),
         label = "nerd-track",
     )
     val knob by animateDpAsState(
         if (isOn) 16.dp else 0.dp,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else quietSpec(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else quietSpec(),
         label = "nerd-knob",
     )
 

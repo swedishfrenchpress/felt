@@ -31,11 +31,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -65,10 +65,10 @@ fun VaultShortfallSheet(
         enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
     )
     val dismissAction = rememberSheetDismissAction(sheetState)
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = CashuTheme.colors.compactSheetContainer,
+        containerColor = FeltTheme.colors.compactSheetContainer,
     ) {
         CompactSheetContent {
             VaultShortfallContent(

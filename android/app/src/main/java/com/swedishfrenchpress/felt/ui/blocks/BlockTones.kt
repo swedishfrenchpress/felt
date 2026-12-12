@@ -10,7 +10,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * The colours felt's blocks are drawn in: the iPhone's system greys for the
@@ -50,7 +50,7 @@ internal fun Color.mix(other: Color, by: Float): Color = lerp(this, other, by)
 @Composable
 internal fun rememberBlockTones(): BlockTones {
     val scheme = MaterialTheme.colorScheme
-    val green = CashuTheme.colors.received
+    val green = FeltTheme.colors.received
     return remember(scheme, green) {
         BlockTones(
             dark = scheme.background.luminance() < 0.5f,

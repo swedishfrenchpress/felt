@@ -108,7 +108,7 @@ private struct BlockConfirmationContent: View {
 
     private var title: some View {
         Text(model.title)
-            .cashuText(.title3)
+            .feltText(.title3)
             .fontWeight(.semibold)
             .multilineTextAlignment(.center)
             .lineLimit(1)
@@ -236,7 +236,7 @@ private struct BlockColumn: View {
             // modifier wins, and a height must shrink before it is cut.
             .lineLimit(1)
             .minimumScaleFactor(0.5)
-            .cashuText(.metadata)
+            .feltText(.metadata)
             .monospacedDigit()
             // A block's words are drawn on a column as wide as the block:
             // past the largest standard size a height would be cut to

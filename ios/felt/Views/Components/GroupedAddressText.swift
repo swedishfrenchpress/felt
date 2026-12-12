@@ -15,7 +15,7 @@ struct GroupedAddressText: View {
     var readingStart: Date? = nil
     /// The mono role the address is set in: the display size under a code,
     /// a smaller one where it sits beside the recipient's mark on the Send tab.
-    var role: CashuTextRole = .monoDisplay
+    var role: FeltTextRole = .monoDisplay
 
     static let groupSize = 4
     /// Groups per line, widest first. The first that fits the width is used.
@@ -46,7 +46,7 @@ struct GroupedAddressText: View {
                     } ?? 0
                 }
                 line(rows[row], lifts: lifts)
-                    .cashuText(role)
+                    .feltText(role)
                     .background(alignment: .topLeading) {
                         if lifts.contains(where: { $0 > 0 }) {
                             highlights(rows[row], lifts: lifts)

@@ -926,7 +926,7 @@ struct SettingsSectionGroup<Content: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             if let title {
                 Text(title)
-                    .cashuText(.overline)
+                    .feltText(.overline)
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 4)
                     .padding(.top, 16)

@@ -6,7 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import com.swedishfrenchpress.felt.Core.WalletStartupFailure
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * A saved wallet that could not be opened, said where the person is, with
@@ -23,7 +23,7 @@ internal fun WalletStartupFailureNotice(
 ) {
     Column(
         modifier = modifier,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         InlineNotice(text = failure.message, severity = NoticeSeverity.Error)
         PrimaryButton(

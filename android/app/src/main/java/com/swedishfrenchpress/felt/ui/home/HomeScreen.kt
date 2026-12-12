@@ -81,7 +81,7 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 
 internal const val PREPARING_WALLET_LABEL = "Preparing wallet…"
@@ -188,8 +188,8 @@ fun HomeScreen(
                 retryTestTag = UiTestTags.WalletRetryStartup.takeUnless { measured },
                 modifier = Modifier
                     .then(if (measured) Modifier else Modifier.testTag(UiTestTags.WalletErrorNotice))
-                    .padding(horizontal = CashuTheme.spacing.loose)
-                    .padding(top = CashuTheme.spacing.snug),
+                    .padding(horizontal = FeltTheme.spacing.loose)
+                    .padding(top = FeltTheme.spacing.snug),
             )
         }
     }
@@ -313,8 +313,8 @@ fun HomeScreen(
                     .scrollEdgeFade(top = pinnedTopDp),
                 contentPadding = PaddingValues(
                     // iOS's 8 above the vault.
-                    top = pinnedTopDp + CashuTheme.spacing.snug,
-                    bottom = CashuTheme.spacing.section,
+                    top = pinnedTopDp + FeltTheme.spacing.snug,
+                    bottom = FeltTheme.spacing.section,
                 ),
             ) {
                 // Always the list's first item, empty until the wallet is
@@ -328,7 +328,7 @@ fun HomeScreen(
                     // the rows under it slid down on a cold start.
                     item(key = "section-header", contentType = "section-header") {
                         // 8 above it, as iOS's recent list has.
-                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem().padding(top = CashuTheme.spacing.snug))
+                        SectionHeader(text = "Recent activity", modifier = Modifier.animateItem().padding(top = FeltTheme.spacing.snug))
                     }
                 }
                 if (recentTransactions.isEmpty()) {
@@ -336,7 +336,7 @@ fun HomeScreen(
                         // Centered in the region below the pinned header,
                         // sized from the measured header, not a hardcoded height.
                         val emptyHeight =
-                            (viewportHeight - pinnedTopDp - vaultSectionDp - CashuTheme.spacing.section)
+                            (viewportHeight - pinnedTopDp - vaultSectionDp - FeltTheme.spacing.section)
                                 .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
                         Box(
                             // Fades out as a wallet's first row fades in.
@@ -350,7 +350,7 @@ fun HomeScreen(
                                 NewestBlocksStrip(
                                     blocks = walletState.recentBlocks,
                                     network = walletState.network,
-                                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.snug),
+                                    modifier = Modifier.padding(horizontal = FeltTheme.spacing.snug),
                                 )
                             }
                             // Until the wallet's history has been read the
@@ -401,7 +401,7 @@ fun HomeScreen(
                                 // instead of snapping ahead of them.
                                 .animateItem()
                                 .fillMaxWidth()
-                                .padding(top = CashuTheme.spacing.snug),
+                                .padding(top = FeltTheme.spacing.snug),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
                         ) {
@@ -453,8 +453,8 @@ private fun PinnedTop(
             .background(MaterialTheme.colorScheme.background)
             .pointerInput(Unit) { detectTapGestures {} }
             .statusBarsPadding()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(bottom = CashuTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.comfortable)
+            .padding(bottom = FeltTheme.spacing.comfortable),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         // Wallet-level navigation affordances: settings on the leading edge,

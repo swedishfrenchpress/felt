@@ -65,7 +65,7 @@ import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SecondaryButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.morphBlur
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 // ---------------------------------------------------------------------------
@@ -220,7 +220,7 @@ fun OnboardingChassis(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = HeaderPadding)
-                        .padding(top = CashuTheme.spacing.comfortable),
+                        .padding(top = FeltTheme.spacing.comfortable),
                 ) {
                     shown()
                 }
@@ -239,7 +239,7 @@ fun OnboardingChassis(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = CtaPadding)
-                .padding(top = CashuTheme.spacing.comfortable)
+                .padding(top = FeltTheme.spacing.comfortable)
                 .padding(bottom = BottomPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -247,8 +247,8 @@ fun OnboardingChassis(
             // absent actions contribute zero height and the stack hugs the
             // bottom (design review 2026-08-05 — no reserved slots).
             ChassisSlot(model.primary, topPadding = 0.dp)
-            ChassisSlot(model.secondary, topPadding = CashuTheme.spacing.snug)
-            ChassisSlot(model.tertiary, topPadding = CashuTheme.spacing.snug)
+            ChassisSlot(model.secondary, topPadding = FeltTheme.spacing.snug)
+            ChassisSlot(model.tertiary, topPadding = FeltTheme.spacing.snug)
         }
     }
 }
@@ -437,7 +437,7 @@ fun OnboardingStepHeader(
             .fillMaxWidth()
             .padding(horizontal = HeaderPadding),
         horizontalAlignment = if (centered) Alignment.CenterHorizontally else Alignment.Start,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         Text(
             text = title,

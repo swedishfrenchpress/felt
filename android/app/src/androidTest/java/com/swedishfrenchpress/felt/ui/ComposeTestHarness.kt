@@ -5,9 +5,9 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.ComposeContentTestRule
 import androidx.compose.ui.unit.Density
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
-fun ComposeContentTestRule.setCashuContent(
+fun ComposeContentTestRule.setFeltContent(
     darkTheme: Boolean = false,
     fontScale: Float = 1f,
     content: @Composable () -> Unit,
@@ -17,7 +17,7 @@ fun ComposeContentTestRule.setCashuContent(
         CompositionLocalProvider(
             LocalDensity provides Density(density = density.density, fontScale = fontScale),
         ) {
-            CashuTheme(darkTheme = darkTheme, content = content)
+            FeltTheme(darkTheme = darkTheme, content = content)
         }
     }
 }

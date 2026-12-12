@@ -51,11 +51,11 @@ import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
 import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.navigation.CashuNavHost
+import com.swedishfrenchpress.felt.ui.navigation.FeltNavHost
 import com.swedishfrenchpress.felt.ui.navigation.Routes
 import com.swedishfrenchpress.felt.ui.navigation.TopTab
 import com.swedishfrenchpress.felt.ui.navigation.navigateToTab
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 @Composable
 internal fun WalletScaffold(
@@ -94,7 +94,7 @@ internal fun WalletScaffold(
                     ),
                 ) { it } + fadeOut(quietSpec()),
             ) {
-                CashuNavigationBar(
+                FeltNavigationBar(
                     selected = selectedTab ?: TopTab.Home,
                     onSelect = { tab ->
                         if (selectedTab == null && tab == TopTab.Home) {
@@ -107,7 +107,7 @@ internal fun WalletScaffold(
             }
         },
     ) { padding ->
-        CashuNavHost(
+        FeltNavHost(
             navController = navController,
             container = container,
             contentPadding = padding,
@@ -133,7 +133,7 @@ internal fun WalletScaffold(
  * content description, since the bar shows no text.
  */
 @Composable
-private fun CashuNavigationBar(
+private fun FeltNavigationBar(
     selected: TopTab,
     onSelect: (TopTab) -> Unit,
 ) {

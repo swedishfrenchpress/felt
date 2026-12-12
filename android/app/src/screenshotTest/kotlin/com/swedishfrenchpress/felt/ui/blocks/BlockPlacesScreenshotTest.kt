@@ -32,7 +32,7 @@ import com.swedishfrenchpress.felt.ui.receive.receiveStory
 import com.swedishfrenchpress.felt.ui.send.SendFactsLine
 import com.swedishfrenchpress.felt.ui.send.SendStatusBlock
 import com.swedishfrenchpress.felt.ui.send.SendStatusPhase
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
 import com.swedishfrenchpress.felt.Core.Vault.VaultShortfall
 import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
@@ -384,8 +384,8 @@ fun vaultFinishEspressoScreenshot() {
 /** A sheet's body, at the top of the compact sheet's surface. */
 @Composable
 private fun Sheet(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
-        Surface(modifier = Modifier.fillMaxSize(), color = CashuTheme.colors.compactSheetContainer) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
+        Surface(modifier = Modifier.fillMaxSize(), color = FeltTheme.colors.compactSheetContainer) {
             Box(modifier = Modifier.fillMaxSize().padding(top = 16.dp), contentAlignment = Alignment.TopCenter) { content() }
         }
     }
@@ -393,7 +393,7 @@ private fun Sheet(content: @Composable () -> Unit) {
 
 @Composable
 private fun Frame(padded: Boolean = true, content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Box(
                 modifier = Modifier.fillMaxSize().padding(if (padded) 16.dp else 0.dp),

@@ -47,7 +47,7 @@ struct TransactionRowView: View {
                 // every row stays horizontal: slack gives way first, then the
                 // title truncates down to the scaled `titleFloor` while long
                 // timestamps use their short form, and finally the amount
-                // scales down to `CashuTextRole.rowScaleFloor`.
+                // scales down to `FeltTextRole.rowScaleFloor`.
                 if typeSize.isAccessibilitySize {
                     stackedRow(title, subtitleFull, subtitleShort, move: move)
                 } else {

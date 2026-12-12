@@ -93,8 +93,8 @@ import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.components.rememberCopyReadingState
 import com.swedishfrenchpress.felt.ui.components.shareText
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -302,7 +302,7 @@ fun ReceiveScreen(
     /*
      * Copies the full address. The copy reading confirms it: one pass through
      * the code and the address, with a faint tick for each group
-     * (`CashuMotion.CopyReading`), and the Copy button says Copied. A copy
+     * (`FeltMotion.CopyReading`), and the Copy button says Copied. A copy
      * while the reading runs copies again and keeps "Copied" up, but neither
      * restarts the reading nor plays its ticks twice. Under reduced motion
      * nothing is read, and one light tick stands for it.
@@ -338,10 +338,10 @@ fun ReceiveScreen(
                 title = { TitleWithSignet {
                     Crossfade(
                         targetState = if (takeover) payment.title else "Receive",
-                        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.actionSwap(),
+                        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.actionSwap(),
                         label = "receive-title",
                     ) { title ->
-                        Text(title, style = CashuTheme.type.sheetTitle)
+                        Text(title, style = FeltTheme.type.sheetTitle)
                     }
                 } },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -351,7 +351,7 @@ fun ReceiveScreen(
                     // One action, so one button: a new address takes the
                     // shown one's place. Gone while a payment is showing,
                     // where Done is the only thing left to do.
-                    val toolbarFade = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.actionSwap()
+                    val toolbarFade = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.actionSwap()
                     AnimatedVisibility(
                         visible = !takeover,
                         enter = fadeIn(toolbarFade),
@@ -418,13 +418,13 @@ fun ReceiveScreen(
                         contentKey = { it != null },
                         transitionSpec = {
                             val swap = if (reduceMotion) {
-                                fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
+                                fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade())
                             } else {
-                                (fadeIn(CashuMotion.takeoverIn()) +
-                                    scaleIn(initialScale = 0.95f, animationSpec = CashuMotion.takeoverIn()))
+                                (fadeIn(FeltMotion.takeoverIn()) +
+                                    scaleIn(initialScale = 0.95f, animationSpec = FeltMotion.takeoverIn()))
                                     .togetherWith(
-                                        fadeOut(CashuMotion.takeoverOut()) +
-                                            scaleOut(targetScale = 0.96f, animationSpec = CashuMotion.takeoverOut()),
+                                        fadeOut(FeltMotion.takeoverOut()) +
+                                            scaleOut(targetScale = 0.96f, animationSpec = FeltMotion.takeoverOut()),
                                     )
                             }
                             swap using SizeTransform(clip = false) { _, _ -> snap() }
@@ -434,15 +434,15 @@ fun ReceiveScreen(
                     ) { shownTakeover ->
                         val heroBlur = morphBlur(
                             radius = 2.dp,
-                            enterSpec = CashuMotion.takeoverIn(),
-                            exitSpec = CashuMotion.takeoverOut(),
+                            enterSpec = FeltMotion.takeoverIn(),
+                            exitSpec = FeltMotion.takeoverOut(),
                         )
                         if (shownTakeover != null) {
                             val (shownPayment, shownStory) = shownTakeover
                             val spoken = onchainDepositSpoken(shownPayment, settings.useBitcoinSymbol)
                             Box(
                                 modifier = Modifier
-                                    .size(qrSize + CashuTheme.spacing.comfortable * 2)
+                                    .size(qrSize + FeltTheme.spacing.comfortable * 2)
                                     .then(heroBlur)
                                     .testTag(UiTestTags.ReceivePayment)
                                     .clearAndSetSemantics {
@@ -485,11 +485,11 @@ fun ReceiveScreen(
                 // into the old one's place; the lines never move.
                 Crossfade(
                     targetState = address?.address,
-                    animationSpec = if (reduceMotion) CashuMotion.reducedFade() else quietSpec(),
+                    animationSpec = if (reduceMotion) FeltMotion.reducedFade() else quietSpec(),
                     label = "receive-address",
                     // As wide as the code's card, so the address starts at
                     // the card's left edge.
-                    modifier = Modifier.width(qrSize + CashuTheme.spacing.comfortable * 2),
+                    modifier = Modifier.width(qrSize + FeltTheme.spacing.comfortable * 2),
                 ) { shownAddress ->
                     if (shownAddress == null) {
                         // A stand-in of the same shape holds the address's
@@ -517,9 +517,9 @@ fun ReceiveScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
+                    .padding(horizontal = FeltTheme.spacing.comfortable)
                     // The app-wide margin under a bottom button.
-                    .padding(bottom = CashuTheme.spacing.comfortable),
+                    .padding(bottom = FeltTheme.spacing.comfortable),
                 contentAlignment = Alignment.BottomCenter,
             ) {
                 if (walletState.network == BitcoinNetwork.Signet) {
@@ -527,7 +527,7 @@ fun ReceiveScreen(
                     // takeover so the hero square and address never drop downward
                     // when Copy, Share and Get test bitcoin give way to Done.
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
                         modifier = Modifier
                             .alpha(0f)
                             .clearAndSetSemantics {},
@@ -547,9 +547,9 @@ fun ReceiveScreen(
                     targetState = takeover,
                     transitionSpec = {
                         val spec = if (reduceMotion) {
-                            CashuMotion.reducedFade<Float>()
+                            FeltMotion.reducedFade<Float>()
                         } else {
-                            CashuMotion.actionSwap()
+                            FeltMotion.actionSwap()
                         }
                         fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ -> snap() }
                     },
@@ -565,7 +565,7 @@ fun ReceiveScreen(
                             },
                         )
                     } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default)) {
                             if (walletState.network == BitcoinNetwork.Signet) {
                                 InlineNoticeHost(
                                     text = faucetError,
@@ -574,7 +574,7 @@ fun ReceiveScreen(
                                     contentModifier = Modifier.testTag(UiTestTags.ReceiveFaucetError),
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default)) {
                                 CopyButton(
                                     copied = copied,
                                     onClick = copyAddress,

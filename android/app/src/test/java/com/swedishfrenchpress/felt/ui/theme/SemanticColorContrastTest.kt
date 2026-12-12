@@ -12,8 +12,8 @@ class SemanticColorContrastTest {
     fun lightSemanticForegroundsMeetNormalTextContrastOnCanvas() {
         val canvas = Color.White
 
-        assertContrastAtLeast(LightCashuColors.onReceivedContainer, canvas, 4.5)
-        assertContrastAtLeast(LightCashuColors.onPendingContainer, canvas, 4.5)
+        assertContrastAtLeast(LightFeltColors.onReceivedContainer, canvas, 4.5)
+        assertContrastAtLeast(LightFeltColors.onPendingContainer, canvas, 4.5)
     }
 
     @Test

@@ -11,7 +11,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -26,7 +26,7 @@ class ActionConfirmationSheetTest {
     fun cancelDoesNotRunTheDestructiveAction() {
         var actions = 0
         var dismissals = 0
-        compose.setCashuContent {
+        compose.setFeltContent {
             ActionConfirmationSheet(
                 title = "Remove mint?",
                 message = "Unspent ecash will need to be restored from your seed phrase.",
@@ -46,7 +46,7 @@ class ActionConfirmationSheetTest {
     @Test
     fun repeatedConfirmationOnlySubmitsOnce() {
         var actions = 0
-        compose.setCashuContent {
+        compose.setFeltContent {
             ActionConfirmationSheet(
                 title = "Remove mint?",
                 message = "Unspent ecash will need to be restored from your seed phrase.",
@@ -62,7 +62,7 @@ class ActionConfirmationSheetTest {
 
     @Test
     fun largeTextConfirmationOpensWithBothActionsFullyVisible() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
                 ActionConfirmationSheet(
@@ -87,7 +87,7 @@ class ActionConfirmationSheetTest {
 
     @Test
     fun largeTextKeepsWarningAndBothActionsReachable() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
                 ActionConfirmationSheet(

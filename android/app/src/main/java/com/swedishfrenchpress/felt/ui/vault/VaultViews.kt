@@ -56,7 +56,7 @@ import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.blocks.PadlockGrid
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.mutableStateOf
@@ -106,7 +106,7 @@ import com.swedishfrenchpress.felt.ui.components.SpinnerRing
 import com.swedishfrenchpress.felt.ui.components.scrollEndDivider
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -197,7 +197,7 @@ fun VaultIntroView(
                         is VaultWay.Waiting -> Row(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp),
                             horizontalArrangement = Arrangement.spacedBy(
-                                CashuTheme.spacing.snug,
+                                FeltTheme.spacing.snug,
                                 Alignment.CenterHorizontally,
                             ),
                             verticalAlignment = Alignment.CenterVertically,
@@ -228,10 +228,10 @@ fun VaultIntroView(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = CashuTheme.spacing.page)
-                .padding(top = CashuTheme.spacing.loose),
+                .padding(horizontal = FeltTheme.spacing.page)
+                .padding(top = FeltTheme.spacing.loose),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             // The vault's padlock grid, open: the same 79 cells close into
             // the guarding grid once bitcoin is in and protected.
@@ -260,20 +260,20 @@ fun VaultIntroView(
                 )
             }
         }
-        Spacer(Modifier.height(CashuTheme.spacing.page))
+        Spacer(Modifier.height(FeltTheme.spacing.page))
         NerdDetails {
             Spacer(Modifier.height(32.dp))
             SectionHeader(text = "What to know", contentPadding = VaultSectionHeaderPadding(top = 0.dp))
             VaultFactList(
                 facts = VaultExplainer.beforeFirstUse,
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
+                modifier = Modifier.padding(horizontal = FeltTheme.spacing.section),
             )
             if (publicListUrl != null) {
                 VaultPublicList(
                     label = VaultExplainer.publicListLabel(hasSpend = false),
                     note = VaultExplainer.publicListNote(stage = null),
                     onClick = { onOpenLink(publicListUrl) },
-                    modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                    modifier = Modifier.padding(top = FeltTheme.spacing.snug),
                 )
             }
         }
@@ -342,7 +342,7 @@ fun VaultView(
     var shownAtMillis by remember { mutableStateOf<Long?>(if (showsSearch) 0L else null) }
     var revealsFound by remember { mutableStateOf(true) }
     // About how long the card takes to grow.
-    val pushLengthMs = if (reduceMotion) 200L else CashuMotion.TimelineArrivalMs.toLong()
+    val pushLengthMs = if (reduceMotion) 200L else FeltMotion.TimelineArrivalMs.toLong()
     val (nerdOn, setNerdOn) = rememberNerdMode()
 
     // A search starting brings its screen; one stopped or failed before it
@@ -455,17 +455,17 @@ fun VaultView(
                 AnimatedVisibility(
                     visible = showsSearch,
                     enter = if (reduceMotion) {
-                        fadeIn(CashuMotion.reducedFade())
+                        fadeIn(FeltMotion.reducedFade())
                     } else {
-                        fadeIn(CashuMotion.nerdSwitchIn()) +
-                            expandVertically(tween(200, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Bottom) +
-                            slideInVertically(CashuMotion.nerdSwitchIn()) { with(barDensity) { 6.dp.roundToPx() } }
+                        fadeIn(FeltMotion.nerdSwitchIn()) +
+                            expandVertically(tween(200, easing = FeltMotion.StrongEaseOut), expandFrom = Alignment.Bottom) +
+                            slideInVertically(FeltMotion.nerdSwitchIn()) { with(barDensity) { 6.dp.roundToPx() } }
                     },
                     exit = if (reduceMotion) {
-                        fadeOut(CashuMotion.reducedFade())
+                        fadeOut(FeltMotion.reducedFade())
                     } else {
-                        fadeOut(CashuMotion.nerdOut()) +
-                            shrinkVertically(CashuMotion.nerdOut(), shrinkTowards = Alignment.Bottom)
+                        fadeOut(FeltMotion.nerdOut()) +
+                            shrinkVertically(FeltMotion.nerdOut(), shrinkTowards = Alignment.Bottom)
                     },
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -478,11 +478,11 @@ fun VaultView(
                     targetState = bottomAction,
                     transitionSpec = {
                         if (reduceMotion) {
-                            val spec = CashuMotion.reducedFade<Float>()
+                            val spec = FeltMotion.reducedFade<Float>()
                             fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ -> snap() }
                         } else {
-                            val enterSpec = tween<Float>(180, easing = CashuMotion.StrongEaseOut)
-                            val exitSpec = tween<Float>(150, easing = CashuMotion.StrongEaseOut)
+                            val enterSpec = tween<Float>(180, easing = FeltMotion.StrongEaseOut)
+                            val exitSpec = tween<Float>(150, easing = FeltMotion.StrongEaseOut)
                             (fadeIn(enterSpec) + scaleIn(initialScale = 0.96f, animationSpec = enterSpec)) togetherWith
                                 (fadeOut(exitSpec) + scaleOut(targetScale = 0.96f, animationSpec = exitSpec)) using
                                 SizeTransform(clip = false) { _, _ -> snap() }
@@ -520,11 +520,11 @@ fun VaultView(
                 visible = showsSearch && search != null,
                 // It grows in by itself; it leaves shrinking a little as it
                 // fades, quicker than it grew.
-                enter = if (reduceMotion) fadeIn(CashuMotion.reducedFade()) else EnterTransition.None,
+                enter = if (reduceMotion) fadeIn(FeltMotion.reducedFade()) else EnterTransition.None,
                 exit = if (reduceMotion) {
-                    fadeOut(CashuMotion.reducedFade())
+                    fadeOut(FeltMotion.reducedFade())
                 } else {
-                    val spec = tween<Float>(CashuMotion.SearchGiveBackMs, easing = CashuMotion.StrongEaseOut)
+                    val spec = tween<Float>(FeltMotion.SearchGiveBackMs, easing = FeltMotion.StrongEaseOut)
                     fadeOut(spec) + scaleOut(targetScale = 0.96f, transformOrigin = TransformOrigin(0.5f, 0f), animationSpec = spec)
                 },
                 modifier = Modifier.fillMaxSize(),
@@ -547,16 +547,16 @@ fun VaultView(
             // plain fade. The page's height does not animate: it holds the
             // taller face through the fade, so neither is clipped.
             transitionSpec = {
-                val arrival = tween<Float>(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)
+                val arrival = tween<Float>(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)
                 val swap = if (targetState && !reduceMotion) {
                     (
                         fadeIn(arrival) +
-                            slideInVertically(tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut)) {
+                            slideInVertically(tween(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)) {
                                 with(density) { 6.dp.roundToPx() }
                             }
                         ) togetherWith fadeOut(arrival)
                 } else {
-                    fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
+                    fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade())
                 }
                 swap using null
             },
@@ -632,8 +632,8 @@ private fun ColumnScope.VaultBody(
         maxLines = if (wraps) Int.MAX_VALUE else 1,
         autoSize = if (wraps) null else lineStyle.shrinkingToFit(LineMinScale),
         modifier = Modifier
-            .padding(top = CashuTheme.spacing.tight)
-            .padding(horizontal = CashuTheme.spacing.section)
+            .padding(top = FeltTheme.spacing.tight)
+            .padding(horizontal = FeltTheme.spacing.section)
             .testTag(UiTestTags.VaultLine),
     )
     // Each stage says itself here: the payment waiting beside the newest
@@ -645,7 +645,7 @@ private fun ColumnScope.VaultBody(
         nowMillis = cardNowMillis,
         modifier = Modifier
             .padding(top = 28.dp)
-            .padding(horizontal = CashuTheme.spacing.loose),
+            .padding(horizontal = FeltTheme.spacing.loose),
     )
 
     // Espresso's second opinion, right under the card, from the moment
@@ -655,20 +655,20 @@ private fun ColumnScope.VaultBody(
     var shownEspresso by remember { mutableStateOf(espressoCheck) }
     if (espressoCheck != null) shownEspresso = espressoCheck
     val density = LocalDensity.current
-    val arrivalMs = CashuMotion.TimelineArrivalMs
+    val arrivalMs = FeltMotion.TimelineArrivalMs
     AnimatedVisibility(
         visible = espressoCheck != null,
         enter = if (reduceMotion) {
-            fadeIn(CashuMotion.reducedFade())
+            fadeIn(FeltMotion.reducedFade())
         } else {
-            fadeIn(tween(arrivalMs, easing = CashuMotion.StrongEaseOut)) +
-                expandVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut), expandFrom = Alignment.Top) +
-                slideInVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut)) { with(density) { 8.dp.roundToPx() } }
+            fadeIn(tween(arrivalMs, easing = FeltMotion.StrongEaseOut)) +
+                expandVertically(tween(arrivalMs, easing = FeltMotion.StrongEaseOut), expandFrom = Alignment.Top) +
+                slideInVertically(tween(arrivalMs, easing = FeltMotion.StrongEaseOut)) { with(density) { 8.dp.roundToPx() } }
         },
-        exit = fadeOut(if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()) +
-            shrinkVertically(tween(arrivalMs, easing = CashuMotion.StrongEaseOut), shrinkTowards = Alignment.Top),
+        exit = fadeOut(if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()) +
+            shrinkVertically(tween(arrivalMs, easing = FeltMotion.StrongEaseOut), shrinkTowards = Alignment.Top),
     ) {
-        Box(Modifier.padding(top = 20.dp).padding(horizontal = CashuTheme.spacing.loose)) { shownEspresso?.invoke() }
+        Box(Modifier.padding(top = 20.dp).padding(horizontal = FeltTheme.spacing.loose)) { shownEspresso?.invoke() }
     }
 
     // Under everything else, so nothing above moves when these come and
@@ -682,7 +682,7 @@ private fun ColumnScope.VaultBody(
             nowMillis = nowMillis,
             onCopyTransactionId = onCopyTransactionId,
             onOpenLink = onOpenLink,
-            modifier = Modifier.padding(top = CashuTheme.spacing.loose),
+            modifier = Modifier.padding(top = FeltTheme.spacing.loose),
         )
     }
 
@@ -693,10 +693,10 @@ private fun ColumnScope.VaultBody(
                 .padding(top = 16.dp)
                 .testTag(UiTestTags.VaultExplainer),
         ) {
-            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = CashuTheme.spacing.comfortable))
+            SectionHeader(text = "What is happening", contentPadding = VaultSectionHeaderPadding(top = FeltTheme.spacing.comfortable))
             VaultFactList(
                 facts = VaultExplainer.facts(status, sats),
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.section),
+                modifier = Modifier.padding(horizontal = FeltTheme.spacing.section),
             )
         }
         if (espressoCheck == null && publicListUrl != null) {
@@ -704,7 +704,7 @@ private fun ColumnScope.VaultBody(
                 label = VaultExplainer.publicListLabel(hasSpend = status.spendId != null),
                 note = VaultExplainer.publicListNote(stage),
                 onClick = { onOpenLink(publicListUrl) },
-                modifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                modifier = Modifier.padding(top = FeltTheme.spacing.snug),
             )
         }
     }
@@ -783,11 +783,11 @@ internal fun VaultPublicList(
         )
         Text(
             text = note,
-            style = CashuTheme.type.metadata,
+            style = FeltTheme.type.metadata,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier
-                .padding(horizontal = CashuTheme.spacing.comfortable)
-                .padding(top = CashuTheme.spacing.micro),
+                .padding(horizontal = FeltTheme.spacing.comfortable)
+                .padding(top = FeltTheme.spacing.micro),
         )
     }
 }
@@ -797,7 +797,7 @@ internal fun VaultPublicList(
 private fun VaultNote(text: String, modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.Center) {
     Text(
         text = text,
-        style = CashuTheme.type.metadata,
+        style = FeltTheme.type.metadata,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         textAlign = textAlign,
         modifier = modifier.testTag(UiTestTags.VaultNote),
@@ -839,7 +839,7 @@ internal fun VaultScaffold(
     val asideFraction by animateFloatAsState(
         targetValue = if (vaultSteppedBack) 1f else 0f,
         animationSpec = when {
-            reduceMotion -> CashuMotion.reducedFade()
+            reduceMotion -> FeltMotion.reducedFade()
             vaultSteppedBack -> labelOut()
             else -> labelIn()
         },
@@ -862,7 +862,7 @@ internal fun VaultScaffold(
                             if (titleContent != null) {
                                 titleContent()
                             } else if (title != null) {
-                                Text(title, style = CashuTheme.type.sheetTitle)
+                                Text(title, style = FeltTheme.type.sheetTitle)
                             }
                         }
                     } else if (LocalWalletNetwork.current == BitcoinNetwork.Signet) {
@@ -911,7 +911,7 @@ internal fun VaultScaffold(
                             .verticalScroll(scroll)
                             // Room after the last line: scrolled to the end, it
                             // stops short of the button.
-                            .padding(bottom = CashuTheme.spacing.section),
+                            .padding(bottom = FeltTheme.spacing.section),
                         content = content,
                     )
                     overlay?.invoke()
@@ -953,14 +953,14 @@ internal fun VaultScaffold(
             AnimatedVisibility(
                 visible = bottomBar != null,
                 enter = if (reduceMotion) {
-                    fadeIn(CashuMotion.reducedFade())
+                    fadeIn(FeltMotion.reducedFade())
                 } else {
-                    fadeIn(tween(180, easing = CashuMotion.StrongEaseOut)) + expandVertically(CashuMotion.reflow())
+                    fadeIn(tween(180, easing = FeltMotion.StrongEaseOut)) + expandVertically(FeltMotion.reflow())
                 },
                 exit = if (reduceMotion) {
-                    fadeOut(CashuMotion.reducedFade())
+                    fadeOut(FeltMotion.reducedFade())
                 } else {
-                    fadeOut(tween(150, easing = CashuMotion.StrongEaseOut)) + shrinkVertically(CashuMotion.reflow())
+                    fadeOut(tween(150, easing = FeltMotion.StrongEaseOut)) + shrinkVertically(FeltMotion.reflow())
                 },
             ) {
                 lastBottomBar?.let { bar ->
@@ -968,10 +968,10 @@ internal fun VaultScaffold(
                         modifier = Modifier
                             .widthIn(max = VaultContentMaxWidth)
                             .fillMaxWidth()
-                            .padding(horizontal = CashuTheme.spacing.comfortable)
-                            .padding(top = CashuTheme.spacing.snug, bottom = CashuTheme.spacing.comfortable),
+                            .padding(horizontal = FeltTheme.spacing.comfortable)
+                            .padding(top = FeltTheme.spacing.snug, bottom = FeltTheme.spacing.comfortable),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
                         content = bar,
                     )
                 }

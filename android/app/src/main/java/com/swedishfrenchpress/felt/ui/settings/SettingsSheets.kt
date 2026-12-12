@@ -73,7 +73,7 @@ import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotifier
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.FlowSheetTitle
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
@@ -81,8 +81,8 @@ import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.launch
 
@@ -108,7 +108,7 @@ internal fun SettingsSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
@@ -120,7 +120,7 @@ internal fun SettingsSheet(
         ) {
             FlowSheetTitle(title = title)
             content()
-            Spacer(Modifier.height(CashuTheme.spacing.section))
+            Spacer(Modifier.height(FeltTheme.spacing.section))
         }
     }
 }
@@ -135,13 +135,13 @@ internal fun SettingsSheet(
 private fun ColumnScope.SheetReveal(visible: Boolean, content: @Composable () -> Unit) {
     val reduceMotion = rememberReducedMotion()
     // No bounce: the row settles on the same critically damped curve as iOS `FeltMotion.reflow`.
-    val reflowSize = CashuMotion.reflow<IntSize>()
-    val rowIn = tween<Float>(durationMillis = 200, easing = CashuMotion.StrongEaseOut)
-    val rowOut = tween<Float>(durationMillis = 120, easing = CashuMotion.StrongEaseOut)
+    val reflowSize = FeltMotion.reflow<IntSize>()
+    val rowIn = tween<Float>(durationMillis = 200, easing = FeltMotion.StrongEaseOut)
+    val rowOut = tween<Float>(durationMillis = 120, easing = FeltMotion.StrongEaseOut)
     AnimatedVisibility(
         visible = visible,
         enter = if (reduceMotion) {
-            fadeIn(CashuMotion.reducedFade())
+            fadeIn(FeltMotion.reducedFade())
         } else {
             fadeIn(rowIn) + expandVertically(reflowSize, expandFrom = Alignment.Top, clip = true)
         },
@@ -161,7 +161,7 @@ private fun SheetNote(text: String, modifier: Modifier = Modifier) {
         text = text,
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier.padding(horizontal = CashuTheme.spacing.loose),
+        modifier = modifier.padding(horizontal = FeltTheme.spacing.loose),
     )
 }
 
@@ -185,11 +185,11 @@ internal fun AppIconSheet(
         Column(
             modifier = Modifier
                 .selectableGroup()
-                .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.snug),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.loose),
+                .padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.snug),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.loose),
         ) {
             AppIconChoice.entries.chunked(3).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable)) {
                     row.forEach { choice ->
                         AppIconTile(
                             choice = choice,
@@ -231,7 +231,7 @@ private fun AppIconTile(
             }
             .testTag("app-icon-${choice.rawValue}"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         Box(
             modifier = Modifier
@@ -359,7 +359,7 @@ internal fun NotificationsSheet(
                     }
                 },
                 context = TextButtonContext.Compact,
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.snug),
+                modifier = Modifier.padding(horizontal = FeltTheme.spacing.snug),
             )
         }
     }
@@ -491,11 +491,11 @@ internal fun AppLockSheet(
             InlineNotice(
                 text = authError.orEmpty(),
                 severity = NoticeSeverity.Error,
-                modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.tight),
+                modifier = Modifier.padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.tight),
             )
         }
         Column(
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.snug),
+            modifier = Modifier.padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.snug),
         ) {
             Text(
                 text = "felt asks when",
@@ -521,7 +521,7 @@ private fun AsksLine(text: String) {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         // Spacing lives on each line rather than on the column so a revealed
         // line's gap opens and closes with it instead of jumping at the end.
-        modifier = Modifier.padding(top = CashuTheme.spacing.micro),
+        modifier = Modifier.padding(top = FeltTheme.spacing.micro),
     )
 }
 
@@ -569,15 +569,15 @@ internal fun ServerInfoSheet(
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
     ) {
         Column(
-            modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+            modifier = Modifier.padding(horizontal = FeltTheme.spacing.loose),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
         ) {
             Text(
                 text = "felt connects to an Esplora server to check your balances, load fees, and send transactions. Your seed phrase and private keys never leave this device.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro)) {
+            Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro)) {
                 Text(
                     text = "Public servers",
                     style = MaterialTheme.typography.bodyMedium,
@@ -590,7 +590,7 @@ internal fun ServerInfoSheet(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro)) {
+            Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro)) {
                 Text(
                     text = "Local network",
                     style = MaterialTheme.typography.bodyMedium,

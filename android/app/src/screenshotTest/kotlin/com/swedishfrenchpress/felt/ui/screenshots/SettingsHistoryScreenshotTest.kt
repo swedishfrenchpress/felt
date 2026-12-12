@@ -29,7 +29,7 @@ import com.swedishfrenchpress.felt.ui.history.HistoryEmptyState
 import com.swedishfrenchpress.felt.ui.history.HistoryTimeline
 import com.swedishfrenchpress.felt.ui.history.groupHistoryItems
 import com.swedishfrenchpress.felt.ui.settings.SettingsList
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import java.time.LocalDateTime
 import java.time.ZoneOffset
 import java.util.Locale
@@ -96,7 +96,7 @@ fun historyScreenshot() {
 @Preview(name = "history-empty-dark", widthDp = 390, heightDp = 901, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun historyEmptyScreenshot() {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         androidx.compose.material3.Surface(color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) {
                 HistoryEmptyState(filter = HistoryFilter.All, query = "", modifier = Modifier.weight(1f))
@@ -118,7 +118,7 @@ private fun TabFrame(
     historyActions: Boolean = false,
     content: @Composable (Modifier) -> Unit,
 ) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Scaffold(
             containerColor = MaterialTheme.colorScheme.background,
             topBar = {

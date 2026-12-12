@@ -13,7 +13,7 @@ import SwiftUI
 struct TransactionAmountColumn: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
 
     let transaction: WalletTransaction
     /// The row is stacked (the accessibility sizes): the amount sits under
@@ -32,20 +32,20 @@ struct TransactionAmountColumn: View {
         return ZStack(alignment: Alignment(horizontal: alignment, vertical: .center)) {
             VStack(alignment: alignment, spacing: 2) {
                 // The Row rung of the amount ladder. It carries tabular figures,
-                // a single-line limit, and autoscale (`CashuTextRole.rowScaleFloor`)
-                // without `.numericText` — see `CashuTextRole.amountRow`.
+                // a single-line limit, and autoscale (`FeltTextRole.rowScaleFloor`)
+                // without `.numericText` — see `FeltTextRole.amountRow`.
                 // Pinned to the unscaled line box so autoscaling never shrinks
                 // row height relative to neighbouring rows.
                 Group {
                     if settings.hideBalances {
                         HiddenDigitsText(role: .amountRow)
-                            .cashuText(.amountRow)
+                            .feltText(.amountRow)
                     } else {
                         Text(amountSign + display.primary)
-                            .cashuText(.amountRow)
+                            .feltText(.amountRow)
                     }
                 }
-                .frame(height: CashuTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
+                .frame(height: FeltTextRole.amountRow.lineHeight(at: typeSize, fonts: fonts))
                 .foregroundStyle(amountColor)
 
                 // With fiat on, the line is there before the price is: when
@@ -57,8 +57,8 @@ struct TransactionAmountColumn: View {
                         .font(.subheadline)
                         .monospacedDigit()
                         .lineLimit(1)
-                        .minimumScaleFactor(CashuTextRole.rowScaleFloor)
-                        .frame(height: ceil(CashuTypeScale.lineHeight(.subheadline, at: typeSize)))
+                        .minimumScaleFactor(FeltTextRole.rowScaleFloor)
+                        .frame(height: ceil(FeltTypeScale.lineHeight(.subheadline, at: typeSize)))
                         .foregroundStyle(.secondary)
                         .opacity(settings.hideBalances || display.secondary == nil ? 0 : 1)
                         .accessibilityHidden(display.secondary == nil)

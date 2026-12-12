@@ -82,7 +82,7 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                     rail
                     if let footnote {
                         Text(footnote)
-                            .cashuText(.metadata)
+                            .feltText(.metadata)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                             .padding(.top, 16)
@@ -128,7 +128,7 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                         .foregroundStyle(.primary)
                     if settled, let settledLine {
                         Text(settledLine)
-                            .cashuText(.metadata)
+                            .feltText(.metadata)
                             .monospacedDigit()
                             .foregroundStyle(settledPassed ? AnyShapeStyle(.secondary) : AnyShapeStyle(Color.red))
                             .fixedSize(horizontal: false, vertical: true)
@@ -212,7 +212,7 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                     if !step.stamp.isEmpty {
                         Spacer(minLength: 8)
                         Text(step.stamp)
-                            .cashuText(.caption)
+                            .feltText(.caption)
                             .monospacedDigit()
                             .foregroundStyle(.tertiary)
                             .lineLimit(1)
@@ -261,7 +261,7 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                 .contentTransition(.opacity)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .cashuText(.metadata)
+        .feltText(.metadata)
         .monospacedDigit()
         .foregroundStyle(step.mark == .failed ? AnyShapeStyle(Color.red) : AnyShapeStyle(.secondary))
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: step.line)
@@ -330,7 +330,7 @@ struct RailCheckList: View {
                             .foregroundStyle(item.passed == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                         if let detail = item.detail {
                             Text(detail)
-                                .cashuText(.metadata)
+                                .feltText(.metadata)
                                 .foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                         }

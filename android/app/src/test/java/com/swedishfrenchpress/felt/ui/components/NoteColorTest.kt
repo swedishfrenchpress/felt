@@ -1,9 +1,9 @@
 package com.swedishfrenchpress.felt.ui.components
 
 import androidx.compose.ui.graphics.Color
-import com.swedishfrenchpress.felt.ui.theme.DarkCashuColors
+import com.swedishfrenchpress.felt.ui.theme.DarkFeltColors
 import com.swedishfrenchpress.felt.ui.theme.DarkInkColorScheme
-import com.swedishfrenchpress.felt.ui.theme.LightCashuColors
+import com.swedishfrenchpress.felt.ui.theme.LightFeltColors
 import com.swedishfrenchpress.felt.ui.theme.LightInkColorScheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -18,15 +18,15 @@ import org.junit.Test
 class NoteColorTest {
     private val systemOrangeDark = Color(0xFFFF9F0A)
 
-    private fun light(severity: NoticeSeverity) = noteColor(severity, LightInkColorScheme, LightCashuColors)
-    private fun dark(severity: NoticeSeverity) = noteColor(severity, DarkInkColorScheme, DarkCashuColors)
+    private fun light(severity: NoticeSeverity) = noteColor(severity, LightInkColorScheme, LightFeltColors)
+    private fun dark(severity: NoticeSeverity) = noteColor(severity, DarkInkColorScheme, DarkFeltColors)
 
     @Test
     fun `a caution is the plain ink in light mode`() {
         assertEquals(LightInkColorScheme.onSurface, light(NoticeSeverity.Caution))
         assertNotEquals(LightInkColorScheme.error, light(NoticeSeverity.Caution))
         // Not the darkened amber the caution glyphs and pending fills keep.
-        assertNotEquals(LightCashuColors.onPendingContainer, light(NoticeSeverity.Caution))
+        assertNotEquals(LightFeltColors.onPendingContainer, light(NoticeSeverity.Caution))
     }
 
     @Test

@@ -33,7 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
@@ -124,11 +124,11 @@ fun InspectorRow(
     val density = LocalDensity.current
     BoxWithConstraints(modifier = columnModifier) {
         val gapCount = 1 + (if (leadingIcon != null) 1 else 0) + (if (editable || trailingIcon != null) 1 else 0)
-        val decorationWidth = CashuTheme.spacing.default * gapCount +
+        val decorationWidth = FeltTheme.spacing.default * gapCount +
             (if (leadingIcon != null) InspectorLeadingIconSize else 0.dp) +
             (if (editable || trailingIcon != null) InspectorEditHintSize else 0.dp)
         val availableWidth = with(density) {
-            (maxWidth - CashuTheme.spacing.comfortable * 2 - decorationWidth).roundToPx()
+            (maxWidth - FeltTheme.spacing.comfortable * 2 - decorationWidth).roundToPx()
         }
         val labelWidth = textMeasurer.measure(AnnotatedString(label), rowStyle, maxLines = 1, softWrap = false).size.width
         val valueWidth = textMeasurer.measure(
@@ -193,10 +193,10 @@ private fun InspectorRowContent(
     }
     Column(
         modifier = rowMod.padding(
-            horizontal = CashuTheme.spacing.comfortable,
-            vertical = if (paymentDetails) CashuTheme.spacing.snug else CashuTheme.spacing.default,
+            horizontal = FeltTheme.spacing.comfortable,
+            vertical = if (paymentDetails) FeltTheme.spacing.snug else FeltTheme.spacing.default,
         ),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug, Alignment.CenterVertically),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug, Alignment.CenterVertically),
     ) {
         if (stacked) {
             Text(label, style = rowStyle, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -204,7 +204,7 @@ private fun InspectorRowContent(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             if (leadingIcon != null) {
                 Icon(

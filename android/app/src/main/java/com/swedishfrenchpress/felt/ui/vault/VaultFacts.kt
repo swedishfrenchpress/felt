@@ -29,7 +29,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -66,7 +66,7 @@ fun VaultFactList(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         facts.forEach { fact ->
             Row(
@@ -96,7 +96,7 @@ private fun VaultFactCopy(fact: VaultFact, modifier: Modifier = Modifier) {
         )
         Text(
             text = fact.detail,
-            style = CashuTheme.type.metadata,
+            style = FeltTheme.type.metadata,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }

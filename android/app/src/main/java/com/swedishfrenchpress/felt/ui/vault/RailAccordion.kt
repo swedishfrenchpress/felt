@@ -68,8 +68,8 @@ import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import kotlinx.coroutines.delay
@@ -160,9 +160,9 @@ internal fun RailAccordion(
                     onToggle()
                 },
             )
-            val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(CashuMotion.TimelineFoldMs, easing = CashuMotion.StrongEaseOut)
+            val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(FeltMotion.TimelineFoldMs, easing = FeltMotion.StrongEaseOut)
             val fadeSpec: FiniteAnimationSpec<Float> =
-                if (reduceMotion) CashuMotion.reducedFade() else tween(CashuMotion.TimelineFoldMs, easing = CashuMotion.StrongEaseOut)
+                if (reduceMotion) FeltMotion.reducedFade() else tween(FeltMotion.TimelineFoldMs, easing = FeltMotion.StrongEaseOut)
             AnimatedVisibility(
                 visible = !folded,
                 enter = if (reduceMotion) fadeIn(fadeSpec) else expandVertically(sizeSpec, expandFrom = Alignment.Top) + fadeIn(fadeSpec),
@@ -182,7 +182,7 @@ internal fun RailAccordion(
                     if (footnote != null) {
                         Text(
                             footnote,
-                            style = CashuTheme.type.metadata,
+                            style = FeltTheme.type.metadata,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(top = 16.dp),
                         )
@@ -208,9 +208,9 @@ private fun RailHeader(
     reduceMotion: Boolean,
     onToggle: () -> Unit,
 ) {
-    val found = CashuTheme.colors.received
+    val found = FeltTheme.colors.received
     val failed = MaterialTheme.colorScheme.error
-    val crossSpec: FiniteAnimationSpec<Float> = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()
+    val crossSpec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -237,12 +237,12 @@ private fun RailHeader(
             enter = if (reduceMotion) {
                 fadeIn(crossSpec)
             } else {
-                fadeIn(crossSpec) + scaleIn(tween(200, easing = CashuMotion.StrongEaseOut), initialScale = 0.9f)
+                fadeIn(crossSpec) + scaleIn(tween(200, easing = FeltMotion.StrongEaseOut), initialScale = 0.9f)
             },
             exit = if (reduceMotion) {
                 fadeOut(crossSpec)
             } else {
-                fadeOut(crossSpec) + scaleOut(tween(200, easing = CashuMotion.StrongEaseOut), targetScale = 0.9f)
+                fadeOut(crossSpec) + scaleOut(tween(200, easing = FeltMotion.StrongEaseOut), targetScale = 0.9f)
             },
         ) {
             Row {
@@ -258,7 +258,7 @@ private fun RailHeader(
                 style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Medium),
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(CashuMotion.TimelineFoldMs, easing = CashuMotion.StrongEaseOut)
+            val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(FeltMotion.TimelineFoldMs, easing = FeltMotion.StrongEaseOut)
             AnimatedVisibility(
                 visible = settled && settledLine != null,
                 enter = if (reduceMotion) fadeIn(crossSpec) else fadeIn(crossSpec) + expandVertically(sizeSpec, expandFrom = Alignment.Top),
@@ -266,7 +266,7 @@ private fun RailHeader(
             ) {
                 Text(
                     settledLine.orEmpty(),
-                    style = CashuTheme.type.metadata.withMonoDigits(),
+                    style = FeltTheme.type.metadata.withMonoDigits(),
                     color = if (settledPassed) MaterialTheme.colorScheme.onSurfaceVariant else failed,
                     modifier = Modifier.padding(top = 2.dp),
                 )
@@ -278,11 +278,11 @@ private fun RailHeader(
 /** A step: its cell and stretch of rail, its title, time, line and stamp, and any action. */
 @Composable
 private fun RailRow(step: RailStep, isLast: Boolean, reduceMotion: Boolean) {
-    val crossSpec: FiniteAnimationSpec<Float> = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()
+    val crossSpec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
     val spoken = if (step.stamp.isEmpty()) step.spoken else "${step.spoken}. ${step.stamp}"
     val titleColor by animateColorAsState(
         targetValue = if (step.mark == RailMark.Future) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.onSurface,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade(),
         label = "rail-title",
     )
     Row(
@@ -400,14 +400,14 @@ private fun RailRow(step: RailStep, isLast: Boolean, reduceMotion: Boolean) {
 @Composable
 private fun RailLine(line: String?, credit: RailCredit?, failed: Boolean, reduceMotion: Boolean) {
     val color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-    val spec: FiniteAnimationSpec<Float> = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()
+    val spec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
     AnimatedContent(
         targetState = line,
         // The line is never clipped as it changes, and its room settles with
         // the fade instead of on a spring that outlasts it.
         transitionSpec = {
             fadeIn(spec) togetherWith fadeOut(spec) using SizeTransform(clip = false) { _, _ ->
-                if (reduceMotion) snap() else CashuMotion.crossFade()
+                if (reduceMotion) snap() else FeltMotion.crossFade()
             }
         },
         label = "rail-line",
@@ -421,7 +421,7 @@ private fun RailLine(line: String?, credit: RailCredit?, failed: Boolean, reduce
                 }
                 Spacer(Modifier.width(5.dp))
             }
-            Text(text ?: " ", style = CashuTheme.type.metadata.withMonoDigits(), color = color)
+            Text(text ?: " ", style = FeltTheme.type.metadata.withMonoDigits(), color = color)
         }
     }
 }
@@ -468,7 +468,7 @@ internal fun RailCheckList(items: List<RailCheckItem>, modifier: Modifier = Modi
                         color = if (item.passed == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                     )
                     if (item.detail != null) {
-                        Text(item.detail, style = CashuTheme.type.metadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(item.detail, style = FeltTheme.type.metadata, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
@@ -515,7 +515,7 @@ internal fun DrawScope.railCell(color: Color, side: Float = size.minDimension, t
 @Composable
 internal fun RailNode(mark: RailMark, found: Boolean, reduceMotion: Boolean) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val foundColor = CashuTheme.colors.received
+    val foundColor = FeltTheme.colors.received
     val failedColor = MaterialTheme.colorScheme.error
     val fill by animateColorAsState(
         targetValue = when (mark) {
@@ -523,12 +523,12 @@ internal fun RailNode(mark: RailMark, found: Boolean, reduceMotion: Boolean) {
             RailMark.Done -> if (found) foundColor else ink.copy(alpha = 0.82f)
             RailMark.Failed -> failedColor
         },
-        animationSpec = CashuMotion.crossFade(),
+        animationSpec = FeltMotion.crossFade(),
         label = "rail-node",
     )
     val solid by animateFloatAsState(
         targetValue = if (mark == RailMark.Running) 0f else 1f,
-        animationSpec = CashuMotion.crossFade(),
+        animationSpec = FeltMotion.crossFade(),
         label = "rail-node-solid",
     )
     Box(Modifier.size(10.dp), contentAlignment = Alignment.Center) {
@@ -536,8 +536,8 @@ internal fun RailNode(mark: RailMark, found: Boolean, reduceMotion: Boolean) {
         Canvas(Modifier.size(10.dp).graphicsLayer { alpha = solid }) { railCell(fill) }
         AnimatedVisibility(
             visible = mark == RailMark.Running,
-            enter = fadeIn(CashuMotion.crossFade()),
-            exit = fadeOut(CashuMotion.crossFade()),
+            enter = fadeIn(FeltMotion.crossFade()),
+            exit = fadeOut(FeltMotion.crossFade()),
         ) {
             RunningCells(reduceMotion = reduceMotion)
         }
@@ -580,9 +580,9 @@ private val RUNNING_ORDER = intArrayOf(0, 1, 3, 2)
 @Composable
 internal fun RailSegment(filled: Boolean, found: Boolean, reduceMotion: Boolean, modifier: Modifier = Modifier) {
     val ink = MaterialTheme.colorScheme.onSurface
-    val foundColor = CashuTheme.colors.received
+    val foundColor = FeltTheme.colors.received
     val spec: FiniteAnimationSpec<Float> =
-        if (reduceMotion) CashuMotion.reducedFade() else tween(CashuMotion.RailFillMs, easing = CashuMotion.StrongEaseOut)
+        if (reduceMotion) FeltMotion.reducedFade() else tween(FeltMotion.RailFillMs, easing = FeltMotion.StrongEaseOut)
     val reach by animateFloatAsState(if (filled || reduceMotion) 1f else 0f, spec, label = "rail-fill")
     val shown by animateFloatAsState(if (filled) 1f else 0f, spec, label = "rail-fill-alpha")
     Canvas(modifier.width(2.dp).fillMaxHeight()) {

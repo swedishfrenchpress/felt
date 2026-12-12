@@ -162,7 +162,7 @@ struct VaultSearchView: View {
                     .blur(radius: isFound || reduceMotion ? 0 : 2)
                     .accessibilityHidden(!isFound)
             }
-            .cashuText(.title)
+            .feltText(.title)
             .monospacedDigit()
 
             ZStack {
@@ -176,7 +176,7 @@ struct VaultSearchView: View {
                     .blur(radius: isFound || reduceMotion ? 0 : 2)
                     .accessibilityHidden(!isFound)
             }
-            .cashuText(.body)
+            .feltText(.body)
             .monospacedDigit()
 
             // Reserve the longest line this screen can say, so crossing the
@@ -190,7 +190,7 @@ struct VaultSearchView: View {
                     .accessibilityHidden(isFound)
                     .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: statusLine)
             }
-            .cashuText(.body)
+            .feltText(.body)
             .monospacedDigit()
         }
         .multilineTextAlignment(.center)
@@ -232,7 +232,7 @@ struct VaultSearchView: View {
         VStack(alignment: .leading, spacing: 0) {
             VaultTwoTierBoard(board: board, revealsFound: revealsFound)
             Text("Each square above is \(UInt64(board.expectedTries / 256).millionsText) tries (256 squares for the average). \(board.lanes.count) \(board.lanes.count == 1 ? "core feeds" : "cores feed") it below.")
-                .cashuText(.metadata)
+                .feltText(.metadata)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
@@ -436,7 +436,7 @@ private struct VaultTwoTierBoard: View {
     @ViewBuilder
     private func headerRow(title: String, detail: String, fadeDetailOnFound: Bool = false) -> some View {
         let detailView = Text(detail)
-            .cashuText(.caption)
+            .feltText(.caption)
             .foregroundStyle(.secondary)
             .monospacedDigit()
             .contentTransition(fadeDetailOnFound ? .opacity : .identity)
@@ -447,14 +447,14 @@ private struct VaultTwoTierBoard: View {
         if typeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .cashuText(.overline)
+                    .feltText(.overline)
                     .foregroundStyle(.secondary)
                 detailView
             }
         } else {
             HStack(alignment: .firstTextBaseline) {
                 Text(title)
-                    .cashuText(.overline)
+                    .feltText(.overline)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                 Spacer(minLength: 8)

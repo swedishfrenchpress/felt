@@ -67,7 +67,7 @@ import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
 import com.swedishfrenchpress.felt.ui.blocks.VaultGrid
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -769,7 +769,7 @@ internal fun SealCellWord(
         }
         Text(
             text = if (shown) word else "",
-            style = CashuTheme.type.monoBody.atSize(16.sp).copy(fontWeight = FontWeight.Medium),
+            style = FeltTheme.type.monoBody.atSize(16.sp).copy(fontWeight = FontWeight.Medium),
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             softWrap = false,
@@ -850,7 +850,7 @@ internal fun SealSeedTilesGrid(
                     ) {
                         Text(
                             text = "${index + 1}",
-                            style = CashuTheme.type.monoCaption,
+                            style = FeltTheme.type.monoCaption,
                             color = numberColor,
                         )
                         Spacer(Modifier.height(1.dp))
@@ -962,7 +962,7 @@ internal fun SealRestoreTilesGrid(
                     ) {
                         Text(
                             text = "${index + 1}",
-                            style = CashuTheme.type.monoCaption,
+                            style = FeltTheme.type.monoCaption,
                             color = if (isActive || isFilled) {
                                 MaterialTheme.colorScheme.onSurface
                             } else {

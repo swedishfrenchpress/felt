@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -28,7 +28,7 @@ class BackNavigationComposeTest {
         val executing = mutableStateOf(true)
         var sheetDismissals = 0
 
-        compose.setCashuContent {
+        compose.setFeltContent {
             // Registered first → lower priority: stands in for the M3 sheet's
             // own back-to-dismiss handling.
             BackHandler(enabled = true) { sheetDismissals++ }

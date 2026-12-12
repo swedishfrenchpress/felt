@@ -27,7 +27,7 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
@@ -78,7 +78,7 @@ fun CopyButton(
             colors.disabledContainerColor,
             colors.disabledContentColor,
         ),
-        contentPadding = PaddingValues(horizontal = CashuTheme.spacing.section, vertical = 18.dp),
+        contentPadding = PaddingValues(horizontal = FeltTheme.spacing.section, vertical = 18.dp),
     ) {
         Box(contentAlignment = Alignment.Center) {
             SwappingWord("Copy", shown = !copied)
@@ -103,7 +103,7 @@ private fun SwappingWord(text: String, shown: Boolean) {
     val blurs = !reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     Text(
         text = text,
-        style = CashuTheme.type.buttonLabel,
+        style = FeltTheme.type.buttonLabel,
         modifier = Modifier.graphicsLayer {
             alpha = progress
             val radius = if (blurs) blurPx * (1f - progress) else 0f

@@ -6,7 +6,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Immutable
-data class CashuSpacing(
+data class FeltSpacing(
     val micro: Dp = 4.dp,
     val tight: Dp = 6.dp,
     val snug: Dp = 8.dp,
@@ -17,4 +17,4 @@ data class CashuSpacing(
     val page: Dp = 28.dp,
 )
 
-val LocalCashuSpacing = compositionLocalOf { CashuSpacing() }
+val LocalFeltSpacing = compositionLocalOf { FeltSpacing() }

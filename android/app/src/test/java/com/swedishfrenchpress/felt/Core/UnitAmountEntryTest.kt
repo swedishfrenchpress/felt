@@ -6,7 +6,7 @@ import org.junit.Test
 
 /**
  * Whole-number-first entry. These vectors are mirrored verbatim in the iOS
- * suite (CashuWalletTests/MintServiceTests + CI/IntegrationTests) — the raw
+ * suite (FeltWalletTests/MintServiceTests + CI/IntegrationTests) — the raw
  * string is the contract between the two platforms, so they must agree.
  */
 class UnitAmountEntryTest {

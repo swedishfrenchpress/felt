@@ -10,7 +10,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // Hairline (0.5dp) matches iOS Color(.separator) at @2x — finer than M3's 1dp default.
 private val HairlineThickness = 0.5.dp
@@ -24,11 +24,11 @@ private val HairlineThickness = 0.5.dp
 fun CanvasDivider(
     modifier: Modifier = Modifier,
     leadingInset: Dp = 28.dp,
-    trailingInset: Dp = CashuTheme.spacing.comfortable,
+    trailingInset: Dp = FeltTheme.spacing.comfortable,
 ) {
     HorizontalDivider(
         thickness = HairlineThickness,
-        color = CashuTheme.colors.canvasDivider,
+        color = FeltTheme.colors.canvasDivider,
         modifier = modifier.padding(start = leadingInset, end = trailingInset),
     )
 }

@@ -21,7 +21,7 @@ class WalletLoadingAccessibilityComposeTest {
     @Test
     fun startupGateIdentifiesWalletLoadingAsIndeterminateProgress() {
         compose.setContent {
-            CashuApp(containerFlow = MutableStateFlow<AppContainer?>(null))
+            FeltApp(containerFlow = MutableStateFlow<AppContainer?>(null))
         }
 
         val loadingNode = compose.onNodeWithContentDescription("Loading wallet…")

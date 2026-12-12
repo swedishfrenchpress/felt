@@ -75,8 +75,8 @@ import com.swedishfrenchpress.felt.ui.blocks.drawThemeOpenCell
 import com.swedishfrenchpress.felt.ui.blocks.foundColor
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -123,19 +123,19 @@ fun VaultSearchView(
     LaunchedEffect(Unit) { grown = true }
     val grow by animateFloatAsState(
         targetValue = if (grown) 1f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(CashuMotion.TimelineArrivalMs, easing = CashuMotion.StrongEaseOut),
+        animationSpec = if (reduceMotion) snap() else tween(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut),
         label = "vault-search-grow",
     )
     // The grid is there within the first 160 ms, so it never ghosts over the
     // card's own grid as that one fades.
     val gridAlpha by animateFloatAsState(
         targetValue = if (grown) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else labelOut(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else labelOut(),
         label = "vault-search-grid-in",
     )
     val wordsAlpha by animateFloatAsState(
         targetValue = if (grown) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else labelIn(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else labelIn(),
         label = "vault-search-words-in",
     )
 
@@ -146,15 +146,15 @@ fun VaultSearchView(
     val raise by animateFloatAsState(
         targetValue = if (raised) 1f else 0f,
         // Reduce Motion: no movement, the grid and words take their place at once.
-        animationSpec = if (reduceMotion) snap() else CashuMotion.nerdRaise(),
+        animationSpec = if (reduceMotion) snap() else FeltMotion.nerdRaise(),
         label = "vault-search-raise",
     )
     val boardsAlpha by animateFloatAsState(
         targetValue = if (boardsShown) 1f else 0f,
         animationSpec = when {
-            reduceMotion -> CashuMotion.reducedFade()
-            boardsShown -> CashuMotion.nerdBoardsIn()
-            else -> CashuMotion.nerdOut()
+            reduceMotion -> FeltMotion.reducedFade()
+            boardsShown -> FeltMotion.nerdBoardsIn()
+            else -> FeltMotion.nerdOut()
         },
         label = "vault-search-boards",
     )
@@ -172,7 +172,7 @@ fun VaultSearchView(
 
     val foundProgress by animateFloatAsState(
         targetValue = if (isFound) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade(),
         label = "vault-search-found",
     )
     val maxBlurPx = if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
@@ -210,8 +210,8 @@ fun VaultSearchView(
                 // It scrolls whenever it is taller than the screen: on a small
                 // phone with the boards shown, they run on under the bar.
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = CashuTheme.spacing.section)
-                .padding(bottom = CashuTheme.spacing.section),
+                .padding(horizontal = FeltTheme.spacing.section)
+                .padding(bottom = FeltTheme.spacing.section),
         ) {
             Box(
                 modifier = Modifier
@@ -265,7 +265,7 @@ fun VaultSearchView(
 
                 Column(
                     modifier = Modifier
-                        .padding(top = CashuTheme.spacing.section)
+                        .padding(top = FeltTheme.spacing.section)
                         .graphicsLayer {
                             alpha = boardsAlpha
                             translationY = if (reduceMotion) 0f else boardsRisePx * (1f - boardsAlpha)
@@ -280,11 +280,11 @@ fun VaultSearchView(
                     )
                     Text(
                         text = "Each square above is ${BlockConfirmation.millionsText((board.expectedTries / 256.0).toLong())} tries (256 squares for the average). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
-                        style = CashuTheme.type.metadata,
+                        style = FeltTheme.type.metadata,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = CashuTheme.spacing.default),
+                            .padding(top = FeltTheme.spacing.default),
                     )
                 }
             }
@@ -362,7 +362,7 @@ private fun GrownWords(
                 targetState = VaultSearchCopy.statusLine(board),
                 transitionSpec = {
                     val transform = if (reduceMotion) {
-                        val spec = CashuMotion.reducedFade<Float>()
+                        val spec = FeltMotion.reducedFade<Float>()
                         fadeIn(spec) togetherWith fadeOut(spec)
                     } else {
                         quietFade()
@@ -469,7 +469,7 @@ private fun VaultTwoTierBoard(
 ) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
     val foundColor = theme.foundColor(tones)
@@ -477,7 +477,7 @@ private fun VaultTwoTierBoard(
     val isFound = board.isFound && revealsFound
     val dimProgress by animateFloatAsState(
         targetValue = if (isFound) 1f else 0f,
-        animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+        animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade(),
         label = "vault-twotier-dim",
     )
     var winProgress by remember { mutableFloatStateOf(if (isFound) 1f else 0f) }
@@ -701,7 +701,7 @@ private fun TwoTierHeaderRow(
             AnimatedContent(
                 targetState = animateOnFound,
                 transitionSpec = {
-                    val spec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+                    val spec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
                     (fadeIn(spec) togetherWith fadeOut(spec)) using SizeTransform(clip = false) { _, _ -> snap() }
                 },
                 modifier = mod,
@@ -734,7 +734,7 @@ private fun TwoTierHeaderRow(
         ) {
             Text(
                 text = title,
-                style = CashuTheme.type.overline,
+                style = FeltTheme.type.overline,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             detailContent(Modifier)
@@ -747,7 +747,7 @@ private fun TwoTierHeaderRow(
         ) {
             Text(
                 text = title,
-                style = CashuTheme.type.overline,
+                style = FeltTheme.type.overline,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 modifier = Modifier.weight(1f, fill = false),
