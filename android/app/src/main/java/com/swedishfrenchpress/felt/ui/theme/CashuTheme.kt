@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -79,23 +80,28 @@ fun CashuTheme(
     }
 
     val fonts = CashuFonts.Geist
+    val spacing = remember { CashuSpacing() }
+    val iconSizes = remember { CashuIconSizes() }
+    val typeRoles = remember(fonts) { cashuTypeRoles(fonts) }
+    val typography = remember(fonts) { cashuTypography(fonts) }
+    val motionScheme = remember { MotionScheme.expressive() }
     val reducedMotion = LocalReducedMotion.current ?: observeReducedMotion()
 
     CompositionLocalProvider(
         LocalCashuColors provides cashuColors,
-        LocalCashuSpacing provides CashuSpacing(),
-        LocalCashuIconSizes provides CashuIconSizes(),
+        LocalCashuSpacing provides spacing,
+        LocalCashuIconSizes provides iconSizes,
         LocalCashuFonts provides fonts,
-        LocalCashuTypeRoles provides cashuTypeRoles(fonts),
+        LocalCashuTypeRoles provides typeRoles,
         LocalReducedMotion provides reducedMotion,
         LocalFeltTheme provides theme,
         LocalLayoutDirection provides AppLayoutDirection,
     ) {
         MaterialExpressiveTheme(
             colorScheme = colorScheme,
-            motionScheme = MotionScheme.expressive(),
+            motionScheme = motionScheme,
             shapes = CashuShapes,
-            typography = cashuTypography(fonts),
+            typography = typography,
             content = content,
         )
     }

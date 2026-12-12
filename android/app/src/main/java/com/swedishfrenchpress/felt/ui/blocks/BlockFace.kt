@@ -6,10 +6,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Lock
@@ -239,7 +237,7 @@ private fun FaceLayer(
 ) {
     when (theme) {
         AppTheme.Blocks -> GlassFaceLayer(kind, size, mark, level, found, alpha, tones)
-        AppTheme.Tulip -> TulipFaceLayer(kind, size, mark, level, petalsOpen, found, alpha, tones)
+        AppTheme.Tulip -> TulipFaceLayer(kind, size, level, petalsOpen, found, alpha, tones)
     }
 }
 
@@ -247,7 +245,6 @@ private fun FaceLayer(
 private fun TulipFaceLayer(
     kind: BlockConfirmation.Kind,
     size: Dp,
-    mark: String?,
     level: () -> Float,
     petalsOpen: () -> Float,
     found: Boolean,
@@ -266,30 +263,11 @@ private fun TulipFaceLayer(
             kind is BlockConfirmation.Kind.Waiting && found ->
                 SecretsGrid(found = true, modifier = Modifier.fillMaxSize().padding(size * 0.06f))
 
-            kind is BlockConfirmation.Kind.Waiting -> {
-                Canvas(Modifier.matchParentSize()) {
-                    Tulip.run { drawBudBase(Rect(Offset.Zero, this@Canvas.size), tones) }
-                }
-                if (mark != null) {
-                    CappedFontScale {
-                        Text(
-                            text = mark,
-                            style = MaterialTheme.typography.labelSmall
-                                .copy(fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
-                                .withMonoDigits(),
-                            color = tones.ink.copy(alpha = 0.8f),
-                            maxLines = 1,
-                            softWrap = false,
-                            autoSize = MaterialTheme.typography.labelSmall.shrinkingToFit(0.6f),
-                            modifier = Modifier
-                                .align(Alignment.TopCenter)
-                                .width(size * 0.42f)
-                                .offset(y = size * (33f / Tulip.BOX) - 7.dp),
-                        )
-                    }
-                }
-                Canvas(Modifier.matchParentSize()) {
-                    Tulip.run { drawBudLiquidAndRim(Rect(Offset.Zero, this@Canvas.size), level(), tones) }
+            kind is BlockConfirmation.Kind.Waiting -> Canvas(Modifier.matchParentSize()) {
+                val bounds = Rect(Offset.Zero, this@Canvas.size)
+                Tulip.run {
+                    drawBudBase(bounds, tones)
+                    drawBudLiquidAndRim(bounds, level(), tones)
                 }
             }
 

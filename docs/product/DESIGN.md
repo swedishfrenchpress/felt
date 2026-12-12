@@ -1596,10 +1596,11 @@ green and inverted-ink blocks, read the tulip stages here instead:
   catalog page or a UI test in it.
 
 - A waiting payment is a **bud** in `secondarySystemFill` that fills with the
-  tulip's pink from the bottom as its time passes, its amount behind the
-  colour. Your bud fills to the top when its block comes, then **opens into a
-  bloom** as it settles from 1.1: the side petals turn out from 16 degrees on
-  `FeltMotion.blockSettle`, one motion with the settle, never a second beat.
+  tulip's pink from the bottom as its time passes, with no amount written
+  inside the bud (the Blocks glass face keeps its amount). Your bud fills to
+  the top when its block comes, then **opens into a bloom** as it settles from
+  1.1: the side petals turn out from 16 degrees on `FeltMotion.blockSettle`,
+  one motion with the settle, never a second beat.
 - A mined block is a **grey bloom** (`systemGray3`/`systemGray4`, a step
   lighter in dark so it holds against black).
 - Your block is a **pink bloom**, with no mark on it, its stem and leaf a

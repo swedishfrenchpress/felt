@@ -225,8 +225,7 @@ internal object Tulip {
 
     /**
      * A payment not yet in a block: a bud, filling with colour from the
-     * bottom as its time passes. Callers that draw an amount mark draw it
-     * between the base bud and the liquid overlay.
+     * bottom as its time passes.
      */
     fun DrawScope.drawBudBase(rect: Rect, tones: BlockTones) {
         val bud = budPath(rect)
