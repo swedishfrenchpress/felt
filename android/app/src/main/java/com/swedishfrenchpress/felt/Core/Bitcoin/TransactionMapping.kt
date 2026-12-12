@@ -75,7 +75,23 @@ object TransactionMapping {
             )
         }
 
+    /**
+     * Canonical newest-first order for Home and History.
+     *
+     * Pending transactions always sort above confirmed ones: a block's miner
+     * timestamp can run ahead of the device clock, so ordering by date alone
+     * would place a newly confirmed deposit above a pending spend made right
+     * after it. Among confirmed transactions, block height orders different
+     * blocks for the same reason; `dateEpochMillis` orders transactions in the
+     * same block or pending together, with `id` as a stable tie-breaker.
+     */
+    val newestFirst: Comparator<WalletTransaction> =
+        compareByDescending<WalletTransaction> { it.status == TransactionStatus.Pending }
+            .thenByDescending { it.confirmedHeight ?: 0L }
+            .thenByDescending { it.dateEpochMillis }
+            .thenBy { it.id }
+
     /** History's order: newest first, and stable for transactions of one moment. */
     fun sorted(transactions: List<WalletTransaction>): List<WalletTransaction> =
-        transactions.sortedWith(compareByDescending<WalletTransaction> { it.dateEpochMillis }.thenBy { it.id })
+        transactions.sortedWith(newestFirst)
 }

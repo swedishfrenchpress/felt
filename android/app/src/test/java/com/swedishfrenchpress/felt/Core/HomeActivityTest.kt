@@ -50,16 +50,83 @@ class HomeActivityTest {
         )
     }
 
+    @Test
+    fun pendingSpendSortsAboveConfirmedDepositWithFutureBlockTimestamp() {
+        val deposit = transaction(
+            id = "deposit",
+            status = TransactionStatus.Completed,
+            dateEpochMillis = 1_700_000_060_000L,
+            type = TransactionType.Incoming,
+            confirmedHeight = 978_930L,
+        )
+        val vaultMove = transaction(
+            id = "vault-move",
+            status = TransactionStatus.Pending,
+            dateEpochMillis = 1_700_000_000_000L,
+        )
+
+        assertEquals(
+            listOf("vault-move", "deposit"),
+            recentPaymentTransactions(listOf(deposit, vaultMove), limit = 5).map { it.id },
+        )
+    }
+
+    @Test
+    fun laterBlockSortsAboveEarlierBlockEvenWithEarlierDate() {
+        val deposit = transaction(
+            id = "deposit",
+            status = TransactionStatus.Completed,
+            dateEpochMillis = 1_700_000_060_000L,
+            type = TransactionType.Incoming,
+            confirmedHeight = 978_930L,
+        )
+        val vaultMove = transaction(
+            id = "vault-move",
+            status = TransactionStatus.Completed,
+            dateEpochMillis = 1_700_000_000_000L,
+            confirmedHeight = 978_931L,
+        )
+
+        assertEquals(
+            listOf("vault-move", "deposit"),
+            recentPaymentTransactions(listOf(deposit, vaultMove), limit = 5).map { it.id },
+        )
+    }
+
+    @Test
+    fun sameBlockOrdersByDateDescending() {
+        val earlier = transaction(
+            id = "deposit",
+            status = TransactionStatus.Completed,
+            dateEpochMillis = 1_700_000_000_000L,
+            type = TransactionType.Incoming,
+            confirmedHeight = 978_930L,
+        )
+        val later = transaction(
+            id = "spend",
+            status = TransactionStatus.Completed,
+            dateEpochMillis = 1_700_000_030_000L,
+            confirmedHeight = 978_930L,
+        )
+
+        assertEquals(
+            listOf("spend", "deposit"),
+            recentPaymentTransactions(listOf(earlier, later), limit = 5).map { it.id },
+        )
+    }
+
     private fun transaction(
         id: String,
         status: TransactionStatus,
         dateEpochMillis: Long,
         type: TransactionType = TransactionType.Outgoing,
+        confirmedHeight: Long? = null,
     ) = WalletTransaction(
         id = id,
         amount = 1,
         type = type,
         dateEpochMillis = dateEpochMillis,
         status = status,
+        confirmedHeight = confirmedHeight,
     )
 }

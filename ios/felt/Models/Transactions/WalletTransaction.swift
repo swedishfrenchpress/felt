@@ -143,6 +143,29 @@ extension WalletTransaction {
             confirmedAt: facts.confirmedAt
         )
     }
+
+    /// Canonical newest-first order for Home and History.
+    ///
+    /// Pending transactions always sort above confirmed ones: a block's miner
+    /// timestamp can run ahead of the device clock, so ordering by date alone
+    /// would place a newly confirmed deposit above a pending spend made right
+    /// after it. Among confirmed transactions, block height orders different
+    /// blocks for the same reason; `date` orders transactions in the same block
+    /// or pending together, with `id` as a stable tie-breaker.
+    static func isNewer(_ lhs: WalletTransaction, _ rhs: WalletTransaction) -> Bool {
+        if lhs.status != rhs.status {
+            return lhs.status == .pending
+        }
+        let lhsHeight = lhs.confirmedHeight ?? 0
+        let rhsHeight = rhs.confirmedHeight ?? 0
+        if lhsHeight != rhsHeight {
+            return lhsHeight > rhsHeight
+        }
+        if lhs.date != rhs.date {
+            return lhs.date > rhs.date
+        }
+        return lhs.id < rhs.id
+    }
 }
 
 /// Recent on the Wallet tab: the latest transactions, pending ones included.
@@ -151,6 +174,6 @@ enum HomeActivity {
         from transactions: [WalletTransaction],
         limit: Int
     ) -> [WalletTransaction] {
-        Array(transactions.sorted { $0.date > $1.date }.prefix(max(0, limit)))
+        Array(transactions.sorted(by: WalletTransaction.isNewer).prefix(max(0, limit)))
     }
 }

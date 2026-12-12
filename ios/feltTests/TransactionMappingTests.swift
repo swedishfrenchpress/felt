@@ -152,4 +152,56 @@ final class TransactionMappingTests: XCTestCase {
         let recent = HomeActivity.recentTransactions(from: rows.shuffled(), limit: 5)
         XCTAssertEqual(recent.map(\.id), ["tx7", "tx6", "tx5", "tx4", "tx3"], "Pending payments are activity too")
     }
+
+    func testPendingSpendSortsAboveConfirmedDepositWithFutureBlockTimestamp() {
+        // Miner block timestamp 1 minute ahead of the device clock when the
+        // user immediately spends that deposit into the vault.
+        let deposit = WalletTransaction(
+            id: "deposit", amount: 20_000, type: .incoming,
+            date: block.addingTimeInterval(60), status: .completed,
+            confirmedHeight: 978_930, confirmedAt: block.addingTimeInterval(60)
+        )
+        let vaultMove = WalletTransaction(
+            id: "vault-move", amount: 19_876, type: .outgoing,
+            date: block, status: .pending
+        )
+
+        let recent = HomeActivity.recentTransactions(from: [deposit, vaultMove], limit: 5)
+        XCTAssertEqual(recent.map(\.id), ["vault-move", "deposit"])
+    }
+
+    func testLaterBlockSortsAboveEarlierBlockEvenWithEarlierDate() {
+        // Once the spend confirms in the next block, its first-seen date is
+        // still earlier than the previous block's skewed timestamp, yet its
+        // higher block height keeps it above the earlier deposit.
+        let deposit = WalletTransaction(
+            id: "deposit", amount: 20_000, type: .incoming,
+            date: block.addingTimeInterval(60), status: .completed,
+            confirmedHeight: 978_930, confirmedAt: block.addingTimeInterval(60)
+        )
+        let vaultMove = WalletTransaction(
+            id: "vault-move", amount: 19_876, type: .outgoing,
+            date: block, status: .completed,
+            confirmedHeight: 978_931, confirmedAt: block.addingTimeInterval(300)
+        )
+
+        let recent = HomeActivity.recentTransactions(from: [deposit, vaultMove], limit: 5)
+        XCTAssertEqual(recent.map(\.id), ["vault-move", "deposit"])
+    }
+
+    func testSameBlockOrdersByDateDescending() {
+        let earlier = WalletTransaction(
+            id: "deposit", amount: 20_000, type: .incoming,
+            date: block, status: .completed,
+            confirmedHeight: 978_930, confirmedAt: block.addingTimeInterval(120)
+        )
+        let later = WalletTransaction(
+            id: "spend", amount: 19_876, type: .outgoing,
+            date: block.addingTimeInterval(30), status: .completed,
+            confirmedHeight: 978_930, confirmedAt: block.addingTimeInterval(120)
+        )
+
+        let recent = HomeActivity.recentTransactions(from: [earlier, later], limit: 5)
+        XCTAssertEqual(recent.map(\.id), ["spend", "deposit"])
+    }
 }

@@ -1032,7 +1032,7 @@ actor WalletEngine {
         firstSeen.prune(keeping: known)
         firstSeen.saveIfNeeded()
 
-        transactions.sort { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
+        transactions.sort(by: WalletTransaction.isNewer)
         return WalletSnapshot(
             balance: wallet.balance().trustedSpendable.toSat(),
             transactions: transactions
