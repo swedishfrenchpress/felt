@@ -28,6 +28,8 @@ final class WalletManagerDeleteTests: XCTestCase {
     override func tearDown() async throws {
         server?.stop()
         try? keychain.deleteMnemonic()
+        try? keychain.deleteSynchronizableMnemonic()
+        try? keychain.deleteSynchronizableBackupDate()
         defaults.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: directory)
     }
@@ -171,5 +173,75 @@ final class WalletManagerDeleteTests: XCTestCase {
         try await settle()
         XCTAssertEqual(manager.transactions, [], "The Regtest wallet's history reached the Signet wallet")
         XCTAssertEqual(manager.balance, 0)
+    }
+
+    // MARK: - iCloud backup overwrite protection
+
+    func testDeleteFollowedByCreateWalletDoesNotOverwriteICloudBackup() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+
+        try await manager.deleteWallet()
+        XCTAssertFalse(manager.iCloudBackupEnabled, "Delete clears the local auto-backup flag")
+        XCTAssertEqual(
+            try keychain.loadSynchronizableMnemonic(),
+            TestWallet.mnemonic,
+            "Delete preserves the remote iCloud Keychain backup"
+        )
+
+        try await manager.createNewWallet()
+        XCTAssertFalse(manager.iCloudBackupEnabled, "A fresh wallet does not auto-enable iCloud backup")
+        XCTAssertTrue(manager.hasDifferentICloudBackup())
+        XCTAssertEqual(
+            try keychain.loadSynchronizableMnemonic(),
+            TestWallet.mnemonic,
+            "Creating a new wallet must never overwrite an existing iCloud backup"
+        )
+    }
+
+    func testCreatingNewWalletWithStaleICloudFlagPreservesExistingBackup() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
+        // Simulate an older app version that left the flag enabled after delete.
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+
+        try await manager.createNewWallet()
+
+        XCTAssertFalse(manager.iCloudBackupEnabled)
+        XCTAssertTrue(manager.hasDifferentICloudBackup())
+        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
+    }
+
+    func testRestoringDifferentWalletDoesNotOverwriteICloudBackup() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        let otherSeed = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+
+        try await manager.restoreWallet(mnemonic: otherSeed, keepingOnboardingCompleted: true)
+
+        XCTAssertFalse(manager.iCloudBackupEnabled)
+        XCTAssertTrue(manager.hasDifferentICloudBackup())
+        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
+    }
+
+    func testRestoringSameSeedPreservesICloudBackupFlag() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic, keepingOnboardingCompleted: true)
+
+        XCTAssertTrue(manager.iCloudBackupEnabled)
+        XCTAssertFalse(manager.hasDifferentICloudBackup())
+        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
     }
 }

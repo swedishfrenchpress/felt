@@ -20,9 +20,9 @@ extension WalletManager {
     /// The optional cloud backup of the seed phrase: a copy in iCloud
     /// Keychain, end-to-end encrypted. Off by default.
     var iCloudBackupEnabled: Bool {
-        get { UserDefaults.standard.bool(forKey: StorageKeys.iCloudBackupEnabled) }
+        get { defaults.bool(forKey: StorageKeys.iCloudBackupEnabled) }
         set {
-            UserDefaults.standard.set(newValue, forKey: StorageKeys.iCloudBackupEnabled)
+            defaults.set(newValue, forKey: StorageKeys.iCloudBackupEnabled)
             objectWillChange.send()
             if newValue {
                 performICloudBackup()
@@ -30,6 +30,21 @@ extension WalletManager {
                 clearICloudBackupData()
             }
         }
+    }
+
+    /// Enables iCloud backup for the active wallet and performs one backup attempt.
+    @discardableResult
+    func enableICloudBackup() -> ICloudBackupOutcome {
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+        objectWillChange.send()
+        return performICloudBackup()
+    }
+
+    /// True when iCloud Keychain already holds a seed belonging to a different wallet.
+    func hasDifferentICloudBackup() -> Bool {
+        guard let current = mnemonic,
+              let stored = try? keychainService.loadSynchronizableMnemonic() else { return false }
+        return SeedPhrase.normalize(stored) != SeedPhrase.normalize(current)
     }
 
     var lastICloudBackupDate: Date? {
@@ -75,14 +90,15 @@ extension WalletManager {
     /// Installs the wallet whose seed is in iCloud Keychain. Its coins are
     /// not known until `scanForFunds()` has run.
     func restoreFromICloudBackup() async throws {
+        let keychain = keychainService
         let recovered = try await Task.detached(priority: .userInitiated) {
-            try KeychainService().loadSynchronizableMnemonic()
+            try keychain.loadSynchronizableMnemonic()
         }.value
         guard let recovered else { throw WalletError.iCloudBackupMissing }
         try Task.checkCancellation()
         try await restoreWallet(mnemonic: recovered)
         // The backup this wallet came from stays on for it.
-        UserDefaults.standard.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
         objectWillChange.send()
     }
 }

@@ -324,9 +324,14 @@ struct AppLockSheet: View {
     /// asking iOS again on every redraw of Settings behind the sheet.
     @StateObject private var methods = AppLockMethods()
     @State private var authError: String?
-    /// The switch was turned on and the check is up: it holds where it was
-    /// put until the check answers.
-    @State private var checking = false
+    /// The switch was flipped and authentication is in flight: hold its target
+    /// visual state until the check resolves.
+    @State private var pendingAppLock: Bool?
+    @State private var pendingBeforeSending: Bool?
+
+    private var isChecking: Bool {
+        pendingAppLock != nil || pendingBeforeSending != nil
+    }
 
     /// What the sheet shows; a change resizes it on `reflow`.
     private var step: [Bool] {
@@ -341,15 +346,16 @@ struct AppLockSheet: View {
                 identifier: "app-lock-toggle",
                 isOn: appLockBinding
             )
-            .disabled(checking)
+            .disabled(isChecking)
 
             if settings.appLockEnabled {
                 SheetToggleRow(
                     title: "Before sending",
                     detail: "Ask again before a payment goes out.",
                     identifier: "app-lock-before-sending",
-                    isOn: $settings.lockBeforeSending
+                    isOn: beforeSendingBinding
                 )
+                .disabled(isChecking)
                 .sheetRowTransition()
             }
 
@@ -386,27 +392,59 @@ struct AppLockSheet: View {
         }
     }
 
-    /// Turning it on first passes a live check and stays off on failure: no
-    /// one can switch on a lock they can't open. While the check is up the
-    /// switch stays on, where it was put, so it moves once more at most: back
-    /// off, with the notice, if the check fails.
+    /// Turning App Lock on or off passes a live check first. While the check is
+    /// up the switch stays where it was put, and reverts with a notice on failure.
     private var appLockBinding: Binding<Bool> {
         Binding(
-            get: { settings.appLockEnabled || checking },
+            get: { pendingAppLock ?? settings.appLockEnabled },
             set: { newValue in
+                guard !isChecking else { return }
                 authError = nil
-                guard newValue else {
-                    settings.appLockEnabled = false
+                pendingAppLock = newValue
+                Task {
+                    let ok: Bool
+                    if newValue {
+                        ok = await AppLockManager.shared.authenticateForAppLockEnablement()
+                    } else {
+                        ok = await AppLockManager.shared.authenticate(reason: "Confirm to turn off App Lock")
+                    }
+                    if ok {
+                        settings.appLockEnabled = newValue
+                    } else {
+                        authError = newValue
+                            ? "App Lock is still off. Try turning it on again."
+                            : "App Lock is still on. Authenticate to turn it off."
+                    }
+                    pendingAppLock = nil
+                }
+            }
+        )
+    }
+
+    /// Enabling send-time authentication takes effect immediately while App Lock
+    /// is on; turning it off requires a fresh check so an unlocked session
+    /// cannot silently weaken send protection.
+    private var beforeSendingBinding: Binding<Bool> {
+        Binding(
+            get: { pendingBeforeSending ?? settings.lockBeforeSending },
+            set: { newValue in
+                guard !isChecking else { return }
+                authError = nil
+                if newValue {
+                    settings.lockBeforeSending = true
                     return
                 }
-                checking = true
+                pendingBeforeSending = false
                 Task {
-                    let ok = await AppLockManager.shared.authenticateForAppLockEnablement()
-                    settings.appLockEnabled = ok
-                    checking = false
-                    if !ok {
-                        authError = "App Lock is still off. Try turning it on again."
+                    let ok = await AppLockManager.shared.authenticate(
+                        reason: "Confirm to turn off send authentication"
+                    )
+                    if ok {
+                        settings.lockBeforeSending = false
+                    } else {
+                        authError = "Send authentication is still on. Authenticate to turn it off."
                     }
+                    pendingBeforeSending = nil
                 }
             }
         )

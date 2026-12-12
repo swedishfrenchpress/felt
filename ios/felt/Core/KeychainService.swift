@@ -2,7 +2,7 @@ import Foundation
 import Security
 
 /// Secure storage for the mnemonic seed phrase using iOS Keychain
-class KeychainService: SecureStorageProtocol {
+final class KeychainService: SecureStorageProtocol, Sendable {
     private let serviceName: String
     private let mnemonicKey = StorageKeys.Secure.mnemonic
 
