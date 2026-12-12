@@ -1142,35 +1142,36 @@ html:not(.js) .tulip-toggle { display: none; }
 .tulip-toggle::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.55) 60%, transparent); pointer-events: none; }
 
 .tulip-toggle svg { display: block; overflow: visible; }
-.t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 260ms ease; }
-.t-leaf { fill: currentColor; transition: fill 260ms ease; }
-.t-bud { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; transition: opacity 180ms ease 60ms; }
+.t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 200ms ease; }
+.t-leaf { fill: currentColor; transition: fill 200ms ease; }
+.t-bud { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; transition: opacity 150ms ease 40ms; }
 /* The colour in the bud. It rises from the bottom when the theme turns on and
    drains when it turns off. */
-.t-fill { fill: var(--petal); clip-path: inset(100% 0 0 0); transition: clip-path 300ms var(--ease-out) 60ms, opacity 100ms ease; }
-.t-bloom { opacity: 0; transition: opacity 160ms ease; }
-.t-side { fill: var(--petal); transform-origin: 32px 46px; transition: transform 220ms var(--ease-out); }
+.t-fill { fill: var(--petal); clip-path: inset(100% 0 0 0); transition: clip-path 220ms var(--ease-out) 40ms, opacity 100ms ease; }
+.t-bloom { opacity: 0; transition: opacity 140ms ease; }
+.t-side { fill: var(--petal); transform-origin: 32px 46px; transition: transform 200ms var(--ease-out); }
 .t-l { transform: rotate(16deg); }
 .t-r { transform: rotate(-16deg); }
 .t-mid { fill: url(#tulip-mid); }
 
 /* On: the bud fills, then opens into a bloom, its side petals turning out
    from 16 degrees as in the app. Slower than turning off, which only undoes it. */
-.tulip-toggle[aria-pressed="true"] .t-stem { stroke: var(--leaf); transition-delay: 300ms; }
-.tulip-toggle[aria-pressed="true"] .t-leaf { fill: var(--leaf); transition-delay: 300ms; }
-.tulip-toggle[aria-pressed="true"] .t-fill { clip-path: inset(0); opacity: 0; transition: clip-path 360ms var(--ease-out), opacity 200ms ease 360ms; }
-.tulip-toggle[aria-pressed="true"] .t-bud { opacity: 0; transition: opacity 200ms ease 360ms; }
-.tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 180ms ease 300ms; }
-.tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 460ms var(--ease-out) 320ms; }
+.tulip-toggle[aria-pressed="true"] .t-stem { stroke: var(--leaf); transition-delay: 160ms; }
+.tulip-toggle[aria-pressed="true"] .t-leaf { fill: var(--leaf); transition-delay: 160ms; }
+.tulip-toggle[aria-pressed="true"] .t-fill { clip-path: inset(0); opacity: 0; transition: clip-path 200ms var(--ease-out), opacity 140ms ease 180ms; }
+.tulip-toggle[aria-pressed="true"] .t-bud { opacity: 0; transition: opacity 140ms ease 180ms; }
+.tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 140ms ease 150ms; }
+.tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 240ms var(--ease-out) 160ms; }
 
 /* The film, on the home page only: a field of tulips under the title, as
-   wide as the screen, fading into the black above and below it. Footage only
-   ever lies under the title, never behind the page's words or numbers. If it arrives
-   after the page has changed, it fades in where it stands. */
+   wide as the screen, fading into the black above and below it. Positioned out
+   of flow behind the page's content so toggling the theme never shifts the
+   layout. If it arrives after the page has changed, it fades in where it stands. */
 .tulip-film { display: none; }
 html.tulip body { overflow-x: clip; }
-html.tulip .hero:has(.tulip-film) { --field: clamp(220px, 44svh, 480px); position: relative; isolation: isolate; padding-bottom: var(--field); }
-html.tulip .tulip-film { display: block; position: absolute; left: 50%; bottom: 0; z-index: -1; width: 100vw; height: calc(var(--field) + 14svh); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
+html.tulip main:has(.tulip-film) { isolation: isolate; }
+html.tulip .hero:has(.tulip-film) { --field: clamp(220px, 44svh, 480px); position: relative; }
+html.tulip .tulip-film { display: block; position: absolute; left: 50%; top: calc(100% - 14svh); z-index: -1; width: 100vw; height: calc(var(--field) + 14svh); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
 .tulip-film video {
   width: 100%;
   max-width: none;
@@ -1181,7 +1182,7 @@ html.tulip .tulip-film { display: block; position: absolute; left: 50%; bottom: 
   -webkit-mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
   mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
   opacity: 0;
-  transition: opacity 600ms var(--ease-out);
+  transition: opacity 250ms var(--ease-out);
 }
 .tulip-film.ready video { opacity: 1; }
 html.tulip .hero .lede { color: rgba(245, 245, 247, 0.82); }
@@ -1243,26 +1244,14 @@ html.tulip .slot-square .slot-bud { display: inline; }
 ::view-transition-old(tulip-toggle) { display: none; }
 ::view-transition-new(tulip-toggle) { animation: none; }
 
-/* The other page opens out of the tulip in a circle with a soft edge, and
-   closes back into it. --iris is the circle's radius, and its middle is solid
-   from the first frame, so the page answers the tap as fast as the tulip does.
-   A change turned back part way starts from the radius it had reached
-   (--iris-from). Leaving is quicker than arriving. The curve is easeOutCubic. */
-@property --iris { syntax: "<length>"; inherits: false; initial-value: 0px; }
+/* The other page opens out of the tulip in a compositor-driven clip-path circle,
+   and closes back into it. tulip.js drives the circle with WAAPI so the reveal
+   runs on the GPU without root CSS variable churn. */
 html:is([data-tulip="in"], [data-tulip="out"])::view-transition-old(root),
 html:is([data-tulip="in"], [data-tulip="out"])::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-html[data-tulip="in"]::view-transition-new(root),
-html[data-tulip="out"]::view-transition-old(root) {
-  -webkit-mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 max(calc(var(--iris) - var(--iris-feather)), calc(var(--iris) * 0.4)), transparent var(--iris));
-  mask-image: radial-gradient(circle at var(--iris-x) var(--iris-y), #000 max(calc(var(--iris) - var(--iris-feather)), calc(var(--iris) * 0.4)), transparent var(--iris));
-}
-html[data-tulip="in"]::view-transition-new(root) { animation: tulip-open var(--iris-ms, 900ms) cubic-bezier(0.215, 0.61, 0.355, 1) both; }
-html[data-tulip="out"]::view-transition-old(root) { z-index: 1; animation: tulip-close var(--iris-ms, 520ms) cubic-bezier(0.215, 0.61, 0.355, 1) both; }
-@keyframes tulip-open { from { --iris: var(--iris-from, 0px); } to { --iris: var(--iris-max); } }
-@keyframes tulip-close { from { --iris: var(--iris-from, var(--iris-max)); } to { --iris: 0px; } }
+html[data-tulip="out"]::view-transition-old(root) { z-index: 1; }
 
-/* One short fade instead: for Reduce Motion, and for a change asked for from
-   the keyboard, which should not make anyone wait. */
+/* One short fade instead: for Reduce Motion. */
 html[data-tulip="fade"]::view-transition-old(root) { animation: tulip-fade-out 160ms var(--ease-out) both; }
 html[data-tulip="fade"]::view-transition-new(root) { animation: tulip-fade-in 200ms var(--ease-out) both; }
 @keyframes tulip-fade-out { to { opacity: 0; } }
@@ -1275,4 +1264,5 @@ html[data-tulip="fade"]::view-transition-new(root) { animation: tulip-fade-in 20
   .tulip-toggle .t-fill { display: none; }
   .tulip-toggle .t-side { transition: none !important; }
   .tulip-toggle :is(.t-stem, .t-leaf, .t-bud, .t-bloom) { transition-duration: 200ms !important; transition-delay: 0ms !important; }
+  .tulip-film video { transition: opacity 150ms ease; }
 }
