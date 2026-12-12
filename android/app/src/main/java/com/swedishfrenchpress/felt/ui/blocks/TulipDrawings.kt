@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -80,9 +81,9 @@ internal object Tulip {
     }
 
     fun leafPath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
-        p.moveTo(tx(32f), ty(61f))
-        p.cubicTo(tx(25f), ty(59f), tx(20f), ty(53f), tx(20f), ty(46f))
-        p.cubicTo(tx(26f), ty(48f), tx(31f), ty(53f), tx(32f), ty(61f))
+        p.moveTo(tx(32f), ty(59.5f))
+        p.cubicTo(tx(25f), ty(57.5f), tx(20.5f), ty(52f), tx(20.5f), ty(45.5f))
+        p.cubicTo(tx(26f), ty(47.5f), tx(31f), ty(52f), tx(32f), ty(59.5f))
         p.close()
     }
 
@@ -129,15 +130,6 @@ internal object Tulip {
                 cornerRadius = CornerRadius(2f * s, 2f * s),
             ),
         )
-    }
-
-    /** The Send arrow, on an empty bud's face. */
-    fun arrowPath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
-        p.moveTo(tx(32f), ty(37f))
-        p.lineTo(tx(32f), ty(21f))
-        p.moveTo(tx(26.5f), ty(26.5f))
-        p.lineTo(tx(32f), ty(21f))
-        p.lineTo(tx(37.5f), ty(26.5f))
     }
 
     /** Unit-space bud path centered at origin so 79-cell grids allocate zero Path objects per frame. */
@@ -224,8 +216,11 @@ internal object Tulip {
      * between the base bud and the liquid overlay.
      */
     fun DrawScope.drawBudBase(rect: Rect, tones: BlockTones) {
-        drawStem(rect, tones.gray3, top = 44f)
-        drawPath(budPath(rect), tones.glass)
+        val bud = budPath(rect)
+        clipPath(bud, clipOp = ClipOp.Difference) {
+            drawStem(rect, tones.gray3, top = 44f)
+        }
+        drawPath(bud, tones.glass)
     }
 
     fun DrawScope.drawBudLiquidAndRim(rect: Rect, level: Float, tones: BlockTones) {
@@ -250,7 +245,7 @@ internal object Tulip {
                 )
             }
         }
-        drawPath(bud, tones.ink.copy(alpha = 0.12f), style = Stroke(width = 1f * density))
+        drawPath(bud, tones.ink.copy(alpha = 0.12f), style = Stroke(width = 1f * density, join = StrokeJoin.Round))
     }
 
     /** A block in the chain: an open bloom, grey for somebody else's, pink for yours. */
@@ -294,20 +289,6 @@ internal object Tulip {
             style = Stroke(width = 1.9f * side / BOX),
         )
         drawPath(lockBodyPath(rect), tones.background)
-    }
-
-    /** Send empty state in the Tulip theme: an empty bud with the Send arrow on its face. */
-    fun DrawScope.drawSendArrowBud(rect: Rect, tones: BlockTones) {
-        val side = minOf(rect.width, rect.height)
-        drawStem(rect, tones.gray3, top = 44f)
-        val bud = budPath(rect)
-        drawPath(bud, tones.glass)
-        drawPath(bud, tones.ink.copy(alpha = 0.12f), style = Stroke(width = 1f * density))
-        drawPath(
-            path = arrowPath(rect),
-            color = tones.ink.copy(alpha = 0.55f),
-            style = Stroke(width = 2.2f * side / BOX, cap = StrokeCap.Round, join = StrokeJoin.Round),
-        )
     }
 }
 

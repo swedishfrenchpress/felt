@@ -562,18 +562,22 @@ struct BlockFace: View {
 
     private var stroke: CGFloat { 2.6 * size / Tulip.box }
 
-    private func stem(_ color: some ShapeStyle, from top: CGFloat) -> some View {
+    private func stem(_ color: some ShapeStyle, from top: CGFloat, clippedByBud: Bool = false) -> some View {
         ZStack {
             Tulip.Stem(top: top).stroke(color, style: StrokeStyle(lineWidth: stroke, lineCap: .round))
             Tulip.Leaf().fill(color)
+            if clippedByBud {
+                Tulip.Bud().fill(.black).blendMode(.destinationOut)
+            }
         }
+        .compositingGroup()
     }
 
     /// A payment not yet in a block: a bud, filling with colour from the
     /// bottom as its time passes, its amount behind the colour.
     private func bud(level: Double) -> some View {
         ZStack {
-            stem(Color(.systemGray3), from: 44)
+            stem(Color(.systemGray3), from: 44, clippedByBud: true)
             Tulip.Bud().fill(Color(.secondarySystemFill))
             if let mark {
                 Text(mark)
@@ -592,7 +596,7 @@ struct BlockFace: View {
                 .fill(Tulip.petal.opacity(0.72))
                 .overlay { Tulip.Surface(level: level).fill(.white.opacity(level > 0.01 ? 0.7 : 0)) }
                 .clipShape(Tulip.Bud())
-            Tulip.Bud().stroke(Color.primary.opacity(0.12), lineWidth: 1)
+            Tulip.Bud().stroke(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
         }
     }
 
@@ -710,9 +714,9 @@ enum Tulip {
     struct Leaf: Shape {
         func path(in rect: CGRect) -> Path {
             scaled(rect) { p in
-                p.move(to: CGPoint(x: 32, y: 61))
-                p.addCurve(to: CGPoint(x: 20, y: 46), control1: CGPoint(x: 25, y: 59), control2: CGPoint(x: 20, y: 53))
-                p.addCurve(to: CGPoint(x: 32, y: 61), control1: CGPoint(x: 26, y: 48), control2: CGPoint(x: 31, y: 53))
+                p.move(to: CGPoint(x: 32, y: 59.5))
+                p.addCurve(to: CGPoint(x: 20.5, y: 45.5), control1: CGPoint(x: 25, y: 57.5), control2: CGPoint(x: 20.5, y: 52))
+                p.addCurve(to: CGPoint(x: 32, y: 59.5), control1: CGPoint(x: 26, y: 47.5), control2: CGPoint(x: 31, y: 52))
                 p.closeSubpath()
             }
         }
@@ -772,19 +776,6 @@ enum Tulip {
                 p.addLine(to: CGPoint(x: 29, y: 25.5))
                 p.addCurve(to: CGPoint(x: 35, y: 25.5), control1: CGPoint(x: 29, y: 21.5), control2: CGPoint(x: 35, y: 21.5))
                 p.addLine(to: CGPoint(x: 35, y: 28))
-            }
-        }
-    }
-
-    /// The Send arrow, on an empty bud's face.
-    struct Arrow: Shape {
-        func path(in rect: CGRect) -> Path {
-            scaled(rect) { p in
-                p.move(to: CGPoint(x: 32, y: 37))
-                p.addLine(to: CGPoint(x: 32, y: 21))
-                p.move(to: CGPoint(x: 26.5, y: 26.5))
-                p.addLine(to: CGPoint(x: 32, y: 21))
-                p.addLine(to: CGPoint(x: 37.5, y: 26.5))
             }
         }
     }
