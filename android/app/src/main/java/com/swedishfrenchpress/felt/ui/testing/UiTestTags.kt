@@ -18,6 +18,7 @@ object UiTestTags {
     const val HiddenSeedPhrase = "felt.onboarding.seed.hidden"
     const val AcknowledgeSeed = "felt.onboarding.seed.acknowledge"
     const val SeedSaved = "felt.onboarding.seed.saved"
+    const val CopySeedPhrase = "felt.onboarding.seed.copy"
     const val OpenRestoredWallet = "felt.onboarding.restore.open"
     const val OnboardingField = "felt.onboarding.field"
     const val SeedWordField = "felt.restore.seed.word"

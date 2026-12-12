@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
+import android.content.ClipboardManager
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.test.Compatibility
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
@@ -89,6 +91,41 @@ class MainActivityJourneyTest {
             .tapTag(UiTestTags.OpenRestoredWallet)
             .awaitTag(UiTestTags.WalletScreen)
         assertEquals("the wallet sealed has the words written down", written.joinToString(" "), app.engine.mnemonic)
+    }
+
+    @Test
+    fun copySeedPhraseCtaAppearsAfterShowAllAndCopiesToClipboard() {
+        val expectedPhrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        launch(FixtureMode.EmptyWallet) { engine ->
+            engine.mnemonicsToGenerate += expectedPhrase
+        }
+
+        robot.awaitTag(UiTestTags.OnboardingRoot)
+            .tapTag(UiTestTags.CreateWallet)
+            .awaitText("Your seed phrase", substring = true)
+
+        compose.onAllNodesWithTag(UiTestTags.CopySeedPhrase).assertCountEquals(0)
+
+        robot.showAllSeedWords()
+            .awaitEnabledTag(UiTestTags.CopySeedPhrase)
+            .awaitText("Copy Seed Phrase")
+            .tapTag(UiTestTags.CopySeedPhrase)
+            .awaitText("Copied seed phrase")
+
+        compose.runOnIdle {
+            val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
+                .getSystemService(ClipboardManager::class.java)
+            val clip = clipboard?.primaryClip
+            assertEquals(expectedPhrase, clip?.getItemAt(0)?.text?.toString())
+            assertTrue(
+                clip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true,
+            )
+        }
+
+        robot.tapTag("onboarding-seed-toggle-all")
+        compose.waitUntil(5_000L) {
+            compose.onAllNodesWithTag(UiTestTags.CopySeedPhrase).fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test

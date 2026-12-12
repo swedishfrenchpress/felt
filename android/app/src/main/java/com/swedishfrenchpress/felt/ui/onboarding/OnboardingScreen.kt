@@ -63,6 +63,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInspectionMode
@@ -84,6 +85,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.MnemonicInput
 import com.swedishfrenchpress.felt.Core.SettingsManager
@@ -98,6 +100,7 @@ import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.IconSwap
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
+import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastController
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.components.ScrollFadeBand
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
@@ -189,6 +192,8 @@ internal fun OnboardingScreen(
     place: OnboardingPlace = viewModel(),
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val confirmationToastController = LocalConfirmationToastController.current
     val haptics = rememberWalletHaptics()
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
@@ -358,19 +363,37 @@ internal fun OnboardingScreen(
             },
         )
 
-        is OnboardingStep.ShowMnemonic -> OnboardingChassisModel(
-            primary = ChassisAction(
-                label = "Continue",
-                onClick = {
-                    haptics.perform(WalletHaptic.Selection)
-                    sealHold.reset()
-                    initializedForSeal = false
-                    step = OnboardingStep.SealWallet(current.mnemonic)
+        is OnboardingStep.ShowMnemonic -> {
+            val phrase = MnemonicInput.normalize(current.mnemonic)
+            OnboardingChassisModel(
+                primary = ChassisAction(
+                    label = "Continue",
+                    onClick = {
+                        haptics.perform(WalletHaptic.Selection)
+                        sealHold.reset()
+                        initializedForSeal = false
+                        step = OnboardingStep.SealWallet(current.mnemonic)
+                    },
+                    enabled = seenSeedIndices.size >= 12 && !finishing,
+                    testTag = UiTestTags.SeedSaved,
+                ),
+                secondary = if (allSeedShown && phrase.isNotBlank()) {
+                    ChassisAction(
+                        label = "Copy Seed Phrase",
+                        onClick = {
+                            SeedPhraseClipboard.copy(context, phrase)
+                            haptics.perform(WalletHaptic.Success)
+                            confirmationToastController?.show("Copied seed phrase")
+                        },
+                        style = ChassisButtonStyle.Secondary,
+                        enabled = !finishing,
+                        testTag = UiTestTags.CopySeedPhrase,
+                    )
+                } else {
+                    null
                 },
-                enabled = seenSeedIndices.size >= 12 && !finishing,
-                testTag = UiTestTags.SeedSaved,
-            ),
-        )
+            )
+        }
 
         is OnboardingStep.SealWallet -> if (sealHold.isSealed) {
             OnboardingChassisModel(
