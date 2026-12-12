@@ -142,8 +142,8 @@ enum FeltMotion {
 
     /// The section taking or losing Espresso's cream tint as it opens or folds.
     static let espressoTint: Animation = .easeOut(duration: 0.3)
-    /// Espresso's glow brightening or dimming as the section opens or folds.
-    static let espressoGlowFade: Animation = .easeOut(duration: 0.42)
+    /// Espresso's glow brightening or dimming as the section opens, folds, or passes.
+    static let espressoGlowFade: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
     /// The glow growing from 0.9 and turning upright as the section opens.
     static let espressoGlowBloom: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.7)
     /// The glow's slow turn while it is on screen: once every 140 seconds.

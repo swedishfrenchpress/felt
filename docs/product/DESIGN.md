@@ -2122,9 +2122,11 @@ refinements, after a review that argued against the endless turn.
   tells anyone which transaction was looked up.
 - **The glow:** Espresso's sunburst (`EspressoMark`, drawn from the mark in
   their wordmark) sits behind the section's top right, 250 pt, partly cropped:
-  a blurred copy (26 pt) at 70% under a sharp copy at 16%. Grey until Espresso
-  has checked the vault. Closed it shows at 45% once checked; opening blooms it
-  to full (opacity over 0.42 s ease-out; scale from 0.9 and a 10° turn over
+  a blurred copy (26 pt) in Espresso's tan under a sharp copy in their brown at
+  16%. While waiting for Espresso's check it glows subtly in their colours (the
+  blurred copy at 45% inside a 50% container) on the neutral surface; once
+  checked, closed it shows at 45% (with the blur at 70%), and opening blooms it
+  to full (opacity over 0.25 s on a strong ease-out; scale from 0.9 and a 10° turn over
   0.7 s on a strong ease-out) and tints the section Espresso's cream. It turns
   once every 140 s while on screen, drawn 20 times a second
   (`FeltMotion.espressoGlowFrameInterval`): a frame moves its edge about a

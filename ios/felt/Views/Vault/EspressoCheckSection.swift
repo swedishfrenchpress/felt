@@ -10,8 +10,9 @@ import UIKit
 /// The rail's steps: the spend in a Bitcoin block, found on Espresso's list,
 /// and checked by their tools. While it is under way the card is open; once
 /// Espresso has checked the spend it folds to one line. Espresso's sunburst
-/// glows behind it in their colours once checked, and turns very slowly while
-/// it is on screen (DESIGN.md, "Espresso's check"). Until then it is grey.
+/// glows subtly behind it in their colours while waiting, blooms fuller once
+/// checked, and turns very slowly while it is on screen (DESIGN.md, "Espresso's
+/// check").
 struct EspressoCheckSection: View {
     let state: EspressoChecks.State
     var isLooking = false
@@ -81,9 +82,10 @@ struct EspressoCheckSection: View {
         // rides inside a GeometryReader-constrained canvas and is clipped to
         // the section's shape so its 250×250 frame never inflates layout or
         // accessibility hit bounds.
+        let showCream = !folded && isChecked
         return shape
-            .fill(!folded && isChecked ? EspressoPalette.cream : Color(.quaternarySystemFill))
-            .animation(FeltMotion.espressoTint, value: folded)
+            .fill(showCream ? EspressoPalette.cream : Color(.quaternarySystemFill))
+            .animation(FeltMotion.espressoTint, value: showCream)
             .overlay {
                 if check == nil || check?.verdict == .passed {
                     GeometryReader { proxy in
@@ -318,20 +320,11 @@ private struct EspressoGlow: View {
     var body: some View {
         // The turn moves the glow a fraction of a point a frame, so it is
         // drawn at a low rate rather than redrawing the blurred mark at the
-        // display's full rate for a change nobody can see.
+        // display's full rate for a change nobody can see. The sunburst itself
+        // is rasterized once so the 20 Hz tick only rotates a GPU layer.
         TimelineView(.animation(minimumInterval: FeltMotion.espressoGlowFrameInterval, paused: reduceMotion)) { context in
-            ZStack {
-                EspressoMark()
-                    .fill(isChecked ? EspressoPalette.tan : Color.secondary)
-                    .blur(radius: 26)
-                    .opacity(isChecked ? 0.7 : 0.25)
-                EspressoMark()
-                    .fill(isChecked ? EspressoPalette.brown : Color.secondary)
-                    .opacity(0.16)
-            }
-            .frame(width: 250, height: 250)
-            .compositingGroup()
-            .rotationEffect(.degrees(reduceMotion ? 0 : turn(at: context.date)))
+            EspressoSunburst(isChecked: isChecked)
+                .rotationEffect(.degrees(reduceMotion ? 0 : turn(at: context.date)))
         }
         .animation(FeltMotion.espressoGlowBloom) {
             $0.scaleEffect(isOpen || reduceMotion ? 1 : 0.9)
@@ -348,6 +341,32 @@ private struct EspressoGlow: View {
         let elapsed = date.timeIntervalSince(start)
         return elapsed.truncatingRemainder(dividingBy: FeltMotion.espressoGlowTurnPeriod)
             / FeltMotion.espressoGlowTurnPeriod * 360
+    }
+}
+
+/// The static sunburst layers for `EspressoGlow`: a pre-rasterized 26 pt blur
+/// (padded by 52 pt so the blur is never clipped at the texture's edge) under
+/// a sharp mark. Keeping this separate from the 20 Hz `TimelineView` lets
+/// SwiftUI rotate a cached texture instead of re-blurring on every tick.
+private struct EspressoSunburst: View, Equatable {
+    let isChecked: Bool
+
+    var body: some View {
+        ZStack {
+            EspressoMark()
+                .fill(EspressoPalette.tan)
+                .frame(width: 250, height: 250)
+                .blur(radius: 26)
+                .padding(52)
+                .drawingGroup()
+                .opacity(isChecked ? 0.7 : 0.45)
+                .animation(FeltMotion.espressoGlowFade, value: isChecked)
+            EspressoMark()
+                .fill(EspressoPalette.brown)
+                .frame(width: 250, height: 250)
+                .opacity(0.16)
+        }
+        .frame(width: 250, height: 250)
     }
 }
 

@@ -734,9 +734,11 @@ enum Tulip {
                     p.addCurve(to: CGPoint(x: 11, y: 16), control1: CGPoint(x: 20, y: 46), control2: CGPoint(x: 12, y: 36))
                     p.addCurve(to: CGPoint(x: 32, y: 46), control1: CGPoint(x: 20, y: 20), control2: CGPoint(x: 28, y: 30))
                 case .trailing:
+                    // Traced clockwise to match .leading and .center so combining all three
+                    // petals in bloomCell(in:) never cancels out under the non-zero winding rule.
                     p.move(to: CGPoint(x: 32, y: 46))
-                    p.addCurve(to: CGPoint(x: 53, y: 16), control1: CGPoint(x: 44, y: 46), control2: CGPoint(x: 52, y: 36))
-                    p.addCurve(to: CGPoint(x: 32, y: 46), control1: CGPoint(x: 44, y: 20), control2: CGPoint(x: 36, y: 30))
+                    p.addCurve(to: CGPoint(x: 53, y: 16), control1: CGPoint(x: 36, y: 30), control2: CGPoint(x: 44, y: 20))
+                    p.addCurve(to: CGPoint(x: 32, y: 46), control1: CGPoint(x: 52, y: 36), control2: CGPoint(x: 44, y: 46))
                 case .center:
                     p.move(to: CGPoint(x: 24, y: 44))
                     p.addCurve(to: CGPoint(x: 32, y: 7), control1: CGPoint(x: 22, y: 30), control2: CGPoint(x: 26, y: 16))
