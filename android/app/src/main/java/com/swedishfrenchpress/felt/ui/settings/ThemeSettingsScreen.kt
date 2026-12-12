@@ -1,13 +1,9 @@
 package com.swedishfrenchpress.felt.ui.settings
 
 import com.swedishfrenchpress.felt.ui.components.BarTitle
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.core.snap
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,17 +11,16 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -45,24 +40,28 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -77,10 +76,8 @@ import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.blocks.Tulip
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
-import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.LocalFeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -88,12 +85,11 @@ import kotlinx.coroutines.delay
 /**
  * Settings, Theme: how the app draws its pictures, and its appearance.
  *
- * One live preview at the top — a receipt's block card playing a payment
- * landing in the chosen theme — and under it a plain list of the themes, each
- * with its app icon, name and one line, followed by the Appearance control.
- * Picking a theme plays the landing again in the new look. The launcher icon
- * is chosen apart from the theme, in Settings, App Icon. Twin of iOS
- * `ThemeSettingsView`.
+ * Both themes are shown directly as live block-strip specimens, without
+ * repeating the app icons (the launcher icon is chosen separately in Settings,
+ * App Icon). The selected specimen carries an inverted-ink border, a quiet fill
+ * and a Selected badge, and plays a payment landing in place when chosen. Twin
+ * of iOS `ThemeSettingsView`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -151,6 +147,8 @@ internal fun ThemeSettingsContent(
     onSelectAppearance: (AppAppearance) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var selectionGeneration by remember { mutableIntStateOf(0) }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -164,24 +162,25 @@ internal fun ThemeSettingsContent(
                 .padding(horizontal = 16.dp),
             horizontalAlignment = Alignment.Start,
         ) {
-            ThemePreview(
-                theme = selectedTheme,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 18.dp, bottom = 26.dp),
-            )
-
             Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(top = 14.dp, bottom = 18.dp)
+                    .testTag(UiTestTags.SettingsThemePreview)
                     .selectableGroup(),
             ) {
                 AppTheme.entries.forEach { theme ->
-                    ThemeRow(
+                    ThemeSpecimenCard(
                         theme = theme,
                         selected = selectedTheme == theme,
-                        onClick = { onSelectTheme(theme) },
+                        selectionGeneration = selectionGeneration,
+                        onClick = {
+                            if (theme != selectedTheme) {
+                                selectionGeneration += 1
+                                onSelectTheme(theme)
+                            }
+                        },
                     )
                 }
             }
@@ -191,60 +190,195 @@ internal fun ThemeSettingsContent(
                 onSelect = onSelectAppearance,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 10.dp, bottom = 32.dp),
+                    .padding(bottom = 32.dp),
             )
         }
     }
 }
 
+private const val PREVIEW_NEWEST_HEIGHT = 978_925L
+private const val PREVIEW_LAND_DELAY_MS = 700L
+
+/**
+ * One theme rendered as a selectable specimen: its name, summary, a live
+ * four-block strip drawn in that theme, and a Selected pill + inverted-ink
+ * border when active. Selecting it replays the payment landing in place.
+ */
 @Composable
-private fun ThemeRow(
+private fun ThemeSpecimenCard(
     theme: AppTheme,
     selected: Boolean,
+    selectionGeneration: Int,
     onClick: () -> Unit,
 ) {
-    Row(
+    val reduceMotion = rememberReducedMotion()
+    var landedGeneration by remember { mutableStateOf<Int?>(null) }
+    val openedMillis = remember { System.currentTimeMillis() }
+    val stripKey = if (selected) selectionGeneration else -1
+
+    LaunchedEffect(stripKey) {
+        if (!selected) return@LaunchedEffect
+        val targetGeneration = selectionGeneration
+        delay(PREVIEW_LAND_DELAY_MS)
+        landedGeneration = targetGeneration
+    }
+
+    val isLanded = !selected || landedGeneration == selectionGeneration
+    val landedAtMillis = openedMillis + 1_000L
+    val story = remember(isLanded, openedMillis) {
+        BlockConfirmation.Story.Payment(
+            isIncoming = true,
+            sentAtMillis = openedMillis - 7 * 60_000L,
+            expectedWaitMillis = 10 * 60_000L,
+            confirmedHeight = if (isLanded) PREVIEW_NEWEST_HEIGHT + 1L else null,
+            confirmedAtMillis = if (isLanded) landedAtMillis else null,
+            amount = 87_400L,
+        )
+    }
+    val blocks = remember(isLanded, openedMillis) {
+        val chain = listOf(4, 15, 23).mapIndexed { index, minutes ->
+            ChainBlock(
+                height = PREVIEW_NEWEST_HEIGHT - index.toLong(),
+                timeMillis = openedMillis - minutes * 60_000L,
+            )
+        }
+        if (isLanded) listOf(ChainBlock(PREVIEW_NEWEST_HEIGHT + 1L, landedAtMillis)) + chain else chain
+    }
+
+    val motionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.inkFlip()
+
+    val cardAlphaState = animateFloatAsState(
+        targetValue = if (selected) 1f else 0.72f,
+        animationSpec = motionSpec,
+        label = "specimen-alpha",
+    )
+    val selectedProgressState = animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = motionSpec,
+        label = "specimen-selected-progress",
+    )
+    val badgeScaleState = animateFloatAsState(
+        targetValue = if (reduceMotion || selected) 1f else 0.92f,
+        animationSpec = motionSpec,
+        label = "specimen-badge-scale",
+    )
+
+    val containerTint = MaterialTheme.colorScheme.surfaceContainerLow
+    val idleBorderColor = MaterialTheme.colorScheme.outlineVariant
+    val activeBorderColor = MaterialTheme.colorScheme.onSurface
+    val cornerRadius = 20.dp
+    val shape = RoundedCornerShape(cornerRadius)
+
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .graphicsLayer { alpha = cardAlphaState.value }
+            .clip(shape)
+            .drawWithContent {
+                val progress = selectedProgressState.value
+                val radiusPx = cornerRadius.toPx()
+                if (progress > 0f) {
+                    drawRoundRect(
+                        color = containerTint.copy(alpha = containerTint.alpha * progress),
+                        cornerRadius = CornerRadius(radiusPx, radiusPx),
+                    )
+                }
+                drawContent()
+                val idleStroke = 1.dp.toPx()
+                drawRoundRect(
+                    color = idleBorderColor,
+                    topLeft = Offset(idleStroke / 2f, idleStroke / 2f),
+                    size = Size(size.width - idleStroke, size.height - idleStroke),
+                    cornerRadius = CornerRadius(radiusPx - idleStroke / 2f, radiusPx - idleStroke / 2f),
+                    style = Stroke(width = idleStroke),
+                )
+                if (progress > 0f) {
+                    val activeStroke = 2.dp.toPx()
+                    drawRoundRect(
+                        color = activeBorderColor.copy(alpha = activeBorderColor.alpha * progress),
+                        topLeft = Offset(activeStroke / 2f, activeStroke / 2f),
+                        size = Size(size.width - activeStroke, size.height - activeStroke),
+                        cornerRadius = CornerRadius(radiusPx - activeStroke / 2f, radiusPx - activeStroke / 2f),
+                        style = Stroke(width = activeStroke),
+                    )
+                }
+            }
             .selectable(
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
-            .padding(horizontal = 4.dp, vertical = 12.dp)
-            .testTag(UiTestTags.themeOption(theme.rawValue)),
-        verticalAlignment = Alignment.CenterVertically,
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${theme.title}. ${theme.summary}"
+            }
+            .testTag(UiTestTags.themeOption(theme.rawValue))
+            .padding(horizontal = 14.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        ThemeIconMark(
-            theme = theme,
-            modifier = Modifier.size(52.dp),
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(
-                text = theme.title,
-                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            Text(
-                text = theme.summary,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Spacer(Modifier.width(8.dp))
-        Icon(
-            imageVector = Icons.Outlined.Check,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.primary,
+        Row(
             modifier = Modifier
-                .size(20.dp)
-                .alpha(if (selected) 1f else 0f),
-        )
+                .fillMaxWidth()
+                .padding(horizontal = 2.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                Text(
+                    text = theme.title,
+                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = theme.summary,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(
+                modifier = Modifier
+                    .graphicsLayer {
+                        val scale = badgeScaleState.value
+                        alpha = selectedProgressState.value
+                        scaleX = scale
+                        scaleY = scale
+                    }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.onSurface)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+                    .clearAndSetSemantics {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Check,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.surface,
+                    modifier = Modifier.size(13.dp),
+                )
+                Text(
+                    text = "Selected",
+                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = MaterialTheme.colorScheme.surface,
+                    maxLines = 1,
+                )
+            }
+        }
+
+        key(stripKey) {
+            CompositionLocalProvider(LocalFeltTheme provides theme) {
+                BlockConfirmationCard(
+                    story = story,
+                    blocks = blocks,
+                    compact = true,
+                    showsStatus = false,
+                    nowMillis = landedAtMillis,
+                    modifier = Modifier.clearAndSetSemantics {},
+                )
+            }
+        }
     }
 }
 
@@ -340,79 +474,7 @@ private fun AppearanceSegmentedControl(
     }
 }
 
-private const val PREVIEW_NEWEST_HEIGHT = 978_925L
-private const val PREVIEW_LAND_DELAY_MS = 700L
 
-/**
- * A receipt's block card in [theme]: a payment of 87,400 sat waits beside the
- * three newest blocks, then lands, as it would on any receipt. Plays once when
- * the page opens and again in each theme picked.
- */
-@Composable
-private fun ThemePreview(
-    theme: AppTheme,
-    modifier: Modifier = Modifier,
-) {
-    var landedIn by remember { mutableStateOf<AppTheme?>(null) }
-    val openedMillis = remember { System.currentTimeMillis() }
-    val reduceMotion = rememberReducedMotion()
-
-    LaunchedEffect(theme) {
-        delay(PREVIEW_LAND_DELAY_MS)
-        landedIn = theme
-    }
-
-    val fadeSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
-
-    Box(
-        modifier = modifier.clearAndSetSemantics {
-            contentDescription = "A payment landing, drawn in the ${theme.title} theme"
-            testTag = UiTestTags.SettingsThemePreview
-        },
-    ) {
-        AnimatedContent(
-            targetState = theme,
-            transitionSpec = {
-                fadeIn(fadeSpec) togetherWith fadeOut(fadeSpec) using SizeTransform(clip = false) { _, _ -> snap() }
-            },
-            label = "theme-preview",
-        ) { previewTheme ->
-            val landed = landedIn == previewTheme
-            val landedAtMillis = openedMillis + 1_000L
-            val story = remember(landed, openedMillis) {
-                BlockConfirmation.Story.Payment(
-                    isIncoming = true,
-                    sentAtMillis = openedMillis - 7 * 60_000L,
-                    expectedWaitMillis = 10 * 60_000L,
-                    confirmedHeight = if (landed) PREVIEW_NEWEST_HEIGHT + 1L else null,
-                    confirmedAtMillis = if (landed) landedAtMillis else null,
-                    amount = 87_400L,
-                )
-            }
-            val blocks = remember(landed, openedMillis) {
-                val chain = listOf(4, 15, 23).mapIndexed { index, minutes ->
-                    ChainBlock(
-                        height = PREVIEW_NEWEST_HEIGHT - index.toLong(),
-                        timeMillis = openedMillis - minutes * 60_000L,
-                    )
-                }
-                if (landed) listOf(ChainBlock(PREVIEW_NEWEST_HEIGHT + 1L, landedAtMillis)) + chain else chain
-            }
-            CompositionLocalProvider(LocalFeltTheme provides previewTheme) {
-                BlockConfirmationCard(
-                    story = story,
-                    blocks = blocks,
-                    nowMillis = landedAtMillis,
-                    modifier = morphBlur(
-                        radius = 2.dp,
-                        enterSpec = fadeSpec,
-                        exitSpec = fadeSpec,
-                    ),
-                )
-            }
-        }
-    }
-}
 
 private data class IconBar(val x: Float, val y: Float, val w: Float, val h: Float)
 

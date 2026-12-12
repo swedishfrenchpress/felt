@@ -1,30 +1,33 @@
 import SwiftUI
 
-/// Settings, Theme: how the app draws its pictures, and its appearance. One
-/// live preview at the top, a receipt's block card playing a payment landing
-/// in the chosen theme, and under it a plain list of the themes, each with
-/// its app icon, name and one line. Picking a theme plays the landing again
-/// in the new one. The home screen icon is chosen apart from the theme, in
-/// Settings, App Icon. The user picked this layout (Specimen) from three
-/// prototyped side by side (DESIGN.md, the Tulip look).
+/// Settings, Theme: how the app draws its pictures, and its appearance. Both
+/// themes are shown directly as live block-strip specimens, without repeating
+/// the app icons (the home screen icon is chosen separately in Settings, App
+/// Icon). The selected specimen carries an inverted-ink ring, a quiet fill and
+/// a Selected badge, and plays a payment landing in place when chosen.
 struct ThemeSettingsView: View {
     @ObservedObject private var settings = SettingsManager.shared
+    @State private var selectionGeneration = 0
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                ThemePreview(theme: settings.theme)
-                    .padding(.top, 18)
-                    .padding(.bottom, 26)
-
-                VStack(spacing: 4) {
+                VStack(spacing: 12) {
                     ForEach(AppTheme.allCases) { theme in
-                        themeRow(theme)
+                        ThemeSpecimenCard(
+                            theme: theme,
+                            selected: settings.theme == theme,
+                            selectionGeneration: selectionGeneration,
+                            action: { choose(theme) }
+                        )
                     }
                 }
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("theme-preview")
+                .padding(.top, 14)
+                .padding(.bottom, 18)
 
                 appearanceRow
-                    .padding(.top, 10)
                     .padding(.bottom, 32)
             }
             .padding(.horizontal)
@@ -35,37 +38,6 @@ struct ThemeSettingsView: View {
         .bareBackButton()
         .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("theme-screen")
-    }
-
-    private func themeRow(_ theme: AppTheme) -> some View {
-        let selected = settings.theme == theme
-        return Button {
-            choose(theme)
-        } label: {
-            HStack(spacing: 14) {
-                ThemeIconMark(theme: theme)
-                    .frame(width: 52, height: 52)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(theme.title)
-                        .font(.body.weight(.semibold))
-                    Text(theme.summary)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "checkmark")
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(Color.accentColor)
-                    .opacity(selected ? 1 : 0)
-            }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 12)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? [.isSelected] : [])
-        .accessibilityIdentifier("theme-\(theme.rawValue)")
     }
 
     /// Light, dark, or the system's, beside its name; stacked when the words
@@ -95,48 +67,117 @@ struct ThemeSettingsView: View {
     private func choose(_ theme: AppTheme) {
         guard theme != settings.theme else { return }
         HapticFeedback.selection()
+        selectionGeneration += 1
         settings.theme = theme
     }
 }
 
-/// A receipt's block card in `theme`: a payment of 87,400 sat waits beside
-/// the three newest blocks, then lands, as it would on any receipt. It plays
-/// once when the page opens and again in each theme picked; the card's own
-/// motion does the rest, Reduce Motion included.
-private struct ThemePreview: View {
+/// One theme rendered as a selectable specimen: its name, summary, a live
+/// four-block strip drawn in that theme, and a Selected pill + inverted-ink
+/// border when active. Selecting it replays the payment landing in place.
+private struct ThemeSpecimenCard: View {
     let theme: AppTheme
+    let selected: Bool
+    let selectionGeneration: Int
+    let action: () -> Void
 
-    /// The theme whose landing has played; until then the payment waits.
-    @State private var landedIn: AppTheme?
+    @State private var landedGeneration: Int?
     @State private var opened = Date()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private static let newest: UInt32 = 978_925
-    /// Long enough after the page or the theme arrives for the eye to find
-    /// the waiting block before it lands.
+    /// Long enough after the page or selection arrives for the eye to find the
+    /// waiting block before it lands.
     private static let landDelay: Duration = .milliseconds(700)
+    private static let cornerRadius: CGFloat = 20
+
+    private var selectionAnimation: Animation {
+        reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip
+    }
 
     var body: some View {
-        let landed = landedIn == theme
-        ZStack {
-            BlockConfirmationCard(story: .payment(payment(landed: landed)), blocks: blocks(landed: landed))
+        let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+        let isLanded = !selected || landedGeneration == selectionGeneration
+        let stripKey = selected ? selectionGeneration : -1
+
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 14) {
+                header
+                BlockConfirmationCard(
+                    story: .payment(payment(landed: isLanded)),
+                    blocks: blocks(landed: isLanded),
+                    compact: true,
+                    showsStatus: false
+                )
+                .id(stripKey)
                 .environment(\.feltTheme, theme)
-                .id(theme)
-                // The old card's words ("Received") and the new one's
-                // ("Pending") would ghost through each other in a plain
-                // cross-fade; a 2 pt blur while they pass blends them into one
-                // change. Reduce Motion keeps the plain fade.
-                .transition(reduceMotion ? .opacity : .modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false)))
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background {
+                shape.fill(.quaternary)
+                    .opacity(selected ? 1 : 0)
+            }
+            .overlay {
+                ZStack {
+                    shape.strokeBorder(Color(.separator), lineWidth: 1)
+                    shape.strokeBorder(Color.primary, lineWidth: 2)
+                        .opacity(selected ? 1 : 0)
+                }
+            }
+            .opacity(selected ? 1 : 0.72)
+            .animation(selectionAnimation, value: selected)
+            .contentShape(shape)
         }
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: theme)
-        .task(id: theme) {
+        .buttonStyle(PressableButtonStyle())
+        .task(id: stripKey) {
+            guard selected else { return }
+            let targetGeneration = selectionGeneration
             try? await Task.sleep(for: Self.landDelay)
             guard !Task.isCancelled else { return }
-            landedIn = theme
+            landedGeneration = targetGeneration
         }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("A payment landing, drawn in the \(theme.title) theme")
-        .accessibilityIdentifier("theme-preview")
+        .accessibilityLabel("\(theme.title). \(theme.summary)")
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+        .accessibilityIdentifier("theme-\(theme.rawValue)")
+    }
+
+    private var header: some View {
+        HStack(alignment: .top, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(theme.title)
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.primary)
+                Text(theme.summary)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
+            selectedBadge
+        }
+        .padding(.horizontal, 2)
+    }
+
+    private var selectedBadge: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "checkmark")
+                .font(.caption2.weight(.bold))
+            Text("Selected")
+                .font(.caption.weight(.semibold))
+        }
+        .foregroundStyle(Color(.systemBackground))
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(Color.primary))
+        .fixedSize()
+        .opacity(selected ? 1 : 0)
+        .scaleEffect(reduceMotion || selected ? 1 : 0.92)
+        .animation(selectionAnimation, value: selected)
+        .accessibilityHidden(true)
     }
 
     private var landedAt: Date { opened.addingTimeInterval(1) }
