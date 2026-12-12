@@ -29,6 +29,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -96,6 +97,8 @@ internal val BottomPadding = 24.dp
 // Cross-fade mask for a whole-capsule slot swap — wider than the label mask in
 // Buttons.kt because there is more of the outgoing object to bridge.
 private val SlotMorphBlur = 3.dp
+// Matches PrimaryButton's morph and iOS OnboardingChassisView's slotMorph (0.96).
+private const val SlotEnterInitialScale = 0.96f
 
 /**
  * Step-layout metrics. Onboarding draws no `TopAppBar`, so these state the
@@ -300,11 +303,20 @@ private fun ChassisSlot(action: ChassisAction?, topPadding: Dp) {
     // "no bounce" constraint.
     val slotEnterSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
     val slotExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-    val slotSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
+    // Critically damped so a mid-step CTA arrival lifts Continue cleanly with no overshoot.
+    val slotSizeSpec = MaterialTheme.motionScheme.defaultEffectsSpec<IntSize>()
     AnimatedContent(
         targetState = action?.style,
         transitionSpec = {
-            fadeIn(slotEnterSpec)
+            val enter = if (reducedMotion) {
+                fadeIn(slotEnterSpec)
+            } else {
+                fadeIn(slotEnterSpec) + scaleIn(
+                    animationSpec = slotEnterSpec,
+                    initialScale = SlotEnterInitialScale,
+                )
+            }
+            enter
                 // Exits subtler than entrances (DESIGN.md §6).
                 .togetherWith(fadeOut(slotExitSpec))
                 .using(

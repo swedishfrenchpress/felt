@@ -188,7 +188,14 @@ struct OnboardingView: View {
                         sealHold.reset()
                         advance(to: .sealWallet)
                     }
-                )
+                ),
+                secondary: allSeedShown && !mnemonicWords.isEmpty
+                    ? OnboardingChassisAction(
+                        label: "Copy Seed Phrase",
+                        accessibilityIdentifier: "onboarding-copy-seed",
+                        action: copyMnemonic
+                    )
+                    : nil
             )
 
         case .sealWallet:
@@ -378,7 +385,9 @@ struct OnboardingView: View {
                         seenIndices: seenSeedIndices,
                         onTap: { index in
                             HapticFeedback.selection()
-                            allSeedShown = false
+                            if allSeedShown {
+                                setAllSeedShown(false)
+                            }
                             if openSeedTile == index {
                                 openSeedTile = nil
                             } else {
@@ -399,11 +408,12 @@ struct OnboardingView: View {
                 rise(index: 1.4) {
                     Button {
                         HapticFeedback.selection()
-                        allSeedShown.toggle()
+                        let next = !allSeedShown
                         openSeedTile = nil
-                        if allSeedShown {
+                        if next {
                             seenSeedIndices = Set(0..<12)
                         }
+                        setAllSeedShown(next)
                     } label: {
                         Text(allSeedShown ? "Hide all" : "Show all")
                             .id(allSeedShown)
@@ -442,6 +452,23 @@ struct OnboardingView: View {
             allSeedShown = false
             seenSeedIndices = []
         }
+    }
+
+    private func setAllSeedShown(_ shown: Bool) {
+        if reduceMotion {
+            allSeedShown = shown
+        } else {
+            withAnimation(.timingCurve(0.23, 1, 0.32, 1, duration: shown ? 0.20 : 0.18)) {
+                allSeedShown = shown
+            }
+        }
+    }
+
+    private func copyMnemonic() {
+        guard !mnemonicWords.isEmpty else { return }
+        SeedPhrase.copyToClipboard(mnemonicWords.joined(separator: " "))
+        HapticFeedback.notification(.success)
+        ConfirmationToast.show("Copied seed phrase")
     }
 
     // MARK: - 3. Seal Wallet Stage (Hold-to-Seal Padlock)

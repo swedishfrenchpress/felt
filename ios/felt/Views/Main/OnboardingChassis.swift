@@ -125,6 +125,7 @@ struct OnboardingChassisView<Accessory: View>: View {
             .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.20), value: content)
             .accessibilityIdentifier(action.accessibilityIdentifier ?? "")
             .padding(.horizontal, 24)
+            .modifier(ReduceMotionFadeIn(enabled: reduceMotion))
             .transition(slotMorph)
         }
     }
@@ -148,6 +149,7 @@ struct OnboardingChassisView<Accessory: View>: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 24)
+            .modifier(ReduceMotionFadeIn(enabled: reduceMotion))
             .transition(slotMorph)
         }
     }
@@ -193,13 +195,35 @@ struct OnboardingChassisView<Accessory: View>: View {
     /// from it — inheriting that transaction is what makes the stack's height
     /// reflow and the button's materialize move as one thing rather than two.
     private var slotMorph: AnyTransition {
-        guard !reduceMotion else { return .opacity }
+        guard !reduceMotion else {
+            return .opacity.animation(FeltMotion.reducedFade)
+        }
         return .asymmetric(
             insertion: AnyTransition.scale(scale: 0.96)
                 .combined(with: .materializeBlur(radius: 4))
-                .combined(with: .opacity),
-            removal: .opacity
+                .combined(with: .opacity)
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.20)),
+            removal: AnyTransition.opacity
+                .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.14))
         )
+    }
+}
+
+/// Keeps opacity-only fade-in under Reduce Motion when layout-movement
+/// transactions are intentionally dropped so sibling buttons never slide.
+private struct ReduceMotionFadeIn: ViewModifier {
+    let enabled: Bool
+    @State private var visible = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(!enabled || visible ? 1 : 0)
+            .onAppear {
+                guard enabled, !visible else { return }
+                withAnimation(FeltMotion.reducedFade) {
+                    visible = true
+                }
+            }
     }
 }
 

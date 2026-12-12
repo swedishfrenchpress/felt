@@ -342,4 +342,42 @@ final class OnboardingChassisUITests: UITestBase {
         // and still pass every existence check once the app recovers.
         XCTAssertLessThan(ProcessInfo.processInfo.systemUptime - start, 20)
     }
+
+    func testCopySeedPhraseCtaAppearsAfterShowAllAndCopiesSeedPhrase() {
+        tapWhenReady(app.buttons["onboarding-create-wallet"], timeout: 30)
+
+        let toggleAll = app.buttons["onboarding-seed-toggle-all"]
+        XCTAssertTrue(toggleAll.waitForExistence(timeout: 15), "Seed step should appear")
+
+        let copyButton = app.buttons["onboarding-copy-seed"]
+        XCTAssertFalse(copyButton.exists, "Copy CTA should stay hidden before Show all")
+
+        tapWhenReady(toggleAll, timeout: 10)
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5), "Copy CTA should appear after Show all")
+        XCTAssertEqual(copyButton.label, "Copy Seed Phrase")
+
+        tapWhenReady(copyButton, timeout: 5)
+        XCTAssertTrue(
+            app.staticTexts["Copied seed phrase"].waitForExistence(timeout: 5),
+            "Copying should confirm with the shared toast"
+        )
+
+        tapWhenReady(toggleAll, timeout: 5)
+        XCTAssertTrue(
+            copyButton.waitForNonExistence(timeout: 5),
+            "Hiding the words again should hide the Copy CTA"
+        )
+
+        // Showing all again and tapping one tile collapses back to single-tile view
+        // and hides the Copy CTA.
+        tapWhenReady(toggleAll, timeout: 5)
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        let firstTile = app.otherElements["onboarding-seed-tile-1"]
+        XCTAssertTrue(firstTile.waitForExistence(timeout: 5))
+        firstTile.tap()
+        XCTAssertTrue(
+            copyButton.waitForNonExistence(timeout: 5),
+            "Collapsing from Show all to a single tile should hide the Copy CTA"
+        )
+    }
 }

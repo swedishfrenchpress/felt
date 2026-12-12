@@ -43,4 +43,11 @@ final class SeedPhraseTests: XCTestCase {
         )
         XCTAssertTrue(SeedPhrase.isValid(messy))
     }
+
+    @MainActor
+    func testCopyToClipboardWritesPhraseToPasteboard() {
+        let phrase = "legal winner thank year wave sausage worth useful legal winner thank yellow"
+        SeedPhrase.copyToClipboard(phrase)
+        XCTAssertEqual(UIPasteboard.general.string, phrase)
+    }
 }
