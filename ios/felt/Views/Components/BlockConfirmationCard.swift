@@ -21,6 +21,9 @@ struct BlockConfirmationCard: View {
     /// Tighter: for the Receive tab, where the card shares the QR's square
     /// with the amount.
     var compact = false
+    /// When false, renders the block strip alone without the status heading
+    /// and detail line underneath (used by ThemeSettingsView's specimens).
+    var showsStatus = true
 
     /// How often the card looks at the clock: the times and the fill move on
     /// by themselves while nothing else changes.
@@ -31,7 +34,8 @@ struct BlockConfirmationCard: View {
             BlockConfirmationContent(
                 model: BlockConfirmation(story: story, blocks: blocks, now: context.date),
                 newestHeight: blocks.first?.height,
-                compact: compact
+                compact: compact,
+                showsStatus: showsStatus
             )
         }
     }
@@ -41,6 +45,7 @@ private struct BlockConfirmationContent: View {
     let model: BlockConfirmation
     let newestHeight: UInt32?
     let compact: Bool
+    let showsStatus: Bool
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.feltTheme) private var theme
@@ -78,24 +83,26 @@ private struct BlockConfirmationContent: View {
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .accessibilityHidden(true)
 
-            // The stage and one line under it, centred under the blocks as
-            // the sheet's title and amount are above them.
-            VStack(spacing: 4) {
-                title
-                Text(model.detail)
-                    .font(.subheadline)
-                    .monospacedDigit()
-                    .foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
+            if showsStatus {
+                // The stage and one line under it, centred under the blocks as
+                // the sheet's title and amount are above them.
+                VStack(spacing: 4) {
+                    title
+                    Text(model.detail)
+                        .font(.subheadline)
+                        .monospacedDigit()
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .contentTransition(.opacity)
+                }
+                .frame(maxWidth: .infinity)
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: model.title)
             }
-            .frame(maxWidth: .infinity)
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: model.title)
         }
         // Straight on the page, with no surface of its own: the gaps group it.
         .padding(.horizontal, compact ? 0 : 4)
-        .padding(.vertical, compact ? 4 : 8)
+        .padding(.vertical, showsStatus ? (compact ? 4 : 8) : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(model.spoken)

@@ -83,6 +83,7 @@ internal const val BLOCK_TICK_MILLIS = 15_000L
  * `BlockConfirmationCard` (DESIGN.md, Block confirmation card).
  *
  * @param compact tighter: for the Receive tab, where the card shares the QR's square with the amount.
+ * @param showsStatus when false, renders the block strip alone without the status heading and detail line underneath (used by ThemeSettingsScreen's specimens).
  * @param nowMillis a fixed clock, for previews and screenshots; null follows the phone's, every 15 seconds.
  */
 @Composable
@@ -91,6 +92,7 @@ fun BlockConfirmationCard(
     blocks: List<ChainBlock>,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
+    showsStatus: Boolean = true,
     nowMillis: Long? = null,
 ) {
     val ticking by produceState(System.currentTimeMillis(), nowMillis) {
@@ -109,6 +111,7 @@ fun BlockConfirmationCard(
         model = model,
         newestHeight = blocks.firstOrNull()?.height,
         compact = compact,
+        showsStatus = showsStatus,
         modifier = modifier,
     )
 }
@@ -122,6 +125,7 @@ private fun BlockConfirmationContent(
     model: BlockConfirmation,
     newestHeight: Long?,
     compact: Boolean,
+    showsStatus: Boolean,
     modifier: Modifier,
 ) {
     val reduceMotion = rememberReducedMotion()
@@ -141,7 +145,10 @@ private fun BlockConfirmationContent(
         modifier = modifier
             .fillMaxWidth()
             // Straight on the page, with no surface of its own: the gaps group it.
-            .padding(horizontal = if (compact) 0.dp else 4.dp, vertical = if (compact) 4.dp else 8.dp)
+            .padding(
+                horizontal = if (compact) 0.dp else 4.dp,
+                vertical = if (showsStatus) (if (compact) 4.dp else 8.dp) else 0.dp,
+            )
             .clearAndSetSemantics {
                 contentDescription = model.spoken
                 testTag = BLOCK_CONFIRMATION_TAG
@@ -164,23 +171,25 @@ private fun BlockConfirmationContent(
             }
         }
 
-        val wordsSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
-        AnimatedContent(
-            targetState = model,
-            contentKey = { it.title },
-            transitionSpec = {
-                fadeIn(wordsSpec) togetherWith fadeOut(wordsSpec) using SizeTransform(clip = false) { _, _ -> snap() }
-            },
-            label = "block-words",
-        ) { shown ->
-            Words(
-                model = shown,
-                modifier = morphBlur(
-                    radius = 2.dp,
-                    enterSpec = wordsSpec,
-                    exitSpec = wordsSpec,
-                ),
-            )
+        if (showsStatus) {
+            val wordsSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+            AnimatedContent(
+                targetState = model,
+                contentKey = { it.title },
+                transitionSpec = {
+                    fadeIn(wordsSpec) togetherWith fadeOut(wordsSpec) using SizeTransform(clip = false) { _, _ -> snap() }
+                },
+                label = "block-words",
+            ) { shown ->
+                Words(
+                    model = shown,
+                    modifier = morphBlur(
+                        radius = 2.dp,
+                        enterSpec = wordsSpec,
+                        exitSpec = wordsSpec,
+                    ),
+                )
+            }
         }
     }
 }
