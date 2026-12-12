@@ -25,7 +25,11 @@ struct IntegrationTestConfig {
 
     /// Whether we're running in integration test mode
     static var isEnabled: Bool {
-        environment["CI_INTEGRATION_TEST"] == "1"
+        #if DEBUG
+        return environment["CI_INTEGRATION_TEST"] == "1"
+        #else
+        return false
+        #endif
     }
 
     /// Whether to reset wallet state for fresh test runs
@@ -55,7 +59,11 @@ struct IntegrationTestConfig {
     }
 
     static var shouldDisableAnimations: Bool {
-        environment["UITEST_DISABLE_ANIMATIONS"] == "1"
+        #if DEBUG
+        return environment["UITEST_DISABLE_ANIMATIONS"] == "1"
+        #else
+        return false
+        #endif
     }
 
     /// Whether to skip onboarding and start from a wallet with a known seed.
@@ -71,14 +79,22 @@ struct IntegrationTestConfig {
 
     /// Deterministic test-only mnemonic. Never use this wallet for real funds.
     static var seedMnemonic: String {
-        environment["UITEST_SEED_MNEMONIC"]
+        #if DEBUG
+        return environment["UITEST_SEED_MNEMONIC"]
             ?? "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+        #else
+        return ""
+        #endif
     }
 
     /// Whether the seeded wallet looks for its coins on launch, as a restore
     /// does. Needs a reachable server.
     static var shouldScanSeededWallet: Bool {
-        environment["UITEST_SEED_SCAN"] == "1"
+        #if DEBUG
+        return environment["UITEST_SEED_SCAN"] == "1"
+        #else
+        return false
+        #endif
     }
 
     /// Which made-up balance and history the seeded wallet shows, so screens
@@ -135,11 +151,19 @@ struct IntegrationTestConfig {
     /// names the page; anything unknown falls back to the first.
     /// UITEST_THEME=tulip draws the app in that theme, whatever is saved.
     static var theme: AppTheme? {
-        environment["UITEST_THEME"].flatMap { AppTheme(rawValue: $0.lowercased()) }
+        #if DEBUG
+        return environment["UITEST_THEME"].flatMap { AppTheme(rawValue: $0.lowercased()) }
+        #else
+        return nil
+        #endif
     }
 
     static var componentCatalogPage: String? {
-        environment["SHOW_COMPONENT_CATALOG"].flatMap { $0.isEmpty ? nil : $0 }
+        #if DEBUG
+        return environment["SHOW_COMPONENT_CATALOG"].flatMap { $0.isEmpty ? nil : $0 }
+        #else
+        return nil
+        #endif
     }
 
     static var shouldShowComponentCatalog: Bool {

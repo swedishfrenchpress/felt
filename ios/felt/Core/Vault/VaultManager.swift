@@ -91,6 +91,52 @@ final class VaultManager: ObservableObject {
     private var lastCheckpointSavedAt: Date = .distantPast
     /// Context of the active search so periodic checkpoints save to the right wallet record.
     private var activeSearchContext: (mnemonic: String, network: BitcoinNetwork, priorElapsed: TimeInterval)?
+    private let recordStore: VaultRecordStore
+
+    init(recordStore: VaultRecordStore = VaultRecordStore()) {
+        self.recordStore = recordStore
+    }
+
+    /// True when the active wallet has a signed vault spend saved locally that
+    /// has not yet been observed on the network.
+    var hasUnbroadcastVaultSpend: Bool {
+        guard let wallet, let mnemonic = wallet.mnemonic else { return false }
+        let record = load(mnemonic: mnemonic, network: wallet.network)
+        return record.spendHex != nil && status?.spendID == nil
+    }
+
+    /// Drops in-memory derived vault instances and cached scan markers (used
+    /// when replacing or switching wallets).
+    func clearMemoryCache() {
+        moveBackTask?.cancel()
+        moveBackTask = nil
+        renewingEstimate?.cancel()
+        renewingEstimate = nil
+        isSearching = false
+        isSending = false
+        isPreparingMoveBack = false
+        holdsResult = false
+        search = nil
+        errorMessage = nil
+        feeEstimate = nil
+        moveInFee = nil
+        knownRates = nil
+        made.removeAll()
+        earlierFound.removeAll()
+        usedAddresses.removeAll()
+        usedOwner = ""
+        activeSearchContext = nil
+    }
+
+    /// Wipes all locally stored vault records, trips, and in-memory vault state.
+    /// Called when the user deletes the wallet from this device.
+    func clearAll() {
+        clearMemoryCache()
+        status = nil
+        emptyAt = nil
+        moves = [:]
+        recordStore.clearAll()
+    }
 
     // MARK: - Following the wallet
 
@@ -341,7 +387,7 @@ final class VaultManager: ObservableObject {
     private func note(_ trip: VaultTrip, mnemonic: String, network: BitcoinNetwork) {
         guard let trips = VaultMove.noting(trip, in: loadTrips(mnemonic: mnemonic, network: network)) else { return }
         if let data = try? JSONEncoder().encode(trips) {
-            UserDefaults.standard.set(data, forKey: tripsKey(mnemonic: mnemonic, network: network))
+            recordStore.write(data, key: tripsKey(mnemonic: mnemonic, network: network))
         }
         show(trips)
     }
@@ -363,7 +409,7 @@ final class VaultManager: ObservableObject {
     }
 
     private func loadTrips(mnemonic: String, network: BitcoinNetwork) -> [VaultTrip] {
-        guard let data = UserDefaults.standard.data(forKey: tripsKey(mnemonic: mnemonic, network: network)),
+        guard let data = recordStore.read(key: tripsKey(mnemonic: mnemonic, network: network)),
               let trips = try? JSONDecoder().decode([VaultTrip].self, from: data) else { return [] }
         return trips
     }
@@ -763,14 +809,14 @@ final class VaultManager: ObservableObject {
     }
 
     private func load(mnemonic: String, network: BitcoinNetwork) -> Record {
-        guard let data = UserDefaults.standard.data(forKey: storageKey(mnemonic: mnemonic, network: network)),
+        guard let data = recordStore.read(key: storageKey(mnemonic: mnemonic, network: network)),
               let record = try? JSONDecoder().decode(Record.self, from: data) else { return Record() }
         return record
     }
 
     private func save(_ record: Record, mnemonic: String, network: BitcoinNetwork) {
         guard let data = try? JSONEncoder().encode(record) else { return }
-        UserDefaults.standard.set(data, forKey: storageKey(mnemonic: mnemonic, network: network))
+        recordStore.write(data, key: storageKey(mnemonic: mnemonic, network: network))
     }
 
     private static func data(hex: String) -> Data? {

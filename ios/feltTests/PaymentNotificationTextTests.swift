@@ -34,6 +34,10 @@ final class PaymentNotificationTextTests: XCTestCase {
     func testHiddenBalancesNameNoAmount() {
         XCTAssertEqual(Text.text(kind: .sent, stage: .done, amount: nil, address: "bc1qm4tz…r8xd2e").body,
                        "Your payment to bc1qm4tz…r8xd2e is in a block.")
+        XCTAssertNil(Text.visibleAddress("bc1qm4tz…r8xd2e", hideBalances: true))
+        XCTAssertEqual(Text.visibleAddress("bc1qm4tz…r8xd2e", hideBalances: false), "bc1qm4tz…r8xd2e")
+        XCTAssertEqual(Text.text(kind: .sent, stage: .done, amount: nil, address: nil).body,
+                       "Your payment is in a block.")
         XCTAssertEqual(Text.text(kind: .received, stage: .onItsWay, amount: nil, address: nil).body,
                        "A payment is on its way to you.")
         XCTAssertEqual(Text.text(kind: .outOfVault, stage: .done, amount: nil, address: nil).body,

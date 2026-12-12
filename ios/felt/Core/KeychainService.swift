@@ -40,17 +40,20 @@ final class KeychainService: SecureStorageProtocol, Sendable {
             throw KeychainError.encodingFailed
         }
 
-        var query: [String: Any] = [
+        let accessible: CFString = synchronizable
+            ? kSecAttrAccessibleWhenUnlocked
+            : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
-            kSecAttrAccount as String: key
+            kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!
         ]
-
-        if synchronizable { query[kSecAttrSynchronizable as String] = kCFBooleanTrue! }
 
         let update: [String: Any] = [
             kSecValueData as String: data,
-            kSecAttrAccessible as String: (synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+            kSecAttrAccessible as String: accessible
         ]
 
         let updateStatus = SecItemUpdate(query as CFDictionary, update as CFDictionary)
@@ -64,7 +67,7 @@ final class KeychainService: SecureStorageProtocol, Sendable {
 
         var addQuery = query
         addQuery[kSecValueData as String] = data
-        addQuery[kSecAttrAccessible as String] = (synchronizable ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleWhenUnlockedThisDeviceOnly)
+        addQuery[kSecAttrAccessible as String] = accessible
 
         let status = SecItemAdd(addQuery as CFDictionary, nil)
 
@@ -78,15 +81,14 @@ final class KeychainService: SecureStorageProtocol, Sendable {
     }
 
     private func loadSecret(forKey key: String, synchronizable: Bool) throws -> String? {
-        var query: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
-        
-        if synchronizable { query[kSecAttrSynchronizable as String] = kCFBooleanTrue! }
 
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
@@ -112,13 +114,12 @@ final class KeychainService: SecureStorageProtocol, Sendable {
     }
 
     private func deleteSecret(forKey key: String, synchronizable: Bool) throws {
-        var query: [String: Any] = [
+        let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
-            kSecAttrAccount as String: key
+            kSecAttrAccount as String: key,
+            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!
         ]
-        
-        if synchronizable { query[kSecAttrSynchronizable as String] = kCFBooleanTrue! }
 
         let status = SecItemDelete(query as CFDictionary)
         
@@ -180,7 +181,7 @@ final class KeychainService: SecureStorageProtocol, Sendable {
 
 // MARK: - Errors
 
-enum KeychainError: LocalizedError {
+enum KeychainError: LocalizedError, Equatable {
     case encodingFailed
     case decodingFailed
     case saveFailed(OSStatus)

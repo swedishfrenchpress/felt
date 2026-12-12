@@ -116,7 +116,7 @@ struct SettingsView: View {
         .backdropSheet(isPresented: $showDeleteConfirm) {
             ActionConfirmationSheet(
                 title: "Delete wallet?",
-                message: "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
+                message: deleteWalletConfirmationMessage,
                 actionLabel: "Delete",
                 destructive: true,
                 action: deleteWallet
@@ -355,6 +355,12 @@ struct SettingsView: View {
                 .environmentObject(walletManager)
         }
         .bottomSheetBackdropHost()
+    }
+
+    private var deleteWalletConfirmationMessage: String {
+        let base = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone."
+        guard VaultManager.shared.hasUnbroadcastVaultSpend else { return base }
+        return base + "\n\nYour quantum vault has an unbroadcast spend saved on this device. Deleting the wallet will erase it."
     }
 
     private func deleteWallet() {
@@ -733,6 +739,7 @@ struct RestoreWalletView: View {
             .padding(.bottom, 32)
         }
         .padding(.top)
+        .sensitiveScreenPrivacy()
         .onAppear { seedFieldFocused = true }
         .onDisappear { seedFieldFocused = false }
         .onChange(of: restore.seedEntry.isReviewing) { _, reviewing in
@@ -1024,6 +1031,7 @@ struct RescanWalletView: View {
 struct BackupView: View {
     @EnvironmentObject var walletManager: WalletManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     @State private var showWords = false
     @State private var contentHeight: CGFloat = 0
@@ -1077,6 +1085,12 @@ struct BackupView: View {
         // The sheet's own resize (`stepResize`) runs on `reflow`: the words
         // and the sheet move as one.
         .animation(reduceMotion ? nil : FeltMotion.reflow, value: showWords)
+        .sensitiveScreenPrivacy()
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active, !AppLockManager.shared.isAuthenticating {
+                showWords = false
+            }
+        }
     }
 
     /// Revealing always requires authentication, regardless of the App Lock setting.
@@ -1131,7 +1145,7 @@ struct ICloudBackupSettingsView: View {
                     Toggle("Back up to iCloud", isOn: enabledBinding)
                 }
             } footer: {
-                Text("Your seed phrase is stored in iCloud Keychain, protected by Apple's end-to-end encryption.")
+                Text("Your seed phrase is stored in iCloud Keychain, protected by Apple's end-to-end encryption. Passwords & Keychain must be turned on in iOS Settings for it to sync across your devices.")
             }
 
             if walletManager.iCloudBackupEnabled {

@@ -43,6 +43,12 @@ enum PaymentNotificationText {
         }
     }
 
+    /// Omits the recipient address when balances are hidden so Lock Screen
+    /// notifications reveal neither amount nor counterparty.
+    static func visibleAddress(_ address: String?, hideBalances: Bool) -> String? {
+        hideBalances ? nil : address
+    }
+
     /// "₿48,200 to bc1qm4tz…r8xd2e", or without the amount, "Your payment to
     /// bc1qm4tz…r8xd2e".
     private static func sentPayment(_ amount: String?, _ address: String?) -> String {

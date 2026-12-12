@@ -59,11 +59,17 @@ struct SignetFaucetClient: Sendable {
     ) {
         if let baseURL {
             self.baseURL = baseURL
-        } else if let override = ProcessInfo.processInfo.environment["FELT_SIGNET_FAUCET_URL"],
-                  let url = URL(string: override) {
-            self.baseURL = url
         } else {
+            #if DEBUG
+            if let override = ProcessInfo.processInfo.environment["FELT_SIGNET_FAUCET_URL"],
+               let url = URL(string: override) {
+                self.baseURL = url
+            } else {
+                self.baseURL = Self.defaultBaseURL
+            }
+            #else
             self.baseURL = Self.defaultBaseURL
+            #endif
         }
 
         if let session {
