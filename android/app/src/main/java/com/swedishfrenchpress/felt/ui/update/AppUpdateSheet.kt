@@ -56,13 +56,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateManifest
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateState
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SecondaryButton
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import java.util.Locale
@@ -111,7 +111,7 @@ fun AppUpdateSheet(
     val dismissAction = rememberSheetDismissAction(sheetState)
     val dismissLocked = state.isBusy || dismissAction.isDismissing
 
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = {
             if (!dismissLocked) onDismiss()
         },
@@ -163,8 +163,8 @@ internal fun AppUpdateSheetContent(
             .testTag(UiTestTags.AppUpdateSheet)
             .verticalScroll(rememberScrollState())
             .navigationBarsPadding()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(bottom = CashuTheme.spacing.section),
+            .padding(horizontal = FeltTheme.spacing.comfortable)
+            .padding(bottom = FeltTheme.spacing.section),
     ) {
         AnimatedContent(
             targetState = phase,
@@ -174,7 +174,7 @@ internal fun AppUpdateSheetContent(
                     tween(
                         durationMillis = PHASE_FADE_IN_MS,
                         delayMillis = PHASE_FADE_OUT_MS,
-                        easing = CashuMotion.StrongEaseOut,
+                        easing = FeltMotion.StrongEaseOut,
                     ),
                 )
                 val exit = fadeOut(
@@ -262,15 +262,15 @@ private fun AvailableBody(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
         ) {
             Text(
                 text = "Update available",
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -295,7 +295,7 @@ private fun AvailableBody(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = CashuTheme.spacing.tight),
+                        .padding(top = FeltTheme.spacing.tight),
                 )
             }
         }
@@ -333,15 +333,15 @@ private fun DownloadingBody(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             Text(
                 text = "Downloading felt ${phase.update.versionName}",
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -391,13 +391,13 @@ private fun VerifyingBody(versionName: String?) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = CashuTheme.spacing.default),
+            .padding(vertical = FeltTheme.spacing.default),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
     ) {
         Text(
             text = if (versionName != null) "Verifying felt $versionName" else "Verifying update",
-            style = CashuTheme.type.sheetTitle,
+            style = FeltTheme.type.sheetTitle,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
@@ -426,15 +426,15 @@ private fun PermissionRequiredBody(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
         ) {
             Text(
                 text = "Allow app installs",
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -467,15 +467,15 @@ private fun ReadyToInstallBody(
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
         ) {
             Text(
                 text = "Ready to install",
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -517,15 +517,15 @@ private fun FailedBody(
     }
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
         ) {
             Text(
                 text = "Update failed",
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -567,12 +567,12 @@ private fun SheetButtonPair(
     val primaryColors = ButtonDefaults.buttonColors()
     BoxWithConstraints {
         if (maxWidth < 320.dp || fontScale >= 1.3f) {
-            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug)) {
+            Column(verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug)) {
                 PrimaryButton(primaryLabel, onPrimary, enabled = enabled, colors = primaryColors)
                 SecondaryButton(secondaryLabel, onSecondary, enabled = enabled)
             }
         } else {
-            Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug)) {
                 SecondaryButton(secondaryLabel, onSecondary, Modifier.weight(1f), enabled = enabled)
                 PrimaryButton(primaryLabel, onPrimary, Modifier.weight(1f), enabled = enabled, colors = primaryColors)
             }

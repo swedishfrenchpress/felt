@@ -27,7 +27,7 @@ struct ThemeSettingsView: View {
                 .padding(.top, 14)
                 .padding(.bottom, 18)
 
-                appearanceRow
+                appearanceSection
                     .padding(.bottom, 32)
             }
             .padding(.horizontal)
@@ -40,28 +40,28 @@ struct ThemeSettingsView: View {
         .accessibilityIdentifier("theme-screen")
     }
 
-    /// Light, dark, or the system's, beside its name; stacked when the words
-    /// are too large to share a line.
-    private var appearanceRow: some View {
-        let picker = Picker("Appearance", selection: $settings.appearance) {
-            ForEach(AppAppearance.allCases) { appearance in
-                Text(appearance.title).tag(appearance)
+    /// System, Light, and Dark as three side-by-side tonal swatch tiles, ringed
+    /// outside in inverted ink when active to echo App Icon and the theme cards.
+    private var appearanceSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text("Appearance")
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.secondary)
+                .padding(.leading, 4)
+
+            HStack(spacing: 12) {
+                ForEach(AppAppearance.allCases) { appearance in
+                    AppearanceSwatchTile(
+                        appearance: appearance,
+                        selected: settings.appearance == appearance,
+                        action: { choose(appearance) }
+                    )
+                }
             }
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("theme-appearance")
         }
-        .pickerStyle(.segmented)
-        .accessibilityIdentifier("theme-appearance")
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                Text("Appearance").font(.body).fixedSize()
-                picker
-            }
-            VStack(alignment: .leading, spacing: 10) {
-                Text("Appearance").font(.body)
-                picker
-            }
-        }
-        .padding(.horizontal, 4)
-        .padding(.vertical, 14)
+        .padding(.top, 2)
     }
 
     private func choose(_ theme: AppTheme) {
@@ -69,6 +69,12 @@ struct ThemeSettingsView: View {
         HapticFeedback.selection()
         selectionGeneration += 1
         settings.theme = theme
+    }
+
+    private func choose(_ appearance: AppAppearance) {
+        guard appearance != settings.appearance else { return }
+        HapticFeedback.selection()
+        settings.appearance = appearance
     }
 }
 
@@ -176,6 +182,122 @@ private struct ThemeSpecimenCard: View {
             ChainBlock(height: Self.newest - UInt32(index), time: opened.addingTimeInterval(-Double(minutes) * 60))
         }
         return landed ? [ChainBlock(height: Self.newest + 1, time: landedAt)] + chain : chain
+    }
+}
+
+/// One appearance option rendered as a tonal swatch tile with an external
+/// inverted-ink ring when active and its label underneath.
+private struct AppearanceSwatchTile: View {
+    let appearance: AppAppearance
+    let selected: Bool
+    let action: () -> Void
+
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let tileHeight: CGFloat = 62
+    private static let tileRadius: CGFloat = 15
+    private static let ringGap: CGFloat = 4
+
+    private var selectionAnimation: Animation {
+        reduceMotion ? FeltMotion.reducedFade : FeltMotion.flip
+    }
+
+    var body: some View {
+        let tileShape = RoundedRectangle(cornerRadius: Self.tileRadius, style: .continuous)
+        let ringShape = RoundedRectangle(cornerRadius: Self.tileRadius + Self.ringGap, style: .continuous)
+
+        Button(action: action) {
+            VStack(spacing: 7) {
+                swatchFace
+                    .frame(maxWidth: .infinity)
+                    .frame(height: Self.tileHeight)
+                    .clipShape(tileShape)
+                    .overlay {
+                        tileShape.strokeBorder(
+                            Color.primary.opacity(colorScheme == .dark ? 0.24 : 0.16),
+                            lineWidth: 1
+                        )
+                    }
+                    .padding(Self.ringGap)
+                    .overlay {
+                        ringShape.strokeBorder(Color.primary, lineWidth: 2)
+                            .opacity(selected ? 1 : 0)
+                            .animation(selectionAnimation, value: selected)
+                    }
+                    .accessibilityHidden(true)
+
+                Text(appearance.title)
+                    .font(.footnote.weight(selected ? .semibold : .regular))
+                    .foregroundStyle(selected ? .primary : .secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableButtonStyle(enabled: !selected))
+        .accessibilityLabel(appearance.title)
+        .accessibilityAddTraits(selected ? [.isSelected] : [])
+    }
+
+    @ViewBuilder
+    private var swatchFace: some View {
+        switch appearance {
+        case .light:
+            AppearanceGridSurface(dark: false)
+        case .dark:
+            AppearanceGridSurface(dark: true)
+        case .system:
+            ZStack {
+                AppearanceGridSurface(dark: false)
+                AppearanceGridSurface(dark: true)
+                    .clipShape(DiagonalHalf())
+            }
+        }
+    }
+}
+
+/// Pure light or dark surface carrying a 3x3 grid of felt's rounded cells,
+/// with the center cell drawn in solid inverted ink.
+private struct AppearanceGridSurface: View {
+    let dark: Bool
+
+    private static let cellSize: CGFloat = 8
+    private static let cellSpacing: CGFloat = 3.5
+    private static let cellRadius: CGFloat = 2.24
+
+    var body: some View {
+        let surface = dark ? Color.black : Color.white
+        let ink = dark ? Color.white : Color.black
+        let outerOpacity = dark ? 0.18 : 0.11
+
+        ZStack {
+            surface
+            VStack(spacing: Self.cellSpacing) {
+                ForEach(0..<3, id: \.self) { row in
+                    HStack(spacing: Self.cellSpacing) {
+                        ForEach(0..<3, id: \.self) { column in
+                            let isCenter = row == 1 && column == 1
+                            RoundedRectangle(cornerRadius: Self.cellRadius, style: .continuous)
+                                .fill(isCenter ? ink : ink.opacity(outerOpacity))
+                                .frame(width: Self.cellSize, height: Self.cellSize)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// Lower-right triangle splitting a swatch cleanly along its diagonal.
+private struct DiagonalHalf: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 

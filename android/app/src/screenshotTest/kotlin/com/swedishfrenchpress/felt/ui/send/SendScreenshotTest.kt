@@ -34,7 +34,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SendPreparation
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendProblem
 import com.swedishfrenchpress.felt.ui.components.AmountNote
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -440,7 +440,7 @@ private fun EnterAddress(destination: String, hint: String?) {
 
 @Composable
 private fun SendFrame(content: @Composable ColumnScope.() -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(Modifier.fillMaxSize()) { content() }
         }

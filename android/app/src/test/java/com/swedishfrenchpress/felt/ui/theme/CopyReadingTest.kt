@@ -1,7 +1,7 @@
 package com.swedishfrenchpress.felt.ui.theme
 
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion.CopyReading
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test

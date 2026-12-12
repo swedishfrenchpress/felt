@@ -333,14 +333,14 @@ final class LedgerRowLayoutTests: XCTestCase {
     }
 
     /// At the narrowest row content width (280pt = 320pt screen minus 16pt
-    /// Home padding and 4pt row padding on each side), `CashuTextRole.amountRow`
+    /// Home padding and 4pt row padding on each side), `FeltTextRole.amountRow`
     /// must apply `rowScaleFloor` and fit the widest possible confirmed incoming
     /// amount (+2,099,999,997,690,000 sat and fiat) across all standard sizes
     /// (with scaled title floor) and at AX5 stacked.
     func testLargestAmountFitsAtTheScaleFloor() throws {
         XCTAssertEqual(
-            CashuTextRole.amountRow.minimumScaleFactor,
-            CashuTextRole.rowScaleFloor,
+            FeltTextRole.amountRow.minimumScaleFactor,
+            FeltTextRole.rowScaleFloor,
             "amountRow must enforce rowScaleFloor"
         )
 
@@ -349,7 +349,7 @@ final class LedgerRowLayoutTests: XCTestCase {
         )!
 
         for typeSize in Self.standardSizes {
-            let scaledFloor = CashuTypeScale.scaled(
+            let scaledFloor = FeltTypeScale.scaled(
                 LedgerRowMetrics.titleFloor,
                 relativeTo: .body,
                 at: typeSize,
@@ -357,7 +357,7 @@ final class LedgerRowLayoutTests: XCTestCase {
             )
             let available = 280 - LedgerRowMetrics.iconSize - LedgerRowMetrics.gap - scaledFloor - LedgerRowMetrics.gap
             let font = UIFont.monospacedDigitSystemFont(
-                ofSize: CashuTextRole.amountRow.pointSize(at: typeSize),
+                ofSize: FeltTextRole.amountRow.pointSize(at: typeSize),
                 weight: .medium
             )
             let candidates = [
@@ -367,7 +367,7 @@ final class LedgerRowLayoutTests: XCTestCase {
             ]
             for text in candidates {
                 let idealWidth = (text as NSString).size(withAttributes: [.font: font]).width
-                let scaledWidth = idealWidth * CashuTextRole.amountRow.minimumScaleFactor
+                let scaledWidth = idealWidth * FeltTextRole.amountRow.minimumScaleFactor
                 XCTAssertLessThanOrEqual(
                     scaledWidth, available,
                     "\(text) at \(typeSize) scales to \(scaledWidth)pt > \(available)pt"
@@ -378,14 +378,14 @@ final class LedgerRowLayoutTests: XCTestCase {
         // Stacked at AX5: full row width minus icon and single gap.
         let stackedAvailable = 280 - LedgerRowMetrics.iconSize - LedgerRowMetrics.gap
         let ax5Font = UIFont.monospacedDigitSystemFont(
-            ofSize: CashuTextRole.amountRow.pointSize(at: .accessibility5),
+            ofSize: FeltTextRole.amountRow.pointSize(at: .accessibility5),
             weight: .medium
         )
         for useSymbol in [true, false] {
             let text = "+" + AmountFormatter.sats(Self.allTheBitcoin, useBitcoinSymbol: useSymbol)
             let idealWidth = (text as NSString).size(withAttributes: [.font: ax5Font]).width
             XCTAssertLessThanOrEqual(
-                idealWidth * CashuTextRole.amountRow.minimumScaleFactor,
+                idealWidth * FeltTextRole.amountRow.minimumScaleFactor,
                 stackedAvailable,
                 "\(text) at AX5 exceeds stacked width \(stackedAvailable)pt"
             )
@@ -425,8 +425,8 @@ final class LedgerRowLayoutTests: XCTestCase {
             )
             let completeReference = try renderRow(
                 Text(fullText)
-                    .cashuText(.amountRow)
-                    .frame(height: CashuTextRole.amountRow.lineHeight(at: .large, fonts: .system))
+                    .feltText(.amountRow)
+                    .frame(height: FeltTextRole.amountRow.lineHeight(at: .large, fonts: .system))
                     .foregroundStyle(.green),
                 width: largeAvailable,
                 typeSize: .large
@@ -436,7 +436,7 @@ final class LedgerRowLayoutTests: XCTestCase {
                     .font(.system(.body, weight: .medium).monospacedDigit())
                     .lineLimit(1)
                     .minimumScaleFactor(1)
-                    .frame(height: CashuTextRole.amountRow.lineHeight(at: .large, fonts: .system))
+                    .frame(height: FeltTextRole.amountRow.lineHeight(at: .large, fonts: .system))
                     .foregroundStyle(.green),
                 width: largeAvailable,
                 typeSize: .large
@@ -559,7 +559,7 @@ final class LedgerRowLayoutTests: XCTestCase {
         XCTAssertFalse(shortPriorYear.isEmpty)
 
         for typeSize in Self.standardSizes {
-            let scaledFloor = CashuTypeScale.scaled(
+            let scaledFloor = FeltTypeScale.scaled(
                 LedgerRowMetrics.titleFloor,
                 relativeTo: .body,
                 at: typeSize,
@@ -567,7 +567,7 @@ final class LedgerRowLayoutTests: XCTestCase {
             )
             let font = UIFont.preferredFont(
                 forTextStyle: .footnote,
-                compatibleWith: CashuTypeScale.traits(typeSize)
+                compatibleWith: FeltTypeScale.traits(typeSize)
             )
             for label in [shortMinutes, "12:59 PM", sameYearLabel, shortYesterday, shortPriorYear, "Pending"] {
                 let width = (label as NSString).size(withAttributes: [.font: font]).width

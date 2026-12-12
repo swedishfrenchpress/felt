@@ -25,7 +25,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 // flows through this so the treatment stays uniform.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CashuTextField(
+fun FeltTextField(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,

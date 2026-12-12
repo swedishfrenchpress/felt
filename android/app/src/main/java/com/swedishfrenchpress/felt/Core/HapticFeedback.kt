@@ -10,7 +10,7 @@ import android.view.View
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalView
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion.CopyReading
 
 enum class WalletHaptic {
     Selection,
@@ -56,7 +56,7 @@ class WalletHapticPerformer internal constructor(
     }
 
     /**
-     * The copy reading's ratchet (`CashuMotion.CopyReading`, iOS
+     * The copy reading's ratchet (`FeltMotion.CopyReading`, iOS
      * `HapticFeedback.copyReading`): a light tick for each group of the
      * address as it lights, 30 ms apart, the last one a little firmer. Where
      * the vibrator cannot compose ticks it falls back to one light tap.

@@ -146,7 +146,7 @@ struct SettingsView: View {
     ) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title)
-                .cashuText(.overline)
+                .feltText(.overline)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 4)
                 .padding(.top, 16)

@@ -14,7 +14,7 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.Vault.VaultState
 import com.swedishfrenchpress.felt.Core.Vault.move
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -77,7 +77,7 @@ import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -180,7 +180,7 @@ fun TransactionReceiptSheet(
         AnimatedContent(
             targetState = shownId,
             transitionSpec = {
-                val spec: FiniteAnimationSpec<Float> = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade()
+                val spec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
                 (fadeIn(spec) togetherWith fadeOut(spec)).using(null)
             },
             label = "receipt-half",
@@ -282,13 +282,13 @@ internal fun TransactionReceiptContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(bottom = CashuTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.comfortable)
+            .padding(bottom = FeltTheme.spacing.comfortable),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
         // Nothing sits above the amount, so it takes the room from the title.
-        Box(Modifier.padding(top = CashuTheme.spacing.comfortable)) {
+        Box(Modifier.padding(top = FeltTheme.spacing.comfortable)) {
             ReceiptHeroAmount(display = amount, holdsSecondaryLine = holdsSecondaryLine)
         }
         // Where the payment stands: waiting beside the newest blocks, landing

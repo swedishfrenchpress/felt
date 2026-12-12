@@ -34,7 +34,7 @@ import com.swedishfrenchpress.felt.Core.Vault.VaultMove
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import kotlin.math.roundToInt
 
@@ -100,7 +100,7 @@ fun TransactionRow(
     val amountColor = when {
         tx.isPending -> MaterialTheme.colorScheme.onSurfaceVariant
         // Match iOS TransactionAmountColumn's .green ledger amounts.
-        incoming -> CashuTheme.colors.received
+        incoming -> FeltTheme.colors.received
         else -> MaterialTheme.colorScheme.onSurface
     }
     val hidden = model.amountHidden
@@ -135,7 +135,7 @@ fun TransactionRow(
                 onLongClickLabel = onLongClickLabel,
             )
             // iOS `TransactionRowView` in its list: 20 from the screen's edge, 16 above and below.
-            .padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.comfortable),
         icon = {
             if (move != null) {
                 VaultMoveIcon(move)
@@ -238,7 +238,7 @@ internal fun LedgerRowLayout(
     shortSubtitle: @Composable () -> Unit = subtitle,
 ) {
     val gap = 14.dp
-    val stackedGap = CashuTheme.spacing.micro
+    val stackedGap = FeltTheme.spacing.micro
     val fontScale = LocalDensity.current.fontScale
     val stacked = fontScale >= LEDGER_ROW_STACK_FONT_SCALE
     Layout(

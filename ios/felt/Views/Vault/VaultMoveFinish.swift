@@ -30,7 +30,7 @@ struct VaultMoveFinish<Below: View>: View {
             VStack(spacing: 6) {
                 ZStack {
                     Text(words.title)
-                        .cashuText(.title)
+                        .feltText(.title)
                         .multilineTextAlignment(.center)
                         .id(words.title)
                         .transition(reduceMotion ? .opacity : AnyTransition(.blurReplace))
@@ -38,7 +38,7 @@ struct VaultMoveFinish<Below: View>: View {
                         .accessibilityIdentifier("vault-move-title")
                 }
                 Text(words.amountLine)
-                    .cashuText(.title3)
+                    .feltText(.title3)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -48,7 +48,7 @@ struct VaultMoveFinish<Below: View>: View {
             .padding(.top, 28)
 
             Text(words.line)
-                .cashuText(.body)
+                .feltText(.body)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .contentTransition(.opacity)

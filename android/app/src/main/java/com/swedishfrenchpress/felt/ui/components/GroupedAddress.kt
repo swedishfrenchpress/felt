@@ -38,8 +38,8 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Bitcoin.AddressGrouping
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion.CopyReading
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion.CopyReading
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.atSize
 
 /**
@@ -104,12 +104,12 @@ fun GroupedAddress(
 /** iOS `GroupedAddressText`: body-size mono, 17, its lines 6 apart. */
 @Composable
 fun groupedAddressStyle(): TextStyle =
-    CashuTheme.type.monoDisplay.let { it.atSize(it.fontSize, leading = 26f / 17f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
+    FeltTheme.type.monoDisplay.let { it.atSize(it.fontSize, leading = 26f / 17f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
 
 /** iOS `GroupedAddressText(role: .monoBody)`: subheadline mono, 15, its lines 6 apart (Send). */
 @Composable
 fun sendGroupedAddressStyle(): TextStyle =
-    CashuTheme.type.monoBody.let { it.atSize(it.fontSize, leading = 21f / 15f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
+    FeltTheme.type.monoBody.let { it.atSize(it.fontSize, leading = 21f / 15f, trackingEm = if (it.letterSpacing.isEm) it.letterSpacing.value else it.letterSpacing.value / it.fontSize.value) }
 
 /** How a whole address is set in a given width: its groups to a line, and the room that takes. */
 data class GroupedAddressMeasure(val groupsPerLine: Int, val lineCount: Int, val width: Dp, val height: Dp)

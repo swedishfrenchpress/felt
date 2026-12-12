@@ -18,7 +18,7 @@ import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,7 +47,7 @@ class UiCleanupOptimizationsComposeTest {
         )
         var hidden by mutableStateOf(false)
 
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column {
                 TransactionRow(
                     model = TransactionRowModel(
@@ -103,7 +103,7 @@ class UiCleanupOptimizationsComposeTest {
         val host = "node.northwind-industries-holdings.example.com"
         val plain = "Plain note ending cleanly."
 
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column(Modifier.width(220.dp)) {
                 InspectorRow(label = "Server", value = host)
                 InspectorRow(label = "Note", value = plain)

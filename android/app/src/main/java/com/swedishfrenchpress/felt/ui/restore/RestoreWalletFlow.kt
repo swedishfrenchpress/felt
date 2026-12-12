@@ -53,7 +53,7 @@ import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.ScrollFadeBand
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -183,8 +183,8 @@ fun RestoreSeedStageContent(
             // placed after the scroll modifier becomes scrolled content and
             // gives the ghosts headroom inside the clip. The bottom band lets
             // the last row scroll clear of the fade.
-            .padding(top = CashuTheme.spacing.section, bottom = ScrollFadeBand),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+            .padding(top = FeltTheme.spacing.section, bottom = ScrollFadeBand),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
     ) {
         SeedWordEntryField(
             state = state,
@@ -234,10 +234,10 @@ fun RestoreSeedStep(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HeaderPadding)
-                .padding(top = CashuTheme.spacing.snug),
+                .padding(top = FeltTheme.spacing.snug),
             horizontalAlignment = titleAlign,
             verticalArrangement = Arrangement.spacedBy(
-                CashuTheme.spacing.micro,
+                FeltTheme.spacing.micro,
             ),
         ) {
             Text(
@@ -287,9 +287,9 @@ fun RestoreSeedStep(
         Column(
             modifier = Modifier
                 .padding(horizontal = CtaPadding)
-                .padding(top = CashuTheme.spacing.comfortable)
+                .padding(top = FeltTheme.spacing.comfortable)
                 .padding(bottom = BottomPadding),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             PrimaryButton(
@@ -391,7 +391,7 @@ internal fun RestoreScanFound(
     Column(
         modifier = modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
     ) {
         AmountHero(
             parts = formatter.satsParts(balance, useBitcoinSymbol),
@@ -405,7 +405,7 @@ internal fun RestoreScanFound(
         Icon(
             imageVector = Icons.Filled.CheckCircle,
             contentDescription = null,
-            tint = CashuTheme.colors.received,
+            tint = FeltTheme.colors.received,
             modifier = Modifier.size(RestoreFoundGlyphSize),
         )
     }
@@ -442,9 +442,9 @@ internal fun WalletScanStep(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HeaderPadding)
-                .padding(top = CashuTheme.spacing.snug),
+                .padding(top = FeltTheme.spacing.snug),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
         ) {
             Text(
                 text = if (phase == WalletScanPhase.Done) doneTitle else RestoreScanCopy.Title,
@@ -484,7 +484,7 @@ internal fun WalletScanStep(
             modifier = Modifier
                 .padding(horizontal = CtaPadding)
                 .padding(bottom = BottomPadding),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
         ) {
             if (phase is WalletScanPhase.Failed) {
                 InlineNotice(text = phase.message, severity = NoticeSeverity.Error)

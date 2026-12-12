@@ -38,12 +38,12 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /** Native sheet gestures and layout, with spatial motion for dismissal. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun CashuModalBottomSheet(
+fun FeltModalBottomSheet(
     onDismissRequest: () -> Unit,
     sheetState: SheetState = rememberBottomSheetState(
         initialValue = SheetValue.Hidden,
@@ -91,7 +91,7 @@ fun CashuModalBottomSheet(
                 onDismissRequest = onDismissRequest,
                 sheetState = sheetState,
                 containerColor = containerColor,
-                scrimColor = CashuTheme.colors.sheetScrim,
+                scrimColor = FeltTheme.colors.sheetScrim,
                 sheetGesturesEnabled = sheetGesturesEnabled,
                 properties = properties,
                 contentWindowInsets = contentWindowInsets,

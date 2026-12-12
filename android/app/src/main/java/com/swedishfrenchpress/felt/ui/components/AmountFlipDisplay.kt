@@ -46,7 +46,7 @@ import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.displayText
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -157,7 +157,7 @@ fun AmountFlipDisplay(
     // Compensate here so the visible conversion gap matches, without
     // changing the hero's metrics or the smaller receipt amount pairs.
     val lineGap = Arrangement.spacedBy(
-        if (entryMetrics) CashuTheme.spacing.default else CashuTheme.spacing.micro,
+        if (entryMetrics) FeltTheme.spacing.default else FeltTheme.spacing.micro,
     )
     // Set after the first frame. The conversion line composed after it (back
     // from under a note, or a price arriving) fades in rather than popping.
@@ -248,7 +248,7 @@ fun AmountFlipDisplay(
                 ) { text ->
                     Text(
                         text = bitcoinAmountText(text),
-                        style = CashuTheme.type.amountSecondary,
+                        style = FeltTheme.type.amountSecondary,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
@@ -327,7 +327,7 @@ fun AmountNoteLinePlaceholder(modifier: Modifier = Modifier) {
  * screens that measure how many lines a note will take.
  */
 internal val AmountNoteStyle: TextStyle
-    @Composable get() = CashuTheme.type.amountSecondary.copy(fontWeight = FontWeight.Normal)
+    @Composable get() = FeltTheme.type.amountSecondary.copy(fontWeight = FontWeight.Normal)
 
 /**
  * The room under an entry amount: the gap and its note or conversion line,
@@ -345,7 +345,7 @@ fun entryNoteRoom(note: AmountNote?, width: Dp): Dp {
             constraints = Constraints(maxWidth = with(density) { width.roundToPx() }.coerceAtLeast(0)),
         ).lineCount
     } ?: 1
-    return CashuTheme.spacing.default + with(density) { noteStyle.lineHeight.toDp() } * noteLines
+    return FeltTheme.spacing.default + with(density) { noteStyle.lineHeight.toDp() } * noteLines
 }
 
 /**

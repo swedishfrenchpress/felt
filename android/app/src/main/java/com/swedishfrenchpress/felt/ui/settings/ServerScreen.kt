@@ -58,7 +58,7 @@ import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.ui.components.CashuTextField
+import com.swedishfrenchpress.felt.ui.components.FeltTextField
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNoticeHost
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
@@ -67,7 +67,7 @@ import com.swedishfrenchpress.felt.ui.components.SettingsFooterText
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 
 internal object ServerCopy {
@@ -184,7 +184,7 @@ fun ServerScreen(
                 .imePadding()
                 .verticalScroll(rememberScrollState()),
         ) {
-            CashuTextField(
+            FeltTextField(
                 value = url,
                 onValueChange = {
                     url = it
@@ -193,8 +193,8 @@ fun ServerScreen(
                 },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(top = CashuTheme.spacing.snug)
+                    .padding(horizontal = FeltTheme.spacing.comfortable)
+                    .padding(top = FeltTheme.spacing.snug)
                     .testTag(UiTestTags.ServerUrl),
                 label = "Server address",
                 placeholder = settings.network.defaultServerUrl,
@@ -255,12 +255,12 @@ fun ServerScreen(
             )
             // The line the check's answer is said on is always there, so an
             // answer landing seconds after Save never moves Save.
-            Box(modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable)) {
+            Box(modifier = Modifier.padding(horizontal = FeltTheme.spacing.comfortable)) {
                 val noticeText = error ?: ServerCopy.LocalHttpNotice.takeIf { isUsingLocalHttp && !saved }
                 val noticeSeverity = if (error != null) NoticeSeverity.Error else NoticeSeverity.Info
                 InlineNoticeHost(
                     text = noticeText,
-                    contentModifier = Modifier.padding(top = CashuTheme.spacing.snug),
+                    contentModifier = Modifier.padding(top = FeltTheme.spacing.snug),
                     severity = noticeSeverity,
                     reservesLine = true,
                 )
@@ -276,10 +276,10 @@ fun ServerScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CashuTheme.spacing.comfortable)
-                    .padding(top = CashuTheme.spacing.snug),
+                    .padding(horizontal = FeltTheme.spacing.comfortable)
+                    .padding(top = FeltTheme.spacing.snug),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
             ) {
                 PrimaryButton(
                     text = "Save",
@@ -322,7 +322,7 @@ internal fun ServerSavedLine(modifier: Modifier = Modifier) {
         style = MaterialTheme.typography.bodyMedium,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
-            .padding(top = CashuTheme.spacing.snug)
+            .padding(top = FeltTheme.spacing.snug)
             .testTag(UiTestTags.ServerSaved)
             .semantics { liveRegion = LiveRegionMode.Polite },
     )

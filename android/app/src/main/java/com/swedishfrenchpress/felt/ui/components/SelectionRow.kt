@@ -17,7 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 /**
@@ -56,15 +56,15 @@ fun SelectionRow(
                 onClick = onClick,
             )
             .padding(
-                horizontal = CashuTheme.spacing.comfortable,
-                vertical = CashuTheme.spacing.default,
+                horizontal = FeltTheme.spacing.comfortable,
+                vertical = FeltTheme.spacing.default,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
         ) {
             Text(
                 text = title,
@@ -92,7 +92,7 @@ fun SelectionRow(
                 imageVector = Icons.Filled.Check,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurface.copy(alpha = if (selected) contentAlpha else 0f),
-                modifier = Modifier.size(CashuTheme.spacing.loose),
+                modifier = Modifier.size(FeltTheme.spacing.loose),
             )
         }
     }

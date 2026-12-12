@@ -46,7 +46,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.HomeBalanceCycle
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
@@ -158,7 +158,7 @@ fun BalanceDisplay(
         modifier = modifier
             .padding(padding),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
     ) {
         AmountHero(
             parts = amount.primaryParts,
@@ -218,7 +218,7 @@ fun BalanceDisplay(
                         // Quiet monochrome beat — no green, no checkmark, no bounce:
                         // the rolling balance above is the primary signal.
                         Text(
-                            text = AnnotatedString(line.text).withLoweredHiddenDigits(CashuTheme.fonts),
+                            text = AnnotatedString(line.text).withLoweredHiddenDigits(FeltTheme.fonts),
                             style = MaterialTheme.typography.titleMedium
                                 .withMonoDigits()
                                 .copy(fontWeight = FontWeight.SemiBold),

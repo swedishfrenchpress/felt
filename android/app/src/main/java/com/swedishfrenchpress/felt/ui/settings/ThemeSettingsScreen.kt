@@ -3,6 +3,7 @@ package com.swedishfrenchpress.felt.ui.settings
 import com.swedishfrenchpress.felt.ui.components.BarTitle
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
@@ -14,13 +15,13 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -32,9 +33,6 @@ import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -56,10 +54,12 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -82,7 +82,7 @@ import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.morphBlur
 import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.LocalFeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -190,7 +190,7 @@ internal fun ThemeSettingsContent(
                 }
             }
 
-            AppearanceRow(
+            AppearanceSection(
                 selected = selectedAppearance,
                 onSelect = onSelectAppearance,
                 modifier = Modifier
@@ -245,7 +245,7 @@ private fun ThemeSpecimenCard(
         landedGeneration = targetGeneration
     }
 
-    val selectionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val selectionSpec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
     val interactionSource = remember { MutableInteractionSource() }
     val pressScaleState = rememberPressScale(interactionSource, enabled = !selected)
     val pressAlphaState = rememberReducedPressAlpha(interactionSource, enabled = reduceMotion && !selected)
@@ -405,50 +405,38 @@ private fun rememberReducedPressAlpha(
 }
 
 /**
- * Light, dark, or the system's, beside its name; stacked when the words are
- * too large to share a line.
+ * System, Light, and Dark as three side-by-side tonal swatch tiles, ringed
+ * outside in inverted ink when active to echo App Icon and the theme cards.
+ * Twin of iOS `ThemeSettingsView.appearanceSection`.
  */
 @Composable
-private fun AppearanceRow(
+private fun AppearanceSection(
     selected: AppAppearance,
     onSelect: (AppAppearance) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val fontScale = LocalDensity.current.fontScale
-    BoxWithConstraints(
-        modifier = modifier.padding(horizontal = 4.dp, vertical = 14.dp),
+    Column(
+        modifier = modifier.padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        val stacked = fontScale >= 1.3f || maxWidth < 330.dp
-        if (stacked) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                AppearanceSegmentedControl(
-                    selected = selected,
-                    onSelect = onSelect,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        } else {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                Text(
-                    text = "Appearance",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                AppearanceSegmentedControl(
-                    selected = selected,
-                    onSelect = onSelect,
+        Text(
+            text = "Appearance",
+            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(start = 4.dp),
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(UiTestTags.SettingsThemeAppearance)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppAppearance.entries.forEach { appearance ->
+                AppearanceSwatchTile(
+                    appearance = appearance,
+                    selected = selected == appearance,
+                    onClick = { onSelect(appearance) },
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -456,41 +444,154 @@ private fun AppearanceRow(
     }
 }
 
+private val SWATCH_HEIGHT = 62.dp
+private val SWATCH_RADIUS = 15.dp
+private val SWATCH_RING_GAP = 4.dp
+private val SWATCH_RING_RADIUS = SWATCH_RADIUS + SWATCH_RING_GAP
+private val SWATCH_CELL_SIZE = 8.dp
+private val SWATCH_CELL_GAP = 3.5.dp
+private val SWATCH_CELL_RADIUS = 2.24.dp
+
+/**
+ * One appearance option rendered as a tonal swatch tile with an external
+ * inverted-ink ring when active and its label underneath.
+ */
 @Composable
-private fun AppearanceSegmentedControl(
-    selected: AppAppearance,
-    onSelect: (AppAppearance) -> Unit,
+private fun AppearanceSwatchTile(
+    appearance: AppAppearance,
+    selected: Boolean,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = SegmentedButtonDefaults.colors(
-        activeContainerColor = MaterialTheme.colorScheme.primary,
-        activeContentColor = MaterialTheme.colorScheme.onPrimary,
-        activeBorderColor = MaterialTheme.colorScheme.outlineVariant,
-        inactiveContainerColor = Color.Transparent,
-        inactiveContentColor = MaterialTheme.colorScheme.onSurface,
-        inactiveBorderColor = MaterialTheme.colorScheme.outlineVariant,
+    val reduceMotion = rememberReducedMotion()
+    val selectionSpec = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
+    val colorSpec = if (reduceMotion) FeltMotion.reducedFade<Color>() else FeltMotion.crossFade()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScaleState = rememberPressScale(interactionSource, enabled = !selected)
+    val pressAlphaState = rememberReducedPressAlpha(interactionSource, enabled = reduceMotion && !selected)
+    val ringAlphaState = animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = selectionSpec,
+        label = "appearance-swatch-ring",
     )
-    SingleChoiceSegmentedButtonRow(
-        modifier = modifier.testTag(UiTestTags.SettingsThemeAppearance),
+    val labelColor by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = colorSpec,
+        label = "appearance-swatch-label",
+    )
+
+    val isDarkCanvas = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val ringColor = MaterialTheme.colorScheme.onSurface
+    val rimColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (isDarkCanvas) 0.24f else 0.16f)
+    val tileShape = RoundedCornerShape(SWATCH_RADIUS)
+
+    Column(
+        modifier = modifier
+            .graphicsLayer {
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
+                alpha = pressAlphaState.value
+            }
+            .selectable(
+                selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.RadioButton,
+                onClick = onClick,
+            ),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
-        AppAppearance.entries.forEachIndexed { index, appearance ->
-            SegmentedButton(
-                selected = selected == appearance,
-                onClick = { onSelect(appearance) },
-                shape = SegmentedButtonDefaults.itemShape(
-                    index = index,
-                    count = AppAppearance.entries.size,
-                ),
-                colors = colors,
-                icon = {},
-                label = {
-                    Text(
-                        text = appearance.title,
-                        style = MaterialTheme.typography.labelLarge,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .drawWithContent {
+                    drawContent()
+                    val ringAlpha = ringAlphaState.value
+                    if (ringAlpha > 0f) {
+                        val stroke = 2.dp.toPx()
+                        val radiusPx = SWATCH_RING_RADIUS.toPx()
+                        drawRoundRect(
+                            color = ringColor.copy(alpha = ringColor.alpha * ringAlpha),
+                            topLeft = Offset(stroke / 2f, stroke / 2f),
+                            size = Size(size.width - stroke, size.height - stroke),
+                            cornerRadius = CornerRadius(radiusPx - stroke / 2f, radiusPx - stroke / 2f),
+                            style = Stroke(width = stroke),
+                        )
+                    }
+                }
+                .padding(SWATCH_RING_GAP),
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(SWATCH_HEIGHT)
+                    .clip(tileShape),
+            ) {
+                when (appearance) {
+                    AppAppearance.Light -> drawAppearanceGridSurface(dark = false)
+                    AppAppearance.Dark -> drawAppearanceGridSurface(dark = true)
+                    AppAppearance.System -> {
+                        drawAppearanceGridSurface(dark = false)
+                        val diagonal = Path().apply {
+                            moveTo(size.width, 0f)
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        clipPath(diagonal) {
+                            drawAppearanceGridSurface(dark = true)
+                        }
+                    }
+                }
+                val rimStroke = 1.dp.toPx()
+                val tileRadiusPx = SWATCH_RADIUS.toPx()
+                drawRoundRect(
+                    color = rimColor,
+                    topLeft = Offset(rimStroke / 2f, rimStroke / 2f),
+                    size = Size(size.width - rimStroke, size.height - rimStroke),
+                    cornerRadius = CornerRadius(tileRadiusPx - rimStroke / 2f, tileRadiusPx - rimStroke / 2f),
+                    style = Stroke(width = rimStroke),
+                )
+            }
+        }
+
+        Text(
+            text = appearance.title,
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = labelColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+private fun DrawScope.drawAppearanceGridSurface(dark: Boolean) {
+    val surface = if (dark) Color.Black else Color.White
+    val ink = if (dark) Color.White else Color.Black
+    val outerColor = ink.copy(alpha = if (dark) 0.18f else 0.11f)
+
+    drawRect(color = surface)
+
+    val cellPx = SWATCH_CELL_SIZE.toPx()
+    val gapPx = SWATCH_CELL_GAP.toPx()
+    val radiusPx = SWATCH_CELL_RADIUS.toPx()
+    val gridSide = cellPx * 3f + gapPx * 2f
+    val originX = (size.width - gridSide) / 2f
+    val originY = (size.height - gridSide) / 2f
+
+    for (row in 0 until 3) {
+        for (column in 0 until 3) {
+            val isCenter = row == 1 && column == 1
+            val x = originX + column * (cellPx + gapPx)
+            val y = originY + row * (cellPx + gapPx)
+            drawRoundRect(
+                color = if (isCenter) ink else outerColor,
+                topLeft = Offset(x, y),
+                size = Size(cellPx, cellPx),
+                cornerRadius = CornerRadius(radiusPx, radiusPx),
             )
         }
     }

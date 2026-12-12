@@ -17,13 +17,13 @@ import UIKit
 /// The indirection exists anyway, because a family owns more than a name: it
 /// owns the cap-height metric the amount lockup aligns against and the per-role
 /// tracking table. Both are properties of the face, not of the role.
-struct CashuFonts {
+struct FeltFonts {
     enum Face { case sans, mono }
 
     /// Per-role tracking in **em**.
-    let tracking: CashuTracking
+    let tracking: FeltTracking
 
-    static let system = CashuFonts(tracking: .sfPro)
+    static let system = FeltFonts(tracking: .sfPro)
 
     func font(_ face: Face, size: CGFloat, weight: Font.Weight) -> Font {
         .system(size: size, weight: weight, design: face == .mono ? .monospaced : .default)
@@ -81,7 +81,7 @@ extension Font {
 /// *deltas* on top of that and are mostly zero. The display numerals — which
 /// run at fixed sizes rather than named styles, and so sit outside the system's
 /// curve — the overline, and the onboarding title carry real values.
-struct CashuTracking {
+struct FeltTracking {
     var amountHero: CGFloat = 0
     var amountConfirm: CGFloat = 0
     var amountCompact: CGFloat = 0
@@ -91,7 +91,7 @@ struct CashuTracking {
     var mono: CGFloat = 0
     var body: CGFloat = 0
 
-    static let sfPro = CashuTracking(
+    static let sfPro = FeltTracking(
         // Tighter than the smaller rungs: at 64 pt semibold the looser value
         // let the comma open a break in the middle of the number.
         amountHero: -0.025,
@@ -112,14 +112,14 @@ struct CashuTracking {
     )
 }
 
-private struct CashuFontsKey: EnvironmentKey {
-    static let defaultValue = CashuFonts.system
+private struct FeltFontsKey: EnvironmentKey {
+    static let defaultValue = FeltFonts.system
 }
 
 extension EnvironmentValues {
-    var cashuFonts: CashuFonts {
-        get { self[CashuFontsKey.self] }
-        set { self[CashuFontsKey.self] = newValue }
+    var feltFonts: FeltFonts {
+        get { self[FeltFontsKey.self] }
+        set { self[FeltFontsKey.self] = newValue }
     }
 }
 
@@ -134,7 +134,7 @@ extension EnvironmentValues {
 /// its base value is itself dynamic. `UIFontMetrics` performs the identical
 /// calculation while staying callable from anywhere and honouring a
 /// `.dynamicTypeSize(...)` override in previews and tests.
-enum CashuTypeScale {
+enum FeltTypeScale {
 
     static func traits(_ size: DynamicTypeSize) -> UITraitCollection {
         UITraitCollection(preferredContentSizeCategory: size.contentSizeCategory)
@@ -172,8 +172,8 @@ enum CashuTypeScale {
     static func lineHeight(
         forPointSize pt: CGFloat,
         weight: Font.Weight,
-        face: CashuFonts.Face,
-        fonts: CashuFonts
+        face: FeltFonts.Face,
+        fonts: FeltFonts
     ) -> CGFloat {
         fonts.uiFont(face, size: pt, weight: weight).lineHeight
     }

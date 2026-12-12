@@ -27,7 +27,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 
@@ -85,7 +85,7 @@ fun SheetHeader(
         ) { current ->
             Text(
                 text = current,
-                style = CashuTheme.type.sheetTitle,
+                style = FeltTheme.type.sheetTitle,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

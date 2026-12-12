@@ -24,7 +24,7 @@ private val SearchBarShape = RoundedCornerShape(percent = 50)
 private val SearchIconSize = 20.dp
 
 @Composable
-fun CashuSearchBar(
+fun FeltSearchBar(
     value: String,
     onValueChange: (String) -> Unit,
     modifier: Modifier = Modifier,

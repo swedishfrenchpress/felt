@@ -14,7 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -32,7 +32,7 @@ class OnboardingChassisLayoutComposeTest {
 
     @Test
     fun ctasAnchorToBottomAcrossSlotConfigurations() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             // Scrollable so both frames keep their full 500dp height — in a
             // plain Column the second frame would be coerced to the screen
             // remainder and the comparison would measure different frames.
@@ -108,7 +108,7 @@ class OnboardingChassisLayoutComposeTest {
      */
     @Test
     fun welcomeTitleSitsOnTheSameLineAsEveryOtherStep() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 Box(
                     Modifier

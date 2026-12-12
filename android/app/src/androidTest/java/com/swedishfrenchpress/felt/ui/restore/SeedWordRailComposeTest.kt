@@ -7,7 +7,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import com.swedishfrenchpress.felt.Core.SeedPhraseEntry
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -20,7 +20,7 @@ class SeedWordRailComposeTest {
     @Test fun completedPhraseCanBeScrubbedInBothDirections() {
         val phrase = List(11) { "abandon" }.plus("about").joinToString(" ")
         val state = SeedPhraseEntryState(SeedPhraseEntry().fill(phrase).entry)
-        compose.setCashuContent {
+        compose.setFeltContent {
             SeedWordEntryField(state, onOutcome = {}, autoFocus = false,
                 modifier = Modifier.verticalScroll(rememberScrollState()))
         }

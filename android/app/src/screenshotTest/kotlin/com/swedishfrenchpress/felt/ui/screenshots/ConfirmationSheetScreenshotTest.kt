@@ -12,7 +12,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.ui.components.ActionConfirmationContent
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 @PreviewTest
 @Preview(name = "confirmation-light", widthDp = 390, heightDp = 380)
@@ -20,7 +20,7 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 @Preview(name = "confirmation-large-text", widthDp = 320, heightDp = 720, fontScale = 2f)
 @Composable
 fun deleteWalletConfirmationScreenshot() {
-    CashuTheme {
+    FeltTheme {
         Surface {
             ActionConfirmationContent(
                 title = "Delete wallet?",
@@ -39,7 +39,7 @@ fun deleteWalletConfirmationScreenshot() {
 @Preview(name = "server-error-dark", widthDp = 390, heightDp = 130, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun serverConnectionErrorScreenshot() {
-    CashuTheme {
+    FeltTheme {
         Surface {
             Column(Modifier.padding(20.dp)) {
                 InlineNotice(

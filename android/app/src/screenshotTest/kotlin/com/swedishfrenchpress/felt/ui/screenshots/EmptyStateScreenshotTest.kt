@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.ui.components.EmptyState
 import com.swedishfrenchpress.felt.ui.components.EmptyStateSize
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // The empty states, each with its glyph and words: the chrome illustrations
 // are retired (DESIGN.md §7, The No-Chrome Rule). Distinct viewport sizes keep
@@ -93,7 +93,7 @@ fun emptyStateSizesScreenshot() {
 
 @Composable
 private fun EmptyStateFrame(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.fillMaxSize(),

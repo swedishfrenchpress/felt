@@ -22,10 +22,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.android.tools.screenshot.PreviewTest
-import com.swedishfrenchpress.felt.ui.components.CashuTextField
+import com.swedishfrenchpress.felt.ui.components.FeltTextField
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // Inline-error parity audit. Two catalogs:
 //
@@ -99,7 +99,7 @@ private fun NoticeMatrix() {
     }
 
     CatalogSection("Field-attached errors now leave via M3 supporting text") {
-        CashuTextField(
+        FeltTextField(
             value = "notaurl",
             onValueChange = {},
             label = "Server address",
@@ -137,7 +137,7 @@ private fun HandRolledVariants() {
     CatalogSection("V7 — FIXED: one signal, M3 supporting text") {
         // Was: a field tinted error@0.12 with bare bodySmall red text below it,
         // two reds for one error. Now the field owns the whole thing.
-        CashuTextField(
+        FeltTextField(
             value = "bc1qnotanaddress",
             onValueChange = {},
             label = "Bitcoin address",
@@ -166,34 +166,34 @@ private fun HandRolledVariants() {
     CatalogSection("V9 — icon+text warning row (OnboardingScreen.kt:574, P2PKComponents.kt:195)") {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
         ) {
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = CashuTheme.colors.pending,
+                tint = FeltTheme.colors.pending,
                 modifier = Modifier.size(14.dp),
             )
             Text(
                 text = "Never share these words with anyone",
                 style = MaterialTheme.typography.labelMedium,
-                color = CashuTheme.colors.pending,
+                color = FeltTheme.colors.pending,
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
         ) {
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = CashuTheme.colors.pending,
-                modifier = Modifier.size(CashuTheme.spacing.default),
+                tint = FeltTheme.colors.pending,
+                modifier = Modifier.size(FeltTheme.spacing.default),
             )
             Text(
                 text = "This key never left the device.",
                 style = MaterialTheme.typography.bodySmall,
-                color = CashuTheme.colors.pending,
+                color = FeltTheme.colors.pending,
             )
         }
     }
@@ -202,12 +202,12 @@ private fun HandRolledVariants() {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             Icon(
                 imageVector = Icons.Filled.Warning,
                 contentDescription = null,
-                tint = CashuTheme.colors.pending,
+                tint = FeltTheme.colors.pending,
                 modifier = Modifier.size(32.dp),
             )
             Text(
@@ -253,8 +253,8 @@ private fun CatalogSection(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(bottom = CashuTheme.spacing.comfortable),
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+            .padding(bottom = FeltTheme.spacing.comfortable),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         Text(
             text = label,
@@ -270,7 +270,7 @@ private fun CatalogFrame(
     darkTheme: Boolean = false,
     content: @Composable () -> Unit,
 ) {
-    CashuTheme(darkTheme = darkTheme) {
+    FeltTheme(darkTheme = darkTheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,
@@ -278,7 +278,7 @@ private fun CatalogFrame(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(CashuTheme.spacing.comfortable),
+                    .padding(FeltTheme.spacing.comfortable),
                 verticalArrangement = Arrangement.Top,
             ) {
                 content()

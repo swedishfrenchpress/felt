@@ -194,7 +194,7 @@ struct VaultView: View {
                 .padding(.horizontal, HeroAmountMetrics.sideInset)
 
                 Text(line)
-                    // Inside `cashuText`: a role applies its own line limit
+                    // Inside `feltText`: a role applies its own line limit
                     // and scale next to the text, which would win over ones
                     // added after. One line, so the card under it holds its
                     // place from stage to stage; a long amount shrinks rather
@@ -202,7 +202,7 @@ struct VaultView: View {
                     .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
                     .minimumScaleFactor(0.5)
                     .multilineTextAlignment(.center)
-                    .cashuText(.body)
+                    .feltText(.body)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .padding(.top, 6)
@@ -471,7 +471,7 @@ struct VaultPublicList: View {
             PaymentExplorerLink(label: label, url: url, layout: .history)
                 .accessibilityIdentifier("vault-public-list")
             Text(note)
-                .cashuText(.metadata)
+                .feltText(.metadata)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 4)

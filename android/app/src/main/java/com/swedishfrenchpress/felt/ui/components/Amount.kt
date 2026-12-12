@@ -20,8 +20,8 @@ import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import com.swedishfrenchpress.felt.Core.AmountFormatter
-import com.swedishfrenchpress.felt.ui.theme.CashuFonts
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltFonts
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietFade
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import com.swedishfrenchpress.felt.ui.theme.BitcoinSymbol
@@ -42,11 +42,11 @@ internal fun bitcoinAmountText(text: String): AnnotatedString = buildAnnotatedSt
  *
  * Faces draw `*` up near the cap line, so unlowered asterisks read as a hidden
  * amount jumping up when they replace the digits. `BaselineShift` is a multiple
- * of the ascent (see [CashuFonts.ascentRatio]) and moves the glyphs without
+ * of the ascent (see [FeltFonts.ascentRatio]) and moves the glyphs without
  * changing the line's height, so hiding never reflows a row. A sign beside the
  * asterisks keeps its own position.
  */
-internal fun AnnotatedString.withLoweredHiddenDigits(fonts: CashuFonts): AnnotatedString {
+internal fun AnnotatedString.withLoweredHiddenDigits(fonts: FeltFonts): AnnotatedString {
     val mask = AmountFormatter.HiddenDigits
     var start = text.indexOf(mask)
     if (start < 0) return this
@@ -95,7 +95,7 @@ fun AmountText(
 ) {
     val resolvedColor = if (color == Color.Unspecified) LocalContentColor.current else color
     val finalStyle = style.withMonoDigits().copy(color = resolvedColor)
-    val styledText = (annotated ?: bitcoinAmountText(text)).withLoweredHiddenDigits(CashuTheme.fonts)
+    val styledText = (annotated ?: bitcoinAmountText(text)).withLoweredHiddenDigits(FeltTheme.fonts)
     val contentAlignment = when (finalStyle.textAlign) {
         TextAlign.Center -> Alignment.Center
         TextAlign.End, TextAlign.Right -> Alignment.CenterEnd

@@ -76,7 +76,7 @@ struct NumberPadAmountInput: View {
         } else if key == separatorKey {
             Button(action: appendSeparator) {
                 Text(key)
-                    .cashuText(.numberPadKey)
+                    .feltText(.numberPadKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }
@@ -103,7 +103,7 @@ struct NumberPadAmountInput: View {
                 Text(key)
                     // Tabular, so a key's label doesn't shift width between
                     // digits — and the same family as the number it produces.
-                    .cashuText(.numberPadKey)
+                    .feltText(.numberPadKey)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
             }

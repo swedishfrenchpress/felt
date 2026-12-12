@@ -12,7 +12,7 @@ import com.swedishfrenchpress.felt.Core.AppIconSwitcher
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DebugLaunch
 import com.swedishfrenchpress.felt.Core.SampleActivity
-import com.swedishfrenchpress.felt.ui.shell.CashuApp
+import com.swedishfrenchpress.felt.ui.shell.FeltApp
 
 class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -27,7 +27,7 @@ class MainActivity : FragmentActivity() {
         if (savedInstanceState == null) handleIntent(intent)
         setContent {
             val app = application as FeltApplication
-            CashuApp(
+            FeltApp(
                 containerFlow = app.container,
                 debugCatalog = app.debugCatalog,
                 onCloseDebugCatalog = { app.showDebugCatalog(null) },

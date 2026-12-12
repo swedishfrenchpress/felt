@@ -22,7 +22,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 internal val LocalCompactPaymentDetails = compositionLocalOf { false }
 
@@ -52,16 +52,16 @@ fun PaymentDetailContent(
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
                 .heightIn(min = room)
-                .padding(horizontal = CashuTheme.spacing.comfortable, vertical = CashuTheme.spacing.snug),
+                .padding(horizontal = FeltTheme.spacing.comfortable, vertical = FeltTheme.spacing.snug),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable, Alignment.CenterVertically),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable, Alignment.CenterVertically),
         ) {
             hero(qrSize)
             CompositionLocalProvider(LocalCompactPaymentDetails provides compact) {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+                    verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
                 ) {
                     details(qrSize)
                 }

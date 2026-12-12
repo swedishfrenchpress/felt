@@ -38,7 +38,7 @@ class TypographyGuardTest {
             .filter { it.isFile && it.extension == "kt" }
             // The type layer itself. AmountHero composes the value/unit runs,
             // so setting an explicit span size and tracking is precisely its job.
-            .filterNot { it.name in setOf("Type.kt", "CashuFonts.kt", "AmountHero.kt") }
+            .filterNot { it.name in setOf("Type.kt", "FeltFonts.kt", "AmountHero.kt") }
             .map { it.relativeTo(uiRoot).path to it.readText() }
             .toList()
 
@@ -81,7 +81,7 @@ class TypographyGuardTest {
             .map { (path, _) -> path }
 
         assertTrue(
-            "Use CashuTheme.type.* or TextStyle.tracked(em). A literal sp tracking value " +
+            "Use FeltTheme.type.* or TextStyle.tracked(em). A literal sp tracking value " +
                 "does not scale with the text. Offenders: $offenders",
             offenders.isEmpty(),
         )
@@ -103,7 +103,7 @@ class TypographyGuardTest {
     /** Keep the shared Home and entry hero aligned with iOS's 64pt base. */
     @Test
     fun `amount hero matches the cross-platform scale`() {
-        assertEquals(64.sp, cashuTypeRoles(CashuFonts.Geist).amountHero.fontSize)
+        assertEquals(64.sp, feltTypeRoles(FeltFonts.Geist).amountHero.fontSize)
     }
 
     /**
@@ -124,7 +124,7 @@ class TypographyGuardTest {
             "labelLarge" to 15, "labelMedium" to 12, "labelSmall" to 11,
         )
         val stock = Typography()
-        val ours = cashuTypography(CashuFonts.Geist)
+        val ours = feltTypography(FeltFonts.Geist)
         materialRoles(stock).forEach { (name, stockStyle) ->
             val ourStyle = materialRoles(ours).getValue(name)
             val size = ios[name]
@@ -137,7 +137,7 @@ class TypographyGuardTest {
             }
             assertEquals("$name tracking drifted", stockStyle.letterSpacing, ourStyle.letterSpacing)
             assertEquals("$name weight drifted", stockStyle.fontWeight, ourStyle.fontWeight)
-            assertEquals("$name should carry Geist", CashuFonts.Geist.sans, ourStyle.fontFamily)
+            assertEquals("$name should carry Geist", FeltFonts.Geist.sans, ourStyle.fontFamily)
         }
     }
 
@@ -157,7 +157,7 @@ class TypographyGuardTest {
     /** Every money role carries tabular figures. */
     @Test
     fun `money roles are tabular`() {
-        val roles = cashuTypeRoles(CashuFonts.Geist)
+        val roles = feltTypeRoles(FeltFonts.Geist)
         AmountScale.entries.forEach { scale ->
             val features = roles.amount(scale).fontFeatureSettings.orEmpty()
             assertTrue("$scale is not tabular", "tnum" in features)
@@ -167,7 +167,7 @@ class TypographyGuardTest {
     /** The mono roles carry the slashed zero. */
     @Test
     fun `mono roles disambiguate zero`() {
-        val roles = cashuTypeRoles(CashuFonts.Geist)
+        val roles = feltTypeRoles(FeltFonts.Geist)
         listOf(
             "monoDisplay" to roles.monoDisplay,
             "monoBody" to roles.monoBody,
@@ -175,11 +175,11 @@ class TypographyGuardTest {
         )
             .forEach { (name, style) ->
                 assertTrue("$name lacks ss09", "ss09" in style.fontFeatureSettings.orEmpty())
-                assertEquals("$name is not Geist Mono", CashuFonts.Geist.mono, style.fontFamily)
+                assertEquals("$name is not Geist Mono", FeltFonts.Geist.mono, style.fontFamily)
             }
     }
 
-    private fun allRoles(): Map<String, TextStyle> = cashuTypeRoles(CashuFonts.Geist).let { r ->
+    private fun allRoles(): Map<String, TextStyle> = feltTypeRoles(FeltFonts.Geist).let { r ->
         mapOf(
             "amountHero" to r.amountHero,
             "amountConfirm" to r.amountConfirm,

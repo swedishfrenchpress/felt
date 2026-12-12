@@ -10,11 +10,11 @@ import androidx.compose.ui.unit.dp
  * Default Material [Icon] is 24dp — toolbar chrome sits a step larger.
  */
 @Immutable
-data class CashuIconSizes(
+data class FeltIconSizes(
     /** Top-bar affordances: settings, scan, search, filter, share, close. */
     val toolbar: Dp = 28.dp,
     /** Bottom navigation tab glyphs. */
     val navigation: Dp = 26.dp,
 )
 
-val LocalCashuIconSizes = compositionLocalOf { CashuIconSizes() }
+val LocalFeltIconSizes = compositionLocalOf { FeltIconSizes() }

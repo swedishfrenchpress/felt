@@ -7,10 +7,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
- * Top-bar / chrome glyph at the shared [CashuTheme.iconSizes.toolbar] size.
+ * Top-bar / chrome glyph at the shared [FeltTheme.iconSizes.toolbar] size.
  * Use inside `IconButton` for settings, scan, search, filter, share, close —
  * keeps every tab's trailing/leading affordances on one scale.
  */
@@ -24,7 +24,7 @@ fun ToolbarIcon(
     Icon(
         imageVector = imageVector,
         contentDescription = contentDescription,
-        modifier = modifier.size(CashuTheme.iconSizes.toolbar),
+        modifier = modifier.size(FeltTheme.iconSizes.toolbar),
         tint = tint,
     )
 }

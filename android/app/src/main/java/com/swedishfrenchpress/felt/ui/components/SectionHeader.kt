@@ -9,7 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.semantics
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /** Uppercase, letter-spaced overline used for section group headers: the
  *  iPhone's, 20 from the edge, 16 above and 14 below (iOS `sectionHeader`).
@@ -21,15 +21,15 @@ fun SectionHeader(
     text: String,
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(
-        start = CashuTheme.spacing.loose,
-        end = CashuTheme.spacing.loose,
-        top = CashuTheme.spacing.comfortable,
+        start = FeltTheme.spacing.loose,
+        end = FeltTheme.spacing.loose,
+        top = FeltTheme.spacing.comfortable,
         bottom = 14.dp,
     ),
 ) {
     Text(
         text = text.uppercase(),
-        style = CashuTheme.type.overline,
+        style = FeltTheme.type.overline,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = modifier
             .semantics { heading() }

@@ -15,7 +15,7 @@ import com.android.tools.screenshot.PreviewTest
 import com.swedishfrenchpress.felt.Core.OnchainDepositStatus
 import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // The on-chain faces that have no screen-level baseline: a payment arriving on
 // the Receive tab, and the Send review's rows and cautions. Fixture data only.
@@ -60,7 +60,7 @@ fun groupedAddressScreenshot() {
 
 @Composable
 private fun OnchainFrame(content: @Composable () -> Unit) {
-    CashuTheme(darkTheme = isSystemInDarkTheme()) {
+    FeltTheme(darkTheme = isSystemInDarkTheme()) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(
                 modifier = Modifier.fillMaxSize(),

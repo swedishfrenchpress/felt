@@ -25,7 +25,7 @@ import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.Core.AmountParts
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /**
  * The payment that reached [address], as a row of the wallet: the one the
@@ -89,7 +89,7 @@ internal fun ReceivePaymentFace(
                 } else {
                     AmountText(
                         text = amountLabel,
-                        style = CashuTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
+                        style = FeltTheme.type.amountConfirm.copy(textAlign = TextAlign.Center),
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )

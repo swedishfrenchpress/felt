@@ -45,7 +45,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.style.TextAlign
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -214,7 +214,7 @@ fun PrimaryButton(
         enabled = active,
         interactionSource = interactionSource,
         colors = ButtonColors(container, content, container, content),
-        contentPadding = PaddingValues(horizontal = CashuTheme.spacing.section, vertical = ButtonContentVertical),
+        contentPadding = PaddingValues(horizontal = FeltTheme.spacing.section, vertical = ButtonContentVertical),
     ) {
         Box(contentAlignment = Alignment.Center) {
             // The spinner is a morph *target*, not a branch outside the
@@ -260,7 +260,7 @@ fun PrimaryButton(
                         color = LocalContentColor.current,
                     )
                 } else {
-                    val labelStyle = CashuTheme.type.buttonLabel
+                    val labelStyle = FeltTheme.type.buttonLabel
                     // A label with an amount ("Send ₿25,000") sets its ₿ in
                     // the app's own face, as every amount does. Left to the
                     // system's fallback font, the taller fallback made the
@@ -324,14 +324,14 @@ fun SecondaryButton(
         interactionSource = interactionSource,
         colors = ButtonColors(container, content, container, content),
         contentPadding = PaddingValues(
-            horizontal = if (compact) CashuTheme.spacing.comfortable else CashuTheme.spacing.section,
+            horizontal = if (compact) FeltTheme.spacing.comfortable else FeltTheme.spacing.section,
             vertical = ButtonContentVertical,
         ),
     ) {
         Text(
             text = text,
-            style = if (compact) CashuTheme.type.compactButtonLabel
-                else CashuTheme.type.buttonLabel,
+            style = if (compact) FeltTheme.type.compactButtonLabel
+                else FeltTheme.type.buttonLabel,
             textAlign = TextAlign.Center,
         )
     }
@@ -347,7 +347,7 @@ enum class TextButtonContext {
 
 private val TextButtonContext.labelStyle: TextStyle
     @Composable get() = when (this) {
-        TextButtonContext.Screen -> CashuTheme.type.textButtonLabel
+        TextButtonContext.Screen -> FeltTheme.type.textButtonLabel
         TextButtonContext.Compact -> MaterialTheme.typography.labelLarge
     }
 
@@ -388,7 +388,7 @@ fun GhostButton(
                 contentDescription = null,
                 modifier = Modifier.size(GhostButtonIconSize),
             )
-            Spacer(Modifier.width(CashuTheme.spacing.tight))
+            Spacer(Modifier.width(FeltTheme.spacing.tight))
         }
         if (animatedLabel) {
             // Opt-in in-place label cross-fade (the onboarding chassis'
@@ -419,7 +419,7 @@ fun GhostButton(
             Text(text = text, style = textStyle)
         }
         if (trailingIcon != null) {
-            Spacer(Modifier.width(CashuTheme.spacing.micro))
+            Spacer(Modifier.width(FeltTheme.spacing.micro))
             Icon(
                 imageVector = trailingIcon,
                 contentDescription = null,

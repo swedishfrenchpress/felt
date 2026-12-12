@@ -94,8 +94,8 @@ import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
 import com.swedishfrenchpress.felt.ui.onboarding.LocalAmbientMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /** Test tags, as the iPhone app's accessibility identifiers. */
@@ -198,7 +198,7 @@ fun EspressoCheckSection(
     val shownDates = dates ?: remember(uses24HourClock) { DateDisplay() }
     val tint by animateColorAsState(
         targetValue = if (!folded && isChecked) EspressoPalette.cream() else MaterialTheme.colorScheme.surfaceContainer,
-        animationSpec = tween(CashuMotion.EspressoTintMs, easing = CashuMotion.EaseOut),
+        animationSpec = tween(FeltMotion.EspressoTintMs, easing = FeltMotion.EaseOut),
         label = "espresso-tint",
     )
     val context = LocalContext.current
@@ -434,7 +434,7 @@ private fun NerdStats(check: EspressoCheck, useBitcoinSymbol: Boolean, startsOpe
                 Column {
                     Text(
                         text = group.title,
-                        style = CashuTheme.type.metadata,
+                        style = FeltTheme.type.metadata,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.padding(bottom = 4.dp),
@@ -570,8 +570,8 @@ private fun sortedKeys(element: JsonElement): JsonElement = when (element) {
  */
 @Composable
 internal fun NerdFactRow(label: String, value: String, isCode: Boolean = false) {
-    val labelStyle = CashuTheme.type.metadata
-    val valueStyle = if (isCode) CashuTheme.type.monoCaption else CashuTheme.type.metadata
+    val labelStyle = FeltTheme.type.metadata
+    val valueStyle = if (isCode) FeltTheme.type.monoCaption else FeltTheme.type.metadata
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     BoxWithConstraints(
@@ -660,7 +660,7 @@ internal fun Disclosure(
     }
     val chevronTurn by animateFloatAsState(
         targetValue = if (isOpen) 180f else 0f,
-        animationSpec = if (reduceMotion) snap() else tween(CashuMotion.DisclosureMs, easing = CashuMotion.StrongEaseOut),
+        animationSpec = if (reduceMotion) snap() else tween(FeltMotion.DisclosureMs, easing = FeltMotion.StrongEaseOut),
         label = "disclosure-chevron",
     )
     Column(modifier = modifier.fillMaxWidth()) {
@@ -693,8 +693,8 @@ internal fun Disclosure(
                     .rotate(chevronTurn),
             )
         }
-        val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(CashuMotion.DisclosureMs, easing = CashuMotion.StrongEaseOut)
-        val fadeSpec = tween<Float>(CashuMotion.DisclosureMs, easing = CashuMotion.StrongEaseOut)
+        val sizeSpec = tween<androidx.compose.ui.unit.IntSize>(FeltMotion.DisclosureMs, easing = FeltMotion.StrongEaseOut)
+        val fadeSpec = tween<Float>(FeltMotion.DisclosureMs, easing = FeltMotion.StrongEaseOut)
         AnimatedVisibility(
             visible = isOpen,
             enter = if (reduceMotion) fadeIn(fadeSpec) else expandVertically(sizeSpec, expandFrom = Alignment.Top) + fadeIn(fadeSpec),
@@ -751,7 +751,7 @@ private fun EspressoGlow(isOpen: Boolean, isChecked: Boolean, modifier: Modifier
     val inspection = LocalInspectionMode.current
     val turns = !reduceMotion && !inspection && LocalAmbientMotion.current
 
-    val fadeSpec = tween<Float>(CashuMotion.EspressoGlowFadeMs, easing = CashuMotion.StrongEaseOut)
+    val fadeSpec = tween<Float>(FeltMotion.EspressoGlowFadeMs, easing = FeltMotion.StrongEaseOut)
     val opacity = animateFloatAsState(
         targetValue = when {
             isOpen -> if (isChecked) 1f else 0.5f
@@ -760,7 +760,7 @@ private fun EspressoGlow(isOpen: Boolean, isChecked: Boolean, modifier: Modifier
         animationSpec = fadeSpec,
         label = "espresso-glow-fade",
     )
-    val bloomSpec = tween<Float>(CashuMotion.EspressoGlowBloomMs, easing = CashuMotion.StrongEaseOut)
+    val bloomSpec = tween<Float>(FeltMotion.EspressoGlowBloomMs, easing = FeltMotion.StrongEaseOut)
     val bloomScale = animateFloatAsState(if (isOpen || reduceMotion) 1f else 0.9f, bloomSpec, label = "espresso-glow-scale")
     val bloomTurn = animateFloatAsState(if (isOpen || reduceMotion) 0f else -10f, bloomSpec, label = "espresso-glow-bloom")
 
@@ -774,9 +774,9 @@ private fun EspressoGlow(isOpen: Boolean, isChecked: Boolean, modifier: Modifier
             val start = System.nanoTime()
             while (isActive) {
                 val elapsedMs = (System.nanoTime() - start) / 1_000_000L
-                turn.floatValue = (elapsedMs % CashuMotion.EspressoGlowTurnPeriodMs).toFloat() /
-                    CashuMotion.EspressoGlowTurnPeriodMs * 360f
-                delay(CashuMotion.EspressoGlowFrameIntervalMs)
+                turn.floatValue = (elapsedMs % FeltMotion.EspressoGlowTurnPeriodMs).toFloat() /
+                    FeltMotion.EspressoGlowTurnPeriodMs * 360f
+                delay(FeltMotion.EspressoGlowFrameIntervalMs)
             }
         }
     }

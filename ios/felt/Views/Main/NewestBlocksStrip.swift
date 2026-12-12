@@ -196,7 +196,7 @@ private struct NewestBlocksContent: View {
             // modifier wins, and a height must shrink before it is cut.
             .lineLimit(1)
             .minimumScaleFactor(0.7)
-            .cashuText(.metadata)
+            .feltText(.metadata)
             .monospacedDigit()
             .foregroundStyle(.secondary)
             .padding(.horizontal, 2)

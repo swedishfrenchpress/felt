@@ -140,7 +140,7 @@ struct VaultIntroView: View {
 
     private func note(_ text: String) -> some View {
         Text(text)
-            .cashuText(.metadata)
+            .feltText(.metadata)
             .foregroundStyle(.secondary)
             .multilineTextAlignment(.center)
             .fixedSize(horizontal: false, vertical: true)

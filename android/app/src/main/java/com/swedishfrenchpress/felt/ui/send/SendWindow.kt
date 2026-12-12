@@ -23,8 +23,8 @@ import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Views.Components.QrCode
 import com.swedishfrenchpress.felt.Views.Components.qrBitMatrix
 import com.swedishfrenchpress.felt.ui.blocks.drawThemeCell
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlin.math.abs
 import kotlin.math.max
@@ -86,7 +86,7 @@ internal fun SendWindow(
         // opacity where they stand. Nothing moves, so reduced motion keeps it.
         Crossfade(
             targetState = face,
-            animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+            animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade(),
             label = "send-window-face",
         ) { shown ->
             when (shown) {
@@ -109,7 +109,7 @@ internal fun SendWindow(
  */
 @Composable
 private fun UnreadCode() {
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val ink = MaterialTheme.colorScheme.onSurface
     Canvas(Modifier.fillMaxSize()) {
         val grid = CodeGrid(min(size.width, size.height), UNREAD_COUNT, cellShare = 0.62f, marginShare = 0.06f)
@@ -162,7 +162,7 @@ private fun ReadCode(address: String, frozenAt: Double?) {
     val reduceMotion = rememberReducedMotion()
     // Previews and screenshots draw one frame: the settled code.
     val still = reduceMotion || LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val ink = MaterialTheme.colorScheme.onSurface
     val code = remember(address) { RecipientCode.code(address) }
     var elapsed by remember { mutableDoubleStateOf(frozenAt ?: if (still) Double.POSITIVE_INFINITY else 0.0) }
@@ -246,7 +246,7 @@ internal object ReadCodeClock {
  */
 @Composable
 private fun RecipientMark(address: String) {
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val ink = MaterialTheme.colorScheme.onSurface
     val cells = remember(address) { RecipientCode.mark(address) }
     Canvas(Modifier.fillMaxSize()) {

@@ -24,7 +24,7 @@ import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.AmountFlipDisplay
 import com.swedishfrenchpress.felt.ui.components.BalanceDisplay
-import com.swedishfrenchpress.felt.ui.components.CashuTextField
+import com.swedishfrenchpress.felt.ui.components.FeltTextField
 import com.swedishfrenchpress.felt.ui.components.CompactSheetContent
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.NumberPad
@@ -33,7 +33,7 @@ import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 @PreviewTest
 @Preview(name = "balance-light", widthDp = 390, heightDp = 180, showBackground = true)
@@ -303,14 +303,14 @@ fun compactMethodSheetDarkScreenshot() {
 private fun CompactMethodSheetPreview() {
     CompactSheetContent {
         Surface(
-            color = CashuTheme.colors.compactSheetContainer,
+            color = FeltTheme.colors.compactSheetContainer,
             shape = MaterialTheme.shapes.extraLarge,
         ) {
             Row(
                 modifier = Modifier.padding(16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                CashuTextField(
+                FeltTextField(
                     value = "",
                     onValueChange = {},
                     placeholder = "Bitcoin address",
@@ -327,7 +327,7 @@ private fun PreviewFrame(
     contentPadding: androidx.compose.ui.unit.Dp = 24.dp,
     content: @Composable () -> Unit,
 ) {
-    CashuTheme(darkTheme = darkTheme) {
+    FeltTheme(darkTheme = darkTheme) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.background,

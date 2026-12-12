@@ -128,8 +128,8 @@ import com.swedishfrenchpress.felt.ui.components.rememberCopyReadingState
 import com.swedishfrenchpress.felt.ui.components.sendGroupedAddressStyle
 import com.swedishfrenchpress.felt.ui.home.hasLoadedTransactions
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -478,7 +478,7 @@ internal fun SendPage(
                         transitionSpec = { stagedFade() },
                         label = "send-title",
                     ) { title ->
-                        Text(title, style = CashuTheme.type.sheetTitle)
+                        Text(title, style = FeltTheme.type.sheetTitle)
                     }
                 } },
                 navigationIcon = {
@@ -515,7 +515,7 @@ internal fun SendPage(
                             .fillMaxWidth()
                             .verticalScroll(rememberScrollState())
                             .heightIn(min = maxHeight)
-                            .padding(vertical = CashuTheme.spacing.section),
+                            .padding(vertical = FeltTheme.spacing.section),
                         verticalArrangement = Arrangement.Center,
                     ) {
                         SendEmptyState()
@@ -637,8 +637,8 @@ private fun SendSteps(
         AnimatedContent(
             targetState = paying,
             transitionSpec = {
-                val arriving = if (targetState) CashuMotion.payFaceIn<Float>() else CashuMotion.stagedIn()
-                (fadeIn(arriving) togetherWith fadeOut(CashuMotion.stagedOut())).using(null)
+                val arriving = if (targetState) FeltMotion.payFaceIn<Float>() else FeltMotion.stagedIn()
+                (fadeIn(arriving) togetherWith fadeOut(FeltMotion.stagedOut())).using(null)
             },
             modifier = if (scrolls && paying) Modifier.fillMaxWidth().heightIn(min = pageHeight) else Modifier.fillMaxSize(),
             label = "send-face",
@@ -679,7 +679,7 @@ private fun SendSteps(
         // and recomposes nothing.
         val carry = animateFloatAsState(
             targetValue = if (paying) 1f else 0f,
-            animationSpec = if (reduceMotion) snap() else CashuMotion.markCarry(),
+            animationSpec = if (reduceMotion) snap() else FeltMotion.markCarry(),
             label = "send-mark-carry",
         )
         // With the camera off the block is a button: it gives a little under
@@ -727,7 +727,7 @@ private fun SendSteps(
             )
         }
         if (reduceMotion) {
-            Crossfade(targetState = paying, animationSpec = CashuMotion.reducedFade(), label = "send-block") { isPaying ->
+            Crossfade(targetState = paying, animationSpec = FeltMotion.reducedFade(), label = "send-block") { isPaying ->
                 Box(Modifier.fillMaxSize()) { block(isPaying) { if (isPaying) 1f else 0f } }
             }
         } else {
@@ -740,7 +740,7 @@ private fun SendSteps(
         // it comes in again over the 210 ms after.
         val wordsAlpha = animateFloatAsState(
             targetValue = if (paying) 0f else 1f,
-            animationSpec = if (paying) CashuMotion.stagedOut() else CashuMotion.stagedIn(),
+            animationSpec = if (paying) FeltMotion.stagedOut() else FeltMotion.stagedIn(),
             label = "send-landing-words-out",
         )
         val showsWords by remember(paying) { derivedStateOf { !paying || wordsAlpha.value > 0f } }
@@ -786,7 +786,7 @@ private fun SendSteps(
                             text = shown.text,
                             style = MaterialTheme.typography.bodyLarge,
                             color = if (shown.isCaution) {
-                                CashuTheme.colors.cautionText
+                                FeltTheme.colors.cautionText
                             } else {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             },
@@ -859,10 +859,10 @@ private fun LandingFace(
         Spacer(Modifier.weight(1f))
         Row(
             modifier = Modifier
-                .padding(horizontal = CashuTheme.spacing.comfortable)
+                .padding(horizontal = FeltTheme.spacing.comfortable)
                 // The app-wide margin under a bottom button.
-                .padding(bottom = CashuTheme.spacing.comfortable),
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                .padding(bottom = FeltTheme.spacing.comfortable),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             PrimaryButton(
                 text = "Paste",
@@ -1045,7 +1045,7 @@ private fun PayFace(
                     decimals = if (values.primary == AmountDisplayPrimary.Fiat) 2 else 0,
                     onDeleteWhenEmpty = { if (flow.isUsingMax) onToggleMax() },
                     modifier = Modifier
-                        .padding(top = CashuTheme.spacing.default)
+                        .padding(top = FeltTheme.spacing.default)
                         .padding(horizontal = margin),
                 )
             }
@@ -1055,7 +1055,7 @@ private fun PayFace(
                     fees = flow.fees.mapValues { formatter.formatWalletSats(it.value, values.useBitcoinSymbol) },
                     isLoading = flow.isLoadingFees,
                     onSelect = { flow.choose(it) },
-                    modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable),
+                    modifier = Modifier.padding(horizontal = FeltTheme.spacing.comfortable),
                 )
             }
             LowerFaceSlot(
@@ -1064,7 +1064,7 @@ private fun PayFace(
             ) {
                 Column(if (scrolls) Modifier.fillMaxWidth() else Modifier.fillMaxSize()) {
                     Box(
-                        modifier = (if (scrolls) Modifier.padding(vertical = CashuTheme.spacing.section) else Modifier.weight(1f))
+                        modifier = (if (scrolls) Modifier.padding(vertical = FeltTheme.spacing.section) else Modifier.weight(1f))
                             .fillMaxWidth()
                             .testTag(UiTestTags.SendStatus),
                         contentAlignment = Alignment.Center,
@@ -1086,7 +1086,7 @@ private fun PayFace(
                         fee = formatter.formatWalletSats(sent?.feeSats ?: 0L, values.useBitcoinSymbol),
                         total = formatter.formatWalletSats(sent?.totalSats ?: 0L, values.useBitcoinSymbol),
                         modifier = Modifier
-                            .padding(horizontal = CashuTheme.spacing.section)
+                            .padding(horizontal = FeltTheme.spacing.section)
                             .graphicsLayer { alpha = factsAlpha }
                             .then(if (showsFacts) Modifier else Modifier.clearAndSetSemantics { }),
                     )
@@ -1138,8 +1138,8 @@ private fun PayFace(
             // rather than breaking in the middle of its digits.
             fitsLabel = true,
             modifier = Modifier
-                .padding(horizontal = CashuTheme.spacing.comfortable)
-                .padding(top = FooterTop, bottom = CashuTheme.spacing.comfortable)
+                .padding(horizontal = FeltTheme.spacing.comfortable)
+                .padding(top = FooterTop, bottom = FeltTheme.spacing.comfortable)
                 // One height for every word the button takes, so Send stands
                 // exactly where Continue stood, and Done where Send did.
                 .height(footerButtonHeight())
@@ -1168,7 +1168,7 @@ private class FooterButton(
  */
 @Composable
 private fun footerButtonHeight(): Dp {
-    val style = CashuTheme.type.buttonLabel
+    val style = FeltTheme.type.buttonLabel
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current
     return remember(style, density) {
@@ -1191,8 +1191,8 @@ private fun LowerFaceSlot(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(CashuMotion.stagedIn()),
-        exit = fadeOut(CashuMotion.stagedOut()),
+        enter = fadeIn(FeltMotion.stagedIn()),
+        exit = fadeOut(FeltMotion.stagedOut()),
     ) {
         content()
     }
@@ -1204,8 +1204,8 @@ private fun LowerFaceSlot(
  * on the strong ease-out, with no size animation (iOS `SharedAxis.fadeThrough`).
  */
 internal fun stagedFade(): ContentTransform = ContentTransform(
-    targetContentEnter = fadeIn(CashuMotion.stagedIn()),
-    initialContentExit = fadeOut(CashuMotion.stagedOut()),
+    targetContentEnter = fadeIn(FeltMotion.stagedIn()),
+    initialContentExit = fadeOut(FeltMotion.stagedOut()),
     sizeTransform = null,
 )
 

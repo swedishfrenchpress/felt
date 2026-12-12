@@ -144,9 +144,9 @@ private const val IOS_LINE = 1.194f
  * each Material role takes the iOS style it stands for (bodyLarge is iOS body,
  * 17; bodySmall is footnote, 13). Tracking stays Material's.
  * Geist's cap height and x-height are within a thousandth of Roboto's, so
- * Material's Roboto-tuned reading tracking transfers; see [CashuTracking.Geist].
+ * Material's Roboto-tuned reading tracking transfers; see [FeltTracking.Geist].
  */
-fun cashuTypography(fonts: CashuFonts): Typography {
+fun feltTypography(fonts: FeltFonts): Typography {
     val sans = fonts.sans
     return Typography(
         displayLarge = M3.displayLarge.on(sans),
@@ -215,11 +215,11 @@ fun TextStyle.asSubordinateUnit(): TextStyle =
 /**
  * The app-specific roles, layered on the Material scale.
  *
- * Follows the [CashuSpacing] / [CashuIconSizes] pattern: an immutable value
- * provided through a composition local and read as `CashuTheme.type`.
+ * Follows the [FeltSpacing] / [FeltIconSizes] pattern: an immutable value
+ * provided through a composition local and read as `FeltTheme.type`.
  */
 @Immutable
-data class CashuTypeRoles(
+data class FeltTypeRoles(
     // Money.
     val amountHero: TextStyle,
     val amountConfirm: TextStyle,
@@ -252,10 +252,10 @@ data class CashuTypeRoles(
     }
 }
 
-fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
+fun feltTypeRoles(fonts: FeltFonts = FeltFonts.Geist): FeltTypeRoles {
     val t = fonts.tracking
-    val m3 = cashuTypography(fonts)
-    return CashuTypeRoles(
+    val m3 = feltTypography(fonts)
+    return FeltTypeRoles(
         // Match iOS's 64pt hero base so the Home balance and live amount-entry
         // screens carry the same visual weight on both platforms. Long values
         // still share AmountHero's autosize floor, so parity does not cost
@@ -345,4 +345,4 @@ fun cashuTypeRoles(fonts: CashuFonts = CashuFonts.Geist): CashuTypeRoles {
     )
 }
 
-val LocalCashuTypeRoles = staticCompositionLocalOf { cashuTypeRoles() }
+val LocalFeltTypeRoles = staticCompositionLocalOf { feltTypeRoles() }

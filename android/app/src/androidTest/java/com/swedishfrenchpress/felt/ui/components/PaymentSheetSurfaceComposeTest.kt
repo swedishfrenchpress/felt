@@ -21,7 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -38,7 +38,7 @@ class PaymentSheetSurfaceComposeTest {
     private fun verifySurface(dark: Boolean) {
         val compact = mutableStateOf(true)
         var dismissals = 0
-        compose.setCashuContent(darkTheme = dark) {
+        compose.setFeltContent(darkTheme = dark) {
             WalletFlowSheetHost(
                 visible = true,
                 onBackdropVisibilityChanged = {},

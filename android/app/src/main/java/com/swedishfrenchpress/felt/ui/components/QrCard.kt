@@ -45,7 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Views.Components.QRCodeView
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -121,7 +121,7 @@ fun QrCard(
                     },
                     onLongClickLabel = "Show options",
                 )
-                .padding(CashuTheme.spacing.comfortable)
+                .padding(FeltTheme.spacing.comfortable)
                 .size(size),
             contentAlignment = Alignment.Center,
         ) {

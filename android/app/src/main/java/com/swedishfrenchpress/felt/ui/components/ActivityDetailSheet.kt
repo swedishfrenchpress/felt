@@ -15,7 +15,7 @@ import androidx.compose.material3.SheetState
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /** Shared native presentation; bodies retain their QR sizing and pinned actions. */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -35,10 +35,10 @@ fun ActivityDetailSheet(
     properties: ModalBottomSheetProperties = ModalBottomSheetDefaults.properties,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
-        containerColor = if (fitsContent) CashuTheme.colors.compactSheetContainer
+        containerColor = if (fitsContent) FeltTheme.colors.compactSheetContainer
             else MaterialTheme.colorScheme.background,
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
         sheetGesturesEnabled = sheetGesturesEnabled,

@@ -45,8 +45,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.shrinkingToFit
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
@@ -86,7 +86,7 @@ fun BlockFace(
 ) {
     val reduceMotion = rememberReducedMotion()
     val tones = rememberBlockTones()
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     var shown by remember { mutableStateOf(kind) }
     /** The face being left, drawn under the one coming in until it is in. */
     var leaving by remember { mutableStateOf<BlockConfirmation.Kind?>(null) }
@@ -110,10 +110,10 @@ fun BlockFace(
             leaving = null
             found = false
             launch {
-                if (scale.value != 1f) scale.animateTo(1f, CashuMotion.blockSettle())
+                if (scale.value != 1f) scale.animateTo(1f, FeltMotion.blockSettle())
             }
             launch {
-                if (petalsOpen.value != 1f) petalsOpen.animateTo(1f, CashuMotion.blockSettle())
+                if (petalsOpen.value != 1f) petalsOpen.animateTo(1f, FeltMotion.blockSettle())
             }
         }
         playing[0] = true
@@ -134,50 +134,50 @@ fun BlockFace(
                 if (reduceMotion) {
                     level.snapTo(kind.fill.toFloat())
                 } else {
-                    level.animateTo(kind.fill.toFloat(), CashuMotion.blockFill(15.0))
+                    level.animateTo(kind.fill.toFloat(), FeltMotion.blockFill(15.0))
                 }
             }
 
             oldWaiting && (kind == BlockConfirmation.Kind.Yours || kind == BlockConfirmation.Kind.Vault) -> {
                 if (reduceMotion) {
-                    turnTo(kind, CashuMotion.reducedFade())
+                    turnTo(kind, FeltMotion.reducedFade())
                     return@LaunchedEffect
                 }
-                level.animateTo(1f, CashuMotion.blockTopUp())
+                level.animateTo(1f, FeltMotion.blockTopUp())
                 petalsOpen.snapTo(0f)
-                launch { turnTo(kind, CashuMotion.crossFade()) }
+                launch { turnTo(kind, FeltMotion.crossFade()) }
                 // Rise smoothly to 1.06 then settle to 1.0 as the bloom opens,
                 // avoiding a single-frame scale discontinuity.
-                scale.animateTo(1.06f, tween(90, easing = CashuMotion.StrongEaseOut))
-                launch { petalsOpen.animateTo(1f, CashuMotion.blockSettle()) }
-                scale.animateTo(1f, CashuMotion.blockSettle())
+                scale.animateTo(1.06f, tween(90, easing = FeltMotion.StrongEaseOut))
+                launch { petalsOpen.animateTo(1f, FeltMotion.blockSettle()) }
+                scale.animateTo(1f, FeltMotion.blockSettle())
             }
 
             oldWaiting && kind == BlockConfirmation.Kind.Mined -> {
                 // Home's next block, found: it tops up, then turns into a
                 // mined block over a still copy of itself, with no settle.
                 if (reduceMotion) {
-                    turnTo(kind, CashuMotion.reducedFade())
+                    turnTo(kind, FeltMotion.reducedFade())
                     return@LaunchedEffect
                 }
-                launch { level.animateTo(1f, CashuMotion.blockTopUp()) }
+                launch { level.animateTo(1f, FeltMotion.blockTopUp()) }
                 // Halfway through the top-up its strong curve is nearly
                 // full, so the block never rests on the liquid's tone.
                 delay(150)
                 petalsOpen.snapTo(0f)
-                launch { petalsOpen.animateTo(1f, CashuMotion.blockTurn()) }
-                turnTo(kind, CashuMotion.blockTurn())
+                launch { petalsOpen.animateTo(1f, FeltMotion.blockTurn()) }
+                turnTo(kind, FeltMotion.blockTurn())
             }
 
             old == BlockConfirmation.Kind.Searching && kind is BlockConfirmation.Kind.Waiting -> {
                 // Found: the nine stay lit a moment, then the spend waits like any payment.
                 found = true
                 delay(1200)
-                turnTo(kind, if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade())
+                turnTo(kind, if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade())
                 found = false
             }
 
-            else -> turnTo(kind, if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade())
+            else -> turnTo(kind, if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade())
         }
         playing[0] = false
     }

@@ -1,7 +1,7 @@
 package com.swedishfrenchpress.felt.App
 
 /**
- * Debug-only application installed by [com.swedishfrenchpress.felt.test.CashuUiTestRunner].
+ * Debug-only application installed by [com.swedishfrenchpress.felt.test.FeltUiTestRunner].
  *
  * It deliberately publishes no container on process start. Each app-level
  * instrumentation test installs its deterministic fixture before launching

@@ -45,8 +45,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.IntOffset
-import com.swedishfrenchpress.felt.ui.theme.CashuColors
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltColors
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 private val NoticeIconSize = 18.dp
 private val NoticePadding = 12.dp
@@ -80,7 +80,7 @@ enum class NoticeSeverity { Error, Caution, Info, Success }
  * docs/product/inline-error-fixes.md §1b. Deliberately *not* the channel for the
  * other three:
  *
- * - fixable in a field right here → `CashuTextField(isError, supportingText)`
+ * - fixable in a field right here → `FeltTextField(isError, supportingText)`
  * - already happened, nothing to fix → `SnackbarHost`
  * - blocks the whole screen → this, plus a retry action
  *
@@ -111,8 +111,8 @@ fun InlineNotice(
     val (icon, accent, container) = noticeColors(severity)
     val content = if (showsContainer) when (severity) {
         NoticeSeverity.Error -> MaterialTheme.colorScheme.onErrorContainer
-        NoticeSeverity.Caution -> CashuTheme.colors.onPendingContainer
-        NoticeSeverity.Success -> CashuTheme.colors.onReceivedContainer
+        NoticeSeverity.Caution -> FeltTheme.colors.onPendingContainer
+        NoticeSeverity.Success -> FeltTheme.colors.onReceivedContainer
         NoticeSeverity.Info -> MaterialTheme.colorScheme.onSurfaceVariant
     } else MaterialTheme.colorScheme.onSurfaceVariant
     Column(
@@ -245,13 +245,13 @@ fun InlineNoticeHost(
 /**
  * Words for a note with no glyph (iOS `ErrorSeverity.noteForeground`): the line
  * under an amount or under a field. An error is red. A caution is
- * never red: [CashuColors.cautionText], the plain ink in light mode and the
+ * never red: [FeltColors.cautionText], the plain ink in light mode and the
  * system orange in dark. Anything else is secondary.
  */
 internal fun noteColor(
     severity: NoticeSeverity,
     scheme: ColorScheme,
-    colors: CashuColors,
+    colors: FeltColors,
 ): Color = when (severity) {
     NoticeSeverity.Error -> scheme.error
     NoticeSeverity.Caution -> colors.cautionText
@@ -261,7 +261,7 @@ internal fun noteColor(
 /** [noteColor] in the current theme. */
 @Composable
 internal fun noteColor(severity: NoticeSeverity): Color =
-    noteColor(severity, MaterialTheme.colorScheme, CashuTheme.colors)
+    noteColor(severity, MaterialTheme.colorScheme, FeltTheme.colors)
 
 /** Icon, content colour, container fill — always a Material role pair. */
 @Composable
@@ -273,8 +273,8 @@ private fun noticeColors(severity: NoticeSeverity): Triple<ImageVector, Color, C
     )
     NoticeSeverity.Caution -> Triple(
         Icons.Filled.Warning,
-        CashuTheme.colors.pending,
-        CashuTheme.colors.pendingContainer,
+        FeltTheme.colors.pending,
+        FeltTheme.colors.pendingContainer,
     )
     NoticeSeverity.Info -> Triple(
         Icons.Filled.Info,
@@ -283,7 +283,7 @@ private fun noticeColors(severity: NoticeSeverity): Triple<ImageVector, Color, C
     )
     NoticeSeverity.Success -> Triple(
         Icons.Filled.CheckCircle,
-        CashuTheme.colors.received,
-        CashuTheme.colors.receivedContainer,
+        FeltTheme.colors.received,
+        FeltTheme.colors.receivedContainer,
     )
 }

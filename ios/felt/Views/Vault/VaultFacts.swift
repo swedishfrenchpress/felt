@@ -51,7 +51,7 @@ struct VaultFactList: View {
                         Text(fact.title)
                             .font(.body.weight(.medium))
                         Text(fact.detail)
-                            .cashuText(.metadata)
+                            .feltText(.metadata)
                             .foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }

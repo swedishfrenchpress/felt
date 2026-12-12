@@ -230,7 +230,7 @@ struct SeedWordEntryField: View {
             // Idle shows nothing — the keyboard's Next key already teaches
             // the commit, so the line only speaks when it has news.
             Text(SeedEntryCopy.complete)
-                .cashuText(.metadata)
+                .feltText(.metadata)
                 .foregroundStyle(Color(.systemGreen))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -414,7 +414,7 @@ private struct SeedWordChipRow: View {
                             Image(systemName: "doc.on.clipboard")
                                 .font(.footnote.weight(.medium))
                             Text(SeedEntryCopy.pasteLink)
-                                .cashuText(.textLink)
+                                .feltText(.textLink)
                         }
                         .foregroundStyle(.primary)
                         .padding(.horizontal, SeedEntryMetrics.chipPaddingH)
@@ -438,7 +438,7 @@ private struct SeedWordChipRow: View {
 
     private func chipLabel(_ word: String) -> some View {
         Text(word)
-            .cashuText(.monoBody)
+            .feltText(.monoBody)
             .foregroundStyle(.primary)
             .padding(.horizontal, SeedEntryMetrics.chipPaddingH)
             .padding(.vertical, SeedEntryMetrics.chipPaddingV)
@@ -813,7 +813,7 @@ struct SealSeedEntryBar: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else if entry.isComplete {
             Text(SeedEntryCopy.complete)
-                .cashuText(.metadata)
+                .feltText(.metadata)
                 .foregroundStyle(Color(.systemGreen))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

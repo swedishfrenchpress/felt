@@ -245,7 +245,7 @@ struct OnboardingStepHeader: View {
     var body: some View {
         VStack(alignment: alignment, spacing: 8) {
             Text(title)
-                .cashuText(.title)
+                .feltText(.title)
                 .foregroundStyle(.primary)
                 .multilineTextAlignment(alignment == .center ? .center : .leading)
                 .fixedSize(horizontal: false, vertical: true)

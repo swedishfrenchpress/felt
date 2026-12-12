@@ -1,7 +1,7 @@
 package com.swedishfrenchpress.felt.ui.settings
 
 import com.swedishfrenchpress.felt.ui.components.BarTitle
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
 import androidx.compose.material3.CenterAlignedTopAppBar

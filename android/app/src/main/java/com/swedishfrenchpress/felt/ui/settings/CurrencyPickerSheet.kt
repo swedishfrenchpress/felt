@@ -37,10 +37,10 @@ import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.FlowSheetTitle
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.components.formatRelativeRecency
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 
 private val CheckSize = 20.dp
@@ -66,7 +66,7 @@ fun CurrencyPickerSheet(
     val haptics = rememberWalletHaptics()
     val fiatOn = settings.showFiatBalance
 
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetGesturesEnabled = !dismiss.isDismissing,
@@ -85,7 +85,7 @@ fun CurrencyPickerSheet(
                                 imageVector = Icons.Outlined.CurrencyBitcoin,
                                 contentDescription = null,
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(CashuTheme.spacing.loose),
+                                modifier = Modifier.size(FeltTheme.spacing.loose),
                             )
                         },
                         onClick = {
@@ -129,8 +129,8 @@ fun CurrencyPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(
-                            horizontal = CashuTheme.spacing.section,
-                            vertical = CashuTheme.spacing.default,
+                            horizontal = FeltTheme.spacing.section,
+                            vertical = FeltTheme.spacing.default,
                         ),
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -156,7 +156,7 @@ fun CurrencyPickerSheet(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Spacer(Modifier.size(CashuTheme.spacing.comfortable))
+                        Spacer(Modifier.size(FeltTheme.spacing.comfortable))
                     }
                     // The glyph and the spinner share one 48dp box, so the
                     // button keeps its width and "Updated" beside it holds
@@ -180,7 +180,7 @@ fun CurrencyPickerSheet(
                     }
                 }
             }
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
         }
     }
 }
@@ -199,12 +199,12 @@ private fun CurrencyRow(
             .fillMaxWidth()
             .clickable(onClick = onClick)
             .padding(
-                horizontal = CashuTheme.spacing.section,
-                vertical = CashuTheme.spacing.default,
+                horizontal = FeltTheme.spacing.section,
+                vertical = FeltTheme.spacing.default,
             ),
     ) {
         leading()
-        Spacer(Modifier.size(CashuTheme.spacing.comfortable))
+        Spacer(Modifier.size(FeltTheme.spacing.comfortable))
         Column(modifier = Modifier.weight(1f)) {
             Text(
                 text = title,

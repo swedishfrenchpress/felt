@@ -36,8 +36,8 @@ import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
 import com.swedishfrenchpress.felt.ui.components.InspectorRow
 import com.swedishfrenchpress.felt.ui.components.InspectorRowStyle
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -127,12 +127,12 @@ internal fun VaultMoveReceiptContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = CashuTheme.spacing.comfortable)
-            .padding(bottom = CashuTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.comfortable)
+            .padding(bottom = FeltTheme.spacing.comfortable),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {
-        Box(Modifier.padding(top = CashuTheme.spacing.comfortable)) {
+        Box(Modifier.padding(top = FeltTheme.spacing.comfortable)) {
             ReceiptHeroAmount(display = amount, holdsSecondaryLine = holdsSecondaryLine)
         }
 
@@ -147,7 +147,7 @@ internal fun VaultMoveReceiptContent(
                     liveRegion = LiveRegionMode.Polite
                 },
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.section),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
         ) {
             val isSettled = transaction.status == TransactionStatus.Completed
             val animateEntrance = remember(transaction.id) { !isSettled }
@@ -160,7 +160,7 @@ internal fun VaultMoveReceiptContent(
             // As the block card's words: a quiet fade when the move lands.
             Crossfade(
                 targetState = words,
-                animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.crossFade(),
+                animationSpec = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade(),
                 label = "vault-move-words",
             ) { shown ->
                 Column(
@@ -246,8 +246,8 @@ internal fun VaultMoveReceiptContent(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = CashuTheme.spacing.comfortable)
-                        .padding(bottom = CashuTheme.spacing.comfortable),
+                        .padding(horizontal = FeltTheme.spacing.comfortable)
+                        .padding(bottom = FeltTheme.spacing.comfortable),
                 )
                 plainRow("From", VaultSendRule.RECIPIENT)
                 transaction.address?.let { copyRow("Your address", it) }

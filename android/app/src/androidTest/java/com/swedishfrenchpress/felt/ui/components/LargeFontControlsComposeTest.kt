@@ -14,7 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +27,7 @@ class LargeFontControlsComposeTest {
 
     @Test
     fun settingsRowsRenderAtLargeFontAndCompactWidth() {
-        compose.setCashuContent(fontScale = 2f) {
+        compose.setFeltContent(fontScale = 2f) {
             Column(Modifier.width(280.dp).testTag("settingsRows")) {
                 ToggleRow(
                     title = "Privacy mode",
@@ -52,7 +52,7 @@ class LargeFontControlsComposeTest {
 
     @Test
     fun numberPadRendersAtLargeFontAndCompactWidth() {
-        compose.setCashuContent(fontScale = 2f) {
+        compose.setFeltContent(fontScale = 2f) {
             Column(Modifier.width(240.dp).testTag("numberPadLargeFont")) {
                 NumberPad(amount = "123", onAmountChange = {})
             }

@@ -15,7 +15,7 @@ import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
 import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import java.time.Instant
 import java.time.ZoneOffset
 import java.util.Locale
@@ -51,7 +51,7 @@ fun historyDatesGerman12HourScreenshot() {
         uses24HourClock = false,
         zone = ZoneOffset.UTC,
     )
-    CashuTheme {
+    FeltTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
                 ROWS.forEachIndexed { index, row ->

@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // iOS renders the glyph hierarchically at 0.62 opacity; dim the tint the same
 // amount so the icon sits behind the text instead of competing with it.
@@ -118,7 +118,7 @@ fun EmptyState(
     Column(
         modifier = modifier
             .then(if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
-            .padding(horizontal = CashuTheme.spacing.comfortable)
+            .padding(horizontal = FeltTheme.spacing.comfortable)
             .graphicsLayer {
                 this.alpha = alpha
                 if (allowsEntranceMotion && !reduceMotion) {
@@ -163,7 +163,7 @@ fun EmptyState(
             textAlign = TextAlign.Center,
         )
         if (supporting != null) {
-            Spacer(Modifier.height(CashuTheme.spacing.micro))
+            Spacer(Modifier.height(FeltTheme.spacing.micro))
             Text(
                 text = supporting,
                 // iOS body/subheadline with SF's near-zero tracking; the M3
@@ -179,7 +179,7 @@ fun EmptyState(
             )
         }
         if (actionLabel != null && onAction != null) {
-            Spacer(Modifier.height(CashuTheme.spacing.section))
+            Spacer(Modifier.height(FeltTheme.spacing.section))
             PrimaryButton(
                 text = actionLabel,
                 onClick = onAction,
@@ -189,7 +189,7 @@ fun EmptyState(
                 // capsule inset 32pt, including this one.
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = CashuTheme.spacing.comfortable),
+                    .padding(horizontal = FeltTheme.spacing.comfortable),
             )
         }
     }

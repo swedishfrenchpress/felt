@@ -20,7 +20,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 /** The network the wallet is on, provided once at the app's root. */
 val LocalWalletNetwork = compositionLocalOf { BitcoinNetwork.Bitcoin }
@@ -50,7 +50,7 @@ fun SignetMark(size: SignetMarkSize = SignetMarkSize.Subtitle, modifier: Modifie
         SignetMarkSize.LargeSubtitle -> 8.dp
     }
     val style = when (size) {
-        SignetMarkSize.Title -> CashuTheme.type.sheetTitle
+        SignetMarkSize.Title -> FeltTheme.type.sheetTitle
         SignetMarkSize.Subtitle -> MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium)
         SignetMarkSize.LargeSubtitle -> MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Medium)
     }
@@ -92,5 +92,5 @@ fun TitleWithSignet(title: @Composable () -> Unit) {
 /** [TitleWithSignet] for a plain bar title in the sheet-title style. */
 @Composable
 fun BarTitle(title: String) {
-    TitleWithSignet { Text(title, style = CashuTheme.type.sheetTitle) }
+    TitleWithSignet { Text(title, style = FeltTheme.type.sheetTitle) }
 }

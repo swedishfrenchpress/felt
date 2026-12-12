@@ -189,7 +189,7 @@ struct TransactionDetailView: View {
                 VaultReceiptGrid(open: !move.isInto, settled: transaction.status == .completed)
                 VStack(spacing: 4) {
                     Text(words.title)
-                        .cashuText(.title3)
+                        .feltText(.title3)
                         .fontWeight(.semibold)
                         .multilineTextAlignment(.center)
                         .contentTransition(.opacity)
@@ -389,7 +389,7 @@ struct TransactionDetailView: View {
 /// It remains a static display rather than an independent entry-mode control.
 struct TransactionReceiptAmountPair: View {
     let transaction: WalletTransaction
-    let role: CashuTextRole
+    let role: FeltTextRole
     let preferredPrimary: AmountDisplayPrimary
     let showFiat: Bool
     let btcPrice: Double?
@@ -437,7 +437,7 @@ struct TransactionReceiptAmountPair: View {
 
             if let secondary = display.secondary {
                 Text(secondary)
-                    .cashuText(.bodyEmphasis)
+                    .feltText(.bodyEmphasis)
                     .monospacedDigit()
                     .foregroundStyle(.secondary)
                     .accessibilityLabel("Alternate amount: \(secondary)")
@@ -445,7 +445,7 @@ struct TransactionReceiptAmountPair: View {
                 // The price has not landed yet: its line is held, so the
                 // block card and the rows under it stay put when it does.
                 Text(verbatim: " ")
-                    .cashuText(.bodyEmphasis)
+                    .feltText(.bodyEmphasis)
                     .hidden()
                     .accessibilityHidden(true)
             }

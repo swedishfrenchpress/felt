@@ -19,7 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // Inline link glyph next to the "View in block explorer" label.
 private val EXPLORER_GLYPH_SIZE = 18.dp
@@ -40,11 +40,11 @@ fun ExplorerLinkRow(
             .heightIn(min = 44.dp)
             .clickable(onClick = onClick)
             .padding(
-                horizontal = CashuTheme.spacing.comfortable,
-                vertical = if (style == InspectorRowStyle.Payment) CashuTheme.spacing.snug else CashuTheme.spacing.default,
+                horizontal = FeltTheme.spacing.comfortable,
+                vertical = if (style == InspectorRowStyle.Payment) FeltTheme.spacing.snug else FeltTheme.spacing.default,
             ),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         // iOS `PaymentExplorerLink`: the label in secondary ink, the mark
         // at the end only.

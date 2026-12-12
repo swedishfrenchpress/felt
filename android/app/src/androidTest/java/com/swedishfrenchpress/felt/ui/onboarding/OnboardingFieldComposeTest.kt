@@ -14,7 +14,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -33,7 +33,7 @@ class OnboardingFieldComposeTest {
 
     @Test
     fun theDriftingFieldLetsTheAppGoIdle() {
-        compose.setCashuContent {
+        compose.setFeltContent {
             // No frozen time: with system motion on, the field's own loop
             // must be one a test's clock can stop.
             WrapField(modifier = Modifier.fillMaxSize())
@@ -53,7 +53,7 @@ class OnboardingFieldComposeTest {
     @Test
     fun theFieldKeepsItsFrameAcrossTheWelcomeRestorePairAndOutOfIt() {
         var step by mutableStateOf(Step.Welcome)
-        compose.setCashuContent {
+        compose.setFeltContent {
             Box(Modifier.width(390.dp).height(844.dp)) {
                 OnboardingFieldBackdrop(
                     visible = step == Step.Welcome || step == Step.RestoreMethod,

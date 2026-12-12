@@ -36,7 +36,7 @@ import com.swedishfrenchpress.felt.ui.blocks.MovingStrip
 import com.swedishfrenchpress.felt.ui.blocks.StripTransition
 import com.swedishfrenchpress.felt.ui.blocks.blockSize
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.delayed
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -100,7 +100,7 @@ fun NewestBlocksStrip(
             AnimatedContent(
                 targetState = model,
                 contentKey = { shown -> shown.items.map { it.id } },
-                transitionSpec = { fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade()) },
+                transitionSpec = { fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade()) },
                 label = "newest-blocks",
             ) { shown -> Strip(shown.items, labelHeight, still = true) }
         } else {
@@ -123,7 +123,7 @@ private class Change(old: List<NewestBlocks.Item>?, new: List<NewestBlocks.Item>
         new.any { it.kind !is NewestBlocks.Kind.Placeholder }
 
     /** A found block turns in its place first; the chain moves after it. */
-    private val hold: Long = if (landing) CashuMotion.BlockFoundHoldMs else 0L
+    private val hold: Long = if (landing) FeltMotion.BlockFoundHoldMs else 0L
 
     /**
      * The chain moves right, so the block furthest right moves first and each
@@ -132,8 +132,8 @@ private class Change(old: List<NewestBlocks.Item>?, new: List<NewestBlocks.Item>
      * once the found block is mostly out of its place.
      */
     fun delay(index: Int): Long {
-        if (index == 0) return hold + 2 * CashuMotion.BlockCascadeMs + NEXT_BLOCK_WAIT_MS
-        return hold + (NewestBlocks.SLOTS - 1 - index) * CashuMotion.BlockCascadeMs
+        if (index == 0) return hold + 2 * FeltMotion.BlockCascadeMs + NEXT_BLOCK_WAIT_MS
+        return hold + (NewestBlocks.SLOTS - 1 - index) * FeltMotion.BlockCascadeMs
     }
 
     private companion object {
@@ -168,29 +168,29 @@ private fun Strip(items: List<NewestBlocks.Item>, labelHeight: Dp, still: Boolea
             x = ::x,
             zIndex = { index -> (NewestBlocks.SLOTS + 1 - index).toFloat() },
             // Keyed on the blocks, not the width: a rotation moves them at once.
-            move = { index -> if (still || !moved) null else CashuMotion.blockSlide<Float>().delayed(change.delay(index)) },
+            move = { index -> if (still || !moved) null else FeltMotion.blockSlide<Float>().delayed(change.delay(index)) },
             enter = { item, index ->
                 when {
-                    still -> StripTransition(0.dp, 1f, CashuMotion.reducedFade())
+                    still -> StripTransition(0.dp, 1f, FeltMotion.reducedFade())
                     // Placeholders only ever leave by being filled: they go in place.
-                    item.kind is NewestBlocks.Kind.Placeholder -> StripTransition(0.dp, 1f, CashuMotion.reflow())
+                    item.kind is NewestBlocks.Kind.Placeholder -> StripTransition(0.dp, 1f, FeltMotion.reflow())
                     // The first blocks fill their places where they stand.
                     change.filling -> StripTransition(
                         0.dp,
                         0.96f,
-                        CashuMotion.reflow<Float>().delayed(index * CashuMotion.BlockCascadeMs),
+                        FeltMotion.reflow<Float>().delayed(index * FeltMotion.BlockCascadeMs),
                     )
                     // A newer block comes in from the left, as on the card.
-                    else -> StripTransition((-46).dp, 0.9f, CashuMotion.blockSlide<Float>().delayed(change.delay(index)))
+                    else -> StripTransition((-46).dp, 0.9f, FeltMotion.blockSlide<Float>().delayed(change.delay(index)))
                 }
             },
             exit = { item, _ ->
                 when {
-                    still -> StripTransition(0.dp, 1f, CashuMotion.reducedFade())
-                    item.kind is NewestBlocks.Kind.Placeholder -> StripTransition(0.dp, 1f, CashuMotion.crossFade())
+                    still -> StripTransition(0.dp, 1f, FeltMotion.reducedFade())
+                    item.kind is NewestBlocks.Kind.Placeholder -> StripTransition(0.dp, 1f, FeltMotion.crossFade())
                     // Exits are quicker than entrances, and lead the move: the
                     // oldest block makes room first, once the found block has turned.
-                    else -> StripTransition(28.dp, 0.9f, CashuMotion.reflow<Float>().delayed(CashuMotion.BlockFoundHoldMs))
+                    else -> StripTransition(28.dp, 0.9f, FeltMotion.reflow<Float>().delayed(FeltMotion.BlockFoundHoldMs))
                 }
             },
         ) { item -> NewestColumn(item, size, labelHeight) }

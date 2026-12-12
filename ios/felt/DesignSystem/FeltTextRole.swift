@@ -7,7 +7,7 @@ import SwiftUI
 /// exists to end came from those travelling separately, so that a call site
 /// could take the size and forget the tracking, or take the tabular figures and
 /// forget the digit transition. Here they cannot be separated.
-struct CashuTextRole: Equatable {
+struct FeltTextRole: Equatable {
 
     enum Size: Equatable {
         /// A named text style. Dynamic Type and the system's optical size
@@ -19,12 +19,12 @@ struct CashuTextRole: Equatable {
     }
 
     var size: Size
-    var face: CashuFonts.Face = .sans
+    var face: FeltFonts.Face = .sans
     var weight: Font.Weight = .regular
     /// Selects this role's entry in the family's tracking table.
-    var trackingKey: KeyPath<CashuTracking, CGFloat> = \.body
+    var trackingKey: KeyPath<FeltTracking, CGFloat> = \.body
     /// Tabular figures; also opts into the `.numericText` digit transition when
-    /// applied via `cashuAmount(_:value:)` (omitted by `amountRow`, which autoscales).
+    /// applied via `feltAmount(_:value:)` (omitted by `amountRow`, which autoscales).
     var isNumeric: Bool = false
     /// A numeric role whose figures keep their own widths. The display
     /// amounts take it: at 64 pt a tabular 1 stands in a full digit's room,
@@ -38,14 +38,14 @@ struct CashuTextRole: Equatable {
     func pointSize(at typeSize: DynamicTypeSize) -> CGFloat {
         switch size {
         case .style(let style):
-            CashuTypeScale.pointSize(style, at: typeSize)
+            FeltTypeScale.pointSize(style, at: typeSize)
         case .hero(let base, let anchor, let cap):
-            CashuTypeScale.scaled(base, relativeTo: anchor, at: typeSize, cap: cap)
+            FeltTypeScale.scaled(base, relativeTo: anchor, at: typeSize, cap: cap)
         }
     }
 
     /// How far private mode's asterisks drop to sit on this role's digit centre.
-    func asteriskDrop(at typeSize: DynamicTypeSize, fonts: CashuFonts) -> CGFloat {
+    func asteriskDrop(at typeSize: DynamicTypeSize, fonts: FeltFonts) -> CGFloat {
         fonts.asteriskDrop(face, size: pointSize(at: typeSize), weight: weight)
     }
 
@@ -55,12 +55,12 @@ struct CashuTextRole: Equatable {
     /// constant, which is what keeps the reservation stable within a text size
     /// (so a unit swap never reflows) while still growing with it (so large
     /// text is never cropped).
-    func lineHeight(at typeSize: DynamicTypeSize, fonts: CashuFonts) -> CGFloat {
+    func lineHeight(at typeSize: DynamicTypeSize, fonts: FeltFonts) -> CGFloat {
         switch size {
         case .style(let style):
-            ceil(CashuTypeScale.lineHeight(style, at: typeSize))
+            ceil(FeltTypeScale.lineHeight(style, at: typeSize))
         case .hero:
-            ceil(CashuTypeScale.lineHeight(
+            ceil(FeltTypeScale.lineHeight(
                 forPointSize: pointSize(at: typeSize),
                 weight: weight,
                 face: face,
@@ -69,11 +69,11 @@ struct CashuTextRole: Equatable {
         }
     }
 
-    func font(at typeSize: DynamicTypeSize, fonts: CashuFonts) -> Font {
+    func font(at typeSize: DynamicTypeSize, fonts: FeltFonts) -> Font {
         resolvedFont(pointSize: pointSize(at: typeSize), fonts: fonts)
     }
 
-    func resolvedFont(pointSize: CGFloat, fonts: CashuFonts) -> Font {
+    func resolvedFont(pointSize: CGFloat, fonts: FeltFonts) -> Font {
         let base: Font = switch size {
         case .style(let style):
             .system(style, design: face == .mono ? .monospaced : .default, weight: weight)
@@ -90,7 +90,7 @@ struct CashuTextRole: Equatable {
 // the vocabulary should be a deliberate, reviewed act — an unbounded set of
 // roles is just the old drift wearing a nicer API.
 
-extension CashuTextRole {
+extension FeltTextRole {
 
     // MARK: Money
     //
@@ -110,34 +110,34 @@ extension CashuTextRole {
     /// The iOS amount ladder follows a 4:3 progression: 64, 48, 36. This keeps
     /// money visually dominant across entry, confirmation, and QR layouts while
     /// preserving a clear hierarchy between those contexts.
-    static let amountHero = CashuTextRole(
+    static let amountHero = FeltTextRole(
         size: .hero(base: 64, anchor: .largeTitle, cap: 84),
         weight: .semibold,
         trackingKey: \.amountHero,
         isNumeric: true,
         proportionalFigures: true,
         lineLimit: 1,
-        minimumScaleFactor: CashuTextRole.heroScaleFloor
+        minimumScaleFactor: FeltTextRole.heroScaleFloor
     )
 
-    static let amountConfirm = CashuTextRole(
+    static let amountConfirm = FeltTextRole(
         size: .hero(base: 48, anchor: .title, cap: 64),
         weight: .semibold,
         trackingKey: \.amountConfirm,
         isNumeric: true,
         proportionalFigures: true,
         lineLimit: 1,
-        minimumScaleFactor: CashuTextRole.heroScaleFloor
+        minimumScaleFactor: FeltTextRole.heroScaleFloor
     )
 
-    static let amountCompact = CashuTextRole(
+    static let amountCompact = FeltTextRole(
         size: .hero(base: 36, anchor: .title2, cap: 48),
         weight: .semibold,
         trackingKey: \.amountCompact,
         isNumeric: true,
         proportionalFigures: true,
         lineLimit: 1,
-        minimumScaleFactor: CashuTextRole.heroScaleFloor
+        minimumScaleFactor: FeltTextRole.heroScaleFloor
     )
 
     /// How far a row amount may shrink to stay on its line when the title hits
@@ -150,52 +150,52 @@ extension CashuTextRole {
     /// Row amounts scale down rather than cutting short, so they go without the
     /// `.numericText` digit transition: `minimumScaleFactor < 1` collides with
     /// `.numericText` mid-transition, shrinking even short amounts toward the
-    /// floor. Apply with `cashuText(.amountRow)`, never `cashuAmount`.
-    static let amountRow = CashuTextRole(
+    /// floor. Apply with `feltText(.amountRow)`, never `feltAmount`.
+    static let amountRow = FeltTextRole(
         size: .style(.body),
         weight: .medium,
         trackingKey: \.amountRow,
         isNumeric: true,
         lineLimit: 1,
-        minimumScaleFactor: CashuTextRole.rowScaleFloor
+        minimumScaleFactor: FeltTextRole.rowScaleFloor
     )
 
     /// Keypad digits — same family and the same tabular treatment as the number
     /// they produce, so key labels don't shift width as digits change.
-    static let numberPadKey = CashuTextRole(size: .style(.title), isNumeric: true)
+    static let numberPadKey = FeltTextRole(size: .style(.title), isNumeric: true)
 
     // MARK: Structure
 
     /// The onboarding step title. Every step wears it, welcome included, which
     /// is what puts them all on one line — so it is one role, not a font stack
     /// each header repeats. Heavy rather than bold, and the only named style
-    /// carrying a tracking delta; see `CashuTracking.onboardingTitle`.
-    static let onboardingTitle = CashuTextRole(
+    /// carrying a tracking delta; see `FeltTracking.onboardingTitle`.
+    static let onboardingTitle = FeltTextRole(
         size: .style(.largeTitle),
         weight: .heavy,
         trackingKey: \.onboardingTitle
     )
 
-    static let title = CashuTextRole(size: .style(.title), weight: .semibold)
-    static let title3 = CashuTextRole(size: .style(.title3), weight: .medium)
-    static let bodyEmphasis = CashuTextRole(size: .style(.body), weight: .semibold)
-    static let body = CashuTextRole(size: .style(.body))
-    static let callout = CashuTextRole(size: .style(.callout))
-    static let textLink = CashuTextRole(size: .style(.subheadline), weight: .medium)
+    static let title = FeltTextRole(size: .style(.title), weight: .semibold)
+    static let title3 = FeltTextRole(size: .style(.title3), weight: .medium)
+    static let bodyEmphasis = FeltTextRole(size: .style(.body), weight: .semibold)
+    static let body = FeltTextRole(size: .style(.body))
+    static let callout = FeltTextRole(size: .style(.callout))
+    static let textLink = FeltTextRole(size: .style(.subheadline), weight: .medium)
 
     /// Timestamps and secondary row text. One step up from the 12pt floor:
     /// metadata is already demoted by secondary ink, and stacking 12pt on top
     /// of that is a double demotion that pushes it under the legibility line.
-    static let metadata = CashuTextRole(size: .style(.footnote))
+    static let metadata = FeltTextRole(size: .style(.footnote))
 
     /// Genuinely incidental chrome only. If it names a thing the user needs to
     /// read, it belongs in `metadata`.
-    static let caption = CashuTextRole(size: .style(.caption))
+    static let caption = FeltTextRole(size: .style(.caption))
 
     /// The one overline. Casing is applied here so no call site has to
     /// remember; tracking is the documented 0.06em, resolved against the live
     /// point size rather than frozen at 12pt.
-    static let overline = CashuTextRole(
+    static let overline = FeltTextRole(
         size: .style(.caption),
         weight: .semibold,
         trackingKey: \.overline,
@@ -208,26 +208,26 @@ extension CashuTextRole {
     /// string as the sheet's second focal point, not a caption-sized footnote.
     /// Single-line by role: it is a fingerprint (call sites middle-truncate);
     /// the full value travels via Copy/Share.
-    static let monoDisplay = CashuTextRole(
+    static let monoDisplay = FeltTextRole(
         size: .style(.body), face: .mono, trackingKey: \.mono, lineLimit: 1
     )
 
-    static let monoBody = CashuTextRole(
+    static let monoBody = FeltTextRole(
         size: .style(.subheadline), face: .mono, trackingKey: \.mono
     )
-    static let monoCaption = CashuTextRole(
+    static let monoCaption = FeltTextRole(
         size: .style(.caption2), face: .mono, trackingKey: \.mono
     )
 }
 
 // MARK: - Application
 
-private struct CashuTextModifier: ViewModifier {
-    let role: CashuTextRole
+private struct FeltTextModifier: ViewModifier {
+    let role: FeltTextRole
     let numericValue: Double?
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
 
     func body(content: Content) -> some View {
         let pointSize = role.pointSize(at: typeSize)
@@ -271,12 +271,12 @@ private struct NumericTransitionModifier: ViewModifier {
 
 extension View {
     /// Non-money text.
-    func cashuText(_ role: CashuTextRole) -> some View {
-        modifier(CashuTextModifier(role: role, numericValue: nil))
+    func feltText(_ role: FeltTextRole) -> some View {
+        modifier(FeltTextModifier(role: role, numericValue: nil))
     }
 
     /// Money. Pass the underlying numeric value so the digits roll on change.
-    func cashuAmount(_ role: CashuTextRole, value: Double?) -> some View {
-        modifier(CashuTextModifier(role: role, numericValue: value))
+    func feltAmount(_ role: FeltTextRole, value: Double?) -> some View {
+        modifier(FeltTextModifier(role: role, numericValue: value))
     }
 }

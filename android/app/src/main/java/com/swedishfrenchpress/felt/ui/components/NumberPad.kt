@@ -38,7 +38,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.UnitAmountEntry
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 // Minimal keypad: no background boxes, just numbers that answer the finger.
@@ -48,7 +48,7 @@ private val KeyGap = 10.dp
 internal val NumberPadPreferredKeyHeight = 64.dp
 internal val NumberPadMinimumKeyHeight = 48.dp
 
-// A key under a finger (iOS `CashuMotion.press`): in at once, out a little slower.
+// A key under a finger (iOS `FeltMotion.press`): in at once, out a little slower.
 private const val KeyPressInMs = 90
 private const val KeyPressOutMs = 180
 private const val KeyPressedAlpha = 0.4f
@@ -132,7 +132,7 @@ fun NumberPad(
                             ) {
                                 Text(
                                     text = key,
-                                    style = CashuTheme.type.numberPadKey,
+                                    style = FeltTheme.type.numberPadKey,
                                 )
                             }
                             "delete" -> NumberPadKey(
@@ -165,7 +165,7 @@ fun NumberPad(
                                 ) {
                                     Text(
                                         text = key,
-                                        style = CashuTheme.type.numberPadKey,
+                                        style = FeltTheme.type.numberPadKey,
                                     )
                                 }
                             }
@@ -218,9 +218,9 @@ fun NumberPadFooter(
             decimals = decimals,
             modifier = Modifier
                 .weight(1f, fill = false)
-                .padding(horizontal = CashuTheme.spacing.snug),
+                .padding(horizontal = FeltTheme.spacing.snug),
         )
-        Spacer(Modifier.height(CashuTheme.spacing.comfortable))
+        Spacer(Modifier.height(FeltTheme.spacing.comfortable))
         PrimaryButton(
             text = buttonText,
             onClick = onButtonClick,
@@ -232,7 +232,7 @@ fun NumberPadFooter(
         // margin (see AddMintSheet/PaymentStatusScreen), matching iOS's
         // .padding(.bottom, 16). The raw inset alone left the button flush
         // against the screen edge.
-        Spacer(Modifier.height(CashuTheme.spacing.comfortable))
+        Spacer(Modifier.height(FeltTheme.spacing.comfortable))
         Spacer(Modifier.windowInsetsBottomHeight(WindowInsets.navigationBars))
     }
 }

@@ -17,7 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.swedishfrenchpress.felt.ui.setCashuContent
+import com.swedishfrenchpress.felt.ui.setFeltContent
 import com.swedishfrenchpress.felt.ui.shell.WalletFlowSheetHost
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -45,7 +45,7 @@ class SheetMotionComposeTest {
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
         )
         val dismiss = rememberSheetDismissAction(sheetState)
-        CashuModalBottomSheet(
+        FeltModalBottomSheet(
             sheetState = sheetState,
             onDismissRequest = {},
             sheetGesturesEnabled = !dismiss.isDismissing,
@@ -61,7 +61,7 @@ class SheetMotionComposeTest {
     @Test
     fun aChoiceWaitsForDismissalAndRepeatedTapsChooseOnlyOnce() {
         val selected = mutableListOf<String>()
-        compose.setCashuContent { Picker { selected += it } }
+        compose.setFeltContent { Picker { selected += it } }
         compose.waitForIdle()
         compose.mainClock.autoAdvance = false
 
@@ -78,7 +78,7 @@ class SheetMotionComposeTest {
     fun disabledAnimationsStillDeliverTheChoice() {
         durationScale.scaleFactor = 0f
         val selected = mutableListOf<String>()
-        compose.setCashuContent { Picker { selected += it } }
+        compose.setFeltContent { Picker { selected += it } }
         compose.onNodeWithText("Bitcoin").performClick()
         compose.waitForIdle()
         compose.runOnIdle { assertEquals(listOf("Bitcoin"), selected) }
@@ -90,14 +90,14 @@ class SheetMotionComposeTest {
         lateinit var scope: CoroutineScope
         lateinit var dismiss: SheetDismissAction
         val events = mutableListOf<String>()
-        compose.setCashuContent {
+        compose.setFeltContent {
             sheetState = rememberBottomSheetState(
                 initialValue = SheetValue.Hidden,
                 enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
             )
             scope = rememberCoroutineScope()
             dismiss = rememberSheetDismissAction(sheetState)
-            CashuModalBottomSheet(
+            FeltModalBottomSheet(
                 sheetState = sheetState,
                 onDismissRequest = {},
                 onBackdropVisibilityChanged = { events += "backdrop:$it" },
@@ -135,7 +135,7 @@ class SheetMotionComposeTest {
     @Test
     fun theAddressSheetSaysItIsGoneOnlyOnceItHasLeft() {
         var dismissals = 0
-        compose.setCashuContent {
+        compose.setFeltContent {
             WalletFlowSheetHost(
                 visible = true,
                 onBackdropVisibilityChanged = {},

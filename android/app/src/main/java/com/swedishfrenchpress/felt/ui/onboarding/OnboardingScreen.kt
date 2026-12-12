@@ -114,7 +114,7 @@ import com.swedishfrenchpress.felt.ui.restore.runSeedChecksum
 import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberAppeared
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -739,7 +739,7 @@ internal fun WelcomeStageContent(
                 retryTestTag = UiTestTags.RetryWalletStartup,
                 modifier = Modifier.padding(horizontal = CtaPadding),
             )
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
         }
         if (errorText != null) {
             InlineNotice(
@@ -747,7 +747,7 @@ internal fun WelcomeStageContent(
                 severity = NoticeSeverity.Error,
                 modifier = Modifier.padding(horizontal = CtaPadding),
             )
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
         }
     }
 }
@@ -925,7 +925,7 @@ private fun SealPadlockStage(
                 severity = NoticeSeverity.Error,
                 modifier = Modifier.padding(horizontal = CtaPadding),
             )
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
         }
     }
 }
@@ -1187,9 +1187,9 @@ internal fun SeedWarningNotice(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {}
-            .padding(horizontal = CashuTheme.spacing.micro),
+            .padding(horizontal = FeltTheme.spacing.micro),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         val orange = if (MaterialTheme.colorScheme.background.luminance() < 0.5f) Color(0xFFFF9F0A) else Color(0xFFFF9500)
         Icon(
@@ -1221,9 +1221,9 @@ internal fun SeedAcknowledgeRow(
                 onClick = onToggle,
             )
             .testTag(UiTestTags.AcknowledgeSeed)
-            .padding(horizontal = CashuTheme.spacing.micro),
+            .padding(horizontal = FeltTheme.spacing.micro),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug),
+        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
     ) {
         IconSwap(
             icon = if (acknowledged) Icons.Filled.CheckCircle else Icons.Outlined.Circle,
@@ -1328,7 +1328,7 @@ internal fun SeedPhraseReveal(
         if (!revealed) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Visibility,
@@ -1358,9 +1358,9 @@ private fun SeedGrid(words: List<String>, revealed: Boolean) {
         label = "seed-reveal-blur",
     )
     val fade = if (!revealed && !canBlur) SeedUnblurredAlpha else 1f
-    val indexStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = CashuTheme.fonts.mono).withSlashedZero()
+    val indexStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FeltTheme.fonts.mono).withSlashedZero()
     val wordStyle = MaterialTheme.typography.bodyMedium.copy(
-        fontFamily = CashuTheme.fonts.mono,
+        fontFamily = FeltTheme.fonts.mono,
         fontWeight = FontWeight.Medium,
     )
     val textMeasurer = rememberTextMeasurer()
@@ -1372,7 +1372,7 @@ private fun SeedGrid(words: List<String>, revealed: Boolean) {
         textMeasurer.measure("m".repeat(maxOf(8, words.maxOfOrNull { it.length } ?: 8)), wordStyle).size.width.toDp()
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
-        val cellWidth = indexWidth + CashuTheme.spacing.micro + wordWidth
+        val cellWidth = indexWidth + FeltTheme.spacing.micro + wordWidth
         val columns = ((maxWidth + SeedGridColumnGap) / (cellWidth + SeedGridColumnGap)).toInt().coerceIn(1, 3)
         val scale = (maxWidth / cellWidth).coerceAtMost(1f)
         Column(
@@ -1414,7 +1414,7 @@ private fun SeedGrid(words: List<String>, revealed: Boolean) {
                                     },
                                 ),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro),
+                            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.micro),
                         ) {
                             Text(
                                 text = "%02d".format(number),

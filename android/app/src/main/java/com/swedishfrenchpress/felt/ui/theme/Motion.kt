@@ -46,7 +46,7 @@ import kotlin.math.PI
  * literal copies of the iOS choreography — stagger cadence and loop periods —
  * which are timing decisions, not curve decisions.
  */
-object CashuMotion {
+object FeltMotion {
     /** Per-index delay for staggered entrances (chooser cascade, onboarding rise). */
     const val StaggerStepMs = 70
 
@@ -104,7 +104,7 @@ object CashuMotion {
 
     /**
      * One reading through the Receive tab's code and address when the address
-     * is copied (DESIGN.md §6, "Copy reading"; iOS `CashuMotion.CopyReading`).
+     * is copied (DESIGN.md §6, "Copy reading"; iOS `FeltMotion.CopyReading`).
      * The code's squares open into the rounded cells of the vault's grid, row
      * by row from the top, while the address lights group by group; a faint
      * tick plays for each group. One clock drives the code, the address and
@@ -173,7 +173,7 @@ object CashuMotion {
 
     /**
      * A section opening or folding in place, its content fading in as it
-     * grows (iOS `CashuMotion.disclosure`), on [StrongEaseOut].
+     * grows (iOS `FeltMotion.disclosure`), on [StrongEaseOut].
      */
     const val DisclosureMs = 260
 
@@ -210,7 +210,7 @@ object CashuMotion {
     const val EspressoGlowFrameIntervalMs = 50L
 
     // Blocks (DESIGN.md §6, animation 9). The iOS roles of the same names in
-    // `DesignSystem/CashuMotion.swift`, so the strip moves on both platforms
+    // `DesignSystem/FeltMotion.swift`, so the strip moves on both platforms
     // to one clock. iOS `.smooth(duration:)` is a spring with no bounce; it is
     // written here as [smooth], the same spring.
 
@@ -379,8 +379,8 @@ private class DelayedSpec<T>(
     }
 }
 
-/** The word leaving a button as another takes its place (iOS `CashuMotion.labelOut`, ease-out 0.16 s). */
-fun <T> labelOut(): FiniteAnimationSpec<T> = tween(CashuMotion.LabelOutMs, easing = LinearOutSlowInEasing)
+/** The word leaving a button as another takes its place (iOS `FeltMotion.labelOut`, ease-out 0.16 s). */
+fun <T> labelOut(): FiniteAnimationSpec<T> = tween(FeltMotion.LabelOutMs, easing = LinearOutSlowInEasing)
 
 /**
  * The word arriving, a beat after the old one starts to leave (iOS `labelIn`,
@@ -388,7 +388,7 @@ fun <T> labelOut(): FiniteAnimationSpec<T> = tween(CashuMotion.LabelOutMs, easin
  * its first frame instead of easing in, and a second copy mid-swap retargets.
  */
 fun <T> labelIn(): FiniteAnimationSpec<T> =
-    CashuMotion.smooth<T>(CashuMotion.LabelInMs / 1000.0).delayed(CashuMotion.LabelInDelayMs.toLong())
+    FeltMotion.smooth<T>(FeltMotion.LabelInMs / 1000.0).delayed(FeltMotion.LabelInDelayMs.toLong())
 
 /**
  * The spring behind every quiet change in place: an amount, a sheet title or a
@@ -398,7 +398,7 @@ fun <T> labelIn(): FiniteAnimationSpec<T> =
  */
 fun <T> quietSpec(): FiniteAnimationSpec<T> = spring(stiffness = Spring.StiffnessMedium)
 
-/** [quietSpec] as a ready-made `AnimatedContent` cross-fade (iOS `CashuMotion.crossFade`). */
+/** [quietSpec] as a ready-made `AnimatedContent` cross-fade (iOS `FeltMotion.crossFade`). */
 fun quietFade(): ContentTransform =
     fadeIn(quietSpec()) togetherWith fadeOut(quietSpec())
 
@@ -408,7 +408,7 @@ fun quietFade(): ContentTransform =
  * equally legible at once.
  */
 fun statusSwap(): ContentTransform =
-    fadeIn(tween(CashuMotion.StatusFadeInMs)) togetherWith fadeOut(tween(CashuMotion.StatusFadeOutMs))
+    fadeIn(tween(FeltMotion.StatusFadeInMs)) togetherWith fadeOut(tween(FeltMotion.StatusFadeOutMs))
 
 /**
  * The shared axis's staged fades without the travel (iOS `SharedAxis.fadeThrough`),
@@ -418,13 +418,13 @@ fun statusSwap(): ContentTransform =
  * moves, so it stays under reduced motion.
  */
 fun fadeThrough(): ContentTransform =
-    fadeIn(tween(CashuMotion.SharedAxisInMs, delayMillis = CashuMotion.SharedAxisOutMs)) togetherWith
-        fadeOut(tween(CashuMotion.SharedAxisOutMs))
+    fadeIn(tween(FeltMotion.SharedAxisInMs, delayMillis = FeltMotion.SharedAxisOutMs)) togetherWith
+        fadeOut(tween(FeltMotion.SharedAxisOutMs))
 
 /**
  * iOS onboarding entrance-stagger twin (`OnboardingView.stagger`): content
  * blocks rise 12dp into place while sharpening from a 3dp blur, 400ms,
- * [CashuMotion.StaggerStepMs] per index. No opacity — the step crossfade owns
+ * [FeltMotion.StaggerStepMs] per index. No opacity — the step crossfade owns
  * the fade, and doubling it flickers (binding onboarding decision). The blur
  * needs API 31; below that the rise carries the effect alone — the same
  * degradation `materializeBlur` accepts. Reduce-motion renders the resting
@@ -442,7 +442,7 @@ fun Modifier.riseIn(appeared: Boolean, index: Int): Modifier {
         targetValue = if (appeared) 1f else 0f,
         animationSpec = tween(
             durationMillis = 400,
-            delayMillis = index * CashuMotion.StaggerStepMs,
+            delayMillis = index * FeltMotion.StaggerStepMs,
             easing = FastOutSlowInEasing,
         ),
         label = "rise-in-$index",
@@ -471,10 +471,10 @@ fun rememberAppeared(): Boolean {
 }
 
 /**
- * Ambient reduce-motion flag provided once by [CashuTheme] so the live tree
+ * Ambient reduce-motion flag provided once by [FeltTheme] so the live tree
  * registers a single [ContentObserver] for
  * [Settings.Global.ANIMATOR_DURATION_SCALE]. `null` indicates no provider is in
- * scope (for example standalone previews or tests outside [CashuTheme]), in
+ * scope (for example standalone previews or tests outside [FeltTheme]), in
  * which case [rememberReducedMotion] falls back to a local observer.
  */
 val LocalReducedMotion = compositionLocalOf<Boolean?> { null }
@@ -512,10 +512,10 @@ internal fun observeReducedMotion(): Boolean {
  * — the Android convention for reduce-motion. Decorative loops (waiting pulses,
  * cascades) should render their resting state instead.
  *
- * Reactive: reads [LocalReducedMotion] provided once at [CashuTheme] so
+ * Reactive: reads [LocalReducedMotion] provided once at [FeltTheme] so
  * toggling the developer/accessibility setting mid-session is respected without
  * registering a [ContentObserver] per call site, falling back to a local
- * observer only when called outside [CashuTheme].
+ * observer only when called outside [FeltTheme].
  */
 @Composable
 fun rememberReducedMotion(): Boolean =

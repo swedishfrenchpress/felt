@@ -24,7 +24,7 @@ import androidx.compose.ui.platform.LocalInspectionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.AppTheme
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -253,7 +253,7 @@ private fun secondsBetween(fromNanos: Long, toNanos: Long): Double = (toNanos - 
 fun VaultGuardGrid(newestHeight: Long?, modifier: Modifier = Modifier) {
     val reduceMotion = rememberReducedMotion()
     val still = reduceMotion || LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
     val scope = rememberCoroutineScope()
@@ -325,7 +325,7 @@ fun PadlockGrid(
     rest: Float = 0.2f,
     lock: Float = 0.55f,
 ) {
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val ink = blockInk()
     Canvas(modifier.clearAndSetSemantics { }) {
         val grid = GridLayout(size, 0.62f)
@@ -359,7 +359,7 @@ fun PadlockGrid(
 fun CheckGrid(level: Double, landed: Boolean, modifier: Modifier = Modifier, marked: Boolean = false) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
     val foundColor = theme.foundColor(tones)
@@ -516,7 +516,7 @@ fun SecretsGrid(
 ) {
     val reduceMotion = rememberReducedMotion()
     val inspection = LocalInspectionMode.current
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
     val secondary = MaterialTheme.colorScheme.onSurfaceVariant
@@ -623,7 +623,7 @@ fun VaultReceiptGrid(
     // `still` mid-entrance and snaps the remaining padlock/found cells to 1.
     val playsEntrance = remember { animateEntrance }
     val still = reduceMotion || inspection || !playsEntrance
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val ink = blockInk()
     val foundColor = theme.foundColor(tones)
@@ -661,14 +661,14 @@ fun VaultReceiptGrid(
     }
     val fade by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (faded) 1f else 0f,
-        animationSpec = com.swedishfrenchpress.felt.ui.theme.CashuMotion.reducedFade(),
+        animationSpec = com.swedishfrenchpress.felt.ui.theme.FeltMotion.reducedFade(),
         label = "receipt-grid-fade",
     )
     val stillLockInk by androidx.compose.animation.core.animateFloatAsState(
         targetValue = if (settled) 1f else VaultReceiptGridSpec.DIM.toFloat(),
         animationSpec = androidx.compose.animation.core.tween(
             durationMillis = 200,
-            easing = com.swedishfrenchpress.felt.ui.theme.CashuMotion.StrongEaseOut,
+            easing = com.swedishfrenchpress.felt.ui.theme.FeltMotion.StrongEaseOut,
         ),
         label = "receipt-grid-settled-ink",
     )

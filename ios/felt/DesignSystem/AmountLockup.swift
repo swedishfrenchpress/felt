@@ -40,7 +40,7 @@ enum AmountPairMetrics {
 /// it fits at full size; see `typed`.
 struct AmountLockup: View {
     let parts: AmountParts
-    var role: CashuTextRole = .amountHero
+    var role: FeltTextRole = .amountHero
     /// Drives the digit transition. Pass the underlying numeric value.
     var value: Double?
     var isDimmed: Bool = false
@@ -52,7 +52,7 @@ struct AmountLockup: View {
     var alignment: HorizontalAlignment = .center
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -82,10 +82,10 @@ struct AmountLockup: View {
             // scales its value and unit together.
             ViewThatFits(in: .horizontal) {
                 typed
-                composed.cashuAmount(role, value: value)
+                composed.feltAmount(role, value: value)
             }
         } else {
-            composed.cashuAmount(role, value: value)
+            composed.feltAmount(role, value: value)
         }
     }
 
@@ -131,7 +131,7 @@ struct AmountLockup: View {
             }
         }
         // The glyphs carry their own transition, so no value to roll.
-        .cashuAmount(role, value: nil)
+        .feltAmount(role, value: nil)
         .fixedSize()
         // Placed inside the animation, so the lockup re-settles in step with
         // the glyphs sliding within it.
@@ -145,7 +145,7 @@ struct AmountLockup: View {
     private var pointSize: CGFloat { role.pointSize(at: typeSize) }
 
     private func unitRun(_ word: String) -> Text {
-        let unitSize = pointSize * CashuTextRole.unitScale
+        let unitSize = pointSize * FeltTextRole.unitScale
         return Text(word)
             .font(fonts.font(.sans, size: unitSize, weight: role.weight.oneStepDown))
             .foregroundStyle(.secondary)
@@ -211,10 +211,10 @@ struct AmountGlyph: Identifiable, Equatable {
 struct HiddenDigitsText: View {
     var sign: String = ""
     /// The role the amount is set in; it sizes the drop.
-    let role: CashuTextRole
+    let role: FeltTextRole
 
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.cashuFonts) private var fonts
+    @Environment(\.feltFonts) private var fonts
 
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 0) {
@@ -227,7 +227,7 @@ struct HiddenDigitsText: View {
     }
 }
 
-extension CashuTextRole {
+extension FeltTextRole {
     /// The unit's size as a fraction of the value's.
     ///
     /// 0.5 is two rungs of the ladder, and combines with a weight step and a
@@ -260,7 +260,7 @@ struct SectionHeader: View {
 
     var body: some View {
         Text(title)
-            .cashuText(.overline)
+            .feltText(.overline)
             .foregroundStyle(.secondary)
             .frame(maxWidth: .infinity, alignment: .leading)
     }

@@ -42,7 +42,7 @@ import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.ServerScreen
 import com.swedishfrenchpress.felt.ui.settings.SettingsScreen
 import com.swedishfrenchpress.felt.ui.settings.ThemeSettingsScreen
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.vault.VaultScreen
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
@@ -53,7 +53,7 @@ import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
  * (see `ui.shell.WalletFlowSheetHost`); the one scanner is the Send tab's block.
  */
 @Composable
-internal fun CashuNavHost(
+internal fun FeltNavHost(
     navController: NavHostController,
     container: AppContainer,
     contentPadding: PaddingValues,
@@ -336,15 +336,15 @@ fun NavHostController.navigateToTab(tab: TopTab) {
 /** Incoming content travels ~25% of width while fading in after the outgoing fade. */
 private fun navPushEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     if (reducedMotion) {
-        fadeIn(CashuMotion.reducedFade())
+        fadeIn(FeltMotion.reducedFade())
     } else {
         slideInHorizontally(
-            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+            animationSpec = tween(FeltMotion.SharedAxisDurationMs, easing = FeltMotion.StrongEaseOut),
         ) { it / 4 } + fadeIn(
             tween(
-                durationMillis = CashuMotion.SharedAxisInMs,
-                delayMillis = CashuMotion.SharedAxisOutMs,
-                easing = CashuMotion.StrongEaseOut,
+                durationMillis = FeltMotion.SharedAxisInMs,
+                delayMillis = FeltMotion.SharedAxisOutMs,
+                easing = FeltMotion.StrongEaseOut,
             ),
         )
     }
@@ -352,27 +352,27 @@ private fun navPushEnter(reducedMotion: Boolean): AnimatedContentTransitionScope
 
 private fun navPushExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     if (reducedMotion) {
-        fadeOut(CashuMotion.reducedFade())
+        fadeOut(FeltMotion.reducedFade())
     } else {
         slideOutHorizontally(
-            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+            animationSpec = tween(FeltMotion.SharedAxisDurationMs, easing = FeltMotion.StrongEaseOut),
         ) { -it / 4 } + fadeOut(
-            tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = CashuMotion.StrongEaseOut),
+            tween(durationMillis = FeltMotion.SharedAxisOutMs, easing = FeltMotion.StrongEaseOut),
         )
     }
 }
 
 private fun navPopEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     if (reducedMotion) {
-        fadeIn(CashuMotion.reducedFade())
+        fadeIn(FeltMotion.reducedFade())
     } else {
         slideInHorizontally(
-            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+            animationSpec = tween(FeltMotion.SharedAxisDurationMs, easing = FeltMotion.StrongEaseOut),
         ) { -it / 4 } + fadeIn(
             tween(
-                durationMillis = CashuMotion.SharedAxisInMs,
-                delayMillis = CashuMotion.SharedAxisOutMs,
-                easing = CashuMotion.StrongEaseOut,
+                durationMillis = FeltMotion.SharedAxisInMs,
+                delayMillis = FeltMotion.SharedAxisOutMs,
+                easing = FeltMotion.StrongEaseOut,
             ),
         )
     }
@@ -380,12 +380,12 @@ private fun navPopEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<
 
 private fun navPopExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     if (reducedMotion) {
-        fadeOut(CashuMotion.reducedFade())
+        fadeOut(FeltMotion.reducedFade())
     } else {
         slideOutHorizontally(
-            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+            animationSpec = tween(FeltMotion.SharedAxisDurationMs, easing = FeltMotion.StrongEaseOut),
         ) { it / 4 } + fadeOut(
-            tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = CashuMotion.StrongEaseOut),
+            tween(durationMillis = FeltMotion.SharedAxisOutMs, easing = FeltMotion.StrongEaseOut),
         )
     }
 }
@@ -393,20 +393,20 @@ private fun navPopExit(reducedMotion: Boolean): AnimatedContentTransitionScope<N
 /** Subtle fade-through between sibling tabs — soft scale, short stagger. */
 private fun navTabEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
     if (reducedMotion) {
-        fadeIn(CashuMotion.reducedFade())
+        fadeIn(FeltMotion.reducedFade())
     } else {
         fadeIn(
             tween(
-                durationMillis = CashuMotion.TabFadeInMs,
-                delayMillis = CashuMotion.TabFadeOutMs,
-                easing = CashuMotion.StrongEaseOut,
+                durationMillis = FeltMotion.TabFadeInMs,
+                delayMillis = FeltMotion.TabFadeOutMs,
+                easing = FeltMotion.StrongEaseOut,
             ),
         ) + scaleIn(
-            initialScale = CashuMotion.TabFadeInitialScale,
+            initialScale = FeltMotion.TabFadeInitialScale,
             animationSpec = tween(
-                durationMillis = CashuMotion.TabFadeInMs,
-                delayMillis = CashuMotion.TabFadeOutMs,
-                easing = CashuMotion.StrongEaseOut,
+                durationMillis = FeltMotion.TabFadeInMs,
+                delayMillis = FeltMotion.TabFadeOutMs,
+                easing = FeltMotion.StrongEaseOut,
             ),
         )
     }
@@ -414,12 +414,12 @@ private fun navTabEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<
 
 private fun navTabExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
     if (reducedMotion) {
-        fadeOut(CashuMotion.reducedFade())
+        fadeOut(FeltMotion.reducedFade())
     } else {
         fadeOut(
             tween(
-                durationMillis = CashuMotion.TabFadeOutMs,
-                easing = CashuMotion.StrongEaseOut,
+                durationMillis = FeltMotion.TabFadeOutMs,
+                easing = FeltMotion.StrongEaseOut,
             ),
         )
     }

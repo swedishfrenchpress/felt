@@ -50,13 +50,13 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.SignetFaucetClient
 import com.swedishfrenchpress.felt.Core.Bitcoin.SignetFaucetError
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
@@ -135,7 +135,7 @@ internal fun SignetFaucetFallbackSheet(
             "felt's Signet faucet didn't respond. Tap another faucet below to copy your address and open it."
     }
 
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         sheetGesturesEnabled = !dismiss.isDismissing,
@@ -144,8 +144,8 @@ internal fun SignetFaucetFallbackSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = CashuTheme.spacing.section)
-                .padding(bottom = CashuTheme.spacing.comfortable)
+                .padding(horizontal = FeltTheme.spacing.section)
+                .padding(bottom = FeltTheme.spacing.comfortable)
                 .testTag(UiTestTags.ReceiveFaucetFallbackSheet),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -156,14 +156,14 @@ internal fun SignetFaucetFallbackSheet(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
-            Spacer(Modifier.height(CashuTheme.spacing.snug))
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
             Text(
                 text = message,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
             )
-            Spacer(Modifier.height(CashuTheme.spacing.loose))
+            Spacer(Modifier.height(FeltTheme.spacing.loose))
 
             Surface(
                 shape = RoundedCornerShape(14.dp),
@@ -174,7 +174,7 @@ internal fun SignetFaucetFallbackSheet(
                     FallbackSignetFaucets.forEachIndexed { index, faucet ->
                         if (index > 0) {
                             HorizontalDivider(
-                                modifier = Modifier.padding(start = CashuTheme.spacing.comfortable),
+                                modifier = Modifier.padding(start = FeltTheme.spacing.comfortable),
                                 thickness = 0.5.dp,
                                 color = MaterialTheme.colorScheme.outlineVariant,
                             )
@@ -200,10 +200,10 @@ internal fun SignetFaucetFallbackSheet(
                                         }
                                     }
                                 }
-                                .padding(horizontal = CashuTheme.spacing.comfortable, vertical = 14.dp)
+                                .padding(horizontal = FeltTheme.spacing.comfortable, vertical = 14.dp)
                                 .testTag("${UiTestTags.ReceiveFaucetFallbackSheet}.${faucet.id}"),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
                         ) {
                             Box(
                                 modifier = Modifier.weight(1f),
@@ -231,7 +231,7 @@ internal fun SignetFaucetFallbackSheet(
                 }
             }
 
-            Spacer(Modifier.height(CashuTheme.spacing.loose))
+            Spacer(Modifier.height(FeltTheme.spacing.loose))
 
             PrimaryButton(
                 text = "Try Again",
@@ -244,7 +244,7 @@ internal fun SignetFaucetFallbackSheet(
                 },
                 modifier = Modifier.testTag(UiTestTags.ReceiveFaucetFallbackRetry),
             )
-            Spacer(Modifier.height(CashuTheme.spacing.micro))
+            Spacer(Modifier.height(FeltTheme.spacing.micro))
             GhostButton(
                 context = TextButtonContext.Screen,
                 text = "Check faucet status",

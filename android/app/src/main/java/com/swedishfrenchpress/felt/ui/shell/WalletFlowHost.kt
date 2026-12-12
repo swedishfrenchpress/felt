@@ -18,7 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import com.swedishfrenchpress.felt.ui.components.CashuModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 
 /**
@@ -70,7 +70,7 @@ fun WalletFlowSheetHost(
     // and climbed.
     val sheetInsets = BottomSheetDefaults.modalWindowInsets
     val imeInsets = WindowInsets.ime
-    CashuModalBottomSheet(
+    FeltModalBottomSheet(
         onDismissRequest = onDismissed,
         sheetState = sheetState,
         sheetGesturesEnabled = !dismiss.isDismissing,

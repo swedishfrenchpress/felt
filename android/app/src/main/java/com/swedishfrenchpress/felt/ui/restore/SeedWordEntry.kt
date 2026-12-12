@@ -81,7 +81,7 @@ import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
 import com.swedishfrenchpress.felt.ui.onboarding.SealEaseOut
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.scaledBy
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.withSlashedZero
 
@@ -92,7 +92,7 @@ import com.swedishfrenchpress.felt.ui.theme.withSlashedZero
 /**
  * The seed-entry message set, in one place because both hosts render it and the
  * strings on the old screen had already drifted. iOS twin: `SeedEntryCopy` in
- * `ios/CashuWallet/Views/Main/SeedWordEntry.swift`.
+ * `ios/felt/Views/Main/SeedWordEntry.swift`.
  */
 object SeedEntryCopy {
     const val SUBHEAD = "Enter your 12 words, one at a time."
@@ -255,7 +255,7 @@ fun SeedWordEntryField(
                 state.entry = state.entry.jump(slot)
                 state.notice = null
             }
-            Box(modifier = Modifier.padding(top = CashuTheme.spacing.default)) {
+            Box(modifier = Modifier.padding(top = FeltTheme.spacing.default)) {
                 HelperLine(state = state, rejected = rejected)
             }
         } else {
@@ -275,7 +275,7 @@ fun SeedWordEntryField(
                 }
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+                    verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
                 ) {
                     SeedWordCard(
                         state = state,
@@ -322,7 +322,7 @@ private fun HelperLine(state: SeedPhraseEntryState, rejected: Boolean) {
         state.isComplete -> Text(
             text = SeedEntryCopy.COMPLETE,
             style = MaterialTheme.typography.bodyMedium,
-            color = CashuTheme.colors.onReceivedContainer,
+            color = FeltTheme.colors.onReceivedContainer,
         )
     }
 }
@@ -385,7 +385,7 @@ private fun SeedWordCard(
                 .background(cardColor)
                 .padding(horizontal = CardPadding),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default),
+            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.default),
         ) {
             // Only the ordinal morphs on advance — the field beside it must keep
             // its identity or the keyboard drops.
@@ -396,7 +396,7 @@ private fun SeedWordCard(
             ) { index ->
                 Text(
                     text = "${index + 1}",
-                    style = CashuTheme.type.monoCaption,
+                    style = FeltTheme.type.monoCaption,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.width(OrdinalWidth),
                 )
@@ -422,7 +422,7 @@ private fun SeedWordCard(
                             false
                         }
                     },
-                textStyle = CashuTheme.type.monoBody.atSize(20.sp).withSlashedZero()
+                textStyle = FeltTheme.type.monoBody.atSize(20.sp).withSlashedZero()
                     .copy(color = MaterialTheme.colorScheme.onSurface),
                 singleLine = true,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -443,7 +443,7 @@ private fun SeedWordCard(
                     if (entry.draft.isEmpty()) {
                         Text(
                             text = "word ${entry.index + 1}",
-                            style = CashuTheme.type.monoBody.atSize(20.sp),
+                            style = FeltTheme.type.monoBody.atSize(20.sp),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
                         )
                     }
@@ -458,7 +458,7 @@ private fun SeedWordCard(
  *  scale instead of clipping. */
 @Composable
 private fun CardHeight(): Dp {
-    val lineHeight = CashuTheme.type.monoBody.atSize(20.sp).lineHeight
+    val lineHeight = FeltTheme.type.monoBody.atSize(20.sp).lineHeight
     return with(androidx.compose.ui.platform.LocalDensity.current) { lineHeight.toDp() } +
         CardPadding * 2
 }
@@ -565,7 +565,7 @@ private fun Density.slotAt(y: Float): Int =
 
 @Composable
 private fun tickTint(entry: SeedPhraseEntry, slot: Int): Color = when {
-    entry.isComplete -> CashuTheme.colors.received
+    entry.isComplete -> FeltTheme.colors.received
     slot == entry.index -> MaterialTheme.colorScheme.onSurface
     entry.isSettled(slot) -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)
@@ -590,7 +590,7 @@ private fun SeedWordChipRow(
         // A hidden chip reserves the real row height without stating one.
         ChipLabel(word = "placeholder", modifier = Modifier.alpha(0f).clearAndSetSemantics {})
 
-        Row(horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.snug)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug)) {
             when {
                 // Pasting is the most common way in, so it takes the spot the
                 // eye is already on — directly under the card — rather than a
@@ -620,9 +620,9 @@ private fun PasteChip(onPaste: () -> Unit) {
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onPaste)
             .heightIn(min = 48.dp)
-            .padding(horizontal = CashuTheme.spacing.default, vertical = CashuTheme.spacing.snug),
+            .padding(horizontal = FeltTheme.spacing.default, vertical = FeltTheme.spacing.snug),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+        horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
     ) {
         Icon(
             imageVector = Icons.Outlined.ContentPaste,
@@ -644,13 +644,13 @@ private fun PasteChip(onPaste: () -> Unit) {
 private fun ChipLabel(word: String, modifier: Modifier = Modifier) {
     Text(
         text = word,
-        style = CashuTheme.type.monoBody,
+        style = FeltTheme.type.monoBody,
         color = MaterialTheme.colorScheme.onSurface,
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(ChipRadius))
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-            .padding(horizontal = CashuTheme.spacing.default, vertical = CashuTheme.spacing.snug),
+            .padding(horizontal = FeltTheme.spacing.default, vertical = FeltTheme.spacing.snug),
     )
 }
 
@@ -667,8 +667,8 @@ private fun ChipLabel(word: String, modifier: Modifier = Modifier) {
  */
 @Composable
 private fun SeedWordReviewGrid(words: List<String>, onSelect: (Int) -> Unit) {
-    val wordStyle = CashuTheme.type.monoBody.withSlashedZero()
-    val indexStyle = CashuTheme.type.monoCaption
+    val wordStyle = FeltTheme.type.monoBody.withSlashedZero()
+    val indexStyle = FeltTheme.type.monoCaption
     val measure = rememberTextMeasurer()
     val density = LocalDensity.current
     val indexWidth = with(density) { measure.measure("00", indexStyle).size.width.toDp() }
@@ -677,9 +677,9 @@ private fun SeedWordReviewGrid(words: List<String>, onSelect: (Int) -> Unit) {
     }
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val available = (maxWidth - CardPadding * 2).coerceAtLeast(1.dp)
-        val minimumWidth = indexWidth + CashuTheme.spacing.tight + wordWidth
+        val minimumWidth = indexWidth + FeltTheme.spacing.tight + wordWidth
         val scale = (available / minimumWidth).coerceAtMost(1f)
-        val gap = CashuTheme.spacing.default
+        val gap = FeltTheme.spacing.default
         val columns = ((available + gap) / (minimumWidth + gap)).toInt().coerceAtLeast(1)
         // Non-scrollable Column of Rows (matching OnboardingScreen's SeedGrid):
         // RestoreSeedStageContent hosts this inside a verticalScroll Column,
@@ -691,7 +691,7 @@ private fun SeedWordReviewGrid(words: List<String>, onSelect: (Int) -> Unit) {
                 .clip(RoundedCornerShape(CardRadius))
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .padding(CardPadding),
-            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+            verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
         ) {
             words.chunked(columns).forEachIndexed { rowIndex, rowWords ->
                 Row(
@@ -706,7 +706,7 @@ private fun SeedWordReviewGrid(words: List<String>, onSelect: (Int) -> Unit) {
                                 .clickable { onSelect(index) }
                                 .semantics { contentDescription = "Word ${index + 1}, $word" },
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(CashuTheme.spacing.tight),
+                            horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.tight),
                         ) {
                             Text(
                                 text = "%02d".format(index + 1),
@@ -815,7 +815,7 @@ fun SealSeedEntryBar(
         ) {
             Text(
                 text = if (entry.isComplete) "Done" else "Word ${entry.index + 1}",
-                style = CashuTheme.type.monoBody.atSize(15.sp).withSlashedZero(),
+                style = FeltTheme.type.monoBody.atSize(15.sp).withSlashedZero(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.width(64.dp),
             )
@@ -846,7 +846,7 @@ fun SealSeedEntryBar(
                             false
                         }
                     },
-                textStyle = CashuTheme.type.monoBody.atSize(17.sp).withSlashedZero()
+                textStyle = FeltTheme.type.monoBody.atSize(17.sp).withSlashedZero()
                     .copy(color = MaterialTheme.colorScheme.onSurface),
                 singleLine = true,
                 cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
@@ -875,7 +875,7 @@ fun SealSeedEntryBar(
                         if (entry.draft.isEmpty()) {
                             Text(
                                 text = if (entry.isComplete) "All 12 entered" else "Type a word",
-                                style = CashuTheme.type.monoBody.atSize(17.sp),
+                                style = FeltTheme.type.monoBody.atSize(17.sp),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
                             )
                         }

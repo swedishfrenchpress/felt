@@ -107,9 +107,9 @@ internal val DarkInkColorScheme = darkColorScheme(
 )
 
 // Semantic extensions for state hues that don't fit into MaterialColorScheme.
-// Accessed via LocalCashuColors.current.
+// Accessed via LocalFeltColors.current.
 @Immutable
-data class CashuColors(
+data class FeltColors(
     val received: Color,
     val pending: Color,
     val receivedContainer: Color,
@@ -135,7 +135,7 @@ data class CashuColors(
     val sheetScrim: Color,
 )
 
-internal val LightCashuColors = CashuColors(
+internal val LightFeltColors = FeltColors(
     received = ReceivedGreen,
     pending = PendingOrange,
     receivedContainer = ReceivedGreen.copy(alpha = 0.12f),
@@ -151,7 +151,7 @@ internal val LightCashuColors = CashuColors(
     sheetScrim = Color.Black.copy(alpha = 0.20f),
 )
 
-internal val DarkCashuColors = CashuColors(
+internal val DarkFeltColors = FeltColors(
     received = Color(0xFF30D158),
     pending = Color(0xFFFF9F0A),
     receivedContainer = ReceivedGreen.copy(alpha = 0.20f),
@@ -168,4 +168,4 @@ internal val DarkCashuColors = CashuColors(
     sheetScrim = Color.Black.copy(alpha = 0.32f),
 )
 
-val LocalCashuColors = compositionLocalOf { LightCashuColors }
+val LocalFeltColors = compositionLocalOf { LightFeltColors }

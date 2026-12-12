@@ -21,8 +21,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.Core.Vault.VaultStatus
 import com.swedishfrenchpress.felt.ui.blocks.VaultReceiptGrid
-import com.swedishfrenchpress.felt.ui.theme.CashuMotion
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import java.util.Locale
@@ -52,7 +52,7 @@ fun VaultMoveFinish(
     below: (@Composable () -> Unit)? = null,
 ) {
     val reduceMotion = rememberReducedMotion()
-    val swap = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val swap = if (reduceMotion) FeltMotion.reducedFade<Float>() else FeltMotion.crossFade()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -72,9 +72,9 @@ fun VaultMoveFinish(
                 targetState = words.title,
                 transitionSpec = {
                     val content = if (reduceMotion) {
-                        fadeIn(CashuMotion.reducedFade()) togetherWith fadeOut(CashuMotion.reducedFade())
+                        fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade())
                     } else {
-                        fadeIn(CashuMotion.stagedIn()) togetherWith fadeOut(CashuMotion.stagedOut())
+                        fadeIn(FeltMotion.stagedIn()) togetherWith fadeOut(FeltMotion.stagedOut())
                     }
                     content using null
                 },
@@ -83,7 +83,7 @@ fun VaultMoveFinish(
             ) {
                 Text(
                     it,
-                    style = CashuTheme.type.title,
+                    style = FeltTheme.type.title,
                     color = MaterialTheme.colorScheme.onSurface,
                     textAlign = TextAlign.Center,
                     modifier = Modifier

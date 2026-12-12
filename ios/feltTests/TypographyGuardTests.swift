@@ -76,7 +76,7 @@ final class TypographyGuardTests: XCTestCase {
             """
             `design: .rounded` is a second typeface. Amounts belong on the ladder \
             (.amountHero / .amountConfirm / .amountCompact / .amountRow) via \
-            AmountLockup or .cashuAmount. Offenders: \(offenders.sorted())
+            AmountLockup or .feltAmount. Offenders: \(offenders.sorted())
             """
         )
     }
@@ -102,7 +102,7 @@ final class TypographyGuardTests: XCTestCase {
             total, ceiling,
             """
             Hardcoded point sizes grew from \(ceiling) to \(total). Text takes a role \
-            (.cashuText / .cashuAmount); only symbol sizing may name a point size. \
+            (.feltText / .feltAmount); only symbol sizing may name a point size. \
             Current: \(counts.sorted { $0.path < $1.path }.map { "\($0.path):\($0.n)" })
             """
         )
@@ -111,7 +111,7 @@ final class TypographyGuardTests: XCTestCase {
     /// **Ratchet.** Raw tracking at call sites.
     ///
     /// A point value cannot scale: `.tracking(-0.5)` is correct at exactly one
-    /// text size and wrong at every other. Tracking belongs in `CashuTracking`,
+    /// text size and wrong at every other. Tracking belongs in `FeltTracking`,
     /// expressed in em and resolved against the live point size.
     ///
     /// Shrink this list. Never add to it.
@@ -127,7 +127,7 @@ final class TypographyGuardTests: XCTestCase {
         XCTAssertTrue(
             offenders.subtracting(known).isEmpty,
             """
-            New raw tracking. Add an em value to CashuTracking and reach it through \
+            New raw tracking. Add an em value to FeltTracking and reach it through \
             a role's trackingKey. New offenders: \(offenders.subtracting(known).sorted())
             """
         )
@@ -157,17 +157,17 @@ final class TypographyGuardTests: XCTestCase {
     }
 
     /// **Ban.** `amountRow` scales down (`rowScaleFloor`) rather than cutting
-    /// short, which collides with `.numericText` in `.cashuAmount`. Row amounts
-    /// must always be applied with `.cashuText(.amountRow)`.
+    /// short, which collides with `.numericText` in `.feltAmount`. Row amounts
+    /// must always be applied with `.feltText(.amountRow)`.
     func testRowAmountNeverTakesTheDigitRoll() throws {
         let offenders = try sources()
-            .filter { occurrences(of: #"\.cashuAmount\(\s*\.amountRow\b"#, in: $0.text) > 0 }
+            .filter { occurrences(of: #"\.feltAmount\(\s*\.amountRow\b"#, in: $0.text) > 0 }
             .map(\.path)
 
         XCTAssertTrue(
             offenders.isEmpty,
             """
-            `.cashuAmount(.amountRow, ...)` collides with autoscale. Use `.cashuText(.amountRow)` \
+            `.feltAmount(.amountRow, ...)` collides with autoscale. Use `.feltText(.amountRow)` \
             instead. Offenders: \(offenders.sorted())
             """
         )
@@ -175,7 +175,7 @@ final class TypographyGuardTests: XCTestCase {
 
     // MARK: - The vocabulary
 
-    private static let roles: [(String, CashuTextRole)] = [
+    private static let roles: [(String, FeltTextRole)] = [
         ("amountHero", .amountHero), ("amountConfirm", .amountConfirm),
         ("amountCompact", .amountCompact), ("amountRow", .amountRow),
         ("numberPadKey", .numberPadKey), ("onboardingTitle", .onboardingTitle),
@@ -197,7 +197,7 @@ final class TypographyGuardTests: XCTestCase {
 
     /// Every rung of the ladder is numeric and a single line.
     func testMoneyRolesAreNumericAndSingleLine() {
-        let ladder: [(String, CashuTextRole)] = [
+        let ladder: [(String, FeltTextRole)] = [
             ("amountHero", .amountHero), ("amountConfirm", .amountConfirm),
             ("amountCompact", .amountCompact), ("amountRow", .amountRow),
         ]
@@ -212,9 +212,9 @@ final class TypographyGuardTests: XCTestCase {
     /// three display rungs are proportional: at their size a tabular 1 stood
     /// in a full digit's room, with a hole either side of it.
     func testRowsAreTabularAndDisplayAmountsAreProportional() {
-        XCTAssertFalse(CashuTextRole.amountRow.proportionalFigures, "a row amount must stay tabular")
-        XCTAssertFalse(CashuTextRole.numberPadKey.proportionalFigures, "keypad digits must stay tabular")
-        for (name, role) in [("amountHero", CashuTextRole.amountHero), ("amountConfirm", .amountConfirm), ("amountCompact", .amountCompact)] {
+        XCTAssertFalse(FeltTextRole.amountRow.proportionalFigures, "a row amount must stay tabular")
+        XCTAssertFalse(FeltTextRole.numberPadKey.proportionalFigures, "keypad digits must stay tabular")
+        for (name, role) in [("amountHero", FeltTextRole.amountHero), ("amountConfirm", .amountConfirm), ("amountCompact", .amountCompact)] {
             XCTAssertTrue(role.proportionalFigures, "\(name) should set its figures proportionally")
         }
     }
@@ -225,7 +225,7 @@ final class TypographyGuardTests: XCTestCase {
     /// cannot express a hierarchy, and one that grows a fifth rung has stopped
     /// being a ladder.
     func testAmountLadderIsFourOrderedRungs() {
-        let sizes = [CashuTextRole.amountHero, .amountConfirm, .amountCompact, .amountRow]
+        let sizes = [FeltTextRole.amountHero, .amountConfirm, .amountCompact, .amountRow]
             .map { $0.pointSize(at: .large) }
 
         XCTAssertEqual(sizes.count, Set(sizes).count, "two rungs resolve to the same size")
@@ -235,9 +235,9 @@ final class TypographyGuardTests: XCTestCase {
     /// The three prominent amount contexts share one 4:3 scale rather than
     /// collecting unrelated point sizes as screens evolve independently.
     func testProminentAmountRungsShareFourThirdsScale() {
-        let hero = CashuTextRole.amountHero.pointSize(at: .large)
-        let confirm = CashuTextRole.amountConfirm.pointSize(at: .large)
-        let compact = CashuTextRole.amountCompact.pointSize(at: .large)
+        let hero = FeltTextRole.amountHero.pointSize(at: .large)
+        let confirm = FeltTextRole.amountConfirm.pointSize(at: .large)
+        let compact = FeltTextRole.amountCompact.pointSize(at: .large)
 
         XCTAssertEqual(hero / confirm, 4.0 / 3.0, accuracy: 0.0001)
         XCTAssertEqual(confirm / compact, 4.0 / 3.0, accuracy: 0.0001)
@@ -259,7 +259,7 @@ final class TypographyGuardTests: XCTestCase {
     /// A hero must be able to grow for large text, and must stop before it
     /// pushes the screen's actions out of reach.
     func testHeroRungsScaleAndClamp() {
-        let heroes: [(String, CashuTextRole)] = [
+        let heroes: [(String, FeltTextRole)] = [
             ("amountHero", .amountHero), ("amountConfirm", .amountConfirm),
             ("amountCompact", .amountCompact),
         ]
@@ -279,9 +279,9 @@ final class TypographyGuardTests: XCTestCase {
     /// site has to remember — the drift it replaced was six hand-rolled copies,
     /// five of them frozen at 0.1em.
     func testOverlineCarriesItsDocumentedTracking() {
-        XCTAssertTrue(CashuTextRole.overline.uppercase, "the overline lost its casing")
+        XCTAssertTrue(FeltTextRole.overline.uppercase, "the overline lost its casing")
         XCTAssertEqual(
-            CashuFonts.system.tracking[keyPath: CashuTextRole.overline.trackingKey],
+            FeltFonts.system.tracking[keyPath: FeltTextRole.overline.trackingKey],
             0.060, accuracy: 0.0001,
             "the overline's tracking drifted from the documented 0.06em"
         )
@@ -291,8 +291,8 @@ final class TypographyGuardTests: XCTestCase {
     /// point value at a different text size. This is the property a hardcoded
     /// `sp`/`pt` tracking value cannot have, and the reason the table is in em.
     func testTrackingScalesWithTextSize() {
-        let role = CashuTextRole.overline
-        let em = CashuFonts.system.tracking[keyPath: role.trackingKey]
+        let role = FeltTextRole.overline
+        let em = FeltFonts.system.tracking[keyPath: role.trackingKey]
 
         let small = role.pointSize(at: .large) * em
         let large = role.pointSize(at: .accessibility5) * em

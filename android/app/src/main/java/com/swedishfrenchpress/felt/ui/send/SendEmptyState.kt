@@ -21,7 +21,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.swedishfrenchpress.felt.ui.blocks.drawThemeCell
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 internal object SendEmptyCopy {
     const val Title = "No Bitcoin to Send"
@@ -84,7 +84,7 @@ internal fun SendEmptyState(modifier: Modifier = Modifier) {
 @Composable
 private fun SendArrowBlock() {
     val ink = MaterialTheme.colorScheme.onSurface
-    val theme = CashuTheme.feltTheme
+    val theme = FeltTheme.feltTheme
     BlockGlass(side = 116.dp) {
         val grid = FaceGrid(minOf(size.width, size.height), SendArrowRows.size)
         SendArrowRows.forEachIndexed { row, marks ->

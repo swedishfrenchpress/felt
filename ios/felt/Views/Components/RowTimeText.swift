@@ -22,7 +22,7 @@ struct RowTimeText: View {
     private func label(_ text: String) -> some View {
         Text(text)
             .lineLimit(1)
-            .cashuText(.metadata)
+            .feltText(.metadata)
             .foregroundStyle(.secondary)
     }
 }

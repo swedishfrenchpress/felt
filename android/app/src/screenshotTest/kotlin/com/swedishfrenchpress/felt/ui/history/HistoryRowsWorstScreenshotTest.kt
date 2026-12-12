@@ -13,7 +13,7 @@ import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.ui.components.TransactionRow
 import com.swedishfrenchpress.felt.ui.components.TransactionRowModel
-import com.swedishfrenchpress.felt.ui.theme.CashuTheme
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
 // History rows with demo data beside the worst realistic case, on a phone, on a
 // 320 dp screen and at the largest font. The worst case: a nine-digit amount
@@ -75,7 +75,7 @@ fun historyRowsWorstScreenshot() {
 
 @Composable
 private fun Rows(rows: List<RowFixture>) {
-    CashuTheme {
+    FeltTheme {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column {
                 rows.forEachIndexed { index, row ->

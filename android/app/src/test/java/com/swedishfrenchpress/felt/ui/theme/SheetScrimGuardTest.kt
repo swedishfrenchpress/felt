@@ -17,20 +17,20 @@ import org.junit.Test
 class SheetScrimGuardTest {
     @Test
     fun `light sheets dim by the 20 percent iOS uses and dark keeps Material's 32`() {
-        assertEquals(Color.Black.copy(alpha = 0.20f), LightCashuColors.sheetScrim)
-        assertEquals(Color.Black.copy(alpha = 0.32f), DarkCashuColors.sheetScrim)
+        assertEquals(Color.Black.copy(alpha = 0.20f), LightFeltColors.sheetScrim)
+        assertEquals(Color.Black.copy(alpha = 0.32f), DarkFeltColors.sheetScrim)
     }
 
     @Test
     fun `every ModalBottomSheet passes the shared scrim`() {
         val offenders = sources().flatMap { (path, text) ->
             sheetCalls(text)
-                .filterNot { it.contains("scrimColor = CashuTheme.colors.sheetScrim") }
+                .filterNot { it.contains("scrimColor = FeltTheme.colors.sheetScrim") }
                 .map { path }
         }
 
         assertTrue(
-            "Pass scrimColor = CashuTheme.colors.sheetScrim to ModalBottomSheet, or the sheet " +
+            "Pass scrimColor = FeltTheme.colors.sheetScrim to ModalBottomSheet, or the sheet " +
                 "falls back to Material's 32% black. Offenders: $offenders",
             offenders.isEmpty(),
         )
@@ -72,7 +72,7 @@ class SheetScrimGuardTest {
     }
 
     private companion object {
-        // A call, not the `fun CashuModalBottomSheet(` declaration or a call to that wrapper.
+        // A call, not the `fun FeltModalBottomSheet(` declaration or a call to that wrapper.
         val SHEET_CALL = Regex("""(?<![A-Za-z0-9_])ModalBottomSheet\(""")
         val BLOCK_COMMENT = Regex("""/\*.*?\*/""", RegexOption.DOT_MATCHES_ALL)
         val LINE_COMMENT = Regex("""//[^\n]*""")
