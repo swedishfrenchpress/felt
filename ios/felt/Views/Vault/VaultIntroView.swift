@@ -22,11 +22,16 @@ struct VaultIntroView: View {
     var way: Way = .moveIn
     /// Espresso's public list of vault spends, where it applies.
     var publicListURL: URL?
+    /// True before the first mainnet move into the vault on this wallet.
+    var requiresDisclaimer = false
+    var onAcceptDisclaimer: () -> Void = {}
     let onMoveIn: () -> Void
     var onReceive: () -> Void = {}
 
     /// The shortfall the sheet shows, as it was when Move bitcoin in was tapped.
     @State private var shortfall: VaultShortfall?
+    /// First-use mainnet disclaimer sheet shown before continuing to Send.
+    @State private var showsDisclaimer = false
 
     var body: some View {
         ScrollView {
@@ -83,7 +88,13 @@ struct VaultIntroView: View {
             VStack(spacing: 12) {
                 switch way {
                 case .moveIn:
-                    Button("Move bitcoin in", action: onMoveIn)
+                    Button("Move bitcoin in") {
+                        if requiresDisclaimer {
+                            showsDisclaimer = true
+                        } else {
+                            onMoveIn()
+                        }
+                    }
                         .flatSheetSecondaryButton()
                         .opaqueInBar()
                         .accessibilityIdentifier("vault-move-in")
@@ -113,10 +124,16 @@ struct VaultIntroView: View {
         .backdropSheet(item: $shortfall) { short in
             VaultShortfallSheet(shortfall: short, onReceive: onReceive)
         }
-        // Enough arrived while the sheet was up: it has nothing left to say.
+        .backdropSheet(isPresented: $showsDisclaimer) {
+            VaultDisclaimerSheet {
+                onAcceptDisclaimer()
+                onMoveIn()
+            }
+        }
+        // State changed while a sheet was up: dismiss whichever no longer applies.
         .onChange(of: way) { _, newWay in
-            if case .notEnough = newWay { return }
-            shortfall = nil
+            if case .notEnough = newWay { } else { shortfall = nil }
+            if case .moveIn = newWay { } else { showsDisclaimer = false }
         }
         .bottomSheetBackdropHost()
     }

@@ -312,6 +312,31 @@ final class WalletManager: ObservableObject {
         }
     }
 
+    // MARK: - Vault disclaimer
+
+    /// Whether this wallet has accepted the mainnet experimental-vault
+    /// disclaimer. Stored under `wallet.` so deleting or replacing the wallet
+    /// resets it.
+    var hasAcceptedVaultDisclaimer: Bool {
+        defaults.bool(forKey: StorageKeys.vaultDisclaimerAccepted)
+    }
+
+    /// True before the first mainnet move into the vault on this wallet.
+    var requiresVaultDisclaimer: Bool {
+        Self.requiresVaultDisclaimer(network: network, accepted: hasAcceptedVaultDisclaimer)
+    }
+
+    /// Mainnet only; Signet and Regtest skip the disclaimer.
+    nonisolated static func requiresVaultDisclaimer(network: BitcoinNetwork, accepted: Bool) -> Bool {
+        network == .bitcoin && !accepted
+    }
+
+    func acceptVaultDisclaimer() {
+        guard !hasAcceptedVaultDisclaimer else { return }
+        defaults.set(true, forKey: StorageKeys.vaultDisclaimerAccepted)
+        objectWillChange.send()
+    }
+
     private func openEngine(mnemonic: String, freshSeed: Bool) async throws {
         let opened = try await engine.open(
             mnemonic: mnemonic,

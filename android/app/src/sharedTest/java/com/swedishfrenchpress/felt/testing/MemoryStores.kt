@@ -31,6 +31,7 @@ class MemoryWalletCache : WalletCache {
     private var transactions = emptyList<WalletTransaction>()
     private var firstSeen = emptyMap<String, Long>()
     override var pendingFullScanNetworks: Set<String> = emptySet()
+    override var vaultDisclaimerAccepted: Boolean = false
     private val pinnedReceiveIndices = mutableMapOf<String, Int>()
 
     override fun loadTransactions(): List<WalletTransaction> = transactions
@@ -56,6 +57,7 @@ class MemoryWalletCache : WalletCache {
         transactions = emptyList()
         firstSeen = emptyMap()
         pendingFullScanNetworks = emptySet()
+        vaultDisclaimerAccepted = false
         pinnedReceiveIndices.clear()
     }
 }

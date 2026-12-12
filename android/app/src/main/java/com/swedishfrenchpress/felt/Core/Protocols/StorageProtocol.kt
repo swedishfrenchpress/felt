@@ -41,6 +41,9 @@ object StorageKeys {
     /** The receive address "Use new address" gave, by its index, kept per network until it is paid. */
     fun walletPinnedReceiveIndex(networkId: String) = "wallet.pinnedReceiveIndex.$networkId"
 
+    /** Set once the user accepts the mainnet experimental-vault disclaimer for this wallet. */
+    const val walletVaultDisclaimerAccepted = "wallet.vaultDisclaimerAccepted"
+
     const val settingsUseBitcoinSymbol = "settings.useBitcoinSymbol"
     const val settingsShowFiatBalance = "settings.showFiatBalance"
     const val settingsBitcoinPriceCurrency = "settings.bitcoinPriceCurrency"

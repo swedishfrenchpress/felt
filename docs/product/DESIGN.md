@@ -2068,6 +2068,22 @@ showed.
   Why: a funded wallet below the minimum used to see only Receive bitcoin,
   with no reason given, and read it as a deposit the app had missed.
   Android followed on 2026-12-11 (`VaultShortfallSheet.kt`).
+- **Experimental vault disclaimer** *(2026-12-12, iOS & Android)*. Before a
+  wallet's first mainnet move into the vault, tapping Move bitcoin in (when the
+  wallet holds enough) opens `VaultDisclaimerSheet`: "Experimental Vault", the
+  unaudited research-code notice, and a single full-width `Hold to accept`
+  capsule with no Cancel button and no picture (the open padlock grid is
+  already behind the sheet, matching `VaultShortfallSheet`). Holding drives a
+  radial Spark Field animation from the thumb's touch point over 1.2s: sparse
+  rounded felt cells spark along radial rays ahead of an expanding solid
+  inverted-ink core with inverted label masking and accelerating haptic ticks,
+  releasing cleanly back to full scale over 180ms on completion. Under Reduce
+  Motion the sweep collapses to a quiet inverted-ink opacity fill. Releasing
+  early snaps back quickly (strong ease-out, 0.2s) and swaps the label in place
+  to `Keep holding` for 1.2s with zero layout shift. Completing the hold
+  persists acceptance under the `wallet.` prefix (reset on Delete Wallet),
+  dismisses the sheet, and proceeds straight into Send. Mainnet only; Signet
+  and Regtest skip it. VoiceOver and TalkBack activate directly on double-tap.
 
 ### Espresso's check
 

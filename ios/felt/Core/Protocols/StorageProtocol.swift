@@ -89,6 +89,9 @@ enum StorageKeys {
     static let onboardingCompleted = "wallet.onboardingCompleted"
     /// The Receive address the user asked for with "Use new address".
     static let pinnedReceiveIndex = "wallet.pinnedReceiveIndex"
+    /// Set once the user accepts the mainnet experimental-vault disclaimer for
+    /// this wallet. Kept under `wallet.` so deleting or replacing the wallet resets it.
+    static let vaultDisclaimerAccepted = "wallet.vaultDisclaimerAccepted"
 
     /// Set while a network's store still needs its first full scan (a restored
     /// seed, or a store that had to be made again).

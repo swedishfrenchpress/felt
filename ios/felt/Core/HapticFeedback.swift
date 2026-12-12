@@ -79,6 +79,34 @@ enum HapticFeedback {
         engine.start { _ in }
     }
 
+    /// A single crisp transient tick whose intensity scales with hold progress
+    /// (used by the vault disclaimer's Spark Field hold button). Starts the
+    /// engine synchronously (no-op once warmed on press-down) so rapid late
+    /// ticks fire without async callback jitter. Falls back to `selection()`.
+    static func sparkTick(intensity: Float) {
+        guard supportsCoreHaptics else {
+            selection()
+            return
+        }
+        let clamped = min(max(intensity, 0.2), 1.0)
+        let event = CHHapticEvent(
+            eventType: .hapticTransient,
+            parameters: [
+                CHHapticEventParameter(parameterID: .hapticIntensity, value: clamped),
+                CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.85),
+            ],
+            relativeTime: 0
+        )
+        do {
+            let engine = try readyEngine()
+            try engine.start()
+            let player = try engine.makePlayer(with: CHHapticPattern(events: [event], parameters: []))
+            try player.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            selection()
+        }
+    }
+
     /// The copy reading's ratchet (`FeltMotion.CopyReading`): a faint tick for
     /// each group of the address as it lights, the last one a little firmer.
     /// Without Core Haptics it falls back to one light impact.

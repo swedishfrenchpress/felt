@@ -9,6 +9,8 @@ enum VaultCatalogPage: String {
     case intro = "vault-intro"
     /// The sheet Move bitcoin in opens when the wallet holds too little.
     case short = "vault-short"
+    /// The sheet Move bitcoin in opens before a wallet's first mainnet vault move.
+    case disclaimer = "vault-disclaimer"
     case movingIn = "vault-moving-in"
     case movingInLate = "vault-moving-in-late"
     case protected = "vault-protected"
@@ -226,6 +228,8 @@ struct VaultCatalogView: View {
                     ),
                     onReceive: {}
                 )
+            case .disclaimer:
+                VaultDisclaimerSheet(onAccept: {})
             case .movingIn:
                 vault(.movingIn)
             case .movingInLate:
