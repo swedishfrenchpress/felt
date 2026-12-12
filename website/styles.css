@@ -1072,6 +1072,10 @@ html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
 .give-plain { display: grid; gap: 10px; max-width: 56rem; margin: 24px auto 0; color: var(--ink-2); font-size: 15px; overflow-wrap: anywhere; }
 .give-plain p { margin: 0; }
 .give-plain strong { color: var(--ink); font-weight: 600; margin-right: 0.5em; }
+.give-fiat { display: grid; justify-items: center; gap: 10px; margin: 28px auto 0; text-align: center; }
+.give-fiat-btn { min-height: 44px; padding: 0 20px; background: #101012; color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 15px; letter-spacing: -0.016em; }
+@media (hover: hover) and (pointer: fine) { .give-fiat-btn:hover { opacity: 1; border-color: rgba(255, 255, 255, 0.28); } }
+.give-fiat-note { margin: 0; color: var(--ink-2); font-size: 14px; }
 .give-thanks { margin: clamp(40px, 6vh, 56px) 0 0; text-align: center; color: var(--ink-2); }
 html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { display: none; }
 /* Heard, not seen. */
