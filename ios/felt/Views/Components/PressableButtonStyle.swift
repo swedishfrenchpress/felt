@@ -6,17 +6,19 @@ import SwiftUI
 /// acknowledges the press. Under Reduce Motion it dims instead of shrinking,
 /// so the press is still answered without movement.
 struct PressableButtonStyle: ButtonStyle {
+    var enabled: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
+        let pressed = enabled && configuration.isPressed
         configuration.label
-            .scaleEffect(!reduceMotion && configuration.isPressed ? 0.97 : 1.0)
-            .opacity(reduceMotion && configuration.isPressed ? 0.85 : 1)
+            .scaleEffect(!reduceMotion && pressed ? 0.97 : 1.0)
+            .opacity(reduceMotion && pressed ? 0.85 : 1)
             .animation(
                 reduceMotion
                     ? nil
-                    : FeltMotion.press(isPressed: configuration.isPressed),
-                value: configuration.isPressed
+                    : FeltMotion.press(isPressed: pressed),
+                value: pressed
             )
     }
 }

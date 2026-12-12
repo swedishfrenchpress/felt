@@ -1571,7 +1571,11 @@ green and inverted-ink blocks, read the tulip stages here instead:
   each theme picked. Under it the themes as a plain list, each with its app
   icon drawn in code (`ThemeIconMark`), its name and one line, and a check on
   the one in use. Then Appearance (System, Light, Dark) as a segmented
-  control. Picking a theme gives a
+  control. *(Amended 2026-12-12: Appearance is three side-by-side tonal swatch
+  tiles — System split diagonally between light and dark, Light on white, Dark
+  on black — each holding a 3×3 grid of felt's rounded cells with an inverted-ink
+  center cell, ringed outside in primary ink when active and labelled underneath,
+  echoing App Icon and the theme specimen cards.)* Picking a theme gives a
   selection haptic; the preview cross-fades to the new theme over
   `FeltMotion.crossFade` with a 2 pt blur while the two cards pass, so their
   different words never ghost (a plain fade under Reduce Motion).
