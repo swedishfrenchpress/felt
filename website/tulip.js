@@ -86,9 +86,9 @@
   if (!btn) return;
   var still = window.matchMedia("(prefers-reduced-motion: reduce)");
   var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
-  var OPEN = 900, CLOSE = 520; // the circle's times; leaving is the quicker
+  var OPEN = 450, CLOSE = 300; // the circle's times; leaving is the quicker
   var flight = null;   // the view transition in the air, if any
-  var fading = false;  // the plain fade, where there are no view transitions
+  var fadeAnim = null; // the fallback fade animation, if any
   var themeColor = document.querySelector('meta[name="theme-color"]');
   // The page's own colour, kept aside by the head when the page opened in the theme.
   var themeColorOff = themeColor ? themeColor.getAttribute("data-off") || themeColor.getAttribute("content") : "";
@@ -159,17 +159,10 @@
     document.dispatchEvent(new Event("felttheme"));
   }
 
-  // The state itself. The film's field makes the title's section taller in
-  // the theme, so a reader already past it is kept where they were reading.
+  // The state itself.
   function apply(next) {
-    var hero = document.querySelector(".hero");
-    var y = window.scrollY, h0 = hero ? hero.offsetHeight : 0;
-    var past = hero && y > hero.offsetTop + h0;
-    root.style.overflowAnchor = "none";
     on = next;
     root.classList.toggle("tulip", on);
-    if (past) window.scrollTo({ top: y + hero.offsetHeight - h0, behavior: "instant" });
-    root.style.overflowAnchor = "";
     settle();
     try { localStorage.setItem("felt-theme", on ? "tulip" : "blocks"); } catch (e) {}
     if (!on && location.hash === "#tulip") {
@@ -177,25 +170,40 @@
     }
   }
 
-  // One view transition, with the tulip as its own layer over it. `plain` is
-  // the short fade. `from` is the radius to start at when a change is turned back.
-  function change(next, plain, from) {
-    var kind = still.matches || plain ? "fade" : next ? "in" : "out";
+  // One view transition, with the tulip as its own layer over it. `from` is
+  // the radius to start at when a change is turned back mid-flight.
+  function change(next, from) {
+    var kind = still.matches ? "fade" : next ? "in" : "out";
     var r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
     var far = Math.max(x, innerWidth - x), tall = Math.max(y, innerHeight - y);
-    var reach = Math.sqrt(far * far + tall * tall), feather = Math.max(90, reach * 0.16), max = reach + feather;
+    var reach = Math.sqrt(far * far + tall * tall);
+    var fromR = from == null ? (next ? 0 : reach) : from;
+    var toR = next ? reach : 0;
     // Turned back part way, the circle has less far to go, so it takes less time.
-    var share = from == null ? 1 : next ? (max - from) / max : from / max;
-    root.style.setProperty("--iris-x", x + "px");
-    root.style.setProperty("--iris-y", y + "px");
-    root.style.setProperty("--iris-feather", feather + "px");
-    root.style.setProperty("--iris-max", max + "px");
-    root.style.setProperty("--iris-ms", Math.round((next ? OPEN : CLOSE) * Math.max(0.5, share)) + "ms");
-    if (from == null) root.style.removeProperty("--iris-from"); else root.style.setProperty("--iris-from", from + "px");
+    var share = from == null ? 1 : next ? (reach - from) / reach : from / reach;
+    var ms = Math.round((next ? OPEN : CLOSE) * Math.max(0.4, share));
     root.dataset.tulip = kind;
-    var mine = flight = { next: next, kind: kind, vt: document.startViewTransition(function () { apply(next); }) };
+    var mine = flight = { next: next, kind: kind, fromR: fromR, toR: toR, anim: null, vt: document.startViewTransition(function () { apply(next); }) };
+    if (kind !== "fade") {
+      mine.vt.ready.then(function () {
+        if (flight !== mine) return;
+        mine.anim = root.animate(
+          [
+            { clipPath: "circle(" + fromR + "px at " + x + "px " + y + "px)" },
+            { clipPath: "circle(" + toR + "px at " + x + "px " + y + "px)" }
+          ],
+          {
+            duration: ms,
+            easing: EASE,
+            fill: "both",
+            pseudoElement: next ? "::view-transition-new(root)" : "::view-transition-old(root)"
+          }
+        );
+      }, function () {}); // turned back or skipped: nothing to report
+    } else {
+      mine.vt.ready.catch(function () {});
+    }
     mine.vt.finished.then(land, land);
-    mine.vt.ready.catch(function () {}); // turned back or skipped: nothing to report
     function land() {
       if (flight !== mine) return; // another change has taken over
       flight = null;
@@ -204,40 +212,55 @@
   }
 
   // Turn the change in the air back, from where the circle has got to.
-  function turnBack(plain) {
+  function turnBack() {
     var f = flight, at = null;
     if (f.kind !== "fade") {
-      at = parseFloat(getComputedStyle(root, f.next ? "::view-transition-new(root)" : "::view-transition-old(root)").getPropertyValue("--iris"));
-      if (!isFinite(at)) at = null;
+      var p = f.anim && f.anim.effect ? f.anim.effect.getComputedTiming().progress : null;
+      at = typeof p === "number" ? f.fromR + (f.toR - f.fromR) * p : f.fromR;
     }
     f.vt.skipTransition();
     btn.setAttribute("aria-pressed", String(!f.next));
-    change(!f.next, plain, at);
+    change(!f.next, at);
   }
 
-  // No view transitions here: fade the page out, change it, fade it in.
+  // No view transitions here: interruptible fade out, change, fade in.
   function viaFade(next) {
     var body = document.body;
-    if (!body.animate) { apply(next); return; }
-    fading = true;
-    body.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, easing: EASE }).onfinish = function () {
+    if (!body.animate || still.matches) { apply(next); return; }
+    var startOpacity = 1;
+    if (fadeAnim) {
+      startOpacity = parseFloat(getComputedStyle(body).opacity);
+      if (!isFinite(startOpacity)) startOpacity = 1;
+      fadeAnim.cancel();
+      fadeAnim = null;
+    }
+    var out = fadeAnim = body.animate([{ opacity: startOpacity }, { opacity: 0 }], { duration: 120, easing: EASE });
+    out.onfinish = function () {
+      if (fadeAnim !== out) return;
       apply(next);
-      body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: EASE }).onfinish = function () { fading = false; };
+      var back = fadeAnim = body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EASE });
+      back.onfinish = function () { if (fadeAnim === back) fadeAnim = null; };
     };
   }
 
-  // One tap on the tulip, or its key. `plain` asks for the short fade.
-  function toggle(plain) {
-    if (flight) { turnBack(plain); return; }
-    if (fading) return;
+  // One tap on the tulip, or its key. Keyboard switches immediately with no animation.
+  function toggle(instant) {
+    if (instant) {
+      var nextNow = flight ? !flight.next : !on;
+      if (flight) { flight.vt.skipTransition(); flight = null; delete root.dataset.tulip; }
+      if (fadeAnim) { fadeAnim.cancel(); fadeAnim = null; }
+      if (nextNow) warm(true);
+      apply(nextNow);
+      return;
+    }
+    if (flight) { turnBack(); return; }
     var next = !on;
     btn.setAttribute("aria-pressed", String(next)); // the tulip answers at once, whatever the page does next
     if (next) warm(true);
-    if (document.startViewTransition) change(next, plain, null); else viaFade(next);
+    if (document.startViewTransition) change(next, null); else viaFade(next);
   }
 
-  // A click with no pointer behind it (detail 0) came from the keyboard: the
-  // story's pills treat it the same way.
+  // A click with no pointer behind it (detail 0) came from the keyboard: switch at once.
   btn.addEventListener("click", function (e) { toggle(e.detail === 0); });
   // While the page is changing, the browser hands every tap to the root. One
   // that lands where the tulip is still counts, so the change can be turned back.

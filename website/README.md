@@ -89,8 +89,8 @@ is shown with recordings from the app. No build step.
   is a stem's green, the wallet's f and the felt mark are pink, the icon's
   grid is buds with its f in pink, and the experimental notice keeps its
   words without the white band. On the home page only,
-  `media/tulip-field.mp4` plays as a field under the title, never behind the
-  words or numbers below it.
+  `media/tulip-field.mp4` plays as a field behind the page under the title,
+  positioned out of flow so switching themes never shifts the layout.
   - Cells drawn as HTML elements get their shape from a mask in `styles.css`.
     Cells drawn in SVG are made with `window.feltCell` from `tulip.js`, which
     gives each one a rounded square, a bud or a bloom, and follows its class
@@ -98,10 +98,9 @@ is shown with recordings from the app. No build step.
   - The choice is kept in `localStorage` (`felt-theme`) for the next page and
     the next visit, and each page's head sets the class before first paint.
     `#tulip` opens a page in the theme.
-  - The other look opens out of the tulip in a soft circle (one view
-    transition) and a tap part way turns it back; the keyboard and Reduce
-    Motion get one short fade, and Reduce Motion shows the film's still. A
-    reader already past the title stays where they were reading.
+  - The other look opens out of the tulip in a circle (one view transition)
+    and a tap part way turns it back; keyboard toggling switches immediately,
+    and Reduce Motion gets one short fade and shows the film's still.
   - The recordings of the app are of its default look and stay as they are.
   - Nothing of the film is fetched until the tulip is reached for, or the
     theme is on.
