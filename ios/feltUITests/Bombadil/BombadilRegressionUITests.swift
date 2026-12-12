@@ -95,8 +95,11 @@ final class BombadilRegressionUITests: UITestBase {
         XCTAssertTrue(address.waitForExistence(timeout: 10))
         XCTAssertTrue(done.waitForExistence(timeout: 10))
 
-        // Tapping Done should dismiss payment face cleanly without hitting address
+        // Tapping Done should return to the wallet without hitting address,
+        // and reopening Receive should show the code and Copy action cleanly.
         tapWhenReady(done)
+        waitForSelectedTab("Wallet")
+        tapTab("Receive")
         let copy = app.buttons["receive-copy"]
         XCTAssertTrue(copy.waitForExistence(timeout: 5))
         let snapshot = BombadilSnapshotExtractor.capture(app: app)

@@ -110,8 +110,11 @@ class ReceiveJourneyTest {
             .awaitDescription("4,200 sats, received")
         assertEquals(4_200L, wallet.state.value.balance)
 
-        // Done goes back to a code, for an address that has not been paid.
+        // Done returns to Home; reopening Receive hands out a fresh address.
         robot.tapText("Done")
+            .awaitTag(UiTestTags.WalletScreen)
+            .tapTab(Routes.RECEIVE)
+            .awaitTag(UiTestTags.ReceiveScreen)
             .awaitText("Receive")
             .awaitDescription(shown(app.engine.address(1)))
             .assertTagDoesNotExist(UiTestTags.ReceivePayment)

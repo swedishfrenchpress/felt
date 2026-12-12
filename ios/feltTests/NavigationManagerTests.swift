@@ -87,4 +87,14 @@ final class NavigationManagerTests: XCTestCase {
         XCTAssertTrue(nav.showsVault)
         XCTAssertFalse(nav.showsHistory)
     }
+
+    func testOpenWalletReturnsToTheWalletHomeScreen() {
+        let nav = NavigationManager(selectedTab: .receive)
+        nav.showsHistory = true
+        nav.showsVault = true
+        nav.openWallet()
+        XCTAssertEqual(nav.selectedTab, .wallet)
+        XCTAssertFalse(nav.showsHistory)
+        XCTAssertFalse(nav.showsVault)
+    }
 }

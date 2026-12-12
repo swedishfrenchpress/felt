@@ -179,9 +179,9 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
 - When a payment to the shown address is seen on the network, the amount takes
   the QR's place with "Receiving Bitcoin", and under it the block confirmation
   card: the payment beside the newest blocks, with "Pending" until it is in
-  one, then "Received" (DESIGN.md, Block confirmation card). This is the
-  deposit takeover Cashu Me already has for on-chain deposits. After that, the
-  tab hands out a fresh address the next time it is opened.
+  one, then "Received" (DESIGN.md, Block confirmation card), with Done under
+  it. Done returns to the Wallet tab, and the Receive tab hands out a fresh
+  address the next time it is opened.
 
 ### Send tab
 

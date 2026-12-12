@@ -137,6 +137,7 @@ fun ReceiveScreen(
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     contentPadding: PaddingValues,
+    onDone: () -> Unit = {},
 ) {
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
@@ -151,7 +152,7 @@ fun ReceiveScreen(
     // The address this visit is showing. Held here, not read live: once it is
     // paid the wallet's next unused address moves on, and the tab must go on
     // showing the one the payment is arriving at.
-    var shown by remember(walletState.network) { mutableStateOf<ReceiveAddress?>(null) }
+    var shown by remember(walletState.network) { mutableStateOf(walletState.receiveAddress) }
     val nextUnused = walletState.receiveAddress
     LaunchedEffect(nextUnused, walletState.network) {
         if (shown == null) shown = nextUnused
@@ -168,14 +169,7 @@ fun ReceiveScreen(
     }
 
     val address = shown
-    // Done puts away the payment on show, by its transaction, as iOS's
-    // `dismissedPaymentID` does: the code comes back even while the wallet's
-    // next address is still the same one, and a later payment shows again.
-    var dismissedPayment by remember { mutableStateOf<String?>(null) }
-    val seenPayment = address?.let { receivedTransaction(walletState.transactions, it.address)?.id }
-    val payment = address
-        ?.takeIf { seenPayment == null || seenPayment != dismissedPayment }
-        ?.let { receivedPayment(walletState.transactions, it.address) }
+    val payment = address?.let { receivedPayment(walletState.transactions, it.address) }
     val takeover = payment != null
 
     // While the tab is on screen, ask about the shown address every ten
@@ -239,11 +233,6 @@ fun ReceiveScreen(
         requestingFaucet = false
         faucetError = null
         faucetFallbackReason = null
-    }
-    val startOver: () -> Unit = {
-        requestingFaucet = false
-        dismissedPayment = seenPayment
-        shown = walletManager.state.value.receiveAddress
     }
     LaunchedEffect(address?.address, walletState.network) {
         reading.stop()
@@ -568,7 +557,13 @@ fun ReceiveScreen(
                     label = "receive-actions",
                 ) { showsTakeover ->
                     if (showsTakeover) {
-                        PrimaryButton(text = "Done", onClick = startOver)
+                        PrimaryButton(
+                            text = "Done",
+                            onClick = {
+                                haptics.perform(WalletHaptic.Selection)
+                                onDone()
+                            },
+                        )
                     } else {
                         Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.default)) {
                             if (walletState.network == BitcoinNetwork.Signet) {

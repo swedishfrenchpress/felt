@@ -255,6 +255,7 @@ private fun NavGraphBuilder.tabDestinations(
             walletManager = container.walletManager,
             settingsManager = container.settingsManager,
             contentPadding = contentPadding,
+            onDone = { navController.navigateToTab(TopTab.Home) },
         )
     }
     composable(
