@@ -1624,9 +1624,9 @@ green and inverted-ink blocks, read the tulip stages here instead:
     stroke order and growing 1.3 times as before, so the check reads by shape
     as well as colour. The search's found nine open the same way. The
     "Confirmed" title keeps the confirmed-state green.
-  - **Send's empty state** is an empty bud with the Send arrow on its face at
-    55% ink, its stem and leaf grey, in the whole 140pt frame (a tulip is
-    narrower than a block). Nothing rises in it and nothing moves.
+  - **Send's empty state** is the same 116pt empty glass block in its 140pt
+    frame, with the Send arrow drawn in bud cells (`Tulip.cell`) at 55% ink on
+    10% cells. Nothing rises in it and nothing moves.
   - **The Scan block** keeps its square QR cells, since it must read as a QR;
     the colour that passes up through it is the bud's pink.
   - Left as they are: the Receive tab's QR (it has to scan), Espresso's mark
