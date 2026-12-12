@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.theme
 
 import android.app.Activity
+import android.graphics.drawable.ColorDrawable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
@@ -11,6 +12,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
@@ -72,6 +74,7 @@ fun CashuTheme(
     if (!view.isInEditMode) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
+            window.setBackgroundDrawable(ColorDrawable(colorScheme.background.toArgb()))
             val controller = WindowCompat.getInsetsController(window, view)
             val lightSurface = colorScheme.background.luminance() > 0.5f
             controller.isAppearanceLightStatusBars = lightSurface

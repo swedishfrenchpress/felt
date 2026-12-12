@@ -24,14 +24,15 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.CashuWallet">
 
-        <!-- Text size, bold text, display size and window resizes reach Compose
-             as a configuration update instead of recreating the activity, so an
-             open payment sheet keeps its step, draft and in-flight work (as iOS
-             does across Dynamic Type changes). Theme and locale still recreate:
-             system bar styling and amount formatting read them once. -->
+        <!-- Text size, bold text, display size, window resizes, and light/dark
+             uiMode reach Compose as a configuration update instead of recreating
+             the activity, so an open payment sheet keeps its step, draft and
+             in-flight work (as iOS does) and switching Appearance in Theme
+             settings never flashes or tears down the window. Locale still
+             recreates so amount formatting picks up the new locale. -->
         <activity
             android:name=".App.MainActivity"
-            android:configChanges="fontScale|fontWeightAdjustment|density|screenSize|smallestScreenSize|screenLayout"
+            android:configChanges="fontScale|fontWeightAdjustment|density|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"
