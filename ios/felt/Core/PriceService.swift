@@ -105,6 +105,9 @@ class PriceService: ObservableObject {
         do {
             let price = try await priceFetcher(request.currencyCode)
             guard isCurrent(request) else { return }
+            guard price.isFinite, price > 0 else {
+                throw PriceError.invalidData
+            }
 
             btcPriceUSD = price
             let updatedAt = now()
@@ -121,7 +124,6 @@ class PriceService: ObservableObject {
                 return
             }
             errorMessage = error.localizedDescription
-            print("Price fetch error: \(error)")
         }
     }
 
@@ -138,8 +140,21 @@ class PriceService: ObservableObject {
     }
 
     private func loadCachedPrice() {
-        btcPriceUSD = settingsStore.cachedPrice(currency: currencyCode) ?? 0
+        let cached = settingsStore.cachedPrice(currency: currencyCode)
+        if let cached, cached.isFinite, cached > 0 {
+            btcPriceUSD = cached
+        } else {
+            btcPriceUSD = 0
+        }
         lastUpdated = settingsStore.cachedPriceDate(currency: currencyCode)
+    }
+
+    static func decodeCoinbasePrice(_ data: Data) throws -> Double {
+        let priceResponse = try JSONDecoder().decode(CoinbasePriceResponse.self, from: data)
+        guard let price = Double(priceResponse.data.amount), price.isFinite, price > 0 else {
+            throw PriceError.invalidData
+        }
+        return price
     }
     
     /// Convert satoshis to selected fiat currency
@@ -206,25 +221,45 @@ private struct PriceRequest {
     let currencyCode: String
 }
 
+private let priceSession: URLSession = {
+    let config = URLSessionConfiguration.ephemeral
+    config.urlCache = nil
+    config.httpCookieStorage = nil
+    config.httpShouldSetCookies = false
+    return URLSession(configuration: config)
+}()
+
+private let maximumPriceResponseBytes = 64 * 1024
+
 private func fetchCoinbasePrice(currency: String) async throws -> Double {
     guard let url = URL(string: "https://api.coinbase.com/v2/prices/BTC-\(currency)/spot") else {
         throw PriceError.invalidURL
     }
 
-    let (data, response) = try await URLSession.shared.data(from: url)
+    var request = URLRequest(url: url, timeoutInterval: 15)
+    request.cachePolicy = .reloadIgnoringLocalCacheData
+    let (bytes, response) = try await priceSession.bytes(for: request)
 
     guard let httpResponse = response as? HTTPURLResponse,
           httpResponse.statusCode == 200 else {
         throw PriceError.invalidResponse
     }
-
-    let priceResponse = try JSONDecoder().decode(CoinbasePriceResponse.self, from: data)
-
-    guard let price = Double(priceResponse.data.amount) else {
-        throw PriceError.invalidData
+    guard response.expectedContentLength <= Int64(maximumPriceResponseBytes) else {
+        throw PriceError.invalidResponse
     }
 
-    return price
+    var data = Data()
+    if response.expectedContentLength > 0 {
+        data.reserveCapacity(Int(response.expectedContentLength))
+    }
+    for try await byte in bytes {
+        data.append(byte)
+        if data.count > maximumPriceResponseBytes {
+            throw PriceError.invalidResponse
+        }
+    }
+
+    return try await MainActor.run { try PriceService.decodeCoinbasePrice(data) }
 }
 
 // MARK: - Error Types

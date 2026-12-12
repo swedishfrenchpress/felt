@@ -107,6 +107,30 @@ final class PriceServiceTests: XCTestCase {
         XCTAssertNil(settings.cachedPriceDate(currency: "GBP"))
     }
 
+    func testCoinbasePriceRejectsNonFiniteOrNonPositiveAmounts() throws {
+        for bad in ["Infinity", "-Infinity", "NaN", "0", "-100", "abc"] {
+            let json = #"{"data":{"base":"BTC","currency":"USD","amount":"\#(bad)"}}"#
+            XCTAssertThrowsError(try PriceService.decodeCoinbasePrice(Data(json.utf8)), bad)
+        }
+        let valid = #"{"data":{"base":"BTC","currency":"USD","amount":"102500.75"}}"#
+        XCTAssertEqual(try PriceService.decodeCoinbasePrice(Data(valid.utf8)), 102_500.75, accuracy: 0.001)
+    }
+
+    func testFetcherReturningInfinityDoesNotOverwritePrice() async {
+        let settings = makeSettings(currency: "USD")
+        let service = PriceService(
+            settingsStore: settings,
+            priceFetcher: { _ in Double.infinity },
+            enableAutoRefresh: false
+        )
+
+        await service.fetchPrice()
+
+        XCTAssertEqual(service.btcPriceUSD, 0, accuracy: 0)
+        XCTAssertNil(settings.cachedPrice(currency: "USD"))
+        XCTAssertNotNil(service.errorMessage)
+    }
+
     private func makeSettings(currency: String) -> SettingsStore {
         let settings = SettingsStore(storage: InMemoryStorage())
         settings.priceEnabled = true

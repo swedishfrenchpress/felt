@@ -36,6 +36,17 @@ struct PreparedSend: Equatable, Identifiable, Sendable {
     let txid: String
 
     var total: UInt64 { amount + fee }
+
+    /// True when the fee is unusually high relative to the amount being sent
+    /// (more than 10% of the payment and at least 5,000 sat) or in absolute
+    /// terms (100,000 sat or more), so Review surfaces a clear caution.
+    var hasUnusuallyHighFee: Bool {
+        guard fee > 0 else { return false }
+        if fee >= 100_000 { return true }
+        guard amount > 0, fee >= 5_000 else { return false }
+        let (scaledFee, overflow) = fee.multipliedReportingOverflow(by: 10)
+        return overflow || scaledFee > amount
+    }
 }
 
 /// A coin the wallet paid to a script that is not its own, such as a vault.
@@ -354,20 +365,22 @@ actor WalletEngine {
         serverURL = Self.normalizedServerURL(url)
     }
 
-    /// True when `url` answers as an Esplora server for this wallet's chain.
+    /// True when `url` satisfies the transport policy and answers as an Esplora
+    /// server for this wallet's chain.
     func canConnect(to url: String) async -> Bool {
+        guard case .allowed(let normalized, _) = ServerURLPolicy.validate(url, network: network) else {
+            return false
+        }
         guard let turn = try? await takeTurn() else { return false }
         defer { endTurn(turn) }
-        let candidate = EsploraClient(url: Self.normalizedServerURL(url), proxy: nil, timeout: 10)
+        guard let ours = wallet?.checkpoints().first(where: { $0.height == 0 }) else { return false }
+        let candidate = EsploraClient(url: normalized, proxy: nil, timeout: 10)
         let answer = try? await Self.askServer { () -> BlockHash in
             let genesis = try candidate.getBlockHash(blockHeight: 0)
             _ = try candidate.getHeight()
             return genesis
         }
         guard let genesis = answer, session == turn else { return false }
-        // A server for another network would feed the wallet a chain it
-        // cannot connect to its own.
-        guard let ours = wallet?.checkpoints().first(where: { $0.height == 0 }) else { return true }
         return genesis == ours.hash
     }
 
@@ -678,7 +691,11 @@ actor WalletEngine {
         let activeClient = overrideURL == nil ? try requireClient() : nil
         let estimates: [UInt16: Double]
         do {
-            estimates = try await Self.fetchFeeEstimates(from: targetURL, fallbackClient: activeClient)
+            estimates = try await Self.fetchFeeEstimates(
+                from: targetURL,
+                network: network,
+                fallbackClient: activeClient
+            )
         } catch let error as WalletError {
             throw error
         } catch {
@@ -688,16 +705,44 @@ actor WalletEngine {
         return estimates
     }
 
+    /// Ephemeral session so Esplora queries never persist URL caches or cookies.
+    private static let httpSession: URLSession = {
+        let config = URLSessionConfiguration.ephemeral
+        config.urlCache = nil
+        config.httpCookieStorage = nil
+        config.httpShouldSetCookies = false
+        return URLSession(configuration: config)
+    }()
+
+    /// Maximum response size accepted from Esplora JSON endpoints so an
+    /// oversized payload cannot exhaust memory.
+    static let maximumHTTPResponseBytes = 2 * 1024 * 1024
+
     private static func fetch(_ url: URL) async throws -> (data: Data, statusCode: Int) {
         var request = URLRequest(url: url, timeoutInterval: 15)
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (bytes, response) = try await httpSession.bytes(for: request)
         guard let http = response as? HTTPURLResponse else { throw WalletError.serverUnreachable }
+        let limit = maximumHTTPResponseBytes
+        guard response.expectedContentLength <= Int64(limit) else {
+            throw URLError(.dataLengthExceedsMaximum)
+        }
+        var data = Data()
+        if response.expectedContentLength > 0 {
+            data.reserveCapacity(Int(response.expectedContentLength))
+        }
+        for try await byte in bytes {
+            data.append(byte)
+            if data.count > limit {
+                throw URLError(.dataLengthExceedsMaximum)
+            }
+        }
         return (data, http.statusCode)
     }
 
     private static func fetchFeeEstimates(
         from baseURL: String,
+        network: BitcoinNetwork,
         fallbackClient: EsploraClient?
     ) async throws -> [UInt16: Double] {
         guard let estimatesURL = URL(string: baseURL + "/fee-estimates") else {
@@ -707,8 +752,11 @@ actor WalletEngine {
         do {
             response = try await fetch(estimatesURL)
         } catch let error as URLError where error.code == .appTransportSecurityRequiresSecureConnection {
-            // Plain http to a custom server that ATS blocks: BDK's native
-            // client is not subject to ATS.
+            // Plain HTTP fallback via BDK's client is restricted to hosts that
+            // satisfy the local/private-network or Regtest transport policy.
+            guard ServerURLPolicy.allowsPlainHTTP(baseURL, network: network) else {
+                throw error
+            }
             let client = fallbackClient ?? makeClient(url: baseURL)
             return try await askServer { try client.getFeeEstimates() }
         }

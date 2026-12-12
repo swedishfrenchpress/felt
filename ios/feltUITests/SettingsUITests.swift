@@ -208,6 +208,32 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.buttons["settings-server"].label.contains("Default"))
     }
 
+    /// Public plain-HTTP servers are refused with a clear HTTPS message, and
+    /// the top-right help button opens the Custom server explanation sheet.
+    func testServerScreenRefusesPublicHTTPAndOpensInfoSheet() {
+        navigateToSettings()
+        tapWhenReady(app.buttons["settings-server"])
+
+        let infoButton = app.buttons["server-info-button"]
+        XCTAssertTrue(infoButton.waitForExistence(timeout: 5))
+        tapWhenReady(infoButton)
+        XCTAssertTrue(app.staticTexts["Custom server"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Public servers"].exists)
+        dismissSheet()
+
+        let field = app.textFields["server-url-field"]
+        focusTextField(field)
+        let current = field.value as? String ?? ""
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
+        field.typeText("http://example.com/api")
+        tapWhenReady(app.buttons["server-save"], timeout: 10)
+        XCTAssertTrue(
+            app.staticTexts["Public servers must use https://. Plain http:// is only allowed on your local network."]
+                .waitForExistence(timeout: 10),
+            "Public plain HTTP server must explain that https:// is required"
+        )
+    }
+
     func testThemeChoicePersistsAcrossRelaunch() {
         navigateToSettings()
         let theme = app.buttons["settings-theme"]

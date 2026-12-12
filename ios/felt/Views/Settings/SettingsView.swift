@@ -403,6 +403,8 @@ struct RowMarkView: View {
 /// checked before it is saved, and "Use default" restores the network's own.
 struct ServerSettingsView: View {
     static let unreachableMessage = "Couldn't connect to this server"
+    static let httpsRequiredMessage = "Public servers must use https://. Plain http:// is only allowed on your local network."
+    static let localHTTPNotice = "Using plain HTTP on your local network."
 
     @EnvironmentObject var walletManager: WalletManager
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -411,7 +413,12 @@ struct ServerSettingsView: View {
     @State private var isChecking = false
     @State private var errorMessage: String?
     @State private var didSave = false
+    @State private var showServerInfo = false
     @FocusState private var fieldFocused: Bool
+
+    private var isUsingLocalHTTP: Bool {
+        ServerURLPolicy.isLocalHTTP(walletManager.serverURL, network: walletManager.network)
+    }
 
     private var trimmedInput: String {
         WalletEngine.normalizedServerURL(urlInput)
@@ -502,6 +509,10 @@ struct ServerSettingsView: View {
                         InlineNotice(message: errorMessage, severity: .error)
                             .transition(.opacity)
                             .accessibilityIdentifier("server-error")
+                    } else if isUsingLocalHTTP {
+                        InlineNotice(message: Self.localHTTPNotice, severity: .info)
+                            .transition(.opacity)
+                            .accessibilityIdentifier("server-local-http-note")
                     }
                 }
                 .padding(.horizontal, 6)
@@ -537,6 +548,27 @@ struct ServerSettingsView: View {
         .screenTitle("Server")
         .bareBackButton()
         .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    HapticFeedback.selection()
+                    fieldFocused = false
+                    showServerInfo = true
+                } label: {
+                    Image(systemName: "questionmark.circle")
+                        .font(.body)
+                        .foregroundStyle(.secondary)
+                        .toolbarIconTapTarget()
+                }
+                .accessibilityLabel("About custom servers")
+                .accessibilityIdentifier("server-info-button")
+            }
+            .withoutSharedBackground()
+        }
+        .backdropSheet(isPresented: $showServerInfo) {
+            ServerInfoSheet()
+        }
+        .bottomSheetBackdropHost()
         .accessibilityIdentifier("server-screen")
         .animation(reduceMotion ? nil : FeltMotion.flip, value: errorMessage)
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: didSave)
@@ -556,12 +588,16 @@ struct ServerSettingsView: View {
         errorMessage = nil
         let candidate = trimmedInput
         Task { @MainActor in
-            let connected = await walletManager.setServer(url: candidate)
+            let result = await walletManager.setServer(url: candidate)
             isChecking = false
-            if connected {
+            switch result {
+            case .saved:
                 HapticFeedback.notification(.success)
                 didSave = true
-            } else {
+            case .requiresHTTPS:
+                HapticFeedback.notification(.error)
+                errorMessage = Self.httpsRequiredMessage
+            case .unreachable:
                 HapticFeedback.notification(.error)
                 errorMessage = Self.unreachableMessage
             }
