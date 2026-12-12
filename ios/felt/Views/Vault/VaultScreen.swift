@@ -126,6 +126,6 @@ struct VaultScreen: View {
     /// wallet already has.
     private func moveIn() {
         guard let address = vault.addressForMovingIn() else { return }
-        navigationManager.deliver(BitcoinRequest(address: address, amountSats: nil))
+        navigationManager.deliver(BitcoinRequest(address: address, amountSats: nil), returningToVault: true)
     }
 }

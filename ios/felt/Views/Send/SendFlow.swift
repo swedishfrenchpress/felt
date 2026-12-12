@@ -35,6 +35,13 @@ final class SendFlow: ObservableObject {
     @Published private(set) var step: Step = .landing
     /// Where the payment goes, once known.
     @Published private(set) var destination: BitcoinRequest?
+    /// Whether Back from the keypad returns to the vault instead of the
+    /// scanner window (the payment started from Move bitcoin in).
+    @Published private(set) var returnsToVault = false
+    /// Whether turning between the scanner window and the payment page plays
+    /// the carry choreography. False for destinations handed in from outside
+    /// the Send tab (Move bitcoin in, a `bitcoin:` link), which land at once.
+    @Published private(set) var animatesPageTurn = true
     @Published private(set) var amountString = ""
     /// The amount is everything spendable, set by Max. The fee comes out of it.
     @Published private(set) var isUsingMax = false
@@ -160,14 +167,16 @@ final class SendFlow: ObservableObject {
     }
 
     /// Takes a destination. Read on the tab, it is held under its code for a
-    /// beat first; handed in from outside (a scan on the Wallet tab, a link),
-    /// the page turns at once.
-    func take(_ request: BitcoinRequest, holding: Bool) {
+    /// beat first; handed in from outside (a scan on the Wallet tab, a link,
+    /// the vault), the page turns at once.
+    func take(_ request: BitcoinRequest, holding: Bool, returningToVault: Bool = false) {
         guard !hasCommitted else { return }
         refusalTask?.cancel()
         refusal = nil
         turnTask?.cancel()
         destination = request
+        self.returnsToVault = returningToVault
+        animatesPageTurn = holding
         dropPrepared()
         if let sats = request.amountSats {
             // A link that names its amount is paid for that amount.
@@ -333,12 +342,24 @@ final class SendFlow: ObservableObject {
 
     // MARK: Back
 
-    /// One screen back: from the review to the keypad, from the keypad to the window.
-    func back() {
+    /// One screen back: from the review to the keypad, from the keypad to the
+    /// window — or back to the vault when the payment started from there.
+    /// Returns `true` when the caller should return to the vault screen.
+    @discardableResult
+    func back() -> Bool {
         switch step {
-        case .review: step = .amount
-        case .amount: changeRecipient()
-        default: break
+        case .review:
+            step = .amount
+            return false
+        case .amount:
+            if returnsToVault {
+                reset()
+                return true
+            }
+            changeRecipient()
+            return false
+        default:
+            return false
         }
     }
 
@@ -349,6 +370,8 @@ final class SendFlow: ObservableObject {
         if !prepared.isEmpty { wallet?.discardPreparedSends() }
         dropPrepared()
         destination = nil
+        returnsToVault = false
+        animatesPageTurn = true
         step = .landing
     }
 
@@ -361,6 +384,8 @@ final class SendFlow: ObservableObject {
         if !prepared.isEmpty { wallet?.discardPreparedSends() }
         step = .landing
         destination = nil
+        returnsToVault = false
+        animatesPageTurn = true
         amountString = ""
         isUsingMax = false
         requestedSats = nil

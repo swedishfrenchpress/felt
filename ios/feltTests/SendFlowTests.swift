@@ -26,6 +26,7 @@ final class SendFlowTests: XCTestCase {
         XCTAssertEqual(flow.destination?.address, address)
         XCTAssertTrue(flow.isPaying)
         XCTAssertTrue(flow.canGoBack)
+        XCTAssertFalse(flow.animatesPageTurn, "external handoffs land at once without replaying the scanner carry")
     }
 
     func testAnAddressReadOnTheTabIsHeldUnderItsCodeFirst() {
@@ -35,6 +36,7 @@ final class SendFlowTests: XCTestCase {
         XCTAssertNotNil(flow.readAt)
         XCTAssertFalse(flow.isPaying)
         XCTAssertFalse(flow.canGoBack)
+        XCTAssertTrue(flow.animatesPageTurn)
     }
 
     func testATapDuringTheHoldTurnsThePageAtOnce() {
@@ -85,12 +87,42 @@ final class SendFlowTests: XCTestCase {
     func testBackGoesOneScreenAtATime() {
         let flow = SendFlow()
         flow.take(link(25_000), holding: false)
-        flow.back()
+        XCTAssertFalse(flow.back())
         XCTAssertEqual(flow.step, .amount, "from the review, back is the keypad")
         XCTAssertEqual(flow.enteredSats(balance: balance), 25_000, "with the amount as it was")
-        flow.back()
+        XCTAssertFalse(flow.back())
         XCTAssertEqual(flow.step, .landing, "and from the keypad, the window")
         XCTAssertNil(flow.destination)
+    }
+
+    func testBackFromVaultMoveInReturnsToTheVaultAndClearsTheTab() {
+        let flow = SendFlow()
+        flow.take(plain(), holding: false, returningToVault: true)
+        XCTAssertEqual(flow.step, .amount)
+        XCTAssertTrue(flow.returnsToVault)
+        flow.type("25000")
+        flow.continueToReview(balance: balance)
+        XCTAssertEqual(flow.step, .review)
+
+        XCTAssertFalse(flow.back(), "from the review, back still goes to the keypad first")
+        XCTAssertEqual(flow.step, .amount)
+        XCTAssertTrue(flow.returnsToVault)
+
+        XCTAssertTrue(flow.back(), "from the keypad, back returns to the vault")
+        XCTAssertEqual(flow.step, .landing)
+        XCTAssertNil(flow.destination)
+        XCTAssertEqual(flow.enteredSats(balance: balance), 0)
+        XCTAssertFalse(flow.returnsToVault)
+    }
+
+    func testAnotherRequestClearsReturningToVault() {
+        let flow = SendFlow()
+        flow.take(plain(), holding: false, returningToVault: true)
+        XCTAssertTrue(flow.returnsToVault)
+        flow.take(plain(), holding: false)
+        XCTAssertFalse(flow.returnsToVault)
+        XCTAssertFalse(flow.back(), "a normal request returns to the window, not the vault")
+        XCTAssertEqual(flow.step, .landing)
     }
 
     func testChangingTheRecipientKeepsTheAmount() {

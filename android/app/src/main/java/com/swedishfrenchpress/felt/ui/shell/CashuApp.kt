@@ -370,10 +370,10 @@ private fun AuthenticatedShell(container: AppContainer) {
      * the beat a read address is held for; when it names an amount as well,
      * the next page is the review.
      */
-    val acceptRequest: (BitcoinRequest) -> Unit = { request ->
+    val acceptRequest: (BitcoinRequest, Boolean) -> Unit = { request, returningToVault ->
         // A payment that has gone is done with: the new one starts clean.
         if (sendFlow.hasCommitted && sendFlow.step != SendFlow.Step.Sending) sendFlow.reset()
-        sendFlow.take(request, holding = false)
+        sendFlow.take(request, holding = false, returningToVault = returningToVault)
         navController.navigateToTab(TopTab.Send)
     }
 
@@ -475,7 +475,7 @@ private fun AuthenticatedShell(container: AppContainer) {
         if (!idle) return@LaunchedEffect
         container.navigationManager.consumeDeepLink()
         when (val parsed = BitcoinRequestParser.parse(deepLink, walletState.network)) {
-            is BitcoinRequestParse.Valid -> acceptRequest(parsed.request)
+            is BitcoinRequestParse.Valid -> acceptRequest(parsed.request, false)
             else -> parsed.message?.let { message ->
                 scope.launch { container.snackbarHostState.showSnackbar(message) }
             }
@@ -508,10 +508,14 @@ private fun AuthenticatedShell(container: AppContainer) {
                     paidTheVault -> navController.navigate(Routes.VAULT) { launchSingleTop = true }
                 }
             },
+            onReturnToVault = {
+                navController.navigateToTab(TopTab.Home)
+                navController.navigate(Routes.VAULT) { launchSingleTop = true }
+            },
             // Moving in is an ordinary payment to the vault's address, so it
             // uses the Send tab: the amount, the review and the fee are the
             // ones the wallet already has.
-            onMoveIntoVault = { address -> acceptRequest(BitcoinRequest(address = address)) },
+            onMoveIntoVault = { address -> acceptRequest(BitcoinRequest(address = address), true) },
             homeArrival = homeArrival,
             onReceiptSheetChanged = { receiptSheetOpen = it },
             navController = navController,

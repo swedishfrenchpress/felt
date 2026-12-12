@@ -225,10 +225,10 @@ struct SendView: View {
             flow.balanceChanged(balance)
         }
         .onChange(of: navigationManager.incomingRequest, initial: true) { _, request in
-            guard request != nil, let request = navigationManager.consumeIncomingRequest() else { return }
+            guard request != nil, let incoming = navigationManager.consumeIncomingRequest() else { return }
             // A payment that has gone is done with: the new one starts clean.
             if flow.hasCommitted, flow.step != .sending { flow.reset() }
-            flow.take(request, holding: false)
+            flow.take(incoming.request, holding: false, returningToVault: incoming.returnsToVault)
         }
         .onChange(of: wantsCamera, initial: true) { _, wants in
             if wants { refreshCameraAuthorization() }
@@ -265,17 +265,23 @@ struct SendView: View {
         ZStack(alignment: .top) {
             ZStack {
                 if flow.isPaying {
-                    // It waits for the address to pass before it shows
-                    // (`FeltMotion.payFaceIn`), and leaves as any face does.
+                    // When the address was read on the tab, wait for the mark
+                    // to clear the amount (`FeltMotion.payFaceIn`). External
+                    // handoffs (`!flow.animatesPageTurn`) land at once.
                     payFace.transition(.asymmetric(
-                        insertion: .opacity.animation(FeltMotion.payFaceIn),
+                        insertion: flow.animatesPageTurn
+                            ? .opacity.animation(FeltMotion.payFaceIn)
+                            : .identity,
                         removal: SharedAxis.fadeThroughOut
                     ))
                 } else {
                     landingFace.transition(SharedAxis.fadeThrough)
                 }
             }
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.isPaying)
+            .animation(
+                !flow.animatesPageTurn ? nil : (reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow),
+                value: flow.isPaying
+            )
 
             recipientUnit
 
@@ -334,7 +340,7 @@ struct SendView: View {
             }
             .opacity(recipientPressed ? 0.5 : 1)
             .accessibilityHidden(recipientIsButton || paying)
-            .animation(reduceMotion ? nil : FeltMotion.markCarry, value: paying)
+            .animation((reduceMotion || !flow.animatesPageTurn) ? nil : FeltMotion.markCarry, value: paying)
             .animation(reduceMotion ? nil : FeltMotion.press(isPressed: recipientPressed), value: recipientPressed)
             // What VoiceOver is given is laid over the block, so the block
             // under it keeps its identity through the journey.
@@ -367,7 +373,7 @@ struct SendView: View {
             .id(reduceMotion ? (paying ? "mark" : "window") : "unit")
             .transition(.opacity)
         }
-        .animation(reduceMotion ? FeltMotion.reducedFade : nil, value: flow.isPaying)
+        .animation((reduceMotion && flow.animatesPageTurn) ? FeltMotion.reducedFade : nil, value: flow.isPaying)
     }
 
     /// With the camera turned off, the window opens Settings. Otherwise the
@@ -413,12 +419,15 @@ struct SendView: View {
                 // as it arrives, on the staged fade every face here uses.
                 // In sight the whole way it was seen crossing the block's
                 // corner. Reduce Motion: it does not travel, so it does not dip.
-                .phaseAnimator([false, true], trigger: reduceMotion ? false : flow.isPaying) { words, hidden in
+                .phaseAnimator(
+                    [false, true],
+                    trigger: (reduceMotion || !flow.animatesPageTurn) ? false : flow.isPaying
+                ) { words, hidden in
                     words.opacity(hidden ? 0 : 1)
                 } animation: { hidden in
                     hidden ? SharedAxis.stagedOut : SharedAxis.stagedIn
                 }
-                .transition(SharedAxis.fadeThrough)
+                .transition(flow.animatesPageTurn ? SharedAxis.fadeThrough : .identity)
             } else {
                 let words = landingWords
                 Text(words.text)
@@ -428,7 +437,7 @@ struct SendView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 32)
                     .id(words.text)
-                    .transition(SharedAxis.fadeThrough)
+                    .transition(flow.animatesPageTurn ? SharedAxis.fadeThrough : .identity)
                     .accessibilityIdentifier(words.isCaution ? "send-refusal" : "send-hint")
             }
         }
@@ -436,7 +445,10 @@ struct SendView: View {
         // the one the address travels on. It is the carry's: on a slower one
         // the address trailed the block and was still crossing the amount
         // when the amount showed. The words trading places keep their own fades.
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.markCarry, value: flow.step)
+        .animation(
+            !flow.animatesPageTurn ? nil : (reduceMotion ? FeltMotion.reducedFade : FeltMotion.markCarry),
+            value: flow.step
+        )
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: flow.refusal)
         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
     }
@@ -825,14 +837,19 @@ struct SendView: View {
 
     private func back() {
         HapticFeedback.selection()
-        flow.back()
+        if flow.back() {
+            navigationManager.openVault()
+        }
     }
 
-    /// Done: clear the tab, and return to the wallet.
+    /// Done: clear the tab, and return to the wallet (or the vault it paid).
     private func finish(showingHistory: Bool) {
+        let paidTheVault = flow.destination.map { vault.isVault($0.address) } ?? false
         flow.reset()
         if showingHistory {
             navigationManager.openHistory()
+        } else if paidTheVault {
+            navigationManager.openVault()
         } else {
             navigationManager.selectedTab = .wallet
         }
