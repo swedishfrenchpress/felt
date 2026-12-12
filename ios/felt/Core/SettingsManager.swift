@@ -164,7 +164,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     var summary: String {
         switch self {
         case .blocks: "Glass blocks that fill as a payment waits, and the vault’s grid."
-        case .tulip: "Buds that bloom when your bitcoin lands, on a print of archive tulips."
+        case .tulip: "Buds that bloom when your bitcoin lands."
         }
     }
 }
