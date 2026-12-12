@@ -587,6 +587,14 @@ final class SettingsUITests: UITestBase {
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup seed phrase")).firstMatch)
         tapWhenReady(app.buttons["Reveal Recovery Phrase"])
         XCTAssertTrue(app.buttons["Copy Recovery Phrase"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Copy Recovery Phrase"])
+        dismissSheet()
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Restore")).firstMatch)
+        tapWhenReady(app.buttons["Paste seed phrase"], timeout: 10)
+        XCTAssertTrue(
+            app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5),
+            "Copying the revealed recovery phrase should place all 12 words on the clipboard"
+        )
         relaunchPreservingWallet()
         navigateToSettings()
         tapWhenReady(app.buttons["Backup & Restore"])

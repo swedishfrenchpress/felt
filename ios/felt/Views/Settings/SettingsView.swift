@@ -1056,18 +1056,29 @@ struct BackupView: View {
                 .frame(maxHeight: 260)
                 // The words settle in where they will stay, as the sheet
                 // grows to hold them; they do not travel up from its edge.
-                .transition(.opacity.combined(with: .offset(y: 8)))
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 8)))
             }
 
-            Button(showWords ? "Copy Recovery Phrase" : "Reveal Recovery Phrase") {
+            Button {
                 if showWords {
                     copyToClipboard()
                 } else {
                     revealWords()
                 }
+            } label: {
+                ZStack {
+                    Text("Reveal Recovery Phrase")
+                        .blur(radius: showWords && !reduceMotion ? 2 : 0)
+                        .opacity(showWords ? 0 : 1)
+                        .animation(labelAnimation(leaving: showWords), value: showWords)
+                    Text("Copy Recovery Phrase")
+                        .blur(radius: !showWords && !reduceMotion ? 2 : 0)
+                        .opacity(showWords ? 1 : 0)
+                        .animation(labelAnimation(leaving: !showWords), value: showWords)
+                }
             }
             .flatSheetSecondaryButton()
-            .contentTransition(.opacity)
+            .accessibilityLabel(showWords ? "Copy Recovery Phrase" : "Reveal Recovery Phrase")
             .accessibilityIdentifier("backup-reveal")
         }
         .padding(.horizontal, 24)
@@ -1083,14 +1094,19 @@ struct BackupView: View {
         .presentationDragIndicator(.visible)
         .flatBottomSheetSurface()
         // The sheet's own resize (`stepResize`) runs on `reflow`: the words
-        // and the sheet move as one.
-        .animation(reduceMotion ? nil : FeltMotion.reflow, value: showWords)
+        // and the sheet move as one. Under Reduce Motion, keep a gentle fade.
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.reflow, value: showWords)
         .sensitiveScreenPrivacy()
         .onChange(of: scenePhase) { _, phase in
             if phase != .active, !AppLockManager.shared.isAuthenticating {
                 showWords = false
             }
         }
+    }
+
+    private func labelAnimation(leaving: Bool) -> Animation {
+        if reduceMotion { return FeltMotion.reducedFade }
+        return leaving ? FeltMotion.labelOut : FeltMotion.labelIn
     }
 
     /// Revealing always requires authentication, regardless of the App Lock setting.
@@ -1102,14 +1118,14 @@ struct BackupView: View {
         }
     }
 
+    /// Copies the already-revealed phrase without prompting a second time;
+    /// leaving the app hides the words again so the next reveal re-authenticates.
     private func copyToClipboard() {
-        Task {
-            guard await AppLockManager.shared.authenticate(reason: "Copy your seed phrase") else { return }
-            let words = walletManager.getMnemonicWords().joined(separator: " ")
-            SeedPhrase.copyToClipboard(words)
-            HapticFeedback.notification(.success)
-            ConfirmationToast.show("Copied recovery phrase")
-        }
+        let words = walletManager.getMnemonicWords().joined(separator: " ")
+        guard !words.isEmpty else { return }
+        SeedPhrase.copyToClipboard(words)
+        HapticFeedback.notification(.success)
+        ConfirmationToast.show("Copied recovery phrase")
     }
 }
 

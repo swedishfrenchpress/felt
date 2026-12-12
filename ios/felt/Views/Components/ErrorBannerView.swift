@@ -595,41 +595,52 @@ private final class ConfirmationToastPresenter: ObservableObject {
 
     @Published private(set) var toast: ConfirmationToastMessage?
 
+    private var showTask: Task<Void, Never>?
     private var dismissTask: Task<Void, Never>?
     private var overlayWindow: ConfirmationToastWindow?
 
     private init() {}
 
     func show(_ message: String) {
-        ensureOverlayWindow()
+        let createdWindow = ensureOverlayWindow()
+        showTask?.cancel()
         dismissTask?.cancel()
 
-        // Reduce Motion: the toast fades in and out where it stands.
-        let animation: Animation = UIAccessibility.isReduceMotionEnabled
-            ? FeltMotion.reducedFade
-            : FeltMotion.toastEnter
-        withAnimation(animation) {
-            toast = ConfirmationToastMessage(text: message)
+        if createdWindow && !IntegrationTestConfig.shouldDisableAnimations {
+            // Let the freshly-created overlay window commit one empty frame
+            // before inserting the toast so the first show animates in cleanly.
+            overlayWindow?.layoutIfNeeded()
+            CATransaction.flush()
+            showTask = Task { @MainActor [weak self] in
+                guard !Task.isCancelled, let self else { return }
+                self.present(message)
+            }
+        } else {
+            present(message)
         }
+    }
+
+    private func present(_ message: String) {
+        toast = ConfirmationToastMessage(text: message)
         AccessibilityNotification.Announcement(message).post()
 
         dismissTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(2.2))
             guard !Task.isCancelled, let self else { return }
-            withAnimation(UIAccessibility.isReduceMotionEnabled ? FeltMotion.reducedFade : FeltMotion.toastExit) {
-                self.toast = nil
-            }
+            self.toast = nil
         }
     }
 
-    private func ensureOverlayWindow() {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
-        else { return }
+    /// Returns `true` when a new overlay window was created on this call.
+    @discardableResult
+    private func ensureOverlayWindow() -> Bool {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let windowScene = scenes.first(where: { $0.activationState == .foregroundActive })
+            ?? scenes.first(where: { $0.activationState == .foregroundInactive })
+        else { return false }
 
         if overlayWindow?.windowScene === windowScene {
-            return
+            return false
         }
 
         overlayWindow?.isHidden = true
@@ -645,6 +656,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         window.rootViewController = hostingController
         window.isHidden = false
         overlayWindow = window
+        return true
     }
 }
 
@@ -658,6 +670,7 @@ private final class ConfirmationToastWindow: UIWindow {
 
 private struct ConfirmationToastOverlay: View {
     @ObservedObject var presenter: ConfirmationToastPresenter
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -668,7 +681,7 @@ private struct ConfirmationToastOverlay: View {
                     .padding(.horizontal, 24)
                     .padding(.top, 8)
                     .transition(
-                        UIAccessibility.isReduceMotionEnabled
+                        reduceMotion
                             ? .opacity
                             : .asymmetric(
                                 insertion: .move(edge: .top).combined(with: .opacity),
@@ -679,6 +692,12 @@ private struct ConfirmationToastOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .safeAreaPadding(.top, 8)
+        .animation(
+            presenter.toast == nil
+                ? FeltMotion.toastExit
+                : (reduceMotion ? FeltMotion.reducedFade : FeltMotion.toastEnter),
+            value: presenter.toast
+        )
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

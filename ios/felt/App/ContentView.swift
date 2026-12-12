@@ -5,6 +5,7 @@ struct ContentView: View {
     @EnvironmentObject var walletManager: WalletManager
     @EnvironmentObject var navigationManager: NavigationManager
     @ObservedObject private var appLock = AppLockManager.shared
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The onboarding→wallet handoff. Owned here — above the root gate —
     /// so the curtain survives the onboarding teardown it conceals.
     @StateObject private var handoff = OnboardingHandoffCoordinator()
@@ -41,7 +42,9 @@ struct ContentView: View {
         // (`completeOnboarding` flips the flag with no `withAnimation`, so
         // this value-scoped modifier is the only animator of the swap.)
         .animation(
-            handoff.session == nil ? .easeInOut(duration: 0.35) : nil,
+            handoff.session == nil
+                ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.rootSwap)
+                : nil,
             value: walletManager.needsOnboarding
         )
         .onChange(of: walletManager.shellGeneration) {

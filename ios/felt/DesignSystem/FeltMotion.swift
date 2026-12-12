@@ -56,6 +56,10 @@ enum FeltMotion {
     /// An onboarding or restore step giving way to the next.
     static let stepSwap: Animation = .easeInOut(duration: 0.28)
 
+    /// Root shell swapping between onboarding and the wallet when no handoff
+    /// curtain is running: strong ease-out, under 300 ms.
+    static let rootSwap: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.25)
+
     /// What a moving change collapses to under Reduce Motion.
     static let reducedFade: Animation = .easeOut(duration: 0.2)
 
