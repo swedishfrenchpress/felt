@@ -464,4 +464,30 @@ final class BlockConfirmationTests: XCTestCase {
             }
         }
     }
+
+    /// The open padlock on an empty vault tulip sits centered on the bud's axis
+    /// and stays inside the bud's silhouette, matching the locked vault bud.
+    func testTulipOpenPadlockIsCenteredInsideBud() {
+        let rect = CGRect(x: 0, y: 0, width: 64, height: 64)
+        let bud = Tulip.Bud().path(in: rect)
+        let body = Tulip.LockBody(open: true).path(in: rect).boundingRect
+        let shackle = Tulip.Shackle(open: true).path(in: rect).boundingRect
+
+        XCTAssertEqual(body.midX, rect.midX, accuracy: 0.01)
+        XCTAssertEqual(shackle.midX, rect.midX, accuracy: 0.01)
+
+        // All four corners of the body and the shackle's arch stay inside the bud.
+        let samplePoints = [
+            CGPoint(x: body.minX, y: body.minY),
+            CGPoint(x: body.maxX, y: body.minY),
+            CGPoint(x: body.minX, y: body.maxY),
+            CGPoint(x: body.maxX, y: body.maxY),
+            CGPoint(x: shackle.midX, y: shackle.minY),
+            CGPoint(x: shackle.minX, y: shackle.midY),
+            CGPoint(x: shackle.maxX, y: shackle.midY),
+        ]
+        for point in samplePoints {
+            XCTAssertTrue(bud.contains(point), "open padlock point \(point) falls outside bud")
+        }
+    }
 }

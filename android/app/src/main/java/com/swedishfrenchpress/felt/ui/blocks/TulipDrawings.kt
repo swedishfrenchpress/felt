@@ -114,21 +114,28 @@ internal object Tulip {
 
     fun petalPath(rect: Rect, side: PetalSide): Path = scaledPath(rect) { p, tx, ty -> p.addPetal(side, tx, ty) }
 
-    fun shacklePath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
-        p.moveTo(tx(29f), ty(28f))
-        p.lineTo(tx(29f), ty(25.5f))
-        p.cubicTo(tx(29f), ty(21.5f), tx(35f), ty(21.5f), tx(35f), ty(25.5f))
-        p.lineTo(tx(35f), ty(28f))
+    fun shacklePath(rect: Rect, open: Boolean = false): Path = scaledPath(rect) { p, tx, ty ->
+        if (open) {
+            p.moveTo(tx(29f), ty(28.5f))
+            p.lineTo(tx(29f), ty(24f))
+            p.cubicTo(tx(29f), ty(20f), tx(35f), ty(20f), tx(35f), ty(24f))
+        } else {
+            p.moveTo(tx(29f), ty(28f))
+            p.lineTo(tx(29f), ty(25.5f))
+            p.cubicTo(tx(29f), ty(21.5f), tx(35f), ty(21.5f), tx(35f), ty(25.5f))
+            p.lineTo(tx(35f), ty(28f))
+        }
     }
 
-    fun lockBodyPath(rect: Rect): Path = scaledPath(rect) { p, tx, ty ->
+    fun lockBodyPath(rect: Rect, open: Boolean = false): Path = scaledPath(rect) { p, tx, ty ->
         val s = minOf(rect.width, rect.height) / BOX
+        val top = if (open) 28f else 27.5f
         p.addRoundRect(
             RoundRect(
                 left = tx(26.75f),
-                top = ty(27.5f),
+                top = ty(top),
                 right = tx(26.75f + 10.5f),
-                bottom = ty(27.5f + 8.5f),
+                bottom = ty(top + 8.5f),
                 cornerRadius = CornerRadius(2f * s, 2f * s),
             ),
         )
