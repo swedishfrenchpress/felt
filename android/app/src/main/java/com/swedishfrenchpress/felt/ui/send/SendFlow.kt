@@ -119,6 +119,10 @@ internal class SendFlow(
     var destination by mutableStateOf<BitcoinRequest?>(null)
         private set
 
+    /** Whether Back from the keypad returns to the vault instead of the scanner window. */
+    var returnsToVault by mutableStateOf(false)
+        private set
+
     /** The keypad's raw entry, in bitcoin or fiat as [entryContext] has it. */
     var amountRaw by mutableStateOf("")
         private set
@@ -250,12 +254,13 @@ internal class SendFlow(
      * beat first; handed in from outside (a link, the vault), the page turns
      * at once.
      */
-    fun take(request: BitcoinRequest, holding: Boolean) {
+    fun take(request: BitcoinRequest, holding: Boolean, returningToVault: Boolean = false) {
         if (hasCommitted) return
         refusalJob?.cancel()
         refusal = null
         turnJob?.cancel()
         destination = request
+        this.returnsToVault = returningToVault
         dropPrepared()
         request.amountSats?.let { sats ->
             // A link that names its amount is paid for that amount.
@@ -439,13 +444,26 @@ internal class SendFlow(
 
     // region Back
 
-    /** One screen back: from the review to the keypad, from the keypad to the window. */
-    fun back() {
-        when (step) {
-            Step.Review -> step = Step.Amount
-            Step.Amount -> changeRecipient()
-            else -> Unit
+    /**
+     * One screen back: from the review to the keypad, from the keypad to the
+     * window — or back to the vault when the payment started from there.
+     * Returns `true` when the caller should return to the vault screen.
+     */
+    fun back(): Boolean = when (step) {
+        Step.Review -> {
+            step = Step.Amount
+            false
         }
+        Step.Amount -> {
+            if (returnsToVault) {
+                reset()
+                true
+            } else {
+                changeRecipient()
+                false
+            }
+        }
+        else -> false
     }
 
     /** Back to the window for another address. The amount is kept for it. */
@@ -454,6 +472,7 @@ internal class SendFlow(
         turnJob?.cancel()
         dropPrepared()
         destination = null
+        returnsToVault = false
         step = Step.Landing
     }
 
@@ -466,6 +485,7 @@ internal class SendFlow(
         canCommit = false
         step = Step.Landing
         destination = null
+        returnsToVault = false
         amountRaw = ""
         isUsingMax = false
         requestedSats = null

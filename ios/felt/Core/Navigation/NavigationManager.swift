@@ -7,10 +7,18 @@ enum AppTab: String, Hashable, CaseIterable {
     case send
 }
 
+/// A destination handed to the Send tab from outside it, and whether Back from
+/// the keypad returns to the vault instead of the scanner window.
+struct IncomingSend: Equatable {
+    let request: BitcoinRequest
+    var returnsToVault = false
+}
+
 // MARK: - Navigation Manager
 
-/// Owns where the app is: the selected tab, History on the wallet tab, and
-/// anything handed to the Send tab from outside it (a `bitcoin:` link).
+/// Owns where the app is: the selected tab, History and the vault on the wallet
+/// tab, and anything handed to the Send tab from outside it (a `bitcoin:` link,
+/// or moving bitcoin into the vault).
 @MainActor
 final class NavigationManager: ObservableObject {
     @Published var selectedTab: AppTab
@@ -18,9 +26,12 @@ final class NavigationManager: ObservableObject {
     /// History pushed on the wallet tab's stack.
     @Published var showsHistory = false
 
+    /// The vault pushed on the wallet tab's stack.
+    @Published var showsVault = false
+
     /// A destination waiting for the Send tab to pick up. The Send tab shows
     /// it in its To row, and opens the review at once when it names an amount.
-    @Published private(set) var incomingRequest: BitcoinRequest?
+    @Published private(set) var incomingRequest: IncomingSend?
 
     /// A `bitcoin:` link that arrived before the wallet was ready to act on it.
     @Published private(set) var heldDeepLink: String?
@@ -32,22 +43,35 @@ final class NavigationManager: ObservableObject {
     // MARK: Send handoff
 
     /// Sends a destination to the Send tab now.
-    func deliver(_ request: BitcoinRequest) {
-        incomingRequest = request
+    func deliver(_ request: BitcoinRequest, returningToVault: Bool = false) {
+        incomingRequest = IncomingSend(request: request, returnsToVault: returningToVault)
         showsHistory = false
+        if !returningToVault { showsVault = false }
         selectedTab = .send
     }
 
     /// The Send tab took the request.
-    func consumeIncomingRequest() -> BitcoinRequest? {
+    func consumeIncomingRequest() -> IncomingSend? {
         defer { incomingRequest = nil }
         return incomingRequest
     }
 
     /// "View in History" from a payment that could not be confirmed.
     func openHistory() {
+        if showsVault { showsVault = false }
         selectedTab = .wallet
         showsHistory = true
+    }
+
+    /// Returns to the vault on the wallet tab.
+    func openVault() {
+        if showsHistory { showsHistory = false }
+        if !showsVault {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) { showsVault = true }
+        }
+        selectedTab = .wallet
     }
 
     // MARK: Scanning

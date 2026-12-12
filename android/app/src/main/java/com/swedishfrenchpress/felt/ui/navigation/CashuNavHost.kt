@@ -3,8 +3,6 @@ package com.swedishfrenchpress.felt.ui.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutLinearInEasing
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
@@ -66,6 +64,8 @@ internal fun CashuNavHost(
     onScan: () -> Unit,
     onEnterAddress: () -> Unit,
     onSendFinished: (showsHistory: Boolean) -> Unit,
+    /** Back from a move-in payment on the Send tab returns to the vault. */
+    onReturnToVault: () -> Unit,
     /** Move bitcoin in: an ordinary payment to the vault's address, from the Send tab. */
     onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
@@ -94,11 +94,11 @@ internal fun CashuNavHost(
         navController = navController,
         startDestination = Routes.HOME,
         modifier = modifier.animatedBlur(receiptBackdropBlur),
-        // Shared-axis X for pushed destinations, spring-driven (M3 Expressive).
-        enterTransition = pushEnter,
-        exitTransition = pushExit,
-        popEnterTransition = popEnter,
-        popExitTransition = popExit,
+        // Shared-axis X for pushed destinations; opacity-only under Reduce Motion.
+        enterTransition = navPushEnter(reducedMotion),
+        exitTransition = navPushExit(reducedMotion),
+        popEnterTransition = navPopEnter(reducedMotion),
+        popExitTransition = navPopExit(reducedMotion),
     ) {
         tabDestinations(
             navController = navController,
@@ -106,9 +106,11 @@ internal fun CashuNavHost(
             contentPadding = contentPadding,
             sendFlow = sendFlow,
             sendIsCovered = sendIsCovered,
+            reducedMotion = reducedMotion,
             onScan = onScan,
             onEnterAddress = onEnterAddress,
             onSendFinished = onSendFinished,
+            onReturnToVault = onReturnToVault,
             onOpenTransaction = { transaction -> receiptTransaction = transaction },
             homeArrival = homeArrival,
         )
@@ -126,7 +128,18 @@ internal fun CashuNavHost(
                 vaultManager = container.vaultManager,
             )
         }
-        composable(Routes.VAULT) {
+        composable(
+            route = Routes.VAULT,
+            enterTransition = {
+                // Returning from Send (Back or Done on a vault move-in) comes
+                // back along the pop axis instead of pushing forward from the right.
+                if (initialState.destination.route == Routes.SEND) {
+                    navPopEnter(reducedMotion)()
+                } else {
+                    navPushEnter(reducedMotion)()
+                }
+            },
+        ) {
             VaultScreen(
                 walletManager = container.walletManager,
                 vaultManager = container.vaultManager,
@@ -223,18 +236,20 @@ private fun NavGraphBuilder.tabDestinations(
     contentPadding: PaddingValues,
     sendFlow: SendFlow,
     sendIsCovered: Boolean,
+    reducedMotion: Boolean,
     onScan: () -> Unit,
     onEnterAddress: () -> Unit,
     onSendFinished: (showsHistory: Boolean) -> Unit,
+    onReturnToVault: () -> Unit,
     onOpenTransaction: (WalletTransaction) -> Unit,
     homeArrival: HomeArrivalCoordinator,
 ) {
     composable(
         route = Routes.RECEIVE,
-        enterTransition = tabEnter,
-        exitTransition = tabExit,
-        popEnterTransition = tabEnter,
-        popExitTransition = tabExit,
+        enterTransition = navTabEnter(reducedMotion),
+        exitTransition = navTabExit(reducedMotion),
+        popEnterTransition = navTabEnter(reducedMotion),
+        popExitTransition = navTabExit(reducedMotion),
     ) {
         ReceiveScreen(
             walletManager = container.walletManager,
@@ -244,10 +259,10 @@ private fun NavGraphBuilder.tabDestinations(
     }
     composable(
         route = Routes.HOME,
-        enterTransition = tabEnter,
-        exitTransition = tabExit,
-        popEnterTransition = tabEnter,
-        popExitTransition = tabExit,
+        enterTransition = navTabEnter(reducedMotion),
+        exitTransition = navTabExit(reducedMotion),
+        popEnterTransition = navTabEnter(reducedMotion),
+        popExitTransition = navTabExit(reducedMotion),
     ) {
         HomeScreen(
             walletManager = container.walletManager,
@@ -265,10 +280,22 @@ private fun NavGraphBuilder.tabDestinations(
     }
     composable(
         route = Routes.SEND,
-        enterTransition = tabEnter,
-        exitTransition = tabExit,
-        popEnterTransition = tabEnter,
-        popExitTransition = tabExit,
+        enterTransition = navTabEnter(reducedMotion),
+        exitTransition = {
+            if (targetState.destination.route == Routes.VAULT) {
+                navPopExit(reducedMotion)()
+            } else {
+                navTabExit(reducedMotion)()
+            }
+        },
+        popEnterTransition = navTabEnter(reducedMotion),
+        popExitTransition = {
+            if (targetState.destination.route == Routes.VAULT) {
+                navPopExit(reducedMotion)()
+            } else {
+                navTabExit(reducedMotion)()
+            }
+        },
     ) {
         SendScreen(
             walletManager = container.walletManager,
@@ -281,6 +308,7 @@ private fun NavGraphBuilder.tabDestinations(
             usesTestCamera = container.runtimePolicy.useDeterministicCameraPermission,
             onEnterAddress = onEnterAddress,
             onFinished = onSendFinished,
+            onReturnToVault = onReturnToVault,
             contentPadding = contentPadding,
         )
     }
@@ -299,68 +327,97 @@ fun NavHostController.navigateToTab(tab: TopTab) {
 
 // ---------------------------------------------------------------------------
 // Motion: Material Shared Axis X (push/pop) + subtle fade-through (tabs).
+// Under Reduce Motion, movement and scale drop to a clean opacity fade.
 // ---------------------------------------------------------------------------
 
 /** Incoming content travels ~25% of width while fading in after the outgoing fade. */
-private val pushEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    slideInHorizontally(
-        animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
-    ) { it / 4 } + fadeIn(
-        tween(
-            durationMillis = CashuMotion.SharedAxisInMs,
-            delayMillis = CashuMotion.SharedAxisOutMs,
-            easing = LinearOutSlowInEasing,
-        ),
-    )
+private fun navPushEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (reducedMotion) {
+        fadeIn(CashuMotion.reducedFade())
+    } else {
+        slideInHorizontally(
+            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+        ) { it / 4 } + fadeIn(
+            tween(
+                durationMillis = CashuMotion.SharedAxisInMs,
+                delayMillis = CashuMotion.SharedAxisOutMs,
+                easing = CashuMotion.StrongEaseOut,
+            ),
+        )
+    }
 }
-private val pushExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    slideOutHorizontally(
-        animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
-    ) { -it / 4 } + fadeOut(
-        tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = FastOutLinearInEasing),
-    )
+
+private fun navPushExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (reducedMotion) {
+        fadeOut(CashuMotion.reducedFade())
+    } else {
+        slideOutHorizontally(
+            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+        ) { -it / 4 } + fadeOut(
+            tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = CashuMotion.StrongEaseOut),
+        )
+    }
 }
-private val popEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    slideInHorizontally(
-        animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
-    ) { -it / 4 } + fadeIn(
-        tween(
-            durationMillis = CashuMotion.SharedAxisInMs,
-            delayMillis = CashuMotion.SharedAxisOutMs,
-            easing = LinearOutSlowInEasing,
-        ),
-    )
+
+private fun navPopEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (reducedMotion) {
+        fadeIn(CashuMotion.reducedFade())
+    } else {
+        slideInHorizontally(
+            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+        ) { -it / 4 } + fadeIn(
+            tween(
+                durationMillis = CashuMotion.SharedAxisInMs,
+                delayMillis = CashuMotion.SharedAxisOutMs,
+                easing = CashuMotion.StrongEaseOut,
+            ),
+        )
+    }
 }
-private val popExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    slideOutHorizontally(
-        animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = FastOutSlowInEasing),
-    ) { it / 4 } + fadeOut(
-        tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = FastOutLinearInEasing),
-    )
+
+private fun navPopExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (reducedMotion) {
+        fadeOut(CashuMotion.reducedFade())
+    } else {
+        slideOutHorizontally(
+            animationSpec = tween(CashuMotion.SharedAxisDurationMs, easing = CashuMotion.StrongEaseOut),
+        ) { it / 4 } + fadeOut(
+            tween(durationMillis = CashuMotion.SharedAxisOutMs, easing = CashuMotion.StrongEaseOut),
+        )
+    }
 }
 
 /** Subtle fade-through between sibling tabs — soft scale, short stagger. */
-internal val tabEnter: AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
-    fadeIn(
-        tween(
-            durationMillis = CashuMotion.TabFadeInMs,
-            delayMillis = CashuMotion.TabFadeOutMs,
-            easing = LinearOutSlowInEasing,
-        ),
-    ) + scaleIn(
-        initialScale = CashuMotion.TabFadeInitialScale,
-        animationSpec = tween(
-            durationMillis = CashuMotion.TabFadeInMs,
-            delayMillis = CashuMotion.TabFadeOutMs,
-            easing = FastOutSlowInEasing,
-        ),
-    )
+private fun navTabEnter(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> EnterTransition = {
+    if (reducedMotion) {
+        fadeIn(CashuMotion.reducedFade())
+    } else {
+        fadeIn(
+            tween(
+                durationMillis = CashuMotion.TabFadeInMs,
+                delayMillis = CashuMotion.TabFadeOutMs,
+                easing = CashuMotion.StrongEaseOut,
+            ),
+        ) + scaleIn(
+            initialScale = CashuMotion.TabFadeInitialScale,
+            animationSpec = tween(
+                durationMillis = CashuMotion.TabFadeInMs,
+                delayMillis = CashuMotion.TabFadeOutMs,
+                easing = CashuMotion.StrongEaseOut,
+            ),
+        )
+    }
 }
-internal val tabExit: AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
-    fadeOut(
-        tween(
-            durationMillis = CashuMotion.TabFadeOutMs,
-            easing = FastOutLinearInEasing,
-        ),
-    )
+
+private fun navTabExit(reducedMotion: Boolean): AnimatedContentTransitionScope<NavBackStackEntry>.() -> ExitTransition = {
+    if (reducedMotion) {
+        fadeOut(CashuMotion.reducedFade())
+    } else {
+        fadeOut(
+            tween(
+                durationMillis = CashuMotion.TabFadeOutMs,
+                easing = CashuMotion.StrongEaseOut,
+            ),
+        )
+    }
 }

@@ -144,12 +144,44 @@ class SendFlowTest {
     fun backGoesOneScreenAtATime() {
         val flow = flow()
         flow.take(link(25_000), holding = false)
-        flow.back()
+        assertFalse(flow.back())
         assertEquals("from the review, back is the keypad", SendFlow.Step.Amount, flow.step)
         assertEquals("with the amount as it was", 25_000L, flow.enteredSats(balance))
-        flow.back()
+        assertFalse(flow.back())
         assertEquals("and from the keypad, the window", SendFlow.Step.Landing, flow.step)
         assertNull(flow.destination)
+    }
+
+    @Test
+    fun backFromVaultMoveInReturnsToTheVaultAndClearsTheTab() {
+        val flow = flow()
+        flow.take(plain(), holding = false, returningToVault = true)
+        assertEquals(SendFlow.Step.Amount, flow.step)
+        assertTrue(flow.returnsToVault)
+        flow.type("25000")
+        flow.continueToReview()
+        assertEquals(SendFlow.Step.Review, flow.step)
+
+        assertFalse("from the review, back still goes to the keypad first", flow.back())
+        assertEquals(SendFlow.Step.Amount, flow.step)
+        assertTrue(flow.returnsToVault)
+
+        assertTrue("from the keypad, back returns to the vault", flow.back())
+        assertEquals(SendFlow.Step.Landing, flow.step)
+        assertNull(flow.destination)
+        assertEquals(0L, flow.enteredSats(balance))
+        assertFalse(flow.returnsToVault)
+    }
+
+    @Test
+    fun anotherRequestClearsReturningToVault() {
+        val flow = flow()
+        flow.take(plain(), holding = false, returningToVault = true)
+        assertTrue(flow.returnsToVault)
+        flow.take(plain(), holding = false)
+        assertFalse(flow.returnsToVault)
+        assertFalse("a normal request returns to the window, not the vault", flow.back())
+        assertEquals(SendFlow.Step.Landing, flow.step)
     }
 
     @Test

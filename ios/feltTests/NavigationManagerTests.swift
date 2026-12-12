@@ -29,7 +29,10 @@ final class NavigationManagerTests: XCTestCase {
         nav.deliverHeldDeepLink(network: .bitcoin)
         XCTAssertNil(nav.heldDeepLink)
         XCTAssertEqual(nav.selectedTab, .send)
-        XCTAssertEqual(nav.consumeIncomingRequest(), BitcoinRequest(address: address, amountSats: 100_000))
+        XCTAssertEqual(
+            nav.consumeIncomingRequest(),
+            IncomingSend(request: BitcoinRequest(address: address, amountSats: 100_000), returnsToVault: false)
+        )
     }
 
     func testOtherLinksAreIgnored() throws {
@@ -60,6 +63,28 @@ final class NavigationManagerTests: XCTestCase {
         nav.showsHistory = true
         nav.deliver(BitcoinRequest(address: address, amountSats: nil))
         XCTAssertFalse(nav.showsHistory)
+        XCTAssertFalse(nav.showsVault)
         XCTAssertEqual(nav.selectedTab, .send)
+    }
+
+    func testMoveIntoVaultKeepsTheVaultOnTheWalletTabAndMarksReturn() {
+        let nav = NavigationManager()
+        nav.showsVault = true
+        nav.deliver(BitcoinRequest(address: address, amountSats: nil), returningToVault: true)
+        XCTAssertTrue(nav.showsVault)
+        XCTAssertEqual(nav.selectedTab, .send)
+        XCTAssertEqual(
+            nav.consumeIncomingRequest(),
+            IncomingSend(request: BitcoinRequest(address: address, amountSats: nil), returnsToVault: true)
+        )
+    }
+
+    func testOpenVaultReturnsToTheVaultOnTheWalletTab() {
+        let nav = NavigationManager(selectedTab: .send)
+        nav.showsHistory = true
+        nav.openVault()
+        XCTAssertEqual(nav.selectedTab, .wallet)
+        XCTAssertTrue(nav.showsVault)
+        XCTAssertFalse(nav.showsHistory)
     }
 }

@@ -109,7 +109,7 @@ enum FeltMotion {
     /// address crosses where the amount stands on its way up, and is within a
     /// few points of home by 0.14 s; the page waits that long, then fades in
     /// to finish with the carry. Opacity only, so Reduce Motion keeps it.
-    static let payFaceIn: Animation = .easeOut(duration: 0.16).delay(0.14)
+    static let payFaceIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.16).delay(0.14)
     /// The Max capsule filling with ink, or emptying: its fill and its words
     /// trade light for dark. The strong ease-out, so they pass each other
     /// inside the first frame or two. On a spring's soft start the words sat

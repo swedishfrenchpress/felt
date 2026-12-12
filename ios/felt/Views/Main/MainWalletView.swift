@@ -22,7 +22,6 @@ struct MainWalletView: View {
     @State private var isRootOnScreen = false
     /// True from opening a transaction's sheet until it has finished leaving.
     @State private var isDetailSheetUp = false
-    @State private var showsVault = false
     @ObservedObject private var vault = VaultManager.shared
     @State private var selectedTransaction: WalletTransaction?
     @State private var isSheetDismissing = false
@@ -132,7 +131,7 @@ struct MainWalletView: View {
                 HistoryView()
                     .bareBackButton()
             }
-            .navigationDestination(isPresented: $showsVault) {
+            .navigationDestination(isPresented: $navigationManager.showsVault) {
                 VaultScreen()
                     .bareBackButton()
             }
@@ -424,7 +423,7 @@ struct MainWalletView: View {
                     sectionHeader("Vault")
                     VaultRow(status: vault.status) {
                         HapticFeedback.selection()
-                        showsVault = true
+                        navigationManager.showsVault = true
                     }
                 }
                 .padding(.top, 8)

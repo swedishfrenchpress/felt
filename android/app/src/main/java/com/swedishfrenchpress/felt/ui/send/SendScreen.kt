@@ -166,6 +166,8 @@ internal fun SendScreen(
     onEnterAddress: () -> Unit,
     /** Done on a payment that went out: the tab is cleared, and the wallet or History is next. */
     onFinished: (showsHistory: Boolean) -> Unit,
+    /** Back from a move-in payment: return to the vault screen that opened it. */
+    onReturnToVault: () -> Unit = {},
     contentPadding: PaddingValues,
 ) {
     val walletState by walletManager.state.collectAsState()
@@ -318,6 +320,7 @@ internal fun SendScreen(
         },
         onFinished = onFinished,
         contentPadding = contentPadding,
+        onReturnToVault = onReturnToVault,
     ) {
         // The live camera, in the block's face. A code that is not an address
         // is said under the window, and the camera looks again.
@@ -397,18 +400,33 @@ internal fun SendPage(
     onToggleMax: () -> Unit,
     onFinished: (showsHistory: Boolean) -> Unit,
     contentPadding: PaddingValues,
+    onReturnToVault: () -> Unit = {},
     /** Sends the payment; SendScreen puts App Lock's check in front when it is on. */
     onSend: () -> Unit = { flow.send() },
     camera: @Composable () -> Unit = {},
 ) {
     val haptics = rememberWalletHaptics()
-    val step = flow.step
+    // Holds the outgoing screen's frame intact while NavHost exits Send back to
+    // the vault, so resetting SendFlow never flashes the scanner/landing window.
+    var leavingForVault by remember { mutableStateOf(false) }
+    var shownValues by remember { mutableStateOf(values) }
+    if (!leavingForVault) shownValues = values
+    var shownAmountRaw by remember { mutableStateOf(flow.amountRaw) }
+    var shownIsUsingMax by remember { mutableStateOf(flow.isUsingMax) }
+    if (!leavingForVault) {
+        shownAmountRaw = flow.amountRaw
+        shownIsUsingMax = flow.isUsingMax
+    }
+    val step = if (leavingForVault) SendFlow.Step.Amount else flow.step
     val back = {
         haptics.perform(WalletHaptic.Selection)
-        flow.back()
+        if (flow.back()) {
+            leavingForVault = true
+            onReturnToVault()
+        }
     }
     // One screen back at a time, for the system's Back as for the bar's.
-    BackHandler(enabled = flow.canGoBack, onBack = back)
+    BackHandler(enabled = flow.canGoBack && !leavingForVault, onBack = back)
 
     Scaffold(
         modifier = Modifier
@@ -432,7 +450,7 @@ internal fun SendPage(
                 } },
                 navigationIcon = {
                     AnimatedVisibility(
-                        visible = flow.canGoBack,
+                        visible = flow.canGoBack || leavingForVault,
                         enter = fadeIn(quietSpec()),
                         exit = fadeOut(quietSpec()),
                     ) {
@@ -447,7 +465,7 @@ internal fun SendPage(
         },
     ) { padding ->
         Crossfade(
-            targetState = values.showsEmptyState,
+            targetState = shownValues.showsEmptyState && !leavingForVault,
             animationSpec = quietSpec(),
             modifier = Modifier
                 .fillMaxSize()
@@ -473,7 +491,11 @@ internal fun SendPage(
             } else {
                 SendSteps(
                     flow = flow,
-                    values = values,
+                    values = shownValues,
+                    step = step,
+                    leavingForVault = leavingForVault,
+                    amountRaw = shownAmountRaw,
+                    isUsingMax = shownIsUsingMax,
                     landing = landing,
                     cameraIsLive = cameraIsLive,
                     onPaste = onPaste,
@@ -495,6 +517,10 @@ internal fun SendPage(
 private fun SendSteps(
     flow: SendFlow,
     values: SendPageValues,
+    step: SendFlow.Step,
+    leavingForVault: Boolean,
+    amountRaw: String,
+    isUsingMax: Boolean,
     landing: SendLanding,
     cameraIsLive: Boolean,
     onPaste: () -> Unit,
@@ -507,8 +533,7 @@ private fun SendSteps(
     camera: @Composable () -> Unit,
 ) {
     val reduceMotion = rememberReducedMotion()
-    val step = flow.step
-    val paying = flow.isPaying
+    val paying = flow.isPaying || leavingForVault
     val address = flow.destination?.address
     // The recipient last on the page. It keeps its place while the page it
     // stood on fades away after Back.
@@ -589,6 +614,9 @@ private fun SendSteps(
                 PayFace(
                     flow = flow,
                     values = values,
+                    step = step,
+                    amountRaw = amountRaw,
+                    isUsingMax = isUsingMax,
                     place = place,
                     address = shownAddress,
                     groupsPerLine = activeAddressMeasure?.groupsPerLine ?: 2,
@@ -834,6 +862,9 @@ private fun LandingFace(
 private fun PayFace(
     flow: SendFlow,
     values: SendPageValues,
+    step: SendFlow.Step,
+    amountRaw: String,
+    isUsingMax: Boolean,
     place: RecipientPlace,
     address: String?,
     groupsPerLine: Int,
@@ -848,7 +879,6 @@ private fun PayFace(
 ) {
     val haptics = rememberWalletHaptics()
     val formatter = remember { AmountFormatter() }
-    val step = flow.step
     val margin = HeroAmountMetrics.SideInset
     val addressStyle = sendGroupedAddressStyle()
     val noteRoom = entryNoteRoom(values.note, pageWidth - margin * 2)
@@ -907,7 +937,7 @@ private fun PayFace(
             },
             // The keys as typed, while they are being typed. Max and
             // everything after the keypad show a worked-out amount instead.
-            entryRaw = flow.amountRaw.takeIf { step == SendFlow.Step.Amount && !flow.isUsingMax },
+            entryRaw = amountRaw.takeIf { step == SendFlow.Step.Amount && !isUsingMax },
             entryScale = scale,
             primaryScale = scale,
             primaryAccessibilityPrefix = "Send amount",
@@ -936,7 +966,7 @@ private fun PayFace(
                 enter = fadeIn(quietSpec()),
                 exit = fadeOut(quietSpec()),
             ) {
-                MaxCapsule(isOn = flow.isUsingMax, detail = values.maxDetail, onToggle = onToggleMax)
+                MaxCapsule(isOn = isUsingMax, detail = values.maxDetail, onToggle = onToggleMax)
             }
         }
         }
