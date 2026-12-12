@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.history
 
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.Bitcoin.TransactionMapping
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
@@ -493,7 +494,7 @@ internal fun filteredHistory(
                 HistoryFilter.Completed -> tx.status == TransactionStatus.Completed
             }
         }
-        .sortedByDescending { it.dateEpochMillis }
+        .sortedWith(TransactionMapping.newestFirst)
     val normalizedQuery = query.trim()
     if (normalizedQuery.isEmpty()) return filtered
     return filtered.filter { tx ->

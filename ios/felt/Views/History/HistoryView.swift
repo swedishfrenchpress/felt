@@ -376,7 +376,7 @@ struct HistoryView: View {
     // MARK: - Computed Properties
 
     private var allTransactions: [WalletTransaction] {
-        walletManager.transactions.sorted { $0.date > $1.date }
+        walletManager.transactions.sorted(by: WalletTransaction.isNewer)
     }
 
     // MARK: - Empty State

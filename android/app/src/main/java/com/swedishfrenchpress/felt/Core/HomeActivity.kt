@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Core
 
+import com.swedishfrenchpress.felt.Core.Bitcoin.TransactionMapping
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 
 /** Recent activity: the latest transactions, pending ones included. */
@@ -10,6 +11,6 @@ internal fun recentPaymentTransactions(
     .asSequence()
     // Recent is a keyed lazy list; a repeated id there is a launch-time crash.
     .distinctBy { it.id }
-    .sortedByDescending { it.dateEpochMillis }
+    .sortedWith(TransactionMapping.newestFirst)
     .take(limit.coerceAtLeast(0))
     .toList()
