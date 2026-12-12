@@ -140,9 +140,9 @@ private const val SOURCE_LINE = "From Espresso Systems' public list of vault spe
  * The rail's steps: the spend in a Bitcoin block, found on Espresso's list,
  * and checked by their tools. While it is under way the card is open; once
  * Espresso has checked the spend it folds to one line. Espresso's sunburst
- * glows behind it in their colours once checked, and turns very slowly
- * while it is on screen (DESIGN.md, "Espresso's check"). Until then it is
- * grey.
+ * glows subtly behind it in their colours while waiting, blooms fuller once
+ * checked, and turns very slowly while it is on screen (DESIGN.md, "Espresso's
+ * check").
  *
  * The same as `EspressoCheckSection` in the iPhone app.
  */
@@ -751,36 +751,43 @@ private fun EspressoGlow(isOpen: Boolean, isChecked: Boolean, modifier: Modifier
     val inspection = LocalInspectionMode.current
     val turns = !reduceMotion && !inspection && LocalAmbientMotion.current
 
-    val opacity by animateFloatAsState(
+    val fadeSpec = tween<Float>(CashuMotion.EspressoGlowFadeMs, easing = CashuMotion.StrongEaseOut)
+    val opacity = animateFloatAsState(
         targetValue = when {
             isOpen -> if (isChecked) 1f else 0.5f
             else -> if (isChecked) 0.45f else 0f
         },
-        animationSpec = tween(CashuMotion.EspressoGlowFadeMs, easing = CashuMotion.EaseOut),
+        animationSpec = fadeSpec,
         label = "espresso-glow-fade",
     )
     val bloomSpec = tween<Float>(CashuMotion.EspressoGlowBloomMs, easing = CashuMotion.StrongEaseOut)
-    val bloomScale by animateFloatAsState(if (isOpen || reduceMotion) 1f else 0.9f, bloomSpec, label = "espresso-glow-scale")
-    val bloomTurn by animateFloatAsState(if (isOpen || reduceMotion) 0f else -10f, bloomSpec, label = "espresso-glow-bloom")
+    val bloomScale = animateFloatAsState(if (isOpen || reduceMotion) 1f else 0.9f, bloomSpec, label = "espresso-glow-scale")
+    val bloomTurn = animateFloatAsState(if (isOpen || reduceMotion) 0f else -10f, bloomSpec, label = "espresso-glow-bloom")
 
     // The turn moves the glow a fraction of a point a frame, so it is drawn
     // at a low rate rather than redrawing the blurred mark at the display's
-    // full rate for a change nobody can see. The angle is read off the clock.
-    var turn by remember { mutableFloatStateOf(0f) }
+    // full rate for a change nobody can see. The angle is read off the clock
+    // inside graphicsLayer so ticks update the GPU layer without recomposing.
+    val turn = remember { mutableFloatStateOf(0f) }
     if (turns) {
         LaunchedEffect(Unit) {
             val start = System.nanoTime()
             while (isActive) {
                 val elapsedMs = (System.nanoTime() - start) / 1_000_000L
-                turn = (elapsedMs % CashuMotion.EspressoGlowTurnPeriodMs).toFloat() /
+                turn.floatValue = (elapsedMs % CashuMotion.EspressoGlowTurnPeriodMs).toFloat() /
                     CashuMotion.EspressoGlowTurnPeriodMs * 360f
                 delay(CashuMotion.EspressoGlowFrameIntervalMs)
             }
         }
     }
 
-    val light = if (isChecked) EspressoPalette.tan() else MaterialTheme.colorScheme.onSurfaceVariant
-    val mark = if (isChecked) EspressoPalette.brown() else MaterialTheme.colorScheme.onSurfaceVariant
+    val light = EspressoPalette.tan()
+    val mark = EspressoPalette.brown()
+    val lightAlpha = animateFloatAsState(
+        targetValue = if (isChecked) 0.7f else 0.45f,
+        animationSpec = fadeSpec,
+        label = "espresso-glow-light-alpha",
+    )
     val blurs = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !inspection
     val density = LocalDensity.current
     val blurPx = with(density) { GlowBlurRadius.toPx() }
@@ -791,18 +798,18 @@ private fun EspressoGlow(isOpen: Boolean, isChecked: Boolean, modifier: Modifier
         modifier = modifier
             .clearAndSetSemantics {}
             .graphicsLayer {
-                alpha = opacity
-                scaleX = bloomScale
-                scaleY = bloomScale
-                rotationZ = turn + bloomTurn
+                alpha = opacity.value
+                scaleX = bloomScale.value
+                scaleY = bloomScale.value
+                rotationZ = turn.floatValue + bloomTurn.value
             },
     ) {
-        // The light: a blurred copy at 70%, grey at 25% until checked.
+        // The light: a blurred copy in Espresso's tan, subtle at 45% while waiting and 70% once checked.
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .graphicsLayer {
-                    alpha = if (isChecked) 0.7f else 0.25f
+                    alpha = lightAlpha.value
                     if (blurs) renderEffect = BlurEffect(blurPx, blurPx, TileMode.Decal)
                 },
         ) {

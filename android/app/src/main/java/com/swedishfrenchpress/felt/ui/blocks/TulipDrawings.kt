@@ -97,9 +97,11 @@ internal object Tulip {
                 cubicTo(tx(20f), ty(20f), tx(28f), ty(30f), tx(32f), ty(46f))
             }
             PetalSide.Trailing -> {
+                // Traced clockwise to match Leading and Center so combining all three
+                // petals in bloomCellPath never cancels out under the non-zero winding rule.
                 moveTo(tx(32f), ty(46f))
-                cubicTo(tx(44f), ty(46f), tx(52f), ty(36f), tx(53f), ty(16f))
-                cubicTo(tx(44f), ty(20f), tx(36f), ty(30f), tx(32f), ty(46f))
+                cubicTo(tx(36f), ty(30f), tx(44f), ty(20f), tx(53f), ty(16f))
+                cubicTo(tx(52f), ty(36f), tx(44f), ty(46f), tx(32f), ty(46f))
             }
             PetalSide.Center -> {
                 moveTo(tx(24f), ty(44f))

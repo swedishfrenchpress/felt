@@ -175,8 +175,8 @@ object CashuMotion {
     /** The section taking or losing Espresso's cream tint as it opens or folds, on [EaseOut]. */
     const val EspressoTintMs = 300
 
-    /** Espresso's glow brightening or dimming as the section opens or folds, on [EaseOut]. */
-    const val EspressoGlowFadeMs = 420
+    /** Espresso's glow brightening or dimming as the section opens, folds, or passes, on [StrongEaseOut]. */
+    const val EspressoGlowFadeMs = 250
 
     /** The glow growing from 0.9 and turning upright as the section opens, on [StrongEaseOut]. */
     const val EspressoGlowBloomMs = 700

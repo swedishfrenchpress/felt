@@ -439,4 +439,29 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(UInt64(14_030_000).millionsText, "14.0 million")
         XCTAssertEqual(UInt64(3_080_100_000).millionsText, "3.1 billion")
     }
+
+    /// All three petals in a Tulip bloom cell must wind in the same direction so
+    /// overlapping petals never cancel out into transparent holes under non-zero fill.
+    func testTulipBloomCellFillsPetalOverlapsWithoutHoles() {
+        let rect = CGRect(x: 0, y: 0, width: 64, height: 64)
+        let bloom = Tulip.bloomCell(in: rect)
+        let s = rect.width * 1.05 / 36
+        let leftOverlap = CGPoint(x: rect.midX - 4 * s, y: rect.midY + 11.5 * s)
+        let rightOverlap = CGPoint(x: rect.midX + 4 * s, y: rect.midY + 11.5 * s)
+        XCTAssertTrue(bloom.contains(leftOverlap, eoFill: false))
+        XCTAssertTrue(bloom.contains(rightOverlap, eoFill: false))
+
+        // The three-petal bloom is horizontally symmetric around rect.midX.
+        for row in stride(from: 1.0, through: 63.0, by: 2.0) {
+            for col in stride(from: 1.0, through: 31.0, by: 2.0) {
+                let left = CGPoint(x: col, y: row)
+                let right = CGPoint(x: rect.width - col, y: row)
+                XCTAssertEqual(
+                    bloom.contains(left, eoFill: false),
+                    bloom.contains(right, eoFill: false),
+                    "asymmetric fill at (\(col), \(row))"
+                )
+            }
+        }
+    }
 }
