@@ -93,9 +93,6 @@ enum FeltMotion {
     static let blockSettle: Animation = .smooth(duration: 0.55)
     /// The strip giving way to the settled block or the vault's guarding grid.
     static let blockScene: Animation = .smooth(duration: 0.5)
-    /// The Riso print coming in behind the settled bloom once its film is
-    /// ready (the Tulip look): slower than the scene, so it follows it.
-    static let printIn: Animation = .easeOut(duration: 0.7)
 
     // MARK: The Send tab (DESIGN.md §6, animation 12)
 

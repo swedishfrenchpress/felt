@@ -48,7 +48,6 @@ private struct BlockConfirmationContent: View {
     let showsStatus: Bool
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.feltTheme) private var theme
     @Environment(\.dynamicTypeSize) private var typeSize
 
     /// The section gap between the blocks and the words, on felt's 4 pt grid.
@@ -65,13 +64,8 @@ private struct BlockConfirmationContent: View {
                     VaultGuardGrid(newestHeight: newestHeight)
                         .transition(sceneChange)
                 case .settled:
-                    // In the Tulip theme, the bloom on its print of archive
-                    // tulips, when the film is in the build.
-                    ZStack {
-                        if theme == .tulip { RisoPrint() }
-                        BlockFace(kind: .yours, size: 72)
-                    }
-                    .transition(sceneChange)
+                    BlockFace(kind: .yours, size: 72)
+                        .transition(sceneChange)
                 case .checked:
                     // The grid that guarded the vault, its padlock now a check.
                     CheckGrid(level: 1, landed: true)

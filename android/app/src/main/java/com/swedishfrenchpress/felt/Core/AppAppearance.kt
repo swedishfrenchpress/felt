@@ -18,7 +18,7 @@ enum class AppTheme(
     Tulip(
         rawValue = "tulip",
         title = "Tulip",
-        summary = "Buds that bloom when your bitcoin lands, on a print of archive tulips.",
+        summary = "Buds that bloom when your bitcoin lands.",
     );
 
     companion object {
