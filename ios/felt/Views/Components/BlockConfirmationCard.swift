@@ -376,12 +376,15 @@ struct BlockFace: View {
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
                 petalsOpen = false
-                withAnimation(FeltMotion.crossFade) { shown = new; topUp = false }
+                withAnimation(FeltMotion.crossFade) { shown = new }
                 scale = 1.1
                 try? await Task.sleep(for: .milliseconds(16))
                 guard !Task.isCancelled else { return }
                 // The bloom opens as it settles: one motion, not two.
                 withAnimation(FeltMotion.blockSettle) { scale = 1; petalsOpen = true }
+                try? await Task.sleep(for: .milliseconds(220))
+                guard !Task.isCancelled else { return }
+                topUp = false
             }
         case (.waiting, .mined):
             // Home's next block, found: it tops up, then turns into a mined
@@ -401,10 +404,11 @@ struct BlockFace: View {
                 turning = true
                 petalsOpen = false
                 // It opens as it turns grey: one motion.
-                withAnimation(FeltMotion.blockTurn) { shown = new; topUp = false; petalsOpen = true }
+                withAnimation(FeltMotion.blockTurn) { shown = new; petalsOpen = true }
                 try? await Task.sleep(for: .milliseconds(300))
                 guard !Task.isCancelled else { return }
                 turning = false
+                topUp = false
             }
         case (.searching, .waiting):
             // Found: the nine stay lit a moment, then the spend waits like any payment.
@@ -592,10 +596,7 @@ struct BlockFace: View {
                     .position(x: size / 2, y: size * 33 / Tulip.box)
                     .transition(.opacity)
             }
-            Tulip.Liquid(level: level)
-                .fill(Tulip.petal.opacity(0.72))
-                .overlay { Tulip.Surface(level: level).fill(.white.opacity(level > 0.01 ? 0.7 : 0)) }
-                .clipShape(Tulip.Bud())
+            Tulip.HeartFill(level: level)
             Tulip.Bud().stroke(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
         }
     }
@@ -746,25 +747,53 @@ enum Tulip {
         }
     }
 
-    /// The colour in a waiting bud, up to `level` of the bud's height.
-    struct Liquid: Shape {
+    /// The colour in a waiting bud, radiating upward from the stem's base
+    /// as `level` grows so the centre petal warms gently ahead of the sides.
+    struct HeartFill: View, Animatable {
         var level: Double
         var animatableData: Double { get { level } set { level = newValue } }
-        func path(in rect: CGRect) -> Path {
-            scaled(rect) { p in
-                let top = 44 - 36 * CGFloat(level)
-                p.addRect(CGRect(x: 12, y: top, width: 40, height: 44 - top))
-            }
-        }
-    }
 
-    /// The bright line at the liquid's top.
-    struct Surface: Shape {
-        var level: Double
-        var animatableData: Double { get { level } set { level = newValue } }
-        func path(in rect: CGRect) -> Path {
-            scaled(rect) { p in
-                p.addRect(CGRect(x: 12, y: 44 - 36 * CGFloat(level), width: 40, height: 1.5))
+        var body: some View {
+            Canvas { context, size in
+                let lv = max(0, min(1, level))
+                let opacity = min(1, max(0, (lv - 0.005) / 0.28))
+                guard opacity > 0 else { return }
+
+                let rect = CGRect(origin: .zero, size: size)
+                context.clip(to: Bud().path(in: rect))
+
+                let s = min(size.width, size.height) / box
+                let originX = size.width / 2 - box / 2 * s
+                let originY = size.height / 2 - box / 2 * s
+                let center = CGPoint(x: 32, y: 44)
+                let radius = 4 + 42 * CGFloat(lv)
+                let innerStop = max(0.12, min(0.78, lv * 0.78))
+
+                let gradient = Gradient(stops: [
+                    .init(color: petal.opacity(0.90 * opacity), location: 0),
+                    .init(color: petal.opacity(0.74 * opacity), location: innerStop),
+                    .init(color: petalLight.opacity(0.32 * opacity), location: 0.86),
+                    .init(color: petalLight.opacity(0), location: 1)
+                ])
+
+                // Stretch slightly vertically around the base so the centre petal leads.
+                let transform = CGAffineTransform(translationX: originX, y: originY)
+                    .scaledBy(x: s, y: s)
+                    .translatedBy(x: center.x, y: center.y)
+                    .scaledBy(x: 0.92, y: 1.12)
+                    .translatedBy(x: -center.x, y: -center.y)
+                context.concatenate(transform)
+
+                let circle = Path(ellipseIn: CGRect(
+                    x: center.x - radius,
+                    y: center.y - radius,
+                    width: radius * 2,
+                    height: radius * 2
+                ))
+                context.fill(
+                    circle,
+                    with: .radialGradient(gradient, center: center, startRadius: 0, endRadius: radius)
+                )
             }
         }
     }

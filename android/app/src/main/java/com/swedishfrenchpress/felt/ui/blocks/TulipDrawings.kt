@@ -132,6 +132,10 @@ internal object Tulip {
         )
     }
 
+    /** Box-space (64x64) bud path cached so animated bud fills allocate zero Path objects per frame. */
+    private val boxBudPath: Path = Path().apply {
+        addBud({ it }, { it })
+    }
     /** Unit-space bud path centered at origin so 79-cell grids allocate zero Path objects per frame. */
     private val unitCellPath: Path = Path().apply {
         addBud({ x -> x - 32f }, { y -> y - 26f })
@@ -225,27 +229,49 @@ internal object Tulip {
 
     fun DrawScope.drawBudLiquidAndRim(rect: Rect, level: Float, tones: BlockTones) {
         val clamped = level.coerceIn(0f, 1f)
-        val bud = budPath(rect)
         val s = minOf(rect.width, rect.height) / BOX
+        if (s <= 0f) return
         val ox = rect.center.x - BOX / 2f * s
         val oy = rect.center.y - BOX / 2f * s
-        if (clamped > 0.01f) {
-            val topY = oy + (44f - 36f * clamped) * s
-            val bottomY = oy + 44f * s
-            clipPath(bud) {
-                drawRect(
-                    color = petal(tones.dark).copy(alpha = 0.72f),
-                    topLeft = Offset(ox + 12f * s, topY),
-                    size = Size(40f * s, (bottomY - topY).coerceAtLeast(0f)),
+        val opacity = ((clamped - 0.005f) / 0.28f).coerceIn(0f, 1f)
+
+        withTransform({
+            translate(ox, oy)
+            scale(s, s, Offset.Zero)
+        }) {
+            if (opacity > 0f) {
+                val center = Offset(32f, 44f)
+                val radius = 4f + 42f * clamped
+                val innerStop = (clamped * 0.78f).coerceIn(0.12f, 0.78f)
+                val petalColor = petal(tones.dark)
+                val petalLightColor = petalLight(tones.dark)
+                val brush = Brush.radialGradient(
+                    0f to petalColor.copy(alpha = 0.90f * opacity),
+                    innerStop to petalColor.copy(alpha = 0.74f * opacity),
+                    0.86f to petalLightColor.copy(alpha = 0.32f * opacity),
+                    1f to petalLightColor.copy(alpha = 0f),
+                    center = center,
+                    radius = radius,
                 )
-                drawRect(
-                    color = Color.White.copy(alpha = 0.7f),
-                    topLeft = Offset(ox + 12f * s, topY),
-                    size = Size(40f * s, 1.5f * s),
-                )
+                clipPath(boxBudPath) {
+                    // Stretch slightly vertically around the base so the centre petal leads.
+                    withTransform({
+                        scale(scaleX = 0.92f, scaleY = 1.12f, pivot = center)
+                    }) {
+                        drawCircle(
+                            brush = brush,
+                            radius = radius,
+                            center = center,
+                        )
+                    }
+                }
             }
+            drawPath(
+                boxBudPath,
+                tones.ink.copy(alpha = 0.12f),
+                style = Stroke(width = (1f * density) / s, join = StrokeJoin.Round),
+            )
         }
-        drawPath(bud, tones.ink.copy(alpha = 0.12f), style = Stroke(width = 1f * density, join = StrokeJoin.Round))
     }
 
     /** A block in the chain: an open bloom, grey for somebody else's, pink for yours. */
