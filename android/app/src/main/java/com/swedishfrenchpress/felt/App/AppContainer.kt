@@ -51,7 +51,11 @@ class AppContainer(
         wallet = walletManager,
         store = dependencies.vaultStore(appContext),
         espresso = espressoChecks,
-    ).also { it.start() }
+    ).also { vault ->
+        walletManager.onWalletDeleted = { vault.clearAll() }
+        walletManager.onWalletReplaced = { vault.clearMemoryCache() }
+        vault.start()
+    }
 
     /**
      * Looks for a waiting payment's block while felt is off screen, through

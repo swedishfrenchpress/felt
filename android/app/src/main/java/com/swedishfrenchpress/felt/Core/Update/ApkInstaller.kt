@@ -130,11 +130,8 @@ class AndroidApkInstaller(
     private fun signingCertificateDigests(info: PackageInfo): Set<String> {
         val signatures = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             val signingInfo = info.signingInfo ?: return emptySet()
-            if (signingInfo.hasMultipleSigners()) {
-                signingInfo.apkContentsSigners
-            } else {
-                signingInfo.signingCertificateHistory
-            }
+            // Match active APK content signers rather than historical rotated certificates.
+            signingInfo.apkContentsSigners
         } else {
             info.signatures
         } ?: return emptySet()

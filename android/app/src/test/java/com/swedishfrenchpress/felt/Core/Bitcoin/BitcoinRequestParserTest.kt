@@ -66,7 +66,15 @@ class BitcoinRequestParserTest {
     fun anUnknownRequiredParameterIsRejectedAsUnsupported() {
         assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?req-somethingnew=1"))
         assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?amount=0.001&REQ-other=x"))
+        assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?%72eq-future=1"))
         assertEquals(BitcoinRequestCopy.Unsupported, parse("bitcoin:$address?req-x=1").message)
+    }
+
+    @Test
+    fun duplicateAmountsAndPercentEncodedAmountsFollowStrictRules() {
+        assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?amount=0.001&amount=0.002"))
+        assertEquals(BitcoinRequestParse.Unsupported, parse("bitcoin:$address?amount=0.001&%61mount=0.002"))
+        assertEquals(100_000L, valid("bitcoin:$address?%61mount=0.001").amountSats)
     }
 
     @Test

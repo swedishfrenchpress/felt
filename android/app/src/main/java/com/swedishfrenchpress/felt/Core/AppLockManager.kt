@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core
 
 import android.content.Context
+import android.os.SystemClock
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
@@ -21,13 +22,13 @@ data class AppLockState(
 class AppLockManager(
     context: Context,
     private val settingsManager: SettingsManager,
-    private val nowMillis: () -> Long = { System.currentTimeMillis() },
+    private val nowMillis: () -> Long = { SystemClock.elapsedRealtime() },
     private val authenticationAvailable: (() -> Boolean)? = null,
     private val authenticationPrompt: (suspend (String) -> Boolean)? = null,
 ) {
     private val appContext = context.applicationContext
     private val authenticators =
-        BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     private var runtime = AppLockPolicy.initial(
         isAvailable = canAuthenticate(),
         appLockEnabled = settingsManager.state.value.appLockEnabled,
@@ -176,10 +177,10 @@ class AppLockManager(
                 }
         }
 
-    /** Whether biometrics specifically (not just a device credential) can authenticate. */
+    /** Whether strong biometrics specifically (not just a device credential) can authenticate. */
     fun hasEnrolledBiometrics(): Boolean =
         BiometricManager.from(appContext)
-            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK) == BiometricManager.BIOMETRIC_SUCCESS
+            .canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS
 
     private fun canAuthenticate(): Boolean =
         authenticationAvailable?.invoke()

@@ -80,6 +80,10 @@ class MemoryVaultStore : VaultRecordStore {
         values[key] = value
         VaultRecord.decode(value)?.let { writes += it }
     }
+
+    override fun clearAll() {
+        values.clear()
+    }
 }
 
 /** Settings, in memory, with the same defaults as the real store. */

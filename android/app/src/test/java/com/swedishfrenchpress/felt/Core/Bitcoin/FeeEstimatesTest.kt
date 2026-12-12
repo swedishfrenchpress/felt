@@ -1,7 +1,9 @@
 package com.swedishfrenchpress.felt.Core.Bitcoin
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Fee speeds from the server's estimates, as PRODUCT.md's wallet rules state them. */
@@ -52,6 +54,26 @@ class FeeEstimatesTest {
         assertEquals(499_852L, selected.satPerKwu(FeeSpeed.Fast))
         assertEquals(499_852L, selected.satPerKwu(FeeSpeed.Normal))
         assertEquals(250L, selected.satPerKwu(FeeSpeed.Slow))
+    }
+
+    @Test
+    fun extremeRatesAreClampedToMainnetCeilingWithoutOverflow() {
+        val selected = checkNotNull(
+            rates(mapOf(1 to 1e300, 6 to 100_000.0, 144 to 6_000.0), BitcoinNetwork.Bitcoin),
+        )
+        val expectedCap = FeeEstimates.MAX_SAT_PER_VB.kwu
+        assertEquals(expectedCap, selected.satPerKwu(FeeSpeed.Fast))
+        assertEquals(expectedCap, selected.satPerKwu(FeeSpeed.Normal))
+        assertEquals(expectedCap, selected.satPerKwu(FeeSpeed.Slow))
+        assertNull(rates(mapOf(1 to Double.POSITIVE_INFINITY, 6 to Double.NaN)))
+    }
+
+    @Test
+    fun preparedSendFlagsUnusuallyHighFees() {
+        assertFalse(PreparedSend(1L, "bc1qtest", amountSats = 100_000L, feeSats = 5_000L).hasUnusuallyHighFee)
+        assertTrue(PreparedSend(2L, "bc1qtest", amountSats = 100_000L, feeSats = 25_000L).hasUnusuallyHighFee)
+        assertTrue(PreparedSend(3L, "bc1qtest", amountSats = 10_000_000L, feeSats = 100_000L).hasUnusuallyHighFee)
+        assertFalse(PreparedSend(4L, "bc1qtest", amountSats = 1_000L, feeSats = 4_999L).hasUnusuallyHighFee)
     }
 
     @Test
@@ -176,6 +198,12 @@ class FeeEstimatesTest {
         val histogram = MempoolHistogram(listOf(MempoolHistogram.Band(50.0, 3_000_000.0)))
         assertEquals(1, histogram.blocksUntilMined(60.0))
         assertEquals(1, histogram.blocksUntilMined(50.0))
+    }
+
+    @Test
+    fun extremeMempoolHistogramVsizeCapsBlocksUntilMined() {
+        val histogram = MempoolHistogram(listOf(MempoolHistogram.Band(10.0, 1e14)))
+        assertEquals(MempoolHistogram.MAX_BLOCKS_UNTIL_MINED, histogram.blocksUntilMined(1.0))
     }
 
     // endregion

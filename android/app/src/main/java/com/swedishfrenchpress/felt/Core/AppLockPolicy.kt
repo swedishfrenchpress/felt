@@ -59,7 +59,7 @@ internal object AppLockPolicy {
             return runtime.copy(state = current.copy(isObscured = true))
         }
         val shouldRelock = runtime.backgroundedAtMillis
-            ?.let { nowMillis - it >= gracePeriodMillis } == true
+            ?.let { elapsed -> nowMillis - elapsed < 0L || nowMillis - elapsed >= gracePeriodMillis } == true
         val state = if (shouldRelock) current.locked() else current.copy(isObscured = false)
         return runtime.copy(state = state, backgroundedAtMillis = null)
     }

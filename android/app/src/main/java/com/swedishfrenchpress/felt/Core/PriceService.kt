@@ -106,7 +106,9 @@ class PriceService internal constructor(
         } ?: return null
 
         val price = try {
-            priceFetcher(request.currencyCode)
+            priceFetcher(request.currencyCode).also {
+                if (!it.isFinite() || it <= 0.0) error("Could not parse price data.")
+            }
         } catch (error: CancellationException) {
             finishCancelledRequest(request)
             throw error
@@ -159,8 +161,9 @@ class PriceService internal constructor(
 
     private fun loadStateFromStore(): PriceState {
         val currency = settingsStore.priceCurrencyCode.ifBlank { settingsStore.bitcoinPriceCurrency }.uppercase()
+        val cached = settingsStore.cachedPrice(currency)?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
         return PriceState(
-            btcPrice = settingsStore.cachedPrice(currency) ?: 0.0,
+            btcPrice = cached,
             currencyCode = currency,
             isEnabled = settingsStore.priceEnabled || settingsStore.showFiatBalance,
             isFetching = false,
@@ -220,21 +223,46 @@ private data class PriceRequest(
     val currencyCode: String,
 )
 
+private const val MAX_PRICE_RESPONSE_BYTES = 64L * 1024L
+
+internal fun decodeCoinbasePrice(body: String): Double {
+    val price = Json.parseToJsonElement(body)
+        .jsonObject["data"]
+        ?.jsonObject
+        ?.get("amount")
+        ?.jsonPrimitive
+        ?.content
+        ?.toDoubleOrNull()
+    if (price == null || !price.isFinite() || price <= 0.0) {
+        error("Could not parse price data.")
+    }
+    return price
+}
+
 private fun fetchCoinbasePrice(currency: String): Double {
     val connection = (URL("https://api.coinbase.com/v2/prices/BTC-$currency/spot").openConnection() as HttpURLConnection)
     connection.connectTimeout = 10_000
     connection.readTimeout = 10_000
+    connection.useCaches = false
     return try {
         if (connection.responseCode !in 200..299) error("Invalid response from Coinbase.")
-        val body = connection.inputStream.bufferedReader().use { it.readText() }
-        Json.parseToJsonElement(body)
-            .jsonObject["data"]
-            ?.jsonObject
-            ?.get("amount")
-            ?.jsonPrimitive
-            ?.content
-            ?.toDoubleOrNull()
-            ?: error("Could not parse price data.")
+        if (connection.contentLengthLong > MAX_PRICE_RESPONSE_BYTES) {
+            error("Invalid response from Coinbase.")
+        }
+        val body = connection.inputStream.use { input ->
+            val out = java.io.ByteArrayOutputStream()
+            val buffer = ByteArray(4_096)
+            var total = 0L
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                total += read
+                if (total > MAX_PRICE_RESPONSE_BYTES) error("Invalid response from Coinbase.")
+                out.write(buffer, 0, read)
+            }
+            out.toString(Charsets.UTF_8.name())
+        }
+        decodeCoinbasePrice(body)
     } finally {
         connection.disconnect()
     }

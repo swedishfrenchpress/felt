@@ -4,6 +4,7 @@ import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotificationText.Kind
 import com.swedishfrenchpress.felt.Core.Notifications.PaymentNotificationText.Stage
+import com.swedishfrenchpress.felt.Core.HomeBalanceStep
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Models.TransactionStatus
 import com.swedishfrenchpress.felt.Models.TransactionType
@@ -79,8 +80,30 @@ class PaymentNotifierTest {
     @Test
     fun hiddenBalancesNameNoAmount() {
         assertEquals("Your payment to bc1qm4tz…r8xd2e is in a block.", PaymentNotificationText.text(Kind.Sent, Stage.Done, null, "bc1qm4tz…r8xd2e").body)
+        assertEquals("Your payment is in a block.", PaymentNotificationText.text(Kind.Sent, Stage.Done, null, null).body)
         assertEquals("A payment is on its way to you.", PaymentNotificationText.text(Kind.Received, Stage.OnItsWay, null, null).body)
         assertEquals("Your bitcoin from the quantum vault is in your balance.", PaymentNotificationText.text(Kind.OutOfVault, Stage.Done, null, null).body)
+    }
+
+    @Test
+    fun hiddenBalancesAlsoOmitRecipientAddressInDeliveredSentNotifications() {
+        settingsManager.applyHomeBalanceStep(HomeBalanceStep.Hidden)
+        val notifier = notifier()
+        onScreen = false
+        notifier.paymentSent("tx-hidden", 48_200L, "bc1qm4tzexampleaddressr8xd2e")
+        assertEquals(
+            PaymentNotifier.Note("tx-hidden", "Payment on its way", "Your payment is waiting for a block.", silent = false),
+            notes.single(),
+        )
+        assertFalse(notes.single().body.contains("bc1q"))
+        assertFalse(notes.single().body.contains("48,200"))
+
+        val confirmed = transaction("tx-hidden", TransactionType.Outgoing, TransactionStatus.Completed)
+        notifier.walletDidSync(emptyList(), listOf(confirmed), announcing = true, isOwnMove = { false })
+        assertEquals(
+            PaymentNotifier.Note("tx-hidden", "Payment sent", "Your payment is in a block.", silent = false),
+            notes.last(),
+        )
     }
 
     // endregion

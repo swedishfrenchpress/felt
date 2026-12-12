@@ -72,6 +72,18 @@ class BlockConfirmationTest {
         }
     }
 
+    @Test
+    fun dropsBlocksWithOutOfRangeTimestamps() {
+        val json = """
+        [{"height":100,"timestamp":-50},
+         {"height":101,"timestamp":1800000000},
+         {"height":102,"timestamp":9999999999999}]
+        """
+        val blocks = ChainBlock.decodeEsploraBlocks(json)
+        assertEquals(listOf(101L), blocks.map { it.height })
+        assertEquals(1_800_000_000_000L, blocks.single().timeMillis)
+    }
+
     // endregion
 
     // region A payment waiting

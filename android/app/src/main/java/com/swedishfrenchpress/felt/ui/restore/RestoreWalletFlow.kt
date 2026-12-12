@@ -143,6 +143,11 @@ internal suspend fun pasteSeedPhrase(
                 SeedEntryCopy.pasteInvalid(outcome.index),
                 NoticeSeverity.Caution,
             )
+        is PasteOutcome.TooManyWords ->
+            state.notice = SeedEntryNotice(
+                SeedEntryCopy.pasteTooManyWords(outcome.count),
+                NoticeSeverity.Caution,
+            )
         PasteOutcome.Unusable ->
             state.notice = SeedEntryNotice(SeedEntryCopy.PASTE_UNUSABLE, NoticeSeverity.Caution)
     }
@@ -252,6 +257,13 @@ fun RestoreSeedStep(
         RestoreSeedStageContent(
             state = seedState,
             onOutcome = { outcome ->
+                if (outcome is CommitOutcome.TooManyWords) {
+                    seedState.notice = SeedEntryNotice(
+                        SeedEntryCopy.pasteTooManyWords(outcome.count),
+                        NoticeSeverity.Caution,
+                    )
+                    return@RestoreSeedStageContent
+                }
                 if (outcome != CommitOutcome.Ignored) {
                     seedState.notice = null
                     onClearError()

@@ -80,6 +80,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.AmountFormatter
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import com.swedishfrenchpress.felt.Core.MnemonicInput
@@ -102,6 +105,8 @@ import com.swedishfrenchpress.felt.ui.components.WalletStartupFailureNotice
 import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanCopy
 import com.swedishfrenchpress.felt.ui.restore.SealSeedEntryBar
+import com.swedishfrenchpress.felt.ui.restore.SeedEntryCopy
+import com.swedishfrenchpress.felt.ui.restore.SeedEntryNotice
 import com.swedishfrenchpress.felt.ui.restore.pasteSeedPhrase
 import com.swedishfrenchpress.felt.ui.restore.rememberRestoreScanState
 import com.swedishfrenchpress.felt.ui.restore.restoreSeedInstallErrorMessage
@@ -545,7 +550,18 @@ internal fun OnboardingScreen(
                             val words = remember(current.mnemonic) {
                                 current.mnemonic.trim().split(' ').filter { it.isNotBlank() }
                             }
-                            SecureWindowEffect(enabled = openSeedTile != null || allSeedShown)
+                            val lifecycle = LocalLifecycleOwner.current.lifecycle
+                            DisposableEffect(lifecycle) {
+                                val observer = LifecycleEventObserver { _, event ->
+                                    if (event == Lifecycle.Event.ON_STOP) {
+                                        openSeedTile = null
+                                        allSeedShown = false
+                                    }
+                                }
+                                lifecycle.addObserver(observer)
+                                onDispose { lifecycle.removeObserver(observer) }
+                            }
+                            SecureWindowEffect(enabled = true)
                             SealSeedBackupStage(
                                 words = words,
                                 openIndex = openSeedTile,
@@ -589,45 +605,56 @@ internal fun OnboardingScreen(
                             onBack = { step = OnboardingStep.Welcome },
                         )
 
-                        OnboardingStep.RestoreInput -> SealRestoreInputStage(
-                            state = seedState,
-                            isBatchFill = restoreBatchFill,
-                            errorText = restoreError,
-                            onBack = {
-                                focusManager.clearFocus()
-                                step = OnboardingStep.RestoreMethod
-                            },
-                            onSelectSlot = { slot ->
-                                restoreBatchFill = false
-                                haptics.perform(WalletHaptic.Selection)
-                                seedState.entry = seedState.entry.jump(slot)
-                                seedState.notice = null
-                            },
-                            onOutcome = { outcome ->
-                                if (outcome == CommitOutcome.Advanced || outcome == CommitOutcome.Completed) {
+                        OnboardingStep.RestoreInput -> {
+                            SecureWindowEffect(enabled = true)
+                            SealRestoreInputStage(
+                                state = seedState,
+                                isBatchFill = restoreBatchFill,
+                                errorText = restoreError,
+                                onBack = {
+                                    focusManager.clearFocus()
+                                    step = OnboardingStep.RestoreMethod
+                                },
+                                onSelectSlot = { slot ->
                                     restoreBatchFill = false
-                                }
-                                if (outcome != CommitOutcome.Ignored) {
+                                    haptics.perform(WalletHaptic.Selection)
+                                    seedState.entry = seedState.entry.jump(slot)
                                     seedState.notice = null
-                                    restoreError = null
-                                }
-                                if (outcome == CommitOutcome.Completed) {
+                                },
+                                onOutcome = { outcome ->
+                                    if (outcome is CommitOutcome.TooManyWords) {
+                                        restoreBatchFill = false
+                                        seedState.notice = SeedEntryNotice(
+                                            SeedEntryCopy.pasteTooManyWords(outcome.count),
+                                            NoticeSeverity.Caution,
+                                        )
+                                        return@SealRestoreInputStage
+                                    }
+                                    if (outcome == CommitOutcome.Advanced || outcome == CommitOutcome.Completed) {
+                                        restoreBatchFill = false
+                                    }
+                                    if (outcome != CommitOutcome.Ignored) {
+                                        seedState.notice = null
+                                        restoreError = null
+                                    }
+                                    if (outcome == CommitOutcome.Completed) {
+                                        scope.launch {
+                                            runSeedChecksum(seedState) {
+                                                walletManager.validateMnemonic(it)
+                                            }
+                                        }
+                                    }
+                                },
+                                onPaste = {
+                                    restoreBatchFill = true
                                     scope.launch {
-                                        runSeedChecksum(seedState) {
+                                        pasteSeedPhrase(seedState, seedClipboard.getText()?.text) {
                                             walletManager.validateMnemonic(it)
                                         }
                                     }
-                                }
-                            },
-                            onPaste = {
-                                restoreBatchFill = true
-                                scope.launch {
-                                    pasteSeedPhrase(seedState, seedClipboard.getText()?.text) {
-                                        walletManager.validateMnemonic(it)
-                                    }
-                                }
-                            },
-                        )
+                                },
+                            )
+                        }
 
                         OnboardingStep.RestoreScan -> SealRestoreScanStage(
                             scanning = scanState?.scanning == true,

@@ -204,7 +204,8 @@ class PaymentNotifier(
     private fun post(txid: String, payment: Waiting, stage: Stage, silent: Boolean) {
         val current = settings.state.value
         val amount = if (current.hideBalances) null else AmountFormatter().formatWalletSats(payment.amount, current.useBitcoinSymbol)
-        val text = PaymentNotificationText.text(payment.kind, stage, amount, payment.address)
+        val address = PaymentNotificationText.visibleAddress(payment.address, hideBalances = current.hideBalances)
+        val text = PaymentNotificationText.text(payment.kind, stage, amount, address)
         deliver(Note(txid, text.title, text.body, silent))
     }
 
@@ -311,6 +312,12 @@ class PaymentNotifier(
             val open = context.packageManager.getLaunchIntentForPackage(context.packageName)?.let { intent ->
                 PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
             }
+            val publicVersion = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_launcher_monochrome)
+                .setContentTitle("felt")
+                .setContentText("Payment update")
+                .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .build()
             val notification = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_launcher_monochrome)
                 .setContentTitle(note.title)
@@ -318,6 +325,8 @@ class PaymentNotifier(
                 .setStyle(NotificationCompat.BigTextStyle().bigText(note.body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_STATUS)
+                .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+                .setPublicVersion(publicVersion)
                 // With felt open the screen says it: no sound and no drop-in.
                 .setSilent(note.silent)
                 .setAutoCancel(true)

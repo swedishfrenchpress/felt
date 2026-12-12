@@ -21,6 +21,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material3.DropdownMenu
@@ -52,6 +53,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import kotlinx.coroutines.launch
+import com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlPolicy
 import com.swedishfrenchpress.felt.Core.SettingsManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
@@ -71,6 +73,8 @@ import com.swedishfrenchpress.felt.ui.theme.quietSpec
 internal object ServerCopy {
     const val Explanation = "felt asks this server about your addresses. Use your own server for more privacy."
     const val Unreachable = "Couldn't connect to this server"
+    const val HttpsRequired = "Public servers must use https://. Plain http:// is only allowed on your local network."
+    const val LocalHttpNotice = "Using plain HTTP on your local network."
     const val Saved = "Saved"
 }
 
@@ -100,6 +104,8 @@ fun ServerScreen(
     val haptics = rememberWalletHaptics()
 
     var publicServersOpen by remember { mutableStateOf(false) }
+    var serverInfoOpen by remember { mutableStateOf(false) }
+    val isUsingLocalHttp = ServerUrlPolicy.isLocalHttp(settings.serverUrl, settings.network)
 
     val trimmed = url.trim().trimEnd('/')
     val changed = trimmed.isNotEmpty() && trimmed != settings.serverUrl
@@ -116,12 +122,19 @@ fun ServerScreen(
             try {
                 // The network's own address is its default, not a custom one.
                 val custom = wanted.takeUnless { it == settings.network.defaultServerUrl }
-                if (walletManager.setServer(custom)) {
-                    haptics.perform(WalletHaptic.Success)
-                    saved = true
-                } else {
-                    haptics.perform(WalletHaptic.Error)
-                    error = ServerCopy.Unreachable
+                when (walletManager.updateServer(custom)) {
+                    WalletManager.ServerUpdateResult.Saved -> {
+                        haptics.perform(WalletHaptic.Success)
+                        saved = true
+                    }
+                    WalletManager.ServerUpdateResult.RequiresHttps -> {
+                        haptics.perform(WalletHaptic.Error)
+                        error = ServerCopy.HttpsRequired
+                    }
+                    WalletManager.ServerUpdateResult.Unreachable -> {
+                        haptics.perform(WalletHaptic.Error)
+                        error = ServerCopy.Unreachable
+                    }
                 }
             } finally {
                 checking = false
@@ -142,6 +155,21 @@ fun ServerScreen(
                 title = { BarTitle("Server") },
                 navigationIcon = {
                     BarBackButton(onClick = onClose)
+                },
+                actions = {
+                    IconButton(
+                        onClick = {
+                            haptics.perform(WalletHaptic.Selection)
+                            keyboardController?.hide()
+                            serverInfoOpen = true
+                        },
+                        modifier = Modifier.testTag(UiTestTags.ServerInfoButton),
+                    ) {
+                        ToolbarIcon(
+                            imageVector = Icons.AutoMirrored.Outlined.HelpOutline,
+                            contentDescription = "About custom servers",
+                        )
+                    }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,
@@ -228,10 +256,12 @@ fun ServerScreen(
             // The line the check's answer is said on is always there, so an
             // answer landing seconds after Save never moves Save.
             Box(modifier = Modifier.padding(horizontal = CashuTheme.spacing.comfortable)) {
+                val noticeText = error ?: ServerCopy.LocalHttpNotice.takeIf { isUsingLocalHttp && !saved }
+                val noticeSeverity = if (error != null) NoticeSeverity.Error else NoticeSeverity.Info
                 InlineNoticeHost(
-                    text = error,
+                    text = noticeText,
                     contentModifier = Modifier.padding(top = CashuTheme.spacing.snug),
-                    severity = NoticeSeverity.Error,
+                    severity = noticeSeverity,
                     reservesLine = true,
                 )
                 androidx.compose.animation.AnimatedVisibility(
@@ -274,6 +304,10 @@ fun ServerScreen(
                 )
             }
         }
+    }
+
+    if (serverInfoOpen) {
+        ServerInfoSheet(onDismiss = { serverInfoOpen = false })
     }
 }
 

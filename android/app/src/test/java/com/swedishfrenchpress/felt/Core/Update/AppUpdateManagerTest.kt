@@ -274,6 +274,40 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `modified cached apk fails re-verification on install resume`() = runBlocking {
+        val payload = "valid-apk-original".encodeToByteArray()
+        val seed = File(tempDir, "seed4.bin").apply { writeBytes(payload) }
+        val sha = sha256OfFile(seed).also { seed.delete() }
+        val release = manifest(versionCode = 3, versionName = "0.3.0", sha256 = sha)
+        var cachedFile: File? = null
+        val transport = FakeTransport(
+            manifestResult = { release },
+            downloadResult = { dest, _ ->
+                dest.writeBytes(payload)
+                cachedFile = dest
+                sha
+            },
+        )
+        val installer = FakeInstaller(canInstall = false)
+        val manager = createManager(FakeUpdateSettingsStore(), transport, installer)
+
+        manager.checkNow()
+        awaitIdle { manager.state.value.promptVisible }
+
+        manager.startDownload()
+        awaitIdle { manager.state.value.phase is AppUpdatePhase.PermissionRequired }
+
+        // Mutate the cached APK on disk before the user returns with install permission.
+        requireNotNull(cachedFile).writeBytes("modified-apk-bytes".encodeToByteArray())
+        installer.canInstall = true
+        manager.resumeInstallIfPermitted()
+        awaitIdle { manager.state.value.phase is AppUpdatePhase.Failed }
+
+        assertTrue(installer.launchedFiles.isEmpty())
+        assertFalse(requireNotNull(cachedFile).exists())
+    }
+
+    @Test
     fun `silent auto check failure does not emit feedback and retries after cooldown`() = runBlocking {
         val store = FakeUpdateSettingsStore()
         var fail = true

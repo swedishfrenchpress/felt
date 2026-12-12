@@ -116,20 +116,34 @@ object BitcoinRequestParser {
         if (!isUri && query.isNotEmpty()) return BitcoinRequestParse.NotBitcoin
 
         var amountSats: Long? = null
+        var sawAmount = false
         var unsupported = false
         var namesLightning = false
         for (parameter in query.split('&')) {
             if (parameter.isEmpty()) continue
-            val key = decode(parameter.substringBefore('=')).lowercase()
-            val value = decode(parameter.substringAfter('=', missingDelimiterValue = ""))
+            val rawKey = parameter.substringBefore('=')
+            val decodedKey = decodeOrNull(rawKey)
+            if (decodedKey == null) {
+                unsupported = true
+                continue
+            }
+            val key = decodedKey.lowercase()
+            val rawValue = parameter.substringAfter('=', missingDelimiterValue = "")
             when {
                 key.startsWith("req-") -> unsupported = true
                 key == "lightning" -> namesLightning = true
-                key == "amount" && amountSats == null ->
-                    amountSats = amountSats(value) ?: run {
+                key == "amount" -> {
+                    if (sawAmount) {
                         unsupported = true
-                        null
+                    } else {
+                        sawAmount = true
+                        val decodedValue = decodeOrNull(rawValue)
+                        amountSats = decodedValue?.let(::amountSats) ?: run {
+                            unsupported = true
+                            null
+                        }
                     }
+                }
             }
         }
 
@@ -186,6 +200,6 @@ object BitcoinRequestParser {
         return sats?.takeIf { it in 0..MAX_SATS }
     }
 
-    private fun decode(component: String): String =
-        runCatching { URLDecoder.decode(component, StandardCharsets.UTF_8.name()) }.getOrDefault(component)
+    private fun decodeOrNull(component: String): String? =
+        runCatching { URLDecoder.decode(component, StandardCharsets.UTF_8.name()) }.getOrNull()
 }

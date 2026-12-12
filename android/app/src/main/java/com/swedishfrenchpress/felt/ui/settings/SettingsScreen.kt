@@ -44,7 +44,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
 import com.swedishfrenchpress.felt.BuildConfig
@@ -56,6 +58,7 @@ import com.swedishfrenchpress.felt.Core.Update.AppUpdateManager
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.UpdateCheckFeedback
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletHaptic
 import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
@@ -64,10 +67,12 @@ import com.swedishfrenchpress.felt.ui.components.LocalConfirmationToastControlle
 import com.swedishfrenchpress.felt.ui.components.NavRow
 import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
+import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
+import kotlinx.coroutines.launch
 
 /**
  * Settings root: Display, App, Backup & Security, Network, About and Danger,
@@ -88,8 +93,12 @@ fun SettingsScreen(
     onOpenServer: () -> Unit,
     onOpenLicenses: () -> Unit,
     contentPadding: PaddingValues,
+    vaultManager: VaultManager? = null,
 ) {
     val settings by settingsManager.state.collectAsState()
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
+    val scope = rememberCoroutineScope()
     val updateState by appUpdateManager.state.collectAsState()
     val deletion = walletManager.deletionAction
     val deleting by deletion.running.collectAsState()
@@ -251,14 +260,24 @@ fun SettingsScreen(
     }
 
     if (confirmDelete) {
+        val baseDeleteMessage = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone."
+        val deleteMessage = if (vaultManager?.hasUnbroadcastVaultSpend() == true) {
+            baseDeleteMessage + "\n\nYour quantum vault has an unbroadcast spend saved on this device. Deleting the wallet will erase it."
+        } else {
+            baseDeleteMessage
+        }
         ActionConfirmationSheet(
             title = "Delete wallet?",
-            message = "This deletes the wallet from this device. Make sure you have backed up your seed phrase before continuing. This cannot be undone.",
+            message = deleteMessage,
             actionLabel = "Delete",
             destructive = true,
             onConfirm = {
                 confirmDelete = false
-                deletion.submit()
+                scope.launch {
+                    if (appLockManager.authenticate(activity, "Delete your wallet")) {
+                        deletion.submit()
+                    }
+                }
             },
             onDismiss = { confirmDelete = false },
             onBackdropVisibilityChanged = { sheetBackdropVisible = it },
