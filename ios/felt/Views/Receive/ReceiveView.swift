@@ -4,13 +4,14 @@ import SwiftUI
 ///
 /// The QR and the address under it are the current receive address. Once a
 /// payment to that address is seen on the network, its amount takes the QR's
-/// place, in the same square, until it is dismissed; the tab hands out a fresh
-/// address the next time it is opened.
+/// place, in the same square, with Done returning to the Wallet tab; the tab
+/// hands out a fresh address the next time it is opened.
 struct ReceiveView: View {
     /// This tab is the one showing. The address is only watched while it is.
     var isSelected = true
 
     @EnvironmentObject var walletManager: WalletManager
+    @EnvironmentObject var navigationManager: NavigationManager
     @ObservedObject private var settings = SettingsManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
@@ -105,14 +106,19 @@ struct ReceiveView: View {
                                     .transition(.opacity)
                                 }
                                 .buttonStyle(PressableButtonStyle())
-                                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: payload)
+                                .animation(
+                                    isTabVisible ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) : nil,
+                                    value: payload
+                                )
                                 .scaleEffect(showsPaymentFace && !reduceMotion ? 0.96 : 1)
                                 .blur(radius: showsPaymentFace && !reduceMotion ? 2 : 0)
                                 .opacity(showsPaymentFace ? 0 : 1)
                                 .animation(
-                                    reduceMotion
-                                        ? FeltMotion.reducedFade
-                                        : (showsPaymentFace ? FeltMotion.takeoverOut : FeltMotion.takeoverIn),
+                                    isTabVisible
+                                        ? (reduceMotion
+                                            ? FeltMotion.reducedFade
+                                            : (showsPaymentFace ? FeltMotion.takeoverOut : FeltMotion.takeoverIn))
+                                        : nil,
                                     value: showsPaymentFace
                                 )
                                 .allowsHitTesting(!showsPaymentFace)
@@ -139,9 +145,11 @@ struct ReceiveView: View {
                                 }
                             }
                             .animation(
-                                reduceMotion
-                                    ? FeltMotion.reducedFade
-                                    : (showsPaymentFace ? FeltMotion.takeoverIn : FeltMotion.takeoverOut),
+                                isTabVisible
+                                    ? (reduceMotion
+                                        ? FeltMotion.reducedFade
+                                        : (showsPaymentFace ? FeltMotion.takeoverIn : FeltMotion.takeoverOut))
+                                    : nil,
                                 value: showsPaymentFace
                             )
 
@@ -151,7 +159,10 @@ struct ReceiveView: View {
                                 .frame(width: qrSize + 32, alignment: .leading)
                                 // A new address fades into the old one's
                                 // place; the lines never move.
-                                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: address?.address)
+                                .animation(
+                                    isTabVisible ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade) : nil,
+                                    value: address?.address
+                                )
                         }
                         .padding(.horizontal, 16)
                         .padding(.top, 8)
@@ -187,7 +198,10 @@ struct ReceiveView: View {
                     .opacity(showsPaymentFace ? 0 : 1)
                     .allowsHitTesting(!showsPaymentFace)
                     .accessibilityHidden(showsPaymentFace)
-                    .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: showsPaymentFace)
+                    .animation(
+                        isTabVisible ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap) : nil,
+                        value: showsPaymentFace
+                    )
                     .accessibilityLabel("Use new address")
                     .accessibilityHint("Replaces the address with a new one")
                     .accessibilityIdentifier("receive-new-address")
@@ -379,10 +393,14 @@ struct ReceiveView: View {
                 .transition(.opacity)
             }
         }
-        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: showsPaymentFace)
+        .animation(
+            isTabVisible ? (reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap) : nil,
+            value: showsPaymentFace
+        )
     }
 
     private var takeoverTransition: AnyTransition {
+        guard isTabVisible else { return .identity }
         if reduceMotion { return .opacity }
         return .asymmetric(
             insertion: .opacity
@@ -413,7 +431,7 @@ struct ReceiveView: View {
         resetFaucetState()
         // Leaving with a payment showing is acknowledging it, and the tab
         // hands out a fresh address the next time it is opened.
-        guard let payment = incomingPayment else { return }
+        guard let payment = shownPayment else { return }
         dismissedPaymentID = payment.id
         Task { await walletManager.loadReceiveAddress() }
     }
@@ -474,10 +492,11 @@ struct ReceiveView: View {
 
     private func acknowledgePayment() {
         HapticFeedback.selection()
-        guard let payment = shownPayment else { return }
-        isRequestingFaucet = false
-        dismissedPaymentID = payment.id
-        Task { await walletManager.loadReceiveAddress() }
+        guard shownPayment != nil else { return }
+        // Leaving the tab runs `tabDidClose()` once `!isTabVisible`, which
+        // dismisses the payment and loads the fresh address without running
+        // offscreen reverse-takeover animations.
+        navigationManager.openWallet()
     }
 
     private func useNewAddress() {

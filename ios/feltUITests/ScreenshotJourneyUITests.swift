@@ -62,11 +62,14 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("20-wallet")
 
         // The sample activity holds a payment on its way to the shown address,
-        // so Receive opens on it; Done returns to the address.
+        // so Receive opens on it; Done returns to the wallet, and reopening
+        // Receive shows the address.
         tapTab("Receive")
         XCTAssertTrue(app.buttons["receive-done"].waitForExistence(timeout: 10))
         saveScreenshot("21-receive-payment-seen")
         tapWhenReady(app.buttons["receive-done"])
+        waitForSelectedTab("Wallet")
+        tapTab("Receive")
         XCTAssertTrue(app.buttons["receive-new-address"].waitForExistence(timeout: 5))
         saveScreenshot("22-receive")
         tapWhenReady(app.buttons["receive-copy"], timeout: 10)

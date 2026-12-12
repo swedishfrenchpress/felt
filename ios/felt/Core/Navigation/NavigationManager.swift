@@ -56,6 +56,19 @@ final class NavigationManager: ObservableObject {
         return incomingRequest
     }
 
+    /// Returns to the wallet tab's home screen.
+    func openWallet() {
+        if showsHistory || showsVault {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                showsHistory = false
+                showsVault = false
+            }
+        }
+        selectedTab = .wallet
+    }
+
     /// "View in History" from a payment that could not be confirmed.
     func openHistory() {
         if showsVault { showsVault = false }
