@@ -974,13 +974,20 @@ actor WalletEngine {
         try? persist()
     }
 
-    private enum BroadcastFailure { case alreadyKnown, rejected, unknown }
+    enum BroadcastFailure: Equatable { case alreadyKnown, rejected, unknown }
 
-    /// A 4xx answer is the server refusing the transaction. Anything else
-    /// (no answer, a gateway error) says nothing about whether it arrived.
-    private static func broadcastFailure(_ error: Error) -> BroadcastFailure {
+    /// Only a definitive client-error refusal (4xx other than timeout or rate
+    /// limit) proves the server rejected the transaction. HTTP 408 (timeout),
+    /// 429 (rate limit), 5xx, and transport errors say nothing about whether
+    /// it arrived.
+    static func broadcastFailure(_ error: Error) -> BroadcastFailure {
         guard case EsploraError.HttpResponse(let status, let message) = error else { return .unknown }
+        return broadcastFailure(status: status, message: message)
+    }
+
+    static func broadcastFailure(status: UInt16, message: String) -> BroadcastFailure {
         guard (400..<500).contains(status) else { return .unknown }
+        if status == 408 || status == 429 { return .unknown }
         let text = message.lowercased()
         if text.contains("already in block chain") || text.contains("already-in-mempool")
             || text.contains("already-known") || text.contains("already known") {

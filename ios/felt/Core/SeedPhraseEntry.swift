@@ -12,6 +12,8 @@ enum SeedCommitOutcome: Equatable {
     case completed
     /// Not a word and not a unique prefix. Nothing moved.
     case rejected
+    /// Multi-word input had more words than the remaining slots; refused without truncating.
+    case tooManyWords(Int)
 }
 
 /// What a pasted phrase turned out to be.
@@ -20,6 +22,8 @@ enum SeedPasteOutcome: Equatable {
     case filled
     /// Fewer than 12 words; this many landed and the rest are still to type.
     case partial(Int)
+    /// More than 12 words; refused rather than truncating silently.
+    case tooManyWords(Int)
     /// 12 landed but the word at this index is not in the list.
     case invalid(Int)
     /// Nothing in there looked like a seed phrase.
@@ -86,6 +90,13 @@ struct SeedPhraseEntry: Equatable {
         }
 
         let chunks = lowered.components(separatedBy: .whitespacesAndNewlines)
+        let nonEmpty = chunks.filter { !$0.isEmpty }
+        if nonEmpty.count > 1 {
+            let availableSlots = words.indices.filter { $0 == index || words[$0].isEmpty }.count
+            if nonEmpty.count > availableSlots {
+                return .tooManyWords(nonEmpty.count)
+            }
+        }
         var outcome: SeedCommitOutcome = .none
         for (offset, chunk) in chunks.enumerated() {
             if offset == chunks.count - 1 {
@@ -160,15 +171,17 @@ struct SeedPhraseEntry: Equatable {
         isReviewing = true
     }
 
-    /// Fill from a pasted phrase. Extra words past the twelfth are dropped: the
-    /// wallet only restores 12-word phrases, and silently keeping a 24-word
-    /// prefix would be worse than saying so.
+    /// Fill from a pasted phrase. Phrases longer than 12 words are refused
+    /// outright rather than silently truncating to a 12-word prefix.
     @discardableResult
     mutating func fill(from pasted: String) -> SeedPasteOutcome {
         let tokens = pasted.lowercased()
             .components(separatedBy: .whitespacesAndNewlines)
             .filter { !$0.isEmpty }
         guard tokens.contains(where: { bip39WordList.contains($0) }) else { return .unusable }
+        if tokens.count > Self.wordCount {
+            return .tooManyWords(tokens.count)
+        }
 
         let kept = Array(tokens.prefix(Self.wordCount))
         words = (0..<Self.wordCount).map { kept.indices.contains($0) ? kept[$0] : "" }

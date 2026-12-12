@@ -21,7 +21,7 @@ final class AppLockPresentationTests: XCTestCase {
         window.rootViewController = root
         window.makeKeyAndVisible()
         var enabled = false
-        var time = Date(timeIntervalSince1970: 100)
+        var time = ContinuousClock.now
         var authSucceeds = false
         let manager = AppLockManager(enabled: { enabled }, available: { true }, now: { time }, evaluation: { _ in authSucceeds })
         let protector = AppLockWindowController(manager: manager)
@@ -50,7 +50,7 @@ final class AppLockPresentationTests: XCTestCase {
         XCTAssertTrue(protection.windowLevel > window.windowLevel)
         XCTAssertTrue(window.accessibilityElementsHidden)
         XCTAssertFalse(manager.isLocked, "Short switches retain the existing grace period")
-        time += 5 * 60 + 1
+        time = time.advanced(by: .seconds(5 * 60 + 1))
         manager.appBecameActive()
         XCTAssertTrue(manager.isLocked)
         // Let the initial automatic attempt finish, then explicitly retry/cancel.
@@ -59,7 +59,7 @@ final class AppLockPresentationTests: XCTestCase {
         XCTAssertFalse(cancelled)
         XCTAssertFalse(protection.isHidden)
         manager.appResignedActive()
-        time += 5 * 60 + 1
+        time = time.advanced(by: .seconds(5 * 60 + 1))
         manager.appBecameActive()
         XCTAssertTrue(protector.protectionWindow === protection)
         XCTAssertTrue(root.presentedViewController === payment)
@@ -77,16 +77,29 @@ final class AppLockPresentationTests: XCTestCase {
     }
 
     func testRepeatedBackgroundNotificationsDoNotExtendTheGracePeriod() {
-        var time = Date(timeIntervalSince1970: 100)
+        var time = ContinuousClock.now
         var enabled = false
         let manager = AppLockManager(enabled: { enabled }, available: { true }, now: { time }, evaluation: { _ in false })
         enabled = true
         manager.appResignedActive()
-        time += 4 * 60
+        time = time.advanced(by: .seconds(4 * 60))
         manager.appResignedActive()
-        time += 61
+        time = time.advanced(by: .seconds(61))
         manager.appBecameActive()
         XCTAssertTrue(manager.isLocked)
+    }
+
+    func testBackwardsClockJumpLocksFailClosed() {
+        let baseline = ContinuousClock.now
+        var time = baseline.advanced(by: .seconds(600))
+        var enabled = false
+        let manager = AppLockManager(enabled: { enabled }, available: { true }, now: { time }, evaluation: { _ in false })
+        enabled = true
+        manager.appResignedActive()
+        time = baseline
+        manager.appBecameActive()
+        XCTAssertTrue(manager.isLocked)
+        XCTAssertTrue(manager.isObscured)
     }
 
     private func present(_ controller: UIViewController, from presenter: UIViewController) async {

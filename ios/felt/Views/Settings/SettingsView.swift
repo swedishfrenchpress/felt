@@ -359,6 +359,7 @@ struct SettingsView: View {
 
     private func deleteWallet() {
         Task { @MainActor in
+            guard await AppLockManager.shared.authenticate(reason: "Delete your wallet") else { return }
             do {
                 try await walletManager.deleteWallet()
             } catch {
@@ -639,7 +640,7 @@ struct RestoreWalletView: View {
                 message: "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone.",
                 actionLabel: "Replace",
                 destructive: true,
-                action: installAndScan
+                action: confirmReplaceWallet
             )
         }
         .bottomSheetBackdropHost()
@@ -725,6 +726,13 @@ struct RestoreWalletView: View {
 
     /// Twin of `OnboardingView.handleSeedOutcome`.
     private func handleSeedOutcome(_ outcome: SeedCommitOutcome) {
+        if case .tooManyWords(let count) = outcome {
+            restore.seedNotice = SeedEntryNotice(
+                message: SeedEntryCopy.pasteTooManyWords(count),
+                severity: .caution
+            )
+            return
+        }
         if outcome != .ignored { restore.seedNotice = nil }
         guard outcome == .completed else { return }
         runSeedChecksum()
@@ -758,6 +766,13 @@ struct RestoreWalletView: View {
             installAndScan()
         } else {
             showReplaceConfirm = true
+        }
+    }
+
+    private func confirmReplaceWallet() {
+        Task { @MainActor in
+            guard await AppLockManager.shared.authenticate(reason: "Replace your wallet") else { return }
+            installAndScan()
         }
     }
 
@@ -1054,6 +1069,7 @@ struct ICloudBackupSettingsView: View {
     @EnvironmentObject var walletManager: WalletManager
     @State private var showEnableConfirm = false
     @State private var showDisableConfirm = false
+    @State private var replacingExistingBackup = false
     @State private var didBackUp = false
     @State private var backedUpResetTask: Task<Void, Never>?
     @State private var backupError: String?
@@ -1109,12 +1125,21 @@ struct ICloudBackupSettingsView: View {
         .toolbarBackground(.hidden, for: .navigationBar)
         .backdropSheet(isPresented: $showEnableConfirm) {
             ActionConfirmationSheet(
-                title: "Enable iCloud backup?",
-                message: "Your seed phrase will be stored in iCloud Keychain, which is end-to-end encrypted and inaccessible to Apple.",
-                actionLabel: "Enable"
+                title: replacingExistingBackup ? "Replace iCloud backup?" : "Enable iCloud backup?",
+                message: replacingExistingBackup
+                    ? "Another wallet is already backed up in iCloud Keychain. Enabling backup replaces it with this wallet's seed phrase. This cannot be undone."
+                    : "Your seed phrase will be stored in iCloud Keychain, which is end-to-end encrypted and inaccessible to Apple.",
+                actionLabel: replacingExistingBackup ? "Replace" : "Enable",
+                destructive: replacingExistingBackup
             ) {
-                walletManager.iCloudBackupEnabled = true
-                backupError = backupErrorMessage(for: walletManager.performICloudBackup())
+                let replacing = replacingExistingBackup
+                Task { @MainActor in
+                    let reason = replacing
+                        ? "Replace your iCloud backup"
+                        : "Back up your seed phrase to iCloud"
+                    guard await AppLockManager.shared.authenticate(reason: reason) else { return }
+                    backupError = backupErrorMessage(for: walletManager.enableICloudBackup())
+                }
             }
         }
         .backdropSheet(isPresented: $showDisableConfirm) {
@@ -1124,7 +1149,10 @@ struct ICloudBackupSettingsView: View {
                 actionLabel: "Disable",
                 destructive: true
             ) {
-                walletManager.iCloudBackupEnabled = false
+                Task { @MainActor in
+                    guard await AppLockManager.shared.authenticate(reason: "Remove your iCloud backup") else { return }
+                    walletManager.iCloudBackupEnabled = false
+                }
             }
         }
         .bottomSheetBackdropHost()
@@ -1136,8 +1164,12 @@ struct ICloudBackupSettingsView: View {
         Binding(
             get: { walletManager.iCloudBackupEnabled },
             set: { newValue in
-                if newValue { showEnableConfirm = true }
-                else { showDisableConfirm = true }
+                if newValue {
+                    replacingExistingBackup = walletManager.hasDifferentICloudBackup()
+                    showEnableConfirm = true
+                } else {
+                    showDisableConfirm = true
+                }
             }
         )
     }

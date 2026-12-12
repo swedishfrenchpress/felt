@@ -356,6 +356,44 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertEqual(snapshot.balance, 100_000 - 30_000 - send.fee)
     }
 
+    func testBroadcastFailureClassifies408And429AsUnknown() {
+        XCTAssertEqual(WalletEngine.broadcastFailure(status: 408, message: "Request Timeout"), .unknown)
+        XCTAssertEqual(WalletEngine.broadcastFailure(status: 429, message: "Too Many Requests"), .unknown)
+        XCTAssertEqual(WalletEngine.broadcastFailure(status: 502, message: "Bad Gateway"), .unknown)
+        XCTAssertEqual(WalletEngine.broadcastFailure(status: 400, message: "bad-txns-inputs-missingorspent"), .rejected)
+        XCTAssertEqual(WalletEngine.broadcastFailure(status: 400, message: "Transaction already in block chain"), .alreadyKnown)
+    }
+
+    /// HTTP 408 (Request Timeout) and 429 (Too Many Requests) do not prove the
+    /// transaction was rejected, so the wallet checks the server and holds the
+    /// payment as pending rather than freeing its coins for a double-spend.
+    func testAPaymentWith408Or429IsCheckedAndKeptAsPending() async throws {
+        for (statusLine, body) in [("408 Request Timeout", "timeout"), ("429 Too Many Requests", "rate limited")] {
+            server?.stop()
+            server = try FakeEsploraServer()
+            server.answerBroadcasts(.status(statusLine, body))
+            let engine = WalletEngine()
+            try await openWallet(engine)
+            try await fund(engine, sats: 100_000)
+            let prepared = await engine.prepare(
+                address: try await otherWalletAddress(), amount: .exact(30_000), rates: Self.rates
+            )
+            let send = try XCTUnwrap(try? prepared[.normal]?.get())
+
+            let outcome = try await engine.broadcast(id: send.id)
+
+            XCTAssertEqual(outcome, .unconfirmed(txid: send.txid), "Status \(statusLine) must stay unconfirmed")
+            XCTAssertEqual(
+                server.requests.filter { $0.hasPrefix("GET /tx/\(send.txid)") }.count, 3,
+                "Status \(statusLine) must query the server before concluding"
+            )
+            let snapshot = try await engine.snapshot()
+            XCTAssertNotNil(snapshot.transactions.first { $0.id == send.txid }, "Its coins must not look unspent")
+            XCTAssertEqual(snapshot.balance, 100_000 - 30_000 - send.fee)
+            await engine.close()
+        }
+    }
+
     /// A vault's spend the server may never have received is left out of the
     /// wallet's records: shown there, it would read as on its way while it may
     /// never have left the phone. The vault sends the same bytes again.

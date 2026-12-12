@@ -479,6 +479,27 @@ final class SettingsUITests: UITestBase {
         tapWhenReady(app.buttons["settings-app-lock"])
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "1")
+
+        // Turning "Before sending" and App Lock back off succeeds once authenticated.
+        let beforeSending = app.switches["app-lock-before-sending"]
+        setSwitch(beforeSending, toOn: true)
+        setSwitch(beforeSending, toOn: false)
+        setSwitch(toggle, toOn: false)
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    func testRejectedAuthenticationPreventsDeletingWallet() {
+        launchWithAuthentication("deny")
+        navigateToSettings()
+        scrollToSettingsRow("Delete Wallet")
+        tapWhenReady(app.buttons["settings-delete-wallet"])
+        XCTAssertTrue(app.staticTexts["Delete wallet?"].waitForExistence(timeout: 5))
+        tapWhenReady(app.buttons["Delete"])
+        XCTAssertFalse(
+            app.buttons["onboarding-create-wallet"].waitForExistence(timeout: 2),
+            "Denied authentication must not delete the wallet"
+        )
+        XCTAssertTrue(app.buttons["settings-delete-wallet"].exists)
     }
 
     func testRejectedSeedRevealKeepsWordsHiddenWithAppLockOff() {

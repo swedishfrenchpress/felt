@@ -123,22 +123,23 @@ final class AppLockManager: ObservableObject {
     /// Drives the app-switcher privacy cover, independent of `isLocked`.
     @Published private(set) var isObscured = false
 
-    /// Wall-clock time the app last resigned active; consumed on return.
-    private var backgroundedAt: Date?
+    /// Monotonic time the app last resigned active; consumed on return.
+    /// ContinuousClock advances across device sleep and ignores wall-clock edits.
+    private var backgroundedAt: ContinuousClock.Instant?
     /// Time away shorter than this doesn't re-lock: five minutes, so a quick
     /// trip to another app never asks again.
-    private let gracePeriod: TimeInterval = 5 * 60
+    private let gracePeriod: Duration = .seconds(5 * 60)
 
     private let enabled: @MainActor () -> Bool
     private let available: @MainActor () -> Bool
-    private let now: () -> Date
+    private let now: () -> ContinuousClock.Instant
     private let evaluation: ((String) async -> Bool)?
     private var isEnabled: Bool { enabled() }
 
     init(
         enabled: @escaping @MainActor () -> Bool = { SettingsManager.shared.appLockEnabled },
         available: @escaping @MainActor () -> Bool = { AppLockManager.canEvaluate() },
-        now: @escaping () -> Date = Date.init,
+        now: @escaping () -> ContinuousClock.Instant = { ContinuousClock.now },
         evaluation: ((String) async -> Bool)? = nil
     ) {
         self.enabled = enabled
@@ -256,9 +257,14 @@ final class AppLockManager: ObservableObject {
         guard isEnabled, !isAuthenticating else { return }
         if isLocked { isObscured = true; return }
 
-        if let backgroundedAt, now().timeIntervalSince(backgroundedAt) >= gracePeriod {
-            isLocked = true
-            isObscured = true
+        if let backgroundedAt {
+            let elapsed = backgroundedAt.duration(to: now())
+            if elapsed < .zero || elapsed >= gracePeriod {
+                isLocked = true
+                isObscured = true
+            } else {
+                isObscured = false
+            }
         } else {
             isObscured = false
         }

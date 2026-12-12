@@ -226,13 +226,29 @@ final class SeedPhraseEntryTests: XCTestCase {
         XCTAssertEqual(entry.draft, "zzzz")
     }
 
-    /// A 24-word phrase is dropped to 12 rather than half-filled silently — the
-    /// wallet only restores 12 words, and the caller says so.
-    func testPastingTwentyFourWordsKeepsTwelveAndReportsThem() {
+    /// A 24-word phrase is refused outright rather than silently truncated to
+    /// its first 12 words (which would pass a 4-bit checksum 1 in 16 times).
+    func testPastingTwentyFourWordsIsRefusedWithoutTruncating() {
         var entry = SeedPhraseEntry()
-        XCTAssertEqual(entry.fill(from: (vector + vector).joined(separator: " ")), .filled)
-        XCTAssertEqual(entry.words.count, 12)
-        XCTAssertEqual(entry.phrase, vector.joined(separator: " "))
+        XCTAssertEqual(entry.fill(from: (vector + vector).joined(separator: " ")), .tooManyWords(24))
+        XCTAssertEqual(entry.enteredCount, 0)
+        XCTAssertFalse(entry.isComplete)
+    }
+
+    func testTypingTwentyFourWordPasteIntoFieldIsRefusedWithoutOverwritingLastSlot() {
+        var entry = SeedPhraseEntry()
+        XCTAssertEqual(entry.typed((vector + vector).joined(separator: " ")), .tooManyWords(24))
+        XCTAssertEqual(entry.enteredCount, 0)
+        XCTAssertEqual(entry.index, 0)
+        XCTAssertFalse(entry.isComplete)
+    }
+
+    func testTypingMultiWordPasteOverflowingRemainingSlotsIsRefused() {
+        var entry = self.entry(typing: Array(vector.prefix(10)))
+        XCTAssertEqual(entry.typed("abandon ability able"), .tooManyWords(3))
+        XCTAssertEqual(entry.enteredCount, 10)
+        XCTAssertEqual(entry.index, 10)
+        XCTAssertEqual(entry.words[11], "")
     }
 
     func testPastingSomethingThatIsNotAPhraseIsRefused() {
@@ -335,5 +351,19 @@ final class SeedPhraseEntryTests: XCTestCase {
         XCTAssertEqual(state.seedNotice?.message, SeedEntryCopy.pasteInvalid(at: 3))
         XCTAssertTrue(state.pasteSeed("https://mempool.space", validate: neverValidate))
         XCTAssertEqual(state.seedNotice?.message, SeedEntryCopy.pasteUnusable)
+    }
+
+    @MainActor
+    func testRestorePasteTooManyWordsShowsCautionAndNeverRunsChecksum() {
+        var state = RestoreFlowState()
+        let neverValidate: (String) -> Bool = { _ in
+            XCTFail("Checksum must not run when more than 12 words are pasted")
+            return false
+        }
+        XCTAssertTrue(state.pasteSeed((vector + vector).joined(separator: " "), validate: neverValidate))
+        XCTAssertEqual(state.seedEntry.enteredCount, 0)
+        XCTAssertFalse(state.seedEntry.isComplete)
+        XCTAssertEqual(state.seedNotice?.message, SeedEntryCopy.pasteTooManyWords(24))
+        XCTAssertEqual(state.seedNotice?.severity, .caution)
     }
 }

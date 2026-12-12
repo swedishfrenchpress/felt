@@ -684,6 +684,13 @@ struct OnboardingView: View {
     }
 
     private func handleSeedOutcome(_ outcome: SeedCommitOutcome) {
+        if case .tooManyWords(let count) = outcome {
+            restore.seedNotice = SeedEntryNotice(
+                message: SeedEntryCopy.pasteTooManyWords(count),
+                severity: .caution
+            )
+            return
+        }
         if outcome != .ignored { restore.seedNotice = nil }
         guard outcome == .completed else { return }
         runSeedChecksum()

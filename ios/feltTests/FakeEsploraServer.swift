@@ -13,6 +13,8 @@ final class FakeEsploraServer {
         case accept
         /// A clear refusal: a 400 with the node's reason.
         case refuse
+        /// A specific HTTP status line and body (for example 408 or 429).
+        case status(String, String)
         /// The connection drops with no answer either way.
         case hangUp
     }
@@ -273,6 +275,7 @@ final class FakeEsploraServer {
             switch broadcast {
             case .accept: return ("200 OK", String(repeating: "0", count: 64))
             case .refuse: return ("400 Bad Request", "sendrawtransaction RPC error: bad-txns-inputs-missingorspent")
+            case .status(let line, let body): return (line, body)
             case .hangUp: return (nil, "")
             }
         }

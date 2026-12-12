@@ -29,6 +29,9 @@ struct RestoreFlowState {
         case .partial(let count):
             HapticFeedback.selection()
             seedNotice = SeedEntryNotice(message: SeedEntryCopy.pastePartial(count), severity: .caution)
+        case .tooManyWords(let count):
+            HapticFeedback.notification(.warning)
+            seedNotice = SeedEntryNotice(message: SeedEntryCopy.pasteTooManyWords(count), severity: .caution)
         case .invalid(let index):
             HapticFeedback.notification(.warning)
             seedNotice = SeedEntryNotice(message: SeedEntryCopy.pasteInvalid(at: index), severity: .caution)

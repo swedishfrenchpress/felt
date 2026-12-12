@@ -23,6 +23,13 @@ enum SeedEntryCopy {
     static func pasteInvalid(at index: Int) -> String {
         "Pasted 12 words, but word \(index + 1) isn't in the list."
     }
+
+    static func pasteTooManyWords(_ count: Int) -> String {
+        if count > SeedPhraseEntry.wordCount {
+            return "Pasted \(count) words. felt only restores 12-word seed phrases."
+        }
+        return "Too many words for the remaining slots. felt only restores 12-word seed phrases."
+    }
 }
 
 /// A message the host wants shown in place of the default helper line — a paste
@@ -266,6 +273,9 @@ struct SeedWordEntryField: View {
         case .rejected:
             rejected = true
             HapticFeedback.notification(.error)
+        case .tooManyWords:
+            rejected = false
+            HapticFeedback.notification(.warning)
         case .none:
             rejected = false
         case .ignored:
@@ -842,6 +852,9 @@ struct SealSeedEntryBar: View {
         case .rejected:
             rejected = true
             HapticFeedback.notification(.error)
+        case .tooManyWords:
+            rejected = false
+            HapticFeedback.notification(.warning)
         case .none:
             rejected = false
         case .ignored:

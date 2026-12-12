@@ -90,7 +90,7 @@ final class WalletManager: ObservableObject {
     let engine: WalletEngine
     let keychainService: KeychainService
     private let settingsStore: SettingsStore
-    private let defaults: UserDefaults
+    let defaults: UserDefaults
     private let storeDirectory: URL
     private(set) var mnemonic: String?
     private var hasInitialized = false
@@ -376,8 +376,16 @@ final class WalletManager: ObservableObject {
         OnboardingCompletionState.setCompleted(false, defaults: defaults)
         try await openEngine(mnemonic: phrase, freshSeed: freshSeed)
         isRuntimeReady = true
-        if iCloudBackupEnabled, !IntegrationTestConfig.shouldUseDeterministicUIRuntime {
-            performICloudBackup()
+        // Never overwrite an existing iCloud Keychain seed when creating a new
+        // wallet or restoring a different one. Turn off the local flag while
+        // leaving any remote backup intact until the user opts in explicitly.
+        if iCloudBackupEnabled {
+            let backedUpSeed = try? keychainService.loadSynchronizableMnemonic()
+            let sameSeed = backedUpSeed.map { SeedPhrase.normalize($0) == phrase } ?? false
+            if freshSeed || !sameSeed {
+                defaults.set(false, forKey: StorageKeys.iCloudBackupEnabled)
+                objectWillChange.send()
+            }
         }
     }
 
@@ -416,7 +424,10 @@ final class WalletManager: ObservableObject {
         mnemonic = nil
         resetPublishedWallet()
         // The iCloud backup survives a local deletion, so the wallet can be
-        // brought back from Restore Wallet.
+        // brought back from Restore Wallet. Clear the local toggle without
+        // removing the remote copy so creating a new wallet cannot overwrite it.
+        defaults.set(false, forKey: StorageKeys.iCloudBackupEnabled)
+        objectWillChange.send()
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true
