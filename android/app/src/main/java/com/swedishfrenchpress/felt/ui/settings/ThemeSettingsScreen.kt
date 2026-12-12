@@ -1,10 +1,17 @@
 package com.swedishfrenchpress.felt.ui.settings
 
 import com.swedishfrenchpress.felt.ui.components.BarTitle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -15,19 +22,14 @@ import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SegmentedButton
@@ -38,9 +40,10 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -76,6 +79,8 @@ import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.blocks.Tulip
 import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.TabTopBarHeight
+import com.swedishfrenchpress.felt.ui.components.morphBlur
+import com.swedishfrenchpress.felt.ui.components.rememberPressScale
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.CashuMotion
 import com.swedishfrenchpress.felt.ui.theme.LocalFeltTheme
@@ -87,9 +92,9 @@ import kotlinx.coroutines.delay
  *
  * Both themes are shown directly as live block-strip specimens, without
  * repeating the app icons (the launcher icon is chosen separately in Settings,
- * App Icon). The selected specimen carries an inverted-ink border, a quiet fill
- * and a Selected badge, and plays a payment landing in place when chosen. Twin
- * of iOS `ThemeSettingsView`.
+ * App Icon). The selected specimen carries an inverted-ink border and a quiet
+ * fill, and plays a payment landing in place when chosen. Twin of iOS
+ * `ThemeSettingsView`.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -199,10 +204,12 @@ internal fun ThemeSettingsContent(
 private const val PREVIEW_NEWEST_HEIGHT = 978_925L
 private const val PREVIEW_LAND_DELAY_MS = 700L
 
+private data class StripRun(val session: Int, val replays: Boolean)
+
 /**
  * One theme rendered as a selectable specimen: its name, summary, a live
- * four-block strip drawn in that theme, and a Selected pill + inverted-ink
- * border when active. Selecting it replays the payment landing in place.
+ * four-block strip drawn in that theme, and an inverted-ink border when
+ * active. Selecting it replays the payment landing in place.
  */
 @Composable
 private fun ThemeSpecimenCard(
@@ -214,53 +221,44 @@ private fun ThemeSpecimenCard(
     val reduceMotion = rememberReducedMotion()
     var landedGeneration by remember { mutableStateOf<Int?>(null) }
     val openedMillis = remember { System.currentTimeMillis() }
-    val stripKey = if (selected) selectionGeneration else -1
+    val landedAtMillis = openedMillis + 1_000L
 
-    LaunchedEffect(stripKey) {
+    // Keep an already-landed card on the same strip run when deselected so it
+    // does not rebuild or cross-fade an identical landed strip on tap. Only a
+    // freshly selected card (or one deselected mid-wait) swaps runs and
+    // cross-fades cleanly.
+    val lastSelectedSession = remember { intArrayOf(if (selected) selectionGeneration else -1) }
+    if (selected) {
+        SideEffect { lastSelectedSession[0] = selectionGeneration }
+    }
+    val stripRun = when {
+        selected -> StripRun(session = selectionGeneration, replays = true)
+        lastSelectedSession[0] >= 0 && lastSelectedSession[0] == landedGeneration ->
+            StripRun(session = lastSelectedSession[0], replays = true)
+        else -> StripRun(session = -1, replays = false)
+    }
+
+    LaunchedEffect(selected, selectionGeneration) {
         if (!selected) return@LaunchedEffect
         val targetGeneration = selectionGeneration
         delay(PREVIEW_LAND_DELAY_MS)
         landedGeneration = targetGeneration
     }
 
-    val isLanded = !selected || landedGeneration == selectionGeneration
-    val landedAtMillis = openedMillis + 1_000L
-    val story = remember(isLanded, openedMillis) {
-        BlockConfirmation.Story.Payment(
-            isIncoming = true,
-            sentAtMillis = openedMillis - 7 * 60_000L,
-            expectedWaitMillis = 10 * 60_000L,
-            confirmedHeight = if (isLanded) PREVIEW_NEWEST_HEIGHT + 1L else null,
-            confirmedAtMillis = if (isLanded) landedAtMillis else null,
-            amount = 87_400L,
-        )
-    }
-    val blocks = remember(isLanded, openedMillis) {
-        val chain = listOf(4, 15, 23).mapIndexed { index, minutes ->
-            ChainBlock(
-                height = PREVIEW_NEWEST_HEIGHT - index.toLong(),
-                timeMillis = openedMillis - minutes * 60_000L,
-            )
-        }
-        if (isLanded) listOf(ChainBlock(PREVIEW_NEWEST_HEIGHT + 1L, landedAtMillis)) + chain else chain
-    }
-
-    val motionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.inkFlip()
+    val selectionSpec = if (reduceMotion) CashuMotion.reducedFade<Float>() else CashuMotion.crossFade()
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressScaleState = rememberPressScale(interactionSource, enabled = !selected)
+    val pressAlphaState = rememberReducedPressAlpha(interactionSource, enabled = reduceMotion && !selected)
 
     val cardAlphaState = animateFloatAsState(
         targetValue = if (selected) 1f else 0.72f,
-        animationSpec = motionSpec,
+        animationSpec = selectionSpec,
         label = "specimen-alpha",
     )
     val selectedProgressState = animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
-        animationSpec = motionSpec,
+        animationSpec = selectionSpec,
         label = "specimen-selected-progress",
-    )
-    val badgeScaleState = animateFloatAsState(
-        targetValue = if (reduceMotion || selected) 1f else 0.92f,
-        animationSpec = motionSpec,
-        label = "specimen-badge-scale",
     )
 
     val containerTint = MaterialTheme.colorScheme.surfaceContainerLow
@@ -272,7 +270,12 @@ private fun ThemeSpecimenCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .graphicsLayer { alpha = cardAlphaState.value }
+            .graphicsLayer {
+                val scale = pressScaleState.value
+                scaleX = scale
+                scaleY = scale
+                alpha = cardAlphaState.value * pressAlphaState.value
+            }
             .clip(shape)
             .drawWithContent {
                 val progress = selectedProgressState.value
@@ -305,6 +308,8 @@ private fun ThemeSpecimenCard(
             }
             .selectable(
                 selected = selected,
+                interactionSource = interactionSource,
+                indication = null,
                 role = Role.RadioButton,
                 onClick = onClick,
             )
@@ -315,59 +320,52 @@ private fun ThemeSpecimenCard(
             .padding(horizontal = 14.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 2.dp),
-            verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = theme.title,
-                    style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                )
-                Text(
-                    text = theme.summary,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Row(
-                modifier = Modifier
-                    .graphicsLayer {
-                        val scale = badgeScaleState.value
-                        alpha = selectedProgressState.value
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurface)
-                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                    .clearAndSetSemantics {},
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Check,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.size(13.dp),
-                )
-                Text(
-                    text = "Selected",
-                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.surface,
-                    maxLines = 1,
-                )
-            }
+            Text(
+                text = theme.title,
+                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            Text(
+                text = theme.summary,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
 
-        key(stripKey) {
+        AnimatedContent(
+            targetState = stripRun,
+            transitionSpec = {
+                fadeIn(selectionSpec) togetherWith fadeOut(selectionSpec) using
+                    SizeTransform(clip = false) { _, _ -> snap() }
+            },
+            label = "specimen-strip",
+        ) { run ->
+            val isLanded = !run.replays || landedGeneration == run.session
+            val story = remember(isLanded, openedMillis) {
+                BlockConfirmation.Story.Payment(
+                    isIncoming = true,
+                    sentAtMillis = openedMillis - 7 * 60_000L,
+                    expectedWaitMillis = 10 * 60_000L,
+                    confirmedHeight = if (isLanded) PREVIEW_NEWEST_HEIGHT + 1L else null,
+                    confirmedAtMillis = if (isLanded) landedAtMillis else null,
+                    amount = 87_400L,
+                )
+            }
+            val blocks = remember(isLanded, openedMillis) {
+                val chain = listOf(4, 15, 23).mapIndexed { index, minutes ->
+                    ChainBlock(
+                        height = PREVIEW_NEWEST_HEIGHT - index.toLong(),
+                        timeMillis = openedMillis - minutes * 60_000L,
+                    )
+                }
+                if (isLanded) listOf(ChainBlock(PREVIEW_NEWEST_HEIGHT + 1L, landedAtMillis)) + chain else chain
+            }
             CompositionLocalProvider(LocalFeltTheme provides theme) {
                 BlockConfirmationCard(
                     story = story,
@@ -375,11 +373,35 @@ private fun ThemeSpecimenCard(
                     compact = true,
                     showsStatus = false,
                     nowMillis = landedAtMillis,
-                    modifier = Modifier.clearAndSetSemantics {},
+                    modifier = morphBlur(
+                        radius = 2.dp,
+                        enterSpec = selectionSpec,
+                        exitSpec = selectionSpec,
+                    ).clearAndSetSemantics {},
                 )
             }
         }
     }
+}
+
+/**
+ * Gently dims an inactive specimen card on press under reduced motion, where
+ * press-scale is dropped. Scoped to its own composable so press changes never
+ * recompose the parent card.
+ */
+@Composable
+private fun rememberReducedPressAlpha(
+    interactionSource: MutableInteractionSource,
+    enabled: Boolean,
+): State<Float> {
+    val pressed by interactionSource.collectIsPressedAsState()
+    val dim = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+    val restore = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+    return animateFloatAsState(
+        targetValue = if (enabled && pressed) 0.85f else 1f,
+        animationSpec = if (enabled && pressed) dim else restore,
+        label = "specimen-reduced-press-alpha",
+    )
 }
 
 /**

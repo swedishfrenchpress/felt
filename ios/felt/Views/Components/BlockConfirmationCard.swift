@@ -585,24 +585,11 @@ struct BlockFace: View {
     }
 
     /// A payment not yet in a block: a bud, filling with colour from the
-    /// bottom as its time passes, its amount behind the colour.
+    /// bottom as its time passes.
     private func bud(level: Double) -> some View {
         ZStack {
             stem(Color(.systemGray3), from: 44, clippedByBud: true)
             Tulip.Bud().fill(Color(.secondarySystemFill))
-            if let mark {
-                Text(mark)
-                    .font(.caption2.weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(.primary.opacity(0.8))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.6)
-                    // Written inside the bud, which does not grow.
-                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-                    .frame(width: size * 0.42)
-                    .position(x: size / 2, y: size * 33 / Tulip.box)
-                    .transition(.opacity)
-            }
             Tulip.HeartFill(level: level)
             Tulip.Bud().stroke(Color.primary.opacity(0.12), style: StrokeStyle(lineWidth: 1, lineJoin: .round))
         }

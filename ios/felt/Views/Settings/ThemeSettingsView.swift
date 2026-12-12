@@ -3,8 +3,8 @@ import SwiftUI
 /// Settings, Theme: how the app draws its pictures, and its appearance. Both
 /// themes are shown directly as live block-strip specimens, without repeating
 /// the app icons (the home screen icon is chosen separately in Settings, App
-/// Icon). The selected specimen carries an inverted-ink ring, a quiet fill and
-/// a Selected badge, and plays a payment landing in place when chosen.
+/// Icon). The selected specimen carries an inverted-ink ring and a quiet fill,
+/// and plays a payment landing in place when chosen.
 struct ThemeSettingsView: View {
     @ObservedObject private var settings = SettingsManager.shared
     @State private var selectionGeneration = 0
@@ -73,8 +73,8 @@ struct ThemeSettingsView: View {
 }
 
 /// One theme rendered as a selectable specimen: its name, summary, a live
-/// four-block strip drawn in that theme, and a Selected pill + inverted-ink
-/// border when active. Selecting it replays the payment landing in place.
+/// four-block strip drawn in that theme, and an inverted-ink border when
+/// active. Selecting it replays the payment landing in place.
 private struct ThemeSpecimenCard: View {
     let theme: AppTheme
     let selected: Bool
@@ -146,38 +146,16 @@ private struct ThemeSpecimenCard: View {
     }
 
     private var header: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(theme.title)
-                    .font(.body.weight(.semibold))
-                    .foregroundStyle(.primary)
-                Text(theme.summary)
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 4)
-            selectedBadge
+        VStack(alignment: .leading, spacing: 2) {
+            Text(theme.title)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(.primary)
+            Text(theme.summary)
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 2)
-    }
-
-    private var selectedBadge: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "checkmark")
-                .font(.caption2.weight(.bold))
-            Text("Selected")
-                .font(.caption.weight(.semibold))
-        }
-        .foregroundStyle(Color(.systemBackground))
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(Color.primary))
-        .fixedSize()
-        .opacity(selected ? 1 : 0)
-        .scaleEffect(reduceMotion || selected ? 1 : 0.92)
-        .animation(selectionAnimation, value: selected)
-        .accessibilityHidden(true)
     }
 
     private var landedAt: Date { opened.addingTimeInterval(1) }
