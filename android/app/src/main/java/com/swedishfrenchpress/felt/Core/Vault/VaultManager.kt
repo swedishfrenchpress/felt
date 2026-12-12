@@ -374,6 +374,43 @@ class VaultManager(
         }
     }
 
+    /**
+     * True when the active wallet has a signed vault spend saved locally that
+     * has not yet been observed on the network.
+     */
+    fun hasUnbroadcastVaultSpend(): Boolean {
+        val mnemonic = wallet.backupMnemonic() ?: return false
+        val network = wallet.state.value.network
+        val tag = walletTag(mnemonic)
+        val record = store.load(storageKey(tag, network))?.let(VaultRecord::decode) ?: return false
+        return record.spendHex != null && mutableState.value.status?.spendId == null
+    }
+
+    /** Clears in-memory derived vaults and transient caches (e.g. on wallet replace). */
+    fun clearMemoryCache() {
+        moveBackJob?.cancel()
+        moveBackJob = null
+        renewingEstimate?.cancel()
+        renewingEstimate = null
+        search?.cancel()
+        search = null
+        isSearching = false
+        isSending = false
+        holdsResult = false
+        made.clear()
+        earlierFound.clear()
+        shownKey = null
+        passedOver = "" to emptySet()
+        knownRates = null
+    }
+
+    /** Wipes all locally stored vault records, trips, and in-memory vault state. */
+    fun clearAll() {
+        clearMemoryCache()
+        mutableState.value = VaultState()
+        store.clearAll()
+    }
+
     /** No wallet is open: there is no vault to show. */
     private fun forget() {
         shownKey = null
@@ -973,8 +1010,11 @@ class VaultManager(
          * never under 1 sat/vB, rounded up to a whole satoshi.
          */
         fun moveInFee(rates: FeeRates): Long {
-            val normal = rates.satPerKwu(FeeSpeed.Normal) / KWU_PER_VB
-            return ceil(maxOf(normal, FeeEstimates.MIN_SAT_PER_VB) * MOVE_IN_VIRTUAL_SIZE).toLong()
+            val normal = (rates.satPerKwu(FeeSpeed.Normal) / KWU_PER_VB)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(FeeEstimates.MIN_SAT_PER_VB, FeeEstimates.MAX_SAT_PER_VB)
+                ?: FeeEstimates.MIN_SAT_PER_VB
+            return ceil(normal * MOVE_IN_VIRTUAL_SIZE).toLong()
         }
 
         /**
@@ -983,8 +1023,11 @@ class VaultManager(
          * whole satoshi.
          */
         fun fee(rates: FeeRates, virtualSize: Int): Long {
-            val fast = rates.satPerKwu(FeeSpeed.Fast) / KWU_PER_VB
-            return ceil(maxOf(fast, MINIMUM_FEE_RATE) * virtualSize).toLong()
+            val fast = (rates.satPerKwu(FeeSpeed.Fast) / KWU_PER_VB)
+                .takeIf { it.isFinite() }
+                ?.coerceIn(MINIMUM_FEE_RATE, FeeEstimates.MAX_SAT_PER_VB)
+                ?: MINIMUM_FEE_RATE
+            return ceil(fast * virtualSize.coerceAtLeast(1)).toLong()
         }
 
         /**

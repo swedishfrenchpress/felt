@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.swedishfrenchpress.felt.BuildConfig
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
+import com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlPolicy
+import com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlValidation
 
 data class SettingsState(
     val useBitcoinSymbol: Boolean = false,
@@ -154,7 +156,9 @@ class SettingsManager(
         val network = BitcoinNetwork.fromId(settingsStore.networkId)
             ?.takeIf { it in availableNetworks }
             ?: BitcoinNetwork.Bitcoin
-        val customServer = settingsStore.serverUrl(network)
+        val customServer = settingsStore.serverUrl(network)?.let { stored ->
+            (ServerUrlPolicy.validate(stored, network) as? ServerUrlValidation.Allowed)?.normalized
+        }
         SettingsState(
             useBitcoinSymbol = settingsStore.useBitcoinSymbol,
             showFiatBalance = settingsStore.showFiatBalance,

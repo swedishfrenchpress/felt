@@ -224,15 +224,28 @@ class SeedPhraseEntryTest {
     }
 
     /**
-     * A 24-word phrase is dropped to 12 rather than half-filled silently — the
-     * wallet only restores 12 words, and the caller says so.
+     * A 24-word phrase must be refused rather than silently truncated to 12 words.
      */
     @Test
-    fun pastingTwentyFourWordsKeepsTwelveAndReportsThem() {
-        val result = SeedPhraseEntry().fill((vector + vector).joinToString(" "))
-        assertEquals(PasteOutcome.Filled, result.outcome)
-        assertEquals(12, result.entry.words.size)
-        assertEquals(vector.joinToString(" "), result.entry.phrase)
+    fun pastingTwentyFourWordsIsRefusedAndLeavesTheEntryUntouched() {
+        val before = SeedPhraseEntry()
+        val result = before.fill((vector + vector).joinToString(" "))
+        assertEquals(PasteOutcome.TooManyWords(24), result.outcome)
+        assertEquals(before, result.entry)
+        assertFalse(result.entry.isComplete)
+    }
+
+    @Test
+    fun typingMultiWordBurstPastTwelveIsRefusedAndLeavesTheEntryUntouched() {
+        val fromEmpty = SeedPhraseEntry()
+        val fullBurst = fromEmpty.typed((vector + vector).joinToString(" "))
+        assertEquals(CommitOutcome.TooManyWords(24), fullBurst.outcome)
+        assertEquals(fromEmpty, fullBurst.entry)
+
+        val partial = entryWith("abandon", "ability", "able")
+        val overflow = partial.typed(vector.joinToString(" "))
+        assertEquals(CommitOutcome.TooManyWords(15), overflow.outcome)
+        assertEquals(partial, overflow.entry)
     }
 
     @Test

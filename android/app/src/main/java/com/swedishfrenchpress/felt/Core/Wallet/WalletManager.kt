@@ -394,6 +394,14 @@ class WalletManager(
         copy(errorMessage = "Couldn't finish restore. Your recovered wallet is still available. Try again.")
     }
 
+    /** Invoked after a wallet is deleted so vault records and memory caches clear too. */
+    @Volatile
+    var onWalletDeleted: (() -> Unit)? = null
+
+    /** Invoked when a different wallet is installed so in-memory vault caches clear. */
+    @Volatile
+    var onWalletReplaced: (() -> Unit)? = null
+
     /**
      * Deletes the wallet from this phone and returns to onboarding. Never
      * waits for the server: closing the engine drops whatever it was asking.
@@ -403,9 +411,10 @@ class WalletManager(
             walletMutex.withLock {
                 endWalletSession()
                 engine.close()
-                engine.deleteStoredWallets()
                 secureStorage.deleteMnemonic()
+                engine.deleteStoredWallets()
                 paymentNotifier?.forgetAll()
+                onWalletDeleted?.invoke()
                 publishMutex.withLock {
                     walletStore.removeAllWalletData()
                     settingsManager.onboardingCompleted = false
@@ -953,21 +962,46 @@ class WalletManager(
 
     // region Server and network
 
+    enum class ServerUpdateResult {
+        Saved,
+        RequiresHttps,
+        Unreachable,
+    }
+
     /**
      * Points the wallet at [url], or back at the default for null. A custom
-     * URL is checked first and refused when no server answers there.
+     * URL is validated against [com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlPolicy]
+     * and checked before saving.
      */
-    suspend fun setServer(url: String?): Boolean {
-        val custom = url?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+    suspend fun updateServer(url: String?): ServerUpdateResult {
+        val raw = url?.trim()?.trimEnd('/')?.takeIf { it.isNotEmpty() }
+        val network = settingsManager.state.value.network
+        val custom = if (raw == null) {
+            null
+        } else {
+            when (val check = com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlPolicy.validate(raw, network)) {
+                is com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlValidation.Allowed -> check.normalized
+                com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlValidation.RequiresHttps ->
+                    return ServerUpdateResult.RequiresHttps
+                com.swedishfrenchpress.felt.Core.Bitcoin.ServerUrlValidation.Invalid ->
+                    return ServerUpdateResult.Unreachable
+            }
+        }
         val session = walletSession.get()
-        if (custom != null && !engine.canReachServer(custom)) return false
+        if (custom != null && !engine.canReachServer(custom)) return ServerUpdateResult.Unreachable
         // The check can take a while. A wallet opened since, or the same one
         // on another network, has a server setting of its own.
-        if (session != walletSession.get()) return false
+        if (session != walletSession.get()) return ServerUpdateResult.Unreachable
         settingsManager.setServerUrl(custom)
         applyServer()
-        return true
+        return ServerUpdateResult.Saved
     }
+
+    /**
+     * Points the wallet at [url], or back at the default for null. A custom
+     * URL is checked first and refused when invalid or unreachable.
+     */
+    suspend fun setServer(url: String?): Boolean = updateServer(url) == ServerUpdateResult.Saved
 
     /**
      * Moves the wallet to another network this build offers (Regtest only in
@@ -1069,6 +1103,7 @@ class WalletManager(
             endWalletSession()
             update { copy(isRuntimeReady = false) }
             engine.close()
+            onWalletReplaced?.invoke()
             engine.deleteStoredWallets()
             paymentNotifier?.forgetAll()
             publishMutex.withLock {

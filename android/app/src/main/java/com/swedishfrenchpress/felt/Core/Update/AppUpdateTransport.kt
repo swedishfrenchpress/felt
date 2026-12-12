@@ -34,9 +34,22 @@ interface AppUpdateTransport {
  * on error or cancellation.
  */
 class OkHttpAppUpdateTransport(
-    private val client: OkHttpClient = defaultClient(),
+    client: OkHttpClient = defaultClient(),
     private val allowLoopbackHttp: Boolean = false,
 ) : AppUpdateTransport {
+    // Enforce the URL transport policy on every redirect hop (including
+    // intermediate hops), not just on the final response URL.
+    private val client: OkHttpClient = client.newBuilder()
+        .followRedirects(true)
+        .followSslRedirects(allowLoopbackHttp)
+        .addNetworkInterceptor { chain ->
+            val requestUrl = chain.request().url.toString()
+            if (!AppUpdateManifest.isAllowedUrl(requestUrl, allowLoopbackHttp)) {
+                throw IOException("Update request did not use HTTPS.")
+            }
+            chain.proceed(chain.request())
+        }
+        .build()
 
     override suspend fun fetchManifest(url: String): AppUpdateManifest = withContext(Dispatchers.IO) {
         require(AppUpdateManifest.isAllowedUrl(url, allowLoopbackHttp)) {
@@ -176,7 +189,7 @@ class OkHttpAppUpdateTransport(
             .connectTimeout(15, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .followRedirects(true)
-            .followSslRedirects(true)
+            .followSslRedirects(false)
             .build()
     }
 }

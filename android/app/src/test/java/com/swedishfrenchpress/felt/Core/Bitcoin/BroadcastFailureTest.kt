@@ -38,5 +38,8 @@ class BroadcastFailureTest {
         assertEquals(BroadcastFailure.Unknown, BroadcastFailure.of(502, "Bad Gateway"))
         assertEquals(BroadcastFailure.Unknown, BroadcastFailure.of(504, "txn-already-known"))
         assertEquals(BroadcastFailure.Unknown, BroadcastFailure.of(301, "Moved"))
+        // Ambiguous timeout and rate-limit responses must never encourage re-broadcasting.
+        assertEquals(BroadcastFailure.Unknown, BroadcastFailure.of(408, "Request Timeout"))
+        assertEquals(BroadcastFailure.Unknown, BroadcastFailure.of(429, "Too Many Requests"))
     }
 }

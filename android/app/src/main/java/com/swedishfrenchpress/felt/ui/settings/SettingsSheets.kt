@@ -402,8 +402,8 @@ internal fun AppLockSheet(
     val context = LocalContext.current
     val activity = remember(context) { context.findFragmentActivity() }
     val scope = rememberCoroutineScope()
-    var enabling by remember { mutableStateOf(false) }
-    var enableFailed by remember { mutableStateOf(false) }
+    var authenticatingToggle by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
     SettingsSheet(
         title = "App Lock",
         tag = "app-lock-sheet",
@@ -417,15 +417,28 @@ internal fun AppLockSheet(
                 hasBiometrics -> "Uses your fingerprint or face, or your screen lock."
                 else -> "Uses your screen lock."
             },
-            checked = settings.appLockEnabled || enabling,
+            checked = settings.appLockEnabled,
             onCheckedChange = { on ->
-                enableFailed = false
+                authError = null
                 if (!on) {
-                    settingsManager.setAppLockEnabled(false)
-                    appLockManager.setEnabled(false)
+                    scope.launch {
+                        authenticatingToggle = true
+                        try {
+                            val ok = disableAppLockAfterAuthentication(
+                                authenticate = { appLockManager.authenticate(activity, "Confirm to disable App Lock") },
+                                setDisabled = {
+                                    settingsManager.setAppLockEnabled(false)
+                                    appLockManager.setEnabled(false)
+                                },
+                            )
+                            if (!ok) authError = "Authenticate to turn off App Lock."
+                        } finally {
+                            authenticatingToggle = false
+                        }
+                    }
                 } else {
                     scope.launch {
-                        enabling = true
+                        authenticatingToggle = true
                         try {
                             val ok = enableAppLockAfterAuthentication(
                                 authenticate = { appLockManager.authenticateForAppLockEnablement(activity) },
@@ -434,14 +447,14 @@ internal fun AppLockSheet(
                                     appLockManager.setEnabled(enabled)
                                 },
                             )
-                            if (!ok) enableFailed = true
+                            if (!ok) authError = "App Lock is still off. Try turning it on again."
                         } finally {
-                            enabling = false
+                            authenticatingToggle = false
                         }
                     }
                 }
             },
-            enabled = !enabling,
+            enabled = !authenticatingToggle,
             modifier = Modifier.testTag("app-lock-toggle"),
         )
         SheetReveal(visible = settings.appLockEnabled) {
@@ -449,13 +462,34 @@ internal fun AppLockSheet(
                 title = "Before sending",
                 subtitle = "Ask again before a payment goes out.",
                 checked = settings.lockBeforeSending,
-                onCheckedChange = settingsManager::setLockBeforeSending,
+                onCheckedChange = { on ->
+                    authError = null
+                    if (on) {
+                        settingsManager.setLockBeforeSending(true)
+                    } else {
+                        scope.launch {
+                            authenticatingToggle = true
+                            try {
+                                val ok = disableLockBeforeSendingAfterAuthentication(
+                                    authenticate = {
+                                        appLockManager.authenticate(activity, "Confirm to stop asking before sending")
+                                    },
+                                    setDisabled = { settingsManager.setLockBeforeSending(false) },
+                                )
+                                if (!ok) authError = "Authenticate to turn off send confirmation."
+                            } finally {
+                                authenticatingToggle = false
+                            }
+                        }
+                    }
+                },
+                enabled = !authenticatingToggle,
                 modifier = Modifier.testTag("app-lock-before-sending"),
             )
         }
-        SheetReveal(visible = enableFailed) {
+        SheetReveal(visible = authError != null) {
             InlineNotice(
-                text = "App Lock is still off. Try turning it on again.",
+                text = authError.orEmpty(),
                 severity = NoticeSeverity.Error,
                 modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose, vertical = CashuTheme.spacing.tight),
             )
@@ -499,4 +533,76 @@ internal suspend fun enableAppLockAfterAuthentication(
     val authenticated = authenticate()
     setEnabled(authenticated)
     return authenticated
+}
+
+/** Turns App Lock off only after device-owner authentication succeeds. */
+internal suspend fun disableAppLockAfterAuthentication(
+    authenticate: suspend () -> Boolean,
+    setDisabled: () -> Unit,
+): Boolean {
+    val authenticated = authenticate()
+    if (authenticated) setDisabled()
+    return authenticated
+}
+
+/** Turns off the "Before sending" confirmation only after authentication succeeds. */
+internal suspend fun disableLockBeforeSendingAfterAuthentication(
+    authenticate: suspend () -> Boolean,
+    setDisabled: () -> Unit,
+): Boolean {
+    val authenticated = authenticate()
+    if (authenticated) setDisabled()
+    return authenticated
+}
+
+// MARK: Custom Server Info
+
+@Composable
+internal fun ServerInfoSheet(
+    onDismiss: () -> Unit,
+    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
+) {
+    SettingsSheet(
+        title = "Custom server",
+        tag = com.swedishfrenchpress.felt.ui.testing.UiTestTags.ServerInfoSheet,
+        onDismiss = onDismiss,
+        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = CashuTheme.spacing.loose),
+            verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.comfortable),
+        ) {
+            Text(
+                text = "felt connects to an Esplora server to check your balances, load fees, and send transactions. Your seed phrase and private keys never leave this device.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro)) {
+                Text(
+                    text = "Public servers",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Public servers must use https:// so traffic stays encrypted between your device and the server.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(CashuTheme.spacing.micro)) {
+                Text(
+                    text = "Local network",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "Plain http:// is only allowed for servers on your local network or private VPN, such as localhost, .local, 192.168.x.x, 10.x.x.x, or Tailscale (100.64.x.x).",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }

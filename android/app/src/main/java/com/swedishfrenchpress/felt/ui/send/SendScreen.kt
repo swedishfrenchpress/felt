@@ -188,6 +188,15 @@ internal fun SendScreen(
     val entryContext = SendAmountEntry.context(settings.amountDisplayPrimary, entryFiatPrice ?: 0.0)
     LaunchedEffect(entryContext, balance) { flow.setEntryContext(entryContext, balance) }
     LaunchedEffect(balance) { flow.balanceChanged(balance) }
+    // Reset SendFlow when switching networks so addresses from another chain never linger.
+    var previousNetwork by remember { mutableStateOf(walletState.network) }
+    LaunchedEffect(walletState.network) {
+        if (walletState.network != previousNetwork) {
+            previousNetwork = walletState.network
+            flow.reset()
+        }
+    }
+    var authenticatingSend by remember { mutableStateOf(false) }
 
     // Nothing to spend and nothing started: the window gives way to the empty
     // state. Only once the wallet's history has been read, so a funded wallet
@@ -226,7 +235,9 @@ internal fun SendScreen(
         SendFlow.Step.Review -> when {
             flow.feesUnavailable -> SendCopy.FeesUnavailable
             flow.isLoadingFees -> null
-            else -> (flow.selected as? SendPreparation.Failed)?.reason?.message ?: vaultRefusal
+            else -> (flow.selected as? SendPreparation.Failed)?.reason?.message
+                ?: vaultRefusal
+                ?: "Network fee is unusually high".takeIf { built?.hasUnusuallyHighFee == true }
         }
         else -> null
     }
@@ -261,15 +272,37 @@ internal fun SendScreen(
         flow = flow,
         // With App Lock's sending switch on, the screen lock comes first; a
         // cancelled check leaves the review as it was.
-        onSend = {
-            val commit = {
+        onSend = onSend@{
+            if (authenticatingSend) return@onSend
+            val targetPayment = built ?: return@onSend
+            if (!walletState.isRuntimeReady || flow.isLoadingFees || vaultRefusal != null) return@onSend
+            val commit = { expectedId: Long ->
                 if (walletManager.paymentNotifier?.isActive == true) askToNotify()
-                flow.send()
+                flow.send(expectedId = expectedId)
             }
             if (settings.appLockEnabled && settings.lockBeforeSending) {
-                lockScope.launch { if (appLockManager.authenticateToSend(lockActivity)) commit() }
+                authenticatingSend = true
+                lockScope.launch {
+                    try {
+                        if (!appLockManager.authenticateToSend(lockActivity)) return@launch
+                        val latestWallet = walletManager.state.value
+                        val latestVault = vaultManager.state.value
+                        val current = flow.selectedSend
+                        if (latestWallet.isRuntimeReady &&
+                            flow.step == SendFlow.Step.Review &&
+                            !flow.isLoadingFees &&
+                            current != null &&
+                            current.id == targetPayment.id &&
+                            VaultSendRule.allows(latestVault, current.address, current.amountSats, latestWallet.transactions)
+                        ) {
+                            commit(targetPayment.id)
+                        }
+                    } finally {
+                        authenticatingSend = false
+                    }
+                }
             } else {
-                commit()
+                commit(targetPayment.id)
             }
         },
         values = SendPageValues(
@@ -286,7 +319,7 @@ internal fun SendScreen(
             maxDetail = maxDetail,
             canContinue = walletState.isRuntimeReady && enteredSats > 0L && !exceedsBalance && vaultNote == null &&
                 VaultSendRule.allows(vaultState, recipient, enteredSats, walletState.transactions),
-            canSend = walletState.isRuntimeReady && built != null && !flow.isLoadingFees && vaultRefusal == null,
+            canSend = walletState.isRuntimeReady && built != null && !flow.isLoadingFees && !authenticatingSend && vaultRefusal == null,
             recentBlocks = walletState.recentBlocks,
             // The block the sent payment is in, once the wallet has seen it.
             landedHeight = flow.sentTxid?.let { txid ->

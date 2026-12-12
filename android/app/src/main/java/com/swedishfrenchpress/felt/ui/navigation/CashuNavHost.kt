@@ -164,6 +164,7 @@ internal fun CashuNavHost(
                 onOpenServer = { navController.navigate(Routes.SETTINGS_SERVER) },
                 onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
                 contentPadding = contentPadding,
+                vaultManager = container.vaultManager,
             )
         }
 
@@ -198,6 +199,7 @@ internal fun CashuNavHost(
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
                 vaultManager = container.vaultManager,
+                appLockManager = container.appLockManager,
             )
         }
         composable(Routes.SETTINGS_SERVER) {

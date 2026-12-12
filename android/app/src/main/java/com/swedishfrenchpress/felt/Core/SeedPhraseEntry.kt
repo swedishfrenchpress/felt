@@ -58,9 +58,15 @@ data class SeedPhraseEntry(
         if (text.none { it.isWhitespace() }) {
             return CommitResult(withDraft(text.lowercase()), CommitOutcome.None)
         }
+        val tokens = text.trim().lowercase().split(WHITESPACE).filter { it.isNotBlank() }
+        val emptySlots = words.count { it.isBlank() } + if (words[index].isNotBlank()) 1 else 0
+        if (tokens.size > WORD_COUNT || (tokens.size > 1 && tokens.size > emptySlots)) {
+            val totalWords = (WORD_COUNT - emptySlots) + tokens.size
+            return CommitResult(this, CommitOutcome.TooManyWords(totalWords))
+        }
         val chunks = text.lowercase().split(WHITESPACE)
         var entry = this
-        var outcome = CommitOutcome.None
+        var outcome: CommitOutcome = CommitOutcome.None
         chunks.forEachIndexed { i, chunk ->
             if (i == chunks.lastIndex) {
                 // The tail after the final separator is still being typed. An
@@ -126,22 +132,23 @@ data class SeedPhraseEntry(
     fun reviewing(): SeedPhraseEntry = copy(isReviewing = true)
 
     /**
-     * Fill from a pasted phrase. Extra words past the twelfth are dropped: the
-     * wallet only restores 12-word phrases, and silently keeping a 24-word
-     * prefix would be worse than saying so.
+     * Fill from a pasted phrase. Phrases with more than 12 words (such as a
+     * 24-word seed) are rejected outright rather than silently truncated.
      */
     fun fill(pasted: String): PasteResult {
         val tokens = pasted.trim().lowercase().split(WHITESPACE).filter { it.isNotBlank() }
         if (tokens.none { it in Bip39WordList.words }) {
             return PasteResult(this, PasteOutcome.Unusable)
         }
-        val kept = tokens.take(WORD_COUNT)
-        val filled = List(WORD_COUNT) { kept.getOrElse(it) { "" } }
+        if (tokens.size > WORD_COUNT) {
+            return PasteResult(this, PasteOutcome.TooManyWords(tokens.size))
+        }
+        val filled = List(WORD_COUNT) { tokens.getOrElse(it) { "" } }
 
-        if (kept.size < WORD_COUNT) {
+        if (tokens.size < WORD_COUNT) {
             return PasteResult(
-                SeedPhraseEntry(filled, kept.size),
-                PasteOutcome.Partial(kept.size),
+                SeedPhraseEntry(filled, tokens.size),
+                PasteOutcome.Partial(tokens.size),
             )
         }
         val bad = filled.indexOfFirst { it !in Bip39WordList.words }
@@ -155,21 +162,24 @@ data class SeedPhraseEntry(
 
 data class CommitResult(val entry: SeedPhraseEntry, val outcome: CommitOutcome)
 
-enum class CommitOutcome {
+sealed interface CommitOutcome {
     /** Text changed but nothing was committed. */
-    None,
+    data object None : CommitOutcome
 
     /** Nothing to commit — the field was empty. */
-    Ignored,
+    data object Ignored : CommitOutcome
 
     /** Committed and moved to the next empty slot. */
-    Advanced,
+    data object Advanced : CommitOutcome
 
     /** Committed the last empty slot; the caller should run the checksum. */
-    Completed,
+    data object Completed : CommitOutcome
 
     /** Not a word and not a unique prefix. Nothing moved. */
-    Rejected,
+    data object Rejected : CommitOutcome
+
+    /** A multi-word paste into the field had more words than fit in a 12-word phrase. */
+    data class TooManyWords(val count: Int) : CommitOutcome
 }
 
 data class PasteResult(val entry: SeedPhraseEntry, val outcome: PasteOutcome)
@@ -183,6 +193,9 @@ sealed interface PasteOutcome {
 
     /** 12 landed but the word at [index] is not in the list. */
     data class Invalid(val index: Int) : PasteOutcome
+
+    /** More than 12 words (e.g. a 24-word phrase); rejected instead of silently truncating. */
+    data class TooManyWords(val count: Int) : PasteOutcome
 
     /** Nothing in there looked like a seed phrase. */
     data object Unusable : PasteOutcome

@@ -139,6 +139,32 @@ class PriceServiceTest {
         }
     }
 
+    @Test
+    fun nonFiniteOrNonPositivePricesAreRejected() = runBlocking {
+        listOf(
+            """{"data":{"amount":"Infinity"}}""",
+            """{"data":{"amount":"NaN"}}""",
+            """{"data":{"amount":"0"}}""",
+            """{"data":{"amount":"-100.5"}}""",
+        ).forEach { body ->
+            val rejected = runCatching { decodeCoinbasePrice(body) }.isFailure
+            assertTrue("Expected failure for $body", rejected)
+        }
+
+        val settings = FakePriceSettings(priceEnabled = true, priceCurrencyCode = "USD").apply {
+            setCachedPrice(95_000.0, "USD")
+        }
+        val service = PriceService(
+            settingsStore = settings,
+            priceFetcher = { Double.POSITIVE_INFINITY },
+            enableAutoRefresh = false,
+        )
+
+        assertNull(service.refreshBitcoinPrice())
+        assertEquals(95_000.0, service.state.value.btcPrice, 0.0)
+        assertEquals(95_000.0, settings.cachedPrice("USD") ?: 0.0, 0.0)
+    }
+
     private class ControlledPriceFetcher {
         val started = Channel<String>(Channel.UNLIMITED)
         private val responses = ConcurrentHashMap<String, CompletableDeferred<Double>>()

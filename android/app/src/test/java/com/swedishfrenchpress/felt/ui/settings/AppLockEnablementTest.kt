@@ -40,4 +40,44 @@ class AppLockEnablementTest {
         assertFalse(authenticated)
         assertFalse(enabled)
     }
+
+    @Test
+    fun disablingAppLockRequiresAuthentication() = runBlocking {
+        var enabled = true
+        assertFalse(
+            disableAppLockAfterAuthentication(
+                authenticate = { false },
+                setDisabled = { enabled = false },
+            ),
+        )
+        assertTrue(enabled)
+
+        assertTrue(
+            disableAppLockAfterAuthentication(
+                authenticate = { true },
+                setDisabled = { enabled = false },
+            ),
+        )
+        assertFalse(enabled)
+    }
+
+    @Test
+    fun disablingLockBeforeSendingRequiresAuthentication() = runBlocking {
+        var lockBeforeSending = true
+        assertFalse(
+            disableLockBeforeSendingAfterAuthentication(
+                authenticate = { false },
+                setDisabled = { lockBeforeSending = false },
+            ),
+        )
+        assertTrue(lockBeforeSending)
+
+        assertTrue(
+            disableLockBeforeSendingAfterAuthentication(
+                authenticate = { true },
+                setDisabled = { lockBeforeSending = false },
+            ),
+        )
+        assertFalse(lockBeforeSending)
+    }
 }

@@ -49,6 +49,9 @@ interface VaultRecordStore {
 
     /** On disk before this returns: a found spend is saved before it is sent. */
     fun save(key: String, value: String)
+
+    /** Removes all stored vault records and trips (called on Delete Wallet). */
+    fun clearAll()
 }
 
 class VaultStore(
@@ -60,4 +63,8 @@ class VaultStore(
     override fun load(key: String): String? = store.string(key)
 
     override fun save(key: String, value: String) = store.putString(key, value)
+
+    override fun clearAll() {
+        store.removeKeys(store.keys())
+    }
 }

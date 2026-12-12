@@ -1615,6 +1615,35 @@ class WalletManagerTest {
         assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
     }
 
+    @Test
+    fun deleteWalletRemovesMnemonicBeforeInvokingDeletionHook() = runBlocking {
+        var mnemonicPresentDuringHook: Boolean? = null
+        var hookCalls = 0
+        val wallet = WalletManager(
+            secureStorage = storage,
+            walletStore = cache,
+            settingsManager = settings,
+            engine = engine,
+            syncsAutomatically = false,
+            scope = scope,
+        ).apply {
+            onWalletDeleted = {
+                hookCalls += 1
+                mnemonicPresentDuringHook = storage.contains(StorageKeys.secureWalletMnemonic)
+            }
+        }
+        wallet.initialize()
+        wallet.initializeNewWalletForOnboarding(FakeWalletEngine.TEST_MNEMONIC)
+        wallet.completeOnboarding()
+        assertTrue(storage.contains(StorageKeys.secureWalletMnemonic))
+
+        wallet.deleteWallet()
+
+        assertEquals(1, hookCalls)
+        assertEquals(false, mnemonicPresentDuringHook)
+        assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
+    }
+
     /**
      * Stands in for the clock between timed syncs: it notes how long the
      * wallet asked to wait, and the wait lasts until the test lets it pass.

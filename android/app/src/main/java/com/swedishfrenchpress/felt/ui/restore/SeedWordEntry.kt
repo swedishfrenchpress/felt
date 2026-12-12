@@ -109,6 +109,9 @@ object SeedEntryCopy {
 
     fun pasteInvalid(index: Int): String =
         "Pasted 12 words, but word ${index + 1} isn't in the list."
+
+    fun pasteTooManyWords(count: Int): String =
+        "That looks like a $count-word phrase. felt only supports 12-word phrases."
 }
 
 /**
@@ -214,6 +217,10 @@ fun SeedWordEntryField(
             }
             CommitOutcome.Rejected -> {
                 rejected = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            is CommitOutcome.TooManyWords -> {
+                rejected = false
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             }
             CommitOutcome.None -> rejected = false
@@ -758,6 +765,10 @@ fun SealSeedEntryBar(
             }
             CommitOutcome.Rejected -> {
                 rejected = true
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+            }
+            is CommitOutcome.TooManyWords -> {
+                rejected = false
                 haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             }
             CommitOutcome.None -> rejected = false

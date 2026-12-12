@@ -62,6 +62,9 @@ data class FeeRates(private val satPerKwu: Map<FeeSpeed, Long>) {
 object FeeEstimates {
     const val MIN_SAT_PER_VB = 1.0
 
+    /** Upper sanity bound on sat/vB rates for Bitcoin mainnet and Regtest. */
+    const val MAX_SAT_PER_VB = 5_000.0
+
     /**
      * The most the wallet pays per virtual byte on Signet, whatever a server
      * says (iOS `FeeRates.signetCeilingSatPerVb`). Signet's blocks have room
@@ -121,7 +124,7 @@ object FeeEstimates {
         }
         // A faster speed never pays less than a slower one, whatever the
         // server's numbers say.
-        val ceiling = if (network == BitcoinNetwork.Signet) SIGNET_CEILING_SAT_PER_VB else Double.POSITIVE_INFINITY
+        val ceiling = if (network == BitcoinNetwork.Signet) SIGNET_CEILING_SAT_PER_VB else MAX_SAT_PER_VB
         val slow = satPerVb.getValue(FeeSpeed.Slow).coerceAtMost(ceiling).coerceAtLeast(MIN_SAT_PER_VB)
         val normal = satPerVb.getValue(FeeSpeed.Normal).coerceAtMost(ceiling).coerceAtLeast(slow)
         val fast = satPerVb.getValue(FeeSpeed.Fast).coerceAtMost(ceiling).coerceAtLeast(normal)
@@ -145,7 +148,11 @@ object FeeEstimates {
         return estimates.getValue(checkNotNull(quicker ?: slower))
     }
 
-    private fun satPerKwu(satPerVb: Double): Long = ceil(satPerVb * KWU_PER_VB).toLong()
+    internal fun satPerKwu(satPerVb: Double): Long {
+        if (!satPerVb.isFinite()) return (MIN_SAT_PER_VB * KWU_PER_VB).toLong()
+        val clamped = satPerVb.coerceIn(MIN_SAT_PER_VB, MAX_SAT_PER_VB)
+        return ceil(clamped * KWU_PER_VB).toLong()
+    }
 }
 
 /**
@@ -190,8 +197,13 @@ data class MempoolHistogram(
      * Which coming block a payment at [feeRate] sat/vB gets into, if no
      * better-paying payment arrives first: 1 for the next one.
      */
-    fun blocksUntilMined(feeRate: Double): Int =
-        (vsizeAhead(feeRate) / BLOCK_VSIZE).toInt() + 1
+    fun blocksUntilMined(feeRate: Double): Int {
+        val ahead = vsizeAhead(feeRate)
+        if (!ahead.isFinite() || ahead < 0.0) return MAX_BLOCKS_UNTIL_MINED
+        val blocks = ahead / BLOCK_VSIZE
+        if (!blocks.isFinite() || blocks >= MAX_BLOCKS_UNTIL_MINED.toDouble()) return MAX_BLOCKS_UNTIL_MINED
+        return blocks.toInt() + 1
+    }
 
     /** How long until that block, from now: ten minutes a block. */
     fun usualWaitMillis(feeRate: Double): Long =
@@ -203,6 +215,9 @@ data class MempoolHistogram(
 
         /** A block comes about this often. */
         const val BLOCK_INTERVAL_MILLIS: Long = 10 * 60_000L
+
+        /** Cap ETA calculations at 10,000 blocks (~70 days). */
+        const val MAX_BLOCKS_UNTIL_MINED: Int = 10_000
 
         @Serializable
         private data class Body(
@@ -216,7 +231,7 @@ data class MempoolHistogram(
         fun decodeEsplora(text: String): MempoolHistogram {
             val body = json.decodeFromString<Body>(text)
             val bands = body.feeHistogram
-                .filter { it.size == 2 && it[0].isFinite() && it[1].isFinite() && it[1] >= 0.0 }
+                .filter { it.size == 2 && it[0].isFinite() && it[1].isFinite() && it[1] >= 0.0 && it[1] <= 1e15 }
                 .map { Band(floor = it[0], vsize = it[1]) }
                 .sortedByDescending { it.floor }
             return MempoolHistogram(bands)

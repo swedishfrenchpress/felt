@@ -49,6 +49,10 @@ object PaymentNotificationText {
         }
     }
 
+    /** Omits the recipient address when balances are hidden. */
+    fun visibleAddress(address: String?, hideBalances: Boolean): String? =
+        if (hideBalances) null else address
+
     private fun sentPayment(amount: String?, address: String?): String =
         (amount ?: "Your payment") + (address?.let { " to $it" } ?: "")
 

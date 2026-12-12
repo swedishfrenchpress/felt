@@ -32,6 +32,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.MnemonicInput
 import com.swedishfrenchpress.felt.Core.Vault.VaultManager
 import com.swedishfrenchpress.felt.Core.WalletManager
@@ -40,6 +42,8 @@ import com.swedishfrenchpress.felt.ui.components.ToolbarIcon
 import com.swedishfrenchpress.felt.ui.restore.RestoreScanStep
 import com.swedishfrenchpress.felt.ui.restore.RestoreSeedStep
 import com.swedishfrenchpress.felt.ui.restore.restoreSeedInstallErrorMessage
+import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
+import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -58,10 +62,14 @@ fun RestoreWalletScreen(
     settingsManager: SettingsManager,
     onClose: () -> Unit,
     vaultManager: VaultManager? = null,
+    appLockManager: AppLockManager? = null,
 ) {
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val activity = remember(context) { context.findFragmentActivity() }
     val settings by settingsManager.state.collectAsState()
     var step by remember { mutableStateOf(InAppRestoreStep.Seed) }
+    SecureWindowEffect(enabled = step == InAppRestoreStep.Seed)
     var restoring by remember { mutableStateOf(false) }
     var restoreGeneration by remember { mutableStateOf(0L) }
     var seedError by remember { mutableStateOf<String?>(null) }
@@ -158,7 +166,15 @@ fun RestoreWalletScreen(
             destructive = true,
             onConfirm = {
                 pendingReplacement = null
-                install(normalized)
+                if (appLockManager != null) {
+                    scope.launch {
+                        if (appLockManager.authenticate(activity, "Replace your wallet")) {
+                            install(normalized)
+                        }
+                    }
+                } else {
+                    install(normalized)
+                }
             },
             onDismiss = { pendingReplacement = null },
         )

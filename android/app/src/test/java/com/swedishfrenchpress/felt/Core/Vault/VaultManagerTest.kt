@@ -1118,6 +1118,33 @@ class VaultManagerTest {
         listening.cancel()
     }
 
+    @Test
+    fun clearAllWipesStoredVaultRecordsAndResetsState() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+        assertNotNull(vault.state.value.status)
+
+        vault.clearAll()
+
+        assertEquals(VaultState(), vault.state.value)
+        assertFalse(vault.hasUnbroadcastVaultSpend())
+    }
+
+    @Test
+    fun vaultFeeHelpersClampExtremeRatesToMainnetCeiling() {
+        val extreme = FeeRates(
+            mapOf(
+                FeeSpeed.Fast to Long.MAX_VALUE / 2,
+                FeeSpeed.Normal to Long.MAX_VALUE / 2,
+                FeeSpeed.Slow to 250L,
+            ),
+        )
+        val maxRate = com.swedishfrenchpress.felt.Core.Bitcoin.FeeEstimates.MAX_SAT_PER_VB
+        assertEquals(Math.ceil(maxRate * 1_000).toLong(), VaultManager.fee(extreme, 1_000))
+        assertEquals(Math.ceil(maxRate * VaultManager.MOVE_IN_VIRTUAL_SIZE).toLong(), VaultManager.moveInFee(extreme))
+    }
+
     // endregion
 
     private companion object {

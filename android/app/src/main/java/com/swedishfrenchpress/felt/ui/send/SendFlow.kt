@@ -509,12 +509,15 @@ internal class SendFlow(
 
     /**
      * Sends the payment built for the chosen speed. A tap that lands before
-     * the button has taken Continue's place is not a tap on Send.
+     * the button has taken Continue's place is not a tap on Send. When
+     * [expectedId] is provided, refuses to broadcast if the prepared payment
+     * changed in the meantime.
      */
-    fun send() {
+    fun send(expectedId: Long? = null) {
         val wallet = wallet ?: return
         val payment = selectedSend ?: return
         if (step != Step.Review || isLoadingFees || !canCommit) return
+        if (expectedId != null && payment.id != expectedId) return
         sent = payment
         step = Step.Sending
         scope.launch {

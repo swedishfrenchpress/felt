@@ -333,10 +333,14 @@ class BdkWalletEngine(
 
     override suspend fun canReachServer(serverUrl: String): Boolean = try {
         inTurn { turn ->
-            // The first block the open wallet knows; every chain has its own.
-            val ours = session?.wallet?.checkpoints()?.firstOrNull { it.height == 0u }?.hash
+            val active = session ?: return@inTurn false
+            val validated = ServerUrlPolicy.validate(serverUrl, active.network) as? ServerUrlValidation.Allowed
+                ?: return@inTurn false
+            // Fail closed when the wallet's genesis checkpoint is missing.
+            val ours = active.wallet.checkpoints().firstOrNull { it.height == 0u }?.hash
+                ?: return@inTurn false
             val theirs = askServer {
-                client(serverUrl, SERVER_CHECK_TIMEOUT_SECONDS).use { candidate ->
+                client(validated.normalized, SERVER_CHECK_TIMEOUT_SECONDS).use { candidate ->
                     candidate.getHeight()
                     candidate.getBlockHash(0u)
                 }
@@ -344,7 +348,7 @@ class BdkWalletEngine(
             requireStillOpen(turn)
             // A server for another network would feed the wallet a chain it
             // cannot connect to its own.
-            ours == null || theirs == ours
+            theirs == ours
         }
     } catch (cancellation: CancellationException) {
         throw cancellation
@@ -468,7 +472,7 @@ class BdkWalletEngine(
         val client = if (serverUrl == null) current.client else null
         val network = current.network
         val estimates = try {
-            askServer { fetchFeeEstimates(targetUrl, client) }
+            askServer { fetchFeeEstimates(targetUrl, network, client) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (closed: WalletClosedException) {
@@ -856,7 +860,7 @@ class BdkWalletEngine(
 
     private data class HttpAnswer(val status: Int, val body: String)
 
-    /** A plain GET to the server, returning its status and body. */
+    /** A plain GET to the server, returning its status and body (bounded to 2 MiB). */
     private fun fetchResponse(url: String): HttpAnswer {
         val connection = URL(url).openConnection() as HttpURLConnection
         try {
@@ -864,8 +868,26 @@ class BdkWalletEngine(
             connection.readTimeout = BLOCKS_TIMEOUT_MS
             connection.useCaches = false
             val status = connection.responseCode
+            val contentLength = connection.contentLengthLong
+            if (contentLength > MAX_HTTP_RESPONSE_BYTES) {
+                throw IOException("Server response exceeded size limit.")
+            }
             val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+            val body = stream?.use { input ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(8_192)
+                var total = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                    if (total > MAX_HTTP_RESPONSE_BYTES) {
+                        throw IOException("Server response exceeded size limit.")
+                    }
+                    out.write(buffer, 0, read)
+                }
+                out.toString(Charsets.UTF_8.name())
+            }.orEmpty()
             return HttpAnswer(status, body)
         } finally {
             connection.disconnect()
@@ -884,12 +906,17 @@ class BdkWalletEngine(
      * client, which rejects non-200 2xx answers (such as mempool.space's 203
      * deprecation status on `/fee-estimates`). Falls back to mempool.space's
      * `/v1/fees/precise` if `/fee-estimates` is removed, and to BDK's native
-     * client when Android's cleartext policy blocks plain `http://`.
+     * client only when policy allows plain `http://` (local/private/Regtest).
      */
-    private fun fetchFeeEstimates(serverUrl: String, existingClient: EsploraClient?): Map<Int, Double> {
+    private fun fetchFeeEstimates(
+        serverUrl: String,
+        network: BitcoinNetwork,
+        existingClient: EsploraClient?,
+    ): Map<Int, Double> {
         val answer = try {
             fetchResponse("$serverUrl/fee-estimates")
         } catch (refused: UnknownServiceException) {
+            if (!ServerUrlPolicy.allowsPlainHttp(serverUrl, network)) throw refused
             return feeEstimatesThroughClient(serverUrl, existingClient)
         }
         return when (answer.status) {
@@ -1050,6 +1077,7 @@ class BdkWalletEngine(
         /** The wait a round is allowed once the server has been asked about [scripts] addresses. */
         internal fun allowanceMs(baseMs: Long, scripts: Int): Long = baseMs + DEADLINE_PER_SCRIPT_MS * scripts
         private const val BLOCKS_TIMEOUT_MS = 15_000
+        private const val MAX_HTTP_RESPONSE_BYTES = 2L * 1024L * 1024L
 
         /** Checking a server the user typed in: an answer or not, promptly. */
         private const val SERVER_CHECK_TIMEOUT_SECONDS = 10uL

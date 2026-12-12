@@ -116,18 +116,26 @@ class AndroidReleaseConfigurationTest {
     }
 
     @Test
-    fun backupRulesExcludeSecureStoreAndWalletDatabase() {
+    fun backupRulesExcludeAllAppDataFromCloudBackupAndDeviceTransfer() {
         val backupRules = xmlFile("src/main/res/xml/backup_rules.xml", "app/src/main/res/xml/backup_rules.xml")
         val dataExtractionRules = xmlFile(
             "src/main/res/xml/data_extraction_rules.xml",
             "app/src/main/res/xml/data_extraction_rules.xml",
         )
+        val cloudBackup = dataExtractionRules.documentElement
+            .getElementsByTagName("cloud-backup")
+            .item(0) as Element
+        val deviceTransfer = dataExtractionRules.documentElement
+            .getElementsByTagName("device-transfer")
+            .item(0) as Element
 
-        assertContainsExclusion(backupRules.documentElement, domain = "sharedpref", path = "secure_store.xml")
-        assertContainsExclusion(backupRules.documentElement, domain = "file", path = "felt-wallet/")
-        assertContainsExclusion(dataExtractionRules.documentElement, domain = "sharedpref", path = "secure_store.xml")
-        assertContainsExclusion(dataExtractionRules.documentElement, domain = "file", path = "felt-wallet/")
-        // The rules name the folder the wallet engine really writes to.
+        val allDomains = listOf("root", "file", "database", "sharedpref", "external")
+        for (domain in allDomains) {
+            assertContainsExclusion(backupRules.documentElement, domain = domain, path = ".")
+            assertContainsExclusion(cloudBackup, domain = domain, path = ".")
+            assertContainsExclusion(deviceTransfer, domain = domain, path = ".")
+        }
+        // The wallet engine still writes inside filesDir, covered by domain="file" path=".".
         assertEquals("felt-wallet", BdkWalletEngine.DIRECTORY_NAME)
     }
 

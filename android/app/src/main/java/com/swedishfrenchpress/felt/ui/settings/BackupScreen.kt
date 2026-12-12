@@ -24,10 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.ModalBottomSheetProperties
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +44,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.SecureFlagPolicy
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.Bitcoin.SeedPhraseClipboard
 import com.swedishfrenchpress.felt.Core.AppLockManager
 import com.swedishfrenchpress.felt.Core.WalletManager
@@ -65,8 +71,12 @@ fun BackupSeedSheet(
     appLockManager: AppLockManager,
     onDismiss: () -> Unit,
 ) {
-    val mnemonic = remember { walletManager.backupMnemonic().orEmpty() }
-    val words = remember(mnemonic) { mnemonic.trim().split(' ').filter { it.isNotBlank() } }
+    // Loaded only after authentication succeeds and cleared on hide/background.
+    var revealedMnemonic by remember { mutableStateOf<String?>(null) }
+    val revealed = revealedMnemonic != null
+    val words = remember(revealedMnemonic) {
+        revealedMnemonic.orEmpty().trim().split(' ').filter { it.isNotBlank() }
+    }
     val wordStyle = MaterialTheme.typography.labelSmall
     val textMeasurer = rememberTextMeasurer()
     val minimumWordWidth = with(LocalDensity.current) {
@@ -86,14 +96,28 @@ fun BackupSeedSheet(
     val revealExitSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val contentSizeSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntSize>()
 
-    var revealed by remember { mutableStateOf(false) }
-    // The words never reach a screenshot or the recent apps' picture.
-    SecureWindowEffect(enabled = revealed)
+    // Hide revealed words whenever the app leaves the foreground (unless our own auth sheet is up).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle, appLockManager) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && !appLockManager.state.value.isAuthenticating) {
+                revealedMnemonic = null
+            }
+        }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            revealedMnemonic = null
+        }
+    }
+    // Protect both the host Activity window and the ModalBottomSheet's own Dialog window.
+    SecureWindowEffect(enabled = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         dragHandle = { SheetGrabber() },
         scrimColor = CashuTheme.colors.sheetScrim,
+        properties = ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn),
         sheetState = rememberBottomSheetState(
             initialValue = SheetValue.Hidden,
             enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
@@ -180,7 +204,9 @@ fun BackupSeedSheet(
                                 confirmationToastController?.show("Copied recovery phrase")
                             }
                         } else {
-                            authenticate("Reveal your seed phrase") { revealed = true }
+                            authenticate("Reveal your seed phrase") {
+                                revealedMnemonic = walletManager.backupMnemonic().orEmpty()
+                            }
                         }
                     },
                 )

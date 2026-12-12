@@ -310,6 +310,20 @@ class SendFlowTest {
     }
 
     @Test
+    fun sendWithMismatchedExpectedIdRefusesToBroadcast() {
+        val flow = flow()
+        flow.take(link(25_000), holding = false)
+        val expected = requireNotNull(flow.selectedSend).id
+        flow.send(expectedId = expected + 999L)
+        assertEquals(SendFlow.Step.Review, flow.step)
+        assertEquals(0, wallet.sends)
+
+        flow.send(expectedId = expected)
+        assertEquals(SendFlow.Step.Sent, flow.step)
+        assertEquals(1, wallet.sends)
+    }
+
+    @Test
     fun aSentPaymentKeepsItsFeeAndTotalForTheResult() {
         val flow = flow()
         flow.take(link(25_000), holding = false)

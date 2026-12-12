@@ -315,12 +315,14 @@ class AppUpdateManager(
         scope.launch {
             val stillValid = withContext(Dispatchers.IO) {
                 phase.apkFile.isFile &&
-                    runCatching { sha256OfFile(phase.apkFile) }.getOrNull() == phase.update.sha256 &&
+                    runCatching { sha256OfFile(phase.apkFile) }.getOrNull()
+                        ?.equals(phase.update.sha256, ignoreCase = true) == true &&
                     installer.verifyApkForUpdate(phase.apkFile, phase.update.versionCode) is ApkVerificationResult.Valid
             }
             if (stillValid) {
                 proceedToInstall(phase.update, phase.apkFile)
             } else {
+                withContext(Dispatchers.IO) { phase.apkFile.delete() }
                 mutableState.value = mutableState.value.copy(
                     phase = AppUpdatePhase.Failed(
                         message = "The update file is no longer available. Download it again.",
@@ -331,10 +333,32 @@ class AppUpdateManager(
         }
     }
 
-    /** Re-launches Android's installer if the user closed it from [AppUpdatePhase.ReadyToInstall]. */
+    /**
+     * Re-launches Android's installer if the user closed it from
+     * [AppUpdatePhase.ReadyToInstall], re-verifying the cached APK's SHA-256
+     * digest and signing certificate before handoff.
+     */
     fun launchPendingInstall() {
         val phase = mutableState.value.phase as? AppUpdatePhase.ReadyToInstall ?: return
-        proceedToInstall(phase.update, phase.apkFile)
+        scope.launch {
+            val stillValid = withContext(Dispatchers.IO) {
+                phase.apkFile.isFile &&
+                    runCatching { sha256OfFile(phase.apkFile) }.getOrNull()
+                        ?.equals(phase.update.sha256, ignoreCase = true) == true &&
+                    installer.verifyApkForUpdate(phase.apkFile, phase.update.versionCode) is ApkVerificationResult.Valid
+            }
+            if (stillValid) {
+                proceedToInstall(phase.update, phase.apkFile)
+            } else {
+                withContext(Dispatchers.IO) { phase.apkFile.delete() }
+                mutableState.value = mutableState.value.copy(
+                    phase = AppUpdatePhase.Failed(
+                        message = "The update file is no longer valid. Download it again.",
+                        update = phase.update,
+                    ),
+                )
+            }
+        }
     }
 
     private fun proceedToInstall(update: AppUpdateManifest, apkFile: File) {

@@ -251,6 +251,19 @@ data class PreparedSend(
     val feeSats: Long,
 ) {
     val totalSats: Long get() = amountSats + feeSats
+
+    /**
+     * True when the fee is unusually high relative to the amount being sent
+     * (more than 10% of the payment and at least 5,000 sat) or in absolute
+     * terms (100,000 sat or more), so Review surfaces a clear caution.
+     */
+    val hasUnusuallyHighFee: Boolean
+        get() {
+            if (feeSats <= 0L) return false
+            if (feeSats >= 100_000L) return true
+            if (amountSats <= 0L || feeSats < 5_000L) return false
+            return feeSats > Long.MAX_VALUE / 10L || feeSats * 10L > amountSats
+        }
 }
 
 sealed interface SendPreparation {
@@ -341,6 +354,9 @@ enum class BroadcastFailure {
         /** [status] and [message] are the server's HTTP answer, null when there was none. */
         fun of(status: Int?, message: String?): BroadcastFailure {
             if (status == null || status !in 400..499) return Unknown
+            // Request Timeout (408) and Too Many Requests (429) do not prove
+            // the transaction was rejected; check the server and hold as pending.
+            if (status == 408 || status == 429) return Unknown
             val text = message.orEmpty().lowercase()
             val known = listOf("already in block chain", "already-in-mempool", "already-known", "already known")
             return if (known.any { it in text }) AlreadyKnown else Rejected

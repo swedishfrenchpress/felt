@@ -107,6 +107,25 @@ class AppLockPolicyTest {
     }
 
     @Test
+    fun backwardsClockJumpLocksFailClosed() {
+        val backgrounded = AppLockPolicy.appResignedActive(
+            runtime = AppLockRuntime(state = AppLockState(isAvailable = true)),
+            appLockEnabled = true,
+            nowMillis = 50_000,
+        )
+
+        val runtime = AppLockPolicy.appBecameActive(
+            runtime = backgrounded,
+            appLockEnabled = true,
+            nowMillis = 49_000,
+        )
+
+        assertTrue(runtime.state.isLocked)
+        assertTrue(runtime.state.isObscured)
+        assertEquals(null, runtime.backgroundedAtMillis)
+    }
+
+    @Test
     fun unavailableRefreshUnlocksWhenSettingIsEnabled() {
         val locked = AppLockRuntime(
             state = AppLockState(isLocked = true, isObscured = true, isAvailable = true),

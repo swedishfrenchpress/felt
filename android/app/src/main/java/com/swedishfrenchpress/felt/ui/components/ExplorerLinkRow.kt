@@ -64,8 +64,10 @@ fun ExplorerLinkRow(
 }
 
 internal fun Context.openInBrowser(url: String) {
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return
+    if (!uri.scheme.equals("https", ignoreCase = true) || uri.host.isNullOrBlank()) return
+    val intent = Intent(Intent.ACTION_VIEW, uri).apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    startActivity(intent)
+    runCatching { startActivity(intent) }
 }
