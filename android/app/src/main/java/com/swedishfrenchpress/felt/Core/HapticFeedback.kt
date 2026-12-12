@@ -29,6 +29,33 @@ class WalletHapticPerformer internal constructor(
     }
 
     /**
+     * A single crisp transient tick whose intensity scales with hold progress
+     * (used by the vault disclaimer's Spark Field hold button). Falls back to
+     * [WalletHaptic.Selection] when composed ticks are unavailable.
+     */
+    fun sparkTick(intensity: Float) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            perform(WalletHaptic.Selection)
+            return
+        }
+        val vibrator = vibrator()
+        val tick = VibrationEffect.Composition.PRIMITIVE_TICK
+        if (vibrator == null || !vibrator.areAllPrimitivesSupported(tick)) {
+            perform(WalletHaptic.Selection)
+            return
+        }
+        val clamped = intensity.coerceIn(0.25f, 1.0f)
+        val effect = VibrationEffect.startComposition()
+            .addPrimitive(tick, clamped, 0)
+            .compose()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            vibrator.vibrate(effect, VibrationAttributes.createForUsage(VibrationAttributes.USAGE_TOUCH))
+        } else {
+            vibrator.vibrate(effect)
+        }
+    }
+
+    /**
      * The copy reading's ratchet (`CashuMotion.CopyReading`, iOS
      * `HapticFeedback.copyReading`): a light tick for each group of the
      * address as it lights, 30 ms apart, the last one a little firmer. Where

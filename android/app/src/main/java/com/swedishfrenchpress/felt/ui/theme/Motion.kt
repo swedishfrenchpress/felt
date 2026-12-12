@@ -96,6 +96,9 @@ object CashuMotion {
     /** Matches press release so the button finishes settling before the sheet dismisses. */
     const val HoldCompleteSettleMs = 180L
 
+    /** Accelerating progress thresholds where Spark Field fires haptic ticks. */
+    val HoldSparkTicks = floatArrayOf(0.10f, 0.24f, 0.38f, 0.50f, 0.61f, 0.71f, 0.79f, 0.86f, 0.92f, 0.96f)
+
     /** How long the in-place "Keep holding" hint stays after an accidental tap. */
     const val HoldHintDisplayMs = 1200L
 

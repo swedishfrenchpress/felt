@@ -175,6 +175,8 @@ enum FeltMotion {
     /// Matches press release (0.18 s) so the button finishes settling at full
     /// scale and ink before the sheet begins dismissing.
     static let holdCompleteSettle: Duration = .milliseconds(180)
+    /// Accelerating progress thresholds where Spark Field fires haptic ticks.
+    static let holdSparkTicks: [Double] = [0.10, 0.24, 0.38, 0.50, 0.61, 0.71, 0.79, 0.86, 0.92, 0.96]
     /// How long the in-place "Keep holding" hint stays after an accidental tap.
     static let holdHintDisplay: Duration = .milliseconds(1200)
 

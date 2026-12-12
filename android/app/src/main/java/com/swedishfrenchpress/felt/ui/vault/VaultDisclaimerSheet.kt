@@ -1,11 +1,8 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import android.os.Build
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.AnimationEndReason
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -26,20 +23,29 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -52,7 +58,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -69,16 +74,57 @@ import com.swedishfrenchpress.felt.ui.theme.CashuTheme
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
+import kotlin.math.atan2
+import kotlin.math.cos
 import kotlin.math.hypot
-import kotlinx.coroutines.CancellationException
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.pow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** Test tags matching the iOS accessibility identifiers. */
 object VaultDisclaimerTags {
     const val SHEET = "vault-disclaimer"
     const val ACCEPT = "vault-disclaimer-accept"
+}
+
+/**
+ * Shared Spark Field metrics so the solid inverted-ink core and the inverted
+ * label clip share the exact same pixel boundary on every frame.
+ */
+private object SparkFieldMetrics {
+    const val COLS = 32
+    const val ROWS = 5
+    const val BAND_IN_COLS = 3.2f
+    const val SOLID_LEAD_FRACTION = 0.35f
+
+    fun solidRadius(width: Float, height: Float, originX: Float, originY: Float, progress: Float): Float {
+        val ox = originX * width
+        val oy = originY * height
+        val maxR = hypot(max(ox, width - ox), max(oy, height - oy)) + 16f
+        val p = progress.coerceIn(0f, 1f)
+        if (p >= 1f) return maxR
+        val band = (width / COLS) * BAND_IN_COLS
+        return (p * maxR - band * SOLID_LEAD_FRACTION).coerceAtLeast(0f)
+    }
+}
+
+/**
+ * High-frequency frame state kept in a holder so reads stay confined to the
+ * draw phase (`Canvas` / `drawWithContent` / `graphicsLayer`) and never
+ * recompose `HoldToAcceptButton` at 120Hz.
+ */
+private class SparkHoldFrameState {
+    var progress by mutableFloatStateOf(0f)
+    var nowSec by mutableFloatStateOf(0f)
+    var originX = 0.5f
+    var originY = 0.5f
+    var drainFrom = 0f
+    var drainElapsed = 0f
+    var lastTickIndex = 0
 }
 
 /**
@@ -160,10 +206,11 @@ internal fun VaultDisclaimerContent(
 }
 
 /**
- * Full-width capsule that fills linearly from the leading edge into solid
- * inverted ink while held, with crisp inverted label masking. Releasing early
- * snaps the fill back quickly and swaps the label in place to [hintTitle] with
- * zero layout shift.
+ * Full-width capsule with the Spark Field radial quantum-cell animation:
+ * pressing wakes sparse rounded felt cells sparking along radial rays from the
+ * exact thumb touch point as a solid inverted-ink core expands and locks in,
+ * with accelerating haptic ticks. Releasing early snaps back cleanly on strong
+ * ease-out and swaps the label in place to [hintTitle] with zero layout shift.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -179,13 +226,14 @@ internal fun HoldToAcceptButton(
     val density = LocalDensity.current
     val currentOnComplete by rememberUpdatedState(onComplete)
 
-    val progress = remember { Animatable(0f) }
+    val frame = remember { SparkHoldFrameState() }
+    val clipOvalPath = remember { Path() }
     var isHolding by remember { mutableStateOf(false) }
+    var isDraining by remember { mutableStateOf(false) }
     var showingHint by remember { mutableStateOf(false) }
     var completed by remember { mutableStateOf(false) }
-    var holdJob by remember { mutableStateOf<Job?>(null) }
-    var resetJob by remember { mutableStateOf<Job?>(null) }
     var hintJob by remember { mutableStateOf<Job?>(null) }
+    var settleJob by remember { mutableStateOf<Job?>(null) }
 
     val compressSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
     val releaseSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
@@ -195,18 +243,72 @@ internal fun HoldToAcceptButton(
         label = "hold-press-scale",
     )
 
+    val clockActive = isHolding || isDraining
+
+    // One frame-synced clock drives fill progress, quantum spark flicker,
+    // accelerating haptic ticks, and strong-ease-out drain — paused at 0Hz at rest.
+    LaunchedEffect(clockActive, reduceMotion) {
+        if (!clockActive) return@LaunchedEffect
+        var lastNanos = 0L
+        while (isActive && (isHolding || isDraining)) {
+            withFrameNanos { frameNanos ->
+                if (lastNanos == 0L) lastNanos = frameNanos
+                val dt = ((frameNanos - lastNanos) / 1_000_000_000.0).toFloat().coerceIn(0f, 0.05f)
+                lastNanos = frameNanos
+                frame.nowSec = (frameNanos / 1_000_000_000.0).toFloat()
+
+                if (isHolding && !completed) {
+                    val next = (frame.progress + dt / (CashuMotion.HoldDurationMs / 1000f)).coerceAtMost(1f)
+                    frame.progress = next
+                    val ticks = CashuMotion.HoldSparkTicks
+                    var reached = 0
+                    for (mark in ticks) {
+                        if (next >= mark) reached++
+                    }
+                    if (reached > frame.lastTickIndex) {
+                        frame.lastTickIndex = reached
+                        val intensity = 0.35f + 0.55f * (reached.toFloat() / ticks.size)
+                        haptics.sparkTick(intensity)
+                    }
+                    if (next >= 1f) {
+                        completed = true
+                        isHolding = false
+                        isDraining = false
+                        showingHint = false
+                        haptics.perform(WalletHaptic.Success)
+                        settleJob?.cancel()
+                        settleJob = scope.launch {
+                            delay(CashuMotion.HoldCompleteSettleMs)
+                            currentOnComplete()
+                        }
+                    }
+                } else if (isDraining && !completed) {
+                    frame.drainElapsed += dt
+                    val u = (frame.drainElapsed / (CashuMotion.HoldResetMs / 1000f)).coerceIn(0f, 1f)
+                    val eased = if (reduceMotion) {
+                        CashuMotion.EaseOut.transform(u)
+                    } else {
+                        CashuMotion.StrongEaseOut.transform(u)
+                    }
+                    val next = (frame.drainFrom * (1f - eased)).coerceAtLeast(0f)
+                    if (next < 0.001f || u >= 1f) {
+                        frame.progress = 0f
+                        isDraining = false
+                    } else {
+                        frame.progress = next
+                    }
+                }
+            }
+        }
+    }
+
     fun cancelHold(showHint: Boolean) {
         if (!isHolding || completed) return
         isHolding = false
-        holdJob?.cancel()
-        holdJob = null
-        resetJob?.cancel()
-        resetJob = scope.launch {
-            progress.animateTo(
-                targetValue = 0f,
-                animationSpec = if (reduceMotion) CashuMotion.reducedFade() else CashuMotion.holdReset(),
-            )
-        }
+        frame.drainFrom = frame.progress
+        frame.drainElapsed = 0f
+        isDraining = frame.progress > 0.001f
+        if (!isDraining) frame.progress = 0f
         if (showHint) {
             showingHint = true
             haptics.perform(WalletHaptic.Selection)
@@ -218,56 +320,36 @@ internal fun HoldToAcceptButton(
         }
     }
 
-    fun startHold() {
+    fun startHold(normX: Float, normY: Float) {
         if (completed || isHolding) return
-        resetJob?.cancel()
-        resetJob = null
         hintJob?.cancel()
         hintJob = null
         showingHint = false
-        isHolding = true
-        haptics.perform(WalletHaptic.LightImpact)
-
-        holdJob?.cancel()
-        holdJob = scope.launch {
-            try {
-                val remaining = ((1f - progress.value) * CashuMotion.HoldDurationMs)
-                    .toInt()
-                    .coerceAtLeast(1)
-                val result = progress.animateTo(
-                    targetValue = 1f,
-                    animationSpec = tween(durationMillis = remaining, easing = LinearEasing),
-                )
-                if (result.endReason == AnimationEndReason.Finished && isHolding && !completed) {
-                    completed = true
-                    isHolding = false
-                    showingHint = false
-                    haptics.perform(WalletHaptic.Success)
-                    delay(CashuMotion.HoldCompleteSettleMs)
-                    currentOnComplete()
-                }
-            } catch (_: CancellationException) {
-                // Early release or lifecycle pause handles reset.
-            }
+        // Keep the live origin when re-pressing mid-drain so the radial core
+        // never teleports across the capsule.
+        if (frame.progress <= 0.05f) {
+            frame.originX = normX.coerceIn(0f, 1f)
+            frame.originY = normY.coerceIn(0f, 1f)
         }
+        isDraining = false
+        isHolding = true
+        frame.lastTickIndex = CashuMotion.HoldSparkTicks.count { frame.progress >= it }
+        haptics.perform(WalletHaptic.LightImpact)
     }
 
     fun completeImmediately() {
         if (completed) return
-        holdJob?.cancel()
-        holdJob = null
-        resetJob?.cancel()
-        resetJob = null
         hintJob?.cancel()
         hintJob = null
+        settleJob?.cancel()
+        settleJob = null
         completed = true
         isHolding = false
+        isDraining = false
         showingHint = false
+        frame.progress = 1f
         haptics.perform(WalletHaptic.Success)
-        scope.launch {
-            progress.snapTo(1f)
-            currentOnComplete()
-        }
+        currentOnComplete()
     }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -280,9 +362,8 @@ internal fun HoldToAcceptButton(
         lifecycle.addObserver(observer)
         onDispose {
             lifecycle.removeObserver(observer)
-            holdJob?.cancel()
-            resetJob?.cancel()
             hintJob?.cancel()
+            settleJob?.cancel()
         }
     }
 
@@ -315,7 +396,9 @@ internal fun HoldToAcceptButton(
                 if (completed) return@pointerInput
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    startHold()
+                    val w = size.width.toFloat().coerceAtLeast(1f)
+                    val h = size.height.toFloat().coerceAtLeast(1f)
+                    startHold(down.position.x / w, down.position.y / h)
                     var cancelled = false
                     while (true) {
                         val event = awaitPointerEvent()
@@ -341,12 +424,29 @@ internal fun HoldToAcceptButton(
             },
         contentAlignment = Alignment.Center,
     ) {
-        // Resting neutral capsule surface + label.
+        // Resting neutral capsule surface.
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .background(baseFill),
         )
+
+        // Spark Field radial canvas: reads frame state strictly in the draw
+        // phase so Compose skips recomposition completely during the hold.
+        if (isHolding || isDraining || completed) {
+            Canvas(modifier = Modifier.matchParentSize()) {
+                drawSparkField(
+                    progress = frame.progress,
+                    originX = frame.originX,
+                    originY = frame.originY,
+                    nowSec = frame.nowSec,
+                    isHolding = isHolding,
+                    reduceMotion = reduceMotion,
+                    ink = activeFill,
+                )
+            }
+        }
+
         HoldButtonLabel(
             title = title,
             hintTitle = hintTitle,
@@ -355,39 +455,41 @@ internal fun HoldToAcceptButton(
             reduceMotion = reduceMotion,
         )
 
-        // Solid inverted-ink fill + inverted label. Sweeps along the reading
-        // direction; under Reduce Motion fades in place with no spatial sweep.
+        // Always mounted so rapid tap->hold sequences keep both label pairs in
+        // lockstep; clipped in the draw phase to the exact solid core radius
+        // with a reused Path (zero per-frame allocations).
         Box(
             modifier = Modifier
                 .matchParentSize()
                 .graphicsLayer {
-                    alpha = if (reduceMotion) progress.value.coerceIn(0f, 1f) else 1f
+                    val p = frame.progress.coerceIn(0f, 1f)
+                    alpha = if (reduceMotion) p else if (p > 0.001f) 1f else 0f
                 }
                 .drawWithContent {
-                    val fraction = progress.value.coerceIn(0f, 1f)
-                    if (fraction <= 0f) return@drawWithContent
-                    if (reduceMotion) {
+                    val p = frame.progress.coerceIn(0f, 1f)
+                    if (p <= 0.001f) return@drawWithContent
+                    if (reduceMotion || p >= 1f) {
                         drawContent()
                         return@drawWithContent
                     }
-                    val fillWidth = size.width * fraction
-                    if (layoutDirection == LayoutDirection.Rtl) {
-                        clipRect(left = size.width - fillWidth, top = 0f, right = size.width, bottom = size.height) {
-                            this@drawWithContent.drawContent()
-                        }
-                    } else {
-                        clipRect(left = 0f, top = 0f, right = fillWidth, bottom = size.height) {
-                            this@drawWithContent.drawContent()
-                        }
+                    val solidR = SparkFieldMetrics.solidRadius(
+                        width = size.width,
+                        height = size.height,
+                        originX = frame.originX,
+                        originY = frame.originY,
+                        progress = p,
+                    )
+                    if (solidR <= 0f) return@drawWithContent
+                    val ox = frame.originX * size.width
+                    val oy = frame.originY * size.height
+                    clipOvalPath.reset()
+                    clipOvalPath.addOval(Rect(ox - solidR, oy - solidR, ox + solidR, oy + solidR))
+                    clipPath(clipOvalPath) {
+                        this@drawWithContent.drawContent()
                     }
                 },
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .background(activeFill),
-            )
             HoldButtonLabel(
                 title = title,
                 hintTitle = hintTitle,
@@ -397,6 +499,114 @@ internal fun HoldToAcceptButton(
             )
         }
     }
+}
+
+private fun DrawScope.drawSparkField(
+    progress: Float,
+    originX: Float,
+    originY: Float,
+    nowSec: Float,
+    isHolding: Boolean,
+    reduceMotion: Boolean,
+    ink: Color,
+) {
+    val w = size.width
+    val h = size.height
+    if (w <= 0f || h <= 0f) return
+
+    if (reduceMotion) {
+        if (progress > 0f) drawRect(color = ink.copy(alpha = progress.coerceIn(0f, 1f)))
+        return
+    }
+
+    val cols = SparkFieldMetrics.COLS
+    val rows = SparkFieldMetrics.ROWS
+    val pitchX = w / cols
+    val pitchY = h / rows
+    val ox = originX * w
+    val oy = originY * h
+    val maxR = hypot(max(ox, w - ox), max(oy, h - oy)) + 16f
+    val radius = progress * maxR
+    val band = pitchX * SparkFieldMetrics.BAND_IN_COLS
+    val solidR = SparkFieldMetrics.solidRadius(w, h, originX, originY, progress)
+    val tick = (max(0f, nowSec) / 0.058f).toLong()
+    val slowTick = tick / 2L
+
+    if (solidR > 0f) {
+        drawCircle(color = ink, radius = solidR, center = Offset(ox, oy))
+    }
+
+    val activeVis = min(1f, progress * 9f + if (isHolding) 0.45f else 0f)
+    if (activeVis <= 0.005f) return
+
+    for (r in 0 until rows) {
+        val cy = (r + 0.5f) * pitchY
+        val dy = cy - oy
+        for (c in 0 until cols) {
+            val cx = (c + 0.5f) * pitchX
+            val dx = cx - ox
+            val d = hypot(dx, dy)
+            if (d + pitchX * 0.45f < solidR) continue
+
+            val idx = (r * cols + c).toLong()
+            val rand = sparkHash01(idx, tick)
+            val slowRand = sparkHash01(idx, slowTick)
+
+            if (d < radius) {
+                val t = min(1f, (radius - d) / (band * 0.4f))
+                val ratio = 0.65f + 0.45f * t
+                val cw = pitchX * ratio
+                val ch = pitchY * ratio
+                val cr = min(cw, ch) * 0.28f
+                drawRoundRect(
+                    color = ink.copy(alpha = 0.78f + 0.22f * t),
+                    topLeft = Offset(cx - cw / 2f, cy - ch / 2f),
+                    size = Size(cw, ch),
+                    cornerRadius = CornerRadius(cr, cr),
+                )
+            } else {
+                val ahead = (d - radius) / max(1f, maxR - radius)
+                val angle = atan2(dy.toDouble(), dx.toDouble())
+                val ray = (0.5 + 0.5 * cos(angle * 7.0 + nowSec.toDouble() * 6.0)).toFloat()
+                val proximity = max(0f, 1f - ahead).toDouble().pow(1.6).toFloat()
+                val threshold = 0.92f - proximity * 0.52f - progress * 0.20f - ray * 0.10f
+
+                if (rand > threshold) {
+                    val hot = slowRand > 0.62f || proximity > 0.65f
+                    val alpha = min(1f, (if (hot) 0.42f + proximity * 0.58f else 0.16f + proximity * 0.34f) * activeVis)
+                    val ratio = if (hot) 0.60f + proximity * 0.26f else 0.54f
+                    val cw = pitchX * ratio
+                    val ch = pitchY * ratio
+                    val cr = min(cw, ch) * 0.28f
+
+                    if (hot) {
+                        val haloW = cw * 1.7f
+                        val haloH = ch * 1.7f
+                        val haloCr = cr * 1.5f
+                        drawRoundRect(
+                            color = ink.copy(alpha = 0.18f * max(0.35f, proximity) * activeVis),
+                            topLeft = Offset(cx - haloW / 2f, cy - haloH / 2f),
+                            size = Size(haloW, haloH),
+                            cornerRadius = CornerRadius(haloCr, haloCr),
+                        )
+                    }
+                    drawRoundRect(
+                        color = ink.copy(alpha = alpha),
+                        topLeft = Offset(cx - cw / 2f, cy - ch / 2f),
+                        size = Size(cw, ch),
+                        cornerRadius = CornerRadius(cr, cr),
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun sparkHash01(index: Long, tick: Long): Float {
+    var x = ((index * 374_761_393L + tick * 668_265_263L) xor 0x5bf0_3635L).toInt()
+    x = (x xor (x ushr 13)) * 1_274_126_177
+    val v = (x xor (x ushr 16)).toLong() and 0xffff_ffffL
+    return (v.toDouble() / 4_294_967_295.0).toFloat()
 }
 
 /**
