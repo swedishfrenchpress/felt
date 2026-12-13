@@ -287,10 +287,10 @@ h1, h2 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: ba
   padding-top: clamp(24px, 4vh, 36px);
   border-top: 0.5px solid rgba(245, 245, 247, 0.14);
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
   gap: 2rem 1.5rem;
 }
-.numbers div { margin: 0; display: grid; gap: 4px; align-content: start; }
+.numbers div { margin: 0; display: grid; gap: 4px; align-content: start; min-width: 0; }
 .numbers dt { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
 .numbers dd {
   order: -1;
@@ -311,9 +311,16 @@ h1, h2 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: ba
   color: var(--ink-2);
   margin-left: 5px;
 }
-@media (max-width: 560px) {
-  .numbers { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.75rem 1rem; }
-  .numbers dd { font-size: 26px; }
+@media (max-width: 720px) {
+  .numbers {
+    grid-template-columns: repeat(2, minmax(max-content, 1fr));
+    gap: 1.5rem 1.25rem;
+  }
+  .numbers .num-balance { grid-column: 1 / -1; }
+  .numbers dd { font-size: clamp(22px, 6.2vw, 26px); }
+  .numbers dd small { font-size: 15px; }
+  .numbers .num-balance dd { font-size: clamp(28px, 7.6vw, 34px); }
+  .numbers .num-balance dd small { font-size: 17px; }
 }
 
 /* Exact match to website/donate's .give-card, .give-code, .give-addr, and .give-copy */
@@ -444,7 +451,7 @@ footer {
     </div>
 
     <dl class="numbers">
-      <div>
+      <div class="num-balance">
         <dt>Balance</dt>
         <dd>${balanceHtml}</dd>
       </div>
