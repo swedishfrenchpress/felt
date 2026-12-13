@@ -1893,7 +1893,9 @@ explainer accordions (`RailAccordion`).*
   cell once done (the found colour for the step that confirms the thing, red
   for one that did not pass), and a stretch of rail filling down to the next.
 - **When open:** while the thing is under way the card is open and fills in;
-  once settled it folds to its title and one line, and a tap opens it again,
+  once settled it folds to its title, one line, and a trailing chevron
+  (pointing down while folded and turning up when open, or swapping without
+  rotation under Reduce Motion), and a tap opens it again,
   with what else there is to read under the rail (the checks in plain words,
   Statistics for nerds, the explorer link in plain text).
 - **Times, stacked:** a step's duration on the right of its title, and under

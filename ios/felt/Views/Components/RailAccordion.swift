@@ -136,7 +136,14 @@ struct RailAccordion<Surface: View, Extras: View>: View {
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                if !settled, let total {
+                if settled {
+                    Image(systemName: reduceMotion && !folded ? "chevron.up" : "chevron.down")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(.secondary)
+                        .rotationEffect(.degrees(!reduceMotion && !folded ? 180 : 0))
+                        .transition(.opacity)
+                        .accessibilityHidden(true)
+                } else if let total {
                     TimelineView(.periodic(from: .now, by: 1)) { context in
                         Text(total(context.date))
                             .font(.subheadline)

@@ -35,7 +35,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
@@ -211,6 +214,11 @@ private fun RailHeader(
     val found = FeltTheme.colors.received
     val failed = MaterialTheme.colorScheme.error
     val crossSpec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
+    val chevronTurn by animateFloatAsState(
+        targetValue = if (folded) 0f else 180f,
+        animationSpec = if (reduceMotion) snap() else tween(FeltMotion.TimelineFoldMs, easing = FeltMotion.StrongEaseOut),
+        label = "rail-chevron",
+    )
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -269,6 +277,23 @@ private fun RailHeader(
                     style = FeltTheme.type.metadata.withMonoDigits(),
                     color = if (settledPassed) MaterialTheme.colorScheme.onSurfaceVariant else failed,
                     modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = settled,
+            enter = fadeIn(crossSpec),
+            exit = fadeOut(crossSpec),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Spacer(Modifier.width(12.dp))
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = chevronTurn },
                 )
             }
         }
