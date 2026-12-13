@@ -3,7 +3,8 @@ import UIKit
 /// The home screen icons offered in Settings, App Icon. The icon is its own
 /// choice, apart from the theme. Each one with a dark version follows the
 /// iPhone's light or dark home screen, as iOS does for every icon; Paper and
-/// Goth hold one look (Paper is black on white, Goth is dark gray on black).
+/// Goth hold one look (Paper is warm graphite on cotton stock, Goth is dark
+/// gray on black).
 enum AppIconChoice: String, CaseIterable, Identifiable {
     case standard
     case paper
@@ -15,7 +16,7 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .standard: "Default"
+        case .standard: "System"
         case .paper: "Paper"
         case .goth: "Goth"
         case .tulip: "Tulip"

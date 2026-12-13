@@ -3,6 +3,8 @@ package com.swedishfrenchpress.felt.ui.settings
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.PathMeasure
+import android.graphics.RectF
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -26,13 +28,17 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -53,11 +59,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationManagerCompat
@@ -78,6 +88,7 @@ import com.swedishfrenchpress.felt.ui.components.FlowSheetTitle
 import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.InlineNotice
 import com.swedishfrenchpress.felt.ui.components.NoticeSeverity
+import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.ToggleRow
 import com.swedishfrenchpress.felt.ui.security.findFragmentActivity
@@ -176,39 +187,56 @@ internal fun AppIconSheet(
     val settings by settingsManager.state.collectAsState()
     val context = LocalContext.current
     val haptics = rememberWalletHaptics()
+    var showSuggestIconSheet by remember { mutableStateOf(false) }
+
     SettingsSheet(
         title = "App Icon",
         tag = "app-icon-sheet",
         onDismiss = onDismiss,
         onBackdropVisibilityChanged = onBackdropVisibilityChanged,
     ) {
+        val slots: List<AppIconChoice?> = AppIconChoice.entries + listOf(null)
         Column(
             modifier = Modifier
                 .selectableGroup()
                 .padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.snug),
             verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.loose),
         ) {
-            AppIconChoice.entries.chunked(3).forEach { row ->
+            slots.chunked(3).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable)) {
                     row.forEach { choice ->
-                        AppIconTile(
-                            choice = choice,
-                            selected = settings.appIcon == choice,
-                            onClick = {
-                                if (settings.appIcon != choice) {
+                        if (choice != null) {
+                            AppIconTile(
+                                choice = choice,
+                                selected = settings.appIcon == choice,
+                                onClick = {
+                                    if (settings.appIcon != choice) {
+                                        haptics.perform(WalletHaptic.Selection)
+                                        settingsManager.setAppIcon(choice)
+                                        AppIconSwitcher.apply(context, choice)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
+                            AppIconTeaserTile(
+                                onClick = {
                                     haptics.perform(WalletHaptic.Selection)
-                                    settingsManager.setAppIcon(choice)
-                                    AppIconSwitcher.apply(context, choice)
-                                }
-                            },
-                            modifier = Modifier.weight(1f),
-                        )
+                                    showSuggestIconSheet = true
+                                },
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
                     }
                     repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        SheetNote("Default, Tulip and Halftone follow your phone's light or dark setting. The home screen can take a moment to change.")
+        SheetNote("System, Tulip and Halftone follow your phone's light or dark setting. The home screen can take a moment to change.")
+    }
+
+    if (showSuggestIconSheet) {
+        SuggestIconSheet(onDismiss = { showSuggestIconSheet = false })
     }
 }
 
@@ -254,12 +282,68 @@ private fun AppIconTile(
     }
 }
 
+@Composable
+private fun AppIconTeaserTile(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(percent = 26)
+    val interactions = remember { MutableInteractionSource() }
+    Column(
+        modifier = modifier
+            .clickable(interactionSource = interactions, indication = null, role = Role.Button, onClick = onClick)
+            .testTag("app-icon-suggest"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
+    ) {
+        Box(
+            modifier = Modifier
+                .widthIn(max = 86.dp)
+                .fillMaxWidth()
+                .aspectRatio(1f)
+                .clip(shape)
+                .indication(interactions, ripple())
+                .padding(5.dp),
+        ) {
+            AppIconTeaserMark(modifier = Modifier.fillMaxWidth().aspectRatio(1f))
+        }
+        Text(
+            text = "Yours?",
+            style = MaterialTheme.typography.bodySmall,
+            fontWeight = FontWeight.Normal,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+private val DiagonalHalfShape = GenericShape { size, _ ->
+    moveTo(size.width, 0f)
+    lineTo(size.width, size.height)
+    lineTo(0f, size.height)
+    close()
+}
+
 /** Each icon drawn in code, the way the home screen shows it. */
 @Composable
 internal fun AppIconMark(choice: AppIconChoice, modifier: Modifier = Modifier) {
     when (choice) {
-        AppIconChoice.Standard -> ThemeIconMark(AppTheme.Blocks, modifier)
-        AppIconChoice.Paper -> ThemeIconMark(AppTheme.Blocks, modifier, dark = false)
+        AppIconChoice.Standard -> Box(modifier = modifier) {
+            ThemeIconMark(AppTheme.Blocks, Modifier.fillMaxSize(), dark = false)
+            ThemeIconMark(
+                AppTheme.Blocks,
+                Modifier.fillMaxSize().clip(DiagonalHalfShape),
+                dark = true,
+            )
+        }
+        AppIconChoice.Paper -> ThemeIconMark(
+            AppTheme.Blocks,
+            modifier,
+            dark = false,
+            surface = Color(0xFFEFE9DC),
+            ink = Color(0xFF231F1A),
+            gridInk = Color(0xFF2E2820),
+            gridAlpha = 0.11f,
+        )
         AppIconChoice.Goth -> ThemeIconMark(
             AppTheme.Blocks,
             modifier,
@@ -269,6 +353,110 @@ internal fun AppIconMark(choice: AppIconChoice, modifier: Modifier = Modifier) {
         )
         AppIconChoice.Tulip -> ThemeIconMark(AppTheme.Tulip, modifier)
         AppIconChoice.Halftone -> HalftoneIconMark(modifier)
+    }
+}
+
+private const val TeaserDotCount = 32
+private const val FeltGitHubUrl = "https://github.com/swedishfrenchpress/felt"
+
+/**
+ * The empty coming-soon slot from the website: 32 evenly spaced round dots
+ * tracing the icon's rounded square.
+ */
+@Composable
+internal fun AppIconTeaserMark(
+    modifier: Modifier = Modifier,
+    dotDiameter: Dp = 2.dp,
+) {
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dotColor = MaterialTheme.colorScheme.onSurface.copy(alpha = if (dark) 0.38f else 0.34f)
+    Canvas(modifier = modifier) {
+        val dotPx = dotDiameter.toPx()
+        val radius = dotPx / 2f
+        val inset = radius + 0.5.dp.toPx()
+        val width = size.width - inset * 2f
+        val height = size.height - inset * 2f
+        if (width <= 0f || height <= 0f) return@Canvas
+        val corner = minOf(width, height) * 0.2237f
+        val outline = android.graphics.Path().apply {
+            addRoundRect(
+                RectF(inset, inset, inset + width, inset + height),
+                corner,
+                corner,
+                android.graphics.Path.Direction.CW,
+            )
+        }
+        val measure = PathMeasure(outline, false)
+        val length = measure.length
+        if (length <= 0f) return@Canvas
+        val point = FloatArray(2)
+        for (index in 0 until TeaserDotCount) {
+            val distance = ((index + 0.5f) / TeaserDotCount) * length
+            if (measure.getPosTan(distance, point, null)) {
+                drawCircle(
+                    color = dotColor,
+                    radius = radius,
+                    center = Offset(point[0], point[1]),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Opened by the empty sixth slot in App Icon: invites people to propose a
+ * new icon on GitHub (iOS `SuggestIconSheet`).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SuggestIconSheet(onDismiss: () -> Unit) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val uriHandler = LocalUriHandler.current
+    val haptics = rememberWalletHaptics()
+    FeltModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = FeltTheme.spacing.section)
+                .padding(top = FeltTheme.spacing.micro, bottom = FeltTheme.spacing.section)
+                .testTag("suggest-icon-sheet"),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            AppIconTeaserMark(
+                dotDiameter = 2.2.dp,
+                modifier = Modifier.size(72.dp),
+            )
+            Spacer(Modifier.height(FeltTheme.spacing.comfortable))
+            Text(
+                text = "Make the next icon",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
+            )
+            Spacer(Modifier.height(FeltTheme.spacing.snug))
+            Text(
+                text = "Have an idea for a felt icon? Open a pull request on GitHub with your design and it could live right here.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(FeltTheme.spacing.section))
+            PrimaryButton(
+                text = "Open on GitHub",
+                onClick = {
+                    haptics.perform(WalletHaptic.Selection)
+                    runCatching { uriHandler.openUri(FeltGitHubUrl) }
+                },
+                colors = ButtonDefaults.buttonColors(),
+                modifier = Modifier.testTag("suggest-icon-github"),
+            )
+        }
     }
 }
 

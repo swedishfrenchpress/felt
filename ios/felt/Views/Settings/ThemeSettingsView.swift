@@ -290,7 +290,7 @@ private struct AppearanceGridSurface: View {
 }
 
 /// Lower-right triangle splitting a swatch cleanly along its diagonal.
-private struct DiagonalHalf: Shape {
+struct DiagonalHalf: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
@@ -319,8 +319,10 @@ struct BlurFade: ViewModifier {
 /// `docs/brand/app-icon*.svg`, light and dark.
 struct ThemeIconMark: View {
     let theme: AppTheme
-    /// Overrides the `f` and grid when an icon fixes its own palette (Goth).
+    /// Overrides the surface, `f`, and grid when an icon fixes its own palette (Paper, Goth).
+    var surface: Color? = nil
     var ink: Color? = nil
+    var gridInk: Color? = nil
     var gridOpacity: Double? = nil
     @Environment(\.colorScheme) private var colorScheme
 
@@ -336,7 +338,7 @@ struct ThemeIconMark: View {
         Canvas { canvas, size in
             let scale = min(size.width, size.height) / 1024
             canvas.scaleBy(x: scale, y: scale)
-            canvas.fill(Path(CGRect(x: 0, y: 0, width: 1024, height: 1024)), with: .color(dark ? .black : .white))
+            canvas.fill(Path(CGRect(x: 0, y: 0, width: 1024, height: 1024)), with: .color(surface ?? (dark ? .black : .white)))
             var cells = Path()
             for row in 0..<9 {
                 for column in 0..<9 {
@@ -344,7 +346,7 @@ struct ThemeIconMark: View {
                     cells.addPath(theme == .tulip ? Tulip.cell(in: rect) : Path(roundedRect: rect, cornerRadius: 14.9))
                 }
             }
-            canvas.fill(cells, with: .color((dark ? Color.white : .black).opacity(gridOpacity ?? (dark ? 0.16 : 0.09))))
+            canvas.fill(cells, with: .color((gridInk ?? (dark ? Color.white : .black)).opacity(gridOpacity ?? (dark ? 0.16 : 0.09))))
             var f = Path()
             for bar in Self.fBars { f.addRoundedRect(in: bar, cornerSize: CGSize(width: 22.2, height: 22.2)) }
             canvas.fill(f, with: .color(ink ?? (theme == .tulip ? Tulip.petal : (dark ? .white : .black))))

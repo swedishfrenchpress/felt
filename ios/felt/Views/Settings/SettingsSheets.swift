@@ -119,6 +119,7 @@ struct AppIconSheet: View {
     /// is still closing.
     var onChange: (AppIconChoice) -> Void = { _ in }
     @State private var selected = AppIconChoice.current
+    @State private var showSuggestIconSheet = false
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 16, alignment: .top), count: 3)
 
@@ -128,13 +129,17 @@ struct AppIconSheet: View {
                 ForEach(AppIconChoice.allCases) { choice in
                     tile(choice)
                 }
+                teaserTile
             }
             .padding(.top, 4)
 
-            Text("Default, Tulip and Halftone follow your iPhone’s light or dark home screen. iOS shows its own note when the icon changes.")
+            Text("System, Tulip and Halftone follow your iPhone’s light or dark home screen. iOS shows its own note when the icon changes.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
+        }
+        .sheet(isPresented: $showSuggestIconSheet) {
+            SuggestIconSheet()
         }
     }
 
@@ -172,6 +177,28 @@ struct AppIconSheet: View {
         .accessibilityAddTraits(isSelected ? [.isSelected] : [])
         .accessibilityIdentifier("app-icon-\(choice.rawValue)")
     }
+
+    private var teaserTile: some View {
+        Button {
+            HapticFeedback.selection()
+            showSuggestIconSheet = true
+        } label: {
+            VStack(spacing: 8) {
+                AppIconTeaserMark()
+                    .aspectRatio(1, contentMode: .fit)
+                    .frame(maxWidth: 76)
+                    .padding(5)
+                Text("Yours?")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Yours?")
+        .accessibilityHint("Suggest an app icon on GitHub")
+        .accessibilityIdentifier("app-icon-suggest")
+    }
 }
 
 /// The home screen's rounded square. `scale` widens the corner for a ring
@@ -189,14 +216,112 @@ struct AppIconMark: View {
 
     var body: some View {
         switch choice {
-        case .standard: ThemeIconMark(theme: .blocks)
-        case .paper: ThemeIconMark(theme: .blocks).environment(\.colorScheme, .light)
+        case .standard:
+            ZStack {
+                ThemeIconMark(theme: .blocks)
+                    .environment(\.colorScheme, .light)
+                ThemeIconMark(theme: .blocks)
+                    .environment(\.colorScheme, .dark)
+                    .clipShape(DiagonalHalf())
+            }
+        case .paper:
+            ThemeIconMark(
+                theme: .blocks,
+                surface: Color(red: 0xEF / 255.0, green: 0xE9 / 255.0, blue: 0xDC / 255.0),
+                ink: Color(red: 0x23 / 255.0, green: 0x1F / 255.0, blue: 0x1A / 255.0),
+                gridInk: Color(red: 0x2E / 255.0, green: 0x28 / 255.0, blue: 0x20 / 255.0),
+                gridOpacity: 0.11
+            )
+            .environment(\.colorScheme, .light)
         case .goth:
             ThemeIconMark(theme: .blocks, ink: Color(white: 0x52 / 255.0), gridOpacity: 0.08)
                 .environment(\.colorScheme, .dark)
         case .tulip: ThemeIconMark(theme: .tulip)
         case .halftone: HalftoneIconMark()
         }
+    }
+}
+
+/// The empty coming-soon slot from the website: 32 evenly spaced round dots
+/// tracing the home screen's rounded square.
+struct AppIconTeaserMark: View {
+    var dotDiameter: CGFloat = 2
+    @Environment(\.colorScheme) private var colorScheme
+
+    private static let dotCount = 32
+
+    var body: some View {
+        let opacity = colorScheme == .dark ? 0.38 : 0.34
+        Canvas { canvas, size in
+            let inset = dotDiameter / 2 + 0.5
+            let rect = CGRect(origin: .zero, size: size).insetBy(dx: inset, dy: inset)
+            guard rect.width > 0, rect.height > 0 else { return }
+            let outline = AppIconShape().path(in: rect)
+            let radius = dotDiameter / 2
+            var dots = Path()
+            for index in 0..<Self.dotCount {
+                let fraction = (CGFloat(index) + 0.5) / CGFloat(Self.dotCount)
+                if let point = outline.trimmedPath(from: 0, to: fraction).currentPoint {
+                    dots.addEllipse(in: CGRect(
+                        x: point.x - radius,
+                        y: point.y - radius,
+                        width: dotDiameter,
+                        height: dotDiameter
+                    ))
+                }
+            }
+            canvas.fill(dots, with: .color(Color.primary.opacity(opacity)))
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Opened by the empty sixth slot in App Icon: invites people to propose a
+/// new icon on GitHub.
+private struct SuggestIconSheet: View {
+    @Environment(\.openURL) private var openURL
+    @State private var contentHeight: CGFloat = 0
+
+    private static let repoURL = URL(string: "https://github.com/swedishfrenchpress/felt")!
+
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 24) {
+                VStack(spacing: 16) {
+                    AppIconTeaserMark(dotDiameter: 2.2)
+                        .frame(width: 72, height: 72)
+                        .padding(.top, 4)
+
+                    VStack(spacing: 8) {
+                        Text("Make the next icon")
+                            .font(.title2.weight(.semibold))
+                            .multilineTextAlignment(.center)
+                            .accessibilityAddTraits(.isHeader)
+
+                        Text("Have an idea for a felt icon? Open a pull request on GitHub with your design and it could live right here.")
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+
+                Button("Open on GitHub") {
+                    HapticFeedback.selection()
+                    openURL(Self.repoURL)
+                }
+                .capsuleButton(prominent: true)
+                .accessibilityIdentifier("suggest-icon-github")
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 20)
+            .contentFitMeasured { contentHeight = $0 }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .contentFitDetent(contentHeight, estimate: 300, navigationBar: false)
+        .presentationDragIndicator(.visible)
+        .flatBottomSheetSurface()
+        .accessibilityIdentifier("suggest-icon-sheet")
     }
 }
 

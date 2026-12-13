@@ -1599,20 +1599,29 @@ green and inverted-ink blocks, read the tulip stages here instead:
   different words never ghost (a plain fade under Reduce Motion).
 - **The app icon is its own choice** *(2026-12-11, picked from three sets
   prototyped side by side: Inks, Pictures, Cells; Night later replaced with
-  Goth because Night matched Default in dark mode)*. Settings, App Icon opens
-  a sheet of five, drawn in code (`AppIconMark`), the one in use ringed in
-  ink: Default (the Squared f, which iOS shows white in light and black in
-  dark), Paper (the Squared f held black on white), Goth (dark gray on black,
-  `docs/brand/app-icon-goth.svg`), Tulip (the f in tulip pink on a grid of
-  buds, `docs/brand/app-icon-tulip*.svg`) and Halftone (the grid as dots that
-  grow toward the f, `docs/brand/app-icon-halftone*.svg`).
+  Goth because Night matched Default in dark mode; amended 2026-12-13 so Paper
+  uses warm cotton stock and graphite ink instead of matching Default in light
+  mode, and a dotted empty sixth slot completes the 3×2 grid)*. Settings, App
+  Icon opens a 3×2 sheet drawn in code (`AppIconMark` and `AppIconTeaserMark`),
+  the one in use ringed in ink: System (the Squared f, split diagonally between
+  its light and dark faces in the picker to match Theme's System appearance
+  tile, which iOS shows white in light and black in dark), Paper (warm graphite
+  `#231F1A` on `#EFE9DC` cotton stock with `#2E2820` cells at 11%,
+  `docs/brand/app-icon-paper.svg`),
+  Goth (dark gray on black, `docs/brand/app-icon-goth.svg`), Tulip (the f in
+  tulip pink on a grid of buds, `docs/brand/app-icon-tulip*.svg`), Halftone
+  (the grid as dots that grow toward the f, `docs/brand/app-icon-halftone*.svg`),
+  and a sixth empty slot ("Yours?") drawn as the website's 32-dot rounded
+  square. Tapping the sixth slot opens a content-fit sheet inviting a pull
+  request on GitHub (`https://github.com/swedishfrenchpress/felt`).
   Every icon with a dark version follows the iPhone's home screen, as iOS
   does; its tinted version is the dark one. The theme no longer changes the
   icon. Each alternate is listed in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES`
   in `ios/project.yml`, or iOS refuses to set it. iOS confirms a change with
   its own alert, which no app can hide; it is never asked for under UI tests.
-  Why: the user wanted the icon separate from the theme, kept Tulip because
-  the Tulip look stays, and wanted light and dark to follow iOS.
+  Why: separating Paper's palette from Default removes the light-mode duplicate
+  just as Goth removed the dark-mode one, and the dotted slot balances the grid
+  while echoing the website's coming-soon placeholders.
 - The theme reaches every drawing through the environment (`feltTheme`), set
   at the root from `SettingsManager.theme`; `UITEST_THEME=tulip` draws a
   catalog page or a UI test in it.
