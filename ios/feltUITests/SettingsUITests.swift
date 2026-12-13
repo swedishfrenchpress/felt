@@ -152,6 +152,7 @@ final class SettingsUITests: UITestBase {
         for icon in ["standard", "paper", "goth", "tulip", "halftone"] {
             XCTAssertTrue(app.buttons["app-icon-\(icon)"].waitForExistence(timeout: 5), "\(icon) should be offered")
         }
+        XCTAssertTrue(app.buttons["app-icon-suggest"].waitForExistence(timeout: 5), "Empty teaser slot should be offered")
         saveScreenshot("settings-sheet-app-icon")
         tapWhenReady(app.buttons["app-icon-halftone"])
         XCTAssertTrue(app.buttons["app-icon-halftone"].isSelected, "The tapped icon should be the chosen one")
@@ -173,6 +174,18 @@ final class SettingsUITests: UITestBase {
         saveScreenshot("settings-sheet-network")
         dismissSheet()
         saveScreenshot("settings-rows")
+    }
+
+    /// Tapping the empty sixth slot in App Icon opens the contribution sheet
+    /// inviting an icon pull request on GitHub.
+    func testAppIconTeaserOpensContributionSheet() {
+        navigateToSettings()
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
+
+        tapWhenReady(app.buttons["settings-app-icon"])
+        tapWhenReady(app.buttons["app-icon-suggest"])
+        XCTAssertTrue(app.buttons["suggest-icon-github"].waitForExistence(timeout: 5))
+        saveScreenshot("settings-sheet-suggest-icon")
     }
 
     /// The Server screen names the default server, explains itself, and has

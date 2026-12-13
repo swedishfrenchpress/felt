@@ -6,12 +6,12 @@ import android.content.pm.PackageManager
 
 /**
  * The home screen icons offered in Settings, App Icon (iOS `AppIconChoice`).
- * The icon is its own choice, apart from the theme. Default, Tulip and
+ * The icon is its own choice, apart from the theme. System, Tulip and
  * Halftone follow the phone's dark setting; Paper and Goth hold one look
- * (Paper is black on white, Goth is dark gray on black).
+ * (Paper is warm graphite on cotton stock, Goth is dark gray on black).
  */
 enum class AppIconChoice(val rawValue: String, val title: String, internal val aliasName: String) {
-    Standard("standard", "Default", "LauncherBlocks"),
+    Standard("standard", "System", "LauncherBlocks"),
     Paper("paper", "Paper", "LauncherPaper"),
     Goth("goth", "Goth", "LauncherGoth"),
     Tulip("tulip", "Tulip", "LauncherTulip"),

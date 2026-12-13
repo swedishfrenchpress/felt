@@ -619,8 +619,10 @@ internal fun ThemeIconMark(
     modifier: Modifier = Modifier,
     /** Holds the icon light or dark (Paper, Goth); null follows the app. */
     dark: Boolean? = null,
-    /** Overrides the `f` and grid when an icon fixes its own palette (Goth). */
+    /** Overrides the surface, `f`, and grid when an icon fixes its own palette (Paper, Goth). */
+    surface: Color? = null,
     ink: Color? = null,
+    gridInk: Color? = null,
     gridAlpha: Float? = null,
 ) {
     val dark = dark ?: (MaterialTheme.colorScheme.background.luminance() < 0.5f)
@@ -633,8 +635,10 @@ internal fun ThemeIconMark(
             .border(0.5.dp, borderColor, shape),
     ) {
         val scale = minOf(size.width, size.height) / 1024f
-        val ground = if (dark) Color.Black else Color.White
-        val cellColor = (if (dark) Color.White else Color.Black).copy(alpha = gridAlpha ?: if (dark) 0.16f else 0.09f)
+        val ground = surface ?: if (dark) Color.Black else Color.White
+        val cellColor = (gridInk ?: if (dark) Color.White else Color.Black).copy(
+            alpha = gridAlpha ?: if (dark) 0.16f else 0.09f,
+        )
         val inkColor = ink ?: when (theme) {
             AppTheme.Blocks -> if (dark) Color.White else Color.Black
             AppTheme.Tulip -> Tulip.petal(dark)
