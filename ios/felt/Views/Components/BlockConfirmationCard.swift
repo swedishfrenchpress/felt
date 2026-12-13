@@ -61,7 +61,7 @@ private struct BlockConfirmationContent: View {
                     BlockStrip(model: model, labelHeight: labelHeight)
                         .transition(sceneChange)
                 case .guarding:
-                    VaultReceiptGrid(open: false, settled: true)
+                    VaultReceiptGrid(open: false, settled: true, animateEntrance: false)
                         .transition(sceneChange)
                 case .settled:
                     BlockFace(kind: .yours, size: 72)
@@ -72,9 +72,9 @@ private struct BlockConfirmationContent: View {
                         .transition(sceneChange)
                 }
             }
+            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .frame(maxWidth: .infinity)
             .frame(height: visualHeight)
-            .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .accessibilityHidden(true)
 
             if showsStatus {

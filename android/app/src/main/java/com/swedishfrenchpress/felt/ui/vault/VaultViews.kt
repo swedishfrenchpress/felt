@@ -9,6 +9,7 @@ import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.ui.graphics.TransformOrigin
 import com.swedishfrenchpress.felt.ui.theme.labelIn
 import com.swedishfrenchpress.felt.ui.theme.labelOut
@@ -541,20 +542,24 @@ fun VaultView(
         }
         AnimatedContent(
             targetState = surface,
-            // The finish fades up 6 dp on the timeline's arrival; leaving it, a
-            // plain fade. The page's height does not animate: it holds the
-            // taller face through the fade, so neither is clipped.
+            // When handing off from VaultSearchView (Hidden -> Finish), outer
+            // VaultScaffold's labelIn already carries the single arrival fade
+            // and offset; otherwise swap in place within 280 ms. The page's
+            // height does not animate so neither face is clipped.
             transitionSpec = {
-                val arrival = tween<Float>(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)
-                val swap = if (targetState == VaultSurface.Finish && !reduceMotion) {
-                    (
-                        fadeIn(arrival) +
-                            slideInVertically(tween(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)) {
-                                with(density) { 6.dp.roundToPx() }
-                            }
-                        ) togetherWith fadeOut(arrival)
-                } else {
-                    fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade())
+                val swap = when {
+                    initialState == VaultSurface.Hidden && targetState == VaultSurface.Finish ->
+                        EnterTransition.None togetherWith ExitTransition.None
+                    targetState == VaultSurface.Finish && !reduceMotion -> {
+                        val arrival = tween<Float>(FeltMotion.SearchGiveBackMs, easing = FeltMotion.StrongEaseOut)
+                        (
+                            fadeIn(arrival) +
+                                slideInVertically(tween(FeltMotion.SearchGiveBackMs, easing = FeltMotion.StrongEaseOut)) {
+                                    with(density) { 6.dp.roundToPx() }
+                                }
+                            ) togetherWith fadeOut(arrival)
+                    }
+                    else -> fadeIn(FeltMotion.reducedFade()) togetherWith fadeOut(FeltMotion.reducedFade())
                 }
                 swap using null
             },
