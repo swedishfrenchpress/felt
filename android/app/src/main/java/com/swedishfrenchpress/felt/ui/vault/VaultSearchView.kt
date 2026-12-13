@@ -323,7 +323,7 @@ fun VaultSearchView(
 private val GROWN_GRID_SIZE = 264.dp
 private const val GROWN_RAISED_SCALE = 0.6f
 /** The size and place of the vault card's own grid, so the grid grows out of it. */
-private const val GROWN_START_SCALE = 116f / 264f
+private const val GROWN_START_SCALE = 176f / 264f
 private val GROWN_START_OFFSET = 140.dp
 
 /**

@@ -328,9 +328,12 @@ class BlockConfirmationTest {
     }
 
     @Test
-    fun theVaultGuardsOnceItsBlockHasLeftTheStrip() {
+    fun theVaultGuardsImmediatelyOnceProtected() {
+        val fresh = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_930))
+        assertEquals(BlockConfirmation.Scene.Guarding(0), fresh.scene)
+        assertEquals("Locked by hashes in block 978,930. Only your 12 words can open it.", fresh.detail)
         val three = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_933))
-        assertEquals(BlockConfirmation.Scene.Strip, three.scene)
+        assertEquals(BlockConfirmation.Scene.Guarding(3), three.scene)
         assertEquals("Locked by hashes since block 978,930, 3 blocks ago. Only your 12 words can open it.", three.detail)
         val four = model(vault(BlockConfirmation.VaultStage.Protected, inHeight = 978_930), chain(tip = 978_934))
         assertEquals(BlockConfirmation.Scene.Guarding(4), four.scene)

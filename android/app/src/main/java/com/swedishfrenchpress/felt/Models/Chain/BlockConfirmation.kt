@@ -425,9 +425,9 @@ data class BlockConfirmation(
                             title = "Protected"
                             val inHeight = story.inHeight
                             val count = inHeight?.let { depth(it) }
+                            scene = Scene.Guarding(count ?: 0)
                             if (inHeight != null && count != null && count > 0) {
                                 detail = "Locked by hashes since block ${height(inHeight)}, ${blocksText(count)} ago. Only your 12 words can open it."
-                                if (count >= STRIP_DEPTH) scene = Scene.Guarding(count)
                             } else if (inHeight != null) {
                                 detail = "Locked by hashes in block ${height(inHeight)}. Only your 12 words can open it."
                             } else {

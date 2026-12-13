@@ -1709,12 +1709,15 @@ green and inverted-ink blocks, read the tulip stages here instead:
   blocks), the strip gives way to the **settled block**: the green block alone,
   72pt, with the date it landed as the number and "Settled in block 978,930."
   A payment with no block list yet counts as settled 40 minutes after its
-  block's time. For the vault, once its own block has left the strip while
-  the bitcoin is protected, the strip gives way to the **guarding grid**
-  (below), and once it has left after the bitcoin came back, to the **check
-  grid**, landed (below): the grid that held the padlock ends on a check. The scenes cross-fade with a slight settle on
-  `FeltMotion.blockScene`; the next scene comes in once the leaving one has
-  gone. The user chose each from side-by-side prototypes (2026-12-06).
+  block's time. For the vault, once the bitcoin is protected (from its very
+  first confirmation, with no 4-block wait on the strip), the card shows the
+  closed padlock grid (`VaultReceiptGrid`, 176pt at full ink, calm once lit),
+  and once the spend has left the strip after the bitcoin came back, the
+  **check grid**, landed (below): the grid that held the padlock ends on a
+  check. The scenes cross-fade with a slight settle on `FeltMotion.blockScene`;
+  the next scene comes in once the leaving one has gone. The user chose each
+  from side-by-side prototypes (2026-12-06; updated 2026-12-13 to show the
+  closed `VaultReceiptGrid` immediately on Protected).
 - **The strip:** four blocks. While the payment waits, the first is the payment
   itself, set 10pt further apart, labelled "Yours" ("Into vault", "Out of
   vault", "Opening" in the vault) and then the three newest blocks, newest

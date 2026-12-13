@@ -289,9 +289,12 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(sending.items[0].bottom, "", "no time is promised yet")
     }
 
-    func testTheVaultGuardsOnceItsBlockHasLeftTheStrip() {
+    func testTheVaultGuardsImmediatelyOnceProtected() {
+        let fresh = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_930), now: now)
+        XCTAssertEqual(fresh.scene, .guarding(blocks: 0))
+        XCTAssertEqual(fresh.detail, "Locked by hashes in block 978,930. Only your 12 words can open it.")
         let three = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_933), now: now)
-        XCTAssertEqual(three.scene, .strip)
+        XCTAssertEqual(three.scene, .guarding(blocks: 3))
         XCTAssertEqual(three.detail, "Locked by hashes since block 978,930, 3 blocks ago. Only your 12 words can open it.")
         let four = BlockConfirmation(story: vault(.protected, inHeight: 978_930), blocks: chain(tip: 978_934), now: now)
         XCTAssertEqual(four.scene, .guarding(blocks: 4))

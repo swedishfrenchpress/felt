@@ -61,7 +61,7 @@ private struct BlockConfirmationContent: View {
                     BlockStrip(model: model, labelHeight: labelHeight)
                         .transition(sceneChange)
                 case .guarding:
-                    VaultGuardGrid(newestHeight: newestHeight)
+                    VaultReceiptGrid(open: false, settled: true)
                         .transition(sceneChange)
                 case .settled:
                     BlockFace(kind: .yours, size: 72)
@@ -73,7 +73,7 @@ private struct BlockConfirmationContent: View {
                 }
             }
             .frame(maxWidth: .infinity)
-            .frame(height: BlockStrip.height(labelHeight: labelHeight))
+            .frame(height: visualHeight)
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.blockScene, value: sceneKey)
             .accessibilityHidden(true)
 
@@ -117,6 +117,11 @@ private struct BlockConfirmationContent: View {
     }
 
     /// Which scene is up, for the hand-over between them.
+    private var visualHeight: CGFloat {
+        if case .guarding = model.scene { return VaultReceiptGrid.size }
+        return BlockStrip.height(labelHeight: labelHeight)
+    }
+
     private var sceneKey: Int {
         switch model.scene {
         case .strip: 0

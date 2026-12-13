@@ -44,9 +44,10 @@ struct VaultSearchView: View {
     static let gridSize: CGFloat = 264
     private static let raisedScale: CGFloat = 0.6
     private var lift: CGFloat { Self.gridSize * (1 - Self.raisedScale) }
-    /// Where the grid starts: the size and place of the vault card's own grid
-    /// (`BlockStrip.height`, under the amount and its line), so it grows out of it.
-    private static let startScale: CGFloat = 116 / 264
+    /// Where the grid starts: the size and place of the protected vault's own
+    /// padlock grid (`VaultReceiptGrid.size`, under the amount and its line),
+    /// so it grows out of it.
+    private static let startScale: CGFloat = VaultReceiptGrid.size / Self.gridSize
     private static let startOffset: CGFloat = 140
 
     private var isFound: Bool { board.isFound && revealsFound }
