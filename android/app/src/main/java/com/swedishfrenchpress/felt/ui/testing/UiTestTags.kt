@@ -31,6 +31,7 @@ object UiTestTags {
     const val WalletScan = "felt.wallet.scan"
     const val WalletViewAll = "felt.wallet.view-all"
     const val WalletOutOfDate = "felt.wallet.out-of-date"
+    const val WalletScanningActivity = "felt.wallet.scanning-activity"
     /** A saved wallet that could not be opened, said on Home (iOS `wallet-error-notice`). */
     const val WalletErrorNotice = "felt.wallet.error-notice"
     const val WalletRetryStartup = "felt.wallet.startup.retry"

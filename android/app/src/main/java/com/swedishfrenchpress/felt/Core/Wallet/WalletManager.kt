@@ -378,8 +378,8 @@ class WalletManager(
         }
         ifStillOpen(session) {
             walletStore.pendingFullScanNetworks -= network.id
-            show(result.snapshot)
-            update { copy(isOutOfDate = false) }
+            show(result.snapshot, scanningHistory = false)
+            update { copy(isOutOfDate = false, isScanningHistory = false) }
         }
     }
 
@@ -693,31 +693,42 @@ class WalletManager(
      * Call with [syncMutex] held. A wallet that owes a full scan gets one; a
      * restore's history is not news, so nothing in it is announced. Every
      * result carries the next unused receive address with it. The newest
-     * blocks are asked for once the balance and the payments are in, and
-     * not waited for here.
+     * blocks are asked for alongside the sync so an empty wallet does not
+     * wait behind it, and are not waited for here.
      */
     private suspend fun syncNow() {
         val session = walletSession.get()
         val network = mutableState.value.network
+        val owesScan = network.id in walletStore.pendingFullScanNetworks
+        if (owesScan && mutableState.value.transactions.isEmpty() && !mutableState.value.isOutOfDate) {
+            update { copy(isScanningHistory = true) }
+        }
+        val standInBefore = standInServer
+        val initialBlocks = scope.async { loadRecentBlocks(session) }
+        blocksLoad = initialBlocks
         try {
-            val owesScan = network.id in walletStore.pendingFullScanNetworks
             val result = askServer(session) {
                 if (owesScan) engine.fullScan() else engine.sync()
             }
             ifStillOpen(session) {
                 if (owesScan) walletStore.pendingFullScanNetworks -= network.id
                 // A restore's history is not news.
-                accept(result, announcing = !owesScan)
-                update { copy(isOutOfDate = false) }
+                accept(result, announcing = !owesScan, scanningHistory = false)
+                update { copy(isOutOfDate = false, isScanningHistory = false) }
             }
-            blocksLoad = scope.launch { loadRecentBlocks(session) }
+            // If askServer switched to another server, re-ask the active
+            // server for its blocks in case the initial fetch hit the down one.
+            if (standInServer != standInBefore) {
+                initialBlocks.cancel()
+                blocksLoad = scope.launch { loadRecentBlocks(session) }
+            }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
             // The wallet that asked is gone: there is nobody to tell.
             ifStillOpen(session) {
                 AppLogger.wallet.error("Wallet sync failed", error)
-                update { copy(isOutOfDate = true) }
+                update { copy(isOutOfDate = true, isScanningHistory = false) }
             }
         }
     }
@@ -726,8 +737,12 @@ class WalletManager(
      * The engine has persisted this already; now the screens may know. Call
      * inside [ifStillOpen].
      */
-    private suspend fun accept(result: WalletSyncResult, announcing: Boolean) {
-        show(result.snapshot, announcing)
+    private suspend fun accept(
+        result: WalletSyncResult,
+        announcing: Boolean,
+        scanningHistory: Boolean = mutableState.value.isScanningHistory,
+    ) {
+        show(result.snapshot, announcing, scanningHistory = scanningHistory)
         val watched = watchedReceiveAddress
         result.confirmedReceipts
             // A move back from the vault plays no arrival.
@@ -1036,8 +1051,11 @@ class WalletManager(
                         receiveAddress = null,
                         canUseNewAddress = false,
                         isOutOfDate = false,
+                        isScanningHistory = false,
                         recentBlocks = emptyList(),
-                    ).withLoadedTransactions(emptyList())
+                        transactions = emptyList(),
+                        transactionUpdateVersion = 0L,
+                    )
                 }
             }
             secureStorage.loadMnemonic()?.let { openWallet(it) }
@@ -1088,6 +1106,7 @@ class WalletManager(
                 copy(
                     balance = made.balanceSats,
                     isOutOfDate = false,
+                    isScanningHistory = false,
                     recentBlocks = SampleActivityData.blocks(nowMillis()),
                 ).withLoadedTransactions(TransactionMapping.sorted(made.transactions))
             }
@@ -1158,7 +1177,12 @@ class WalletManager(
             createdStore = opened.createdStore,
         )
         if (nowOwed != owed) walletStore.pendingFullScanNetworks = nowOwed
-        publish(engine.snapshot(), session)
+        val snapshot = engine.snapshot()
+        val scanningNow = syncsAutomatically &&
+            isOnScreen &&
+            settings.network.id in nowOwed &&
+            snapshot.transactions.isEmpty()
+        publish(snapshot, session, scanningHistory = scanningNow)
     }
 
     /** Forgets the last balance and history shown, which belong to a network the wallet has left. */
@@ -1186,15 +1210,23 @@ class WalletManager(
      * Shows and caches [snapshot], unless the wallet [session] counts has
      * been deleted, replaced or moved since it was asked for.
      */
-    private suspend fun publish(snapshot: WalletSnapshot, session: Int) {
-        ifStillOpen(session) { show(snapshot) }
+    private suspend fun publish(
+        snapshot: WalletSnapshot,
+        session: Int,
+        scanningHistory: Boolean = mutableState.value.isScanningHistory,
+    ) {
+        ifStillOpen(session) { show(snapshot, scanningHistory = scanningHistory) }
     }
 
     /**
      * Turns the engine's snapshot into what the screens show, and caches it.
      * Call inside [ifStillOpen].
      */
-    private suspend fun show(snapshot: WalletSnapshot, announcing: Boolean = false) {
+    private suspend fun show(
+        snapshot: WalletSnapshot,
+        announcing: Boolean = false,
+        scanningHistory: Boolean = mutableState.value.isScanningHistory,
+    ) {
         if (showsSampleActivity) {
             // The made-up balance and history stay; only the address is real.
             val receive = withContext(Dispatchers.IO) { receiveAddressToShow(snapshot) }
@@ -1232,6 +1264,7 @@ class WalletManager(
                 balance = snapshot.balanceSats,
                 receiveAddress = receive,
                 canUseNewAddress = snapshot.canRevealReceiveAddress,
+                isScanningHistory = scanningHistory,
             ).withLoadedTransactions(transactions)
         }
         // A payment found coming in is told, and so is each one waited on

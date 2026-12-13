@@ -74,6 +74,10 @@ final class WalletManager: ObservableObject {
     /// screen are the last known ones.
     @Published private(set) var isServerUnreachable = false
 
+    /// True while an initial full scan (first visit to a network or an
+    /// unfinished restore) is running on an empty local store.
+    @Published private(set) var isScanningHistory = false
+
     @Published private(set) var network: BitcoinNetwork
 
     /// The Esplora server the wallet asks about its addresses.
@@ -350,6 +354,9 @@ final class WalletManager: ObservableObject {
         } else if opened.createdStore {
             needsFullScan = true
         }
+        isScanningHistory = needsFullScan
+            && IntegrationTestConfig.shouldSyncWithServer
+            && opened.snapshot.transactions.isEmpty
         publish(opened.snapshot, announcingArrivals: false)
         // Ready before the first sync starts, so Receive never waits behind
         // a slow or unreachable server for an address it already knows.
@@ -408,6 +415,7 @@ final class WalletManager: ObservableObject {
         }
         guard walletSession == session else { throw WalletError.notInitialized }
         needsFullScan = false
+        isScanningHistory = false
         isServerUnreachable = false
         publish(snapshot, announcingArrivals: false)
         // The scan may have found the first addresses already used.
@@ -445,9 +453,13 @@ final class WalletManager: ObservableObject {
     private func installSeededWallet() async throws {
         try await install(mnemonic: SeedPhrase.normalize(IntegrationTestConfig.seedMnemonic), freshSeed: false)
         needsFullScan = IntegrationTestConfig.shouldScanSeededWallet
+        isScanningHistory = needsFullScan
+            && IntegrationTestConfig.shouldSyncWithServer
+            && transactions.isEmpty
         #if DEBUG
         if let sample = IntegrationTestConfig.sampleActivity {
             publish(CatalogSamples.snapshot(for: sample), announcingArrivals: false)
+            isScanningHistory = false
             recentBlocks = CatalogSamples.blocks()
         }
         #endif
@@ -494,6 +506,7 @@ final class WalletManager: ObservableObject {
         walletSession += 1
         stopSyncing()
         syncTask = nil
+        blocksTask?.cancel()
         blocksTask = nil
         // The engine opens on the wallet's own server again.
         standInServer = nil
@@ -578,6 +591,7 @@ final class WalletManager: ObservableObject {
         hasLoadedTransactions = false
         receiveAddress = nil
         isServerUnreachable = false
+        isScanningHistory = false
         errorMessage = nil
     }
 
@@ -654,8 +668,18 @@ final class WalletManager: ObservableObject {
         let task = Task { [weak self] in
             guard let self else { return }
             self.lastSyncAttempt = Date()
+            let scanning = self.needsFullScan
+            if scanning && self.transactions.isEmpty && !self.isServerUnreachable {
+                self.isScanningHistory = true
+            }
+            // Ask for the newest blocks alongside the sync so an empty wallet
+            // does not wait behind a full scan or sync round.
+            let standInBefore = self.standInServer
+            let initialBlocks = Task { [weak self] () -> Bool in
+                await self?.loadRecentBlocks(session: session) ?? false
+            }
+            self.blocksTask = Task { _ = await initialBlocks.value }
             do {
-                let scanning = self.needsFullScan
                 #if DEBUG
                 let startMsg = "[sync] start network=\(self.network.rawValue) scanning=\(scanning) addr=\(self.receiveAddress?.address ?? "nil")"
                 AppLogger.network.notice("\(startMsg, privacy: .public)")
@@ -671,12 +695,18 @@ final class WalletManager: ObservableObject {
                 print(okMsg)
                 #endif
                 // A restore's history is not news: nothing in it is announced.
+                self.isScanningHistory = false
                 self.publish(snapshot, announcingArrivals: !scanning)
                 self.isServerUnreachable = false
                 // A scan may have found the first addresses already used.
                 if scanning { await self.loadReceiveAddress() }
-                self.blocksTask = Task { [weak self] in
-                    await self?.loadRecentBlocks(session: session)
+                // If askServer switched to another server, re-ask the active
+                // server for its blocks in case the initial fetch hit the down one.
+                if self.standInServer != standInBefore {
+                    initialBlocks.cancel()
+                    self.blocksTask = Task { [weak self] in
+                        _ = await self?.loadRecentBlocks(session: session)
+                    }
                 }
             } catch {
                 guard self.walletSession == session else { return }
@@ -685,6 +715,7 @@ final class WalletManager: ObservableObject {
                 AppLogger.network.error("\(errMsg, privacy: .public)")
                 print(errMsg)
                 #endif
+                self.isScanningHistory = false
                 self.isServerUnreachable = true
             }
         }
@@ -834,10 +865,12 @@ final class WalletManager: ObservableObject {
     #endif
 
     /// Asks the server for its newest blocks. A failure keeps the ones known.
-    private func loadRecentBlocks(session: Int) async {
+    @discardableResult
+    private func loadRecentBlocks(session: Int) async -> Bool {
         guard let blocks = try? await engine.recentBlocks(), !blocks.isEmpty,
-              walletSession == session else { return }
+              walletSession == session else { return false }
         if recentBlocks != blocks { recentBlocks = blocks }
+        return true
     }
 
     /// How long a payment this wallet made usually waits for its block,

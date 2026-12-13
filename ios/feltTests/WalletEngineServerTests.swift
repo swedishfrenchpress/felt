@@ -250,6 +250,28 @@ final class WalletEngineServerTests: XCTestCase {
         XCTAssertEqual(server.requests.filter { $0 == "GET /blocks" }.count, 2)
     }
 
+    /// The newest blocks do not touch the wallet, so asking for them runs
+    /// alongside a slow sync or full scan instead of waiting behind it.
+    func testRecentBlocksDoesNotWaitBehindASlowSync() async throws {
+        server = try FakeEsploraServer(holding: true)
+        let engine = WalletEngine()
+        try await openWallet(engine)
+        let sync = Task { try await engine.sync() }
+        try await eventually("the sync reaches the server") { !self.server.requests.isEmpty }
+        let beforeBlocks = server.requests.count
+
+        let blocksTask = Task { try await engine.recentBlocks() }
+        try await eventually("recentBlocks reaches the server while sync is still held") {
+            self.server.requests.count > beforeBlocks
+        }
+        XCTAssertTrue(server.requests.contains("GET /blocks"))
+
+        server.release()
+        let blocks = try await blocksTask.value
+        _ = try await sync.value
+        XCTAssertEqual(blocks.map(\.height), [0])
+    }
+
     // MARK: An answer for a wallet that is gone
 
     func testAnAnswerThatArrivesAfterTheWalletWasDeletedIsDropped() async throws {

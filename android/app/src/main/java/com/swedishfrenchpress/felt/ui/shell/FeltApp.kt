@@ -409,7 +409,7 @@ private fun AuthenticatedShell(container: AppContainer) {
             val rows = state.liveRecentRows()
             // Vault moves are not arrivals.
             val snapshot = state.homeSnapshot(rows) { it.id in moves }
-            Triple(snapshot, state.hasLoadedTransactions, rows)
+            Triple(snapshot, state.hasLoadedTransactions && !state.isScanningHistory, rows)
         }
             .distinctUntilChanged { old, new -> old.first == new.first && old.second == new.second }
             .collect { (snapshot, loaded, rows) -> homeArrival.update(snapshot, rows, loaded) }

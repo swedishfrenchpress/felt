@@ -469,6 +469,46 @@ class WalletManagerTest {
         withTimeout(1_000) { syncing.join() }
     }
 
+    @Test
+    fun initialFullScanReportsScanningHistoryAndLoadsBlocksInParallel() = runBlocking {
+        val wallet = createdWallet()
+        assertFalse("new wallet does not owe a full scan", wallet.state.value.isScanningHistory)
+
+        // First visit to Signet creates a fresh store and owes a full scan.
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        val blocks = listOf(ChainBlock(height = 250_000, timeMillis = 1_800_000_000_000L))
+        engine.recentBlocks = blocks
+        val scanStarted = CompletableDeferred<Unit>()
+        val scanMayFinish = CompletableDeferred<Unit>()
+        engine.beforeFullScanReturns = {
+            scanStarted.complete(Unit)
+            scanMayFinish.await()
+        }
+
+        val scanning = scope.launch(start = CoroutineStart.UNDISPATCHED) { wallet.sync() }
+        withTimeout(1_000) { scanStarted.await() }
+        assertTrue("scanning state is active while full scan runs", wallet.state.value.isScanningHistory)
+        // Newest blocks load in parallel without waiting for the full scan to finish.
+        withTimeout(1_000) { while (wallet.state.value.recentBlocks != blocks) delay(5) }
+        assertTrue("still scanning until full scan finishes", wallet.state.value.isScanningHistory)
+
+        scanMayFinish.complete(Unit)
+        withTimeout(1_000) { scanning.join() }
+        assertFalse("scanning state clears once full scan finishes", wallet.state.value.isScanningHistory)
+        assertFalse(wallet.state.value.isOutOfDate)
+    }
+
+    @Test
+    fun initialFullScanFailureClearsScanningHistory() = runBlocking {
+        val wallet = createdWallet()
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        engine.serverReachable = false
+
+        wallet.sync()
+        assertFalse("failed scan stops spinning", wallet.state.value.isScanningHistory)
+        assertTrue(wallet.state.value.isOutOfDate)
+    }
+
     /**
      * A pull, or History opening, while a sync is under way waits for that
      * one instead of asking the server the same thing again.

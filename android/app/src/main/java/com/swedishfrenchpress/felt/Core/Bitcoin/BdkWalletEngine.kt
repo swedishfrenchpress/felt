@@ -438,18 +438,20 @@ class BdkWalletEngine(
         }
     }
 
-    override suspend fun recentBlocks(): List<ChainBlock> = inTurn { turn ->
+    override suspend fun recentBlocks(): List<ChainBlock> = withContext(lane) {
         val current = requireSession()
+        val turn = generation
         val serverUrl = current.serverUrl
-        val client = current.client
+        val network = current.network
         val blocks = askServer {
             try {
                 ChainBlock.decodeEsploraBlocks(fetchText("$serverUrl/blocks"))
             } catch (refused: UnknownServiceException) {
+                if (!ServerUrlPolicy.allowsPlainHttp(serverUrl, network)) throw refused
                 // Plain http to a server someone set themselves, which Android
                 // refuses outside the debug build's own hosts. BDK's client
                 // may: ask it, one block at a time.
-                blocksThroughClient(client)
+                client(serverUrl).use(::blocksThroughClient)
             }
         }
         requireStillOpen(turn)

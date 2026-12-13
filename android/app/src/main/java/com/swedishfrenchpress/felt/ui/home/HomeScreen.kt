@@ -6,7 +6,17 @@ import com.swedishfrenchpress.felt.ui.components.SignetMark
 import com.swedishfrenchpress.felt.ui.components.LocalWalletNetwork
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -20,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -27,11 +38,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.CropFree
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,10 +59,14 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
@@ -81,10 +99,15 @@ import com.swedishfrenchpress.felt.ui.components.formatRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.formatShortRelativeTimestamp
 import com.swedishfrenchpress.felt.ui.components.scrollEdgeFade
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
+import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.FeltTheme
+import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import com.swedishfrenchpress.felt.ui.vault.VaultRow
 
 internal const val PREPARING_WALLET_LABEL = "Preparing wallet…"
+internal const val SCANNING_ACTIVITY_LABEL = "Scanning for activity…"
+internal const val SCANNING_ACTIVITY_SPOKEN = "Scanning for activity"
+private const val SCANNING_SHOW_DELAY_MS = 400L
 
 /**
  * What the line under the balance says while the server cannot be reached.
@@ -338,24 +361,64 @@ fun HomeScreen(
                         val emptyHeight =
                             (viewportHeight - pinnedTopDp - vaultSectionDp - FeltTheme.spacing.section)
                                 .coerceAtLeast(EMPTY_STATE_MIN_HEIGHT)
+                        val reducedMotion = rememberReducedMotion()
+                        val emptySlot = when {
+                            walletState.isScanningHistory -> HomeEmptySlot.Scanning
+                            walletState.hasLoadedTransactions -> HomeEmptySlot.Blocks
+                            else -> HomeEmptySlot.Blank
+                        }
                         Box(
                             // Fades out as a wallet's first row fades in.
                             modifier = Modifier.animateItem().fillMaxWidth().height(emptyHeight),
                             contentAlignment = Alignment.Center,
                         ) {
-                            if (walletState.hasLoadedTransactions) {
-                                // The newest blocks and the next one, and
-                                // nothing else: the zero balance already says
-                                // there is no activity (DESIGN.md, "Empty states").
-                                NewestBlocksStrip(
-                                    blocks = walletState.recentBlocks,
-                                    network = walletState.network,
-                                    modifier = Modifier.padding(horizontal = FeltTheme.spacing.snug),
-                                )
+                            AnimatedContent(
+                                targetState = emptySlot,
+                                transitionSpec = {
+                                    val swap = when {
+                                        initialState == HomeEmptySlot.Scanning -> {
+                                            if (reducedMotion) {
+                                                fadeIn(FeltMotion.reducedFade()) togetherWith
+                                                    fadeOut(FeltMotion.reducedFade())
+                                            } else {
+                                                (fadeIn(FeltMotion.takeoverIn()) +
+                                                    scaleIn(
+                                                        initialScale = 0.96f,
+                                                        animationSpec = FeltMotion.takeoverIn(),
+                                                    )) togetherWith fadeOut(FeltMotion.takeoverOut())
+                                            }
+                                        }
+                                        targetState == HomeEmptySlot.Scanning -> {
+                                            EnterTransition.None togetherWith fadeOut(
+                                                if (reducedMotion) FeltMotion.reducedFade() else FeltMotion.takeoverOut(),
+                                            )
+                                        }
+                                        // Cold launch (Blank -> Blocks) stays instant with no entrance.
+                                        else -> EnterTransition.None togetherWith ExitTransition.None
+                                    }
+                                    swap using SizeTransform(clip = false) { _, _ -> snap() }
+                                },
+                                contentAlignment = Alignment.Center,
+                                label = "home-empty-slot",
+                            ) { slot ->
+                                when (slot) {
+                                    HomeEmptySlot.Scanning -> HomeScanningActivityNotice()
+                                    HomeEmptySlot.Blocks -> {
+                                        // The newest blocks and the next one, and
+                                        // nothing else: the zero balance already says
+                                        // there is no activity (DESIGN.md, "Empty states").
+                                        NewestBlocksStrip(
+                                            blocks = walletState.recentBlocks,
+                                            network = walletState.network,
+                                            modifier = Modifier.padding(horizontal = FeltTheme.spacing.snug),
+                                        )
+                                    }
+                                    // Until the wallet's history has been read the
+                                    // slot stays quiet, so a returning wallet never
+                                    // flashes an empty state under a real balance.
+                                    HomeEmptySlot.Blank -> Unit
+                                }
                             }
-                            // Until the wallet's history has been read the
-                            // slot stays quiet, so a returning wallet never
-                            // flashes an empty state under a real balance.
                         }
                     }
                 } else {
@@ -565,4 +628,58 @@ private const val HomeBalanceWidthFraction = 0.8f
 private fun homeBalanceMaxWidth(): Dp {
     val windowWidth = LocalWindowInfo.current.containerSize.width
     return with(LocalDensity.current) { windowWidth.toDp() } * HomeBalanceWidthFraction
+}
+
+private enum class HomeEmptySlot { Blank, Scanning, Blocks }
+
+/**
+ * Shown in Home's empty-state slot while an initial full scan (first visit to
+ * a network or an unfinished restore) runs on an empty local store. Waits
+ * 400 ms before mounting the spinner so fast scans neither flash nor tick
+ * offscreen.
+ */
+@Composable
+private fun HomeScanningActivityNotice() {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(SCANNING_SHOW_DELAY_MS)
+        shown = true
+    }
+    val reducedMotion = rememberReducedMotion()
+    Box(
+        modifier = Modifier
+            .testTag(UiTestTags.WalletScanningActivity)
+            .clearAndSetSemantics {
+                contentDescription = SCANNING_ACTIVITY_SPOKEN
+                progressBarRangeInfo = ProgressBarRangeInfo.Indeterminate
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        AnimatedVisibility(
+            visible = shown,
+            enter = if (reducedMotion) {
+                fadeIn(FeltMotion.reducedFade())
+            } else {
+                fadeIn(FeltMotion.crossFade()) +
+                    scaleIn(initialScale = 0.96f, animationSpec = FeltMotion.crossFade())
+            },
+            exit = fadeOut(if (reducedMotion) FeltMotion.reducedFade() else FeltMotion.takeoverOut()),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    text = SCANNING_ACTIVITY_LABEL,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
 }
