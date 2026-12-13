@@ -4,12 +4,20 @@ import XCTest
 /// A search can be cut short and taken up again, and still finds the same transaction.
 final class CheckpointTests: XCTestCase {
     func testAResumedSearchFindsTheSameSpend() async throws {
-        let test = try SpendTests.makeCase(level: .level72, seed: 71)
-        let whole = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200)
-        try XCTSkipIf(whole.tries < 4 * Search.pieceSize, "this vault's spend sits too early in the search to cut the search in two")
+        // Find a deterministic level 64 vault whose spend sits past the first piece so the search can be cut in two.
+        var foundCase: (SpendTests.Case, VaultSpend)?
+        for seed in UInt8(1)...UInt8(255) {
+            let candidate = try SpendTests.makeCase(level: .level64, seed: seed)
+            let spend = try await candidate.vault.spend(funding: candidate.funding, to: .address(testDestination), fee: 2_200)
+            if spend.tries > Search.pieceSize {
+                foundCase = (candidate, spend)
+                break
+            }
+        }
+        let (test, whole) = try XCTUnwrap(foundCase, "expected a level 64 seed whose spend lies past the first piece")
 
         // The first part of the search, up to a point short of the spend, finds nothing.
-        let cut = (whole.tries / 2 / Search.pieceSize) * Search.pieceSize
+        let cut = max(Search.pieceSize, (whole.tries / 2 / Search.pieceSize) * Search.pieceSize)
         let first = Search(plan: test.plan, threads: 4, nonceLimit: cut, progress: nil)
         do {
             _ = try await first.run()

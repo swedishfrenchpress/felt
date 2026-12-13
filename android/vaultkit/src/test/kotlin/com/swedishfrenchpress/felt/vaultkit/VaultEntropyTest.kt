@@ -81,12 +81,12 @@ class VaultEntropyTest {
     @Test
     fun theWordsGiveTheVault() {
         val expected = mapOf(
-            VaultNetwork.BITCOIN to "bc1qv6n68t9au20hnln76mnkp3rrwqe0vvz4n0awglq0vrlygqf3qglqvz5s8d",
-            VaultNetwork.SIGNET to "tb1q2v7rskh46qjzwwgfqn8pmrcx7nhlr6padumvfc5rtmjg5vn5emhsprc575",
-            VaultNetwork.REGTEST to "bcrt1qkd6c62unecsm5q7xxzsan8f9cgyzcup7wpxzpnffmn50lgqslglsn7dag9",
+            VaultNetwork.BITCOIN to "bc1q95tmnd9g0z35d3q05rgmtjnm85huc52qmv5qxrc7a7pq8adkl6zsjm3ymr",
+            VaultNetwork.SIGNET to "tb1qms4l40gcgens3dsct243njy9gsl36jxsdwmfmy9hesxmz8zw9m5sf8hwmu",
+            VaultNetwork.REGTEST to "bcrt1qu05r0yl2pjp8myltrdcx632a94uz342n26ynxsdx8ljrr396khxs7u6ky6",
         )
         for ((network, address) in expected) {
-            val vault = Vault(VaultEntropy.fromWords(a, network, 0), VaultLevel.LEVEL_72, network)
+            val vault = Vault(VaultEntropy.fromWords(a, network, 0), VaultLevel.LEVEL_80, network)
             println("the vault of the test words on ${network.id}: ${vault.address}")
             assertEquals(network.id, address, vault.address)
         }

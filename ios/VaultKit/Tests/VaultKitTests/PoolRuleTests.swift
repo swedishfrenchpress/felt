@@ -30,10 +30,8 @@ final class PoolRuleTests: XCTestCase {
 
     func testExpectedTriesAndBoundsAreTheDocumentsFigures() {
         XCTAssertEqual(log2(VaultLevel.level64.expectedTries), 15.79, accuracy: 0.01)
-        XCTAssertEqual(log2(VaultLevel.level72.expectedTries), 23.79, accuracy: 0.01)
         XCTAssertEqual(log2(VaultLevel.level80.expectedTries), 31.79, accuracy: 0.01)
         XCTAssertEqual(VaultLevel.level64.forgeryBits, 64.09, accuracy: 0.005)
-        XCTAssertEqual(VaultLevel.level72.forgeryBits, 72.09, accuracy: 0.005)
         XCTAssertEqual(VaultLevel.level80.forgeryBits, 80.09, accuracy: 0.005)
         XCTAssertEqual(VaultLevel.level80.layout.fewestArrangements, 120)
         XCTAssertEqual(VaultLevel.level80.layout.witnessItemsBeforeScript, 50)

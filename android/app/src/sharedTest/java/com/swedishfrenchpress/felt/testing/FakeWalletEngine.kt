@@ -408,6 +408,28 @@ class FakeWalletEngine(
         return null
     }
 
+    override suspend fun p2wshCoins(): Map<String, ScriptCoin> {
+        check(isOpen) { "The wallet is not open." }
+        val result = LinkedHashMap<String, ScriptCoin>()
+        for (transaction in transactions) {
+            for ((vout, output) in transaction.outputs.withIndex()) {
+                val address = output.address ?: continue
+                val scriptHex = FakeAddresses.p2wshScriptHex(network, address) ?: continue
+                if (scriptHex in result) continue
+                val spender = spenders["${transaction.txid}:$vout"]?.let { id -> transactions.firstOrNull { it.txid == id } }
+                result[scriptHex] = ScriptCoin(
+                    txid = transaction.txid,
+                    vout = vout,
+                    amountSats = output.valueSats,
+                    isConfirmed = transaction.isConfirmed,
+                    spentBy = spender?.txid,
+                    isSpendConfirmed = spender?.isConfirmed == true,
+                )
+            }
+        }
+        return result
+    }
+
     override suspend fun virtualSize(txid: String): Long? {
         check(isOpen) { "The wallet is not open." }
         if (transactions.none { it.txid == txid }) return null
@@ -639,6 +661,42 @@ object FakeAddresses {
     fun segwit(network: BitcoinNetwork, script: ByteArray): String? {
         if (script.size !in setOf(22, 34) || script[0].toInt() != 0 || script[1].toInt() != script.size - 2) return null
         return encode(prefix(network), script.copyOfRange(2, script.size))
+    }
+
+    /** Decodes a v0 P2WSH address for [network] back to its lowercase hex 34-byte `scriptPubKey`. */
+    fun p2wshScriptHex(network: BitcoinNetwork, address: String): String? {
+        val lower = address.lowercase()
+        val sep = lower.lastIndexOf('1')
+        if (sep <= 0 || sep + 7 > lower.length) return null
+        val hrp = lower.substring(0, sep)
+        if (hrp != prefix(network)) return null
+        val values = IntArray(lower.length - sep - 1) { index ->
+            val pos = ALPHABET.indexOf(lower[sep + 1 + index])
+            if (pos < 0) return null
+            pos
+        }
+        val hrpExpanded = hrp.map { it.code shr 5 } + listOf(0) + hrp.map { it.code and 31 }
+        if (polymod(hrpExpanded + values.toList()) != 1) return null
+        if (values[0] != 0) return null
+        val program = convertBits5To8(values.slice(1 until values.size - 6)) ?: return null
+        if (program.size != 32) return null
+        return "0020" + program.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun convertBits5To8(data: List<Int>): ByteArray? {
+        var accumulator = 0
+        var bits = 0
+        val out = ArrayList<Byte>()
+        for (value in data) {
+            accumulator = (accumulator shl 5) or value
+            bits += 5
+            while (bits >= 8) {
+                bits -= 8
+                out.add(((accumulator shr bits) and 0xff).toByte())
+            }
+        }
+        if (bits >= 5 || ((accumulator shl (8 - bits)) and 0xff) != 0) return null
+        return out.toByteArray()
     }
 
     private fun encode(hrp: String, program: ByteArray): String {

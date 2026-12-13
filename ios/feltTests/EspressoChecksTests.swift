@@ -12,13 +12,13 @@ private func indexJSON(spendOK: Bool = true, relay: Bool = true, tip: UInt32 = 9
       {"id":"x","txid":"\(fundingID)","kind":"funding","n":0,"height":978925,"fee":312,"value":50000,
        "spent_by":{"txid":"\(spendID)","input":0,"height":978931},"derived":true,"details":{},
        "checks":{"script_hash":true},"ok":true},
-      {"id":"y","txid":"\(spendID)","kind":"spend","n":0,"mode":"segwit","layout":"p2wsh-pins","level":72,
-       "D":[57,59,59,59,59,59,59,59,59],"forgery_bits":72.09,"height":978931,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},
+      {"id":"y","txid":"\(spendID)","kind":"spend","n":0,"mode":"segwit","layout":"p2wsh-pins","level":80,
+       "D":[56,59,59,59,59,59,59,59,59],"forgery_bits":80.09,"height":978931,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},
        "fee":2120,"vsize":1060,"fee_rate":2.0,"value":50000,"out_value":47880,
        "funding":{"txid":"\(fundingID)","vout":0,"height":978925},
        "checks":{"script_hash":true,"relay":\(relay),"model":true,"consensus":true,"rebuilt":true,"arrangements":true,"t_lengths":true},
        "ok":\(spendOK),"details":{"witness_items":51,"witness_bytes":3854,"model":"accepted","arrangements":120,"cutoff":120,
-       "forgery_bits_spend":72.09,"t_lengths":[57,59,59,59,59,59,59,59,59],"something_new":[1,2]}},
+       "forgery_bits_spend":80.09,"t_lengths":[56,59,59,59,59,59,59,59,59],"something_new":[1,2]}},
     """
     let json = """
     {"version":1,"chain":"\(chain)","updated":1796590735,"start_height":978243,
@@ -48,8 +48,8 @@ final class EspressoIndexTests: XCTestCase {
             return XCTFail("expected the spend to be listed")
         }
         XCTAssertTrue(check.passed)
-        XCTAssertEqual(check.spend.level, 72)
-        XCTAssertEqual(check.spend.lengths, [57, 59, 59, 59, 59, 59, 59, 59, 59])
+        XCTAssertEqual(check.spend.level, 80)
+        XCTAssertEqual(check.spend.lengths, [56, 59, 59, 59, 59, 59, 59, 59, 59])
         XCTAssertEqual(check.spend.miner?.pool, "F2Pool")
         XCTAssertEqual(check.funding?.txid, fundingID)
         XCTAssertEqual(check.funding?.derived, true)

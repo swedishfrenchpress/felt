@@ -131,18 +131,7 @@ final class SpendTests: XCTestCase {
             }
         }
         #if arch(arm64)
-        XCTAssertGreaterThan(checked, 1_000)
+        XCTAssertGreaterThan(checked, 800)
         #endif
-    }
-
-    func testLevel72SpendIsFound() async throws {
-        let test = try Self.makeCase(level: .level72, seed: 4)
-        let started = Date()
-        let spend = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200)
-        let seconds = Date().timeIntervalSince(started)
-        print("level 72: found at try \(spend.tries) (expected \(Int(VaultLevel.level72.expectedTries))) in \(String(format: "%.2f", seconds)) s")
-        XCTAssertEqual(spend.arrangements, 120)
-        XCTAssertNoThrow(try ScriptModel.check(transaction: Array(spend.rawTransaction), fundingScript: Array(test.vault.scriptPubKey), amount: 50_000).get())
-        XCTAssertNotNil(ScriptModel.check(transaction: try payingLess(Array(spend.rawTransaction)), fundingScript: Array(test.vault.scriptPubKey), amount: 50_000).failure)
     }
 }

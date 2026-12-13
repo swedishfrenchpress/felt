@@ -47,7 +47,7 @@ class RequestTest {
     @Test
     fun entropyMustBe32Bytes() {
         for (count in listOf(0, 16, 31, 33, 64)) {
-            expectError<VaultError.EntropyMustBe32Bytes>("$count bytes") { Vault(ByteArray(count), VaultLevel.LEVEL_72, VaultNetwork.BITCOIN) }
+            expectError<VaultError.EntropyMustBe32Bytes>("$count bytes") { Vault(ByteArray(count), VaultLevel.LEVEL_80, VaultNetwork.BITCOIN) }
         }
     }
 

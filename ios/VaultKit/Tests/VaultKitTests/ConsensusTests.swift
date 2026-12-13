@@ -7,7 +7,7 @@ import XCTest
 final class ConsensusTests: XCTestCase {
     func testBitcoinCoreAcceptsOurSpendsAndRefusesOneSatoshiLess() async throws {
         _ = try External.verifier()
-        for (level, seed) in [(VaultLevel.level64, UInt8(21)), (.level64, 22), (.level72, 23)] {
+        for (level, seed) in [(VaultLevel.level64, UInt8(21)), (.level64, 22), (.level64, 23)] {
             let test = try SpendTests.makeCase(level: level, seed: seed)
             let spend = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200)
             let raw = Array(spend.rawTransaction)
@@ -25,7 +25,7 @@ final class ConsensusTests: XCTestCase {
     func testFeltsReaderPassesOurSpend() async throws {
         let reader = try External.spendReader()
         _ = try External.verifier()
-        let test = try SpendTests.makeCase(level: .level72, seed: 24)
+        let test = try SpendTests.makeCase(level: .level64, seed: 24)
         let spend = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200)
 
         try External.withScratchFolder { folder in

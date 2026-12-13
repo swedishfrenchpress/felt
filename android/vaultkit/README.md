@@ -41,7 +41,7 @@ import com.swedishfrenchpress.felt.vaultkit.*
 
 // 1. The 32 bytes of the wallet's vault number 0, from its 12 words. They are the vault.
 val entropy = VaultEntropy.fromWords(mnemonic, VaultNetwork.BITCOIN, index = 0)
-val vault = Vault(entropy, VaultLevel.LEVEL_72, VaultNetwork.BITCOIN)
+val vault = Vault(entropy, VaultLevel.LEVEL_80, VaultNetwork.BITCOIN)
 vault.address                                   // fund this, once
 
 // 2. Later: the coin, from the raw funding transaction.
@@ -133,8 +133,7 @@ thread; it then waits until every search thread has ended and throws `Interrupte
 at a time; hand the value to the main thread before touching the screen. An exception thrown by `progress` ends the
 search and comes out of `spend`.
 
-Android stops an app's work soon after it leaves the screen. A level 72 search is over in seconds to a few minutes
-(see the speeds below); a longer one needs a foreground service, or the checkpoint: keep the latest
+Android stops an app's work soon after it leaves the screen. Keep the latest
 `progress.checkpoint` next to the stored request, and pass it back in `VaultSpendOptions(resumeFrom = ...)`.
 
 ### What the app has to get right
@@ -160,9 +159,9 @@ different spends of one vault would show eighteen openings where the security bo
 | | |
 |---|---|
 | the app's entropy | ten vectors made with Python's `hmac` and `hashlib`, and with the iPhone app's own call |
-| the derivation | the iPhone engine's eighteen vectors (address and a hash of every secret), its vault in detail, and its second implementation in Python |
-| the script | Espresso's three lock files of the iPhone engine's fixtures, the mainnet spend of 3 December 2026, nine fresh locks from their tool |
-| the spend | thirteen requests and the iPhone engine's spends for them, byte for byte: six at level 64, six at level 72, one at level 80 |
+| the derivation | the iPhone engine's twelve vectors (address and a hash of every secret), its vault in detail, and its second implementation in Python |
+| the script | Espresso's two lock files of the iPhone engine's fixtures, the mainnet spend of 3 December 2026, six fresh locks from their tool |
+| the spend | seven requests and the iPhone engine's spends for them, byte for byte: six at level 64 and one at level 80 |
 | what is passed over | 303 transactions of forty vaults in which every position has an opening, each decided as the iPhone engine decides it: 120 spends, 183 that may not be published |
 | the lock file | the same file as the iPhone engine writes, by its hash |
 
@@ -219,13 +218,11 @@ up. With the SHA-256 instructions the same phone should reach ten to twenty mill
 
 | level | tries on average | Kotlin kernel, on average | native kernel, on average |
 |---|---|---|---|
-| 64 | 57,000 | at once | at once |
-| 72 | 14.5 million | 15 to 30 seconds | about a second |
+| 64 (tests only) | 57,000 | at once | at once |
 | 80 | 3.7 billion | one to two hours | three to six minutes |
 
 The number of tries of one search is spread like a waiting time: half of all searches need less than 0.7 of the
-average, one in ten more than 2.3 times, one in a hundred more than 4.6 times. So level 72 is usable with the
-Kotlin kernel alone, with the occasional search of a minute or two. Level 80 is not: it needs the native kernel,
+average, one in ten more than 2.3 times, one in a hundred more than 4.6 times. Level 80 needs the native kernel,
 and even then a search of several minutes that has to survive the app leaving the screen.
 `Vault.measureSearchSpeed()` gives the real figure on a device.
 
@@ -259,7 +256,7 @@ consensus library.
 native/build-host.sh                                 # builds the native kernel for this computer's JVM; then:
 ./gradlew test                                       # the same on the native kernel, and the native kernel's own tests
 VAULTKIT_KERNEL=kotlin ./gradlew test                # on the Kotlin kernel all the same
-VAULTKIT_SLOW=1 ./gradlew test                       # also the two longer level 72 searches, and level 80 in full
+VAULTKIT_SLOW=1 ./gradlew test                       # also level 80 in full
 VAULTKIT_SPEED=1 ./gradlew test --tests '*SpeedTest' # tries a second
 ```
 

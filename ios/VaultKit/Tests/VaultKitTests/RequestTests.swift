@@ -22,7 +22,7 @@ final class RequestTests: XCTestCase {
 
     func testEntropyMustBe32Bytes() {
         for count in [0, 16, 31, 33, 64] {
-            XCTAssertThrowsError(try Vault(entropy: Data(count: count), level: .level72, network: .bitcoin)) {
+            XCTAssertThrowsError(try Vault(entropy: Data(count: count), level: .level80, network: .bitcoin)) {
                 XCTAssertEqual($0 as? VaultError, .entropyMustBe32Bytes)
             }
         }

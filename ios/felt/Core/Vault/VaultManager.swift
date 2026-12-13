@@ -16,7 +16,11 @@ final class VaultManager: ObservableObject {
     static let shared = VaultManager()
 
     /// Vault strength: level 80 is Espresso's default (1 in 2^80 per try).
-    static let level: VaultLevel = .level80
+    nonisolated static let level: VaultLevel = .level80
+    /// How many consecutive unused Level 80 vault indices discovery walks past
+    /// before deciding there are no further vaults, matching BIP84's stop gap.
+    /// Keeps an abandoned or retired index from hiding vaults funded after it.
+    nonisolated static let stopGap = 20
     /// The least a vault's spend pays for each virtual byte. Its fee can never
     /// be raised afterwards: that would take a second, different spend.
     static let minimumFeeRate: Double = 2
@@ -125,7 +129,9 @@ final class VaultManager: ObservableObject {
         moveInFee = nil
         knownRates = nil
         made.removeAll()
-        earlierFound.removeAll()
+        earlierChecked.removeAll()
+        matchedEarlierScripts.removeAll()
+        gapScanned = nil
         usedAddresses.removeAll()
         usedOwner = ""
         activeSearchContext = nil
@@ -219,156 +225,305 @@ final class VaultManager: ObservableObject {
             await wallet.markVaultReceiveAddressUsed(destination)
             guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
         }
-        await registerEarlierVaults(mnemonic: mnemonic, network: network, below: record.index, owner: owner, wallet: wallet)
+        let coinsByScript: [Data: ScriptCoin]
+        do {
+            coinsByScript = try await wallet.engine.p2wshCoins()
+        } catch {
+            // Not known: nothing is offered until it is.
+            emptyAt = nil
+            return
+        }
         guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-        // Past every vault the wallet's payments show used, to the one in use
-        // or the next empty one.
-        while true {
+
+        await registerEarlierVaults(
+            mnemonic: mnemonic, network: network, below: record.index,
+            owner: owner, seen: seen, coinsByScript: coinsByScript, wallet: wallet
+        )
+        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+
+        // Subtract scripts already matched to earlier vaults so lookahead stops
+        // as soon as no unexplained P2WSH coins remain.
+        let earlierScripts = matchedEarlierScripts[owner] ?? []
+        let unmatchedCoins = earlierScripts.isEmpty
+            ? coinsByScript
+            : coinsByScript.filter { !earlierScripts.contains($0.key) }
+
+        let startIndex = record.index
+        let holdsResultSnapshot = holdsResult
+        let currentStartVault = vault(mnemonic: mnemonic, network: network, index: startIndex)
+        let currentCoin = currentStartVault.flatMap { unmatchedCoins[$0.scriptPubKey] }
+        let scan: ForwardScanResult
+        if let currentStartVault, let currentCoin,
+           currentCoin.spentBy == nil || !currentCoin.isSpendConfirmed || holdsResultSnapshot {
+            scan = ForwardScanResult(
+                passedOver: [],
+                active: DiscoveredVault(index: startIndex, vault: currentStartVault, coin: currentCoin),
+                nextIndex: startIndex,
+                exhaustedGap: false
+            )
+        } else if currentCoin == nil,
+                  let cached = gapScanned,
+                  cached.owner == owner, cached.index == startIndex, cached.transactions == seen {
+            scan = ForwardScanResult(passedOver: [], active: nil, nextIndex: startIndex, exhaustedGap: true)
+        } else if unmatchedCoins.isEmpty {
+            scan = ForwardScanResult(passedOver: [], active: nil, nextIndex: startIndex, exhaustedGap: false)
+        } else {
+            scan = await Task.detached(priority: .userInitiated) {
+                Self.scanForward(
+                    from: startIndex,
+                    holdsResult: holdsResultSnapshot,
+                    coinsByScript: unmatchedCoins
+                ) { index in
+                    if index == startIndex, let currentStartVault {
+                        return currentStartVault
+                    }
+                    return Self.makeVault(mnemonic: mnemonic, network: network, index: index)
+                }
+            }.value
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        }
+
+        // Re-read the persisted record after awaiting so an in-flight move-back
+        // checkpoint or index advance is never overwritten.
+        let latestRecord = load(mnemonic: mnemonic, network: network)
+        guard latestRecord.index == startIndex else { return }
+        record = latestRecord
+
+        for passed in scan.passedOver {
+            note(VaultTrip(fundingID: passed.coin.txid, spendID: passed.coin.spentBy, held: passed.coin.amount, level: passed.vault.level),
+                 mnemonic: mnemonic, network: network)
+            if let spend = passed.coin.spentBy {
+                EspressoChecks.shared.watch(
+                    funding: passed.coin.txid, spend: spend, spendConfirmed: passed.coin.isSpendConfirmed,
+                    spendHeight: height(spend, in: wallet)
+                )
+            }
+            usedAddresses.insert(passed.vault.address)
+            matchedEarlierScripts[owner, default: []].insert(passed.vault.scriptPubKey)
+        }
+
+        if scan.nextIndex != record.index {
+            record = Record(index: scan.nextIndex)
+            save(record, mnemonic: mnemonic, network: network)
+            feeEstimate = nil
+            moveInFee = nil
+            gapScanned = nil
+            if scan.active == nil, !isSearching, !isSending {
+                status = nil
+            }
+        }
+
+        guard let active = scan.active else {
+            if scan.exhaustedGap {
+                gapScanned = (owner: owner, index: record.index, transactions: seen)
+            }
             guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index) else {
                 status = nil
                 emptyAt = nil
                 return
             }
-            let coin: ScriptCoin?
-            do {
-                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
-            } catch {
-                // Not known: nothing is offered until it is.
-                emptyAt = nil
-                return
-            }
-            // The wallet may have been deleted or switched while it was asked.
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-
-            guard let coin else {
-                if !isSearching, !isSending {
-                    status = nil
-                    emptyAt = seen
-                }
-                // Known before the first payment in, for the least it may be.
-                if !includeOnboarding {
-                    if feeEstimate == nil {
-                        feeEstimate = await estimateFee(for: vault, network: network)
-                    } else if recentRates(for: network) == nil {
-                        renewEstimate(for: vault, mnemonic: mnemonic, network: network)
-                    }
-                }
-                return
-            }
-            emptyAt = nil
-            note(VaultTrip(fundingID: coin.txid, spendID: coin.spentBy, held: coin.amount, level: vault.level),
-                 mnemonic: mnemonic, network: network)
-
-            // From its spend on, Espresso can check the vault: kept, with
-            // the payment in, for the vault screen and both receipts.
-            if let spend = coin.spentBy {
-                EspressoChecks.shared.watch(
-                    funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
-                    spendHeight: height(spend, in: wallet)
-                )
-            }
-
-            if coin.spentBy != nil, coin.isSpendConfirmed, !holdsResult {
-                // Used up. Mark its address as used and move on to the next one.
-                usedAddresses.insert(vault.address)
-                record = Record(index: record.index + 1)
-                save(record, mnemonic: mnemonic, network: network)
-                feeEstimate = nil
-                moveInFee = nil
+            if !isSearching, !isSending {
                 status = nil
-                continue
+                emptyAt = seen
             }
-            if !includeOnboarding, record.fee == nil, coin.spentBy == nil {
+            // Known before the first payment in, for the least it may be.
+            if !includeOnboarding {
                 if feeEstimate == nil {
-                    // The first estimate is waited for, so the screen opens with it.
                     feeEstimate = await estimateFee(for: vault, network: network)
-                    guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
                 } else if recentRates(for: network) == nil {
-                    // An old one is never waited on: the vault's screen is
-                    // shown at once with it, and the new one replaces it.
                     renewEstimate(for: vault, mnemonic: mnemonic, network: network)
                 }
             }
-
-            let stage: VaultStatus.Stage
-            if coin.spentBy != nil {
-                stage = coin.isSpendConfirmed ? .movedOut : .movingOut
-            } else if isSending {
-                // Being handed to the network: the screen says so until the server answers.
-                return
-            } else if isSearching, case .opening = status?.stage {
-                return
-            } else {
-                stage = coin.isConfirmed ? .protected : .movingIn
-            }
-            // While a block is waited for, the screen shows the payment itself.
-            var payment: VaultStatus.Payment?
-            if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
-                let row = wallet.transactions.first { $0.id == id }
-                let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
-                let sentAt = row?.date ?? Date()
-                let wait = await wallet.usualWait(forTransaction: id, fee: fee, sentAt: sentAt)
-                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-                payment = VaultStatus.Payment(id: id, sentAt: sentAt, fee: fee, usualWait: wait)
-            }
-            let pausedTries: UInt64? = (stage == .protected && record.spendHex == nil && (record.checkpoint?.tries ?? 0) > 0)
-                ? record.checkpoint?.tries : nil
-            status = VaultStatus(
-                stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
-                fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
-                level: vault.level,
-                expectedTries: vault.level.expectedTries, forgeryBits: vault.level.forgeryBits,
-                pausedTries: pausedTries,
-                inHeight: height(coin.txid, in: wallet), outHeight: height(coin.spentBy, in: wallet)
-            )
             return
         }
+
+        let vault = active.vault
+        let coin = active.coin
+        cacheVault(vault, mnemonic: mnemonic, network: network, index: active.index)
+        emptyAt = nil
+        note(VaultTrip(fundingID: coin.txid, spendID: coin.spentBy, held: coin.amount, level: vault.level),
+             mnemonic: mnemonic, network: network)
+
+        // From its spend on, Espresso can check the vault: kept, with
+        // the payment in, for the vault screen and both receipts.
+        if let spend = coin.spentBy {
+            EspressoChecks.shared.watch(
+                funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
+                spendHeight: height(spend, in: wallet)
+            )
+        }
+
+        if !includeOnboarding, record.fee == nil, coin.spentBy == nil {
+            if feeEstimate == nil {
+                // The first estimate is waited for, so the screen opens with it.
+                feeEstimate = await estimateFee(for: vault, network: network)
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            } else if recentRates(for: network) == nil {
+                // An old one is never waited on: the vault's screen is
+                // shown at once with it, and the new one replaces it.
+                renewEstimate(for: vault, mnemonic: mnemonic, network: network)
+            }
+        }
+
+        let stage: VaultStatus.Stage
+        if coin.spentBy != nil {
+            stage = coin.isSpendConfirmed ? .movedOut : .movingOut
+        } else if isSending {
+            // Being handed to the network: the screen says so until the server answers.
+            return
+        } else if isSearching, case .opening = status?.stage {
+            return
+        } else {
+            stage = coin.isConfirmed ? .protected : .movingIn
+        }
+        // While a block is waited for, the screen shows the payment itself.
+        var payment: VaultStatus.Payment?
+        if stage == .movingIn || stage == .movingOut, let id = stage == .movingIn ? coin.txid : coin.spentBy {
+            let row = wallet.transactions.first { $0.id == id }
+            let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
+            let sentAt = row?.date ?? Date()
+            let wait = await wallet.usualWait(forTransaction: id, fee: fee, sentAt: sentAt)
+            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            payment = VaultStatus.Payment(id: id, sentAt: sentAt, fee: fee, usualWait: wait)
+        }
+        let pausedTries: UInt64? = (stage == .protected && record.spendHex == nil && (record.checkpoint?.tries ?? 0) > 0)
+            ? record.checkpoint?.tries : nil
+        status = VaultStatus(
+            stage: stage, payment: payment, spendID: coin.spentBy, amount: coin.amount,
+            fee: record.fee ?? feeEstimate ?? 0, address: vault.address,
+            level: vault.level,
+            expectedTries: vault.level.expectedTries, forgeryBits: vault.level.forgeryBits,
+            pausedTries: pausedTries,
+            inHeight: height(coin.txid, in: wallet), outHeight: height(coin.spentBy, in: wallet)
+        )
     }
 
-    /// Wallets whose earlier vaults were all found this run.
-    private var earlierFound: Set<String> = []
+    struct DiscoveredVault: Sendable {
+        let index: Int
+        let vault: Vault
+        let coin: ScriptCoin
+    }
+
+    struct ForwardScanResult: Sendable {
+        /// Confirmed-spent vaults at indices >= startIndex that were walked past.
+        let passedOver: [DiscoveredVault]
+        /// The active vault (unspent, pending, or movedOut while `holdsResult`), if any.
+        let active: DiscoveredVault?
+        /// The index the vault record should store after this scan.
+        let nextIndex: Int
+        /// True when lookahead hit `stopGap` consecutive misses with unexplained P2WSH coins still present.
+        let exhaustedGap: Bool
+    }
+
+    /// Walks Level 80 vault indices from `startIndex`, skipping up to `stopGap`
+    /// consecutive unused indices so a gap (for example a retired vault level)
+    /// never hides vaults funded after it.
+    nonisolated static func scanForward(
+        from startIndex: Int,
+        holdsResult: Bool,
+        coinsByScript: [Data: ScriptCoin],
+        stopGap: Int = VaultManager.stopGap,
+        deriveVault: (Int) -> Vault?
+    ) -> ForwardScanResult {
+        guard !coinsByScript.isEmpty else {
+            return ForwardScanResult(passedOver: [], active: nil, nextIndex: startIndex, exhaustedGap: false)
+        }
+        var remaining = coinsByScript
+        var passedOver: [DiscoveredVault] = []
+        var probe = startIndex
+        var consecutiveMisses = 0
+        var lastMatchedIndex: Int?
+
+        while !remaining.isEmpty && consecutiveMisses < stopGap {
+            guard let vault = deriveVault(probe) else { break }
+            if let coin = remaining.removeValue(forKey: vault.scriptPubKey) {
+                consecutiveMisses = 0
+                lastMatchedIndex = probe
+                let entry = DiscoveredVault(index: probe, vault: vault, coin: coin)
+                let shouldHold = holdsResult && probe == startIndex
+                if coin.spentBy != nil, coin.isSpendConfirmed, !shouldHold {
+                    passedOver.append(entry)
+                    probe += 1
+                    continue
+                }
+                return ForwardScanResult(
+                    passedOver: passedOver,
+                    active: entry,
+                    nextIndex: probe,
+                    exhaustedGap: false
+                )
+            }
+            consecutiveMisses += 1
+            probe += 1
+        }
+
+        let nextIndex = lastMatchedIndex.map { $0 + 1 } ?? startIndex
+        let exhaustedGap = !remaining.isEmpty && consecutiveMisses >= stopGap
+        return ForwardScanResult(
+            passedOver: passedOver,
+            active: nil,
+            nextIndex: nextIndex,
+            exhaustedGap: exhaustedGap
+        )
+    }
+
+    /// Last transaction snapshot and index checked by `registerEarlierVaults`, per owner.
+    private var earlierChecked: [String: (below: Int, transactions: [WalletTransaction])] = [:]
+    /// ScriptPubKeys already matched to earlier vaults below `record.index`, per owner.
+    private var matchedEarlierScripts: [String: Set<Data>] = [:]
+    /// Last transaction snapshot for which a full gap scan at `index` found nothing.
+    private var gapScanned: (owner: String, index: Int, transactions: [WalletTransaction])?
 
     /// The vaults this wallet used before the current one, looked for once
-    /// per wallet each run: each one's trip is kept, so its payments read as
-    /// vault moves (a vault used before trips were kept, or one found again
-    /// after a restore), and on Bitcoin's main network it is handed to
+    /// per wallet transaction snapshot: each one's trip is kept, so its payments
+    /// read as vault moves (a vault used before trips were kept, or one found
+    /// again after a restore), and on Bitcoin's main network it is handed to
     /// `EspressoChecks` so its receipts show Espresso's check too.
     ///
-    /// Every vault below the one in use was used, so each must have a coin.
-    /// One missing means the wallet's history is not all read yet, and the
-    /// next look tries again.
+    /// Indices below `index` that have no Level 80 coin (for example a gap left
+    /// by a retired level) are skipped cleanly instead of re-checking on every
+    /// refresh until the wallet's transactions actually change.
     private func registerEarlierVaults(
-        mnemonic: String, network: BitcoinNetwork, below index: Int, owner: String, wallet: WalletManager
+        mnemonic: String,
+        network: BitcoinNetwork,
+        below index: Int,
+        owner: String,
+        seen: [WalletTransaction],
+        coinsByScript: [Data: ScriptCoin],
+        wallet: WalletManager
     ) async {
-        guard index > 0, !earlierFound.contains(owner) else { return }
-        var foundAll = true
-        for earlier in 0..<index {
-            guard let vault = vault(mnemonic: mnemonic, network: network, index: earlier) else {
-                foundAll = false
-                continue
+        guard index > 0 else { return }
+        if let checked = earlierChecked[owner], checked.below == index, checked.transactions == seen {
+            return
+        }
+        guard !coinsByScript.isEmpty else {
+            earlierChecked[owner] = (below: index, transactions: seen)
+            return
+        }
+        let found: [DiscoveredVault] = await Task.detached(priority: .userInitiated) {
+            var matches: [DiscoveredVault] = []
+            for earlier in 0..<index {
+                guard let vault = Self.makeVault(mnemonic: mnemonic, network: network, index: earlier),
+                      let coin = coinsByScript[vault.scriptPubKey] else { continue }
+                matches.append(DiscoveredVault(index: earlier, vault: vault, coin: coin))
             }
-            let coin: ScriptCoin?
-            do {
-                coin = try await wallet.engine.coin(paying: vault.scriptPubKey)
-            } catch {
-                // Not known now: tried again on the next look.
-                return
-            }
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
-            guard let coin else {
-                foundAll = false
-                continue
-            }
-            note(VaultTrip(fundingID: coin.txid, spendID: coin.spentBy, held: coin.amount, level: vault.level),
+            return matches
+        }.value
+        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+
+        for entry in found {
+            usedAddresses.insert(entry.vault.address)
+            matchedEarlierScripts[owner, default: []].insert(entry.vault.scriptPubKey)
+            note(VaultTrip(fundingID: entry.coin.txid, spendID: entry.coin.spentBy, held: entry.coin.amount, level: entry.vault.level),
                  mnemonic: mnemonic, network: network)
-            if EspressoChecks.shared.isFollowing, let spend = coin.spentBy {
+            if EspressoChecks.shared.isFollowing, let spend = entry.coin.spentBy {
                 EspressoChecks.shared.watch(
-                    funding: coin.txid, spend: spend, spendConfirmed: coin.isSpendConfirmed,
+                    funding: entry.coin.txid, spend: spend, spendConfirmed: entry.coin.isSpendConfirmed,
                     spendHeight: height(spend, in: wallet)
                 )
             }
         }
-        if foundAll { earlierFound.insert(owner) }
+        earlierChecked[owner] = (below: index, transactions: seen)
     }
 
     // MARK: - Vault moves
@@ -779,22 +934,36 @@ final class VaultManager: ObservableObject {
     }
 
     private func vault(mnemonic: String, network: BitcoinNetwork, index: Int) -> Vault? {
-        let key = "\(Self.walletTag(mnemonic)).\(network.rawValue).\(index).\(Self.level.rawValue)"
+        let key = vaultCacheKey(mnemonic: mnemonic, network: network, index: index)
         if let cached = made[key] { return cached }
-        guard let vaultNetwork = VaultNetwork(rawValue: network.rawValue),
-              let vault = try? Vault(
-                  entropy: Self.entropy(mnemonic: mnemonic, network: network, index: index),
-                  level: Self.level, network: vaultNetwork
-              ) else { return nil }
+        guard let vault = Self.makeVault(mnemonic: mnemonic, network: network, index: index) else { return nil }
+        cacheVault(vault, mnemonic: mnemonic, network: network, index: index)
+        return vault
+    }
+
+    private func vaultCacheKey(mnemonic: String, network: BitcoinNetwork, index: Int) -> String {
+        "\(Self.walletTag(mnemonic)).\(network.rawValue).\(index).\(Self.level.rawValue)"
+    }
+
+    private func cacheVault(_ vault: Vault, mnemonic: String, network: BitcoinNetwork, index: Int) {
+        let key = vaultCacheKey(mnemonic: mnemonic, network: network, index: index)
         if made.count > 16 { made.removeAll(keepingCapacity: true) }
         made[key] = vault
-        return vault
+    }
+
+    nonisolated static func makeVault(mnemonic: String, network: BitcoinNetwork, index: Int) -> Vault? {
+        guard let vaultNetwork = VaultNetwork(rawValue: network.rawValue) else { return nil }
+        return try? Vault(
+            entropy: entropy(mnemonic: mnemonic, network: network, index: index),
+            level: level,
+            network: vaultNetwork
+        )
     }
 
     /// The 32 bytes a vault is made from: the wallet's words, the network and
     /// the vault's number, through HKDF-SHA256. Version 1; never change it,
     /// or the words stop bringing old vaults back.
-    static func entropy(mnemonic: String, network: BitcoinNetwork, index: Int) -> Data {
+    nonisolated static func entropy(mnemonic: String, network: BitcoinNetwork, index: Int) -> Data {
         let key = HKDF<SHA256>.deriveKey(
             inputKeyMaterial: SymmetricKey(data: Data(mnemonic.utf8)),
             salt: Data("felt quantum vault v1".utf8),

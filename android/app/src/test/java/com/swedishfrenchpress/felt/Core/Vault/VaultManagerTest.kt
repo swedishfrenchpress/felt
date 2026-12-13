@@ -4,6 +4,7 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendAmount
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendDraft
 import com.swedishfrenchpress.felt.Core.Bitcoin.SendOutcome
@@ -1143,6 +1144,83 @@ class VaultManagerTest {
         val maxRate = com.swedishfrenchpress.felt.Core.Bitcoin.FeeEstimates.MAX_SAT_PER_VB
         assertEquals(Math.ceil(maxRate * 1_000).toLong(), VaultManager.fee(extreme, 1_000))
         assertEquals(Math.ceil(maxRate * VaultManager.MOVE_IN_VIRTUAL_SIZE).toLong(), VaultManager.moveInFee(extreme))
+    }
+
+    @Test
+    fun scanForwardFindsActiveVaultPastGapAndAdvancesPastHighestSpentIndex() {
+        val v0 = vaultOfTheWords(0, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET)
+        // Index 1 is empty; an unrelated P2WSH output exists in the wallet history.
+        val unrelatedScriptHex = "0020" + "ab".repeat(32)
+        val v2 = vaultOfTheWords(2, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET)
+        val v3 = vaultOfTheWords(3, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET)
+
+        val coins = mapOf(
+            v0.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("fund0", 0, 20_000L, true, "spend0", true),
+            unrelatedScriptHex to ScriptCoin("other", 0, 16_000L, true, "other_spend", true),
+            v2.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("fund2", 0, 20_000L, true, "spend2", true),
+            v3.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("fund3", 0, 54_982L, true, null, false),
+        )
+
+        val found = VaultManager.scanForward(
+            startIndex = 0,
+            holdsResult = false,
+            coinsByScript = coins,
+        ) { index -> vaultOfTheWords(index, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET) }
+
+        assertEquals(listOf(0, 2), found.passedOver.map { it.index })
+        assertEquals(3, found.active?.index)
+        assertEquals(54_982L, found.active?.coin?.amountSats)
+        assertEquals(3, found.nextIndex)
+        assertFalse(found.exhaustedGap)
+
+        // When all vaults are spent across a gap, nextIndex advances past the highest used index.
+        val allSpent = mapOf(
+            v0.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("fund0", 0, 20_000L, true, "spend0", true),
+            v2.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("fund2", 0, 20_000L, true, "spend2", true),
+        )
+        val spentResult = VaultManager.scanForward(
+            startIndex = 0,
+            holdsResult = false,
+            coinsByScript = allSpent,
+        ) { index -> vaultOfTheWords(index, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET) }
+
+        assertEquals(listOf(0, 2), spentResult.passedOver.map { it.index })
+        assertNull(spentResult.active)
+        assertEquals(3, spentResult.nextIndex)
+        assertFalse(spentResult.exhaustedGap)
+
+        // Respects STOP_GAP boundary.
+        val beyond = vaultOfTheWords(VaultManager.STOP_GAP, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET)
+        val beyondResult = VaultManager.scanForward(
+            startIndex = 0,
+            holdsResult = false,
+            coinsByScript = mapOf(
+                beyond.scriptPubKey.joinToString("") { "%02x".format(it) } to ScriptCoin("beyond", 0, 30_000L, true, null, false),
+            ),
+        ) { index -> vaultOfTheWords(index, level = VaultLevel.LEVEL_80, network = VaultNetwork.SIGNET) }
+
+        assertNull(beyondResult.active)
+        assertEquals(0, beyondResult.nextIndex)
+        assertTrue(beyondResult.exhaustedGap)
+    }
+
+    @Test
+    fun restoreFindsActiveVaultPastSkippedIndices() = runBlocking<Unit> {
+        fundedWallet(sats = 80_000L)
+        // Fund index 2 directly while indices 0 and 1 have never been funded.
+        val v2 = vaultOfTheWords(2)
+        val rates = checkNotNull(wallet.feeRates())
+        val prepared = (wallet.prepareSend(SendDraft(v2.address, SendAmount.Exact(54_982L)), rates)
+            .getValue(FeeSpeed.Normal) as SendPreparation.Ready).prepared
+        val fundingId = (wallet.send(prepared) as SendOutcome.Sent).txid
+        confirm(fundingId)
+
+        val restored = manager(store = MemoryVaultStore())
+        restored.refresh()
+
+        assertEquals(VaultStatus.Stage.Protected, restored.state.value.status?.stage)
+        assertEquals(v2.address, restored.state.value.status?.address)
+        assertEquals(54_982L, restored.state.value.status?.amount)
     }
 
     // endregion

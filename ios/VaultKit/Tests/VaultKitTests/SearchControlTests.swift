@@ -13,7 +13,7 @@ final class SearchControlTests: XCTestCase {
     }
 
     func testProgressIsReportedUntilTheSpendIsFound() async throws {
-        let test = try SpendTests.makeCase(level: .level72, seed: 51)
+        let test = try SpendTests.makeCase(level: .level64, seed: 51)
         let reports = Reports()
         let spend = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200) { reports.add($0) }
 
@@ -24,7 +24,7 @@ final class SearchControlTests: XCTestCase {
         let last = try XCTUnwrap(all.last)
         // Every nonce before the spend was tried, and the threads tried some behind it too.
         XCTAssertGreaterThanOrEqual(last.tries, spend.tries)
-        XCTAssertEqual(last.expectedTries, VaultLevel.level72.expectedTries)
+        XCTAssertEqual(last.expectedTries, VaultLevel.level64.expectedTries)
         XCTAssertGreaterThan(last.triesPerSecond, 0)
         // One count for each thread, and the last report names the thread that found it.
         XCTAssertEqual(last.piecesByThread.count, ProcessInfo.processInfo.activeProcessorCount)

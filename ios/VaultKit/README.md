@@ -31,7 +31,7 @@ import VaultKit
 // 1. Make a vault. Keep the 32 bytes in the Keychain; they are the vault.
 var entropy = Data(count: 32)
 _ = entropy.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, 32, $0.baseAddress!) }
-let vault = try Vault(entropy: entropy, level: .level72, network: .bitcoin)
+let vault = try Vault(entropy: entropy, level: .level80, network: .bitcoin)
 vault.address                                   // fund this, once
 
 // 2. Later: the coin, from the raw funding transaction.
@@ -90,14 +90,13 @@ spend.txid
 
 ## The levels
 
-All three levels have the same script: 79 commitments, 9 positions, the first 4 pinned, 1,985 bytes, 201
+Both levels have the same script: 79 commitments, 9 positions, the first 4 pinned, 1,985 bytes, 201
 operations. They differ in the exact length of the first position's short signature. A spend is 51 witness items
 and about 1,060 virtual bytes.
 
 | level | first length, then eight of 59 | forger's bound a try | tries on average |
 |---|---|---|---|
-| 64 | 58 bytes | 2^-64.09 | 57,000 (2^15.79) |
-| 72 | 57 bytes | 2^-72.09 | 14.5 million (2^23.79) |
+| 64 (tests only) | 58 bytes | 2^-64.09 | 57,000 (2^15.79) |
 | 80 | 56 bytes | 2^-80.09 | 3.7 billion (2^31.79) |
 
 The number of tries of one search is spread like a waiting time: half of all searches need less than 0.7 of the
@@ -115,7 +114,7 @@ block(l,i,n) = HKDF-Expand(PRK, info, 32 bytes)
 info         = "felt VaultKit v1" || 00 || network || level || l || 00 || i || n
 ```
 
-`network` is one byte (0 bitcoin, 1 signet, 2 regtest), `level` one byte (64, 72 or 80), `l` an ASCII label, `i`
+`network` is one byte (0 bitcoin, 1 signet, 2 regtest), `level` one byte (64 or 80), `l` an ASCII label, `i`
 and `n` four bytes each, most significant first. A uniform number below a bound is the first `block(l, i, n)`,
 n = 0, 1, 2 and so on, that is below the bound after it is cut to the bound's number of bits.
 
@@ -163,7 +162,7 @@ Measured on an Apple M1 Max, by the threads' own CPU time:
 
 The limit is the SHA-256 instructions themselves: a core finishes one compression about every 21 ns however the
 tries are arranged, and a try costs five. An iPhone has two performance and four efficiency cores of the same kind
-or newer, which suggests about 38 million tries a second while it stays cool: level 72 in under a second, level 80
+or newer, which suggests about 38 million tries a second while it stays cool: level 80
 in about a minute and a half on average. This is an estimate from a Mac; `Vault.measureSearchSpeed()` measures the
 real figure on the device. A debug build searches at the same speed as a release build: the kernel is compiled
 with optimisation in both.

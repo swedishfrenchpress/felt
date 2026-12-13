@@ -11,9 +11,9 @@ import org.junit.Test
  * Judged test 2: for the same request the Kotlin engine returns the same
  * transaction bytes as the iPhone engine.
  *
- * fixtures/swift-spends.json holds thirteen requests and the spends the
+ * fixtures/swift-spends.json holds seven requests and the spends the
  * iPhone engine found for them (KotlinFixtureTests.swift in ios/VaultKit
- * writes it): six at level 64, six at level 72 and one at level 80, on all
+ * writes it): six at level 64 and one at level 80, on all
  * three networks, to every kind of address, with the coin read from a
  * funding transaction or named by its id.
  */
@@ -35,9 +35,8 @@ class SwiftSpendTest {
 
     @Test
     fun theFixturesAreTheOnesExpected() {
-        assertEquals(13, all.size)
+        assertEquals(7, all.size)
         assertEquals(6, all.count { it.level == VaultLevel.LEVEL_64 })
-        assertEquals(6, all.count { it.level == VaultLevel.LEVEL_72 })
         assertEquals(1, all.count { it.level == VaultLevel.LEVEL_80 })
         assertEquals(VaultNetwork.entries.toSet(), all.map { it.network }.toSet())
     }
@@ -148,36 +147,6 @@ class SwiftSpendTest {
         }
         // The test would say little if the iPhone engine had passed over nothing.
         assertTrue(passedOver >= 5)
-    }
-
-    /**
-     * Level 72: searched in full on every core. The four requests whose spend
-     * lies within the first 15 million tries run always; the other two, at 18
-     * and 69 million tries, with VAULTKIT_SLOW=1.
-     */
-    @Test
-    fun level72SearchesGiveTheSameSpends() {
-        val fixtures = all.filter { it.level == VaultLevel.LEVEL_72 && it.tries <= 15_000_000uL }
-        assertTrue(fixtures.size >= 2)
-        for (fixture in fixtures) {
-            val started = System.nanoTime()
-            val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options)
-            assertSameSpend(fixture, spend, fixture.name)
-            println("level 72, ${fixture.name}: the iPhone engine's spend, found at try ${spend.tries} in %.1f s".format(java.util.Locale.ROOT, (System.nanoTime() - started) / 1e9))
-        }
-    }
-
-    @Test
-    fun theLongerLevel72SearchesGiveTheSameSpends() {
-        skipUnless("SKIPPED: the two longer level 72 searches (87 million tries together) run only with VAULTKIT_SLOW=1.", System.getenv("VAULTKIT_SLOW") == "1")
-        val fixtures = all.filter { it.level == VaultLevel.LEVEL_72 && it.tries > 15_000_000uL }
-        assertEquals(2, fixtures.size)
-        for (fixture in fixtures) {
-            val started = System.nanoTime()
-            val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options)
-            assertSameSpend(fixture, spend, fixture.name)
-            println("level 72, ${fixture.name}: the iPhone engine's spend, found at try ${spend.tries} in %.1f s".format(java.util.Locale.ROOT, (System.nanoTime() - started) / 1e9))
-        }
     }
 
     /**

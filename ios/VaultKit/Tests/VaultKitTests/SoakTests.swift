@@ -18,7 +18,7 @@ final class SoakTests: XCTestCase {
         _ = try External.verifier()
         var generator = SystemRandomNumberGenerator()
 
-        for (level, count) in [(VaultLevel.level64, 200), (.level72, 12)] {
+        for (level, count) in [(VaultLevel.level64, 200)] {
             var ratios: [Double] = []
             var sizes = Set<Int>()
             for round in 0..<count {
@@ -46,60 +46,6 @@ final class SoakTests: XCTestCase {
                 XCTAssertEqual(mean, 1, accuracy: 0.25)
             }
         }
-    }
-
-    /// The tries of a hundred level 72 searches against the documents' figure of 2^23.79.
-    func testLevel72TakesTheExpectedTriesOnAverage() async throws {
-        try requireOptIn()
-        var generator = SystemRandomNumberGenerator()
-        var ratios: [Double] = []
-        let started = Date()
-        for round in 0..<100 {
-            let entropy = Data((0..<32).map { _ in UInt8.random(in: .min ... .max, using: &generator) })
-            let vault = try Vault(entropy: entropy, level: .level72, network: .regtest)
-            let transaction = fabricatedFunding(paying: Array(vault.scriptPubKey), amount: 50_000, salt: UInt8(round))
-            let funding = try VaultFunding(transaction: Data(transaction), payingTo: vault)
-            let spend = try await vault.spend(funding: funding, to: .address(testDestination), fee: 2_200)
-            ratios.append(Double(spend.tries) / VaultLevel.level72.expectedTries)
-        }
-        let mean = ratios.reduce(0, +) / Double(ratios.count)
-        let sorted = ratios.sorted()
-        print(String(format: "SOAK level 72: 100 searches, tries %.2f times the expected number on average, median %.2f, most %.2f, in %.0f s",
-                     mean, sorted[50], sorted[99], Date().timeIntervalSince(started)))
-        XCTAssertEqual(mean, 1, accuracy: 0.3)
-    }
-
-    /// One level 72 search checked nonce by nonce in plain Swift: no spend
-    /// lies before the one the kernel returned. Takes a few minutes.
-    func testNoEarlierSpendAtLevel72() async throws {
-        try requireOptIn()
-        // A vault whose spend lies early, so the plain search is short.
-        var chosen: (SpendTests.Case, VaultSpend)?
-        for seed in UInt8(100)..<UInt8(140) {
-            let test = try SpendTests.makeCase(level: .level72, seed: seed)
-            let spend = try await test.vault.spend(funding: test.funding, to: .address(testDestination), fee: 2_200)
-            if spend.tries > 1_000_000, spend.tries < 5_000_000 { chosen = (test, spend); break }
-        }
-        let (test, spend) = try XCTUnwrap(chosen)
-        var firstPositionPasses = 0
-        var notPublished = 0
-        for nonce in 0..<UInt32(spend.tries - 1) {
-            let locktime = SpendTransaction.firstLocktime + nonce
-            let transaction = test.plan.transaction(sequenceIndex: 0, locktime: locktime)
-            let z0 = Hash.sha256d(transaction.signaturePreimage(scriptCode: test.plan.scriptCodes[0], amount: test.funding.amount))
-            let z1 = Hash.sha256d(transaction.signaturePreimage(scriptCode: test.plan.scriptCodes[1], amount: test.funding.amount))
-            guard test.plan.fit(position: 0, before: z0, after: z1) != nil else { continue }
-            firstPositionPasses += 1
-            switch try test.plan.evaluate(sequenceIndex: 0, locktime: locktime) {
-            case .spend(let earlier): XCTFail("a spend at try \(earlier.tries) lies before the one returned at \(spend.tries)")
-            case .rejected(.noOpening): break
-            case .rejected: notPublished += 1
-            }
-        }
-        print("SOAK plain search of \(spend.tries - 1) nonces before the level 72 spend: \(firstPositionPasses) pass the first position, \(notPublished) fill every position but may not be published, none is a spend")
-        // The first position passes about once in 2^16.7 tries at level 72.
-        let expected = Double(spend.tries) * VaultLevel.level72.layout.chanceOfFirstPosition
-        XCTAssertEqual(Double(firstPositionPasses), expected, accuracy: 6 * expected.squareRoot() + 3)
     }
 }
 

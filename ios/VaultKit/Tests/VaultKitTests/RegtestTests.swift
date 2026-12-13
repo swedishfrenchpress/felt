@@ -94,13 +94,10 @@ final class RegtestTests: XCTestCase {
         }
     }
 
-    func testLevels64And72AreRelayedAndMined() async throws {
+    func testLevel64IsRelayedAndMined() async throws {
         let script = try await requireNetwork()
-        var spends: [VaultSpend] = []
-        for level in [VaultLevel.level64, .level72] {
-            spends.append(try await fundSpendAndBroadcast(level: level, script: script))
-        }
-        try await mineAndCheckConfirmed(spends, script: script)
+        let spend = try await fundSpendAndBroadcast(level: .level64, script: script)
+        try await mineAndCheckConfirmed([spend], script: script)
     }
 
     func testLevel80IsRelayedAndMined() async throws {

@@ -77,14 +77,14 @@ class VaultEngineInstrumentedTest {
     @Test
     fun aVaultFromPinnedBytesHasTheIPhoneEnginesAddress() {
         val fixtures = Fixture.all()
-        assertEquals(13, fixtures.size)
+        assertEquals(7, fixtures.size)
         for (fixture in fixtures) {
             val vault = fixture.vault()
             assertEquals(fixture.name, fixture.address, vault.address)
             assertEquals(fixture.name, 1_985, vault.witnessScript.size)
             assertEquals(fixture.name, fixture.spendVirtualSize, vault.spendVirtualSize(fixture.destination))
         }
-        assertEquals(setOf(64, 72, 80), fixtures.map { it.level.bits }.toSet())
+        assertEquals(setOf(64, 80), fixtures.map { it.level.bits }.toSet())
     }
 
     /** The native kernel is packed, loads, and the processor can run it. Skipped where it cannot. */
@@ -110,23 +110,6 @@ class VaultEngineInstrumentedTest {
         assumeTrue("No native kernel on this device.", Vault.usesHardwareSha256)
         val searched = searchEvery(Fixture.all().filter { it.level == VaultLevel.LEVEL_64 })
         assertEquals(6, searched)
-    }
-
-    /** Level 72 fixtures searched in full on the native kernel: 114 million tries in all. */
-    @Test
-    fun level72SearchesOnTheNativeKernelGiveTheIPhoneEnginesSpends() {
-        assumeTrue("No native kernel on this device.", Vault.usesHardwareSha256)
-        val searched = searchEvery(Fixture.all().filter { it.level == VaultLevel.LEVEL_72 })
-        assertEquals(6, searched)
-    }
-
-    /** Level 72 on the Kotlin kernel, for the two fixtures whose spend lies nearest: 5.6 million tries. */
-    @Test
-    fun level72SearchesOnTheKotlinKernelGiveTheIPhoneEnginesSpends() {
-        System.setProperty(KERNEL_PROPERTY, "kotlin")
-        val nearest = Fixture.all().filter { it.level == VaultLevel.LEVEL_72 }.sortedBy { it.tries }.take(2)
-        assertTrue(nearest.all { it.tries < 4_000_000uL })
-        assertEquals(2, searchEvery(nearest))
     }
 
     /**

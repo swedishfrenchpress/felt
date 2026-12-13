@@ -13,7 +13,7 @@ import Foundation
 ///     info         = "felt VaultKit v1" || 00 || network || level || l || 00 || i || n
 ///
 /// with network one byte (0 bitcoin, 1 signet, 2 regtest), level one byte
-/// (64, 72, 80), l an ASCII label, and i and n 32-bit big-endian numbers.
+/// (64 or 80), l an ASCII label, and i and n 32-bit big-endian numbers.
 /// The level and the network are part of every block, so vaults of two levels
 /// or two networks made from the same entropy share no secret.
 ///

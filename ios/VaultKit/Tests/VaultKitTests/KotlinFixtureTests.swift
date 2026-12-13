@@ -41,18 +41,6 @@ final class KotlinFixtureTests: XCTestCase {
                 amount: 2_100_000_000_000_000, destination: .address("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy"), fee: 10_000),
         Request(name: "64 regtest, to a script, a fee rate below one", level: .level64, network: .regtest, seed: 106, vout: 70_000,
                 amount: 50_000, destination: .scriptPubKey(p2wpkh), fee: 300, minimumFeeRate: 0.25),
-        Request(name: "72 regtest, coin from the funding transaction", level: .level72, network: .regtest, seed: 111, vout: nil,
-                amount: 50_000, destination: .address(testDestination), fee: 2_200),
-        Request(name: "72 bitcoin, coin by id", level: .level72, network: .bitcoin, seed: 112, vout: 1,
-                amount: 250_000, destination: .address("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"), fee: 4_000),
-        Request(name: "72 signet", level: .level72, network: .signet, seed: 113, vout: nil,
-                amount: 75_000, destination: .address("tb1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3q0sl5k7"), fee: 2_500),
-        Request(name: "72 regtest, second", level: .level72, network: .regtest, seed: 114, vout: nil,
-                amount: 60_000, destination: .address(testDestination), fee: 2_400),
-        Request(name: "72 regtest, third", level: .level72, network: .regtest, seed: 115, vout: 2,
-                amount: 61_000, destination: .address(testDestination), fee: 2_400),
-        Request(name: "72 regtest, fourth", level: .level72, network: .regtest, seed: 116, vout: nil,
-                amount: 62_000, destination: .address(testDestination), fee: 2_400),
         Request(name: "80 regtest", level: .level80, network: .regtest, seed: 121, vout: nil,
                 amount: 50_000, destination: .address(testDestination), fee: 2_200),
     ]
@@ -62,12 +50,12 @@ final class KotlinFixtureTests: XCTestCase {
     /// (VaultEntropyTest), so the way from the words to the address cannot drift apart between the two.
     func testTheVaultsOfTheTestWords() throws {
         let vectors: [(String, VaultNetwork, String)] = [
-            ("25bad1e091111ceac4fc7ce6aa958f8c58ad3b9133b9dd99acd029ab787f5612", .bitcoin, "bc1qv6n68t9au20hnln76mnkp3rrwqe0vvz4n0awglq0vrlygqf3qglqvz5s8d"),
-            ("2ef0d37107a89d0a9fe99bb6f8b17c91882d940190ad739743f45658134f2b8d", .signet, "tb1q2v7rskh46qjzwwgfqn8pmrcx7nhlr6padumvfc5rtmjg5vn5emhsprc575"),
-            ("242ea5b677552203b190b27b9ab4a8dd0f113ca034996a69edfdea513ca4c404", .regtest, "bcrt1qkd6c62unecsm5q7xxzsan8f9cgyzcup7wpxzpnffmn50lgqslglsn7dag9"),
+            ("25bad1e091111ceac4fc7ce6aa958f8c58ad3b9133b9dd99acd029ab787f5612", .bitcoin, "bc1q95tmnd9g0z35d3q05rgmtjnm85huc52qmv5qxrc7a7pq8adkl6zsjm3ymr"),
+            ("2ef0d37107a89d0a9fe99bb6f8b17c91882d940190ad739743f45658134f2b8d", .signet, "tb1qms4l40gcgens3dsct243njy9gsl36jxsdwmfmy9hesxmz8zw9m5sf8hwmu"),
+            ("242ea5b677552203b190b27b9ab4a8dd0f113ca034996a69edfdea513ca4c404", .regtest, "bcrt1qu05r0yl2pjp8myltrdcx632a94uz342n26ynxsdx8ljrr396khxs7u6ky6"),
         ]
         for (entropy, network, address) in vectors {
-            let vault = try Vault(entropy: Data([UInt8](hex: entropy)!), level: .level72, network: network)
+            let vault = try Vault(entropy: Data([UInt8](hex: entropy)!), level: .level80, network: network)
             XCTAssertEqual(vault.address, address, "\(network)")
         }
     }
