@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -34,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.Visibility
@@ -55,8 +57,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
@@ -71,6 +78,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
@@ -81,6 +89,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -118,6 +127,7 @@ import com.swedishfrenchpress.felt.ui.security.SecureWindowEffect
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.FeltTheme
+import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberAppeared
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
@@ -151,8 +161,9 @@ private const val StageExitMs = 140
 /** Seal's clean Y-rise without stacked double-blur (matching iOS `rise(index:)`). */
 @Composable
 private fun Modifier.sealRise(appeared: Boolean, index: Int): Modifier {
-    if (rememberReducedMotion() || LocalInspectionMode.current) return this
-    val delayMs = when (index) {
+    if (LocalInspectionMode.current) return this
+    val reducedMotion = rememberReducedMotion()
+    val delayMs = if (reducedMotion) 0 else when (index) {
         0 -> 0
         1 -> 40
         else -> 70
@@ -160,7 +171,7 @@ private fun Modifier.sealRise(appeared: Boolean, index: Int): Modifier {
     val progress by animateFloatAsState(
         targetValue = if (appeared) 1f else 0f,
         animationSpec = tween(
-            durationMillis = 220,
+            durationMillis = if (reducedMotion) 200 else 220,
             delayMillis = delayMs,
             easing = SealEaseOut,
         ),
@@ -169,7 +180,8 @@ private fun Modifier.sealRise(appeared: Boolean, index: Int): Modifier {
     val density = LocalDensity.current
     val risePx = with(density) { 8.dp.toPx() }
     return this.graphicsLayer {
-        translationY = risePx * (1f - progress)
+        alpha = progress
+        translationY = if (reducedMotion) 0f else risePx * (1f - progress)
     }
 }
 
@@ -746,9 +758,7 @@ internal fun WelcomeStageContent(
 
         Spacer(Modifier.height(18.dp))
 
-        OnboardingStepHeader(
-            title = "Your bitcoin,\nin your pocket",
-            subhead = "A simple, self-custodial Bitcoin wallet.",
+        WelcomeHeader(
             modifier = Modifier.sealRise(appeared, index = 1),
         )
 
@@ -772,6 +782,130 @@ internal fun WelcomeStageContent(
             )
             Spacer(Modifier.height(FeltTheme.spacing.snug))
         }
+    }
+}
+
+@Composable
+private fun WelcomeHeader(
+    modifier: Modifier = Modifier,
+) {
+    val titleStyle = onboardingTitleStyle()
+    val titleColor = MaterialTheme.colorScheme.onSurface
+    val starColor = MaterialTheme.colorScheme.error
+    val strokeWidthPx = with(LocalDensity.current) { 1.8.dp.toPx() }
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = HeaderPadding),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.snug),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .semantics(mergeDescendants = true) {
+                    heading()
+                    contentDescription = "An experimental bitcoin wallet"
+                },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "An",
+                    style = titleStyle,
+                    color = titleColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+                Row(
+                    verticalAlignment = Alignment.Top,
+                    horizontalArrangement = Arrangement.spacedBy(1.dp),
+                ) {
+                    Text(
+                        text = "experimental",
+                        style = titleStyle,
+                        color = titleColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier
+                            .drawWithCache {
+                                val w = size.width
+                                val h = size.height
+                                val path = Path().apply {
+                                    moveTo(0.28f * w, 0.08f * h)
+                                    cubicTo(
+                                        0.09f * w, 0.06f * h,
+                                        0.01f * w, 0.28f * h,
+                                        0.015f * w, 0.54f * h,
+                                    )
+                                    cubicTo(
+                                        0.02f * w, 0.84f * h,
+                                        0.24f * w, 0.99f * h,
+                                        0.52f * w, 0.97f * h,
+                                    )
+                                    cubicTo(
+                                        0.80f * w, 0.95f * h,
+                                        0.99f * w, 0.78f * h,
+                                        0.985f * w, 0.48f * h,
+                                    )
+                                    cubicTo(
+                                        0.98f * w, 0.18f * h,
+                                        0.76f * w, 0.02f * h,
+                                        0.46f * w, 0.04f * h,
+                                    )
+                                    cubicTo(
+                                        0.34f * w, 0.05f * h,
+                                        0.23f * w, 0.09f * h,
+                                        0.16f * w, 0.16f * h,
+                                    )
+                                }
+                                val stroke = Stroke(
+                                    width = strokeWidthPx,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round,
+                                )
+                                onDrawBehind {
+                                    drawPath(
+                                        path = path,
+                                        color = titleColor,
+                                        style = stroke,
+                                    )
+                                }
+                            }
+                            .padding(horizontal = 13.dp, vertical = 4.dp),
+                    )
+                    Icon(
+                        imageVector = Icons.Filled.Star,
+                        contentDescription = null,
+                        tint = starColor,
+                        modifier = Modifier
+                            .padding(top = 1.dp)
+                            .size(15.dp),
+                    )
+                }
+            }
+
+            Text(
+                text = "bitcoin wallet",
+                style = titleStyle,
+                color = titleColor,
+                textAlign = TextAlign.Center,
+            )
+        }
+
+        Text(
+            text = "felt is a self-custodial bitcoin wallet for nerds.",
+            style = MaterialTheme.typography.bodyLarge.atSize(16.sp, leading = 1.194f),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

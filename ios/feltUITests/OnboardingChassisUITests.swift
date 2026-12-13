@@ -41,7 +41,7 @@ final class OnboardingChassisUITests: UITestBase {
         // Welcome titles itself at the top like every other step, on the line
         // `OnboardingMetrics.titleTopInset` puts them all on.
         let welcomeTitle = app.staticTexts.matching(
-            NSPredicate(format: "label BEGINSWITH 'Your bitcoin.'")
+            NSPredicate(format: "label BEGINSWITH 'An experimental bitcoin wallet'")
         ).firstMatch
         XCTAssertTrue(welcomeTitle.waitForExistence(timeout: 10), "Welcome should title itself")
 

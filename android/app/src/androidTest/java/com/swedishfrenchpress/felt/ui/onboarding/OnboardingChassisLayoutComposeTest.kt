@@ -159,7 +159,7 @@ class OnboardingChassisLayoutComposeTest {
         assertEquals(
             "Welcome's title should start on the same line as a step that draws a back button",
             titleTopInFrame("frame-step", "Restore wallet."),
-            titleTopInFrame("frame-welcome", "Your bitcoin."),
+            titleTopInFrame("frame-welcome", "An"),
             2f,
         )
     }
