@@ -431,7 +431,11 @@ struct MainWalletView: View {
                         // The newest blocks and the next one, and nothing
                         // else: the zero balance already says there is no
                         // activity (DESIGN.md, "Empty states").
-                        NewestBlocksStrip(blocks: walletManager.recentBlocks, network: walletManager.network)
+                        NewestBlocksStrip(
+                            blocks: walletManager.recentBlocks,
+                            network: walletManager.network,
+                            serverUnreachable: walletManager.isServerUnreachable
+                        )
                             .padding(.horizontal, 8)
                             .transition(scanResolveTransition)
                     } else {

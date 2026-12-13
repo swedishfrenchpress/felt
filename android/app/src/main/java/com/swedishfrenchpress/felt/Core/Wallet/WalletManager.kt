@@ -381,6 +381,7 @@ class WalletManager(
             show(result.snapshot, scanningHistory = false)
             update { copy(isOutOfDate = false, isScanningHistory = false) }
         }
+        blocksLoad = scope.launch { loadRecentBlocks(session) }
     }
 
     /** The restore's scan is done: leave onboarding, if this was first launch. */

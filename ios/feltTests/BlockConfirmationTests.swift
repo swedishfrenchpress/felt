@@ -437,6 +437,21 @@ final class BlockConfirmationTests: XCTestCase {
         XCTAssertEqual(model.spoken, "Newest blocks, loading.")
     }
 
+    func testNoBlocksWhenServerUnreachableSaysUnavailable() {
+        let model = NewestBlocks(blocks: [], network: .bitcoin, now: now, serverUnreachable: true)
+        XCTAssertEqual(model.items.map(\.id), ["p0", "p1", "p2", "p3"])
+        XCTAssertEqual(model.spoken, "Newest blocks unavailable.")
+    }
+
+    func testNewestBlocksPlaceholdersAlwaysDrawAsBlocksEvenInTulip() {
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .placeholder(leading: true), active: .tulip), .blocks)
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .placeholder(leading: false), active: .tulip), .blocks)
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .placeholder(leading: true), active: .blocks), .blocks)
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .next(fill: 0.5), active: .tulip), .tulip)
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .mined, active: .tulip), .tulip)
+        XCTAssertEqual(NewestBlocksStrip.faceTheme(for: .next(fill: 0.5), active: .blocks), .blocks)
+    }
+
     func testFreshRegtestChainFillsTheRestWithShapes() {
         let genesis = ChainBlock(height: 0, time: Date(timeIntervalSince1970: 1_296_688_602))
         let model = NewestBlocks(blocks: [genesis], network: .regtest, now: now)

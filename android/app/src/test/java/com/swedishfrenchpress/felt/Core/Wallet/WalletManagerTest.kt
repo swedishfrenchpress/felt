@@ -509,6 +509,17 @@ class WalletManagerTest {
         assertTrue(wallet.state.value.isOutOfDate)
     }
 
+    @Test
+    fun scanForFundsAlsoLoadsTheNewestBlocks() = runBlocking {
+        val wallet = createdWallet()
+        val blocks = listOf(ChainBlock(height = 900_002, timeMillis = 1_800_000_000_000L))
+        engine.recentBlocks = blocks
+
+        withTimeout(1_000) { wallet.rescanWallet() }
+        withTimeout(1_000) { while (wallet.state.value.recentBlocks != blocks) delay(5) }
+        assertEquals(blocks, wallet.state.value.recentBlocks)
+    }
+
     /**
      * A pull, or History opening, while a sync is under way waits for that
      * one instead of asking the server the same thing again.
