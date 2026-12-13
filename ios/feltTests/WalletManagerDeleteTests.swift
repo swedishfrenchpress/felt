@@ -1,3 +1,4 @@
+import VaultKit
 import XCTest
 @testable import felt
 
@@ -28,8 +29,6 @@ final class WalletManagerDeleteTests: XCTestCase {
     override func tearDown() async throws {
         server?.stop()
         try? keychain.deleteMnemonic()
-        try? keychain.deleteSynchronizableMnemonic()
-        try? keychain.deleteSynchronizableBackupDate()
         defaults.removePersistentDomain(forName: suiteName)
         try? FileManager.default.removeItem(at: directory)
     }
@@ -175,73 +174,62 @@ final class WalletManagerDeleteTests: XCTestCase {
         XCTAssertEqual(manager.balance, 0)
     }
 
-    // MARK: - iCloud backup overwrite protection
+    // MARK: - Onboarding restore edge cases
 
-    func testDeleteFollowedByCreateWalletDoesNotOverwriteICloudBackup() async throws {
+    func testRestoringEndsPendingCreatedWalletState() async throws {
         server = try FakeEsploraServer()
         let manager = makeManager()
-        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
-        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
-        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
 
-        try await manager.deleteWallet()
-        XCTAssertFalse(manager.iCloudBackupEnabled, "Delete clears the local auto-backup flag")
-        XCTAssertEqual(
-            try keychain.loadSynchronizableMnemonic(),
-            TestWallet.mnemonic,
-            "Delete preserves the remote iCloud Keychain backup"
+        try await manager.createNewWallet()
+        XCTAssertTrue(manager.hasPendingCreatedWallet, "Unsealed created wallet should be reused on Create retry")
+
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        XCTAssertFalse(
+            manager.hasPendingCreatedWallet,
+            "Backing out of a restore must not reuse the restored seed as a newly created wallet"
         )
 
         try await manager.createNewWallet()
-        XCTAssertFalse(manager.iCloudBackupEnabled, "A fresh wallet does not auto-enable iCloud backup")
-        XCTAssertTrue(manager.hasDifferentICloudBackup())
-        XCTAssertEqual(
-            try keychain.loadSynchronizableMnemonic(),
-            TestWallet.mnemonic,
-            "Creating a new wallet must never overwrite an existing iCloud backup"
+        XCTAssertTrue(manager.hasPendingCreatedWallet)
+        XCTAssertNotEqual(manager.getMnemonicWords().joined(separator: " "), TestWallet.mnemonic)
+
+        manager.completeOnboarding()
+        XCTAssertFalse(manager.hasPendingCreatedWallet, "Completing onboarding clears the unsealed-create marker")
+    }
+
+    func testVaultRefreshForRestoreAttachesAndFindsVaultFundsDuringOnboarding() async throws {
+        server = try FakeEsploraServer()
+        let manager = makeManager()
+        manager.needsOnboarding = true
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+
+        let vault = try Vault(
+            entropy: VaultManager.entropy(mnemonic: TestWallet.mnemonic, network: .regtest, index: 0),
+            level: VaultManager.level,
+            network: .regtest
         )
-    }
+        let walletScript = try await manager.engine.scriptForTesting(change: true, index: 0)
+        let fundingTx = TestWallet.transaction(
+            outputs: [(vault.scriptPubKey, 25_000), (walletScript, 10_000)],
+            seed: 42
+        )
+        server.add(
+            transaction: fundingTx,
+            txid: TestWallet.txid(of: fundingTx),
+            outputs: [(vault.scriptPubKey, 25_000), (walletScript, 10_000)],
+            indexedAt: walletScript
+        )
 
-    func testCreatingNewWalletWithStaleICloudFlagPreservesExistingBackup() async throws {
-        server = try FakeEsploraServer()
-        let manager = makeManager()
-        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
-        // Simulate an older app version that left the flag enabled after delete.
-        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
+        try await manager.scanForFunds()
 
-        try await manager.createNewWallet()
+        // Fresh VaultManager that has never been attached (fresh-install onboarding).
+        let vaultStore = VaultRecordStore(
+            directory: directory.appendingPathComponent("vault-test", isDirectory: true),
+            legacyDefaults: defaults
+        )
+        let vaultManager = VaultManager(recordStore: vaultStore)
+        let vaultSats = await vaultManager.refreshForRestore(wallet: manager)
 
-        XCTAssertFalse(manager.iCloudBackupEnabled)
-        XCTAssertTrue(manager.hasDifferentICloudBackup())
-        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
-    }
-
-    func testRestoringDifferentWalletDoesNotOverwriteICloudBackup() async throws {
-        server = try FakeEsploraServer()
-        let manager = makeManager()
-        let otherSeed = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong"
-        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
-        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
-        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
-
-        try await manager.restoreWallet(mnemonic: otherSeed, keepingOnboardingCompleted: true)
-
-        XCTAssertFalse(manager.iCloudBackupEnabled)
-        XCTAssertTrue(manager.hasDifferentICloudBackup())
-        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
-    }
-
-    func testRestoringSameSeedPreservesICloudBackupFlag() async throws {
-        server = try FakeEsploraServer()
-        let manager = makeManager()
-        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
-        try keychain.saveSynchronizableMnemonic(TestWallet.mnemonic)
-        defaults.set(true, forKey: StorageKeys.iCloudBackupEnabled)
-
-        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic, keepingOnboardingCompleted: true)
-
-        XCTAssertTrue(manager.iCloudBackupEnabled)
-        XCTAssertFalse(manager.hasDifferentICloudBackup())
-        XCTAssertEqual(try keychain.loadSynchronizableMnemonic(), TestWallet.mnemonic)
+        XCTAssertEqual(vaultSats, 25_000, "Fresh-install restore should attach VaultManager and report vaulted sats")
     }
 }

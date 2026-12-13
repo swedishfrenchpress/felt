@@ -32,23 +32,17 @@ final class KeychainService: SecureStorageProtocol, Sendable {
     // MARK: - Generic Secure Storage
 
     func saveSecret(_ secret: String, forKey key: String) throws {
-        try saveSecret(secret, forKey: key, synchronizable: false)
-    }
-
-    private func saveSecret(_ secret: String, forKey key: String, synchronizable: Bool) throws {
         guard let data = secret.data(using: .utf8) else {
             throw KeychainError.encodingFailed
         }
 
-        let accessible: CFString = synchronizable
-            ? kSecAttrAccessibleWhenUnlocked
-            : kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        let accessible: CFString = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
 
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key,
-            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!
+            kSecAttrSynchronizable as String: kCFBooleanFalse!
         ]
 
         let update: [String: Any] = [
@@ -77,15 +71,11 @@ final class KeychainService: SecureStorageProtocol, Sendable {
     }
 
     func loadSecret(forKey key: String) throws -> String? {
-        try loadSecret(forKey: key, synchronizable: false)
-    }
-
-    private func loadSecret(forKey key: String, synchronizable: Bool) throws -> String? {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key,
-            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!,
+            kSecAttrSynchronizable as String: kCFBooleanFalse!,
             kSecReturnData as String: true,
             kSecMatchLimit as String: kSecMatchLimitOne
         ]
@@ -110,15 +100,11 @@ final class KeychainService: SecureStorageProtocol, Sendable {
     }
 
     func deleteSecret(forKey key: String) throws {
-        try deleteSecret(forKey: key, synchronizable: false)
-    }
-
-    private func deleteSecret(forKey key: String, synchronizable: Bool) throws {
         let query: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: serviceName,
             kSecAttrAccount as String: key,
-            kSecAttrSynchronizable as String: synchronizable ? kCFBooleanTrue! : kCFBooleanFalse!
+            kSecAttrSynchronizable as String: kCFBooleanFalse!
         ]
 
         let status = SecItemDelete(query as CFDictionary)
@@ -134,48 +120,6 @@ final class KeychainService: SecureStorageProtocol, Sendable {
         } catch {
             return false
         }
-    }
-
-    // MARK: - iCloud Keychain (Synchronizable)
-
-    private let iCloudMnemonicKey = "wallet_mnemonic_icloud"
-
-    func saveSynchronizableMnemonic(_ mnemonic: String) throws {
-        try saveSecret(mnemonic, forKey: iCloudMnemonicKey, synchronizable: true)
-    }
-
-    func loadSynchronizableMnemonic() throws -> String? {
-        try loadSecret(forKey: iCloudMnemonicKey, synchronizable: true)
-    }
-
-    func deleteSynchronizableMnemonic() throws {
-        try deleteSecret(forKey: iCloudMnemonicKey, synchronizable: true)
-    }
-
-    func hasSynchronizableMnemonic() -> Bool {
-        do {
-            return try loadSynchronizableMnemonic() != nil
-        } catch {
-            return false
-        }
-    }
-
-    // The time of the last backup travels with the seed, so a restore on
-    // another device can say how old the backup is.
-    private let iCloudBackupDateKey = "wallet_mnemonic_icloud_date"
-
-    func saveSynchronizableBackupDate(_ date: Date) throws {
-        try saveSecret(String(date.timeIntervalSince1970), forKey: iCloudBackupDateKey, synchronizable: true)
-    }
-
-    func loadSynchronizableBackupDate() -> Date? {
-        guard let text = try? loadSecret(forKey: iCloudBackupDateKey, synchronizable: true),
-              let seconds = TimeInterval(text) else { return nil }
-        return Date(timeIntervalSince1970: seconds)
-    }
-
-    func deleteSynchronizableBackupDate() throws {
-        try deleteSecret(forKey: iCloudBackupDateKey, synchronizable: true)
     }
 }
 

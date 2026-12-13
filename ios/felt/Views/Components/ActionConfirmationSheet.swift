@@ -1,7 +1,6 @@
 import SwiftUI
 
-/// The shared compact confirmation: Delete wallet, Replace this wallet, the
-/// iCloud backup switch.
+/// The shared compact confirmation: Delete wallet, Replace this wallet.
 struct ActionConfirmationSheet: View {
     let title: String
     let message: String

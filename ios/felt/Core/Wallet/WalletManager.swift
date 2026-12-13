@@ -365,6 +365,12 @@ final class WalletManager: ObservableObject {
 
     // MARK: - Wallet setup
 
+    /// True when onboarding generated a fresh seed that has not yet been sealed
+    /// or replaced by a restore.
+    var hasPendingCreatedWallet: Bool {
+        mnemonic != nil && defaults.bool(forKey: StorageKeys.createdDuringOnboarding)
+    }
+
     /// Create a new wallet with a fresh seed phrase.
     func createNewWallet() async throws {
         isLoading = true
@@ -435,19 +441,11 @@ final class WalletManager: ObservableObject {
         try keychainService.saveMnemonic(phrase)
         mnemonic = phrase
         OnboardingCompletionState.setCompleted(false, defaults: defaults)
+        if freshSeed {
+            defaults.set(true, forKey: StorageKeys.createdDuringOnboarding)
+        }
         try await openEngine(mnemonic: phrase, freshSeed: freshSeed)
         isRuntimeReady = true
-        // Never overwrite an existing iCloud Keychain seed when creating a new
-        // wallet or restoring a different one. Turn off the local flag while
-        // leaving any remote backup intact until the user opts in explicitly.
-        if iCloudBackupEnabled {
-            let backedUpSeed = try? keychainService.loadSynchronizableMnemonic()
-            let sameSeed = backedUpSeed.map { SeedPhrase.normalize($0) == phrase } ?? false
-            if freshSeed || !sameSeed {
-                defaults.set(false, forKey: StorageKeys.iCloudBackupEnabled)
-                objectWillChange.send()
-            }
-        }
     }
 
     private func installSeededWallet() async throws {
@@ -468,6 +466,7 @@ final class WalletManager: ObservableObject {
     }
 
     func completeOnboarding() {
+        defaults.removeObject(forKey: StorageKeys.createdDuringOnboarding)
         OnboardingCompletionState.setCompleted(true, defaults: defaults)
         needsOnboarding = false
         startSyncing()
@@ -489,11 +488,6 @@ final class WalletManager: ObservableObject {
         PaymentNotifier.shared.forgetAll()
         mnemonic = nil
         resetPublishedWallet()
-        // The iCloud backup survives a local deletion, so the wallet can be
-        // brought back from Restore Wallet. Clear the local toggle without
-        // removing the remote copy so creating a new wallet cannot overwrite it.
-        defaults.set(false, forKey: StorageKeys.iCloudBackupEnabled)
-        objectWillChange.send()
         needsOnboarding = true
         isInitialized = true
         isRuntimeReady = true

@@ -158,15 +158,29 @@ final class FakeEsploraServer {
 
     /// Makes the server show an unconfirmed transaction at the script it pays.
     func add(transaction bytes: Data, txid: String, paying script: Data, value: UInt64) {
+        add(transaction: bytes, txid: txid, outputs: [(script, value)], indexedAt: script)
+    }
+
+    /// Makes the server show an unconfirmed transaction with multiple outputs,
+    /// indexed under `indexedScript`.
+    func add(
+        transaction bytes: Data,
+        txid: String,
+        outputs: [(script: Data, value: UInt64)],
+        indexedAt indexedScript: Data
+    ) {
         let input = bytes.subdata(in: 5..<37).reversed().map { String(format: "%02x", $0) }.joined()
+        let vouts = outputs
+            .map { "{\"scriptpubkey\":\"\(Self.hex($0.script))\",\"value\":\($0.value)}" }
+            .joined(separator: ",")
         let json = """
             {"txid":"\(txid)","version":2,"locktime":0,\
             "vin":[{"txid":"\(input)","vout":0,"prevout":null,"scriptsig":"","scriptsig_asm":"",\
             "is_coinbase":false,"sequence":4294967295}],\
-            "vout":[{"scriptpubkey":"\(Self.hex(script))","value":\(value)}],\
+            "vout":[\(vouts)],\
             "size":\(bytes.count),"weight":\(bytes.count * 4),"fee":0,"status":{"confirmed":false}}
             """
-        let scriptHash = Self.hex(Data(SHA256.hash(data: script)))
+        let scriptHash = Self.hex(Data(SHA256.hash(data: indexedScript)))
         state.lock()
         transactions[scriptHash, default: []].append(json)
         state.unlock()

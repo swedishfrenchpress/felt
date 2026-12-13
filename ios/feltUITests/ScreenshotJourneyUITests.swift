@@ -24,10 +24,6 @@ final class ScreenshotJourneyUITests: UITestBase {
         saveScreenshot("10-onboarding-welcome")
 
         tapWhenReady(app.buttons["Restore Wallet"])
-        XCTAssertTrue(app.buttons["Use Seed Phrase"].waitForExistence(timeout: 10))
-        saveScreenshot("11-onboarding-restore-method")
-
-        tapWhenReady(app.buttons["Use Seed Phrase"])
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         focusTextField(field)
@@ -36,7 +32,7 @@ final class ScreenshotJourneyUITests: UITestBase {
         XCTAssertTrue(app.staticTexts["All 12 words verified."].waitForExistence(timeout: 5))
         saveScreenshot("13-onboarding-restore-seed-verified")
         tapWhenReady(app.buttons["onboarding-restore-continue"], timeout: 10)
-        XCTAssertTrue(app.staticTexts["Wallet restored."].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.staticTexts["Wallet restored"].waitForExistence(timeout: 20))
         saveScreenshot("14-onboarding-restored")
 
         // Start over for the Create path.

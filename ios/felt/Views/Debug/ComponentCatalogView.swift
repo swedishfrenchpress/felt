@@ -533,7 +533,7 @@ enum CatalogSamples {
                 WalletError.serverUnreachable.userFacingWalletMessage
             )
         default:
-            ("Couldn't connect to this server", "Not a Bitcoin address", "iCloud is unavailable.")
+            ("Couldn't connect to this server", "Not a Bitcoin address", "Couldn't reach the server.")
         }
     }
 

@@ -403,17 +403,18 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
     }
 
-    /// Backup offers the seed phrase, a restore and the optional iCloud copy.
-    func testBackupScreenListsSeedPhraseRestoreAndICloud() {
+    /// Backup offers the seed phrase, a restore and a rescan.
+    func testBackupScreenListsSeedPhraseRestoreAndRescan() {
         navigateToSettings()
         tapWhenReady(app.buttons["settings-backup"])
-        for title in ["Backup seed phrase", "Restore", "iCloud Backup", "Rescan wallet"] {
+        for title in ["Backup seed phrase", "Restore", "Rescan wallet"] {
             XCTAssertTrue(
                 app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
                     .waitForExistence(timeout: 5),
                 "\(title) should be offered"
             )
         }
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "iCloud Backup")).firstMatch.exists)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Recover a deposit")).firstMatch.exists)
     }
 

@@ -44,21 +44,10 @@ final class OnboardingChassisUITests: UITestBase {
             NSPredicate(format: "label BEGINSWITH 'Your bitcoin.'")
         ).firstMatch
         XCTAssertTrue(welcomeTitle.waitForExistence(timeout: 10), "Welcome should title itself")
-        let welcomeTitleTop = welcomeTitle.frame.minY
 
-        // Restore branch: method chooser, then seed input, then back out via
-        // the circular back buttons.
+        // Restore branch: seed input directly from Welcome, then back out via
+        // the circular back button.
         app.buttons["Restore Wallet"].tap()
-        assertBottomAnchored(app.buttons["Use Seed Phrase"], "restoreMethod")
-
-        let methodTitle = app.staticTexts["Restore wallet."]
-        XCTAssertTrue(methodTitle.waitForExistence(timeout: 10), "restoreMethod should title itself")
-        XCTAssertEqual(
-            welcomeTitleTop, methodTitle.frame.minY, accuracy: 1,
-            "Welcome's title should land on the same line as every other step's"
-        )
-
-        app.buttons["Use Seed Phrase"].tap()
         // Word-by-word entry focuses on arrival, so the keyboard coming up
         // unprompted is itself part of the contract — and it is what makes the
         // bottom-anchoring assertion measure against the keyboard here.
@@ -74,15 +63,8 @@ final class OnboardingChassisUITests: UITestBase {
             "restoreInput should offer the paste chip while nothing is entered"
         )
 
-        // Back is one hop, not two (product decision 2026-08-08): the seed
-        // step retreats to the method chooser, and the chooser to welcome.
         tapWhenReady(app.buttons["onboarding-back"], timeout: 10)
-        XCTAssertTrue(
-            app.buttons["Use Seed Phrase"].waitForExistence(timeout: 10),
-            "restoreInput back should return to the method chooser"
-        )
-        tapWhenReady(app.buttons["onboarding-back"], timeout: 10)
-        XCTAssertTrue(create.waitForExistence(timeout: 10), "restoreMethod back should return to welcome")
+        XCTAssertTrue(create.waitForExistence(timeout: 10), "restoreInput back should return to welcome")
 
         // Create branch: seed step (back button returns to welcome), then on
         // through acknowledge into the wallet.
@@ -213,7 +195,6 @@ final class OnboardingChassisUITests: UITestBase {
     /// wallet. The launch is offline, so the search ends at once with nothing.
     func testRestoreWithSeedPhraseLooksForBitcoinThenOpensTheWallet() {
         tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
-        tapWhenReady(app.buttons["Use Seed Phrase"], timeout: 10)
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         focusTextField(field)
@@ -223,26 +204,13 @@ final class OnboardingChassisUITests: UITestBase {
         tapWhenReady(app.buttons["onboarding-restore-continue"], timeout: 10)
 
         XCTAssertTrue(
-            app.staticTexts["Wallet restored."].waitForExistence(timeout: 20),
+            app.staticTexts["Wallet restored"].waitForExistence(timeout: 20),
             "The search should finish and say the wallet is restored"
         )
         XCTAssertTrue(app.staticTexts["No bitcoin found for this seed phrase."].exists)
         tapWhenReady(app.buttons["onboarding-open-wallet"], timeout: 10)
         waitForMainTab()
         waitForSelectedTab("Wallet")
-    }
-
-    /// With nothing in iCloud Keychain the restore says so and points at the
-    /// seed phrase instead of dead-ending.
-    func testRestoreFromICloudWithoutABackupOffersTheSeedPhrase() {
-        tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
-        tapWhenReady(app.buttons["Restore from iCloud"], timeout: 10)
-        XCTAssertTrue(app.staticTexts["No backup in iCloud."].waitForExistence(timeout: 20))
-        tapWhenReady(app.buttons["Use Seed Phrase Instead"], timeout: 10)
-        XCTAssertTrue(
-            app.buttons["onboarding-restore-continue"].waitForExistence(timeout: 10),
-            "The seed phrase is the way through when there is no backup"
-        )
     }
 
     /// The rail scrubs: press-and-hold, then drag runs through the words with
@@ -253,7 +221,6 @@ final class OnboardingChassisUITests: UITestBase {
     /// amount of tapping-only coverage would ever have caught.
     func testSeedRailScrubRunsThroughTheWords() throws {
         tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
-        tapWhenReady(app.buttons["Use Seed Phrase"], timeout: 10)
 
         let rail = app.otherElements["Seed word progress"]
         XCTAssertTrue(rail.waitForExistence(timeout: 10), "The rail should be one merged element")
@@ -293,7 +260,6 @@ final class OnboardingChassisUITests: UITestBase {
         app.launchEnvironment["UITEST_DISABLE_ANIMATIONS"] = "0"
         app.launch()
         tapWhenReady(app.buttons["Restore Wallet"], timeout: 30)
-        tapWhenReady(app.buttons["Use Seed Phrase"], timeout: 10)
         let field = app.textFields.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
         // This journey exercises verified-word scrubbing. Explicitly focus
