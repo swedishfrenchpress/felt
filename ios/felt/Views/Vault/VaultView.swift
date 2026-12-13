@@ -40,6 +40,9 @@ struct VaultView: View {
     /// The found-spend hold has finished and the search overlay may dismiss
     /// once broadcast leaves `.sending`.
     @State private var foundHoldDone = false
+    /// Finish arrived directly from dismissing `VaultSearchView`, so outer
+    /// `labelIn` carries its entrance without stacking a second fade/offset.
+    @State private var cameFromSearch = false
     /// Bitcoin was seen moving in while this screen was open, so its finish
     /// stays once it locks, until the screen is left.
     @State private var heldMoveIn = false
@@ -55,13 +58,13 @@ struct VaultView: View {
             Group {
                 if showsFinish {
                     finish
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
+                        .transition(finishTransition)
                 } else if !VaultFinishRules.hidesVaultBehindSearch(showsSearch: showsSearch, searchFound: search?.isFound == true) {
                     vault
                         .transition(.opacity)
                 }
             }
-                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival, value: showsFinish)
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.searchGiveBack, value: showsFinish)
                 // While the card grows, the rest of the vault steps back: a
                 // quick fade with a small lift, as the amount gives the card
                 // its room. It comes back the same way.
@@ -131,6 +134,7 @@ struct VaultView: View {
         .onDisappear {
             heldMoveIn = false
             foundHoldDone = false
+            cameFromSearch = false
         }
         .onAppear {
             if status.stage == .movingIn { heldMoveIn = true }
@@ -148,6 +152,7 @@ struct VaultView: View {
                 shownAt = Date()
                 revealsFound = false
                 foundHoldDone = false
+                cameFromSearch = false
             } else {
                 foundHoldDone = false
             }
@@ -375,12 +380,18 @@ struct VaultView: View {
         VaultFinishRules.reached(stage: status.stage, showsSearch: showsSearch, heldMoveIn: heldMoveIn)
     }
 
+    private var finishTransition: AnyTransition {
+        if cameFromSearch { return .identity }
+        return reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6))
+    }
+
     private func dismissSearchIfReady() {
         guard VaultFinishRules.dismissesSearch(
             showsSearch: showsSearch,
             foundHoldDone: foundHoldDone,
             stage: status.stage
         ) else { return }
+        cameFromSearch = status.stage == .movingOut || status.stage == .movedOut
         withAnimation(giveBack) { showsSearch = false }
     }
 

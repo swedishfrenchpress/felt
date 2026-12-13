@@ -229,9 +229,10 @@ struct BlockConfirmation: Equatable {
                     : time.map { "Protected by about \($0)." } ?? "Protected once it is in a block."
             case .protected:
                 title = "Protected"
-                if let height = vault.inHeight, let count = depth(height), count > 0 {
+                let count = vault.inHeight.flatMap { depth($0) }
+                scene = .guarding(blocks: count ?? 0)
+                if let height = vault.inHeight, let count, count > 0 {
                     detail = "Locked by hashes since block \(Self.height(height)), \(Self.blocksText(count)) ago. Only your 12 words can open it."
-                    if count >= Self.stripDepth { scene = .guarding(blocks: count) }
                 } else if let height = vault.inHeight {
                     detail = "Locked by hashes in block \(Self.height(height)). Only your 12 words can open it."
                 } else {

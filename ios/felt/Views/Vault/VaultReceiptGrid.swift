@@ -18,6 +18,9 @@ struct VaultReceiptGrid: View {
     let open: Bool
     /// Its block has come.
     let settled: Bool
+    /// Plays the row-by-row entrance on appear. Pass `false` for already-locked
+    /// status views (such as the Protected vault) that should open calm at rest.
+    var animateEntrance: Bool = true
 
     @State private var appeared: Date?
     /// When the block came while the receipt was open.
@@ -43,6 +46,12 @@ struct VaultReceiptGrid: View {
     static let settleLength: TimeInterval = CheckGrid.topUpLength
     static var length: TimeInterval {
         foundStart + Double(found.count - 1) * FeltMotion.blockCascade + cellLength
+    }
+
+    /// Exact entrance duration for the grid's direction: closed padlocks end on
+    /// row 7 without running the 9-cell found cascade clock.
+    static func entranceLength(open: Bool) -> TimeInterval {
+        open ? length : lead + 7 * rowStagger + cellLength
     }
 
     var body: some View {
@@ -81,14 +90,18 @@ struct VaultReceiptGrid: View {
             }
         }
         .frame(width: Self.size, height: Self.size)
-        .opacity(reduceMotion && !faded ? 0 : 1)
+        .opacity(reduceMotion && animateEntrance && !faded ? 0 : 1)
         .onAppear {
+            guard animateEntrance else {
+                faded = true
+                return
+            }
             guard !reduceMotion else {
                 withAnimation(FeltMotion.reducedFade) { faded = true }
                 return
             }
             appeared = Date()
-            runClock(for: Self.length + 0.1)
+            runClock(for: Self.entranceLength(open: open) + 0.1)
         }
         .onChange(of: settled) { _, isSettled in
             guard isSettled else { settledAt = nil; return }
@@ -113,7 +126,7 @@ struct VaultReceiptGrid: View {
 
     /// 0 to 1 for a cell that starts lighting this long after the receipt opened.
     private func progress(_ start: TimeInterval, at now: Date) -> Double {
-        guard !reduceMotion else { return 1 }
+        guard !reduceMotion, animateEntrance else { return 1 }
         // Before the first frame, nothing is lit yet.
         guard let appeared else { return 0 }
         let u = min(1, max(0, (now.timeIntervalSince(appeared) - start) / Self.cellLength))

@@ -57,8 +57,8 @@ fun cardLandedScreenshot() {
 
 /** The vault's scenes: moving in, protected, guarding, searching, back. */
 @PreviewTest
-@Preview(name = "card-vault", widthDp = 390, heightDp = 1300, showBackground = true)
-@Preview(name = "card-vault-dark", widthDp = 390, heightDp = 1301, uiMode = Configuration.UI_MODE_NIGHT_YES)
+@Preview(name = "card-vault", widthDp = 390, heightDp = 1460, showBackground = true)
+@Preview(name = "card-vault-dark", widthDp = 390, heightDp = 1461, uiMode = Configuration.UI_MODE_NIGHT_YES)
 @Composable
 fun cardVaultScreenshot() {
     BlocksFrame {

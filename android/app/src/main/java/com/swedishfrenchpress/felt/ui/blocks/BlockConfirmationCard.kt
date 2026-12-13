@@ -155,16 +155,20 @@ private fun BlockConfirmationContent(
             },
         verticalArrangement = Arrangement.spacedBy(if (compact) 16.dp else WordsGap),
     ) {
+        val visualHeight = when (model.scene) {
+            is BlockConfirmation.Scene.Guarding -> VaultReceiptGridSpec.SIZE_DP.dp
+            else -> BlockStripHeight(labelHeight)
+        }
         SceneSwitcher(
             model = model,
             reduceMotion = reduceMotion,
             modifier = Modifier
                 .fillMaxWidth()
-                .height(BlockStripHeight(labelHeight)),
+                .height(visualHeight),
         ) { shown ->
             when (shown.scene) {
                 BlockConfirmation.Scene.Strip -> BlockStrip(shown, labelHeight)
-                is BlockConfirmation.Scene.Guarding -> VaultGuardGrid(newestHeight)
+                is BlockConfirmation.Scene.Guarding -> VaultReceiptGrid(open = false, settled = true, animateEntrance = false)
                 BlockConfirmation.Scene.Settled -> BlockFace(BlockConfirmation.Kind.Yours, size = 72.dp)
                 // The grid that guarded the vault, its padlock now a check.
                 BlockConfirmation.Scene.Checked -> CheckGrid(level = 1.0, landed = true)

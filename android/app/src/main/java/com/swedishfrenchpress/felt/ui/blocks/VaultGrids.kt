@@ -644,7 +644,7 @@ fun VaultReceiptGrid(
             // Mounted already settled: no dim-to-bright step, and the full
             // padlock + found-secrets entrance runs without being cut short.
             appearedAt = System.nanoTime()
-            clock.run(VaultReceiptGridSpec.LENGTH + 0.1)
+            clock.run(VaultReceiptGridSpec.entranceLength(open) + 0.1)
             return@LaunchedEffect
         }
         if (!settled) {
@@ -656,7 +656,7 @@ fun VaultReceiptGrid(
         val now = System.nanoTime()
         settledAt = now
         val elapsedEntrance = appearedAt?.let { secondsBetween(it, now) } ?: Double.POSITIVE_INFINITY
-        val remainingEntrance = (VaultReceiptGridSpec.LENGTH - elapsedEntrance).coerceAtLeast(0.0)
+        val remainingEntrance = (VaultReceiptGridSpec.entranceLength(open) - elapsedEntrance).coerceAtLeast(0.0)
         clock.run(max(remainingEntrance, CheckGridSpec.TOP_UP_LENGTH) + 0.1)
     }
     val fade by androidx.compose.animation.core.animateFloatAsState(
@@ -724,6 +724,10 @@ internal object VaultReceiptGridSpec {
     const val FOUND_STAGGER = 0.045
     const val FOUND_START = LEAD + 8 * ROW_STAGGER
     val LENGTH: Double = FOUND_START + (FOUND.size - 1) * FOUND_STAGGER + CELL_LENGTH
+
+    /** Exact entrance duration: closed padlocks stop after row 7 instead of ticking through the 9-cell found cascade. */
+    fun entranceLength(open: Boolean): Double =
+        if (open) LENGTH else LEAD + 7 * ROW_STAGGER + CELL_LENGTH
 
     /** 0 to 1 for a cell that starts lighting [start] seconds after the grid came in. */
     fun progress(start: Double, since: Double?, still: Boolean): Double {
