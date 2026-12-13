@@ -13,7 +13,7 @@ enum class AppTheme(
     Blocks(
         rawValue = "blocks",
         title = "Blocks",
-        summary = "Glass blocks that fill as a payment waits, and the vault’s grid.",
+        summary = "Tick tock, next block…",
     ),
     Tulip(
         rawValue = "tulip",
