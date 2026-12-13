@@ -37,7 +37,9 @@ is shown with recordings from the app. No build step.
   CODES block in, and scan every code before it goes live. The Lightning
   code holds the address's LNURL, which more wallets read. In the Tulip
   theme the codes stay black on white, so cameras still read them.
-- `styles.css`: dark only, in the system font. Both pages use it.
+- `styles.css`: dark only, set in Allo Sharp (`ROND 0`, optical size auto,
+  `ss02`, self-hosted from `fonts/AlloVariable.woff2` under SIL OFL 1.1 in
+  `fonts/OFL.txt`). Every page uses it.
 - `tulip.js`: the Tulip theme's script, loaded by both pages.
 - `media/`: whole-screen recordings of the app cut from the highlights vault
   take (the highlights repo, project `felt`, made on the local test
