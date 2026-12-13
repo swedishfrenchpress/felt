@@ -585,6 +585,22 @@ final class SettingsUITests: UITestBase {
         XCTAssertFalse(app.buttons["Copy Recovery Phrase"].exists)
     }
 
+    func testCopyRecoveryPhraseShowsConfirmationToastOverBackupSheet() {
+        launchWithAuthentication("allow")
+        navigateToSettings()
+        tapWhenReady(app.buttons["Backup & Restore"])
+        tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup seed phrase")).firstMatch)
+        tapWhenReady(app.buttons["Reveal Recovery Phrase"])
+        let copyButton = app.buttons["Copy Recovery Phrase"]
+        XCTAssertTrue(copyButton.waitForExistence(timeout: 5))
+        tapWhenReady(copyButton)
+        XCTAssertTrue(
+            app.staticTexts["Copied recovery phrase"].waitForExistence(timeout: 5),
+            "Copying the revealed recovery phrase should show the confirmation toast"
+        )
+        saveScreenshot("backup-copied-toast")
+    }
+
     /// Donate sits at the bottom of Settings, offers every coin and Bitcoin
     /// rail from the donate page, copies the shown address, and exposes the
     /// subtle Stripe fiat link.

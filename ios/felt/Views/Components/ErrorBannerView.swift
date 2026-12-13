@@ -623,19 +623,24 @@ private final class ConfirmationToastPresenter: ObservableObject {
     }
 
     private func ensureOverlayWindow() {
-        guard let windowScene = UIApplication.shared.connectedScenes
-            .compactMap({ $0 as? UIWindowScene })
-            .first(where: { $0.activationState == .foregroundActive })
+        // Right after Face ID or a system sheet dismisses, the scene can still
+        // report `.foregroundInactive` for a moment; fall back to it so toasts
+        // triggered immediately after authentication are never dropped.
+        let scenes = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+        guard let windowScene = scenes.first(where: { $0.activationState == .foregroundActive })
+            ?? scenes.first(where: { $0.activationState == .foregroundInactive })
         else { return }
 
         if overlayWindow?.windowScene === windowScene {
+            overlayWindow?.isHidden = false
             return
         }
 
         overlayWindow?.isHidden = true
 
         let window = ConfirmationToastWindow(windowScene: windowScene)
-        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.normal.rawValue + 1)
+        window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.statusBar.rawValue - 1)
         window.backgroundColor = .clear
 
         let hostingController = UIHostingController(
@@ -644,6 +649,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         hostingController.view.backgroundColor = .clear
         window.rootViewController = hostingController
         window.isHidden = false
+        window.layoutIfNeeded()
         overlayWindow = window
     }
 }

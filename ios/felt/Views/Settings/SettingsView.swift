@@ -1112,12 +1112,13 @@ struct BackupView: View {
     }
 
     private func copyToClipboard() {
-        Task {
-            guard await AppLockManager.shared.authenticate(reason: "Copy your seed phrase") else { return }
-            let words = walletManager.getMnemonicWords().joined(separator: " ")
-            SeedPhrase.copyToClipboard(words)
-            HapticFeedback.notification(.success)
-            ConfirmationToast.show("Copied recovery phrase")
-        }
+        // Revealing already required authentication on this sheet, and leaving
+        // the foreground hides the words again, so copying does not re-prompt.
+        guard showWords else { return }
+        let words = walletManager.getMnemonicWords().joined(separator: " ")
+        guard !words.isEmpty else { return }
+        SeedPhrase.copyToClipboard(words)
+        HapticFeedback.notification(.success)
+        ConfirmationToast.show("Copied recovery phrase")
     }
 }
