@@ -24,7 +24,7 @@ final class SettingsUITests: UITestBase {
         navigateToSettings()
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
         for identifier in [
-            "settings-theme", "settings-currency", "settings-app-icon", "settings-notifications",
+            "settings-theme", "settings-currency", "settings-app-icon", "settings-notifications", "settings-licenses",
             "settings-backup", "settings-app-lock",
             "settings-server", "settings-network", "settings-delete-wallet",
         ] {
@@ -36,6 +36,21 @@ final class SettingsUITests: UITestBase {
         for gone in ["Contactless", "Lightning", "Locked Ecash", "Nostr", "Privacy", "Learn about Cashu"] {
             XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on-chain wallet")
         }
+    }
+
+    /// Settings, Licenses shows felt's Apache 2.0 license, trademark notice, and
+    /// opens full license texts on tap.
+    func testLicensesScreenShowsApacheAndTrademarks() {
+        navigateToSettings()
+        XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
+
+        tapWhenReady(app.buttons["settings-licenses"])
+        XCTAssertTrue(screen("licenses-screen").waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["licenses-apache-2"].exists)
+        XCTAssertTrue(app.buttons["licenses-trademarks"].exists)
+
+        tapWhenReady(app.buttons["licenses-trademarks"])
+        XCTAssertTrue(screen("license-detail-screen").waitForExistence(timeout: 10))
     }
 
     /// The Network row moves the wallet to another chain: the address on

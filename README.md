@@ -248,7 +248,13 @@ Report vulnerabilities privately. See [SECURITY.md](SECURITY.md).
 
 ## License
 
-[MIT](LICENSE)
+The source code is licensed under the [Apache License 2.0](LICENSE). See
+[NOTICE](NOTICE) for copyright and third-party attributions.
+
+The **felt** and **felt wallet** names, logos, app icons, and related brand
+assets are **All Rights Reserved** and are not covered by the Apache License
+2.0. Forks and redistributions must use a distinct name and branding. See
+[TRADEMARKS.md](TRADEMARKS.md).
 
 The vault's design and paper are Espresso Systems'. Since 7 December 2026 their
 implementation and Lean proofs are MIT licensed; their paper and explorer are
