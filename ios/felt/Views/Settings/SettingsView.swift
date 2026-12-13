@@ -41,6 +41,9 @@ struct SettingsView: View {
                     ) {
                         showNotificationsSheet = true
                     }
+                    navRow("Licenses", icon: "doc.text", identifier: "settings-licenses") {
+                        LicensesView()
+                    }
                 }
 
                 sectionGroup(title: "Backup & Security") {
