@@ -1,21 +1,13 @@
 package com.swedishfrenchpress.felt.ui.components
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -38,10 +30,8 @@ import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
 import kotlin.math.roundToInt
 
-// Leading muted directional arrow on a soft circle. Glyph slightly larger
-// than half the 40dp circle for clearer direction without growing the pad.
+// Leading 36dp container for ledger and vault row icons (iOS `LedgerRowMetrics.iconSize`).
 internal val DirectionIconCircle = 36.dp
-private val DirectionIconSize = 18.dp
 
 data class TransactionRowModel(
     val transaction: WalletTransaction,
@@ -343,32 +333,21 @@ private class ShrunkToFit(private val placeable: Placeable, room: Int) {
 }
 
 /**
- * Muted directional arrow on a soft neutral circle (iOS TransactionIcon): down
- * for a payment in, up for one the wallet sent, to itself included.
+ * Muted directional arrow on felt's unified row container (iOS `TransactionIcon`):
+ * down for a payment in, up for one the wallet sent, to itself included.
  */
 @Composable
 internal fun DirectionIcon(incoming: Boolean, isTransfer: Boolean = false) {
     val (glyph, description) = when {
         // As on iOS, the up arrow: the wallet sent it. The title already
         // says "Sent to yourself"; the glyph adds nothing to hear.
-        isTransfer -> Icons.Filled.ArrowUpward to null
-        incoming -> Icons.Filled.ArrowDownward to "Incoming"
-        else -> Icons.Filled.ArrowUpward to "Outgoing"
+        isTransfer -> LedgerRowIconGlyph.Outgoing to null
+        incoming -> LedgerRowIconGlyph.Incoming to "Incoming"
+        else -> LedgerRowIconGlyph.Outgoing to "Outgoing"
     }
-    Box(
-        modifier = Modifier
-            .size(DirectionIconCircle)
-            .background(
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shape = CircleShape,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            imageVector = glyph,
-            contentDescription = description,
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(DirectionIconSize),
-        )
-    }
+    LedgerRowIcon(
+        glyph = glyph,
+        tone = LedgerRowIconTone.Quiet,
+        contentDescription = description,
+    )
 }

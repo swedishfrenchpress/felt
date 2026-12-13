@@ -126,10 +126,10 @@ components:
   transaction-icon:
     backgroundColor: "Color(.secondarySystemFill)"
     textColor: "{colors.secondary-text}"
-    rounded: "circle"
-    iconSymbol: "arrow.down (incoming) / arrow.up (outgoing)"
-    iconSize: "16px"
-    note: "Leading 36x36 history-row glyph (TransactionIcon). Pure directional arrow, always muted; direction is the arrow's orientation, never colour. The primary amount carries state: green +amount for completed incoming, unsigned .primary for completed outgoing, .secondary for pending/expired. Carve-out: supersedes the prior kind-glyph + corner directional badge model."
+    rounded: "28% continuous cell (Blocks) / stemless bud (Tulip)"
+    iconSymbol: "arrow.down / arrow.up / lock / lock.open"
+    iconSize: "15-16px (Blocks) / 12.5-13px (Tulip)"
+    note: "Leading 36x36 row glyph (LedgerRowIcon, wrapped by TransactionIcon, VaultMoveIcon, EmptyVaultMark). Unified container down the entire left rail: 28% continuous rounded square in Blocks (Quiet Cells) and stemless bud in Tulip (Quiet Buds). All historical activity rows stay flat and muted on secondarySystemFill; solid inverted ink is reserved strictly for the live protected Quantum vault row."
   row-inspector-editable:
     backgroundColor: "transparent"
     textColor: "{colors.primary-text}"
@@ -1193,18 +1193,36 @@ of their glass; they stay native.
 The canonical list pattern. Defined in
 `ios/CashuWallet/Views/History/HistoryView.swift`.
 
-- **Leading**: a single directional arrow on a soft neutral circle, via
-  `TransactionIcon` — `arrow.down` for incoming, `arrow.up` for outgoing,
-  16pt `.medium`, `Color.secondary` on a 36×36 `Color(.secondarySystemFill)`
-  circle that reads cleanly against either canvas. The arrow is **always
-  muted**: direction is carried by the arrow's orientation, never by colour.
-  State colour lives only on the trailing amount (see the One Green Rule).
-  Payment method (ecash / Lightning / on-chain) is no longer drawn here — it
-  is named in the title text.
-  *Carve-out (felt-influenced):* this replaces the earlier kind-glyph +
-  corner directional badge model. Rationale: a single quiet arrow is more
-  aligned with the "System Utility" North Star and removes redundant colour
-  (the amount already signals direction and confirmation).
+- **Leading**: one unified 36×36 row icon (`LedgerRowIcon`, wrapped by
+  `TransactionIcon`, `VaultMoveIcon`, and `EmptyVaultMark`) across Home,
+  History, and the Wallet tab's vault row *(amended 2026-12-13: retired the
+  circles on payment rows and the miniature shaded `BlockFace` tiles on vault
+  rows so every row shares one silhouette, one glyph stroke weight, and one
+  calm contrast level)*.
+  - **Container**: in the Blocks theme, a flat 36×36 continuous rounded square
+    with corners at 28% (`10 pt`, matching `SignetMark`, QR modules, and
+    `SealCellGrid` — Quiet Cells). In the Tulip theme, a 36×36 stemless tulip
+    bud (`Tulip.RowBud` — Quiet Buds).
+  - **Historical activity rows**: always flat `Color(.secondarySystemFill)` with
+    a muted `.secondary` `.medium` SF Symbol — `arrow.down` for incoming,
+    `arrow.up` for outgoing, `lock` for moved into vault, and `lock.open` for
+    moved out of vault (16 pt arrows / 15 pt locks in Blocks; 13 pt arrows /
+    12.5 pt locks in Tulip, optically centred in the bud). Past rows never wear
+    inverted ink, gradients, bevels, or drop shadows; state colour lives only on
+    the trailing amount (see the One Green Rule).
+  - **Live vault row (`VaultRow`)**: shares the same 36×36 container shape.
+    Empty uses the quiet surface and `lock.open`; moving in or out uses the
+    quiet surface with a flat rising fill clipped to the container (16% primary
+    ink in Blocks, 32% `Tulip.petal` in Tulip) behind `lock` or `lock.open`;
+    solid inverted ink (`Color.primary` fill with `Color(.systemBackground)`
+    `lock.fill`) is reserved strictly for the live `Protected` / `Opening`
+    vault state.
+  - **Android**: the same unified `LedgerRowIcon` (`ui/components/LedgerRowIcon.kt`,
+    wrapped by `DirectionIcon`, `VaultMoveIcon`, `EmptyVaultMark`, and
+    `VaultRow`) with `RoundedCornerShape(size * 0.28f)` in Blocks and
+    `Tulip.RowBudShape` in Tulip, `surfaceContainerHigh` + outlined Material
+    glyphs on quiet rows, and `onSurface` + filled `Lock` on the live
+    protected vault row.
 - **Title**: left-aligned, `.body.weight(.medium)`, single line. **Kind-first,
   capitalized kind, lowercase verb** across all six cases — "Ecash received",
   "Ecash sent", "Lightning received", "Lightning paid", "Bitcoin received",
@@ -1758,9 +1776,9 @@ green and inverted-ink blocks, read the tulip stages here instead:
   sent" screen showed the waiting glass block, a fifth full, where the 64pt
   green check stood (*amended 2026-12-06: it now shows the check grid,
   below*); and the vault's row on the Wallet tab
-  shows the vault's own block in small (glass filling while bitcoin moves,
-  the locked vault block while protected, and when empty an empty glass block
-  with an open lock). The empty vault screen's mark is the padlock grid, open
+  used to show the vault's own block in small *(amended 2026-12-13: unified
+  with activity rows in `LedgerRowIcon` — Quiet Cells in Blocks, Quiet Buds in
+  Tulip, with inverted ink kept strictly for a live protected vault)*. The empty vault screen's mark is the padlock grid, open
   (`PadlockGrid`): the same 79 cells that close into the guarding grid once
   bitcoin is protected, the user's pick from four directions; it replaced the
   chrome padlock there. Left alone on purpose: History rows' direction
@@ -2232,11 +2250,13 @@ under History Rows: money moving between your own places.
 - **Rows.** Titled **Moved into vault** and **Moved out of vault** (**Moving
   into vault** and **Moving out of vault** while a block is awaited), one source
   for the row, the receipt and History's search:
-  `WalletTransaction.displayTitle(vaultMove:)`. The mark is the vault's, not an
-  arrow: the locked vault block for a move in, the empty vault block for a move
-  out, the same marks the vault row above wears (`VaultMoveIcon`,
-  `EmptyVaultMark`). The amount carries no sign and is never green; pending is
-  the muted amount, as on any row.
+  `WalletTransaction.displayTitle(vaultMove:)`. The mark is a padlock in the
+  unified row container (`LedgerRowIcon`, wrapped by `VaultMoveIcon`): `lock`
+  for a move in and `lock.open` for a move out, always on the quiet
+  `secondarySystemFill` surface *(amended 2026-12-13: historical move-in rows
+  no longer wear the bright inverted-ink vault block, keeping inverted ink
+  exclusively for the live protected vault row above)*. The amount carries no
+  sign and is never green; pending is the muted amount, as on any row.
 - **No arrival.** A move back plays no "+N" beat, no received haptic, no
   "Received" announcement and no "Payment coming in" notification.
 - **Receipt picture.** In place of the block card, the vault's padlock grid

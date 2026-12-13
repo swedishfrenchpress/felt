@@ -690,6 +690,31 @@ enum Tulip {
         func path(in rect: CGRect) -> Path { scaled(rect, budPath) }
     }
 
+    /// Stemless tulip bud sized for 36pt ledger and vault row icons: the same
+    /// three-point crown and rounded base as `Bud`, widened slightly so row
+    /// symbols sit comfortably inside without a stem.
+    struct RowBud: Shape {
+        private static let box: CGFloat = 36
+
+        func path(in rect: CGRect) -> Path {
+            var p = Path()
+            p.move(to: CGPoint(x: 5.5, y: 7.5))
+            p.addCurve(to: CGPoint(x: 18, y: 33.5), control1: CGPoint(x: 4.2, y: 24.5), control2: CGPoint(x: 9.8, y: 33.5))
+            p.addCurve(to: CGPoint(x: 30.5, y: 7.5), control1: CGPoint(x: 26.2, y: 33.5), control2: CGPoint(x: 31.8, y: 24.5))
+            p.addLine(to: CGPoint(x: 24.5, y: 13.8))
+            p.addLine(to: CGPoint(x: 18, y: 3.2))
+            p.addLine(to: CGPoint(x: 11.5, y: 13.8))
+            p.closeSubpath()
+            let s = min(rect.width, rect.height) / Self.box
+            return p.applying(
+                CGAffineTransform(
+                    translationX: rect.midX - Self.box / 2 * s,
+                    y: rect.midY - Self.box / 2 * s
+                ).scaledBy(x: s, y: s)
+            )
+        }
+    }
+
     struct Stem: Shape {
         let top: CGFloat
         func path(in rect: CGRect) -> Path {

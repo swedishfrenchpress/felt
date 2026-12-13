@@ -106,4 +106,26 @@ final class VaultRowTests: XCTestCase {
             }
         }
     }
+
+    func testLedgerRowIconSymbolsDistinguishQuietAndLiveProtectedStates() {
+        XCTAssertEqual(LedgerRowIcon(glyph: .incoming).symbolName, "arrow.down")
+        XCTAssertEqual(LedgerRowIcon(glyph: .outgoing).symbolName, "arrow.up")
+        XCTAssertEqual(LedgerRowIcon(glyph: .locked).symbolName, "lock")
+        XCTAssertEqual(LedgerRowIcon(glyph: .unlocked).symbolName, "lock.open")
+        XCTAssertEqual(LedgerRowIcon(glyph: .locked, tone: .filling(0.5)).symbolName, "lock")
+        XCTAssertEqual(LedgerRowIcon(glyph: .locked, tone: .liveProtected).symbolName, "lock.fill")
+        XCTAssertEqual(TransactionIcon(direction: .incoming).symbolName, "arrow.down")
+        XCTAssertEqual(TransactionIcon(direction: .outgoing).symbolName, "arrow.up")
+    }
+
+    func testTulipRowBudFitsSymmetricallyInsideRowIconBox() {
+        let rect = CGRect(x: 0, y: 0, width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
+        let bounds = Tulip.RowBud().path(in: rect).boundingRect
+        XCTAssertFalse(bounds.isEmpty)
+        XCTAssertGreaterThanOrEqual(bounds.minX, rect.minX)
+        XCTAssertLessThanOrEqual(bounds.maxX, rect.maxX)
+        XCTAssertGreaterThanOrEqual(bounds.minY, rect.minY)
+        XCTAssertLessThanOrEqual(bounds.maxY, rect.maxY)
+        XCTAssertEqual(bounds.midX, rect.midX, accuracy: 0.25)
+    }
 }
