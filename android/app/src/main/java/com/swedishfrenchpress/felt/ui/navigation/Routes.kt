@@ -29,6 +29,7 @@ object Routes {
     const val SETTINGS_RESCAN = "settings/backup-restore/rescan"
     const val SETTINGS_SERVER = "settings/server"
     const val SETTINGS_LICENSES = "settings/licenses"
+    const val SETTINGS_DONATE = "settings/donate"
 
     /** Tabs in display order: Receive, Wallet, Send. */
     val TopTabs: List<TopTab> = listOf(

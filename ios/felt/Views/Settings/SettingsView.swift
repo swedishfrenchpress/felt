@@ -81,6 +81,12 @@ struct SettingsView: View {
                     .accessibilityIdentifier("settings-delete-wallet")
                 }
 
+                sectionGroup(title: "Support") {
+                    navRow("Donate", icon: "heart", identifier: "settings-donate") {
+                        DonateView()
+                    }
+                }
+
                 Text(versionFooter)
                     .font(.caption2)
                     .foregroundStyle(.tertiary)

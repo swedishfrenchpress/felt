@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.IosShare
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -66,13 +67,17 @@ fun QrCard(
     loading: Boolean = false,
     /** What a tap or the menu's Copy puts on the clipboard; [content] by default. */
     copyText: String = content,
+    /** What the menu's Share sends; [content] by default. */
+    shareText: String = content,
     shareSubject: String = "Bitcoin address",
     confirmationMessage: String = "Copied",
+    contentDescriptionLabel: String = "QR code. Long press for copy and share options.",
     /**
      * What a tap or the menu's Copy does, in place of copying [copyText] with
      * the usual confirmation: the Receive tab reads the address instead.
      */
     onCopy: (() -> Unit)? = null,
+    onDownload: (() -> Unit)? = null,
     /** Seconds into a copy reading while one runs (QRCodeView). */
     readingElapsed: () -> Double? = { null },
     readingGroups: Int = 0,
@@ -106,7 +111,7 @@ fun QrCard(
                     contentDescription = if (loading) {
                         "Updating QR code"
                     } else {
-                        "QR code. Long press for copy and share options."
+                        contentDescriptionLabel
                     }
                 }
                 .combinedClickable(
@@ -168,9 +173,19 @@ fun QrCard(
                 leadingIcon = { Icon(Icons.Outlined.IosShare, contentDescription = null) },
                 onClick = {
                     menuOpen = false
-                    context.shareText(content, shareSubject)
+                    context.shareText(shareText, shareSubject)
                 },
             )
+            if (onDownload != null) {
+                DropdownMenuItem(
+                    text = { Text("Download QR") },
+                    leadingIcon = { Icon(Icons.Outlined.Download, contentDescription = null) },
+                    onClick = {
+                        menuOpen = false
+                        onDownload()
+                    },
+                )
+            }
         }
     }
 }
