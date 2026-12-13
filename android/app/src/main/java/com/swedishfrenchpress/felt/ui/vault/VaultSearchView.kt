@@ -20,6 +20,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +35,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
@@ -74,6 +76,7 @@ import com.swedishfrenchpress.felt.ui.blocks.blockInk
 import com.swedishfrenchpress.felt.ui.blocks.drawThemeOpenCell
 import com.swedishfrenchpress.felt.ui.blocks.foundColor
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
+import com.swedishfrenchpress.felt.ui.components.SectionHeader
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.FeltTheme
@@ -93,12 +96,12 @@ import kotlin.math.roundToInt
  * level. Nothing counts down. When the spend is found the nine light one by
  * one, the words become "Found it", and the card gives the screen back.
  *
- * The cores and the 256-square ledger are for nerds: laid out under the words
- * from the start but hidden until Details for nerds is on, so turning it on
- * mid-search moves nothing but transforms and opacity. The grid and the words
- * rise together and the boards fade up into the room they leave; turned off,
- * the boards fade first and then everything settles back. Everything on it is
- * the search's own count, from VaultKit.
+ * The cores, the 256-square ledger and the plain-word explanation sit behind
+ * What's happening: turning it on mounts them, raises the grid and words
+ * together, and fades the boards and explanation up into the room they leave.
+ * Turned off, they fade first, the grid settles back, and the scroll room is
+ * released once the fade finishes. Everything on it is the search's own count,
+ * from VaultKit.
  *
  * The twin of iOS `VaultSearchView`.
  */
@@ -110,7 +113,7 @@ fun VaultSearchView(
      * finished growing, so the moment it is found is never half seen.
      */
     revealsFound: Boolean = true,
-    /** Details for nerds: the cores, and the ledger at Level 80, under the words. */
+    /** What's happening: the cores, the ledger at Level 80, and plain-word context under the words. */
     nerdOn: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -139,33 +142,46 @@ fun VaultSearchView(
         label = "vault-search-words-in",
     )
 
-    // Nerd mode's two steps, kept apart so the boards never fade while the
-    // grid is still moving the other way.
+    // What's happening's two steps, kept apart so the boards never fade while the
+    // grid is still moving the other way. Keep `boardsAlphaState` un-delegated so
+    // it is read only in draw-phase lambdas, `derivedStateOf`, and `LaunchedEffect`
+    // (zero per-frame recompositions during active hashing).
     var raised by remember { mutableStateOf(nerdOn) }
     var boardsShown by remember { mutableStateOf(nerdOn) }
+    var boardsDelayed by remember { mutableStateOf(!nerdOn) }
+    val latestNerdOn by rememberUpdatedState(nerdOn)
     val raise by animateFloatAsState(
         targetValue = if (raised) 1f else 0f,
         // Reduce Motion: no movement, the grid and words take their place at once.
         animationSpec = if (reduceMotion) snap() else FeltMotion.nerdRaise(),
         label = "vault-search-raise",
     )
-    val boardsAlpha by animateFloatAsState(
+    val boardsAlphaState = animateFloatAsState(
         targetValue = if (boardsShown) 1f else 0f,
         animationSpec = when {
             reduceMotion -> FeltMotion.reducedFade()
-            boardsShown -> FeltMotion.nerdBoardsIn()
+            boardsShown -> FeltMotion.nerdBoardsIn(delayed = boardsDelayed)
             else -> FeltMotion.nerdOut()
         },
         label = "vault-search-boards",
     )
-    val latestBoardsAlpha by rememberUpdatedState(boardsAlpha)
+    val showBoards by remember {
+        derivedStateOf { latestNerdOn || boardsAlphaState.value > 0.001f }
+    }
     LaunchedEffect(nerdOn) {
         if (nerdOn) {
+            // Only wait for the grid's lead-in when opening from hidden;
+            // reversing a close mid-fade retargets immediately.
+            boardsDelayed = boardsAlphaState.value <= 0.001f
             raised = true
             boardsShown = true
         } else {
             boardsShown = false
-            if (!reduceMotion && latestBoardsAlpha > 0.05f) delay(80)
+            if (reduceMotion) {
+                if (boardsAlphaState.value > 0.001f) delay(200)
+            } else if (boardsAlphaState.value > 0.05f) {
+                delay(100)
+            }
             raised = false
         }
     }
@@ -236,9 +252,10 @@ fun VaultSearchView(
                 )
             }
 
-            // The rise is drawn, not laid out: trim height once on toggle
-            // (never per animation frame), while translationY animates on the GPU.
-            val trimPx = if (raised) liftPx.roundToInt() else 0
+            // The rise is drawn, not laid out: trim height in lockstep with
+            // `showBoards` so closing does a single layout release after the
+            // fade finishes, while translationY animates on the GPU.
+            val trimPx = if (showBoards) liftPx.roundToInt() else 0
             Column(
                 Modifier
                     .layout { measurable, constraints ->
@@ -263,29 +280,39 @@ fun VaultSearchView(
                         },
                 )
 
-                Column(
-                    modifier = Modifier
-                        .padding(top = FeltTheme.spacing.section)
-                        .graphicsLayer {
-                            alpha = boardsAlpha
-                            translationY = if (reduceMotion) 0f else boardsRisePx * (1f - boardsAlpha)
-                        }
-                        .clearAndSetSemantics { },
-                ) {
-                    VaultTwoTierBoard(
-                        board = board,
-                        revealsFound = revealsFound,
-                        isDrawn = { boardsAlpha > 0.001f },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Text(
-                        text = "Each square above is ${BlockConfirmation.millionsText((board.expectedTries / 256.0).toLong())} tries (256 squares for the average). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
-                        style = FeltTheme.type.metadata,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (showBoards) {
+                    Column(
                         modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = FeltTheme.spacing.default),
-                    )
+                            .padding(top = FeltTheme.spacing.section)
+                            .graphicsLayer {
+                                val currentAlpha = boardsAlphaState.value
+                                alpha = currentAlpha
+                                translationY = if (reduceMotion) 0f else boardsRisePx * (1f - currentAlpha)
+                            }
+                            .then(if (!boardsShown) Modifier.clearAndSetSemantics { } else Modifier),
+                    ) {
+                        VaultTwoTierBoard(
+                            board = board,
+                            revealsFound = revealsFound,
+                            isDrawn = { boardsAlphaState.value > 0.001f },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clearAndSetSemantics { },
+                        )
+                        Text(
+                            text = "Each square above is ${BlockConfirmation.millionsText((board.expectedTries / 256.0).toLong())} tries (256 squares for the average). ${board.lanes.size} ${if (board.lanes.size == 1) "core feeds" else "cores feed"} it below.",
+                            style = FeltTheme.type.metadata,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = FeltTheme.spacing.default),
+                        )
+                        SearchExplainer(
+                            expectedTries = board.expectedTries,
+                            coreCount = board.lanes.size,
+                            modifier = Modifier.padding(top = 28.dp),
+                        )
+                    }
                 }
             }
         }
@@ -298,6 +325,33 @@ private const val GROWN_RAISED_SCALE = 0.6f
 /** The size and place of the vault card's own grid, so the grid grows out of it. */
 private const val GROWN_START_SCALE = 116f / 264f
 private val GROWN_START_OFFSET = 140.dp
+
+/**
+ * Static plain-word context under the live search boards (twin of iOS
+ * `SearchExplainer`). Takes primitive inputs so 10 Hz search ticks skip
+ * recomposing the prose rows.
+ */
+@Composable
+private fun SearchExplainer(
+    expectedTries: Double,
+    coreCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val facts = remember(expectedTries, coreCount) {
+        VaultExplainer.searchFacts(expectedTries = expectedTries, coreCount = coreCount)
+    }
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(UiTestTags.VaultSearchExplainer),
+    ) {
+        SectionHeader(
+            text = "What's happening",
+            contentPadding = PaddingValues(top = 0.dp, bottom = 18.dp),
+        )
+        VaultFactList(facts = facts)
+    }
+}
 
 /**
  * The count, the speed and the average; "Found it" and what it took once

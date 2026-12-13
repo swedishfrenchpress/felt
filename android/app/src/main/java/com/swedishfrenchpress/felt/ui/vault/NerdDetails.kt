@@ -156,7 +156,11 @@ private val ScrambleDelays = listOf(20, 70, 0, 50, 30, 80, 10, 60, 40)
  * Turned on, the nine scramble and settle in the found colour.
  */
 @Composable
-internal fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
+internal fun NerdSwitch(
+    isOn: Boolean,
+    onChange: (Boolean) -> Unit,
+    title: String = "Details for nerds",
+) {
     val theme = FeltTheme.feltTheme
     val tones = rememberBlockTones()
     val found = theme.foundColor(tones)
@@ -239,7 +243,7 @@ internal fun NerdSwitch(isOn: Boolean, onChange: (Boolean) -> Unit) {
             }
         }
         Text(
-            text = "Details for nerds",
+            text = title,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
             color = ink,
         )

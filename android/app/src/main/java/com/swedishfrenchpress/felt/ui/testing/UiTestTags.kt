@@ -52,6 +52,7 @@ object UiTestTags {
     const val VaultCancel = "felt.vault.cancel"
     const val VaultDone = "felt.vault.done"
     const val VaultSearch = "felt.vault.search"
+    const val VaultSearchExplainer = "felt.vault.search.explainer"
 
     const val ReceiveScreen = "felt.screen.receive"
     const val ReceiveNewAddress = "felt.receive.new-address"

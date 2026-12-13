@@ -169,6 +169,43 @@ object VaultExplainer {
         }
     }
 
+    /**
+     * Plain-word context shown underneath the two live search boards while
+     * opening the vault.
+     */
+    fun searchFacts(expectedTries: Double, coreCount: Int): List<VaultFact> {
+        val tries = triesText(expectedTries)
+        val cores = maxOf(1, coreCount)
+        val coresTitle = if (cores == 1) "1 core working" else "$cores cores working together"
+        val coresDetail = if (cores == 1) {
+            "The row in the lower grid is your phone's processor core working through batches of tries and feeding completed work into the ledger above."
+        } else {
+            "Each row in the lower grid is one processor core on your phone working through its own batch of tries in parallel, feeding completed work into the ledger above."
+        }
+        return listOf(
+            VaultFact(
+                mark = VaultFact.Mark.Search,
+                title = "Your phone is searching",
+                detail = "To unlock the vault, your phone needs a transaction that nine of the vault's 79 secrets fit. It changes a counter inside the transaction, which changes nothing about where the bitcoin goes, and tests each try until one matches.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Grid,
+                title = "The 256-square ledger",
+                detail = "Every try has the same odds, so there is no fixed finish line. The grid tracks how far you are through an average search ($tries tries), and starts a brighter pass if it goes past 256. Some searches take a few times longer; that is luck, not a fault.",
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Cpu,
+                title = coresTitle,
+                detail = coresDetail,
+            ),
+            VaultFact(
+                mark = VaultFact.Mark.Hand,
+                title = "Nothing has been sent yet",
+                detail = "Your bitcoin stays locked in the vault until a match is found, then felt sends the transaction back to your wallet. Pause is safe. Your progress is saved so you can pick up right here later.",
+            ),
+        )
+    }
+
     /** "about 14 million", "about 3.7 billion". */
     fun triesText(tries: Double): String {
         if (tries >= 1_000_000_000) return "about ${oneDecimalAtMost(tries / 1_000_000_000)} billion"

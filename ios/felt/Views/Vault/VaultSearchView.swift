@@ -7,11 +7,11 @@ import VaultKit
 /// level. Nothing counts down. When the spend is found the nine light one by
 /// one, the words become "Found it", and the card gives the screen back.
 ///
-/// The cores and the 256-square ledger are for nerds: they are laid out under
-/// the words from the start but stay hidden until Details for nerds is on, so
-/// turning it on mid-search moves nothing but transforms and opacity. The grid
-/// and the words rise together and the boards fade up into the room they
-/// leave; turned off, the boards fade first and then everything settles back.
+/// The cores, the 256-square ledger and the plain-word explanation sit behind
+/// What's happening: turning it on mounts them without animating layout, raises
+/// the grid and words together, and fades the boards and explanation up into
+/// the room they leave. Turned off, they fade first, the grid settles back,
+/// and the scroll room is released once the fade finishes.
 /// Everything on it is the search's own count, from VaultKit.
 struct VaultSearchView: View {
     let board: VaultSearchBoard
@@ -28,8 +28,11 @@ struct VaultSearchView: View {
     /// Nerd mode's two steps, kept apart so the boards never fade while the
     /// grid is still moving the other way.
     @State private var raised = false
+    /// Keeps the boards and explanation mounted while shown or fading out so
+    /// the scroll view has no blank space below the words when turned off.
+    @State private var holdsBoards = false
     /// Tracks the scroll container's bottom inset outside any animation so
-    /// toggling Nerd mode never animates layout padding during active hashing.
+    /// toggling What's happening never animates layout padding during active hashing.
     @State private var bottomInsetTrimmed = false
     @State private var boardsShown = false
     @State private var nerdRun = 0
@@ -70,12 +73,14 @@ struct VaultSearchView: View {
                         .offset(y: grown ? 0 : 10)
                         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.labelIn, value: grown)
 
-                    boards
-                        .padding(.top, 24)
-                        .opacity(boardsShown ? 1 : 0)
-                        .offset(y: boardsShown || reduceMotion ? 0 : 8)
-                        .allowsHitTesting(boardsShown)
-                        .accessibilityHidden(!boardsShown)
+                    if holdsBoards {
+                        boards
+                            .padding(.top, 24)
+                            .opacity(boardsShown ? 1 : 0)
+                            .offset(y: boardsShown || reduceMotion ? 0 : 8)
+                            .allowsHitTesting(boardsShown)
+                            .accessibilityHidden(!boardsShown)
+                    }
                 }
                 .offset(y: raised ? -lift : 0)
             }
@@ -89,13 +94,14 @@ struct VaultSearchView: View {
         .scrollBounceBehavior(.basedOnSize)
         .accessibilityIdentifier("vault-search")
         .onAppear {
+            holdsBoards = nerdOn
             raised = nerdOn
             bottomInsetTrimmed = nerdOn
             boardsShown = nerdOn
             withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { grown = true }
         }
         .onChange(of: nerdOn) { _, on in turnNerd(on) }
-        .task(id: nerdRun) { await finishTurningOff() }
+        .task(id: nerdRun) { await finishNerdTransition() }
         .onChange(of: board.triesPerSecond, initial: true) { _, rate in
             guard shownRate == 0 || Date().timeIntervalSince(rateShownAt) >= 1 else { return }
             shownRate = rate
@@ -108,7 +114,7 @@ struct VaultSearchView: View {
         (grown || reduceMotion ? 1 : Self.startScale) * (raised ? Self.raisedScale : 1)
     }
 
-    // MARK: Nerd mode
+    // MARK: What's happening
 
     private func turnNerd(_ on: Bool) {
         var still = Transaction()
@@ -116,33 +122,81 @@ struct VaultSearchView: View {
         if reduceMotion {
             // No movement: the grid and words take their place at once, and
             // only the boards fade.
-            withTransaction(still) {
-                raised = on
-                bottomInsetTrimmed = on
+            if on {
+                nerdRun += 1
+                let wasMounted = holdsBoards
+                withTransaction(still) {
+                    holdsBoards = true
+                    raised = true
+                    bottomInsetTrimmed = true
+                }
+                if wasMounted {
+                    withAnimation(FeltMotion.reducedFade) { boardsShown = true }
+                }
+            } else {
+                withAnimation(FeltMotion.reducedFade) { boardsShown = false }
+                nerdRun += 1
             }
-            withAnimation(FeltMotion.reducedFade) { boardsShown = on }
             return
         }
         if on {
             nerdRun += 1
-            withTransaction(still) { bottomInsetTrimmed = true }
+            let wasMounted = holdsBoards
+            withTransaction(still) {
+                holdsBoards = true
+                bottomInsetTrimmed = true
+            }
             withAnimation(FeltMotion.nerdRaise) { raised = true }
-            withAnimation(FeltMotion.nerdBoardsIn) { boardsShown = true }
+            if wasMounted {
+                // Reversing a fade-out mid-flight: retarget immediately with no stall.
+                withAnimation(FeltMotion.nerdBoardsIn) { boardsShown = true }
+            }
         } else {
-            withAnimation(FeltMotion.labelOut) { boardsShown = false }
+            withAnimation(FeltMotion.nerdOut) { boardsShown = false }
             nerdRun += 1
         }
     }
 
-    /// Off: the grid settles back once the boards have faded.
-    private func finishTurningOff() async {
-        guard nerdRun > 0, !nerdOn, raised, !reduceMotion else { return }
-        try? await Task.sleep(for: .milliseconds(120))
+    /// Completes the two-step transition: on, fades the newly mounted boards
+    /// in after a single lead-in wait; off, settles the grid back once the
+    /// boards have mostly faded and then releases the scroll room without
+    /// animating layout.
+    private func finishNerdTransition() async {
+        guard nerdRun > 0 else { return }
+        if nerdOn {
+            guard !boardsShown else { return }
+            try? await Task.sleep(for: reduceMotion ? .milliseconds(16) : FeltMotion.nerdBoardsLeadIn)
+            guard !Task.isCancelled, nerdOn else { return }
+            withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.nerdBoardsIn) {
+                boardsShown = true
+            }
+            return
+        }
+        if reduceMotion {
+            guard holdsBoards || raised || bottomInsetTrimmed else { return }
+            try? await Task.sleep(for: .milliseconds(210))
+            guard !Task.isCancelled, !nerdOn else { return }
+            var still = Transaction()
+            still.disablesAnimations = true
+            withTransaction(still) {
+                holdsBoards = false
+                raised = false
+                bottomInsetTrimmed = false
+            }
+            return
+        }
+        guard holdsBoards || raised || bottomInsetTrimmed else { return }
+        try? await Task.sleep(for: .milliseconds(100))
+        guard !Task.isCancelled, !nerdOn else { return }
+        withAnimation(FeltMotion.nerdRaise) { raised = false }
+        try? await Task.sleep(for: .milliseconds(60))
         guard !Task.isCancelled, !nerdOn else { return }
         var still = Transaction()
         still.disablesAnimations = true
-        withTransaction(still) { bottomInsetTrimmed = false }
-        withAnimation(FeltMotion.nerdRaise) { raised = false }
+        withTransaction(still) {
+            holdsBoards = false
+            bottomInsetTrimmed = false
+        }
     }
 
     // MARK: Words
@@ -236,6 +290,9 @@ struct VaultSearchView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 12)
+            SearchExplainer(expectedTries: board.expectedTries, coreCount: board.lanes.count)
+                .equatable()
+                .padding(.top, 28)
         }
     }
 
@@ -281,6 +338,22 @@ struct VaultSearchView: View {
             ? clamped.formatted(.number.precision(.fractionLength(2)).locale(Locale(identifier: "en_US_POSIX")))
             : "\(Int(clamped.rounded()))"
         return long ? "\(number) seconds" : "\(number) s"
+    }
+}
+
+/// Static plain-word context under the live search boards. Conforms to
+/// `Equatable` so 10 Hz search updates skip re-diffing the prose rows.
+private struct SearchExplainer: View, Equatable {
+    let expectedTries: Double
+    let coreCount: Int
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            SectionHeader(title: "What's happening")
+                .padding(.bottom, 18)
+            VaultFactList(facts: VaultExplainer.searchFacts(expectedTries: expectedTries, coreCount: coreCount))
+        }
+        .accessibilityIdentifier("vault-search-explainer")
     }
 }
 

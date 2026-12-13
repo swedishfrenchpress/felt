@@ -37,12 +37,18 @@ enum FeltMotion {
     /// The vault search's grown card giving the screen back: the strong
     /// ease-out, quicker than it grew.
     static let searchGiveBack: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.28)
-    /// Details for nerds on the grown search: the grid and words rise or
+    /// What's happening on the grown search: the grid and words rise or
     /// settle on screen. A spring, so turning it back mid-way keeps its speed.
     static let nerdRaise: Animation = .smooth(duration: 0.26)
-    /// The two-tier search board fading up once the grid has started rising.
-    static let nerdBoardsIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.22).delay(0.08)
-    /// The Nerd switch arriving in the vault search bar once the card has grown.
+    /// Lead-in before newly mounted search boards fade up, so the mount frame
+    /// commits and the grid has started rising (60 ms + 200 ms = 260 ms total).
+    static let nerdBoardsLeadIn: Duration = .milliseconds(60)
+    /// The two-tier search board and explainer fading up on the strong ease-out.
+    /// No baked-in delay so interrupting a close mid-fade retargets immediately.
+    static let nerdBoardsIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.20)
+    /// The search boards and explainer leaving cleanly on the strong ease-out.
+    static let nerdOut: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.15)
+    /// The switch arriving in the vault search bar once the card has grown.
     static let nerdSwitchIn: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.20).delay(0.10)
     /// A bottom-bar CTA trading places with the next stage's button.
     static let actionSwap: Animation = .timingCurve(0.23, 1, 0.32, 1, duration: 0.18)

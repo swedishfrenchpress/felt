@@ -441,9 +441,9 @@ fun VaultView(
                         modifier = Modifier.testTag(UiTestTags.VaultNotice),
                     )
                 }
-                // Details for nerds, on the search itself: it stays put above
-                // the button, so the boards can be turned on mid-search. In
-                // once the card has mostly grown, out at once.
+                // What's happening, on the search itself: it stays put above
+                // the button, so the live boards and explanation can be turned on mid-search.
+                // In once the card has mostly grown, out at once.
                 val barDensity = LocalDensity.current
                 AnimatedVisibility(
                     visible = showsSearch,
@@ -462,7 +462,7 @@ fun VaultView(
                     },
                 ) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        NerdSwitch(isOn = nerdOn, onChange = setNerdOn)
+                        NerdSwitch(isOn = nerdOn, onChange = setNerdOn, title = "What's happening")
                     }
                 }
                 // One button gives way to the next cleanly, never a cut:
