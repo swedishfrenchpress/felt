@@ -196,7 +196,10 @@ fun BackupSeedSheet(
                     text = if (revealed) "Copy Recovery Phrase" else "Reveal Recovery Phrase",
                     onClick = {
                         if (revealed) {
-                            authenticate("Copy your seed phrase") {
+                            // Revealing already required authentication on this sheet,
+                            // and leaving the foreground clears the words again, so
+                            // copying does not re-prompt.
+                            if (revealedText.isNotBlank()) {
                                 // On this device only, marked sensitive, and
                                 // for a minute only.
                                 SeedPhraseClipboard.copy(context, revealedText)

@@ -1,8 +1,10 @@
 package com.swedishfrenchpress.felt.ui.journeys
 
+import android.content.ClipboardManager
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
 import com.swedishfrenchpress.felt.test.UiFailureArtifactsRule
 import com.swedishfrenchpress.felt.test.WalletJourneyRobot
 import com.swedishfrenchpress.felt.test.fixtures.*
@@ -61,6 +63,22 @@ class SecurityJourneyTest {
         compose.runOnIdle { allowAuthentication = true }
         robot.tapText("Reveal Recovery Phrase").awaitText("Copy Recovery Phrase")
         assertTrue(challenges.contains("Reveal your seed phrase"))
+        val challengesBeforeCopy = challenges.size
+        robot.tapText("Copy Recovery Phrase").awaitText("Copied recovery phrase")
+        assertEquals(
+            "Copying an already-revealed phrase must not prompt for authentication again",
+            challengesBeforeCopy,
+            challenges.size,
+        )
+        compose.runOnIdle {
+            val clipboard = InstrumentationRegistry.getInstrumentation().targetContext
+                .getSystemService(ClipboardManager::class.java)
+            val clip = clipboard?.primaryClip
+            assertEquals(FakeWalletEngine.TEST_MNEMONIC, clip?.getItemAt(0)?.text?.toString())
+            assertTrue(
+                clip?.description?.extras?.getBoolean("android.content.extra.IS_SENSITIVE") == true,
+            )
+        }
         robot.pressSystemBack().tapText("Backup seed phrase").awaitText("Reveal Recovery Phrase")
         robot.assertTextDoesNotExist("Copy Recovery Phrase")
     }
