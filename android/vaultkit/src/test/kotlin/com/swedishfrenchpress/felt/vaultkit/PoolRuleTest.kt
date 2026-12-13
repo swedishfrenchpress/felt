@@ -40,16 +40,15 @@ class PoolRuleTest {
     @Test
     fun expectedTriesAndBoundsAreTheDocumentsFigures() {
         assertEquals(15.79, log2(VaultLevel.LEVEL_64.expectedTries), 0.01)
-        assertEquals(23.79, log2(VaultLevel.LEVEL_72.expectedTries), 0.01)
         assertEquals(31.79, log2(VaultLevel.LEVEL_80.expectedTries), 0.01)
         assertEquals(64.09, VaultLevel.LEVEL_64.forgeryBits, 0.005)
-        assertEquals(72.09, VaultLevel.LEVEL_72.forgeryBits, 0.005)
         assertEquals(80.09, VaultLevel.LEVEL_80.forgeryBits, 0.005)
         assertEquals(120, VaultLevel.LEVEL_80.layout.fewestArrangements)
         assertEquals(50, VaultLevel.LEVEL_80.layout.witnessItemsBeforeScript)
-        assertEquals(VaultLevel.LEVEL_72, VaultLevel.of(72))
+        assertEquals(VaultLevel.LEVEL_80, VaultLevel.of(80))
+        assertNull(VaultLevel.of(72))
         assertNull(VaultLevel.of(88))
-        assertEquals(listOf(57, 59, 59, 59, 59, 59, 59, 59, 59), VaultLevel.LEVEL_72.layout.lengths)
+        assertEquals(listOf(56, 59, 59, 59, 59, 59, 59, 59, 59), VaultLevel.LEVEL_80.layout.lengths)
     }
 
     /**

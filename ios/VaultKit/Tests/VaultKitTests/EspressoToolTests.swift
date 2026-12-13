@@ -33,7 +33,7 @@ final class EspressoToolTests: XCTestCase {
     func testTheirToolSpendsAVaultKitVault() throws {
         let tools = try External.pqsbTools()
         _ = try External.verifier()
-        for (level, seed) in [(VaultLevel.level64, UInt8(31)), (.level72, 32)] {
+        for (level, seed) in [(VaultLevel.level64, UInt8(31)), (.level64, 32)] {
             let test = try SpendTests.makeCase(level: level, seed: seed)
             try External.withScratchFolder { folder in
                 let lockFile = folder.appendingPathComponent("LOCK.json")

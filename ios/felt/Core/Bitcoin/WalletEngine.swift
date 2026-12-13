@@ -622,6 +622,71 @@ actor WalletEngine {
         return nil
     }
 
+    /// Every P2WSH coin in the wallet's known transactions, keyed by its
+    /// 34-byte `scriptPubKey`, along with the transaction that spent it if the
+    /// wallet has seen one. Used by vault discovery so scanning past a gap
+    /// reads the wallet's history in one pass.
+    func p2wshCoins() throws -> [Data: ScriptCoin] {
+        let wallet = try requireWallet()
+        let known = wallet.transactions()
+        var candidates: [(script: Data, coin: ScriptCoin)] = []
+        for entry in known {
+            let outputs = entry.transaction.output()
+            var txid: String?
+            for (vout, output) in outputs.enumerated() {
+                let bytes = output.scriptPubkey.toBytes()
+                guard bytes.count == 34, bytes[0] == 0x00, bytes[1] == 0x20 else { continue }
+                let id = txid ?? entry.transaction.computeTxid().description
+                txid = id
+                candidates.append((
+                    script: Data(bytes),
+                    coin: ScriptCoin(
+                        txid: id, vout: UInt32(vout), amount: output.value.toSat(),
+                        isConfirmed: Self.isConfirmed(entry), spentBy: nil, isSpendConfirmed: false
+                    )
+                ))
+            }
+        }
+        guard !candidates.isEmpty else { return [:] }
+
+        struct Outpoint: Hashable {
+            let txid: String
+            let vout: UInt32
+        }
+        var spentBy: [Outpoint: (txid: String, isConfirmed: Bool)] = [:]
+        for entry in known {
+            let inputs = entry.transaction.input()
+            guard !inputs.isEmpty else { continue }
+            var spenderID: String?
+            let confirmed = Self.isConfirmed(entry)
+            for input in inputs {
+                let outpoint = Outpoint(
+                    txid: input.previousOutput.txid.description,
+                    vout: input.previousOutput.vout
+                )
+                if let existing = spentBy[outpoint], existing.isConfirmed || !confirmed {
+                    continue
+                }
+                let id = spenderID ?? entry.transaction.computeTxid().description
+                spenderID = id
+                spentBy[outpoint] = (id, confirmed)
+            }
+        }
+
+        var result: [Data: ScriptCoin] = [:]
+        result.reserveCapacity(candidates.count)
+        for item in candidates {
+            guard result[item.script] == nil else { continue }
+            var coin = item.coin
+            if let spend = spentBy[Outpoint(txid: coin.txid, vout: coin.vout)] {
+                coin.spentBy = spend.txid
+                coin.isSpendConfirmed = spend.isConfirmed
+            }
+            result[item.script] = coin
+        }
+        return result
+    }
+
     /// The size in virtual bytes of a transaction the wallet knows, to work
     /// out what it paid for each of them.
     func virtualSize(ofTransaction txid: String) throws -> UInt64? {

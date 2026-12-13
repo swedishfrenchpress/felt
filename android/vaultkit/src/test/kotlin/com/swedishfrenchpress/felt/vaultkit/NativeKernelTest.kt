@@ -112,7 +112,7 @@ class NativeKernelTest {
         }
     }
 
-    /** Whole searches on the native kernel end on the iPhone engine's bytes: every level 64 and level 72 request. */
+    /** Whole searches on the native kernel end on the iPhone engine's bytes: every level 64 request. */
     @Test
     fun searchesOnTheNativeKernelGiveTheIPhoneEnginesSpends() {
         for (fixture in SwiftSpend.all().filter { it.level != VaultLevel.LEVEL_80 }) {

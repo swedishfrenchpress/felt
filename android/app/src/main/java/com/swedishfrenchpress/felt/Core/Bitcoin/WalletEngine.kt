@@ -126,6 +126,14 @@ interface WalletEngine {
     suspend fun coinPaying(script: ByteArray): ScriptCoin?
 
     /**
+     * Every P2WSH coin in the wallet's known transactions, keyed by its
+     * lowercase hex 34-byte `scriptPubKey`, along with the transaction that
+     * spent it if the wallet has seen one. Used by vault discovery so scanning
+     * past a gap reads the wallet's history in one pass.
+     */
+    suspend fun p2wshCoins(): Map<String, ScriptCoin>
+
+    /**
      * The size in virtual bytes of a transaction the wallet knows, to work
      * out what it paid for each of them. Null for one it does not know.
      */

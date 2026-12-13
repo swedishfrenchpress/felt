@@ -620,6 +620,60 @@ class BdkWalletEngine(
         null
     }
 
+    override suspend fun p2wshCoins(): Map<String, ScriptCoin> = onLane {
+        val known = requireSession().wallet.transactions()
+        val candidates = ArrayList<Pair<String, ScriptCoin>>()
+        for (entry in known) {
+            val outputs = entry.transaction.output()
+            var txid: String? = null
+            for ((vout, output) in outputs.withIndex()) {
+                val bytes = output.scriptPubkey.toBytes()
+                if (bytes.size != 34 || bytes[0].toInt() != 0x00 || bytes[1].toInt() != 0x20) continue
+                val id = txid ?: entry.transaction.computeTxid().toString().also { txid = it }
+                val scriptHex = bytes.joinToString("") { "%02x".format(it) }
+                candidates.add(
+                    scriptHex to ScriptCoin(
+                        txid = id,
+                        vout = vout,
+                        amountSats = output.value.toSat().toLong(),
+                        isConfirmed = entry.chainPosition is ChainPosition.Confirmed,
+                        spentBy = null,
+                        isSpendConfirmed = false,
+                    ),
+                )
+            }
+        }
+        if (candidates.isEmpty()) return@onLane emptyMap()
+
+        data class Outpoint(val txid: String, val vout: Int)
+        val spentBy = HashMap<Outpoint, Pair<String, Boolean>>()
+        for (entry in known) {
+            val inputs = entry.transaction.input()
+            if (inputs.isEmpty()) continue
+            var spenderId: String? = null
+            val confirmed = entry.chainPosition is ChainPosition.Confirmed
+            for (input in inputs) {
+                val outpoint = Outpoint(input.previousOutput.txid.toString(), input.previousOutput.vout.toInt())
+                val existing = spentBy[outpoint]
+                if (existing != null && (existing.second || !confirmed)) continue
+                val id = spenderId ?: entry.transaction.computeTxid().toString().also { spenderId = it }
+                spentBy[outpoint] = id to confirmed
+            }
+        }
+
+        val result = LinkedHashMap<String, ScriptCoin>(candidates.size)
+        for ((scriptHex, coin) in candidates) {
+            if (scriptHex in result) continue
+            val spend = spentBy[Outpoint(coin.txid, coin.vout)]
+            result[scriptHex] = if (spend != null) {
+                coin.copy(spentBy = spend.first, isSpendConfirmed = spend.second)
+            } else {
+                coin
+            }
+        }
+        result
+    }
+
     override suspend fun virtualSize(txid: String): Long? = onLane {
         requireSession().wallet.transactions()
             .firstOrNull { it.transaction.computeTxid().toString() == txid }

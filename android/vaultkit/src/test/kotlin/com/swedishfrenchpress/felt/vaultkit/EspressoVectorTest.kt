@@ -10,7 +10,7 @@ import java.io.File
 
 /**
  * Judged test 1, from files in the repository: for locks made by Espresso's
- * tool at levels 64, 72 and 80 (the iPhone engine's fixtures), the Kotlin
+ * tool at levels 64 and 80 (the iPhone engine's fixtures), the Kotlin
  * engine given the same secrets builds the identical script and address.
  * Their spends of those locks then serve as vectors for the model and for
  * the way the engine builds a witness.
@@ -20,7 +20,7 @@ class EspressoVectorTest {
 
     @Test
     fun sameScriptAndAddressAsTheirTool() {
-        assertEquals(listOf(64, 72, 80), vectors.map { it.level })
+        assertEquals(listOf(64, 80), vectors.map { it.level })
         for (vector in vectors) {
             val vault = vector.vault()
             assertEquals("level ${vector.level}: script", vector.lock.string("script"), vault.script.toHex())

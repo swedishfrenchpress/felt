@@ -3,7 +3,7 @@
 
     python3 derivation-reference.py ENTROPY_HEX NETWORK LEVEL
 
-NETWORK is bitcoin, signet or regtest; LEVEL is 64, 72 or 80. It prints the
+NETWORK is bitcoin, signet or regtest; LEVEL is 64 or 80. It prints the
 SHA-256 of all the secrets (the 79 scalars as 32 bytes each, then the ordinary
 key), the first scalar, and the ordinary key. `DerivationTests` runs it and
 compares with the Swift code, so the description in README.md, this file and

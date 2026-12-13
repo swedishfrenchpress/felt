@@ -902,6 +902,9 @@ class WalletManager(
     /** See [WalletEngine.coinPaying]. Throws while no wallet is open. */
     suspend fun coinPaying(script: ByteArray): ScriptCoin? = engine.coinPaying(script)
 
+    /** See [WalletEngine.p2wshCoins]. Throws while no wallet is open. */
+    suspend fun p2wshCoins(): Map<String, ScriptCoin> = engine.p2wshCoins()
+
     /**
      * Asks the server for its newest blocks. A failure keeps the ones known.
      * Never throws: the blocks are a picture, not the wallet.

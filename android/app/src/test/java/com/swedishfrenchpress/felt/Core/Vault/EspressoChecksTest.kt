@@ -34,13 +34,13 @@ private fun indexJson(
       {"id":"x","txid":"$FUNDING_ID","kind":"funding","n":0,"height":978925,"fee":312,"value":50000,
        "spent_by":{"txid":"$SPEND_ID","input":0,"height":978931},"derived":true,"details":{},
        "checks":{"script_hash":true},"ok":true},
-      {"id":"y","txid":"$SPEND_ID","kind":"spend","n":0,"mode":"segwit","layout":"p2wsh-pins","level":72,
-       "D":[57,59,59,59,59,59,59,59,59],"forgery_bits":72.09,"height":978931,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},
+      {"id":"y","txid":"$SPEND_ID","kind":"spend","n":0,"mode":"segwit","layout":"p2wsh-pins","level":80,
+       "D":[56,59,59,59,59,59,59,59,59],"forgery_bits":80.09,"height":978931,"miner":{"tag":"/f2pool/m","pool":"F2Pool"},
        "fee":2120,"vsize":1060,"fee_rate":2.0,"value":50000,"out_value":47880,
        "funding":{"txid":"$FUNDING_ID","vout":0,"height":978925},
        "checks":{"script_hash":true,"relay":$relay,"model":true,"consensus":true,"rebuilt":true,"arrangements":true,"t_lengths":true},
        "ok":$spendOk,"details":{"witness_items":51,"witness_bytes":3854,"model":"accepted","arrangements":120,"cutoff":120,
-       "forgery_bits_spend":72.09,"t_lengths":[57,59,59,59,59,59,59,59,59],"something_new":[1,2]}},
+       "forgery_bits_spend":80.09,"t_lengths":[56,59,59,59,59,59,59,59,59],"something_new":[1,2]}},
     """
     val json = """
     {"version":1,"chain":"$chain","updated":1796590735,"start_height":978243,
@@ -71,8 +71,8 @@ class EspressoIndexTest {
         val check = (index.outcome(SPEND_ID, FUNDING_ID, 978_931) as? EspressoOutcome.Listed)?.check
             ?: return fail("expected the spend to be listed")
         assertTrue(check.passed)
-        assertEquals(72, check.spend.level)
-        assertEquals(listOf(57, 59, 59, 59, 59, 59, 59, 59, 59), check.spend.lengths)
+        assertEquals(80, check.spend.level)
+        assertEquals(listOf(56, 59, 59, 59, 59, 59, 59, 59, 59), check.spend.lengths)
         assertEquals("F2Pool", check.spend.miner?.pool)
         assertEquals(FUNDING_ID, check.funding?.txid)
         assertEquals(true, check.funding?.derived)

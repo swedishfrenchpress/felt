@@ -12,14 +12,22 @@ import org.junit.Test
 class CheckpointTest {
     @Test
     fun aResumedSearchFindsTheSameSpend() {
-        // 12,188,490 tries on the iPhone engine: far enough in to cut the search in two.
-        val fixture = SwiftSpend.all().single { it.name == "72 regtest, second" }
-        val whole = fixture.tries
-        assertTrue(whole >= 4uL * Kernels.best.piece.toULong())
+        val piece = Kernels.best.piece.toULong()
+        var chosen: Pair<Case, VaultSpend>? = null
+        for (seed in 1..255) {
+            val candidate = Case.make(VaultLevel.LEVEL_64, seed = seed)
+            val spend = candidate.vault.spend(candidate.funding, candidate.destination, 2_200uL)
+            if (spend.tries >= 4uL * piece) {
+                chosen = candidate to spend
+                break
+            }
+        }
+        val (test, expectedSpend) = checkNotNull(chosen) { "expected a level 64 seed whose spend lies past four pieces" }
+        val whole = expectedSpend.tries
 
         // The first part of the search, up to a point short of the spend, finds nothing.
-        val cut = (whole / 2uL / Kernels.best.piece.toULong()) * Kernels.best.piece.toULong()
-        val first = Search(fixture.plan, threads = 4, nonceLimit = cut, progress = null)
+        val cut = (whole / 2uL / piece) * piece
+        val first = Search(test.plan, threads = 2, nonceLimit = cut, progress = null)
         expectError<VaultError.SearchExhausted>("the spend lies behind the cut") { first.run() }
         val checkpoint = first.checkpoint
         assertEquals(cut, checkpoint.tries)
@@ -31,8 +39,8 @@ class CheckpointTest {
 
         // Taken up from there, the search finds the same transaction with fewer tries.
         val reports = SearchControlTest.Reports()
-        val resumed = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options.copy(resumeFrom = restored)) { reports.add(it) }
-        assertEquals("the resumed search returns the bytes of the search in one go, and of the iPhone engine", fixture.spend.toHex(), resumed.rawTransactionHex)
+        val resumed = test.vault.spend(test.funding, test.destination, 2_200uL, VaultSpendOptions(threads = 2, resumeFrom = restored)) { reports.add(it) }
+        assertEquals("the resumed search returns the bytes of the search in one go", expectedSpend.rawTransactionHex, resumed.rawTransactionHex)
         assertEquals(whole, resumed.tries)
 
         val all = reports.all
@@ -42,7 +50,7 @@ class CheckpointTest {
         assertTrue("the resumed run tried fewer than the whole search", last.tries < whole)
         for (report in all) {
             assertTrue(report.checkpoint.request.contentEquals(checkpoint.request))
-            assertEquals(0uL, report.checkpoint.tries % Kernels.best.piece.toULong())
+            assertEquals(0uL, report.checkpoint.tries % piece)
             assertTrue(report.checkpoint.tries >= cut)
             assertTrue("a checkpoint never passes the spend", report.checkpoint.tries < whole)
         }
@@ -50,8 +58,8 @@ class CheckpointTest {
 
         // Taken up again from every checkpoint the run reported, the answer stays the same.
         for (later in all.map { it.checkpoint }.distinct().takeLast(2)) {
-            val again = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options.copy(resumeFrom = later))
-            assertEquals(fixture.spend.toHex(), again.rawTransactionHex)
+            val again = test.vault.spend(test.funding, test.destination, 2_200uL, VaultSpendOptions(resumeFrom = later))
+            assertEquals(expectedSpend.rawTransactionHex, again.rawTransactionHex)
         }
     }
 

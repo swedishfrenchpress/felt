@@ -49,7 +49,7 @@ class SearchControlTest {
 
     @Test
     fun progressIsReportedUntilTheSpendIsFound() {
-        val fixture = SwiftSpend.all().first { it.level == VaultLevel.LEVEL_72 }
+        val fixture = SwiftSpend.all().first { it.level == VaultLevel.LEVEL_64 }
         val reports = Reports()
         val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options) { reports.add(it) }
         assertEquals(fixture.spend.toHex(), spend.rawTransactionHex)
@@ -61,7 +61,7 @@ class SearchControlTest {
         val last = all.last()
         // Every nonce before the spend was tried, and the threads tried some behind it too.
         assertTrue(last.tries >= spend.tries)
-        assertEquals(VaultLevel.LEVEL_72.expectedTries, last.expectedTries, 0.0)
+        assertEquals(VaultLevel.LEVEL_64.expectedTries, last.expectedTries, 0.0)
         assertTrue(last.triesPerSecond > 0)
         assertEquals(0uL, last.resumedFrom)
         assertTrue("pieceSize is positive", last.pieceSize > 0uL)

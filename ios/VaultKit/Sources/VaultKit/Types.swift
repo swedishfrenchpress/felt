@@ -55,13 +55,13 @@ public enum VaultNetwork: String, Sendable, Codable, CaseIterable {
 ///
 /// A level is named for the forger's bound in bits: someone who has seen the
 /// vault's one spend succeeds with a chance of at most 2^-level for each
-/// transaction they try (2^-64.09, 2^-72.09, 2^-80.09). All three levels have
-/// the same script layout: 79 commitments, 9 positions, 4 of them pinned.
+/// transaction they try (2^-64.09 or 2^-80.09). Both levels have the same
+/// script layout: 79 commitments, 9 positions, 4 of them pinned.
 /// They differ only in the length of the first position's short signature:
 /// each byte less is 8 bits more for the forger and 8 bits more work for us.
 public enum VaultLevel: Int, Sendable, Codable, CaseIterable {
+    /// Fast level for unit and regtest tests only.
     case level64 = 64
-    case level72 = 72
     case level80 = 80
 
     /// The fraction of solutions that leave a forger the fewest arrangements,
@@ -73,7 +73,6 @@ public enum VaultLevel: Int, Sendable, Codable, CaseIterable {
         let first: Int
         switch self {
         case .level64: first = 58
-        case .level72: first = 57
         case .level80: first = 56
         }
         return LockLayout(commitments: 79, positions: 9, pins: 4, lengths: [first] + [Int](repeating: 59, count: 8))
@@ -86,14 +85,14 @@ public enum VaultLevel: Int, Sendable, Codable, CaseIterable {
     }
 
     /// The transactions the search tries on average before it finds the
-    /// spend: about 57,000 at level 64, 14.5 million at 72, 3.7 billion at 80
-    /// (2^15.79, 2^23.79, 2^31.79). The real number varies a lot from one
+    /// spend: about 57,000 at level 64 and 3.7 billion at level 80
+    /// (2^15.79, 2^31.79). The real number varies a lot from one
     /// search to the next: about one search in twenty needs three times this.
     public var expectedTries: Double {
         1 / (VaultLevel.keptFraction * layout.chancePerTry)
     }
 
-    /// The forger's bound for one try, in bits: 64.09, 72.09 or 80.09.
+    /// The forger's bound for one try, in bits: 64.09 or 80.09.
     public var forgeryBits: Double {
         layout.forgeryBits
     }

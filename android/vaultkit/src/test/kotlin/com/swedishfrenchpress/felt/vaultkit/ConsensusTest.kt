@@ -18,7 +18,7 @@ class ConsensusTest {
     @Test
     fun bitcoinCoreAcceptsOurSpendsAndRefusesOneSatoshiLess() {
         External.verifier()
-        val cases = listOf(Case.make(VaultLevel.LEVEL_64, seed = 21), Case.make(VaultLevel.LEVEL_64, seed = 22), Case.make(VaultLevel.LEVEL_72, seed = 115))
+        val cases = listOf(Case.make(VaultLevel.LEVEL_64, seed = 21), Case.make(VaultLevel.LEVEL_64, seed = 22), Case.make(VaultLevel.LEVEL_64, seed = 115))
         for (test in cases) {
             val spend = test.vault.spend(test.funding, test.destination, 2_200uL)
             val raw = spend.rawTransaction
@@ -47,7 +47,7 @@ class ConsensusTest {
             assertFalse(fixture.name, External.consensusAccepts(payingLess(fixture.spend), script, fixture.amount))
             accepted += 1
         }
-        assertEquals(13, accepted)
+        assertEquals(7, accepted)
     }
 
     /**
@@ -59,7 +59,7 @@ class ConsensusTest {
     fun feltsReaderPassesOurSpends() {
         val reader = External.spendReader()
         External.verifier()
-        for (fixture in SwiftSpend.all().filter { it.name == "64 regtest, coin from the funding transaction, to a P2WPKH address" || it.name == "72 regtest, fourth" }) {
+        for (fixture in SwiftSpend.all().filter { it.name == "64 regtest, coin from the funding transaction, to a P2WPKH address" }) {
             // Found here, by this engine's own search.
             val spend = fixture.vault.spend(fixture.funding, fixture.destination, fixture.fee, fixture.options)
             External.withScratchFolder { folder ->

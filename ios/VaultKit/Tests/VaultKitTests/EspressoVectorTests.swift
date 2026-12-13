@@ -2,13 +2,13 @@ import XCTest
 @testable import VaultKit
 
 /// Judged test 1, from files in the repository: for locks made by Espresso's
-/// tool at levels 64, 72 and 80, VaultKit given the same secrets builds the
+/// tool at levels 64 and 80, VaultKit given the same secrets builds the
 /// identical script and address. Their spends of those locks then serve as
 /// vectors for the model and for the way VaultKit builds a witness.
 final class EspressoVectorTests: XCTestCase {
     func testSameScriptAndAddressAsTheirTool() throws {
         let vectors = try Fixtures.espressoVectors()
-        XCTAssertEqual(vectors.map(\.level), [64, 72, 80])
+        XCTAssertEqual(vectors.map(\.level), [64, 80])
         for vector in vectors {
             let vault = try vector.vault()
             XCTAssertEqual(vault.script.hex, vector.lock.script, "level \(vector.level): script")

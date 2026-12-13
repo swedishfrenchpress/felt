@@ -30,7 +30,9 @@ import com.swedishfrenchpress.felt.Core.Bitcoin.FeeEstimates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeRates
 import com.swedishfrenchpress.felt.Core.Bitcoin.FeeSpeed
 import com.swedishfrenchpress.felt.Core.Bitcoin.RawBroadcastOutcome
+import com.swedishfrenchpress.felt.Core.Bitcoin.ScriptCoin
 import com.swedishfrenchpress.felt.Core.WalletManager
+import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.vaultkit.Vault
 import com.swedishfrenchpress.felt.vaultkit.VaultDestination
 import com.swedishfrenchpress.felt.vaultkit.VaultEntropy
@@ -224,153 +226,234 @@ class VaultManager(
             wallet.markVaultReceiveAddressUsed(destination)
             if (!isStill(session, network)) return
         }
-        registerEarlierVaults(mnemonic, network, below = record.index, owner = owner, session = session)
+        val coinsByScript = try {
+            wallet.p2wshCoins()
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (error: Exception) {
+            // No wallet is open to ask. Nothing is known, so nothing changes.
+            return
+        }
         if (!isStill(session, network)) return
-        // A vault that was used up makes way for the next one. After a
-        // restore on a new phone that is every vault the wallet ever used, so
-        // they are passed over here one after another, in this one look: a
-        // used vault is never offered for a second payment.
-        while (true) {
-            val vault = vault(mnemonic, tag, network, record.index)
-            if (vault == null) {
-                forget()
-                return
-            }
-            val coin = try {
-                wallet.coinPaying(vault.scriptPubKey)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                // No wallet is open to ask. Nothing is known, so nothing changes.
-                return
-            }
-            // The wallet may have been deleted or switched while it was asked.
-            if (!isStill(session, network)) return
-            val key = vaultKey(tag, network, record.index)
-            if (key != shownKey) {
-                // Another wallet, network or vault than the one on screen.
-                shownKey = key
-                holdsResult = false
-                if (passedOver.first != owner) passedOver = owner to emptySet()
-                mutableState.value = VaultState(
-                    address = vault.address,
-                    usedAddresses = passedOver.second,
-                    // This wallet's moves, shown above: the same on every vault of it.
-                    moves = mutableState.value.moves,
-                )
-            }
+        if (passedOver.first != owner) passedOver = owner to emptySet()
 
-            // From its spend on, Espresso can check the vault: kept, with the
-            // payment in, for the vault screen and both receipts.
-            val spend = coin?.spentBy
-            if (coin != null && spend != null) {
+        registerEarlierVaults(
+            mnemonic = mnemonic,
+            network = network,
+            below = record.index,
+            owner = owner,
+            seen = walletState.transactions,
+            coinsByScript = coinsByScript,
+            session = session,
+        )
+        if (!isStill(session, network)) return
+
+        val earlierScripts = matchedEarlierScripts[owner].orEmpty()
+        val unmatchedCoins = if (earlierScripts.isEmpty()) {
+            coinsByScript
+        } else {
+            coinsByScript.filterKeys { it !in earlierScripts }
+        }
+
+        val startIndex = record.index
+        val startKey = vaultKey(tag, network, startIndex)
+        val effectiveHoldsResult = holdsResult && shownKey == startKey
+        val cachedGap = gapScanned
+        val currentStartVault = vault(mnemonic, tag, network, startIndex)
+        if (currentStartVault == null) {
+            forget()
+            return
+        }
+        val currentCoin = unmatchedCoins[currentStartVault.scriptPubKey.toHex()]
+        val scan = when {
+            currentCoin != null && (currentCoin.spentBy == null || !currentCoin.isSpendConfirmed || effectiveHoldsResult) ->
+                ForwardScanResult(
+                    passedOver = emptyList(),
+                    active = DiscoveredVault(startIndex, currentStartVault, currentCoin),
+                    nextIndex = startIndex,
+                    exhaustedGap = false,
+                )
+            currentCoin == null &&
+                cachedGap != null &&
+                cachedGap.owner == owner &&
+                cachedGap.index == startIndex &&
+                cachedGap.transactions == walletState.transactions ->
+                ForwardScanResult(passedOver = emptyList(), active = null, nextIndex = startIndex, exhaustedGap = true)
+            unmatchedCoins.isEmpty() ->
+                ForwardScanResult(passedOver = emptyList(), active = null, nextIndex = startIndex, exhaustedGap = false)
+            else -> {
+                val vaultNetwork = VaultNetwork.of(network.id)
+                if (vaultNetwork == null) {
+                    forget()
+                    return
+                }
+                withContext(workContext) {
+                    scanForward(
+                        startIndex = startIndex,
+                        holdsResult = effectiveHoldsResult,
+                        coinsByScript = unmatchedCoins,
+                        stopGap = STOP_GAP,
+                    ) { index ->
+                        if (index == startIndex) {
+                            currentStartVault
+                        } else {
+                            runCatching { Vault(entropy(mnemonic, network, index), level, vaultNetwork) }.getOrNull()
+                        }
+                    }
+                }
+            }
+        }
+        if (!isStill(session, network)) return
+
+        for (passed in scan.passedOver) {
+            note(VaultTrip(passed.coin.txid, passed.coin.spentBy, passed.coin.amountSats, passed.vault.level.bits), tag, network)
+            passed.coin.spentBy?.let { spend ->
                 espresso?.watch(
-                    funding = coin.txid,
+                    funding = passed.coin.txid,
                     spend = spend,
-                    spendConfirmed = coin.isSpendConfirmed,
+                    spendConfirmed = passed.coin.isSpendConfirmed,
                     spendHeight = height(spend),
                 )
             }
+            passedOver = owner to (passedOver.second + passed.vault.address)
+            matchedEarlierScripts.getOrPut(owner) { mutableSetOf() }.add(passed.vault.scriptPubKey.toHex())
+        }
 
-            if (coin == null) {
-                if (!isSearching) mutableState.update {
-                    it.copy(
-                        status = null,
-                        address = vault.address,
-                        emptyAt = walletState.transactions,
-                    )
-                }
-                // Known before the first payment in, for the least it may be,
-                // with the fee of the payment that moves it in.
-                if (!includeOnboarding) {
-                    if (mutableState.value.feeEstimate == null) {
-                        val estimate = estimateFee(vault, network)
-                        if (!isStill(session, network)) return
-                        if (estimate != null) mutableState.update { estimate.appliedTo(it) }
-                    } else if (recentRates(network) == null) {
-                        renewEstimate(vault, tag, network, session)
-                    }
-                }
-                return
-            }
-            note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
+        if (scan.nextIndex != record.index) {
+            record = VaultRecord(index = scan.nextIndex)
+            save(tag, network, record)
+            gapScanned = null
+        }
 
-            if (coin.spentBy != null && coin.isSpendConfirmed && !holdsResult) {
-                // Used up. Mark its address as used and move on to the next one.
-                passedOver = passedOver.first to (passedOver.second + vault.address)
-                record = VaultRecord(index = record.index + 1)
-                save(tag, network, record)
-                continue
+        val vault = scan.active?.vault ?: vault(mnemonic, tag, network, record.index)
+        if (vault == null) {
+            forget()
+            return
+        }
+        val key = vaultKey(tag, network, record.index)
+        if (made.size > 16) made.clear()
+        made[key] = vault
+        if (key != shownKey) {
+            // Another wallet, network or vault than the one on screen.
+            shownKey = key
+            holdsResult = false
+            if (passedOver.first != owner) passedOver = owner to emptySet()
+            mutableState.value = VaultState(
+                address = vault.address,
+                usedAddresses = passedOver.second,
+                // This wallet's moves, shown above: the same on every vault of it.
+                moves = mutableState.value.moves,
+            )
+        } else if (mutableState.value.usedAddresses != passedOver.second) {
+            mutableState.update { it.copy(usedAddresses = passedOver.second) }
+        }
+
+        val coin = scan.active?.coin
+        // From its spend on, Espresso can check the vault: kept, with the
+        // payment in, for the vault screen and both receipts.
+        val spend = coin?.spentBy
+        if (coin != null && spend != null) {
+            espresso?.watch(
+                funding = coin.txid,
+                spend = spend,
+                spendConfirmed = coin.isSpendConfirmed,
+                spendHeight = height(spend),
+            )
+        }
+
+        if (coin == null) {
+            if (scan.exhaustedGap) {
+                gapScanned = GapScanCache(owner = owner, index = record.index, transactions = walletState.transactions)
             }
-            if (!includeOnboarding && record.fee == null && coin.spentBy == null) {
+            if (!isSearching) mutableState.update {
+                it.copy(
+                    status = null,
+                    address = vault.address,
+                    emptyAt = walletState.transactions,
+                )
+            }
+            // Known before the first payment in, for the least it may be,
+            // with the fee of the payment that moves it in.
+            if (!includeOnboarding) {
                 if (mutableState.value.feeEstimate == null) {
-                    // The first estimate is waited for, so the screen opens with it.
                     val estimate = estimateFee(vault, network)
                     if (!isStill(session, network)) return
                     if (estimate != null) mutableState.update { estimate.appliedTo(it) }
                 } else if (recentRates(network) == null) {
-                    // An old one is never waited on: the vault's screen is
-                    // shown at once with it, and the new one replaces it.
                     renewEstimate(vault, tag, network, session)
                 }
             }
-
-            val stage = when {
-                coin.spentBy != null ->
-                    if (coin.isSpendConfirmed) VaultStatus.Stage.MovedOut else VaultStatus.Stage.MovingOut
-                // The search, or the wait for the server, owns the screen.
-                isSearching && mutableState.value.status?.stage is VaultStatus.Stage.Opening -> return
-                isSending -> return
-                coin.isConfirmed -> VaultStatus.Stage.Protected
-                else -> VaultStatus.Stage.MovingIn
-            }
-            // While a block is waited for, the screen shows the payment itself.
-            var payment: VaultStatus.Payment? = null
-            val waitingOn = when (stage) {
-                VaultStatus.Stage.MovingIn -> coin.txid
-                VaultStatus.Stage.MovingOut -> coin.spentBy
-                else -> null
-            }
-            if (waitingOn != null) {
-                val row = walletState.transactions.firstOrNull { it.id == waitingOn }
-                val sentAt = row?.dateEpochMillis ?: nowMillis()
-                val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
-                val wait = wallet.usualWaitMillis(waitingOn, fee, sentAt)
-                if (!isStill(session, network)) return
-                payment = VaultStatus.Payment(
-                    id = waitingOn,
-                    sentAtMillis = sentAt,
-                    fee = fee,
-                    usualWaitMillis = wait,
-                )
-            }
-            val savedCheckpoint = record.checkpoint?.let(VaultSearchCheckpoint::decode)
-            val pausedTries = savedCheckpoint?.tries?.toLong()
-                ?.takeIf { stage == VaultStatus.Stage.Protected && record.spendHex == null && it > 0L }
-            mutableState.update {
-                it.copy(
-                    status = VaultStatus(
-                        stage = stage,
-                        payment = payment,
-                        spendId = coin.spentBy,
-                        amount = coin.amountSats,
-                        fee = record.fee ?: it.feeEstimate ?: 0L,
-                        address = vault.address,
-                        level = vault.level,
-                        expectedTries = vault.level.expectedTries,
-                        forgeryBits = vault.level.forgeryBits,
-                        pausedTries = pausedTries,
-                        inHeight = height(coin.txid),
-                        outHeight = height(coin.spentBy),
-                    ),
-                    address = vault.address,
-                    emptyAt = null,
-                    // A spend the wallet has seen is out, whatever an earlier
-                    // attempt to send it said.
-                    errorMessage = it.errorMessage.takeIf { coin.spentBy == null },
-                )
-            }
             return
+        }
+        note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
+
+        if (!includeOnboarding && record.fee == null && coin.spentBy == null) {
+            if (mutableState.value.feeEstimate == null) {
+                // The first estimate is waited for, so the screen opens with it.
+                val estimate = estimateFee(vault, network)
+                if (!isStill(session, network)) return
+                if (estimate != null) mutableState.update { estimate.appliedTo(it) }
+            } else if (recentRates(network) == null) {
+                // An old one is never waited on: the vault's screen is
+                // shown at once with it, and the new one replaces it.
+                renewEstimate(vault, tag, network, session)
+            }
+        }
+
+        val stage = when {
+            coin.spentBy != null ->
+                if (coin.isSpendConfirmed) VaultStatus.Stage.MovedOut else VaultStatus.Stage.MovingOut
+            // The search, or the wait for the server, owns the screen.
+            isSearching && mutableState.value.status?.stage is VaultStatus.Stage.Opening -> return
+            isSending -> return
+            coin.isConfirmed -> VaultStatus.Stage.Protected
+            else -> VaultStatus.Stage.MovingIn
+        }
+        // While a block is waited for, the screen shows the payment itself.
+        var payment: VaultStatus.Payment? = null
+        val waitingOn = when (stage) {
+            VaultStatus.Stage.MovingIn -> coin.txid
+            VaultStatus.Stage.MovingOut -> coin.spentBy
+            else -> null
+        }
+        if (waitingOn != null) {
+            val row = walletState.transactions.firstOrNull { it.id == waitingOn }
+            val sentAt = row?.dateEpochMillis ?: nowMillis()
+            val fee = if (stage == VaultStatus.Stage.MovingIn) row?.fee ?: 0L else record.fee ?: 0L
+            val wait = wallet.usualWaitMillis(waitingOn, fee, sentAt)
+            if (!isStill(session, network)) return
+            payment = VaultStatus.Payment(
+                id = waitingOn,
+                sentAtMillis = sentAt,
+                fee = fee,
+                usualWaitMillis = wait,
+            )
+        }
+        val savedCheckpoint = record.checkpoint?.let(VaultSearchCheckpoint::decode)
+        val pausedTries = savedCheckpoint?.tries?.toLong()
+            ?.takeIf { stage == VaultStatus.Stage.Protected && record.spendHex == null && it > 0L }
+        mutableState.update {
+            it.copy(
+                status = VaultStatus(
+                    stage = stage,
+                    payment = payment,
+                    spendId = coin.spentBy,
+                    amount = coin.amountSats,
+                    fee = record.fee ?: it.feeEstimate ?: 0L,
+                    address = vault.address,
+                    level = vault.level,
+                    expectedTries = vault.level.expectedTries,
+                    forgeryBits = vault.level.forgeryBits,
+                    pausedTries = pausedTries,
+                    inHeight = height(coin.txid),
+                    outHeight = height(coin.spentBy),
+                ),
+                address = vault.address,
+                emptyAt = null,
+                // A spend the wallet has seen is out, whatever an earlier
+                // attempt to send it said.
+                errorMessage = it.errorMessage.takeIf { coin.spentBy == null },
+            )
         }
     }
 
@@ -398,7 +481,9 @@ class VaultManager(
         isSending = false
         holdsResult = false
         made.clear()
-        earlierFound.clear()
+        earlierChecked.clear()
+        matchedEarlierScripts.clear()
+        gapScanned = null
         shownKey = null
         passedOver = "" to emptySet()
         knownRates = null
@@ -423,65 +508,67 @@ class VaultManager(
     private fun isStill(session: Int, network: BitcoinNetwork): Boolean =
         wallet.session == session && wallet.state.value.network == network
 
-    /** Wallets whose earlier vaults were all found this run. */
-    private val earlierFound = mutableSetOf<String>()
+    private data class EarlierCheck(val below: Int, val transactions: List<WalletTransaction>)
+    private data class GapScanCache(val owner: String, val index: Int, val transactions: List<WalletTransaction>)
+
+    /** Last transaction snapshot and index checked by [registerEarlierVaults], per owner. */
+    private val earlierChecked = mutableMapOf<String, EarlierCheck>()
+    /** Lowercase hex scriptPubKeys already matched to earlier vaults below `record.index`, per owner. */
+    private val matchedEarlierScripts = mutableMapOf<String, MutableSet<String>>()
+    /** Last transaction snapshot for which a full gap scan at `index` found nothing. */
+    private var gapScanned: GapScanCache? = null
 
     /**
      * The vaults this wallet used before the current one, looked for once
-     * per wallet each run: each one's trip is kept, so its payments read as
-     * vault moves (a vault used before trips were kept, or one found again
-     * after a restore), and on Bitcoin's main network it is handed to
+     * per wallet transaction snapshot: each one's trip is kept, so its payments
+     * read as vault moves (a vault used before trips were kept, or one found
+     * again after a restore), and on Bitcoin's main network it is handed to
      * [espresso] so its receipts show Espresso's check too.
-     *
-     * Every vault below the one in use was used, so each must have a coin.
-     * One missing means the wallet's history is not all read yet, and the
-     * next look tries again.
      */
     private suspend fun registerEarlierVaults(
         mnemonic: String,
         network: BitcoinNetwork,
         below: Int,
         owner: String,
+        seen: List<WalletTransaction>,
+        coinsByScript: Map<String, ScriptCoin>,
         session: Int,
     ) {
-        if (below <= 0 || owner in earlierFound) return
+        if (below <= 0) return
+        val previous = earlierChecked[owner]
+        if (previous != null && previous.below == below && previous.transactions == seen) return
+        if (coinsByScript.isEmpty()) {
+            earlierChecked[owner] = EarlierCheck(below, seen)
+            return
+        }
         val vaultNetwork = VaultNetwork.of(network.id) ?: return
         val tag = walletTag(mnemonic)
-        var foundAll = true
-        for (earlier in 0 until below) {
-            // Not kept in [made]: that holds the vault in use.
-            val vault = withContext(workContext) {
-                runCatching { Vault(entropy(mnemonic, network, earlier), level, vaultNetwork) }.getOrNull()
+        val found = withContext(workContext) {
+            buildList {
+                for (earlier in 0 until below) {
+                    val vault = runCatching { Vault(entropy(mnemonic, network, earlier), level, vaultNetwork) }.getOrNull()
+                        ?: continue
+                    val coin = coinsByScript[vault.scriptPubKey.toHex()] ?: continue
+                    add(DiscoveredVault(index = earlier, vault = vault, coin = coin))
+                }
             }
-            if (vault == null) {
-                foundAll = false
-                continue
-            }
-            val coin = try {
-                wallet.coinPaying(vault.scriptPubKey)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (error: Exception) {
-                // Not known now: tried again on the next look.
-                return
-            }
-            if (!isStill(session, network)) return
-            if (coin == null) {
-                foundAll = false
-                continue
-            }
-            note(VaultTrip(coin.txid, coin.spentBy, coin.amountSats, vault.level.bits), tag, network)
-            val spend = coin.spentBy
+        }
+        if (!isStill(session, network)) return
+        for (entry in found) {
+            passedOver = owner to (passedOver.second + entry.vault.address)
+            matchedEarlierScripts.getOrPut(owner) { mutableSetOf() }.add(entry.vault.scriptPubKey.toHex())
+            note(VaultTrip(entry.coin.txid, entry.coin.spentBy, entry.coin.amountSats, entry.vault.level.bits), tag, network)
+            val spend = entry.coin.spentBy
             if (espresso?.isFollowing == true && spend != null) {
                 espresso.watch(
-                    funding = coin.txid,
+                    funding = entry.coin.txid,
                     spend = spend,
-                    spendConfirmed = coin.isSpendConfirmed,
+                    spendConfirmed = entry.coin.isSpendConfirmed,
                     spendHeight = height(spend),
                 )
             }
         }
-        if (foundAll) earlierFound += owner
+        earlierChecked[owner] = EarlierCheck(below, seen)
     }
 
     /** The height of the block a transaction of this wallet is in, for the block card. */
@@ -968,9 +1055,83 @@ class VaultManager(
 
     // endregion
 
+    internal data class DiscoveredVault(
+        val index: Int,
+        val vault: Vault,
+        val coin: ScriptCoin,
+    )
+
+    internal data class ForwardScanResult(
+        val passedOver: List<DiscoveredVault>,
+        val active: DiscoveredVault?,
+        val nextIndex: Int,
+        val exhaustedGap: Boolean,
+    )
+
     companion object {
         /** Vault strength: level 80 is Espresso's default (1 in 2^80 per try). */
         val LEVEL: VaultLevel = VaultLevel.LEVEL_80
+
+        /**
+         * How many consecutive unused vault indices discovery walks past before
+         * deciding there are no further vaults, matching BIP84's stop gap.
+         */
+        const val STOP_GAP: Int = 20
+
+        /**
+         * Walks vault indices from [startIndex], skipping up to [stopGap]
+         * consecutive unused indices so an empty index never hides vaults
+         * funded after it.
+         */
+        internal fun scanForward(
+            startIndex: Int,
+            holdsResult: Boolean,
+            coinsByScript: Map<String, ScriptCoin>,
+            stopGap: Int = STOP_GAP,
+            deriveVault: (Int) -> Vault?,
+        ): ForwardScanResult {
+            if (coinsByScript.isEmpty()) {
+                return ForwardScanResult(emptyList(), active = null, nextIndex = startIndex, exhaustedGap = false)
+            }
+            val remaining = HashMap(coinsByScript)
+            val passedOver = ArrayList<DiscoveredVault>()
+            var probe = startIndex
+            var consecutiveMisses = 0
+            var lastMatchedIndex: Int? = null
+
+            while (remaining.isNotEmpty() && consecutiveMisses < stopGap) {
+                val vault = deriveVault(probe) ?: break
+                val coin = remaining.remove(vault.scriptPubKey.toHex())
+                if (coin != null) {
+                    consecutiveMisses = 0
+                    lastMatchedIndex = probe
+                    val entry = DiscoveredVault(index = probe, vault = vault, coin = coin)
+                    val shouldHold = holdsResult && probe == startIndex
+                    if (coin.spentBy != null && coin.isSpendConfirmed && !shouldHold) {
+                        passedOver.add(entry)
+                        probe += 1
+                        continue
+                    }
+                    return ForwardScanResult(
+                        passedOver = passedOver,
+                        active = entry,
+                        nextIndex = probe,
+                        exhaustedGap = false,
+                    )
+                }
+                consecutiveMisses += 1
+                probe += 1
+            }
+
+            val nextIndex = lastMatchedIndex?.plus(1) ?: startIndex
+            val exhaustedGap = remaining.isNotEmpty() && consecutiveMisses >= stopGap
+            return ForwardScanResult(
+                passedOver = passedOver,
+                active = null,
+                nextIndex = nextIndex,
+                exhaustedGap = exhaustedGap,
+            )
+        }
 
         /**
          * How old the fees the screen's estimate came from may be and still be

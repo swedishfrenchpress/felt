@@ -35,18 +35,17 @@ enum class VaultNetwork(
  *
  * A level is named for the forger's bound in bits: someone who has seen the
  * vault's one spend succeeds with a chance of at most 2^-level for each
- * transaction they try (2^-64.09, 2^-72.09, 2^-80.09). All three levels have
+ * transaction they try (2^-64.09 or 2^-80.09). Both levels have
  * the same script layout: 79 commitments, 9 positions, 4 of them pinned.
  * They differ only in the length of the first position's short signature:
  * each byte less is 8 bits more for the forger and 8 bits more work for us.
  */
 enum class VaultLevel(
-    /** 64, 72 or 80. */
+    /** 64 (tests only) or 80. */
     val bits: Int,
     private val firstLength: Int,
 ) {
     LEVEL_64(64, 58),
-    LEVEL_72(72, 57),
     LEVEL_80(80, 56);
 
     internal val layout: LockLayout
@@ -54,14 +53,14 @@ enum class VaultLevel(
 
     /**
      * The transactions the search tries on average before it finds the
-     * spend: about 57,000 at level 64, 14.5 million at 72, 3.7 billion at 80
-     * (2^15.79, 2^23.79, 2^31.79). The real number varies a lot from one
+     * spend: about 57,000 at level 64 and 3.7 billion at level 80
+     * (2^15.79, 2^31.79). The real number varies a lot from one
      * search to the next: about one search in twenty needs three times this.
      */
     val expectedTries: Double
         get() = 1 / (KEPT_FRACTION * layout.chancePerTry)
 
-    /** The forger's bound for one try, in bits: 64.09, 72.09 or 80.09. */
+    /** The forger's bound for one try, in bits: 64.09 or 80.09. */
     val forgeryBits: Double
         get() = layout.forgeryBits
 

@@ -36,7 +36,7 @@ extension Vault {
         return Data(text.utf8)
     }
 
-    /// Reads a lock file of one of the three levels VaultKit builds. Used by
+    /// Reads a lock file of a level VaultKit builds. Used by
     /// the tests that compare with Espresso's tool; the app makes vaults from entropy.
     init(lockFile: Data) throws {
         guard let object = try? JSONSerialization.jsonObject(with: lockFile) as? [String: Any] else {
@@ -62,7 +62,7 @@ extension Vault {
         }
         let layout = LockLayout(commitments: scalars.count, positions: limits.count, pins: pins, lengths: limits)
         guard let level = VaultLevel(layout: layout) else {
-            throw VaultError.lockFileNotUnderstood("its level is not 64, 72 or 80")
+            throw VaultError.lockFileNotUnderstood("its level is not 64 or 80")
         }
         try self.init(scalars: scalars, ordinaryKey: key, layout: layout, level: level, network: network)
         guard self.script == script else {

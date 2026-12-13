@@ -22,7 +22,7 @@ data class VaultTrip(
     val spendId: String? = null,
     /** What the vault held, in sat. */
     val held: Long,
-    /** The vault's level in bits: 64, 72 or 80. */
+    /** The vault's level in bits (80 in production; 64 in tests). */
     val levelBits: Int,
 ) {
     val level: VaultLevel get() = VaultLevel.of(levelBits) ?: VaultManager.LEVEL
