@@ -1668,7 +1668,11 @@ green and inverted-ink blocks, read the tulip stages here instead:
   - **Home's newest blocks** are the same buds and grey blooms. A found next
     bud fills to the top, then opens into a grey bloom over a still copy of
     itself, full, on `blockTurn`: the petals turn out with the turn, one
-    motion.
+    motion. *(Amended 2026-12-13: placeholder slots with no block data —
+    before the first answer from the server, while the server is unreachable,
+    or trailing empty slots on a short chain — always draw as faint glass and
+    grey blocks instead of blank tulips, because unlabeled flowers do not read
+    as pending blocks.)*
   - **The check grid** (the sent screen, the vault's end) is buds; the check's
     cells open into small pink blooms (`Tulip.bloomCell`) as they light, in
     stroke order and growing 1.3 times as before, so the check reads by shape
@@ -2075,7 +2079,10 @@ showed.
 - **Home's empty state is the newest blocks:** the upcoming block and the
   three newest, as the block card draws them, and nothing else. Before the
   first sync answers, the four shapes stand faint with no words and fill in
-  where they stand. No entrance: Home opens many times a day. When the next
+  where they stand; placeholder slots always draw as blocks even in the Tulip
+  theme so empty slots never read as blank flowers, and screen readers say
+  "Newest blocks, loading." while fetching or "Newest blocks unavailable."
+  when the server cannot be reached. No entrance: Home opens many times a day. When the next
   block is found its words change at once ("just now"), it tops up
   (`FeltMotion.blockTopUp`), and 150 ms in the mined block fades in over a
   still copy of the full glass (`blockTurn`), so the cross-fade never dips to

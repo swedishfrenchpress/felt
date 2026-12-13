@@ -1,5 +1,6 @@
 package com.swedishfrenchpress.felt.Models.Chain
 
+import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.IcuDatePatternsRule
@@ -7,6 +8,7 @@ import com.swedishfrenchpress.felt.ui.blocks.CheckGridSpec
 import com.swedishfrenchpress.felt.ui.blocks.GridCell
 import com.swedishfrenchpress.felt.ui.blocks.VaultGrid
 import com.swedishfrenchpress.felt.ui.blocks.VaultGuardGridPosition
+import com.swedishfrenchpress.felt.ui.home.newestBlockFaceTheme
 import java.time.ZoneOffset
 import java.util.Locale
 import org.junit.Assert.assertEquals
@@ -456,6 +458,23 @@ class BlockConfirmationTest {
         assertEquals(NewestBlocks.Kind.Placeholder(leading = true), model.items[0].kind)
         assertTrue(model.items.all { it.top.isEmpty() && it.bottom.isEmpty() })
         assertEquals("Newest blocks, loading.", model.spoken)
+    }
+
+    @Test
+    fun noBlocksWhenServerUnreachableSaysUnavailable() {
+        val model = NewestBlocks.of(emptyList(), BitcoinNetwork.Bitcoin, now, dates, serverUnreachable = true)
+        assertEquals(listOf("p0", "p1", "p2", "p3"), model.items.map { it.id })
+        assertEquals("Newest blocks unavailable.", model.spoken)
+    }
+
+    @Test
+    fun newestBlocksPlaceholdersAlwaysDrawAsBlocksEvenInTulip() {
+        assertEquals(AppTheme.Blocks, newestBlockFaceTheme(NewestBlocks.Kind.Placeholder(leading = true), AppTheme.Tulip))
+        assertEquals(AppTheme.Blocks, newestBlockFaceTheme(NewestBlocks.Kind.Placeholder(leading = false), AppTheme.Tulip))
+        assertEquals(AppTheme.Blocks, newestBlockFaceTheme(NewestBlocks.Kind.Placeholder(leading = true), AppTheme.Blocks))
+        assertEquals(AppTheme.Tulip, newestBlockFaceTheme(NewestBlocks.Kind.Next(0.5), AppTheme.Tulip))
+        assertEquals(AppTheme.Tulip, newestBlockFaceTheme(NewestBlocks.Kind.Mined, AppTheme.Tulip))
+        assertEquals(AppTheme.Blocks, newestBlockFaceTheme(NewestBlocks.Kind.Next(0.5), AppTheme.Blocks))
     }
 
     @Test

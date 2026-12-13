@@ -104,6 +104,7 @@ final class WalletManagerBackupServerTests: XCTestCase {
 
         XCTAssertEqual(manager.transactions.count, 1, "The second try found the payment")
         XCTAssertFalse(manager.isServerUnreachable)
+        try await waitUntil("the newest blocks follow the scan") { !manager.recentBlocks.isEmpty }
     }
 
     func testAServerTheUserChoseHasNoBackup() {

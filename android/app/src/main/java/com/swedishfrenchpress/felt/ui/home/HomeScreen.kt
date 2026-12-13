@@ -411,6 +411,7 @@ fun HomeScreen(
                                             blocks = walletState.recentBlocks,
                                             network = walletState.network,
                                             modifier = Modifier.padding(horizontal = FeltTheme.spacing.snug),
+                                            serverUnreachable = walletState.isOutOfDate,
                                         )
                                     }
                                     // Until the wallet's history has been read the

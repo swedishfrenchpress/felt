@@ -40,13 +40,13 @@ struct NewestBlocks: Equatable {
     /// one knows when it is due: a full block would claim it is late.
     static let fillCeiling = BlockConfirmation.unknownFillCeiling
 
-    init(blocks: [ChainBlock], network: BitcoinNetwork, now: Date) {
+    init(blocks: [ChainBlock], network: BitcoinNetwork, now: Date, serverUnreachable: Bool = false) {
         let newest = Array(blocks.prefix(Self.slots - 1))
         guard let tip = newest.first else {
             items = (0..<Self.slots).map {
                 Item(id: "p\($0)", kind: .placeholder(leading: $0 == 0), top: "", bottom: "")
             }
-            spoken = "Newest blocks, loading."
+            spoken = serverUnreachable ? "Newest blocks unavailable." : "Newest blocks, loading."
             return
         }
         // A miner's clock can run a little ahead; that block is just in.

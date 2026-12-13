@@ -58,12 +58,13 @@ data class NewestBlocks(
             network: BitcoinNetwork,
             nowMillis: Long,
             dates: DateDisplay = DateDisplay(),
+            serverUnreachable: Boolean = false,
         ): NewestBlocks {
             val newest = blocks.take(SLOTS - 1)
             val tip = newest.firstOrNull()
                 ?: return NewestBlocks(
                     items = (0 until SLOTS).map { Item("p$it", Kind.Placeholder(leading = it == 0), "", "") },
-                    spoken = "Newest blocks, loading.",
+                    spoken = if (serverUnreachable) "Newest blocks unavailable." else "Newest blocks, loading.",
                 )
             // A miner's clock can run a little ahead; that block is just in.
             val minutes = max(0.0, (nowMillis - tip.timeMillis) / 60_000.0)

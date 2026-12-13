@@ -15,15 +15,28 @@ struct NewestBlocksStrip: View {
     /// sync answers.
     let blocks: [ChainBlock]
     let network: BitcoinNetwork
+    var serverUnreachable = false
 
     /// The strip is a picture; its words stop growing at the largest standard
     /// size so heights never run into each other.
     private static let largestText = DynamicTypeSize.xxxLarge
     private static let tick: TimeInterval = 15
 
+    /// Placeholders carry no block height or time, so they always draw as
+    /// blocks even in the Tulip theme rather than blank, unlabeled flowers.
+    static func faceTheme(for kind: NewestBlocks.Item.Kind, active: AppTheme) -> AppTheme {
+        if case .placeholder = kind { return .blocks }
+        return active
+    }
+
     var body: some View {
         TimelineView(.periodic(from: .now, by: Self.tick)) { context in
-            NewestBlocksContent(model: NewestBlocks(blocks: blocks, network: network, now: context.date))
+            NewestBlocksContent(model: NewestBlocks(
+                blocks: blocks,
+                network: network,
+                now: context.date,
+                serverUnreachable: serverUnreachable
+            ))
         }
         .dynamicTypeSize(...Self.largestText)
     }
@@ -34,6 +47,7 @@ private struct NewestBlocksContent: View {
 
     @ScaledMetric(relativeTo: .footnote) private var labelHeight: CGFloat = 18
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.feltTheme) private var theme
     /// The items as last drawn, to tell a found block and the first blocks
     /// arriving apart from an ordinary move.
     @State private var previous: [NewestBlocks.Item] = []
@@ -187,7 +201,9 @@ private struct NewestBlocksContent: View {
             kind = leading ? .waiting(fill: 0) : .mined
             opacity = Self.placeholderOpacity
         }
-        return BlockFace(kind: kind, size: size).opacity(opacity)
+        return BlockFace(kind: kind, size: size)
+            .environment(\.feltTheme, NewestBlocksStrip.faceTheme(for: item.kind, active: theme))
+            .opacity(opacity)
     }
 
     private func label(_ text: String) -> some View {

@@ -426,6 +426,9 @@ final class WalletManager: ObservableObject {
         publish(snapshot, announcingArrivals: false)
         // The scan may have found the first addresses already used.
         await loadReceiveAddress()
+        blocksTask = Task { [weak self] in
+            await self?.loadRecentBlocks(session: session)
+        }
     }
 
     private func install(mnemonic phrase: String, freshSeed: Bool) async throws {

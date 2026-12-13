@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.swedishfrenchpress.felt.Core.AppTheme
 import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
 import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
@@ -37,6 +39,8 @@ import com.swedishfrenchpress.felt.ui.blocks.StripTransition
 import com.swedishfrenchpress.felt.ui.blocks.blockSize
 import com.swedishfrenchpress.felt.ui.blocks.rememberBlockTones
 import com.swedishfrenchpress.felt.ui.theme.FeltMotion
+import com.swedishfrenchpress.felt.ui.theme.FeltTheme
+import com.swedishfrenchpress.felt.ui.theme.LocalFeltTheme
 import com.swedishfrenchpress.felt.ui.theme.delayed
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import kotlinx.coroutines.delay
@@ -68,12 +72,20 @@ private const val PlaceholderAlpha = 0.4f
  * @param blocks newest first, as `WalletState.recentBlocks`. Empty until the first sync answers.
  * @param nowMillis a fixed clock, for previews and screenshots; null follows the phone's.
  */
+/**
+ * Placeholders carry no block height or time, so they always draw as blocks
+ * even in the Tulip theme rather than blank, unlabeled flowers.
+ */
+internal fun newestBlockFaceTheme(kind: NewestBlocks.Kind, active: AppTheme): AppTheme =
+    if (kind is NewestBlocks.Kind.Placeholder) AppTheme.Blocks else active
+
 @Composable
 fun NewestBlocksStrip(
     blocks: List<ChainBlock>,
     network: BitcoinNetwork,
     modifier: Modifier = Modifier,
     nowMillis: Long? = null,
+    serverUnreachable: Boolean = false,
 ) {
     val ticking by produceState(System.currentTimeMillis(), nowMillis) {
         if (nowMillis != null) return@produceState
@@ -83,7 +95,9 @@ fun NewestBlocksStrip(
         }
     }
     val now = nowMillis ?: ticking
-    val model = remember(blocks, network, now) { NewestBlocks.of(blocks, network, now) }
+    val model = remember(blocks, network, now, serverUnreachable) {
+        NewestBlocks.of(blocks, network, now, serverUnreachable = serverUnreachable)
+    }
     val reduceMotion = rememberReducedMotion()
     val labelHeight = CappedLabelHeight()
     Box(
@@ -209,6 +223,7 @@ private fun NewestColumn(item: NewestBlocks.Item, size: Dp, labelHeight: Dp) {
         is NewestBlocks.Kind.Placeholder ->
             (if (k.leading) BlockConfirmation.Kind.Waiting(0.0) else BlockConfirmation.Kind.Mined) to PlaceholderAlpha
     }
+    val faceTheme = newestBlockFaceTheme(item.kind, FeltTheme.feltTheme)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(LabelGap),
@@ -216,7 +231,9 @@ private fun NewestColumn(item: NewestBlocks.Item, size: Dp, labelHeight: Dp) {
         // Words swap the moment their block changes and travel with it.
         BlockLabel(item.top, tones.secondary, FontWeight.Normal, labelHeight, floor = 0.7f, fades = false, horizontalPadding = 2.dp)
         Box(Modifier.height(MaxBlock), contentAlignment = Alignment.Center) {
-            BlockFace(kind = kind, size = size, modifier = Modifier.graphicsLayer { this.alpha = alpha })
+            CompositionLocalProvider(LocalFeltTheme provides faceTheme) {
+                BlockFace(kind = kind, size = size, modifier = Modifier.graphicsLayer { this.alpha = alpha })
+            }
         }
         BlockLabel(item.bottom, tones.secondary, FontWeight.Normal, labelHeight, floor = 0.7f, fades = false, horizontalPadding = 2.dp)
     }
