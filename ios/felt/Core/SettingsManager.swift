@@ -163,7 +163,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
     /// One line under its name on the Theme page.
     var summary: String {
         switch self {
-        case .blocks: "Glass blocks that fill as a payment waits, and the vault’s grid."
+        case .blocks: "Tick tock, next block…"
         case .tulip: "Buds that bloom when your bitcoin lands."
         }
     }
