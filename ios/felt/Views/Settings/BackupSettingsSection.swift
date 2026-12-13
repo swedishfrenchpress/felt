@@ -32,20 +32,6 @@ struct BackupSettingsSection: View {
                 .buttonStyle(.plain)
 
                 NavigationLink {
-                    ICloudBackupSettingsView()
-                        .environmentObject(walletManager)
-                } label: {
-                    backupRestoreRow(
-                        title: "iCloud Backup",
-                        subtitle: walletManager.iCloudBackupEnabled
-                            ? "On. Seed phrase synced to iCloud Keychain."
-                            : "Keep a copy of your seed phrase in iCloud Keychain.",
-                        systemImage: "icloud"
-                    )
-                }
-                .buttonStyle(.plain)
-
-                NavigationLink {
                     RescanWalletView()
                         .environmentObject(walletManager)
                 } label: {

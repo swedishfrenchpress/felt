@@ -280,23 +280,16 @@ final class BombadilExplorerUITests: UITestBase {
         XCTAssertTrue(app.buttons["onboarding-create-wallet"].waitForExistence(timeout: 20))
         totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "welcome"))
 
-        // Tap Restore Wallet -> Use Seed Phrase -> chaos typing & back navigation
+        // Tap Restore Wallet -> chaos typing & back navigation
         let restoreBtn = app.buttons["Restore Wallet"]
         if restoreBtn.waitForExistence(timeout: 5) {
             restoreBtn.tap()
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
-            totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "restore_method"))
+            totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "restore_input"))
 
-            let useSeed = app.buttons["Use Seed Phrase"]
-            if useSeed.waitForExistence(timeout: 5) {
-                useSeed.tap()
-                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.4))
-                totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "restore_input"))
-
-                // Run short Bombadil chaos inside restore input & back/forward
-                let chaos = runner.run(steps: 14)
-                totalViolations.append(contentsOf: chaos.violations)
-            }
+            // Run short Bombadil chaos inside restore input & back/forward
+            let chaos = runner.run(steps: 14)
+            totalViolations.append(contentsOf: chaos.violations)
         }
 
         // Phase B: Fresh launch -> Create wallet -> reveal & acknowledge seed -> enter main app

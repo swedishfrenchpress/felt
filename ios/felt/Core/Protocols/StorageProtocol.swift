@@ -87,6 +87,10 @@ enum StorageKeys {
     /// Written `false` when a wallet is installed and `true` only once
     /// onboarding is fully passed, so a seed alone never activates a wallet.
     static let onboardingCompleted = "wallet.onboardingCompleted"
+    /// Set when a fresh seed is created during onboarding and cleared on
+    /// restore, delete, or onboarding completion, so Create Wallet reuses an
+    /// unsealed created seed without ever reusing a half-restored one.
+    static let createdDuringOnboarding = "wallet.createdDuringOnboarding"
     /// The Receive address the user asked for with "Use new address".
     static let pinnedReceiveIndex = "wallet.pinnedReceiveIndex"
     /// Set once the user accepts the mainnet experimental-vault disclaimer for
@@ -112,7 +116,6 @@ enum StorageKeys {
     static let appearance = "settings.appearance"
     static let theme = "settings.theme"
     static let network = "settings.network"
-    static let iCloudBackupEnabled = "settings.iCloudBackupEnabled"
 
     /// The Esplora server chosen for a network; absent means the default.
     static func serverURL(network: String) -> String {

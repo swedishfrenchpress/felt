@@ -21,7 +21,6 @@ enum WalletError: LocalizedError, Equatable {
     case signingFailed
     case address(BitcoinRequestError)
     case storage
-    case iCloudBackupMissing
 
     var errorDescription: String? {
         switch self {
@@ -49,8 +48,6 @@ enum WalletError: LocalizedError, Equatable {
             reason.message
         case .storage:
             "Couldn't open the wallet's storage. Restart the app and try again."
-        case .iCloudBackupMissing:
-            "No iCloud backup found."
         }
     }
 }

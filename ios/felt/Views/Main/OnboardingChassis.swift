@@ -25,7 +25,7 @@ struct OnboardingChassisModel {
     var primary: OnboardingChassisAction?
     var secondary: OnboardingChassisAction?
     var tertiary: OnboardingChassisAction?
-    /// Staged-exit support (iCloud success): the chassis chrome recedes while
+    /// Staged-exit support: the chassis chrome recedes while
     /// the stage's balance hero holds through the handoff crossfade.
     var contentOpacity: Double = 1
 }

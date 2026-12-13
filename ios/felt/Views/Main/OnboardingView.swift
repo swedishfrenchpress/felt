@@ -26,13 +26,8 @@ struct OnboardingView: View {
     @State private var restoreBatchFill = false
     @State private var previousRestoreCount = 0
 
-    // iCloud restore state
-    @State private var detectedICloudBackup: ICloudBackupInfo? = nil
-    @State private var isDetectingICloudBackup = true
-
     // Scan state
     @State private var scanPhase = RestoreScanPhase.scanning
-    @State private var scanOrigin: OnboardingStep = .restoreInput
     @State private var scanTask: Task<Void, Never>?
     @State private var restoredVaultBalance: UInt64 = 0
 
@@ -53,9 +48,7 @@ struct OnboardingView: View {
         case welcome
         case showMnemonic
         case sealWallet
-        case restoreMethod
         case restoreInput
-        case iCloudRestore
         case restoreScan
     }
 
@@ -74,14 +67,8 @@ struct OnboardingView: View {
             case .sealWallet:
                 sealWalletStage
                     .transition(stepTransition)
-            case .restoreMethod:
-                restoreMethodStage
-                    .transition(stepTransition)
             case .restoreInput:
                 restoreInputStage
-                    .transition(stepTransition)
-            case .iCloudRestore:
-                iCloudStage
                     .transition(stepTransition)
             case .restoreScan:
                 restoreScanStage
@@ -127,6 +114,7 @@ struct OnboardingView: View {
     }
 
     private func advance(to step: OnboardingStep) {
+        errorMessage = nil
         stepAppeared = false
         withAnimation(FeltMotion.stepSwap) {
             currentStep = step
@@ -135,6 +123,7 @@ struct OnboardingView: View {
     }
 
     private func retreat(to step: OnboardingStep) {
+        errorMessage = nil
         stepAppeared = false
         withAnimation(FeltMotion.stepSwap) {
             currentStep = step
@@ -172,7 +161,7 @@ struct OnboardingView: View {
                     isDisabled: isCreating,
                     action: {
                         HapticFeedback.selection()
-                        advance(to: .restoreMethod)
+                        advance(to: .restoreInput)
                     }
                 )
             )
@@ -221,26 +210,6 @@ struct OnboardingView: View {
                 )
             }
 
-        case .restoreMethod:
-            return OnboardingChassisModel(
-                primary: OnboardingChassisAction(
-                    label: "Restore from iCloud",
-                    action: {
-                        HapticFeedback.selection()
-                        isDetectingICloudBackup = true
-                        detectedICloudBackup = nil
-                        advance(to: .iCloudRestore)
-                    }
-                ),
-                secondary: OnboardingChassisAction(
-                    label: "Use Seed Phrase",
-                    action: {
-                        HapticFeedback.selection()
-                        advance(to: .restoreInput)
-                    }
-                )
-            )
-
         case .restoreInput:
             return OnboardingChassisModel(
                 primary: OnboardingChassisAction(
@@ -249,28 +218,6 @@ struct OnboardingView: View {
                     isDisabled: !restore.seedEntry.isComplete || restore.seedEntry.isReviewing || isRestoring,
                     accessibilityIdentifier: "onboarding-restore-continue",
                     action: initializeAndProceed
-                )
-            )
-
-        case .iCloudRestore:
-            if case .notFound = iCloudPreviewState {
-                return OnboardingChassisModel(
-                    primary: OnboardingChassisAction(
-                        label: "Use Seed Phrase Instead",
-                        action: {
-                            HapticFeedback.selection()
-                            advance(to: .restoreInput)
-                        }
-                    )
-                )
-            }
-            return OnboardingChassisModel(
-                primary: OnboardingChassisAction(
-                    label: "Restore Wallet",
-                    isLoading: isRestoring,
-                    isDisabled: isDetectingICloudBackup || detectedICloudBackup == nil || isRestoring,
-                    accessibilityIdentifier: "onboarding-restore-icloud",
-                    action: runICloudRestore
                 )
             )
 
@@ -522,135 +469,14 @@ struct OnboardingView: View {
         }
     }
 
-    // MARK: - 4. Restore Method Stage
-
-    private var restoreMethodStage: some View {
-        VStack(spacing: 0) {
-            topBar { retreat(to: .welcome) }
-
-            Spacer(minLength: 0)
-
-            rise(index: 0) {
-                SealCellGrid(mode: .openPadlock(animatedEntrance: true))
-            }
-
-            rise(index: 1) {
-                OnboardingStepHeader(
-                    title: "Restore wallet",
-                    subhead: "From your iCloud backup, or your 12 words."
-                )
-            }
-            .padding(.top, 18)
-
-            Spacer(minLength: 0)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    // MARK: - 5. iCloud Restore Stage
-
-    private enum ICloudPreviewState {
-        case detecting
-        case found(ICloudBackupInfo)
-        case notFound
-    }
-
-    private var iCloudPreviewState: ICloudPreviewState {
-        if isDetectingICloudBackup { return .detecting }
-        if let backup = detectedICloudBackup { return .found(backup) }
-        return .notFound
-    }
-
-    private var iCloudGridMode: SealGridMode {
-        switch iCloudPreviewState {
-        case .detecting: .flicker(count: SealCellPattern.vaultCount)
-        case .found: .closedPadlock(pulse: true)
-        case .notFound: .openPadlock(animatedEntrance: false)
-        }
-    }
-
-    private var iCloudTitle: String {
-        switch iCloudPreviewState {
-        case .detecting: "Checking iCloud…"
-        case .found: "Wallet found in iCloud"
-        case .notFound: "No backup in iCloud"
-        }
-    }
-
-    private var iCloudSubhead: String {
-        switch iCloudPreviewState {
-        case .detecting:
-            "Looking in iCloud Keychain."
-        case .found(let backup):
-            if let timestamp = backup.timestamp {
-                "Backed up \(timestamp.formatted(date: .abbreviated, time: .shortened)). Your seed phrase is in iCloud Keychain."
-            } else {
-                "Your seed phrase is in iCloud Keychain."
-            }
-        case .notFound:
-            "Make sure you're signed in to the same Apple ID with iCloud Keychain enabled. Otherwise, restore with your seed phrase."
-        }
-    }
-
-    private var iCloudStage: some View {
-        VStack(spacing: 0) {
-            topBar { retreat(to: .restoreMethod) }
-
-            Spacer(minLength: 0)
-
-            rise(index: 0) {
-                SealCellGrid(mode: iCloudGridMode)
-            }
-
-            rise(index: 1) {
-                OnboardingStepHeader(title: iCloudTitle, subhead: iCloudSubhead)
-            }
-            .padding(.top, 18)
-            .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18), value: iCloudTitle)
-
-            Spacer(minLength: 0)
-
-            if let error = errorMessage {
-                ErrorBannerView(message: error, severity: .error)
-                    .padding(.horizontal)
-                    .padding(.bottom, 8)
-                    .transition(reduceMotion ? .opacity : .opacity.combined(with: .move(edge: .top)))
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(FeltMotion.settle, value: errorMessage)
-        .task {
-            let info = await WalletManager.detectICloudBackupOffMain()
-            withAnimation(reduceMotion ? nil : FeltMotion.settle) {
-                detectedICloudBackup = info
-                isDetectingICloudBackup = false
-            }
-        }
-    }
-
-    private func runICloudRestore() {
-        guard detectedICloudBackup != nil, !isRestoring else { return }
-        isRestoring = true
-        errorMessage = nil
-        Task { @MainActor in
-            do {
-                try await walletManager.restoreFromICloudBackup()
-                beginScan(from: .iCloudRestore)
-            } catch {
-                errorMessage = error.userFacingWalletMessage
-            }
-            isRestoring = false
-        }
-    }
-
-    // MARK: - 6. Restore Seed Input Stage (12 Live Tiles + Persistent Keyboard Bar)
+    // MARK: - 4. Restore Seed Input Stage (12 Live Tiles + Persistent Keyboard Bar)
 
     private var restoreInputStage: some View {
         ScrollView {
             VStack(spacing: 0) {
                 topBar {
                     seedFieldFocused = false
-                    retreat(to: .restoreMethod)
+                    retreat(to: .welcome)
                 }
 
                 rise(index: 0) {
@@ -747,12 +573,12 @@ struct OnboardingView: View {
         seedFieldFocused = restore.pasteSeed(content, validate: walletManager.validateMnemonic)
     }
 
-    // MARK: - 7. Restore Scan Stage
+    // MARK: - 5. Restore Scan Stage
 
     private var restoreScanStage: some View {
         VStack(spacing: 0) {
             topBar(
-                back: { retreat(to: scanOrigin) },
+                back: { retreat(to: .restoreInput) },
                 visible: scanDidFail
             )
 
@@ -846,8 +672,7 @@ struct OnboardingView: View {
         }
     }
 
-    private func beginScan(from origin: OnboardingStep) {
-        scanOrigin = origin
+    private func beginScan() {
         scanPhase = .scanning
         restoredVaultBalance = 0
         isCompleting = false
@@ -863,7 +688,7 @@ struct OnboardingView: View {
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
-                let vaultSats = await VaultManager.shared.refreshForRestore()
+                let vaultSats = await VaultManager.shared.refreshForRestore(wallet: walletManager)
                 guard !Task.isCancelled else { return }
                 restoredVaultBalance = vaultSats
                 withAnimation(FeltMotion.stepSwap) { scanPhase = .success }
@@ -880,7 +705,7 @@ struct OnboardingView: View {
     // MARK: - Actions
 
     private func createWallet() {
-        if walletManager.mnemonic != nil {
+        if walletManager.hasPendingCreatedWallet {
             advance(to: .showMnemonic)
             return
         }
@@ -915,7 +740,7 @@ struct OnboardingView: View {
             do {
                 try await walletManager.restoreWallet(mnemonic: cleanedMnemonic)
                 seedFieldFocused = false
-                beginScan(from: .restoreInput)
+                beginScan()
             } catch {
                 errorMessage = "Couldn't restore the wallet. \(error.userFacingWalletMessage)"
             }

@@ -71,6 +71,9 @@ final class VaultManager: ObservableObject {
     private var isSearching = false
     /// The found spend is being handed to the network.
     private var isSending = false
+    /// True while `refreshForRestore(wallet:)` is inspecting the vault during
+    /// onboarding, so queued Combine refreshes cannot clear `status`.
+    private var isRefreshingForRestore = false
     /// The wallet and network `usedAddresses` belong to.
     private var usedOwner = ""
     /// The spend went out in this session, so its result stays on screen
@@ -155,13 +158,17 @@ final class VaultManager: ObservableObject {
 
     /// Reads the vault's state from the wallet's record of its payments.
     func refresh() async {
+        guard !isRefreshingForRestore else { return }
         await refresh(includeOnboarding: false)
     }
 
     /// Reads the vault's state during a restore scan (while onboarding is still
     /// up) and returns the sats currently held in or returning from the vault
     /// that are not yet counted in `wallet.balance`.
-    func refreshForRestore() async -> UInt64 {
+    func refreshForRestore(wallet: WalletManager) async -> UInt64 {
+        attach(to: wallet)
+        isRefreshingForRestore = true
+        defer { isRefreshingForRestore = false }
         await refresh(includeOnboarding: true)
         return activeVaultSats(status)
     }

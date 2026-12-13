@@ -540,16 +540,23 @@ enum TestWallet {
 
     /// A transaction with one made-up input paying `value` to `script`.
     static func transaction(paying value: UInt64, to script: Data, seed: UInt8) -> Data {
+        transaction(outputs: [(script, value)], seed: seed)
+    }
+
+    /// A transaction with one made-up input paying multiple outputs.
+    static func transaction(outputs: [(script: Data, value: UInt64)], seed: UInt8) -> Data {
         var bytes = Data([0x02, 0x00, 0x00, 0x00])          // version 2
         bytes.append(0x01)                                   // one input
         bytes.append(Data(repeating: seed, count: 32))       // previous transaction
         bytes.append(contentsOf: [0x00, 0x00, 0x00, 0x00])   // previous output index
         bytes.append(0x00)                                   // empty script
         bytes.append(contentsOf: [0xff, 0xff, 0xff, 0xff])   // sequence
-        bytes.append(0x01)                                   // one output
-        withUnsafeBytes(of: value.littleEndian) { bytes.append(contentsOf: $0) }
-        bytes.append(UInt8(script.count))
-        bytes.append(script)
+        bytes.append(UInt8(outputs.count))
+        for (script, value) in outputs {
+            withUnsafeBytes(of: value.littleEndian) { bytes.append(contentsOf: $0) }
+            bytes.append(UInt8(script.count))
+            bytes.append(script)
+        }
         bytes.append(contentsOf: [0x00, 0x00, 0x00, 0x00])   // lock time
         return bytes
     }

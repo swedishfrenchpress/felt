@@ -308,22 +308,15 @@ Welcome, then Create or Restore.
   wallet is sealed shows the same twelve words: someone may already have
   written them down. A restore or Delete wallet ends that, and the next
   Create makes a new seed.
-- Restore takes 12 words, or on iPhone offers the iCloud backup when one
-  exists, then
-  shows "Looking for your bitcoin" while the wallet scans. A failure to reach
-  the server offers Try Again.
+- Restore takes 12 words, then shows "Looking for your bitcoin" while the
+  wallet scans. A failure to reach the server offers Try Again.
 - The mint steps are gone.
 
 ### Settings
 
-- Backup: view the seed phrase, restore, and on iPhone the optional backup
-  of the seed to iCloud Keychain (off by default). "Rescan wallet" is here
-  too: it runs the restore's full scan again without asking for the words,
-  shows "Looking for your bitcoin" while it runs, and ends on the balance.
-  Android has no cloud
-  backup of the seed yet: the Cashu Me app felt was forked from did not have
-  one at that point, and adding it means taking on Google's Block Store
-  library. This is the one known gap between the two apps.
+- Backup: view the seed phrase, restore, and "Rescan wallet". "Rescan wallet"
+  runs the restore's full scan again without asking for the words, shows
+  "Looking for your bitcoin" while it runs, and ends on the balance.
 - Security: app lock with Face ID, fingerprint or passcode. While it is on,
   felt starts locked at every launch, whatever the wallet's state:
   onboarding, a restore's scan picked up again, or a wallet not yet opened.
