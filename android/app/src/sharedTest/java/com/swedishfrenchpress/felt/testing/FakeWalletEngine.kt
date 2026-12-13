@@ -81,6 +81,7 @@ class FakeWalletEngine(
      * the caller hears of it: a sync whose answer is ready but late.
      */
     var beforeSyncReturns: (suspend () -> Unit)? = null
+    var beforeFullScanReturns: (suspend () -> Unit)? = null
 
     /** How many calls are waiting for the server now. See [holdServerAnswers]. */
     var waitingForServer = 0
@@ -260,6 +261,7 @@ class FakeWalletEngine(
     override suspend fun fullScan(): WalletSyncResult {
         askServer()
         fullScanCount += 1
+        beforeFullScanReturns?.also { beforeFullScanReturns = null }?.invoke()
         chainAtNextScan?.also { chainAtNextScan = null }?.invoke(this)
         // What a scan finds is not news: nothing in it is announced.
         pendingReceipts.clear()

@@ -439,13 +439,17 @@ struct MainWalletView: View {
             }
 
             if items.isEmpty {
-                Group {
-                    if walletManager.hasLoadedTransactions {
+                ZStack {
+                    if walletManager.isScanningHistory {
+                        HomeScanningActivityView()
+                            .transition(scanExitTransition)
+                    } else if walletManager.hasLoadedTransactions {
                         // The newest blocks and the next one, and nothing
                         // else: the zero balance already says there is no
                         // activity (DESIGN.md, "Empty states").
                         NewestBlocksStrip(blocks: walletManager.recentBlocks, network: walletManager.network)
                             .padding(.horizontal, 8)
+                            .transition(scanResolveTransition)
                     } else {
                         // Keep the pre-load slot quiet until the wallet's
                         // history has been read, so a returning wallet never
@@ -466,13 +470,38 @@ struct MainWalletView: View {
                     // Reduce motion: the list cross-fades as a whole instead
                     // of rows sliding to make room.
                     .id(reduceMotion ? items.map(\.id) : [])
-                    .transition(.opacity)
+                    .transition(scanResolveTransition)
 
                 // Tail spacer so the last row can scroll under the
                 // tab bar without sitting flush against it.
                 Color.clear.frame(height: 32)
             }
         }
+        // Drives the staged swap out of the initial full-scan state without
+        // animating cold launches or interfering with HomeArrival's beat.
+        .animation(
+            reduceMotion ? FeltMotion.reducedFade : FeltMotion.takeoverIn,
+            value: walletManager.isScanningHistory
+        )
+    }
+
+    private var scanExitTransition: AnyTransition {
+        .asymmetric(
+            insertion: .identity,
+            removal: .opacity.animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.takeoverOut)
+        )
+    }
+
+    private var scanResolveTransition: AnyTransition {
+        guard !reduceMotion else {
+            return .opacity.animation(FeltMotion.reducedFade)
+        }
+        return .asymmetric(
+            insertion: .opacity
+                .combined(with: .scale(scale: 0.96))
+                .animation(FeltMotion.takeoverIn),
+            removal: .opacity.animation(FeltMotion.takeoverOut)
+        )
     }
 
     private func recentList(_ items: [WalletTransaction]) -> some View {
@@ -545,7 +574,7 @@ struct MainWalletView: View {
                 rows: liveRecentItems.map { .init(id: $0.id, isIncoming: $0.type == .incoming) },
                 balance: walletManager.balance
             ),
-            loaded: walletManager.hasLoadedTransactions
+            loaded: walletManager.hasLoadedTransactions && !walletManager.isScanningHistory
         )
     }
 
@@ -587,6 +616,41 @@ struct MainWalletView: View {
 private struct LiveHomeState: Equatable {
     let snapshot: HomeSnapshot
     let loaded: Bool
+}
+
+/// Shown in Home's empty-state slot while an initial full scan (first visit to
+/// a network or an unfinished restore) runs on an empty local store. Waits
+/// 400 ms before mounting the spinner so fast scans neither flash nor tick
+/// offscreen.
+private struct HomeScanningActivityView: View {
+    @State private var isVisible = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private static let showDelay: Duration = .milliseconds(400)
+
+    var body: some View {
+        ZStack {
+            if isVisible {
+                HStack(spacing: 8) {
+                    ProgressView()
+                        .controlSize(.small)
+                    Text("Scanning for activity…")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+                .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
+            }
+        }
+        .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.actionSwap, value: isVisible)
+        .task {
+            try? await Task.sleep(for: Self.showDelay)
+            guard !Task.isCancelled else { return }
+            isVisible = true
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Scanning for activity")
+        .accessibilityIdentifier("home-scanning-activity")
+    }
 }
 
 /// Home's balance takes at most 80% of the width it sits in: the screen, on a

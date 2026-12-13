@@ -776,11 +776,12 @@ actor WalletEngine {
 
     /// The newest blocks on the server's chain, newest first: their heights
     /// and times, for the confirmation view. Nothing in the question is about
-    /// this wallet. Takes its turn with the server like every other call.
+    /// this wallet, so it runs alongside syncs instead of queueing behind them.
     func recentBlocks() async throws -> [ChainBlock] {
-        let turn = try await takeTurn()
-        defer { endTurn(turn) }
-        guard let serverURL, let url = URL(string: serverURL + "/blocks") else { throw WalletError.notInitialized }
+        guard wallet != nil, let serverURL, let url = URL(string: serverURL + "/blocks") else {
+            throw WalletError.notInitialized
+        }
+        let startedSession = session
         let blocks: [ChainBlock]
         do {
             let (data, statusCode) = try await Self.fetch(url)
@@ -789,7 +790,7 @@ actor WalletEngine {
         } catch {
             throw WalletError.serverUnreachable
         }
-        guard session == turn else { throw WalletError.notInitialized }
+        guard session == startedSession else { throw WalletError.notInitialized }
         return blocks
     }
 

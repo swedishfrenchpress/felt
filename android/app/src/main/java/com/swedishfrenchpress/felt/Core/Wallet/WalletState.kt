@@ -55,6 +55,11 @@ data class WalletState(
      */
     val isOutOfDate: Boolean = false,
     /**
+     * True while an initial full scan (first visit to a network or an
+     * unfinished restore) is running on an empty local store.
+     */
+    val isScanningHistory: Boolean = false,
+    /**
      * The newest blocks on the server's chain, newest first, for the block
      * confirmation card and Home's empty state. Asked for after each sync;
      * the last ones known stay when the server does not answer.
