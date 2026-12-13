@@ -393,7 +393,7 @@ struct VaultPreviewView: View {
             priorElapsed = 0
             search = board
             status = sample(.sending)
-            try await Task.sleep(for: .seconds(2))
+            try await Task.sleep(for: .milliseconds(600))
             status = sample(.movingOut)
             try await Task.sleep(for: .seconds(4))
             tip += 1

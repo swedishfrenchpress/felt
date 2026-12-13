@@ -1119,6 +1119,28 @@ class VaultManagerTest {
     }
 
     @Test
+    fun reopeningWhileMovingOutHoldsMoveCompleteUntilLeft() = runBlocking<Unit> {
+        fundedWallet()
+        val vault = manager()
+        protectedVault(vault)
+
+        val spendId = checkNotNull(vault.moveBackAndWait().status?.spendId)
+        assertEquals(VaultStatus.Stage.MovingOut, vault.state.value.status?.stage)
+
+        // Leaving while still unconfirmed clears the hold; reopening while still
+        // moving out restores it so confirmation transitions to Move complete
+        // instead of jumping straight to the empty vault.
+        vault.finish()
+        vault.holdResultWhileWatching()
+        confirm(spendId)
+        assertEquals(VaultStatus.Stage.MovedOut, vault.state.value.status?.stage)
+
+        // Leaving once confirmed resets cleanly to the empty vault.
+        vault.finish()
+        vault.await("the next empty vault") { it.status == null && it.isKnownEmpty }
+    }
+
+    @Test
     fun clearAllWipesStoredVaultRecordsAndResetsState() = runBlocking<Unit> {
         fundedWallet()
         val vault = manager()

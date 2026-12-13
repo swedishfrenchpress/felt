@@ -53,8 +53,12 @@ final class VaultPreviewUITests: XCTestCase {
         let found = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'vault-search-words' AND label BEGINSWITH 'Found it'")).firstMatch
         XCTAssertTrue(found.waitForExistence(timeout: 15))
-        // Once the spend is sent nothing is left to do: the finish says so.
-        XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].waitForExistence(timeout: 20))
+        // Once the spend is sent nothing is left to do: the finish dismisses
+        // "Found it" straight into "Moving out" without waiting for a block.
+        XCTAssertTrue(app.descendants(matching: .any)["vault-move-complete"].waitForExistence(timeout: 5))
+        let title = app.staticTexts["vault-move-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 2))
+        XCTAssertEqual(title.label, "Moving out")
         let home = app.buttons["vault-done"]
         XCTAssertTrue(home.waitForExistence(timeout: 5))
         XCTAssertEqual(home.label, "Back to Home")

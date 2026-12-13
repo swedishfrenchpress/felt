@@ -125,6 +125,9 @@ struct VaultView: View {
             if stage == .movingIn { heldMoveIn = true }
             dismissSearchIfReady()
         }
+        .onChange(of: foundHoldDone) { _, _ in
+            dismissSearchIfReady()
+        }
         .onDisappear {
             heldMoveIn = false
             foundHoldDone = false
@@ -152,6 +155,7 @@ struct VaultView: View {
         }
         .task(id: showsSearch && search?.isFound == true) {
             guard showsSearch, search?.isFound == true else { return }
+            foundHoldDone = false
             // The moment it is found waits for the screen to have landed.
             let waited = shownAt.map { Date().timeIntervalSince($0) } ?? .infinity
             if waited < pushLength { try? await Task.sleep(for: .seconds(pushLength - waited)) }
@@ -160,8 +164,10 @@ struct VaultView: View {
             HapticFeedback.notification(.success)
             try? await Task.sleep(for: Self.foundHold)
             guard !Task.isCancelled else { return }
+            // Setting `foundHoldDone` triggers `.onChange(of: foundHoldDone)`
+            // with the current `VaultView` value (not the `self` captured when
+            // this task started while `status.stage` was still `.sending`).
             foundHoldDone = true
-            dismissSearchIfReady()
         }
     }
 

@@ -495,6 +495,12 @@ final class VaultManager: ObservableObject {
         cancelSearch()
     }
 
+    /// Keep a move-out's finish on screen when its block confirms while the
+    /// vault screen is open, even if the screen was left and reopened mid-move.
+    func holdResultWhileWatching() {
+        if status?.stage == .movingOut { holdsResult = true }
+    }
+
     /// The result has been seen.
     func finish() {
         holdsResult = false

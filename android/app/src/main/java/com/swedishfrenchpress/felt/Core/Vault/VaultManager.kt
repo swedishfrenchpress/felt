@@ -515,6 +515,20 @@ class VaultManager(
         cancelSearch()
     }
 
+    /**
+     * Keep a move-out's finish on screen when its block confirms while the
+     * vault screen is open, even if the screen was left and reopened mid-move.
+     */
+    fun holdResultWhileWatching() {
+        scope.launch {
+            mutex.withLock {
+                if (mutableState.value.status?.stage == VaultStatus.Stage.MovingOut) {
+                    holdsResult = true
+                }
+            }
+        }
+    }
+
     /** The result has been seen. */
     fun finish() {
         scope.launch {
