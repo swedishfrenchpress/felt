@@ -278,6 +278,9 @@ test('records 5-minute health checks and renders felt-styled status page with QR
   assert.ok(html.includes('Faucet is <span class="state-word up">up.</span>'));
   assert.ok(html.includes('Refill the faucet'));
   assert.ok(html.includes('Copy address'));
+  assert.ok(html.includes('<div class="num-balance">'));
+  assert.ok(html.includes('.numbers .num-balance { grid-column: 1 / -1; }'));
+  assert.ok(html.includes('minmax(max-content, 1fr)'));
   assert.ok(html.includes(wallet.address));
   assert.ok(html.includes(hex));
 });
