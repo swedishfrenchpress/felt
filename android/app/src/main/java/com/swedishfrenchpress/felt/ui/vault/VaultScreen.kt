@@ -44,11 +44,15 @@ fun VaultScreen(
     espressoChecks: EspressoChecks? = null,
     contentPadding: PaddingValues = PaddingValues(),
 ) {
-    // A finished move resets once the vault's screen is left: there is no
-    // Done to tap, and the vault never sits on an old move.
+    // Release a held move-out finish when this screen is left: a confirmed
+    // move resets to the empty vault, and an unconfirmed one advances silently
+    // if its block lands while off screen.
     DisposableEffect(vaultManager) {
         onDispose {
-            if (vaultManager.state.value.status?.stage == VaultStatus.Stage.MovedOut) vaultManager.finish()
+            val stage = vaultManager.state.value.status?.stage
+            if (stage == VaultStatus.Stage.MovedOut || stage == VaultStatus.Stage.MovingOut) {
+                vaultManager.finish()
+            }
         }
     }
     val askToNotify = rememberPaymentNotificationAsk()
@@ -93,6 +97,11 @@ fun VaultScreen(
     val context = LocalContext.current
     val copy = rememberCopyAction()
     val status = vault.status
+    LaunchedEffect(status?.stage) {
+        if (status?.stage == VaultStatus.Stage.MovingOut) {
+            vaultManager.holdResultWhileWatching()
+        }
+    }
 
     // Espresso's explorer lists Bitcoin's main network only.
     val publicListUrl = VaultExplainer.publicListUrl(status?.spendId)

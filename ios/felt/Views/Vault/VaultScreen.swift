@@ -44,10 +44,16 @@ struct VaultScreen: View {
                 )
             }
         }
-        // A finished move resets once its screen is left: there is no Done
-        // to tap, and the vault never sits on an old move.
+        // Hold a move-out's finish when its block confirms while this screen is
+        // open, even after leaving and reopening mid-move; release it on leave
+        // so the vault resets once confirmed off screen or after viewing.
+        .onChange(of: vault.status?.stage, initial: true) { _, stage in
+            if stage == .movingOut { vault.holdResultWhileWatching() }
+        }
         .onDisappear {
-            if vault.status?.stage == .movedOut { vault.finish() }
+            if vault.status?.stage == .movedOut || vault.status?.stage == .movingOut {
+                vault.finish()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             // iOS suspends CPU threads shortly after backgrounding; save the
