@@ -1904,16 +1904,21 @@ after a tap.
   pins at Level 80: 2^31.79 tries. Espresso's newer lock needs about twenty
   times fewer at Level 80; felt stays on the lock with pins (VAULT.md,
   "Espresso's newer lock").
-- **Details for nerds** sits in the bar above Pause while the
+- **What's happening** sits in the bar above Pause while the
   search runs, in from 0.2 s after the card starts growing. It is the same
-  setting as the vault screen's switch. On, the 256-square ledger and the live
-  cores (`VaultTwoTierBoard`) show under the words with the line that says what
-  a square is. They are laid out from the start and only hidden,
-  so turning the switch moves nothing but transforms and opacity: the grid
-  shrinks to 60% and the words rise with it (`FeltMotion.nerdRaise`, a
-  spring), then the boards fade up 8 pt. Off, the boards fade first
-  (`FeltMotion.labelOut`) and the grid settles back 120 ms later. The counts
-  run on while the boards are hidden, so they appear already filled in.
+  setting as the vault screen's Details for nerds switch. On, the 256-square
+  ledger and the live cores (`VaultTwoTierBoard`) show under the words with
+  the line that says what a square is, followed by a plain-word "What's
+  happening" explainer (`VaultExplainer.searchFacts`) covering the search, the
+  256-square ledger, the live core strips and pausing. They mount without
+  animating layout, so turning the switch animates only transforms and
+  opacity: the grid shrinks to 60% and the words rise with it
+  (`FeltMotion.nerdRaise`, a spring), then the boards and explanation fade up
+  8 pt. Off, they fade first (`FeltMotion.nerdOut`, 150 ms strong ease-out),
+  the grid settles back 100 ms later, and the scroll room is released once
+  the fade finishes. Reversing a close mid-fade retargets immediately with no
+  lead-in delay. The counts run on while hidden, so the boards appear already
+  filled in.
 - Found: shown only once the card has grown. The nine light one after
   another in `theme.found`, `FeltMotion.blockCascade` apart, each growing
   over 0.25 s on the strong ease-out; with the boards shown, the square that

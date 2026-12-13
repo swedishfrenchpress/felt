@@ -67,6 +67,19 @@ final class VaultPreviewUITests: XCTestCase {
 
         let cancel = app.buttons["vault-cancel"]
         XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+
+        // On the opening screen the toggle reads "What's happening" and reveals
+        // the live boards plus plain-word context underneath them.
+        let toggle = app.buttons["What's happening"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Details for nerds"].exists)
+        if (toggle.value as? String) != "On" {
+            toggle.tap()
+        }
+        let explainer = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'The 256-square ledger'")).firstMatch
+        XCTAssertTrue(explainer.waitForExistence(timeout: 5), "toggling What's happening reveals the search explanation")
+        toggle.tap()
+
         cancel.tap()
 
         XCTAssertFalse(app.descendants(matching: .any)["vault-search"].waitForExistence(timeout: 2), "a stopped search leaves its screen at once")

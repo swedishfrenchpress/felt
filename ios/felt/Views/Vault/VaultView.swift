@@ -91,11 +91,11 @@ struct VaultView: View {
                         .opaqueTextInBar()
                         .accessibilityIdentifier("vault-notice")
                 }
-                // Details for nerds, on the search itself: it stays put above
-                // the button, so the boards can be turned on mid-search.
+                // What's happening, on the search itself: it stays put above
+                // the button, so the live boards and explanation can be turned on mid-search.
                 if showsSearch {
                     // In once the card has mostly grown, out at once.
-                    NerdSwitch(isOn: $nerdOn)
+                    NerdSwitch(isOn: $nerdOn, title: "What's happening")
                         .transition(.asymmetric(
                             insertion: (reduceMotion ? AnyTransition.opacity : .opacity.combined(with: .offset(y: 6)))
                                 .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.nerdSwitchIn),

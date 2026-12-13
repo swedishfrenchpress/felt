@@ -77,6 +77,7 @@ struct NerdDetails<Content: View>: View {
 /// Turned on, the nine scramble and settle in the found colour.
 struct NerdSwitch: View {
     @Binding var isOn: Bool
+    var title: String = "Details for nerds"
     @Environment(\.feltTheme) private var theme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var scrambles = 0
@@ -92,7 +93,7 @@ struct NerdSwitch: View {
         } label: {
             HStack(spacing: 12) {
                 nine
-                Text("Details for nerds")
+                Text(title)
                     .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.primary)
                 track
@@ -105,7 +106,7 @@ struct NerdSwitch: View {
         }
         .buttonStyle(PressableButtonStyle())
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Details for nerds")
+        .accessibilityLabel(title)
         .accessibilityValue(isOn ? "On" : "Off")
         .accessibilityAddTraits(.isToggle)
         .accessibilityIdentifier("vault-nerd-switch")

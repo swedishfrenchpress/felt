@@ -268,8 +268,30 @@ class VaultRulesTest {
         )
         assertTrue(out[1].detail.contains("about one in 1.3 septillion for each try"))
         val everything = VaultStage.all.flatMap { VaultExplainer.facts(status(it), sats) } +
-            VaultExplainer.beforeFirstUse
+            VaultExplainer.beforeFirstUse +
+            VaultExplainer.searchFacts(expectedTries = VaultLevel.LEVEL_80.expectedTries, coreCount = 8) +
+            VaultExplainer.searchFacts(expectedTries = VaultLevel.LEVEL_80.expectedTries, coreCount = 1)
         assertFalse(everything.any { "iPhone" in it.title || "iPhone" in it.detail })
+    }
+
+    @Test
+    fun searchFactsExplainBoardsCoresAndPauseSafety() {
+        val expected = VaultExplainer.triesText(VaultLevel.LEVEL_80.expectedTries)
+        val plural = VaultExplainer.searchFacts(expectedTries = VaultLevel.LEVEL_80.expectedTries, coreCount = 8)
+        assertEquals(4, plural.size)
+        assertTrue(plural[0].detail.contains("79 secrets"))
+        assertEquals("The 256-square ledger", plural[1].title)
+        assertTrue(plural[1].detail.contains("$expected tries"))
+        assertEquals("8 cores working together", plural[2].title)
+        assertTrue(plural[2].detail.contains("in parallel"))
+        assertTrue(plural[3].detail.contains("Pause is safe"))
+        for (fact in plural) {
+            assertFalse("·" in fact.title || "•" in fact.title)
+            assertFalse("·" in fact.detail || "•" in fact.detail)
+        }
+
+        val singular = VaultExplainer.searchFacts(expectedTries = VaultLevel.LEVEL_80.expectedTries, coreCount = 1)
+        assertEquals("1 core working", singular[2].title)
     }
 
     // endregion

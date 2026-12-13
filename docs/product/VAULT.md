@@ -40,9 +40,10 @@ against Bitcoin Core's consensus library.
    one transaction that opens the vault, then sends it. The search stays on
    the vault screen: the vault's card grows to show the tries so far, the
    phone's own speed and the average (about 3.7 billion tries at Level 80).
-   **Details for nerds**, above the button, adds the work itself: a 256-square
-   ledger (each square is about 14.5 million tries, 1/256th of the average)
-   with live core strips below. The nine secrets light green once the spend is
+   **What's happening**, above the button, adds the work itself: a 256-square
+   ledger (each square is about 14.5 million tries, 1/256th of the average),
+   live core strips below, and plain-word context underneath explaining the
+   search, both grids and pausing. The nine secrets light green once the spend is
    found. Keep felt open while it searches, or tap **Pause** (or leave the app)
    and resume from your saved checkpoint later.
    The screen says "Sending to the network" until the network has taken it; if

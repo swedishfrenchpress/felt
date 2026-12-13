@@ -140,6 +140,39 @@ enum VaultExplainer {
         }
     }
 
+    /// Plain-word context shown underneath the two live search boards while
+    /// opening the vault.
+    static func searchFacts(expectedTries: Double, coreCount: Int) -> [VaultFact] {
+        let tries = triesText(expectedTries)
+        let cores = max(1, coreCount)
+        let coresTitle = cores == 1 ? "1 core working" : "\(cores) cores working together"
+        let coresDetail = cores == 1
+            ? "The row in the lower grid is your iPhone's processor core working through batches of tries and feeding completed work into the ledger above."
+            : "Each row in the lower grid is one processor core on your iPhone working through its own batch of tries in parallel, feeding completed work into the ledger above."
+        return [
+            VaultFact(
+                mark: .symbol("magnifyingglass"),
+                title: "Your iPhone is searching",
+                detail: "To unlock the vault, your iPhone needs a transaction that nine of the vault's 79 secrets fit. It changes a counter inside the transaction, which changes nothing about where the bitcoin goes, and tests each try until one matches."
+            ),
+            VaultFact(
+                mark: .symbol("square.grid.3x3"),
+                title: "The 256-square ledger",
+                detail: "Every try has the same odds, so there is no fixed finish line. The grid tracks how far you are through an average search (\(tries) tries), and starts a brighter pass if it goes past 256. Some searches take a few times longer; that is luck, not a fault."
+            ),
+            VaultFact(
+                mark: .symbol("cpu"),
+                title: coresTitle,
+                detail: coresDetail
+            ),
+            VaultFact(
+                mark: .symbol("hand.raised"),
+                title: "Nothing has been sent yet",
+                detail: "Your bitcoin stays locked in the vault until a match is found, then felt sends the transaction back to your wallet. Pause is safe. Your progress is saved so you can pick up right here later."
+            ),
+        ]
+    }
+
     /// "about 14 million", "about 3.7 billion".
     static func triesText(_ tries: Double) -> String {
         if tries >= 1_000_000_000 {

@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Apps
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.LockOpen
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PanTool
 import androidx.compose.material.icons.outlined.PriorityHigh
 import androidx.compose.material.icons.outlined.Schedule
@@ -48,6 +50,8 @@ data class VaultFact(
         data object LockOpen : Mark
         data object Check : Mark
         data object Search : Mark
+        data object Grid : Mark
+        data object Cpu : Mark
         data object Hand : Mark
         data object Exclamation : Mark
     }
@@ -144,6 +148,8 @@ private val VaultFact.Mark.glyph: ImageVector
         VaultFact.Mark.LockOpen -> Icons.Outlined.LockOpen
         VaultFact.Mark.Check -> Icons.Outlined.Check
         VaultFact.Mark.Search -> Icons.Outlined.Search
+        VaultFact.Mark.Grid -> Icons.Outlined.Apps
+        VaultFact.Mark.Cpu -> Icons.Outlined.Memory
         VaultFact.Mark.Hand -> Icons.Outlined.PanTool
         VaultFact.Mark.Exclamation -> Icons.Outlined.PriorityHigh
         // Drawn as text, never as a glyph.

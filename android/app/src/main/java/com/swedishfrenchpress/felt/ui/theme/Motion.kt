@@ -251,13 +251,19 @@ object FeltMotion {
     const val SearchGiveBackMs = 280
 
     /**
-     * Details for nerds on the grown search: the grid and words rise or
+     * What's happening on the grown search: the grid and words rise or
      * settle (iOS `nerdRaise`). A spring, so turning it back mid-way keeps its speed.
      */
     fun <T> nerdRaise(): FiniteAnimationSpec<T> = smooth(0.26)
 
-    /** The two-tier search board fading up once the grid has started rising (iOS `nerdBoardsIn`). */
-    fun <T> nerdBoardsIn(): FiniteAnimationSpec<T> = tween(220, delayMillis = 80, easing = StrongEaseOut)
+    /**
+     * The two-tier search board and explainer fading up once the grid has
+     * started rising (iOS `nerdBoardsIn`, 60 ms lead-in + 200 ms strong ease-out).
+     * Pass `delayed = false` when reversing a close mid-fade so it retargets
+     * without stalling.
+     */
+    fun <T> nerdBoardsIn(delayed: Boolean = true): FiniteAnimationSpec<T> =
+        tween(200, delayMillis = if (delayed) 60 else 0, easing = StrongEaseOut)
 
     /** The Nerd switch arriving in the vault search bar once the card has grown (iOS `nerdSwitchIn`). */
     fun <T> nerdSwitchIn(): FiniteAnimationSpec<T> = tween(200, delayMillis = 100, easing = StrongEaseOut)

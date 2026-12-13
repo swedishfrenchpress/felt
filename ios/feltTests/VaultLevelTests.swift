@@ -27,6 +27,25 @@ final class VaultLevelTests: XCTestCase {
         XCTAssertTrue(facts.last?.detail.contains("Pause is safe") == true)
     }
 
+    func testSearchFactsExplainBoardsCoresAndPauseSafety() {
+        let expected = VaultExplainer.triesText(VaultLevel.level80.expectedTries)
+        let plural = VaultExplainer.searchFacts(expectedTries: VaultLevel.level80.expectedTries, coreCount: 6)
+        XCTAssertEqual(plural.count, 4)
+        XCTAssertTrue(plural[0].detail.contains("79 secrets"))
+        XCTAssertTrue(plural[1].title.contains("256-square ledger"))
+        XCTAssertTrue(plural[1].detail.contains("\(expected) tries"))
+        XCTAssertEqual(plural[2].title, "6 cores working together")
+        XCTAssertTrue(plural[2].detail.contains("in parallel"))
+        XCTAssertTrue(plural[3].detail.contains("Pause is safe"))
+        for fact in plural {
+            XCTAssertFalse(fact.title.contains("·") || fact.title.contains("•"))
+            XCTAssertFalse(fact.detail.contains("·") || fact.detail.contains("•"))
+        }
+
+        let singular = VaultExplainer.searchFacts(expectedTries: VaultLevel.level80.expectedTries, coreCount: 1)
+        XCTAssertEqual(singular[2].title, "1 core working")
+    }
+
     func testElapsedFormatsSecondsAndMinutesCleanly() {
         XCTAssertEqual(VaultSearchView.elapsed(0.41), "0.41 s")
         XCTAssertEqual(VaultSearchView.elapsed(24), "24 s")
