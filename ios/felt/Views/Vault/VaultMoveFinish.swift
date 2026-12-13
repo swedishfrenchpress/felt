@@ -105,16 +105,38 @@ enum VaultMoveFinishWords {
     }
 }
 
-/// When a move out reaches its finish on a screen that is open, the screen
-/// moves to it a moment later, once what was playing on it (the vault's light
-/// reaching its key, the found cells) has been seen. A move in shows its
-/// finish at once: its moment, Bitcoin sent, has already played on Send. A
-/// screen opened on a finished move shows it at once.
-struct VaultFinishTiming {
-    static let afterTheMoment: Duration = .seconds(1.4)
+/// Pure rules for when a vault move's finish takes over the screen and when
+/// the search overlay hands the screen to it.
+///
+/// Neither direction waits on an extra pause before showing the finish: a move
+/// in's confirmation already played on Send, and a move out's found cells
+/// already hold for `VaultView.foundHold` inside `VaultSearchView` (and wait
+/// for broadcast to leave `.sending`) before the overlay dismisses straight
+/// into the finish.
+enum VaultFinishRules {
+    /// Nothing is left for the person to do: a move out once its spend is sent
+    /// and the search overlay has gone, and a move in once the payment in is
+    /// sent (held once it locks while this screen stays open).
+    static func reached(stage: VaultStatus.Stage, showsSearch: Bool, heldMoveIn: Bool) -> Bool {
+        switch stage {
+        case .movingOut, .movedOut: !showsSearch
+        case .movingIn: true
+        case .protected: heldMoveIn
+        case .opening, .sending: false
+        }
+    }
 
-    /// Whether a finish reached while watching waits for the moment first.
-    static func waitsForTheMoment(_ stage: VaultStatus.Stage) -> Bool {
-        stage == .movingOut || stage == .movedOut
+    /// The search overlay dismisses once the found hold has finished and
+    /// broadcast is no longer in flight, so slow broadcasts never reveal the
+    /// in-progress block card before the finish arrives.
+    static func dismissesSearch(showsSearch: Bool, foundHoldDone: Bool, stage: VaultStatus.Stage) -> Bool {
+        showsSearch && foundHoldDone && stage != .sending
+    }
+
+    /// Once the spend is found, unmount the in-progress vault view behind the
+    /// opaque search overlay so it can never ghost when the overlay gives way
+    /// to the finish.
+    static func hidesVaultBehindSearch(showsSearch: Bool, searchFound: Bool) -> Bool {
+        showsSearch && searchFound
     }
 }

@@ -341,6 +341,7 @@ fun VaultView(
     var showsSearch by remember { mutableStateOf(isOpening && search != null) }
     var shownAtMillis by remember { mutableStateOf<Long?>(if (showsSearch) 0L else null) }
     var revealsFound by remember { mutableStateOf(true) }
+    var foundHoldDone by remember { mutableStateOf(false) }
     // About how long the card takes to grow.
     val pushLengthMs = if (reduceMotion) 200L else FeltMotion.TimelineArrivalMs.toLong()
     val (nerdOn, setNerdOn) = rememberNerdMode()
@@ -349,15 +350,17 @@ fun VaultView(
     // found anything takes it straight away. Keyed on the search itself, so
     // a search over before the screen ever drew it still shows.
     val searchId = search?.id
-    var seenSearchId by remember { mutableStateOf(if (showsSearch) searchId else null) }
+    var seenSearchId by remember { mutableStateOf(searchId) }
     LaunchedEffect(searchId) {
         if (searchId == seenSearchId) return@LaunchedEffect
         seenSearchId = searchId
         if (searchId != null) {
             shownAtMillis = System.currentTimeMillis()
             revealsFound = false
+            foundHoldDone = false
             showsSearch = true
         } else {
+            foundHoldDone = false
             showsSearch = false
         }
     }
@@ -371,37 +374,27 @@ fun VaultView(
         revealsFound = true
         haptics.perform(WalletHaptic.Success)
         delay(VAULT_SEARCH_FOUND_HOLD_MS)
-        showsSearch = false
+        foundHoldDone = true
+    }
+
+    LaunchedEffect(showsSearch, foundHoldDone, stage) {
+        if (VaultFinish.dismissesSearch(showsSearch, foundHoldDone, stage)) {
+            showsSearch = false
+        }
     }
 
     // The move's finish (VaultMoveFinish), once nothing is left to do.
-    // Bitcoin seen moving in while this screen is open keeps its finish once
-    // it locks, until the screen is left.
+    // Neither direction pauses on the in-progress block card first: a move in's
+    // moment played on Send, and a move out's found cells played inside
+    // VaultSearchView. Bitcoin seen moving in while this screen is open keeps
+    // its finish once it locks, until the screen is left.
     var heldMoveIn by remember { mutableStateOf(stage == VaultStatus.Stage.MovingIn) }
     LaunchedEffect(stage) { if (stage == VaultStatus.Stage.MovingIn) heldMoveIn = true }
-    val finishReached = VaultFinish.reached(stage, showsSearch, heldMoveIn)
-    val appearedAt = remember { System.currentTimeMillis() }
-    // Opened on a finished move, the finish shows at once. A move in never
-    // shows the in-progress view first (its moment played on Send), so it is
-    // on the finish on the first frame with no flash.
-    var finishShown by remember { mutableStateOf(finishReached) }
-    val showsFinish = finishReached && (!VaultFinishTiming.waitsForTheMoment(stage) || finishShown)
+    val showsFinish = VaultFinish.reached(stage, showsSearch, heldMoveIn)
     var askedToNotify by remember { mutableStateOf(false) }
     val latestStage by rememberUpdatedState(stage)
-    LaunchedEffect(finishReached) {
-        if (!finishReached) {
-            finishShown = false
-            return@LaunchedEffect
-        }
-        // Reached while watching: a move out's a moment later, once the found
-        // spend has been seen. A move in's moment, Bitcoin sent, played on Send.
-        if (!finishShown && System.currentTimeMillis() - appearedAt > VaultFinishTiming.OPENED_ON_IT_MS &&
-            VaultFinishTiming.waitsForTheMoment(latestStage)
-        ) {
-            delay(VaultFinishTiming.AFTER_THE_MOMENT_MS)
-        }
-        finishShown = true
-        if (!askedToNotify && VaultFinish.stillOnItsWay(latestStage)) {
+    LaunchedEffect(showsFinish) {
+        if (showsFinish && !askedToNotify && VaultFinish.stillOnItsWay(latestStage)) {
             askedToNotify = true
             onAskToNotify()
         }
@@ -541,14 +534,19 @@ fun VaultView(
         vaultSteppedBack = showsSearch,
     ) {
         val density = LocalDensity.current
+        val surface = when {
+            showsFinish -> VaultSurface.Finish
+            VaultFinish.hidesVaultBehindSearch(showsSearch, searchFound) -> VaultSurface.Hidden
+            else -> VaultSurface.Vault
+        }
         AnimatedContent(
-            targetState = showsFinish,
+            targetState = surface,
             // The finish fades up 6 dp on the timeline's arrival; leaving it, a
             // plain fade. The page's height does not animate: it holds the
             // taller face through the fade, so neither is clipped.
             transitionSpec = {
                 val arrival = tween<Float>(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)
-                val swap = if (targetState && !reduceMotion) {
+                val swap = if (targetState == VaultSurface.Finish && !reduceMotion) {
                     (
                         fadeIn(arrival) +
                             slideInVertically(tween(FeltMotion.TimelineArrivalMs, easing = FeltMotion.StrongEaseOut)) {
@@ -563,16 +561,15 @@ fun VaultView(
             label = "vault-finish",
         ) { shown ->
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                if (shown) {
-                    VaultMoveFinish(
+                when (shown) {
+                    VaultSurface.Finish -> VaultMoveFinish(
                         movingOut = VaultFinish.movingOut(stage),
                         landed = VaultFinish.landed(stage),
                         words = VaultFinish.words(status, sats),
                         // Whatever is still being checked: Espresso's card, for a move out.
                         below = espressoCheck?.takeIf { VaultFinish.movingOut(stage) },
                     )
-                } else {
-                    VaultBody(
+                    VaultSurface.Vault -> VaultBody(
                         status = status,
                         explorerUrl = explorerUrl,
                         publicListUrl = publicListUrl,
@@ -587,11 +584,14 @@ fun VaultView(
                         onCopyTransactionId = onCopyTransactionId,
                         onOpenLink = onOpenLink,
                     )
+                    VaultSurface.Hidden -> Unit
                 }
             }
         }
     }
 }
+
+private enum class VaultSurface { Vault, Finish, Hidden }
 
 /** The vault in use: the amount, its line, the block card, Espresso's check, the payment's rows and what is happening. */
 @Composable

@@ -140,6 +140,8 @@ data class VaultFinishWords(
 
 /** The Bitcoin vault's finish: when it shows and what it says (iOS `VaultView`'s finish). */
 internal object VaultFinish {
+    const val NOTHING_TO_DO = "Nothing left for you to do."
+
     /**
      * Nothing is left for the person to do: a move out once its spend is
      * sent and the search's screen has gone (its block may take a while, and
@@ -153,6 +155,22 @@ internal object VaultFinish {
         VaultStatus.Stage.Protected -> heldMoveIn
         is VaultStatus.Stage.Opening, VaultStatus.Stage.Sending -> false
     }
+
+    /**
+     * The search overlay dismisses once the found hold has finished and
+     * broadcast is no longer in flight, so slow broadcasts never reveal the
+     * in-progress block card before the finish arrives.
+     */
+    fun dismissesSearch(showsSearch: Boolean, foundHoldDone: Boolean, stage: VaultStatus.Stage): Boolean =
+        showsSearch && foundHoldDone && stage != VaultStatus.Stage.Sending
+
+    /**
+     * Once the spend is found, unmount the in-progress vault view behind the
+     * search overlay so it can never ghost when the overlay gives way to the
+     * finish.
+     */
+    fun hidesVaultBehindSearch(showsSearch: Boolean, searchFound: Boolean): Boolean =
+        showsSearch && searchFound
 
     /** A move out: the padlock drawn open. */
     fun movingOut(stage: VaultStatus.Stage): Boolean =
@@ -174,7 +192,7 @@ internal object VaultFinish {
     }
 
     fun words(status: VaultStatus, sats: (Long) -> String): VaultFinishWords {
-        val nothing = VaultFinishTiming.NOTHING_TO_DO
+        val nothing = NOTHING_TO_DO
         val title = title(status.stage)
         fun amount(value: Long, place: String) = "${sats(value)} $place"
         return when (status.stage) {
@@ -199,24 +217,4 @@ internal object VaultFinish {
             )
         }
     }
-}
-
-/** When the vault moves to its finish, and the words every finish starts with. */
-internal object VaultFinishTiming {
-    const val NOTHING_TO_DO = "Nothing left for you to do."
-
-    /**
-     * When a move out reaches its finish on a screen that is open, the screen
-     * moves to it this long later, once what was playing on it (the search's
-     * found cells) has been seen. A move in shows its finish at once: its
-     * moment, Bitcoin sent, has already played on Send.
-     */
-    const val AFTER_THE_MOMENT_MS = 1_400L
-
-    /** Whether a finish reached while watching waits for the moment first. */
-    fun waitsForTheMoment(stage: VaultStatus.Stage): Boolean =
-        stage == VaultStatus.Stage.MovingOut || stage == VaultStatus.Stage.MovedOut
-
-    /** Opened this soon before the finish is reached, the screen counts as opened on it: shown at once. */
-    const val OPENED_ON_IT_MS = 600L
 }

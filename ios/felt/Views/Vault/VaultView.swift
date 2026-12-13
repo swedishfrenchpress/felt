@@ -37,13 +37,12 @@ struct VaultView: View {
     @State private var shownAt: Date?
     /// The found spend is shown: only once the screen has landed.
     @State private var revealsFound = true
-    /// The move's finish is on screen (`VaultMoveFinish`) after waiting for a
-    /// move-out moment to play.
-    @State private var finishShown = false
+    /// The found-spend hold has finished and the search overlay may dismiss
+    /// once broadcast leaves `.sending`.
+    @State private var foundHoldDone = false
     /// Bitcoin was seen moving in while this screen was open, so its finish
     /// stays once it locks, until the screen is left.
     @State private var heldMoveIn = false
-    @State private var appearedAt = Date()
 
     /// How long the found spend stays on screen before the vault comes back.
     static let foundHold: Duration = .seconds(1.8)
@@ -57,11 +56,12 @@ struct VaultView: View {
                 if showsFinish {
                     finish
                         .transition(reduceMotion ? .opacity : .opacity.combined(with: .offset(y: 6)))
-                } else {
+                } else if !VaultFinishRules.hidesVaultBehindSearch(showsSearch: showsSearch, searchFound: search?.isFound == true) {
                     vault
                         .transition(.opacity)
                 }
             }
+                .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival, value: showsFinish)
                 // While the card grows, the rest of the vault steps back: a
                 // quick fade with a small lift, as the amount gives the card
                 // its room. It comes back the same way.
@@ -123,14 +123,13 @@ struct VaultView: View {
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: status.stage) { _, stage in
             if stage == .movingIn { heldMoveIn = true }
+            dismissSearchIfReady()
         }
-        .task(id: finishReached) { await moveToFinish() }
         .onDisappear {
             heldMoveIn = false
-            finishShown = false
+            foundHoldDone = false
         }
         .onAppear {
-            appearedAt = Date()
             if status.stage == .movingIn { heldMoveIn = true }
             // Back on the screen while a search runs: it is already in place.
             if isOpening, search != nil {
@@ -145,11 +144,14 @@ struct VaultView: View {
             if id != nil {
                 shownAt = Date()
                 revealsFound = false
+                foundHoldDone = false
+            } else {
+                foundHoldDone = false
             }
             withAnimation(id != nil ? push : giveBack) { showsSearch = id != nil }
         }
-        .task(id: search?.isFound == true) {
-            guard search?.isFound == true, showsSearch else { return }
+        .task(id: showsSearch && search?.isFound == true) {
+            guard showsSearch, search?.isFound == true else { return }
             // The moment it is found waits for the screen to have landed.
             let waited = shownAt.map { Date().timeIntervalSince($0) } ?? .infinity
             if waited < pushLength { try? await Task.sleep(for: .seconds(pushLength - waited)) }
@@ -158,7 +160,8 @@ struct VaultView: View {
             HapticFeedback.notification(.success)
             try? await Task.sleep(for: Self.foundHold)
             guard !Task.isCancelled else { return }
-            withAnimation(giveBack) { showsSearch = false }
+            foundHoldDone = true
+            dismissSearchIfReady()
         }
     }
 
@@ -359,41 +362,20 @@ struct VaultView: View {
 
     // MARK: - The finish
 
-    /// Nothing is left for the person to do: a move out once its spend is
-    /// sent (its block may take a while, and felt keeps watching), and a move
-    /// in once the payment in is sent.
-    private var finishReached: Bool {
-        switch status.stage {
-        case .movingOut, .movedOut: !showsSearch
-        case .movingIn: true
-        case .protected: heldMoveIn
-        default: false
-        }
-    }
-
-    /// Whether the move's finish is on screen right now. A move in never
-    /// shows the in-progress view first (its moment, Bitcoin sent, played on
-    /// Send), so it renders the finish on the very first frame with no flash.
+    /// Whether the move's finish is on screen right now. Neither direction
+    /// pauses on the in-progress block card first: a move in's moment played on
+    /// Send, and a move out's found cells played inside `VaultSearchView`.
     private var showsFinish: Bool {
-        guard finishReached else { return false }
-        return !VaultFinishTiming.waitsForTheMoment(status.stage) || finishShown
+        VaultFinishRules.reached(stage: status.stage, showsSearch: showsSearch, heldMoveIn: heldMoveIn)
     }
 
-    /// Opened on a finished move, the finish shows at once; reached while
-    /// watching, a move out's a moment later. A move in is already on the
-    /// finish through `showsFinish`.
-    private func moveToFinish() async {
-        guard finishReached else {
-            if finishShown { withAnimation(FeltMotion.reducedFade) { finishShown = false } }
-            return
-        }
-        guard VaultFinishTiming.waitsForTheMoment(status.stage) else { return }
-        guard !finishShown else { return }
-        if Date().timeIntervalSince(appearedAt) > 0.6 {
-            try? await Task.sleep(for: VaultFinishTiming.afterTheMoment)
-            guard !Task.isCancelled, finishReached else { return }
-        }
-        withAnimation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.timelineArrival) { finishShown = true }
+    private func dismissSearchIfReady() {
+        guard VaultFinishRules.dismissesSearch(
+            showsSearch: showsSearch,
+            foundHoldDone: foundHoldDone,
+            stage: status.stage
+        ) else { return }
+        withAnimation(giveBack) { showsSearch = false }
     }
 
     private var finish: some View {

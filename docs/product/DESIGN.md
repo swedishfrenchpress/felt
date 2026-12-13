@@ -2168,15 +2168,19 @@ refinements, after a review that argued against the endless turn.
 *Added 2026-12-09, iOS: a plain ending for a vault move, picked from Finish,
 Settled card, and In place in `dev/prototypes/vault-move-ending`. Changed
 2026-12-11: "Moving in" and "Moving out" until the block lands, and no pause
-before a move in's finish.*
+before a move in's finish. Changed 2026-12-13: no pause before a move out's
+finish either, and the search overlay waits out `.sending` before dismissing
+straight into the finish.*
 
 - **When:** as soon as nothing is left for the person to do, not when the
   bitcoin has fully landed. A move out: once its spend is sent and the
-  search's screen has gone (its block can take a while). A move in: once the
-  payment in is on its way. A move out reached while the screen is open comes
-  1.4 s later, once the found cells have been seen. A move in comes at once:
-  its moment, Bitcoin sent, has already played on Send, so Done there lands
-  straight on the finish. A screen opened on a finished move shows it at once.
+  search's screen has gone (its block can take a while). The search's found
+  cells already hold inside `VaultSearchView` (and stay up if broadcast is
+  still in flight), so dismissing it lands straight on the finish with no
+  brief flash of the in-progress block card. A move in: once the payment in is
+  on its way; its moment, Bitcoin sent, has already played on Send, so Done
+  there lands straight on the finish. A screen opened on a finished move shows
+  it at once.
 - **What it says** (`VaultMoveFinish`): the vault's padlock in its cells
   (`VaultReceiptGrid`), open for a move out and shut for a move in, dim until
   the bitcoin has landed; the title; the amount and where it is ("32,865

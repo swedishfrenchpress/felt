@@ -94,11 +94,21 @@ class VaultFinishTest {
     }
 
     @Test
-    fun onlyAMoveOutWaitsForItsMomentBeforeTheFinish() {
-        assertTrue(VaultFinishTiming.waitsForTheMoment(Stage.MovingOut))
-        assertTrue(VaultFinishTiming.waitsForTheMoment(Stage.MovedOut))
-        assertFalse(VaultFinishTiming.waitsForTheMoment(Stage.MovingIn))
-        assertFalse(VaultFinishTiming.waitsForTheMoment(Stage.Protected))
+    fun searchWaitsForBothFoundHoldAndBroadcastBeforeDismissing() {
+        assertFalse(VaultFinish.dismissesSearch(showsSearch = true, foundHoldDone = false, stage = Stage.MovingOut))
+        assertFalse(VaultFinish.dismissesSearch(showsSearch = true, foundHoldDone = true, stage = Stage.Sending))
+        assertTrue(VaultFinish.dismissesSearch(showsSearch = true, foundHoldDone = true, stage = Stage.MovingOut))
+        assertTrue(VaultFinish.dismissesSearch(showsSearch = true, foundHoldDone = true, stage = Stage.MovedOut))
+        // Broadcast failure returns to protected so the error notice can be shown.
+        assertTrue(VaultFinish.dismissesSearch(showsSearch = true, foundHoldDone = true, stage = Stage.Protected))
+        assertFalse(VaultFinish.dismissesSearch(showsSearch = false, foundHoldDone = true, stage = Stage.MovingOut))
+    }
+
+    @Test
+    fun vaultHidesBehindSearchOnceFound() {
+        assertFalse(VaultFinish.hidesVaultBehindSearch(showsSearch = true, searchFound = false))
+        assertTrue(VaultFinish.hidesVaultBehindSearch(showsSearch = true, searchFound = true))
+        assertFalse(VaultFinish.hidesVaultBehindSearch(showsSearch = false, searchFound = true))
     }
 
     @Test
