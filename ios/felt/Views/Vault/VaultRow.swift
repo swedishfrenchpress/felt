@@ -53,9 +53,9 @@ struct VaultRow: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var icon: some View {
-        // The vault's own block, small, as its screen shows it: glass
-        // filling while bitcoin moves in or out, the locked vault block
-        // while it is protected, the empty vault's mark when empty.
+        // The unified row icon: quiet empty mark when empty, subtle rising
+        // fill while bitcoin moves in or out, and solid inverted ink only
+        // while bitcoin is actively protected in the vault.
         mark
             .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)
             .accessibilityHidden(true)
@@ -122,10 +122,12 @@ struct VaultRow: View {
     @ViewBuilder
     private var mark: some View {
         switch status?.stage {
-        case .movingIn, .movingOut, .sending:
-            BlockFace(kind: .waiting(fill: fill), size: 36)
+        case .movingIn:
+            LedgerRowIcon(glyph: .locked, tone: .filling(fill))
+        case .movingOut, .sending:
+            LedgerRowIcon(glyph: .unlocked, tone: .filling(fill))
         case .protected, .opening:
-            BlockFace(kind: .vault, size: 36)
+            LedgerRowIcon(glyph: .locked, tone: .liveProtected)
         case nil, .movedOut:
             EmptyVaultMark()
         }

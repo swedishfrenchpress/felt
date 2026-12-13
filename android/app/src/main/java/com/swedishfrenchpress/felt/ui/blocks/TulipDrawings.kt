@@ -8,7 +8,9 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -16,6 +18,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import com.swedishfrenchpress.felt.Core.AppTheme
 
 /**
@@ -74,6 +78,40 @@ internal object Tulip {
     }
 
     fun budPath(rect: Rect): Path = scaledPath(rect) { p, tx, ty -> p.addBud(tx, ty) }
+
+    private const val ROW_BUD_BOX = 36f
+
+    /**
+     * Stemless tulip bud sized for 36dp ledger and vault row icons (twin of
+     * iOS `Tulip.RowBud`): the same three-point crown and rounded base as
+     * [budPath], widened slightly so row symbols sit comfortably inside
+     * without a stem.
+     */
+    fun rowBudPath(rect: Rect): Path {
+        val s = minOf(rect.width, rect.height) / ROW_BUD_BOX
+        val ox = rect.center.x - ROW_BUD_BOX / 2f * s
+        val oy = rect.center.y - ROW_BUD_BOX / 2f * s
+        val tx: (Float) -> Float = { x -> ox + x * s }
+        val ty: (Float) -> Float = { y -> oy + y * s }
+        return Path().apply {
+            moveTo(tx(5.5f), ty(7.5f))
+            cubicTo(tx(4.2f), ty(24.5f), tx(9.8f), ty(33.5f), tx(18f), ty(33.5f))
+            cubicTo(tx(26.2f), ty(33.5f), tx(31.8f), ty(24.5f), tx(30.5f), ty(7.5f))
+            lineTo(tx(24.5f), ty(13.8f))
+            lineTo(tx(18f), ty(3.2f))
+            lineTo(tx(11.5f), ty(13.8f))
+            close()
+        }
+    }
+
+    /** Stemless bud container [Shape] for Tulip-theme 36dp row icons. */
+    val RowBudShape: Shape = object : Shape {
+        override fun createOutline(
+            size: Size,
+            layoutDirection: LayoutDirection,
+            density: Density,
+        ): Outline = Outline.Generic(rowBudPath(Rect(Offset.Zero, size)))
+    }
 
     fun stemPath(rect: Rect, top: Float): Path = scaledPath(rect) { p, tx, ty ->
         p.moveTo(tx(32f), ty(top))

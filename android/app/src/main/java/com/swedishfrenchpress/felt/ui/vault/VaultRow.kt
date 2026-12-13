@@ -8,8 +8,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
-import com.swedishfrenchpress.felt.ui.blocks.BlockFace
 import com.swedishfrenchpress.felt.ui.components.EmptyVaultMark
+import com.swedishfrenchpress.felt.ui.components.LedgerRowIcon
+import com.swedishfrenchpress.felt.ui.components.LedgerRowIconGlyph
+import com.swedishfrenchpress.felt.ui.components.LedgerRowIconTone
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -62,10 +64,9 @@ fun VaultRow(
             // An activity row's own padding, so the two kinds of row line up.
             .padding(horizontal = FeltTheme.spacing.loose, vertical = FeltTheme.spacing.comfortable),
         icon = {
-            // The vault's own block, small, as its screen shows it: glass
-            // filling while bitcoin moves in or out, the locked vault block
-            // while it is protected, the empty vault's mark when empty. In
-            // the activity icon's slot, so the two kinds of row line up.
+            // The unified row icon: quiet empty mark when empty, subtle rising
+            // fill while bitcoin moves in or out, and solid inverted ink only
+            // while bitcoin is actively protected in the vault.
             Box(
                 modifier = Modifier.size(DirectionIconCircle).clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
@@ -114,14 +115,26 @@ fun VaultRow(
 
 private val VaultMarkSize = 36.dp
 
-/** The vault's own block at the row's size. */
+/** The unified row icon for the live vault's current stage. */
 @Composable
 private fun VaultRowMark(status: VaultStatus?) {
+    val now = System.currentTimeMillis()
     when (status?.stage) {
-        VaultStatus.Stage.MovingIn, VaultStatus.Stage.MovingOut, VaultStatus.Stage.Sending ->
-            BlockFace(BlockConfirmation.Kind.Waiting(vaultRowFill(status, System.currentTimeMillis())), VaultMarkSize)
-        VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening ->
-            BlockFace(BlockConfirmation.Kind.Vault, VaultMarkSize)
+        VaultStatus.Stage.MovingIn -> LedgerRowIcon(
+            glyph = LedgerRowIconGlyph.Locked,
+            tone = LedgerRowIconTone.Filling(vaultRowFill(status, now)),
+            size = VaultMarkSize,
+        )
+        VaultStatus.Stage.MovingOut, VaultStatus.Stage.Sending -> LedgerRowIcon(
+            glyph = LedgerRowIconGlyph.Unlocked,
+            tone = LedgerRowIconTone.Filling(vaultRowFill(status, now)),
+            size = VaultMarkSize,
+        )
+        VaultStatus.Stage.Protected, is VaultStatus.Stage.Opening -> LedgerRowIcon(
+            glyph = LedgerRowIconGlyph.Locked,
+            tone = LedgerRowIconTone.LiveProtected,
+            size = VaultMarkSize,
+        )
         null, VaultStatus.Stage.MovedOut -> EmptyVaultMark(VaultMarkSize)
     }
 }
