@@ -145,11 +145,8 @@ struct HistoryView: View {
                     isSearchMounted = false
                 }
             }
-            // Presented here, not on the wallet page: this pushed page is
-            // what shows behind the sheet, so it owns the sheet and the blur.
-            .backdropSheet(item: $selectedTransaction) { transaction in
+            .navigationDestination(item: $selectedTransaction) { transaction in
                 TransactionDetailView(transaction: transaction)
-                    .environmentObject(walletManager)
             }
             .onAppear {
                 rebuildFiltered(seedTimeline: !hasBuiltCache)
@@ -163,7 +160,6 @@ struct HistoryView: View {
                 visibleCount = min(visibleCount, max(pageStep, allTransactions.count))
                 rebuildFiltered()
             }
-        .bottomSheetBackdropHost()
         .accessibilityIdentifier("history-screen")
     }
 

@@ -1,7 +1,7 @@
 import Foundation
 
 /// One on-chain transaction as History, Home and the receipt show it.
-struct WalletTransaction: Identifiable, Equatable, Sendable {
+struct WalletTransaction: Identifiable, Equatable, Hashable, Sendable {
     /// The transaction ID.
     let id: String
     /// What moved, in satoshis: the amount received, or the amount that went

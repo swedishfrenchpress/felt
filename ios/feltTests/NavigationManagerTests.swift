@@ -92,9 +92,48 @@ final class NavigationManagerTests: XCTestCase {
         let nav = NavigationManager(selectedTab: .receive)
         nav.showsHistory = true
         nav.showsVault = true
+        nav.selectedTransaction = WalletTransaction(
+            id: "tx-1",
+            amount: 10_000,
+            type: .incoming,
+            date: Date(),
+            status: .completed
+        )
         nav.openWallet()
         XCTAssertEqual(nav.selectedTab, .wallet)
         XCTAssertFalse(nav.showsHistory)
         XCTAssertFalse(nav.showsVault)
+        XCTAssertNil(nav.selectedTransaction)
+    }
+
+    func testProgrammaticNavigationClearsSelectedTransaction() {
+        let sample = WalletTransaction(
+            id: "tx-2",
+            amount: 5_000,
+            type: .outgoing,
+            date: Date(),
+            status: .completed
+        )
+        let nav = NavigationManager()
+
+        nav.selectedTransaction = sample
+        nav.openHistory()
+        XCTAssertNil(nav.selectedTransaction)
+        XCTAssertTrue(nav.showsHistory)
+
+        nav.selectedTransaction = sample
+        nav.openVault()
+        XCTAssertNil(nav.selectedTransaction)
+        XCTAssertTrue(nav.showsVault)
+
+        nav.selectedTransaction = sample
+        nav.openScanner()
+        XCTAssertNil(nav.selectedTransaction)
+        XCTAssertEqual(nav.selectedTab, .send)
+
+        nav.selectedTransaction = sample
+        nav.deliver(BitcoinRequest(address: address, amountSats: nil))
+        XCTAssertNil(nav.selectedTransaction)
+        XCTAssertEqual(nav.selectedTab, .send)
     }
 }

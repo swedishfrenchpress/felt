@@ -3,8 +3,6 @@ package com.swedishfrenchpress.felt.ui.navigation
 import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -13,23 +11,18 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.navigation.NavBackStackEntry
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.navArgument
 import com.swedishfrenchpress.felt.App.AppContainer
 import com.swedishfrenchpress.felt.Models.WalletTransaction
-import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.history.HistoryScreen
-import com.swedishfrenchpress.felt.ui.history.TransactionReceiptSheet
+import com.swedishfrenchpress.felt.ui.history.TransactionDetailScreen
 import com.swedishfrenchpress.felt.ui.home.HomeArrivalCoordinator
 import com.swedishfrenchpress.felt.ui.home.HomeScreen
 import com.swedishfrenchpress.felt.ui.receive.ReceiveScreen
@@ -48,10 +41,10 @@ import com.swedishfrenchpress.felt.ui.vault.VaultScreen
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /**
- * The NavHost: the three tabs, and History, the vault and Settings pushed over
- * the Wallet tab. A transaction's receipt is a bottom sheet over whichever list
- * it was opened from. The sheet for typing an address is hosted by the shell
- * (see `ui.shell.WalletFlowSheetHost`); the one scanner is the Send tab's block.
+ * The NavHost: the three tabs, and History, transaction details, the vault and
+ * Settings pushed over the Wallet tab. The sheet for typing an address is
+ * hosted by the shell (see `ui.shell.WalletFlowSheetHost`); the one scanner is
+ * the Send tab's block.
  */
 @Composable
 internal fun FeltNavHost(
@@ -70,31 +63,19 @@ internal fun FeltNavHost(
     /** Move bitcoin in: an ordinary payment to the vault's address, from the Send tab. */
     onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
-    onReceiptSheetChanged: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var receiptTransaction by remember { mutableStateOf<WalletTransaction?>(null) }
-    // A receipt sheet over Home holds its arrivals until the sheet is gone.
-    val receiptSheetOpen = receiptTransaction != null
-    LaunchedEffect(receiptSheetOpen) { onReceiptSheetChanged(receiptSheetOpen) }
-    var receiptBackdropVisible by remember { mutableStateOf(false) }
-    LaunchedEffect(receiptTransaction) {
-        receiptBackdropVisible = receiptTransaction != null
-    }
     val reducedMotion = rememberReducedMotion()
-    val receiptBackdropBlur = animateDpAsState(
-        targetValue = if (receiptBackdropVisible && !reducedMotion) 2.dp else 0.dp,
-        animationSpec = tween(
-            durationMillis = if (receiptBackdropVisible) 180 else 30,
-            easing = LinearOutSlowInEasing,
-        ),
-        label = "transaction-receipt-backdrop-blur",
-    )
+    val openTransaction: (WalletTransaction) -> Unit = { transaction ->
+        navController.navigate(Routes.transactionDetail(transaction.id)) {
+            launchSingleTop = true
+        }
+    }
 
     NavHost(
         navController = navController,
         startDestination = Routes.HOME,
-        modifier = modifier.animatedBlur(receiptBackdropBlur),
+        modifier = modifier,
         // Shared-axis X for pushed destinations; opacity-only under Reduce Motion.
         enterTransition = navPushEnter(reducedMotion),
         exitTransition = navPushExit(reducedMotion),
@@ -112,20 +93,36 @@ internal fun FeltNavHost(
             onEnterAddress = onEnterAddress,
             onSendFinished = onSendFinished,
             onReturnToVault = onReturnToVault,
-            onOpenTransaction = { transaction -> receiptTransaction = transaction },
+            onOpenTransaction = openTransaction,
             homeArrival = homeArrival,
         )
 
-        // History and Settings are reached from the Wallet tab, not from the
-        // bottom bar.
+        // History, transaction details and Settings are reached from the Wallet
+        // tab, not from the bottom bar.
         composable(Routes.HISTORY) {
             HistoryScreen(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 priceService = container.priceService,
-                onOpenTransaction = { transaction -> receiptTransaction = transaction },
+                onOpenTransaction = openTransaction,
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
+                vaultManager = container.vaultManager,
+            )
+        }
+        composable(
+            route = Routes.TRANSACTION_DETAIL,
+            arguments = listOf(navArgument("txId") { type = NavType.StringType }),
+        ) { entry ->
+            val txId = entry.arguments?.getString("txId") ?: return@composable
+            TransactionDetailScreen(
+                txId = txId,
+                walletManager = container.walletManager,
+                settingsManager = container.settingsManager,
+                priceService = container.priceService,
+                onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
+                espressoChecks = container.espressoChecks,
                 vaultManager = container.vaultManager,
             )
         }
@@ -224,19 +221,6 @@ internal fun FeltNavHost(
                 contentPadding = contentPadding,
             )
         }
-    }
-
-    receiptTransaction?.let { transaction ->
-        TransactionReceiptSheet(
-            transaction = transaction,
-            walletManager = container.walletManager,
-            settingsManager = container.settingsManager,
-            priceService = container.priceService,
-            onDismissRequest = { receiptTransaction = null },
-            onBackdropVisibilityChanged = { receiptBackdropVisible = it },
-            espressoChecks = container.espressoChecks,
-            vaultManager = container.vaultManager,
-        )
     }
 }
 

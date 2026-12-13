@@ -127,8 +127,8 @@ internal fun VaultMoveReceiptContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = FeltTheme.spacing.comfortable)
-            .padding(bottom = FeltTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.loose)
+            .padding(bottom = FeltTheme.spacing.section),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {

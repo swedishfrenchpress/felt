@@ -183,7 +183,10 @@ final class WalletActivityUITests: UITestBase {
             app.descendants(matching: .any)
                 .matching(NSPredicate(format: "label == 'View transaction in block explorer'")).firstMatch.exists
         )
-        XCTAssertFalse(app.buttons["Close"].exists, "A sheet is dismissed by swiping, not an X")
+        let back = app.buttons["nav-back"]
+        XCTAssertTrue(back.waitUntilEnabledAndHittable(timeout: 5), "A pushed receipt uses the bare back button")
+        back.tap()
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
     }
 
     func testSendOpensOnTheWindowAndAsksForAnAddressFirst() {

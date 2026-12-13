@@ -376,7 +376,25 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
   small spinner and "Pending" under it — see **On-chain receive status**. The
   idle address itself stays as quiet as any other QR.
 
-### Unified activity detail sheets (2026-09-06)
+### Activity detail screens *(amended 2026-12-13)*
+
+Transaction receipts push full-screen onto the Wallet tab's navigation stack
+from both Home and History on iOS and Android instead of opening in a bottom
+sheet.
+
+- Receipts use the app canvas (`Color(.systemBackground)` / `colorScheme.background`),
+  an inline centered title (`screenTitle(_:)` / `CenterAlignedTopAppBar` +
+  `TitleWithSignet`, carrying the Signet mark when on Signet), the bare back
+  chevron with native back navigation (`.bareBackButton()` / `BarBackButton`),
+  and keep the bottom tab bar visible like History and Quantum vault.
+- Vault moves keep their in-place cross-fade between the move-in and move-out
+  halves so switching halves does not build an unbounded push stack.
+- Why: vault receipts with Espresso's expandable check and statistics outgrew
+  a content-fitting sheet, scrolling inside a swipe-to-dismiss sheet fought the
+  dismissal gesture, and pushing matches every other drill-down on the Wallet
+  tab (Settings, Quantum vault, History).
+
+*Prior specification (2026-09-06, retired for transaction receipts):*
 
 History and Home activity details share native sheet presentation on iOS and
 Android, while retaining the existing payment-specific content and actions.
