@@ -1,15 +1,23 @@
-/* felt. One dark page in the app's own type and UI highlights: San Francisco only,
-   black, white, the system greys, green only where the app uses it, and red
-   only on the headline's asterisk. The Tulip theme alone adds the app's tulip
-   pink and leaf green.
+/* felt. One dark page in Allo Sharp (ROND 0, optical size auto, ss02) with the
+   app's UI highlights: black, white, the system greys, green only where the
+   app uses it, and red only on the headline's asterisk. The Tulip theme alone
+   adds the app's tulip pink and leaf green.
 
-   Type roles, based on Apple's own settings for SF on the web:
-     display   80/1.05, 600, -0.015em   the hero headline
-     heading   48/1.08, 600, -0.012em   every section heading
-     lede      21/1.42, 400,  0.004em   the line under a heading
-     body      17/1.5,  400, -0.022em   reading text
-     meta      14/1.43, 400, -0.016em   small print beside a control
+   Type roles:
+     display   80/1.05, 600, -0.022em   the hero headline
+     heading   48/1.08, 600, -0.018em   every section heading
+     lede      21/1.42, 400,  0.002em   the line under a heading
+     body      17/1.5,  400, -0.01em    reading text
+     meta      14/1.43, 400, -0.01em    small print beside a control
      figure    40/1.1,  600, tabular    the vault's numbers */
+
+@font-face {
+  font-family: "Allo";
+  src: url("fonts/AlloVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
 
 :root {
   color-scheme: dark;
@@ -25,8 +33,8 @@
   --gutter: max(22px, env(safe-area-inset-left), env(safe-area-inset-right));
   --notice: 34px;
   --bar: calc(64px + var(--notice) + env(safe-area-inset-top, 0px));
-  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
-  --display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+  --sans: "Allo", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
+  --display: "Allo", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   font-family: var(--sans);
@@ -44,7 +52,10 @@ body {
   color: var(--ink);
   font-size: 17px;
   line-height: 1.5;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.01em;
+  font-optical-sizing: auto;
+  font-variation-settings: "ROND" 0;
+  font-feature-settings: "ss02" 1;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-tap-highlight-color: transparent;
@@ -74,19 +85,19 @@ h1, h2 { font-family: var(--display); font-weight: 600; margin: 0; text-wrap: ba
 h2 {
   font-size: clamp(32px, 4vw, 48px);
   line-height: 1.08;
-  letter-spacing: -0.012em;
+  letter-spacing: -0.018em;
 }
 
 .lede {
   font-size: clamp(18px, 1.8vw, 21px);
   line-height: 1.42;
-  letter-spacing: 0.004em;
+  letter-spacing: 0.002em;
   color: var(--ink-2);
   text-wrap: pretty;
 }
 .lede strong { color: var(--ink); font-weight: 600; }
 
-.meta { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
+.meta { font-size: 14px; line-height: 1.43; letter-spacing: -0.01em; color: var(--ink-2); }
 
 /* ── Top bar & masthead */
 
@@ -100,7 +111,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .top .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 64px; }
 .top .side { display: flex; align-items: center; gap: clamp(18px, 3vw, 36px); }
 .top .side.end { justify-content: flex-end; }
-.top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.016em; text-decoration: none; transition: opacity 160ms ease; }
+.top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; transition: opacity 160ms ease; }
 @media (hover: hover) and (pointer: fine) { .top .side a:hover { opacity: 0.7; } }
 /* On the smallest phones GitHub and Donate share half the bar beside the icon. */
 @media (max-width: 380px) { .top .side { gap: 12px; } .top .side a { font-size: 15px; } }
@@ -125,7 +136,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   margin-inline: auto;
   font-size: clamp(44px, 7vw, 80px);
   line-height: 1.05;
-  letter-spacing: -0.015em;
+  letter-spacing: -0.022em;
 }
 .hero .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; }
 
@@ -169,7 +180,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   color: var(--bg);
   font-size: 17px;
   font-weight: 600;
-  letter-spacing: -0.022em;
+  letter-spacing: -0.01em;
   text-decoration: none;
   transition: transform 160ms var(--ease-out), opacity 160ms ease;
 }
@@ -238,11 +249,11 @@ button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
 .sr { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 .exp-text { display: grid; gap: 6px; min-width: 0; }
-.exp-title { font-family: var(--display); font-size: clamp(30px, 4.4vw, 52px); line-height: 1.04; font-weight: 600; letter-spacing: -0.014em; }
-.exp-sub { max-width: 36em; font-size: 16px; line-height: 1.45; letter-spacing: -0.012em; color: var(--ink-2); text-wrap: balance; }
+.exp-title { font-family: var(--display); font-size: clamp(30px, 4.4vw, 52px); line-height: 1.04; font-weight: 600; letter-spacing: -0.018em; }
+.exp-sub { max-width: 36em; font-size: 16px; line-height: 1.45; letter-spacing: -0.01em; color: var(--ink-2); text-wrap: balance; }
 /* Both labels share one cell, so the column is as wide as the wider one and
    the text beside it never re-wraps when the label changes. */
-.exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; white-space: nowrap; }
+.exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
 .exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out); }
 .exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; }
 .exp.open .exp-act .when-open { opacity: 1; }
@@ -265,9 +276,9 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 .exp-feature:active { transform: scale(0.99); }
 .exp-feature:focus-visible { border-radius: 32px; outline-offset: 4px; }
 .exp-feature-text { display: grid; justify-items: start; }
-.exp-feature-title { font-family: var(--display); font-size: clamp(28px, 3.4vw, 40px); line-height: 1.08; font-weight: 600; letter-spacing: -0.012em; text-wrap: balance; }
+.exp-feature-title { font-family: var(--display); font-size: clamp(28px, 3.4vw, 40px); line-height: 1.08; font-weight: 600; letter-spacing: -0.018em; text-wrap: balance; }
 .exp-feature-sub { margin-top: 12px; max-width: 26em; color: var(--ink-2); text-wrap: pretty; }
-.exp-feature-go { margin-top: 22px; font-size: 15px; font-weight: 600; letter-spacing: -0.016em; }
+.exp-feature-go { margin-top: 22px; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; }
 .exp-cells { display: grid; grid-template-columns: repeat(10, 1fr); gap: 5px; }
 .exp-cells i { aspect-ratio: 1; border-radius: 26%; background: var(--ink); opacity: 0.14; transition: opacity 220ms var(--ease-out), background-color 220ms var(--ease-out); }
 .exp-cells i.fit { opacity: 1; background: var(--green); }
@@ -300,7 +311,7 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 .how-back .exp-close {
   display: inline-flex; width: auto; height: auto; min-height: 44px; padding: 0 20px; border-radius: 999px;
   background: rgba(118, 118, 128, 0.24); opacity: 1; text-decoration: none;
-  font: 600 15px/1 var(--sans); letter-spacing: -0.016em;
+  font: 600 15px/1 var(--sans); letter-spacing: -0.01em;
   transition: background-color 200ms ease, transform 160ms var(--ease-out);
 }
 @media (hover: hover) and (pointer: fine) { .how-back .exp-close:hover { background: rgba(118, 118, 128, 0.34); } }
@@ -354,7 +365,7 @@ button.door { cursor: pointer; }
 .door.on, .doors.is-still .door { opacity: 1; }
 .doors.is-still button.door:active { opacity: 0.6; transition-duration: 0ms; }
 button.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
-.door-name { font-family: var(--display); font-size: clamp(17px, 2.6vw, 30px); line-height: 1.1; font-weight: 600; letter-spacing: -0.012em; }
+.door-name { font-family: var(--display); font-size: clamp(17px, 2.6vw, 30px); line-height: 1.1; font-weight: 600; letter-spacing: -0.018em; }
 .door-line { max-width: 15em; font-size: clamp(13px, 1.6vw, 17px); line-height: 1.4; color: var(--ink-2); text-wrap: pretty; }
 .doors-steps { list-style: none; display: grid; gap: 6px; justify-items: center; margin: 0; padding: 0; font-size: clamp(13px, 1.6vw, 17px); font-weight: 600; line-height: 1.3; white-space: nowrap; }
 .doors-steps li { opacity: 0.34; transition: opacity 200ms ease; }
@@ -801,11 +812,11 @@ html:not(.js) .beat { grid-area: auto; }
 
 .how { padding-block: clamp(112px, 16vh, 180px) 0; }
 .how p, .how h2, .how h3 { margin: 0; text-wrap: pretty; }
-.how h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; letter-spacing: -0.006em; text-wrap: balance; }
+.how h2 { font-family: var(--display); font-size: clamp(24px, 2.8vw, 32px); line-height: 1.12; font-weight: 600; letter-spacing: -0.014em; text-wrap: balance; }
 .how h3 { font-size: 19px; line-height: 1.25; font-weight: 600; }
 .how .tiny { font-size: 13px; line-height: 1.5; letter-spacing: -0.008em; color: var(--ink-2); }
-.how .fig { font-family: var(--display); font-size: clamp(28px, 3.2vw, 38px); line-height: 1.15; font-weight: 600; letter-spacing: 0; font-variant-numeric: tabular-nums; color: var(--ink); }
-.how .fig small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.022em; color: var(--ink-2); }
+.how .fig { font-family: var(--display); font-size: clamp(28px, 3.2vw, 38px); line-height: 1.15; font-weight: 600; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; color: var(--ink); }
+.how .fig small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink-2); }
 .how .fig sup { font-size: 0.55em; line-height: 0; }
 .how sup, .how sub { line-height: 0; }
 
@@ -822,7 +833,7 @@ html:not(.js) .beat { grid-area: auto; }
   min-height: 46px; margin-top: 24px; padding: 0 12px 0 16px;
   border: 0; border-radius: 999px;
   background: rgba(118, 118, 128, 0.24); color: var(--ink);
-  font: 600 15px/1 var(--sans); letter-spacing: -0.016em; cursor: pointer;
+  font: 600 15px/1 var(--sans); letter-spacing: -0.01em; cursor: pointer;
   transition: transform 160ms var(--ease-out), background-color 200ms ease;
 }
 .nerd:active { transform: scale(0.97); }
@@ -855,7 +866,7 @@ html:not(.js) .beat { grid-area: auto; }
 
 .numbers { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2.25rem 1.5rem; }
 .numbers div { margin: 0; display: grid; gap: 4px; align-content: start; }
-.numbers dt { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); }
+.numbers dt { font-size: 14px; line-height: 1.43; letter-spacing: -0.01em; color: var(--ink-2); }
 .numbers dd {
   order: -1;
   white-space: nowrap;
@@ -869,7 +880,7 @@ html:not(.js) .beat { grid-area: auto; }
 }
 .numbers.big dd { font-size: clamp(64px, 8vw, 104px); line-height: 1; }
 .numbers.big dt { font-size: 15px; }
-.numbers dd small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.022em; color: var(--ink-2); }
+.numbers dd small { font-family: var(--sans); font-size: 17px; font-weight: 400; letter-spacing: -0.01em; color: var(--ink-2); }
 
 /* Nerd mode */
 .deep { grid-template-columns: minmax(0, 1fr); gap: clamp(16px, 2.4vw, 24px); padding-top: clamp(40px, 6vh, 64px); }
@@ -881,7 +892,7 @@ html:not(.js) .beat { grid-area: auto; }
 .chap .words h3 { margin-top: 8px; }
 .chap .show { display: grid; gap: 16px; align-content: center; min-width: 0; }
 .chap .words .src { display: flex; flex-wrap: wrap; gap: 4px 20px; margin-top: 6px; font-size: 13px; }
-.how code, .how pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.86em; letter-spacing: -0.01em; }
+.how code, .how pre { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.86em; letter-spacing: -0.01em; font-variation-settings: normal; font-feature-settings: normal; }
 .how code { color: var(--ink); overflow-wrap: anywhere; }
 .how pre { margin: 0; padding: 16px; border-radius: 14px; background: #000; overflow-x: auto; font-size: 12.5px; line-height: 1.65; }
 .how pre code { overflow-wrap: normal; font-size: 1em; }
@@ -971,7 +982,7 @@ footer { margin-top: clamp(64px, 10vh, 112px); background: #0a0a0b; }
 
 .foot .groups { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 24px; padding-top: clamp(64px, 10vh, 96px); }
 .foot ul li { text-wrap: balance; }
-.foot .group { font-size: 14px; line-height: 1.43; letter-spacing: -0.016em; color: var(--ink-2); margin-bottom: 10px; }
+.foot .group { font-size: 14px; line-height: 1.43; letter-spacing: -0.01em; color: var(--ink-2); margin-bottom: 10px; }
 .foot ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: 17px; line-height: 1.35; color: var(--ink-2); }
 .foot ul a { color: var(--ink); text-decoration: none; transition: color 160ms ease; }
 @media (pointer: coarse) {
@@ -1015,7 +1026,7 @@ html:not(.js) .foot { padding-bottom: 24px; }
 .page-donate .hero h1 { font-size: clamp(44px, 6vw, 64px); }
 
 .give-coins { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px clamp(18px, 3vw, 32px); margin-top: clamp(40px, 6vh, 56px); }
-.give-coins button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font: 600 17px/1 var(--sans); letter-spacing: -0.022em; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
+.give-coins button { min-height: 44px; padding: 0 2px; border: 0; background: none; color: var(--ink-2); font: 600 17px/1 var(--sans); letter-spacing: -0.01em; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
 .give-coins button[aria-pressed="true"] { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .give-coins button:hover { color: var(--ink); } }
 /* Feedback the moment a finger lands, as the app's own controls give it. */
@@ -1043,9 +1054,9 @@ html:not(.js) .foot { padding-bottom: 24px; }
 .give-seg button[aria-pressed="true"] { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .give-seg button:hover { color: var(--ink); } }
 
-.give-name { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.012em; }
+.give-name { font-size: clamp(26px, 3vw, 34px); line-height: 1.1; letter-spacing: -0.018em; }
 /* Groups of four, every other one a step quieter. */
-.give-addr { margin: 18px 0 0; font: 15px/1.6 var(--mono); letter-spacing: 0; overflow-wrap: anywhere; text-wrap: balance; }
+.give-addr { margin: 18px 0 0; font: 15px/1.6 var(--mono); letter-spacing: 0; font-variation-settings: normal; font-feature-settings: normal; overflow-wrap: anywhere; text-wrap: balance; }
 .give-addr > span > span { margin-right: 0.5em; }
 .give-addr > span > span:nth-child(even) { color: var(--ink-2); }
 .give-addr > .plain > span { margin: 0; color: var(--ink); }
@@ -1055,7 +1066,7 @@ html.js .give-name, html.js .give-addr { display: grid; }
 /* Without the script there is no code to draw: the card holds the words alone. */
 html:not(.js) .give-code { display: none; }
 html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
-.give-copy { min-height: 44px; margin-top: 24px; padding: 0 20px; border: 0; font-size: 15px; letter-spacing: -0.016em; cursor: pointer; }
+.give-copy { min-height: 44px; margin-top: 24px; padding: 0 20px; border: 0; font-size: 15px; letter-spacing: -0.01em; cursor: pointer; }
 /* Both labels share one cell, so the button keeps its width when it says Copied. */
 .give-copy { display: inline-grid; }
 .give-copy > span { grid-area: 1 / 1; }
@@ -1073,7 +1084,7 @@ html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
 .give-plain p { margin: 0; }
 .give-plain strong { color: var(--ink); font-weight: 600; margin-right: 0.5em; }
 .give-fiat { display: grid; justify-items: center; gap: 10px; margin: 28px auto 0; text-align: center; }
-.give-fiat-btn { min-height: 44px; padding: 0 20px; background: #101012; color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 15px; letter-spacing: -0.016em; }
+.give-fiat-btn { min-height: 44px; padding: 0 20px; background: #101012; color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 15px; letter-spacing: -0.01em; }
 @media (hover: hover) and (pointer: fine) { .give-fiat-btn:hover { opacity: 1; border-color: rgba(255, 255, 255, 0.28); } }
 .give-fiat-note { margin: 0; color: var(--ink-2); font-size: 14px; }
 .give-thanks { margin: clamp(40px, 6vh, 56px) 0 0; text-align: center; color: var(--ink-2); }
