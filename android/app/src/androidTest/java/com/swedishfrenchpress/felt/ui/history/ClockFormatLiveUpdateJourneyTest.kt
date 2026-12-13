@@ -22,7 +22,7 @@ import java.time.ZoneId
 
 /**
  * Verifies on a real device that toggling [DateDisplay.systemUses24HourClock]
- * redraws the settled date on an open [TransactionReceiptSheet] live.
+ * redraws the settled date on an open [TransactionDetailScreen] live.
  */
 @RunWith(AndroidJUnit4::class)
 class ClockFormatLiveUpdateJourneyTest {

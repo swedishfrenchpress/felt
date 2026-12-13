@@ -9,7 +9,7 @@ enum PaymentDetailMetrics {
 
 enum PaymentDetailLayout {
     case flow
-    // Compact History sheets use their full width and roomier receipt rows.
+    // Transaction receipts use their full width and roomier detail rows.
     case history
 }
 
@@ -198,36 +198,5 @@ struct PaymentExplorerLink: View {
         .buttonStyle(.plain)
         .simultaneousGesture(TapGesture().onEnded { HapticFeedback.selection() })
         .accessibilityHint("Opens the block explorer in your browser")
-    }
-}
-
-/// Native presentation for a transaction's receipt: a titled sheet that hugs
-/// its content.
-struct ActivityDetailSheet<Content: View>: View {
-    let title: String
-    var contentHeight: CGFloat = 0
-    var fitsContent = false
-    @ViewBuilder var content: () -> Content
-    @Environment(\.dismiss) private var dismiss
-
-    var body: some View {
-        NavigationStack {
-            content()
-                .navigationBarTitleDisplayMode(.inline)
-                .toolbarBackground(.hidden, for: .navigationBar)
-                .toolbar {
-                    ToolbarItem(placement: .principal) {
-                        // A receipt that turns into its vault trip's other
-                        // half cross-fades its title with the rest.
-                        Text(title).font(.headline)
-                            .contentTransition(.opacity)
-                    }
-                    .withoutSharedBackground()
-                }
-        }
-        .walletSheetSurface(fillsScreen: !fitsContent)
-        .contentFitDetent(contentHeight, enabled: fitsContent, estimate: 500, navigationBar: true)
-        .presentationDragIndicator(.visible)
-        .accessibilityAction(.escape) { dismiss() }
     }
 }

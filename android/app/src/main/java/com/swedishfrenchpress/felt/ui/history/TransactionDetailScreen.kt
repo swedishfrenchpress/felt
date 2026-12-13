@@ -17,29 +17,28 @@ import com.swedishfrenchpress.felt.ui.components.animatedBlur
 import com.swedishfrenchpress.felt.ui.theme.FeltMotion
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Box
-import androidx.compose.runtime.LaunchedEffect
-import com.swedishfrenchpress.felt.Core.TransactionDetailField
-import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
-import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
-import com.swedishfrenchpress.felt.Models.TransactionType
-import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material3.CenterAlignedTopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetState
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -52,41 +51,46 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.swedishfrenchpress.felt.Core.AmountDisplayText
 import com.swedishfrenchpress.felt.Core.AmountFormatter
+import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.DateDisplay
 import com.swedishfrenchpress.felt.Core.PriceService
 import com.swedishfrenchpress.felt.Core.SettingsManager
+import com.swedishfrenchpress.felt.Core.TransactionDetailField
 import com.swedishfrenchpress.felt.Core.TransactionDisplay
-import com.swedishfrenchpress.felt.Core.WalletManager
-import com.swedishfrenchpress.felt.Core.Bitcoin.BitcoinNetwork
 import com.swedishfrenchpress.felt.Core.Vault.EspressoChecks
-import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.swedishfrenchpress.felt.Core.WalletManager
 import com.swedishfrenchpress.felt.Core.displayTransactionAmount
+import com.swedishfrenchpress.felt.Models.Chain.BlockConfirmation
+import com.swedishfrenchpress.felt.Models.Chain.ChainBlock
 import com.swedishfrenchpress.felt.Models.TransactionStatus
+import com.swedishfrenchpress.felt.Models.TransactionType
 import com.swedishfrenchpress.felt.Models.WalletTransaction
 import com.swedishfrenchpress.felt.Models.liveDetail
-import com.swedishfrenchpress.felt.ui.components.ActivityDetailSheet
+import com.swedishfrenchpress.felt.ui.blocks.BlockConfirmationCard
 import com.swedishfrenchpress.felt.ui.components.AmountHero
 import com.swedishfrenchpress.felt.ui.components.AmountText
+import com.swedishfrenchpress.felt.ui.components.BarBackButton
 import com.swedishfrenchpress.felt.ui.components.ExplorerLinkRow
 import com.swedishfrenchpress.felt.ui.components.InspectorRow
 import com.swedishfrenchpress.felt.ui.components.InspectorRowStyle
+import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
+import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
 import com.swedishfrenchpress.felt.ui.components.openInBrowser
 import com.swedishfrenchpress.felt.ui.components.rememberCopyAction
-import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.AmountScale
 import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 import com.swedishfrenchpress.felt.ui.theme.LeadingLabel
 import com.swedishfrenchpress.felt.ui.theme.atSize
 import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
+import com.swedishfrenchpress.felt.ui.vault.EspressoCheckSection
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
- * Content-fitting bottom sheet for a transaction. Every detail opens over the
- * originating list instead of replacing it with a pushed full-screen
- * destination (iOS `TransactionDetailView` parity): the amount, the block
- * confirmation card saying where the payment stands, and the rows.
+ * Full-screen pushed receipt for a transaction (iOS `TransactionDetailView`
+ * parity): the amount, the block confirmation card saying where the payment
+ * stands, and the detail rows on the app canvas.
  *
  * A move to or from the wallet's vault has a receipt of its own: the vault's
  * padlock in place of the block card, the vault named where an address would
@@ -95,13 +99,13 @@ import com.swedishfrenchpress.felt.ui.theme.withMonoDigits
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun TransactionReceiptSheet(
-    transaction: WalletTransaction,
+fun TransactionDetailScreen(
+    txId: String,
     walletManager: WalletManager,
     settingsManager: SettingsManager,
     priceService: PriceService,
-    onDismissRequest: () -> Unit,
-    onBackdropVisibilityChanged: (Boolean) -> Unit = {},
+    onClose: () -> Unit,
+    contentPadding: PaddingValues = PaddingValues(),
     /** Espresso's list of vault spends, for the receipts of a vault's two payments. */
     espressoChecks: EspressoChecks? = null,
     // Espresso's check goes here: what Espresso's own list says about a
@@ -110,11 +114,6 @@ fun TransactionReceiptSheet(
     /** Names a payment into or out of the wallet's vault as a vault move. */
     vaultManager: VaultManager? = null,
 ) {
-    val sheetState = rememberBottomSheetState(
-        initialValue = SheetValue.Hidden,
-        enabledValues = setOf(SheetValue.Hidden, SheetValue.Expanded),
-    )
-    val dismiss = rememberSheetDismissAction(sheetState)
     val walletState by walletManager.state.collectAsState()
     val settings by settingsManager.state.collectAsState()
     val priceState by priceService.state.collectAsState()
@@ -126,130 +125,161 @@ fun TransactionReceiptSheet(
     val formatter = remember { AmountFormatter() }
 
     // The other half of a vault trip, once its row has opened it in place.
-    var shownId by remember(transaction.id) { mutableStateOf(transaction.id) }
+    var shownId by remember(txId) { mutableStateOf(txId) }
     // Follow the row while it lives, so an open receipt turns from Pending to
     // Confirmed in place; keep the last copy if the wallet drops it.
-    val lastKnown = remember(transaction.id) { mutableMapOf(transaction.id to transaction) }
+    val lastKnown = remember(txId) { mutableMapOf<String, WalletTransaction>() }
     fun live(id: String): WalletTransaction? =
         walletState.transactions.liveDetail(id)
             ?.also { lastKnown[id] = it }
             ?: lastKnown[id]
-    val current = live(shownId) ?: transaction
-    val vaultMove = vaultState.move(current)
-    val title = TransactionDisplay.title(current, vaultMove)
+    val current = live(shownId) ?: live(txId)
+    val vaultMove = current?.let { vaultState.move(it) }
+    val title = current?.let { TransactionDisplay.title(it, vaultMove) } ?: ""
     // The date follows the phone's clock setting, so a switch between the
     // 12 and 24-hour clock rewrites an open detail.
     val uses24HourClock = DateDisplay.systemUses24HourClock
     // How long a payment this wallet made usually waits for its block.
-    var expectedWait by remember(transaction.id) { mutableStateOf<Long?>(null) }
-    LaunchedEffect(current.id) {
-        if (current.isPending && current.type == TransactionType.Outgoing) {
-            expectedWait = walletManager.usualWaitMillis(current.id, current.fee, current.dateEpochMillis)
+    var expectedWait by remember(txId) { mutableStateOf<Long?>(null) }
+    LaunchedEffect(current?.id) {
+        val tx = current ?: return@LaunchedEffect
+        if (tx.isPending && tx.type == TransactionType.Outgoing) {
+            expectedWait = walletManager.usualWaitMillis(tx.id, tx.fee, tx.dateEpochMillis)
         }
     }
 
     // A vault's payments: what Espresso's own list says about the vault,
     // once its bitcoin is moving back out. Bitcoin's main network only.
     val espresso = espressoChecks?.snapshot?.collectAsState()?.value
-    val espressoState = espresso?.state(current.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+    val espressoState = current?.let { tx ->
+        espresso?.state(tx.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+    }
     val espressoScope = rememberCoroutineScope()
     // Only for a vault's spend that is in a block and not yet found, and only
     // while its receipt is open: at most once a minute.
     val espressoNeedsLookUp = espressoState is EspressoChecks.State.Looking ||
         espressoState is EspressoChecks.State.NotListed
-    LaunchedEffect(current.id, espressoNeedsLookUp) {
+    LaunchedEffect(current?.id, espressoNeedsLookUp) {
         while (espressoNeedsLookUp) {
             espressoChecks?.lookUp()
             delay(EspressoChecks.INTERVAL_MS)
         }
     }
 
-    ActivityDetailSheet(
-        title = title,
-        fitsContent = true,
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        sheetGesturesEnabled = !dismiss.isDismissing,
-        onBackdropVisibilityChanged = onBackdropVisibilityChanged,
-        modifier = Modifier.testTag(UiTestTags.TransactionReceiptSheet),
-    ) {
-        // A trip's two halves cross-fade in place, overlapping so the sheet
-        // keeps its height through the fade, with a 2 dp blur while they pass
-        // so their numbers do not ghost through each other. Reduced motion
-        // keeps the plain fade.
-        AnimatedContent(
-            targetState = shownId,
-            transitionSpec = {
-                val spec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
-                (fadeIn(spec) togetherWith fadeOut(spec)).using(null)
-            },
-            label = "receipt-half",
-            modifier = Modifier.verticalScroll(rememberScrollState()),
-        ) { id ->
-            val blur = if (reduceMotion) null else transition.animateDp(label = "receipt-half-blur") { state ->
-                if (state == EnterExitState.Visible) 0.dp else 2.dp
-            }
-            val shown = live(id) ?: transaction
-            val move = vaultState.move(shown)
-            val amount = transactionReceiptAmountDisplay(
-                transaction = shown,
-                formatter = formatter,
-                preferredPrimary = settings.homeBalancePrimary,
-                showFiat = settings.showFiatBalance,
-                btcPrice = priceState.btcPrice,
-                currencyCode = priceState.currencyCode,
-                useBitcoinSymbol = settings.useBitcoinSymbol,
-            )
-            val explorerUrl = walletState.network.transactionUrl(shown.id)
-            val onCopy: (String, String) -> Unit = { value, label -> copy(value, TransactionDisplay.copyConfirmation(label)) }
-            val shownEspresso = espresso?.state(shown.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
-            val checkSection: (@Composable () -> Unit)? = espressoCheck ?: shownEspresso?.let { state ->
-                {
-                    EspressoCheckSection(
-                        state = state,
-                        useBitcoinSymbol = settings.useBitcoinSymbol,
-                        isLooking = espresso?.isLooking == true,
-                        onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
-                    )
-                }
-            }
-            Box(if (blur != null) Modifier.animatedBlur(blur) else Modifier) {
-                if (move != null) {
-                    val other = move.otherId?.let { other -> walletState.transactions.firstOrNull { it.id == other } }
-                    VaultMoveReceiptContent(
-                        transaction = shown,
-                        move = move,
-                        other = other,
-                        amount = amount,
-                        holdsSecondaryLine = settings.showFiatBalance,
-                        formatSats = { formatter.formatWalletSats(it, settings.useBitcoinSymbol) },
-                        onCopy = onCopy,
-                        onOpenOther = {
-                            if (other != null) {
-                                haptics.perform(WalletHaptic.Selection)
-                                shownId = other.id
-                            }
-                        },
-                        onOpenExplorer = explorerUrl?.let { url -> { context.openInBrowser(url) } },
-                        espressoCheck = checkSection,
-                    )
-                } else {
-                    val fields = remember(shown, settings.useBitcoinSymbol, uses24HourClock) {
-                        TransactionDisplay.detailFields(shown) { fee ->
-                            formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
+    Scaffold(
+        modifier = Modifier
+            .testTag(UiTestTags.TransactionReceiptSheet)
+            .padding(contentPadding)
+            .consumeWindowInsets(contentPadding),
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            CenterAlignedTopAppBar(
+                expandedHeight = compactTopBarHeight(),
+                title = {
+                    TitleWithSignet {
+                        AnimatedContent(
+                            targetState = title,
+                            transitionSpec = {
+                                val spec: FiniteAnimationSpec<Float> =
+                                    if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
+                                fadeIn(spec) togetherWith fadeOut(spec)
+                            },
+                            label = "receipt-title",
+                        ) { shownTitle ->
+                            Text(shownTitle, style = FeltTheme.type.sheetTitle)
                         }
                     }
-                    TransactionReceiptContent(
-                        transaction = shown,
-                        blocks = walletState.recentBlocks,
-                        expectedWaitMillis = expectedWait.takeIf { shown.id == current.id },
-                        amount = amount,
-                        holdsSecondaryLine = settings.showFiatBalance,
-                        fields = fields,
-                        onCopy = onCopy,
-                        onOpenExplorer = explorerUrl?.let { url -> { context.openInBrowser(url) } },
-                        espressoCheck = checkSection,
-                    )
+                },
+                navigationIcon = {
+                    BarBackButton(onClick = onClose)
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
+    ) { innerPadding ->
+        if (current != null) {
+            // A trip's two halves cross-fade in place, overlapping with a 2 dp
+            // blur while they pass so their numbers do not ghost through each
+            // other. Reduced motion keeps the plain fade.
+            AnimatedContent(
+                targetState = shownId,
+                transitionSpec = {
+                    val spec: FiniteAnimationSpec<Float> = if (reduceMotion) FeltMotion.reducedFade() else FeltMotion.crossFade()
+                    (fadeIn(spec) togetherWith fadeOut(spec)).using(null)
+                },
+                label = "receipt-half",
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .verticalScroll(rememberScrollState()),
+            ) { id ->
+                val blur = if (reduceMotion) null else transition.animateDp(label = "receipt-half-blur") { state ->
+                    if (state == EnterExitState.Visible) 0.dp else 2.dp
+                }
+                val shown = live(id) ?: current
+                val move = vaultState.move(shown)
+                val amount = transactionReceiptAmountDisplay(
+                    transaction = shown,
+                    formatter = formatter,
+                    preferredPrimary = settings.homeBalancePrimary,
+                    showFiat = settings.showFiatBalance,
+                    btcPrice = priceState.btcPrice,
+                    currencyCode = priceState.currencyCode,
+                    useBitcoinSymbol = settings.useBitcoinSymbol,
+                )
+                val explorerUrl = walletState.network.transactionUrl(shown.id)
+                val onCopy: (String, String) -> Unit = { value, label -> copy(value, TransactionDisplay.copyConfirmation(label)) }
+                val shownEspresso = espresso?.state(shown.id)?.takeIf { walletState.network == BitcoinNetwork.Bitcoin }
+                val checkSection: (@Composable () -> Unit)? = espressoCheck ?: shownEspresso?.let { state ->
+                    {
+                        EspressoCheckSection(
+                            state = state,
+                            useBitcoinSymbol = settings.useBitcoinSymbol,
+                            isLooking = espresso?.isLooking == true,
+                            onLookAgain = { espressoScope.launch { espressoChecks?.lookUp(force = true) } },
+                        )
+                    }
+                }
+                Box(if (blur != null) Modifier.animatedBlur(blur) else Modifier) {
+                    if (move != null) {
+                        val other = move.otherId?.let { other -> walletState.transactions.firstOrNull { it.id == other } }
+                        VaultMoveReceiptContent(
+                            transaction = shown,
+                            move = move,
+                            other = other,
+                            amount = amount,
+                            holdsSecondaryLine = settings.showFiatBalance,
+                            formatSats = { formatter.formatWalletSats(it, settings.useBitcoinSymbol) },
+                            onCopy = onCopy,
+                            onOpenOther = {
+                                if (other != null) {
+                                    haptics.perform(WalletHaptic.Selection)
+                                    shownId = other.id
+                                }
+                            },
+                            onOpenExplorer = explorerUrl?.let { url -> { context.openInBrowser(url) } },
+                            espressoCheck = checkSection,
+                        )
+                    } else {
+                        val fields = remember(shown, settings.useBitcoinSymbol, uses24HourClock) {
+                            TransactionDisplay.detailFields(shown) { fee ->
+                                formatter.formatWalletSats(fee, settings.useBitcoinSymbol)
+                            }
+                        }
+                        TransactionReceiptContent(
+                            transaction = shown,
+                            blocks = walletState.recentBlocks,
+                            expectedWaitMillis = expectedWait.takeIf { shown.id == current.id },
+                            amount = amount,
+                            holdsSecondaryLine = settings.showFiatBalance,
+                            fields = fields,
+                            onCopy = onCopy,
+                            onOpenExplorer = explorerUrl?.let { url -> { context.openInBrowser(url) } },
+                            espressoCheck = checkSection,
+                        )
+                    }
                 }
             }
         }
@@ -282,8 +312,8 @@ internal fun TransactionReceiptContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = FeltTheme.spacing.comfortable)
-            .padding(bottom = FeltTheme.spacing.comfortable),
+            .padding(horizontal = FeltTheme.spacing.loose)
+            .padding(bottom = FeltTheme.spacing.section),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.section),
     ) {

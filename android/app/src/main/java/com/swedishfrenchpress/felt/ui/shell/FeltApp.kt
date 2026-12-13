@@ -421,7 +421,8 @@ private fun AuthenticatedShell(container: AppContainer) {
             homeArrival.receive(HomeReceipt(event.amount, homeOwned = event.homeOwned))
         }
     }
-    var receiptSheetOpen by remember { mutableStateOf(false) }
+    val homeBackStack by navController.currentBackStackEntryAsState()
+    val currentRoute = homeBackStack?.destination?.route
     val locked = appLockState.isLocked || appLockState.isObscured
     val showUpdateSheet = updateState.promptVisible &&
         shellIsIdleForInterrupt(
@@ -430,17 +431,14 @@ private fun AuthenticatedShell(container: AppContainer) {
             flowActive = sendFlow.step != SendFlow.Step.Landing || enterAddressOpen,
             locked = locked,
         ) &&
-        !receiptSheetOpen
+        currentRoute != Routes.TRANSACTION_DETAIL
     LaunchedEffect(showUpdateSheet) {
         if (!showUpdateSheet) isUpdateBackdropVisible = false
     }
-    val homeBackStack by navController.currentBackStackEntryAsState()
-    val currentRoute = homeBackStack?.destination?.route
     val lifecycleState by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val homePresence = when {
         currentRoute == Routes.HISTORY -> HomePresence.SeenElsewhere
         currentRoute != Routes.HOME ||
-            receiptSheetOpen ||
             showUpdateSheet ||
             locked ||
             !lifecycleState.isAtLeast(Lifecycle.State.RESUMED) -> HomePresence.Covered
@@ -517,7 +515,6 @@ private fun AuthenticatedShell(container: AppContainer) {
             // ones the wallet already has.
             onMoveIntoVault = { address -> acceptRequest(BitcoinRequest(address = address), true) },
             homeArrival = homeArrival,
-            onReceiptSheetChanged = { receiptSheetOpen = it },
             navController = navController,
         )
         // Polite spoken confirmation for a received payment, which no

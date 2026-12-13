@@ -146,13 +146,11 @@ struct ComponentCatalogView: View {
                 SettingsView()
             }
         case .receipt(let kind):
-            Color.clear
-                .sheet(isPresented: .constant(true)) {
-                    TransactionDetailView(transaction: CatalogSamples.receipt(kind, data))
-                        .environmentObject(walletManager)
-                        .id(data)
-                }
-                .task(id: data) { walletManager.showRecentBlocksForPreview(CatalogSamples.receiptBlocks(data)) }
+            NavigationStack {
+                TransactionDetailView(transaction: CatalogSamples.receipt(kind, data))
+                    .id(data)
+            }
+            .task(id: data) { walletManager.showRecentBlocksForPreview(CatalogSamples.receiptBlocks(data)) }
         case .receivePayment(let received):
             let sample = CatalogSamples.receivePayment(received: received, data)
             VStack(spacing: 24) {

@@ -19,7 +19,6 @@ struct TransactionDetailView: View {
     @ObservedObject private var vault = VaultManager.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    @State private var contentHeight: CGFloat = 0
     /// How long a payment this wallet made usually waits for its block.
     @State private var expectedWait: TimeInterval?
     /// The other half of a vault trip, once its row has opened it in place.
@@ -40,36 +39,32 @@ struct TransactionDetailView: View {
 
     var body: some View {
         let shown = transaction
-        ActivityDetailSheet(
-            title: shown.displayTitle(vaultMove: vaultMove),
-            contentHeight: contentHeight,
-            fitsContent: true
-        ) {
-            VStack(spacing: 16) {
-                heroSlot
-                // Overlapping, so a vault trip's two halves cross-fade in
-                // place: in a stack both would be laid out for the fade and
-                // the sheet would grow and shrink back. The two share one
-                // layout, so a 2 pt blur while they pass keeps their numbers
-                // from ghosting through each other; Reduce Motion keeps the
-                // plain fade.
-                ZStack(alignment: .top) {
-                    Group {
-                        if let vaultMove {
-                            vaultReceipt(vaultMove)
-                        } else {
-                            receiptDetails
-                        }
+        ScrollView {
+            // Overlapping, so a vault trip's two halves cross-fade in place
+            // without reflowing the screen. The two share one layout, so a
+            // 2 pt blur while they pass keeps their numbers from ghosting
+            // through each other; Reduce Motion keeps the plain fade.
+            ZStack(alignment: .top) {
+                Group {
+                    if let vaultMove {
+                        vaultReceipt(vaultMove)
+                    } else {
+                        receiptDetails
                     }
-                    .id(shown.id)
-                    .transition(reduceMotion ? .opacity : .modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false)))
                 }
+                .id(shown.id)
+                .transition(reduceMotion ? .opacity : .modifier(active: BlurFade(hidden: true), identity: BlurFade(hidden: false)))
             }
-            .padding(.horizontal)
-            .padding(.bottom, 16)
-            .contentFitMeasured { contentHeight = $0 }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 32)
+            .frame(maxWidth: 560)
+            .frame(maxWidth: .infinity)
         }
+        .scrollBounceBehavior(.basedOnSize)
         .accessibilityIdentifier("transaction-detail")
+        .screenTitle(shown.displayTitle(vaultMove: vaultMove))
+        .navigationBarTitleDisplayMode(.inline)
+        .bareBackButton()
         .task(id: "espresso.\(shown.id).\(espressoNeedsLookUp)") {
             // Only for a vault's spend that is in a block and not yet found,
             // and only while its receipt is open: at most once a minute.
@@ -101,7 +96,7 @@ struct TransactionDetailView: View {
                 useBitcoinSymbol: settings.useBitcoinSymbol
             )
         }
-        .padding(.top, heroSlotIsEmpty ? 16 : 0)
+        .padding(.top, 16)
     }
 
     private var receiptDetails: some View {
@@ -278,7 +273,7 @@ struct TransactionDetailView: View {
     }
 
     /// A row naming the trip's other half, its amount and when; a tap shows
-    /// that receipt in this sheet, cross-faded, its padlock lighting again.
+    /// that receipt in place, cross-faded, its padlock lighting again.
     private func otherHalfRow(_ label: String, _ other: WalletTransaction, hint: String) -> some View {
         let when = Self.phrase(other.date)
         return PaymentMetadataRow(label: label, value: "\(sats(other.amount)), \(when)", layout: .history,
@@ -338,14 +333,6 @@ struct TransactionDetailView: View {
         default: false
         }
     }
-
-    /// The receipt's state lives in the block card under the amount; the
-    /// settled green block there replaced the green check that stood here.
-    private var heroSlot: some View { EmptyView() }
-
-    /// The hero renders nothing, so the amount gets top breathing room
-    /// instead of butting against the nav bar.
-    private var heroSlotIsEmpty: Bool { true }
 
     private var story: BlockConfirmation.Story {
         .payment(BlockConfirmation.Payment(

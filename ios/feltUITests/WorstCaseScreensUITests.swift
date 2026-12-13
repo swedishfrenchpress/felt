@@ -48,7 +48,7 @@ final class WorstCaseScreensUITests: UITestBase {
                 row.tap()
                 if screen("transaction-detail").waitForExistence(timeout: 5) {
                     saveScreenshot("\(tag)-3-receipt-\(index + 1)")
-                    app.swipeDown(velocity: .fast)
+                    app.buttons["nav-back"].tap()
                     _ = screen("transaction-detail").waitForNonExistence(timeout: 5)
                 }
             }

@@ -194,12 +194,12 @@ enum BombadilSnapshotExtractor {
             let nowInTabBar = inTabBar || type == .tabBar
             let nowInNavBar = inNavBar || type == .navigationBar
             let nowInSheet = inSheet || type == .sheet || type == .popover ||
-                ident == "send-to-sheet" || ident == "transaction-detail"
+                ident == "send-to-sheet"
             let nowInSegmented = inSegmented || type == .segmentedControl
 
             if type == .keyboard && frame.height > 20 { hasKeyboard = true }
             if type == .alert { hasAlert = true }
-            if type == .sheet || ident == "send-to-sheet" || ident == "transaction-detail" {
+            if type == .sheet || ident == "send-to-sheet" {
                 hasSheetOrModal = true
             }
             if type == .navigationBar {

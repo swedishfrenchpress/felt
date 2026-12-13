@@ -68,7 +68,6 @@ internal fun WalletScaffold(
     onReturnToVault: () -> Unit,
     onMoveIntoVault: (address: String) -> Unit,
     homeArrival: HomeArrivalCoordinator,
-    onReceiptSheetChanged: (Boolean) -> Unit,
     navController: NavHostController = rememberNavController(),
 ) {
     val backStack by navController.currentBackStackEntryAsState()
@@ -119,7 +118,6 @@ internal fun WalletScaffold(
             onReturnToVault = onReturnToVault,
             onMoveIntoVault = onMoveIntoVault,
             homeArrival = homeArrival,
-            onReceiptSheetChanged = onReceiptSheetChanged,
         )
     }
 }

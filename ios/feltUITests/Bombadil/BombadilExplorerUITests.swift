@@ -158,7 +158,7 @@ final class BombadilExplorerUITests: UITestBase {
                         row.tap()
                         if screen("transaction-detail").waitForExistence(timeout: 5) {
                             totalViolations.append(contentsOf: runner.auditCurrentScreen(tag: "receipt"))
-                            app.swipeDown(velocity: .fast)
+                            app.buttons["nav-back"].tap()
                             _ = screen("transaction-detail").waitForNonExistence(timeout: 5)
                         }
                     }

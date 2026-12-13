@@ -5,7 +5,7 @@ import SwiftUI
 /// the vault screen draws the vault. Shut on the move in. Open on the move
 /// out, with nine secrets green for the nine that opened it.
 ///
-/// It comes in once each time the receipt opens, as the sheet settles: the
+/// It comes in once each time the receipt opens, as the screen settles: the
 /// padlock lights row by row, 40 ms apart as the guarding grid lights its
 /// padlock, each cell fading in and growing from 90% over 220 ms on the
 /// app's strong ease-out; on the move out the nine then turn green, 45 ms
@@ -34,7 +34,7 @@ struct VaultReceiptGrid: View {
     /// Nine secrets clear of the open padlock, spread over the grid.
     static let found: [Int] = [0, 7, 17, 18, 30, 35, 72, 75, 78]
 
-    /// The sheet's own rise comes first: lit while it moves, the first rows
+    /// The screen's own push comes first: lit while it moves, the first rows
     /// would be missed.
     static let lead: TimeInterval = 0.3
     static let rowStagger: TimeInterval = CheckGrid.strokeStagger

@@ -1,10 +1,13 @@
 package com.swedishfrenchpress.felt.ui.navigation
 
+import android.net.Uri
+
 /**
  * Compose Navigation routes.
  *
  * The three tab routes are bare strings used as `NavController` destinations
- * and tab keys. History, the vault and Settings are pushed over the Wallet tab.
+ * and tab keys. History, transaction details, the vault and Settings are
+ * pushed over the Wallet tab.
  *
  * A payment's steps are intentionally NOT routes: they are one page, the Send
  * tab, with Back between them (`ui.send.SendFlow`). The scanner is that tab's
@@ -19,7 +22,10 @@ object Routes {
 
     // Pushed from the Wallet tab
     const val HISTORY = "history"
+    const val TRANSACTION_DETAIL = "transaction/{txId}"
     const val VAULT = "vault"
+
+    fun transactionDetail(txId: String): String = "transaction/${Uri.encode(txId)}"
 
     // Wallet settings and sub-screens
     const val SETTINGS = "settings"

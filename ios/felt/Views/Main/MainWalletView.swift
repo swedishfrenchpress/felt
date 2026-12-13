@@ -18,13 +18,9 @@ struct MainWalletView: View {
 
     @State private var receivedFeedback = ReceivedBalanceFeedback()
     @State private var arrival = HomeArrivalCoordinator()
-    /// False while a pushed page (Settings, History) hides the wallet.
+    /// False while a pushed page (Settings, History, receipt) hides the wallet.
     @State private var isRootOnScreen = false
-    /// True from opening a transaction's sheet until it has finished leaving.
-    @State private var isDetailSheetUp = false
     @ObservedObject private var vault = VaultManager.shared
-    @State private var selectedTransaction: WalletTransaction?
-    @State private var isSheetDismissing = false
     @State private var topInsetHeight: CGFloat = 0
 
     private let recentRowCap = 5
@@ -47,10 +43,6 @@ struct MainWalletView: View {
     /// remove 2pt above it and reserve the same 2pt below it.
     private let balanceLineSpacing: CGFloat = 2
     private let convertedAmountBottomPadding: CGFloat = 2
-
-    private var isBottomSheetPresented: Bool {
-        selectedTransaction != nil
-    }
 
     /// The balance as home shows it: held while something covers home, then
     /// moved in the same beat as the rows.
@@ -135,21 +127,13 @@ struct MainWalletView: View {
                 VaultScreen()
                     .bareBackButton()
             }
+            .navigationDestination(item: $navigationManager.selectedTransaction) { transaction in
+                TransactionDetailView(transaction: transaction)
+            }
             .task {
                 vault.attach(to: walletManager)
                 await vault.refresh()
             }
-            .sheet(item: $selectedTransaction, onDismiss: { isDetailSheetUp = false }) { transaction in
-                TransactionDetailView(transaction: transaction)
-                    .environmentObject(walletManager)
-                    .observeBottomSheetDismissal { isSheetDismissing = $0 }
-            }
-        }
-        .bottomSheetBackdrop(
-            isPresented: isBottomSheetPresented && !isSheetDismissing
-        )
-        .onChange(of: isBottomSheetPresented) { _, presented in
-            if presented { isSheetDismissing = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: .walletPaymentReceived)) { note in
             guard let amount = note.userInfo?["amount"] as? UInt64 else { return }
@@ -482,8 +466,7 @@ struct MainWalletView: View {
             ForEach(items) { item in
                 TransactionRowView(transaction: item) {
                     HapticFeedback.selection()
-                    isDetailSheetUp = true
-                    selectedTransaction = item
+                    navigationManager.selectedTransaction = item
                 }
             }
 
@@ -554,8 +537,7 @@ struct MainWalletView: View {
         if isSelected, navigationManager.showsHistory { return .seenElsewhere }
         let covered = !isSelected
             || !isRootOnScreen
-            || isBottomSheetPresented
-            || isDetailSheetUp
+            || navigationManager.selectedTransaction != nil
             || scenePhase != .active
             || appLock.isLocked
         return covered ? .covered : .onScreen

@@ -29,6 +29,9 @@ final class NavigationManager: ObservableObject {
     /// The vault pushed on the wallet tab's stack.
     @Published var showsVault = false
 
+    /// A transaction receipt pushed directly from the wallet tab's home screen.
+    @Published var selectedTransaction: WalletTransaction?
+
     /// A destination waiting for the Send tab to pick up. The Send tab shows
     /// it in its To row, and opens the review at once when it names an amount.
     @Published private(set) var incomingRequest: IncomingSend?
@@ -46,6 +49,7 @@ final class NavigationManager: ObservableObject {
     func deliver(_ request: BitcoinRequest, returningToVault: Bool = false) {
         incomingRequest = IncomingSend(request: request, returnsToVault: returningToVault)
         showsHistory = false
+        selectedTransaction = nil
         if !returningToVault { showsVault = false }
         selectedTab = .send
     }
@@ -58,12 +62,13 @@ final class NavigationManager: ObservableObject {
 
     /// Returns to the wallet tab's home screen.
     func openWallet() {
-        if showsHistory || showsVault {
+        if showsHistory || showsVault || selectedTransaction != nil {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 showsHistory = false
                 showsVault = false
+                selectedTransaction = nil
             }
         }
         selectedTab = .wallet
@@ -72,6 +77,7 @@ final class NavigationManager: ObservableObject {
     /// "View in History" from a payment that could not be confirmed.
     func openHistory() {
         if showsVault { showsVault = false }
+        selectedTransaction = nil
         selectedTab = .wallet
         showsHistory = true
     }
@@ -79,6 +85,7 @@ final class NavigationManager: ObservableObject {
     /// Returns to the vault on the wallet tab.
     func openVault() {
         if showsHistory { showsHistory = false }
+        selectedTransaction = nil
         if !showsVault {
             var transaction = Transaction()
             transaction.disablesAnimations = true
@@ -93,6 +100,7 @@ final class NavigationManager: ObservableObject {
     /// block, so the button goes there.
     func openScanner() {
         showsHistory = false
+        selectedTransaction = nil
         selectedTab = .send
     }
 

@@ -170,11 +170,7 @@ struct VaultCatalogView: View {
     }
 
     private func moveReceipt(_ transaction: WalletTransaction, pending: Bool = false) -> some View {
-        Color.clear
-            .sheet(isPresented: .constant(true)) {
-                TransactionDetailView(transaction: transaction)
-                    .environmentObject(walletManager)
-            }
+        TransactionDetailView(transaction: transaction)
             .task { showTrip(pending: pending) }
     }
 
