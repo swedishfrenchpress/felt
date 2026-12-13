@@ -6,6 +6,7 @@ import CoreImage.CIFilterBuiltins
 enum QRContextAccessibility {
     static let copyActionName = "Copy"
     static let shareActionName = "Share"
+    static let downloadActionName = "Download QR"
 }
 
 /// Shared payment-code presentation. Both the context menu and VoiceOver
@@ -16,18 +17,25 @@ struct PaymentCodeCard: View {
     var isLoading = false
     let onCopy: () -> Void
     let onShare: () -> Void
+    var onDownload: (() -> Void)? = nil
     /// When the copy reading started, while it runs (`FeltMotion.CopyReading`).
     var readingStart: Date? = nil
     /// How many groups the copied address has: the code is read over the same span.
     var readingGroups = 0
+    /// VoiceOver label and hint for the rendered code.
+    var qrAccessibilityLabel = "QR code"
+    var qrAccessibilityHint = "Contains a scannable Bitcoin address"
 
     var body: some View {
         QRCodeView(
             content: content,
             onCopy: isLoading ? nil : onCopy,
             onShare: isLoading ? nil : onShare,
+            onDownload: isLoading ? nil : onDownload,
             readingStart: readingStart,
-            readingGroups: readingGroups
+            readingGroups: readingGroups,
+            qrAccessibilityLabel: qrAccessibilityLabel,
+            qrAccessibilityHint: qrAccessibilityHint
         )
             .opacity(isLoading ? 0.25 : 1)
             .accessibilityHidden(isLoading)
@@ -48,6 +56,9 @@ struct PaymentCodeCard: View {
                 if !isLoading {
                     Button(action: onCopy) { Label("Copy", systemImage: "doc.on.doc") }
                     Button(action: onShare) { Label("Share", systemImage: "square.and.arrow.up") }
+                    if let onDownload {
+                        Button(action: onDownload) { Label("Download QR", systemImage: "arrow.down.to.line") }
+                    }
                 }
             }
     }
@@ -65,24 +76,31 @@ struct QRCodeView: View {
     var onCopy: (() -> Void)? = nil
     /// VoiceOver Share action, mirroring the long-press context menu's Share.
     var onShare: (() -> Void)? = nil
+    /// VoiceOver Download QR action, mirroring the long-press context menu's Download QR.
+    var onDownload: (() -> Void)? = nil
     /// While the copy reading runs, when it started. The cells move only then.
     var readingStart: Date? = nil
     /// How many groups the copied address has.
     var readingGroups = 0
+    var qrAccessibilityLabel = "QR code"
+    var qrAccessibilityHint = "Contains a scannable Bitcoin address"
 
     var body: some View {
         Group {
             if let code = Self.cachedCode(for: content) {
                 drawing(code)
                     .accessibilityElement()
-                    .accessibilityLabel("QR code")
-                    .accessibilityHint("Contains a scannable Bitcoin address")
+                    .accessibilityLabel(qrAccessibilityLabel)
+                    .accessibilityHint(qrAccessibilityHint)
                     .accessibilityActions {
                         if let onCopy {
                             Button(QRContextAccessibility.copyActionName, action: onCopy)
                         }
                         if let onShare {
                             Button(QRContextAccessibility.shareActionName, action: onShare)
+                        }
+                        if let onDownload {
+                            Button(QRContextAccessibility.downloadActionName, action: onDownload)
                         }
                     }
             } else {

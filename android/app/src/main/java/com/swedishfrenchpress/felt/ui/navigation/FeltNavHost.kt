@@ -36,6 +36,7 @@ import com.swedishfrenchpress.felt.ui.receive.ReceiveScreen
 import com.swedishfrenchpress.felt.ui.send.SendFlow
 import com.swedishfrenchpress.felt.ui.send.SendScreen
 import com.swedishfrenchpress.felt.ui.settings.BackupRestoreScreen
+import com.swedishfrenchpress.felt.ui.settings.DonateScreen
 import com.swedishfrenchpress.felt.ui.settings.LicensesScreen
 import com.swedishfrenchpress.felt.ui.settings.RescanWalletScreen
 import com.swedishfrenchpress.felt.ui.settings.RestoreWalletScreen
@@ -163,6 +164,7 @@ internal fun FeltNavHost(
                 appLockManager = container.appLockManager,
                 onOpenServer = { navController.navigate(Routes.SETTINGS_SERVER) },
                 onOpenLicenses = { navController.navigate(Routes.SETTINGS_LICENSES) },
+                onOpenDonate = { navController.navigate(Routes.SETTINGS_DONATE) },
                 contentPadding = contentPadding,
                 vaultManager = container.vaultManager,
             )
@@ -212,6 +214,12 @@ internal fun FeltNavHost(
         }
         composable(Routes.SETTINGS_LICENSES) {
             LicensesScreen(
+                onClose = { navController.popBackStack() },
+                contentPadding = contentPadding,
+            )
+        }
+        composable(Routes.SETTINGS_DONATE) {
+            DonateScreen(
                 onClose = { navController.popBackStack() },
                 contentPadding = contentPadding,
             )

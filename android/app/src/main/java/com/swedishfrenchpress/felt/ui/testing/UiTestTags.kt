@@ -113,6 +113,15 @@ object UiTestTags {
     const val ServerPublicServers = "felt.server.public-servers"
     const val ServerInfoButton = "felt.server.info"
     const val ServerInfoSheet = "felt.sheet.server-info"
+    const val SettingsDonate = "felt.settings.donate"
+    const val DonateScreen = "felt.screen.settings.donate"
+    const val DonateQr = "felt.donate.qr"
+    const val DonateCopy = "felt.donate.copy"
+    const val DonateDownloadQr = "felt.donate.download-qr"
+    const val DonateAddress = "felt.donate.address"
+    const val DonateFiat = "felt.donate.fiat"
+
+    fun donateCoin(id: String): String = "felt.donate.coin.$id"
 
     /** A bottom-bar tab, by its route: `felt.tab.receive`, `felt.tab.home`, `felt.tab.send`. */
     fun tab(route: String): String = "felt.tab.$route"

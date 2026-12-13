@@ -47,11 +47,15 @@ fun CopyButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    label: String = "Copy",
+    confirmedLabel: String = "Copied",
+    clickLabel: String = "Copies the Bitcoin address",
+    contentPadding: PaddingValues = PaddingValues(horizontal = FeltTheme.spacing.section, vertical = 18.dp),
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val scaleState = rememberPressScale(interactionSource)
     val colors = neutralActionButtonColors()
-    val word = if (copied) "Copied" else "Copy"
+    val word = if (copied) confirmedLabel else label
     Button(
         onClick = onClick,
         modifier = modifier
@@ -68,7 +72,7 @@ fun CopyButton(
                 contentDescription = word
                 role = Role.Button
                 liveRegion = LiveRegionMode.Polite
-                onClick(label = "Copies the Bitcoin address") { onClick(); true }
+                onClick(label = clickLabel) { onClick(); true }
             },
         enabled = enabled,
         interactionSource = interactionSource,
@@ -78,11 +82,11 @@ fun CopyButton(
             colors.disabledContainerColor,
             colors.disabledContentColor,
         ),
-        contentPadding = PaddingValues(horizontal = FeltTheme.spacing.section, vertical = 18.dp),
+        contentPadding = contentPadding,
     ) {
         Box(contentAlignment = Alignment.Center) {
-            SwappingWord("Copy", shown = !copied)
-            SwappingWord("Copied", shown = copied)
+            SwappingWord(label, shown = !copied)
+            SwappingWord(confirmedLabel, shown = copied)
         }
     }
 }

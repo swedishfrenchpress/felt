@@ -22,6 +22,7 @@ import androidx.compose.material.icons.outlined.Autorenew
 import androidx.compose.material.icons.outlined.CurrencyBitcoin
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
+import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Palette
@@ -92,6 +93,7 @@ fun SettingsScreen(
     appLockManager: AppLockManager,
     onOpenServer: () -> Unit,
     onOpenLicenses: () -> Unit,
+    onOpenDonate: () -> Unit = {},
     contentPadding: PaddingValues,
     vaultManager: VaultManager? = null,
 ) {
@@ -197,6 +199,7 @@ fun SettingsScreen(
             onAutoUpdateCheckChange = settingsManager::setAutoUpdateCheckEnabled,
             onOpenLicenses = ticking(onOpenLicenses),
             onDelete = ticking { if (!deleting) confirmDelete = true },
+            onOpenDonate = ticking(onOpenDonate),
             modifier = Modifier.padding(padding),
         )
     }
@@ -308,6 +311,7 @@ internal fun SettingsList(
     onAutoUpdateCheckChange: (Boolean) -> Unit = {},
     onOpenLicenses: () -> Unit,
     onDelete: () -> Unit,
+    onOpenDonate: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -449,6 +453,16 @@ internal fun SettingsList(
                 tint = MaterialTheme.colorScheme.error,
                 showChevron = false,
                 destructive = true,
+            )
+        }
+
+        item("support-header") { SectionHeader("Support", contentPadding = SettingsHeaderPadding()) }
+        item("donate") {
+            NavRow(
+                title = "Donate",
+                leadingIcon = Icons.Outlined.FavoriteBorder,
+                onClick = onOpenDonate,
+                modifier = Modifier.testTag(UiTestTags.SettingsDonate),
             )
         }
 

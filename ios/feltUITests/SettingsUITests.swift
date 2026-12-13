@@ -30,6 +30,9 @@ final class SettingsUITests: UITestBase {
         ] {
             XCTAssertTrue(app.buttons[identifier].exists, "\(identifier) should be listed")
         }
+        scrollToSettingsRow("Donate")
+        XCTAssertTrue(app.buttons["settings-donate"].exists, "settings-donate should be listed at the bottom")
+        saveScreenshot("settings-bottom")
         for gone in ["Contactless", "Lightning", "Locked Ecash", "Nostr", "Privacy", "Learn about Cashu"] {
             XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on-chain wallet")
         }
@@ -551,6 +554,56 @@ final class SettingsUITests: UITestBase {
         tapWhenReady(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Backup seed phrase")).firstMatch)
         XCTAssertTrue(app.buttons["Reveal Recovery Phrase"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Copy Recovery Phrase"].exists)
+    }
+
+    /// Donate sits at the bottom of Settings, offers every coin and Bitcoin
+    /// rail from the donate page, copies the shown address, and exposes the
+    /// subtle Stripe fiat link.
+    func testDonateScreenSwitchesCoinsAndCopiesAddress() {
+        navigateToSettings()
+        scrollToSettingsRow("Donate")
+        tapWhenReady(app.buttons["settings-donate"])
+
+        XCTAssertTrue(screen("donate-screen").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Keep felt free."].exists)
+        XCTAssertTrue(app.buttons["donate-qr"].exists)
+        XCTAssertTrue(app.links["donate-fiat"].exists || app.buttons["donate-fiat"].exists)
+
+        let address = app.buttons["donate-address"]
+        XCTAssertTrue(address.waitForExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv")
+        saveScreenshot("settings-donate-btc")
+
+        tapWhenReady(app.buttons["Lightning"])
+        XCTAssertEqual(address.value as? String, "erik@primal.net")
+        XCTAssertTrue(app.buttons["donate-copy"].label.contains("Copy Lightning address"))
+
+        tapWhenReady(app.buttons["Silent payment"])
+        XCTAssertTrue((address.value as? String ?? "").hasPrefix("sp1qqgede"))
+
+        tapWhenReady(app.buttons["donate-coin-xmr"])
+        XCTAssertTrue((address.value as? String ?? "").hasPrefix("8BE2Ngxm"))
+        saveScreenshot("settings-donate-xmr")
+
+        tapWhenReady(app.buttons["donate-coin-eth"])
+        XCTAssertEqual(address.value as? String, "0xC2351579069dc05891184881293ba2FE004d61EC")
+
+        tapWhenReady(app.buttons["donate-coin-sol"])
+        XCTAssertEqual(address.value as? String, "GXboDukz2N1asuLP63aYRm2Za3eUgAjV1Ucge7fVVNek")
+
+        tapWhenReady(app.buttons["donate-copy"])
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier == 'donate-copy' AND label == 'Copied'"))
+                .firstMatch.waitForExistence(timeout: 5),
+            "Copying a donation address should confirm with Copied"
+        )
+
+        tapWhenReady(app.buttons["donate-download-qr"])
+        XCTAssertTrue(
+            app.buttons.matching(NSPredicate(format: "identifier == 'donate-download-qr' AND label == 'Saved'"))
+                .firstMatch.waitForExistence(timeout: 5),
+            "Downloading a donation QR should confirm with Saved"
+        )
     }
 
     // MARK: - Helpers

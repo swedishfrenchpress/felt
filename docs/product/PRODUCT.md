@@ -359,6 +359,7 @@ Welcome, then Create or Restore.
   has its own wallet store and its own server; the seed stays the same, and
   switching back shows the wallet as it was.
 - Delete wallet.
+- Donate: ways to support felt in bitcoin (on-chain, Lightning, silent payment), Monero, Ethereum, or Solana, with copy, QR code download, and a subtle link to donate in fiat on Stripe.
 
 ## Wallet rules
 
