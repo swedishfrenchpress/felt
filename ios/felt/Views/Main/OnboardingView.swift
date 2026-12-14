@@ -134,10 +134,11 @@ struct OnboardingView: View {
     @ViewBuilder
     private func rise<V: View>(index: Double, @ViewBuilder content: () -> V) -> some View {
         content()
+            .opacity(stepAppeared ? 1 : 0)
             .offset(y: reduceMotion ? 0 : (stepAppeared ? 0 : 8))
             .animation(
                 reduceMotion
-                    ? nil
+                    ? .easeOut(duration: 0.20)
                     : .timingCurve(0.23, 1, 0.32, 1, duration: 0.24).delay(0.04 + index * 0.04),
                 value: stepAppeared
             )
@@ -289,10 +290,7 @@ struct OnboardingView: View {
             }
 
             rise(index: 1) {
-                OnboardingStepHeader(
-                    title: "Your bitcoin,\nin your pocket",
-                    subhead: "A simple, self-custodial Bitcoin wallet."
-                )
+                WelcomeHeader()
             }
             .padding(.top, 18)
 
@@ -767,6 +765,129 @@ struct OnboardingView: View {
         ) {
             walletManager.completeOnboarding()
         }
+    }
+}
+
+// MARK: - Welcome Header
+
+private struct WelcomeHeader: View {
+    @ScaledMetric(relativeTo: .title) private var starSize: CGFloat = 14
+    @ScaledMetric(relativeTo: .title) private var circlePadH: CGFloat = 13
+    @ScaledMetric(relativeTo: .title) private var circlePadV: CGFloat = 4
+    @ScaledMetric(relativeTo: .title) private var strokeWidth: CGFloat = 1.8
+    @ScaledMetric(relativeTo: .title) private var wordGap: CGFloat = 4
+    @ScaledMetric(relativeTo: .title) private var starGap: CGFloat = 1
+
+    var body: some View {
+        VStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .center, spacing: 2) {
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline, spacing: wordGap) {
+                        Text("An")
+                            .feltText(.title)
+                            .foregroundStyle(.primary)
+                            .fixedSize(horizontal: true, vertical: false)
+
+                        circledExperimentalWithStar(allowShrink: false)
+                    }
+
+                    VStack(alignment: .center, spacing: 2) {
+                        Text("An")
+                            .feltText(.title)
+                            .foregroundStyle(.primary)
+
+                        circledExperimentalWithStar(allowShrink: true)
+                    }
+                }
+
+                Text("bitcoin wallet")
+                    .feltText(.title)
+                    .foregroundStyle(.primary)
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("An experimental bitcoin wallet")
+            .accessibilityAddTraits([.isHeader, .isStaticText])
+
+            Text("felt is a self-custodial bitcoin wallet for nerds.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: 320, alignment: .center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .center)
+        .padding(.horizontal, OnboardingMetrics.gutter)
+    }
+
+    @ViewBuilder
+    private func circledExperimentalWithStar(allowShrink: Bool) -> some View {
+        HStack(alignment: .top, spacing: starGap) {
+            Text("experimental")
+                .feltText(.title)
+                .foregroundStyle(.primary)
+                .lineLimit(1)
+                .minimumScaleFactor(allowShrink ? 0.65 : 1)
+                .fixedSize(horizontal: !allowShrink, vertical: false)
+                .padding(.horizontal, circlePadH)
+                .padding(.vertical, circlePadV)
+                .overlay {
+                    HandDrawnCircleShape()
+                        .stroke(
+                            Color.primary,
+                            style: StrokeStyle(
+                                lineWidth: strokeWidth,
+                                lineCap: .round,
+                                lineJoin: .round
+                            )
+                        )
+                        .accessibilityHidden(true)
+                }
+
+            Image(systemName: "star.fill")
+                .resizable()
+                .scaledToFit()
+                .frame(width: starSize, height: starSize)
+                .foregroundStyle(Color.red)
+                .padding(.top, 1)
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct HandDrawnCircleShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let w = rect.width
+        let h = rect.height
+        var path = Path()
+        path.move(to: CGPoint(x: 0.28 * w, y: 0.08 * h))
+        path.addCurve(
+            to: CGPoint(x: 0.015 * w, y: 0.54 * h),
+            control1: CGPoint(x: 0.09 * w, y: 0.06 * h),
+            control2: CGPoint(x: 0.01 * w, y: 0.28 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.52 * w, y: 0.97 * h),
+            control1: CGPoint(x: 0.02 * w, y: 0.84 * h),
+            control2: CGPoint(x: 0.24 * w, y: 0.99 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.985 * w, y: 0.48 * h),
+            control1: CGPoint(x: 0.80 * w, y: 0.95 * h),
+            control2: CGPoint(x: 0.99 * w, y: 0.78 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.46 * w, y: 0.04 * h),
+            control1: CGPoint(x: 0.98 * w, y: 0.18 * h),
+            control2: CGPoint(x: 0.76 * w, y: 0.02 * h)
+        )
+        path.addCurve(
+            to: CGPoint(x: 0.16 * w, y: 0.16 * h),
+            control1: CGPoint(x: 0.34 * w, y: 0.05 * h),
+            control2: CGPoint(x: 0.23 * w, y: 0.09 * h)
+        )
+        return path
     }
 }
 
