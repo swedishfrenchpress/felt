@@ -498,6 +498,73 @@ class SendFlowTest {
         )
     }
 
+    @Test
+    fun freshTakeWithoutChangeRecipientClearsStaleAmountAndMax() {
+        val flow = flow()
+        flow.take(plain(), holding = false)
+        flow.toggleMax(balance)
+        assertTrue(flow.isUsingMax)
+
+        // An external handoff (deep link / vault move-in) without an amount clears stale Max.
+        flow.take(BitcoinRequest("bc1q6rz28mcfaxtmd6v789l9rrlrusdprr9pf2ghwm"), holding = false)
+        assertFalse(flow.isUsingMax)
+        assertEquals("", flow.amountRaw)
+        assertEquals(0L, flow.enteredSats(balance))
+    }
+
+    @Test
+    fun balanceChangedWhileUsingMaxDropsPreparedAndReloadsFees() {
+        val flow = flow()
+        flow.take(plain(), holding = false)
+        flow.toggleMax(balance)
+        val initialDraftCount = wallet.drafts.size
+
+        // Same balance does not needlessly reload.
+        flow.balanceChanged(balance)
+        assertEquals(initialDraftCount, wallet.drafts.size)
+
+        // A genuinely changed balance drops stale PSBTs and rebuilds Max.
+        flow.balanceChanged(balance + 50_000L)
+        assertEquals(initialDraftCount + 1, wallet.drafts.size)
+        assertEquals(SendAmount.Max, wallet.drafts.last().amount)
+    }
+
+    @Test
+    fun resetDuringInFlightSendIgnoresStaleOutcome() = runBlocking {
+        val delayed = kotlinx.coroutines.CompletableDeferred<SendOutcome>()
+        val deferredWallet = object : SendWallet by wallet {
+            override suspend fun send(prepared: PreparedSend): SendOutcome = delayed.await()
+        }
+        val testScope = CoroutineScope(coroutineContext + kotlinx.coroutines.SupervisorJob(coroutineContext[kotlinx.coroutines.Job]))
+        val flow = SendFlow(testScope, deferredWallet, readHoldMillis = 0L, commitGuardMillis = 0L)
+        flow.take(link(25_000), holding = false)
+        kotlinx.coroutines.yield()
+        flow.send()
+        assertEquals(SendFlow.Step.Sending, flow.step)
+
+        flow.reset()
+        assertEquals(SendFlow.Step.Landing, flow.step)
+
+        delayed.complete(SendOutcome.Sent("stale-tx"))
+        kotlinx.coroutines.yield()
+
+        assertEquals(SendFlow.Step.Landing, flow.step)
+        assertNull(flow.sentTxid)
+        testScope.cancel()
+    }
+
+    @Test
+    fun clearRequestedAmountClearsSubCentLink() {
+        val flow = flow()
+        flow.take(link(10), holding = false)
+        flow.back()
+        assertEquals(10L, flow.requestedSats)
+
+        flow.clearRequestedAmount()
+        assertNull(flow.requestedSats)
+        assertEquals(0L, flow.enteredSats(balance))
+    }
+
     private fun rows(address: String): List<String> =
         RecipientCode.mark(address).chunked(RecipientCode.MARK_SIDE).map { row ->
             row.joinToString("") {

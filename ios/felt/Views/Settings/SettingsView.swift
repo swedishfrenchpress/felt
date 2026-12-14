@@ -589,9 +589,11 @@ struct ServerSettingsView: View {
         .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: didSave)
         .onAppear { urlInput = walletManager.serverURL }
         .onChange(of: walletManager.serverURL) { _, url in urlInput = url }
-        .onChange(of: urlInput) { _, _ in
+        .onChange(of: urlInput) { _, newValue in
             errorMessage = nil
-            didSave = false
+            if newValue != walletManager.serverURL {
+                didSave = false
+            }
         }
     }
 
@@ -625,10 +627,15 @@ struct ServerSettingsView: View {
     }
 
     private func useDefault() {
+        guard !isChecking else { return }
         HapticFeedback.selection()
         fieldFocused = false
+        isChecking = true
+        errorMessage = nil
         Task { @MainActor in
             await walletManager.useDefaultServer()
+            isChecking = false
+            HapticFeedback.notification(.success)
             didSave = true
         }
     }
@@ -688,7 +695,7 @@ struct RestoreWalletView: View {
         .backdropSheet(isPresented: $showReplaceConfirm) {
             ActionConfirmationSheet(
                 title: "Replace this wallet?",
-                message: "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone.",
+                message: replaceWalletConfirmationMessage,
                 actionLabel: "Replace",
                 destructive: true,
                 action: confirmReplaceWallet
@@ -756,6 +763,12 @@ struct RestoreWalletView: View {
         }
     }
 
+    private var replaceWalletConfirmationMessage: String {
+        let base = "Restoring puts another wallet in this one's place. Make sure you have backed up this wallet's seed phrase before continuing. This cannot be undone."
+        guard VaultManager.shared.hasUnbroadcastVaultSpend else { return base }
+        return base + "\n\nYour quantum vault has an unbroadcast spend saved on this device. Replacing the wallet will erase it."
+    }
+
     /// "Looking for your bitcoin", then what was found.
     private var scanStep: some View {
         WalletScanStep(
@@ -764,7 +777,11 @@ struct RestoreWalletView: View {
             doneSubhead: restoredBalance > 0 ? "Your wallet is ready." : "No bitcoin found for this seed phrase.",
             identifierPrefix: "settings-restore",
             retry: startScan,
-            done: { dismiss() }
+            done: { dismiss() },
+            continueAnyway: {
+                walletManager.startSyncing()
+                dismiss()
+            }
         )
     }
 
@@ -786,7 +803,7 @@ struct RestoreWalletView: View {
             return
         }
         if outcome != .ignored { restore.seedNotice = nil }
-        guard outcome == .completed else { return }
+        guard outcome == .completed || (outcome == .advanced && restore.seedEntry.isComplete) else { return }
         runSeedChecksum()
     }
 
@@ -887,6 +904,7 @@ struct WalletScanStep: View {
     let identifierPrefix: String
     let retry: () -> Void
     let done: () -> Void
+    var continueAnyway: (() -> Void)? = nil
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = SettingsManager.shared
@@ -949,9 +967,16 @@ struct WalletScanStep: View {
             Group {
                 switch phase {
                 case .failed:
-                    Button("Try Again", action: retry)
-                        .capsuleButton()
-                        .accessibilityIdentifier("\(identifierPrefix)-retry")
+                    VStack(spacing: 12) {
+                        Button("Try Again", action: retry)
+                            .capsuleButton()
+                            .accessibilityIdentifier("\(identifierPrefix)-retry")
+                        if let continueAnyway {
+                            Button("Continue to Wallet", action: continueAnyway)
+                                .flatSheetSecondaryButton()
+                                .accessibilityIdentifier("\(identifierPrefix)-continue")
+                        }
+                    }
                 case .done:
                     Button("Done", action: done)
                         .flatSheetSecondaryButton()
@@ -1025,8 +1050,10 @@ struct RescanWalletView: View {
             do {
                 try await walletManager.scanForFunds()
                 guard !Task.isCancelled else { return }
+                let vaultSats = await VaultManager.shared.refreshForRestore(wallet: walletManager)
+                guard !Task.isCancelled else { return }
                 HapticFeedback.notification(.success)
-                phase = .done(balance: walletManager.balance)
+                phase = .done(balance: walletManager.balance + vaultSats)
             } catch {
                 guard !Task.isCancelled else { return }
                 phase = .failed(error.userFacingWalletMessage)
@@ -1043,11 +1070,10 @@ struct BackupView: View {
     @Environment(\.scenePhase) private var scenePhase
 
     @State private var showWords = false
+    @State private var showScreenshotWarning = false
     @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        let words = walletManager.getMnemonicWords()
-
         VStack(spacing: 24) {
             Text("Backup Wallet")
                 .font(.title2.weight(.semibold))
@@ -1059,6 +1085,7 @@ struct BackupView: View {
                 .multilineTextAlignment(.center)
 
             if showWords {
+                let words = walletManager.getMnemonicWords()
                 ScrollView {
                     RecoveryWordGrid(words: words, boxed: true)
                 }
@@ -1066,6 +1093,14 @@ struct BackupView: View {
                 // The words settle in where they will stay, as the sheet
                 // grows to hold them; they do not travel up from its edge.
                 .transition(.opacity.combined(with: .offset(y: 8)))
+
+                if showScreenshotWarning {
+                    InlineNotice(
+                        message: "Screenshots are stored in your Photos library and cloud backups. Delete it and store your phrase offline.",
+                        severity: .caution
+                    )
+                    .transition(.opacity)
+                }
             }
 
             Button(showWords ? "Copy Recovery Phrase" : "Reveal Recovery Phrase") {
@@ -1098,6 +1133,12 @@ struct BackupView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active, !AppLockManager.shared.isAuthenticating {
                 showWords = false
+                showScreenshotWarning = false
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+            if showWords {
+                showScreenshotWarning = true
             }
         }
     }

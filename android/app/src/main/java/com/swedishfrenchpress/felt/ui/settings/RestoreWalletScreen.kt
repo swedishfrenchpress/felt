@@ -158,10 +158,22 @@ fun RestoreWalletScreen(
     }
 
     pendingReplacement?.let { normalized ->
+        val hasUnbroadcastSpend = vaultManager?.hasUnbroadcastVaultSpend() == true
+        val replaceMessage = buildString {
+            append(
+                "Restoring puts another wallet in this one's place. Make sure you have backed up " +
+                    "this wallet's seed phrase before continuing. This cannot be undone.",
+            )
+            if (hasUnbroadcastSpend) {
+                append(
+                    "\n\nThis wallet has a signed vault unlock waiting to be broadcast. " +
+                        "Replacing it now will discard that signed unlock.",
+                )
+            }
+        }
         ActionConfirmationSheet(
             title = "Replace this wallet?",
-            message = "Restoring puts another wallet in this one's place. Make sure you have backed up " +
-                "this wallet's seed phrase before continuing. This cannot be undone.",
+            message = replaceMessage,
             actionLabel = "Replace",
             destructive = true,
             onConfirm = {

@@ -268,7 +268,7 @@ fun RestoreSeedStep(
                     seedState.notice = null
                     onClearError()
                 }
-                if (outcome == CommitOutcome.Completed) {
+                if (outcome == CommitOutcome.Completed || (outcome == CommitOutcome.Advanced && seedState.isComplete)) {
                     scope.launch { runSeedChecksum(seedState, onValidateChecksum) }
                 }
             },
@@ -436,6 +436,7 @@ internal fun WalletScanStep(
     useBitcoinSymbol: Boolean,
     onRetry: () -> Unit,
     onDone: () -> Unit,
+    onContinueAnyway: (() -> Unit)? = null,
 ) {
     Column(modifier = Modifier.fillMaxSize()) {
         Column(
@@ -485,13 +486,23 @@ internal fun WalletScanStep(
                 .padding(horizontal = CtaPadding)
                 .padding(bottom = BottomPadding),
             verticalArrangement = Arrangement.spacedBy(FeltTheme.spacing.comfortable),
+            horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (phase is WalletScanPhase.Failed) {
                 InlineNotice(text = phase.message, severity = NoticeSeverity.Error)
             }
             when (phase) {
                 WalletScanPhase.Done -> PrimaryButton(text = RestoreScanCopy.DoneLabel, onClick = onDone)
-                is WalletScanPhase.Failed -> PrimaryButton(text = RestoreScanCopy.RetryLabel, onClick = onRetry)
+                is WalletScanPhase.Failed -> {
+                    PrimaryButton(text = RestoreScanCopy.RetryLabel, onClick = onRetry)
+                    if (onContinueAnyway != null) {
+                        GhostButton(
+                            context = TextButtonContext.Screen,
+                            text = "Continue to Wallet",
+                            onClick = onContinueAnyway,
+                        )
+                    }
+                }
                 // Holds the button's place while the search runs.
                 WalletScanPhase.Scanning -> PrimaryButton(
                     text = " ",
@@ -519,6 +530,7 @@ fun RestoreScanStep(
 ) {
     val state = rememberRestoreScanState(walletManager, vaultManager)
     val walletState by walletManager.state.collectAsState()
+    val scope = rememberCoroutineScope()
     val restoredBalance = walletState.balance + state.vaultBalance
     // The scan was the last thing this restore owed.
     LaunchedEffect(state.found) {
@@ -544,6 +556,18 @@ fun RestoreScanStep(
         useBitcoinSymbol = useBitcoinSymbol,
         onRetry = state::retry,
         onDone = onDone,
+        onContinueAnyway = {
+            scope.launch {
+                try {
+                    walletManager.completeRestore()
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Throwable) {
+                    walletManager.reportRestoreCompletionFailure()
+                }
+                onDone()
+            }
+        },
     )
 }
 

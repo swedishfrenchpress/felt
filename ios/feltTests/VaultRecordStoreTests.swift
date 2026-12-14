@@ -22,7 +22,7 @@ final class VaultRecordStoreTests: XCTestCase {
     func testWritesRecordsIntoBackupExcludedDirectory() throws {
         let store = VaultRecordStore(directory: directory, legacyDefaults: defaults)
         let payload = Data(#"{"index":1}"#.utf8)
-        store.write(payload, key: "vault.v1.bitcoin.deadbeef")
+        try store.write(payload, key: "vault.v1.bitcoin.deadbeef")
 
         XCTAssertEqual(store.read(key: "vault.v1.bitcoin.deadbeef"), payload)
 
@@ -46,9 +46,9 @@ final class VaultRecordStoreTests: XCTestCase {
         XCTAssertEqual(store.read(key: key), legacyData, "Subsequent reads come from backup-excluded file")
     }
 
-    func testClearAllRemovesFilesAndLegacyKeys() {
+    func testClearAllRemovesFilesAndLegacyKeys() throws {
         let store = VaultRecordStore(directory: directory, legacyDefaults: defaults)
-        store.write(Data("record".utf8), key: "vault.v1.bitcoin.1111")
+        try store.write(Data("record".utf8), key: "vault.v1.bitcoin.1111")
         defaults.set(Data("legacy".utf8), forKey: "vault.v1.signet.2222")
         defaults.set(Data("trips".utf8), forKey: "vault.trips.v1.bitcoin.1111")
         defaults.set("keep", forKey: "unrelated.setting")
@@ -59,5 +59,12 @@ final class VaultRecordStoreTests: XCTestCase {
         XCTAssertNil(defaults.data(forKey: "vault.v1.signet.2222"))
         XCTAssertNil(defaults.data(forKey: "vault.trips.v1.bitcoin.1111"))
         XCTAssertEqual(defaults.string(forKey: "unrelated.setting"), "keep")
+    }
+
+    func testWriteThrowsWhenStorageLocationCannotBeCreated() throws {
+        // Place a regular file where the store expects a directory.
+        try Data("blocker".utf8).write(to: directory)
+        let store = VaultRecordStore(directory: directory, legacyDefaults: defaults)
+        XCTAssertThrowsError(try store.write(Data("payload".utf8), key: "vault.v1.bitcoin.fail"))
     }
 }

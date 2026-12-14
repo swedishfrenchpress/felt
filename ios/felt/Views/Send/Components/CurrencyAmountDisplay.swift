@@ -41,13 +41,15 @@ struct CurrencyAmountDisplay: View {
     @ObservedObject private var priceService = PriceService.shared
     @ObservedObject private var settings = SettingsManager.shared
 
-    /// Display-mode fiat string; nil when no price is loaded or the amount
-    /// converts to under one cent (sub-cent fiat is never displayed).
+    /// Display-mode fiat string; nil when fiat is disabled, no price is loaded,
+    /// or the amount converts to under one cent (sub-cent fiat is never displayed).
     private var displayFiat: String? {
-        priceService.formatSatsAsFiat(sats)
+        guard settings.showFiatBalance, priceService.isEnabled else { return nil }
+        return priceService.formatSatsAsFiat(sats)
     }
 
     private var fiatAvailable: Bool {
+        guard settings.showFiatBalance, priceService.isEnabled else { return false }
         // Entry mode only needs a live price — the primary unit and flip control
         // must stay put while the user types through small values. Display
         // mode also drops fiat for sub-cent amounts.

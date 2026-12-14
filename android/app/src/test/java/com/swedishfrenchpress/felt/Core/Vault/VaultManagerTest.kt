@@ -86,6 +86,7 @@ class VaultManagerTest {
         // happens where it is asked for, so a test reads what it just caused.
         workContext = Dispatchers.Unconfined,
         nowMillis = { now },
+        monotonicMillis = { now },
     ).also { it.start() }
 
     /** The vault's clock, which a test moves on with [theFeesOnScreenGrowOld]. */
@@ -359,10 +360,17 @@ class VaultManagerTest {
         assertNotEquals("move-back uses its own address, not Receive's", receiveBefore, destination)
         assertEquals("Receive's address stays unused", receiveBefore, wallet.state.value.receiveAddress?.address)
         assertEquals("the spend is saved before it is sent", raw.toHex(), keptWhenSent?.spendHex)
-        assertEquals(VaultRecord(index = 0, destination = destination, fee = fee, spendHex = raw.toHex()), store.record)
+        val expectedSpendId = checkNotNull(sent.status?.spendId)
+        assertEquals(
+            VaultRecord(index = 0, destination = destination, fee = fee, spendHex = raw.toHex(), spendId = expectedSpendId),
+            store.record,
+        )
         // The request was kept before the search, and the spend added to it.
         assertEquals(
-            listOf(VaultRecord(0, destination, fee), VaultRecord(0, destination, fee, raw.toHex())),
+            listOf(
+                VaultRecord(0, destination, fee),
+                VaultRecord(0, destination, fee, raw.toHex(), spendId = expectedSpendId),
+            ),
             store.writes,
         )
         // It is the spend the engine gives for that request, and it passes the engine's check.
@@ -1243,6 +1251,43 @@ class VaultManagerTest {
         assertEquals(VaultStatus.Stage.Protected, restored.state.value.status?.stage)
         assertEquals(v2.address, restored.state.value.status?.address)
         assertEquals(54_982L, restored.state.value.status?.amount)
+    }
+
+    @Test
+    fun hasUnbroadcastVaultSpendChecksAllNetworks() = runBlocking<Unit> {
+        fundedWallet(sats = 80_000L)
+        val vault = manager()
+        vault.refresh()
+        assertFalse(vault.hasUnbroadcastVaultSpend())
+
+        val tag = VaultManager.walletTag(WORDS)
+        // Save an unbroadcast spend on Signet while the active network is Bitcoin.
+        store.save(
+            "vault.v1.${BitcoinNetwork.Signet.id}.$tag",
+            VaultRecord(index = 0, spendHex = "deadbeef").encode(),
+        )
+
+        assertTrue(vault.hasUnbroadcastVaultSpend())
+    }
+
+    @Test
+    fun vaultSearchCopyRateHandlesNonFiniteValuesSafely() {
+        assertEquals(
+            "Measuring the speed",
+            com.swedishfrenchpress.felt.ui.vault.VaultSearchCopy.rate(Double.NaN),
+        )
+        assertEquals(
+            "Measuring the speed",
+            com.swedishfrenchpress.felt.ui.vault.VaultSearchCopy.rate(Double.POSITIVE_INFINITY),
+        )
+        assertEquals(
+            "Measuring the speed",
+            com.swedishfrenchpress.felt.ui.vault.VaultSearchCopy.rate(1e16),
+        )
+        assertEquals(
+            "About 12 million tries a second",
+            com.swedishfrenchpress.felt.ui.vault.VaultSearchCopy.rate(12_300_000.0),
+        )
     }
 
     // endregion

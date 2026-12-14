@@ -29,14 +29,15 @@ struct VaultRecordStore {
         }
         // One-time migration from legacy UserDefaults storage.
         if let legacy = legacyDefaults.data(forKey: key) {
-            write(legacy, key: key)
-            legacyDefaults.removeObject(forKey: key)
+            if (try? write(legacy, key: key)) != nil {
+                legacyDefaults.removeObject(forKey: key)
+            }
             return legacy
         }
         return nil
     }
 
-    func write(_ data: Data, key: String) {
+    func write(_ data: Data, key: String) throws {
         do {
             try ensureBackupExcludedDirectory()
             var url = fileURL(for: key)
@@ -46,13 +47,16 @@ struct VaultRecordStore {
             try? url.setResourceValues(values)
         } catch {
             AppLogger.wallet.error("Failed to persist vault record")
+            throw error
         }
     }
 
     func clearAll() {
         try? FileManager.default.removeItem(at: directory)
         for key in legacyDefaults.dictionaryRepresentation().keys
-        where key.hasPrefix("vault.v1.") || key.hasPrefix("vault.trips.v1.") {
+        where key.hasPrefix("vault.v1.")
+            || key.hasPrefix("vault.trips.v1.")
+            || key.hasPrefix(StorageKeys.walletDataPrefix + "espresso.") {
             legacyDefaults.removeObject(forKey: key)
         }
     }

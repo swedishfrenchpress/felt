@@ -104,6 +104,17 @@ final class NavigationManager: ObservableObject {
         selectedTab = .send
     }
 
+    /// Drops pending deep links and send handoffs and returns to the Wallet tab
+    /// root (called when a wallet is deleted).
+    func clearPendingRequests() {
+        incomingRequest = nil
+        heldDeepLink = nil
+        showsHistory = false
+        showsVault = false
+        selectedTransaction = nil
+        selectedTab = .wallet
+    }
+
     // MARK: Deep links
 
     /// A `bitcoin:` link opened from outside the app. Held until the wallet is

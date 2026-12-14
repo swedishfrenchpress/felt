@@ -55,13 +55,11 @@ struct DonationOption: Identifiable, Equatable, Hashable, Sendable {
     }
 }
 
-/// Donation copy, addresses, QR payloads, and Stripe link shared with
+/// Donation copy, addresses, and QR payloads shared with
 /// `website/donate/index.html` and `dev/donate/make-codes.mjs`.
 enum DonationCatalog {
     static let headline = "Keep felt free."
     static let lede = "felt is open source, with no sponsors and no ads. If it’s been useful to you, a donation helps keep it that way."
-    static let fiatLinkTitle = "Donate in fiat"
-    static let fiatURL = URL(string: "https://buy.stripe.com/aFa9AU4MK767aTm3Ey0Jq00")!
     static let thanks = "Thank you."
 
     static let bitcoinOnChain = DonationOption(

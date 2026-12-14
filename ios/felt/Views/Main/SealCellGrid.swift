@@ -272,30 +272,40 @@ final class SealHoldController {
     }
 }
 
-/// Main-actor `CADisplayLink` wrapper that tears itself down cleanly.
+/// Main-actor `CADisplayLink` wrapper that tears itself down cleanly without a
+/// retain cycle (CADisplayLink strongly retains its target).
 @MainActor
 private final class DisplayLinkToken {
+    private final class Proxy: NSObject {
+        weak var owner: DisplayLinkToken?
+        @objc func handleFrame(_ link: CADisplayLink) {
+            let ts = link.timestamp
+            let alive = MainActor.assumeIsolated { () -> Bool in
+                guard let owner else { return false }
+                owner.onFrame(ts)
+                return true
+            }
+            if !alive {
+                link.invalidate()
+            }
+        }
+    }
+
     private var displayLink: CADisplayLink?
     private let onFrame: (CFTimeInterval) -> Void
 
     init(onFrame: @escaping (CFTimeInterval) -> Void) {
         self.onFrame = onFrame
-        let link = CADisplayLink(target: self, selector: #selector(handleFrame(_:)))
+        let proxy = Proxy()
+        proxy.owner = self
+        let link = CADisplayLink(target: proxy, selector: #selector(Proxy.handleFrame(_:)))
         link.add(to: .main, forMode: .common)
         self.displayLink = link
-    }
-
-    @objc private func handleFrame(_ link: CADisplayLink) {
-        onFrame(link.timestamp)
     }
 
     func invalidate() {
         displayLink?.invalidate()
         displayLink = nil
-    }
-
-    deinit {
-        displayLink?.invalidate()
     }
 }
 
@@ -480,7 +490,7 @@ struct SealCellGrid: View {
     private func startModeAnimation(previous: SealGridMode?) {
         let now = Date()
         if case .flicker(let prevCount) = previous, case .foundCheck(let animated) = mode, animated, !reduceMotion {
-            let tick = UInt64(now.timeIntervalSinceReferenceDate * 11)
+            let tick = UInt64(max(0, now.timeIntervalSinceReferenceDate * 11))
             decayFromLit = SealCellPattern.randomLitSet(seed: tick, count: prevCount)
         } else {
             decayFromLit = []
@@ -561,7 +571,7 @@ struct SealCellGrid: View {
         var flickerLit = Set<Int>()
         if case .flicker = mode {
             let rate = reduceMotion ? 2.2 : 11.1
-            let tick = UInt64(now.timeIntervalSinceReferenceDate * rate)
+            let tick = UInt64(max(0, now.timeIntervalSinceReferenceDate * rate))
             flickerLit = SealCellPattern.randomLitSet(seed: tick, count: count)
         }
 
@@ -738,7 +748,8 @@ struct SealCellWord: View {
             .accessibilityHidden(true)
 
             Text(isShown ? word : " ")
-                .font(.system(size: 16, weight: .medium, design: .monospaced))
+                .feltText(.monoBody)
+                .fontWeight(.medium)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -771,7 +782,7 @@ struct SealSeedTilesGrid: View {
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(index + 1)")
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .feltText(.monoCaption)
                             .foregroundStyle(seen ? Color.primary : Color.secondary)
                             .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.18), value: seen)
                         SealCellWord(
@@ -820,6 +831,7 @@ struct SealRestoreTilesGrid: View {
     let words: [String]
     let activeIndex: Int
     let isComplete: Bool
+    var isReviewing: Bool = false
     let isBatchFill: Bool
     let onSelectSlot: (Int) -> Void
 
@@ -829,14 +841,14 @@ struct SealRestoreTilesGrid: View {
         LazyVGrid(columns: columns, spacing: 8) {
             ForEach(0..<12, id: \.self) { index in
                 let word = index < words.count ? words[index] : ""
-                let isActive = !isComplete && index == activeIndex
-                let isFilled = !word.isEmpty && (index != activeIndex || isComplete)
+                let isActive = !isComplete && !isReviewing && index == activeIndex
+                let isFilled = !word.isEmpty && (index != activeIndex || isComplete || isReviewing)
                 Button {
                     onSelectSlot(index)
                 } label: {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(index + 1)")
-                            .font(.system(size: 11, weight: .regular, design: .monospaced))
+                            .feltText(.monoCaption)
                             .foregroundStyle((isActive || isFilled) ? Color.primary : Color.secondary)
                         SealCellWord(
                             word: word,

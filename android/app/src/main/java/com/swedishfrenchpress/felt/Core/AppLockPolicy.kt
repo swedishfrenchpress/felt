@@ -6,6 +6,7 @@ internal const val AppLockGracePeriodMillis = 5 * 60_000L
 internal data class AppLockRuntime(
     val state: AppLockState,
     val backgroundedAtMillis: Long? = null,
+    val pendingActiveCheck: Boolean = false,
 )
 
 internal object AppLockPolicy {
@@ -31,6 +32,7 @@ internal object AppLockPolicy {
             runtime.copy(
                 state = runtime.state.copy(isAvailable = isAvailable).unlocked(),
                 backgroundedAtMillis = null,
+                pendingActiveCheck = false,
             )
         }
 
@@ -47,6 +49,24 @@ internal object AppLockPolicy {
         )
     }
 
+    /**
+     * Called when the app process truly enters the background (ProcessLifecycleOwner ON_STOP).
+     * Records the background timestamp and raises the cover even if a BiometricPrompt is in flight,
+     * so backgrounding mid-prompt cannot bypass the 5-minute App Lock timeout.
+     */
+    fun appEnteredBackground(
+        runtime: AppLockRuntime,
+        appLockEnabled: Boolean,
+        nowMillis: Long,
+    ): AppLockRuntime {
+        val current = runtime.state
+        if (!appLockEnabled) return runtime
+        return runtime.copy(
+            state = current.copy(isObscured = true),
+            backgroundedAtMillis = runtime.backgroundedAtMillis ?: nowMillis,
+        )
+    }
+
     fun appBecameActive(
         runtime: AppLockRuntime,
         appLockEnabled: Boolean,
@@ -54,14 +74,17 @@ internal object AppLockPolicy {
         gracePeriodMillis: Long = AppLockGracePeriodMillis,
     ): AppLockRuntime {
         val current = runtime.state
-        if (!appLockEnabled || current.isAuthenticating) return runtime
+        if (!appLockEnabled) return runtime
+        if (current.isAuthenticating) {
+            return runtime.copy(pendingActiveCheck = true)
+        }
         if (current.isLocked) {
-            return runtime.copy(state = current.copy(isObscured = true))
+            return runtime.copy(state = current.copy(isObscured = true), pendingActiveCheck = false)
         }
         val shouldRelock = runtime.backgroundedAtMillis
             ?.let { elapsed -> nowMillis - elapsed < 0L || nowMillis - elapsed >= gracePeriodMillis } == true
         val state = if (shouldRelock) current.locked() else current.copy(isObscured = false)
-        return runtime.copy(state = state, backgroundedAtMillis = null)
+        return runtime.copy(state = state, backgroundedAtMillis = null, pendingActiveCheck = false)
     }
 
     fun refreshAvailability(
@@ -80,7 +103,7 @@ internal object AppLockPolicy {
         runtime.copy(state = runtime.state.copy(isAuthenticating = isAuthenticating))
 
     fun authenticated(runtime: AppLockRuntime): AppLockRuntime =
-        runtime.copy(state = runtime.state.unlocked(), backgroundedAtMillis = null)
+        runtime.copy(state = runtime.state.unlocked(), backgroundedAtMillis = null, pendingActiveCheck = false)
 
     private fun AppLockState.locked(): AppLockState =
         copy(isLocked = true, isObscured = true)

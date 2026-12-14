@@ -377,6 +377,7 @@ internal fun OnboardingScreen(
 
         is OnboardingStep.ShowMnemonic -> {
             val phrase = MnemonicInput.normalize(current.mnemonic)
+            val hasFullPhrase = phrase.split(' ').count { it.isNotBlank() } == 12
             OnboardingChassisModel(
                 primary = ChassisAction(
                     label = "Continue",
@@ -386,10 +387,10 @@ internal fun OnboardingScreen(
                         initializedForSeal = false
                         step = OnboardingStep.SealWallet(current.mnemonic)
                     },
-                    enabled = seenSeedIndices.size >= 12 && !finishing,
+                    enabled = hasFullPhrase && seenSeedIndices.size >= 12 && !finishing,
                     testTag = UiTestTags.SeedSaved,
                 ),
-                secondary = if (allSeedShown && phrase.isNotBlank()) {
+                secondary = if (allSeedShown && hasFullPhrase) {
                     ChassisAction(
                         label = "Copy Seed Phrase",
                         onClick = {
@@ -615,6 +616,7 @@ internal fun OnboardingScreen(
                                     }
                                 },
                                 onToggleAll = {
+                                    if (words.size != 12) return@SealSeedBackupStage
                                     haptics.perform(WalletHaptic.Selection)
                                     allSeedShown = !allSeedShown
                                     openSeedTile = null
@@ -672,7 +674,7 @@ internal fun OnboardingScreen(
                                         seedState.notice = null
                                         restoreError = null
                                     }
-                                    if (outcome == CommitOutcome.Completed) {
+                                    if (outcome == CommitOutcome.Completed || (outcome == CommitOutcome.Advanced && seedState.isComplete)) {
                                         scope.launch {
                                             runSeedChecksum(seedState) {
                                                 walletManager.validateMnemonic(it)
@@ -1171,6 +1173,7 @@ private fun SealRestoreInputStage(
             modifier = Modifier
                 .sealRise(appeared, index = 0)
                 .padding(horizontal = HeaderPadding),
+            isReviewing = state.isReviewing,
         )
 
         Spacer(Modifier.height(16.dp))

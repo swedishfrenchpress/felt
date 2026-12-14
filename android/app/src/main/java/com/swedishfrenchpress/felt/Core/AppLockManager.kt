@@ -54,6 +54,16 @@ class AppLockManager(
         )
     }
 
+    fun appEnteredBackground() {
+        applyRuntime(
+            AppLockPolicy.appEnteredBackground(
+                runtime = runtime,
+                appLockEnabled = settingsManager.state.value.appLockEnabled,
+                nowMillis = nowMillis(),
+            ),
+        )
+    }
+
     fun appBecameActive() {
         refreshAvailability()
         applyRuntime(
@@ -137,7 +147,14 @@ class AppLockManager(
             if (success) applyRuntime(AppLockPolicy.authenticated(runtime))
             success
         } finally {
-            applyRuntime(AppLockPolicy.authenticating(runtime, isAuthenticating = false))
+            val needsActiveCheck = runtime.pendingActiveCheck
+            applyRuntime(
+                AppLockPolicy.authenticating(runtime, isAuthenticating = false)
+                    .copy(pendingActiveCheck = false),
+            )
+            if (needsActiveCheck) {
+                appBecameActive()
+            }
         }
     }
 

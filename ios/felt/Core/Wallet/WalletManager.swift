@@ -432,9 +432,15 @@ final class WalletManager: ObservableObject {
     }
 
     private func install(mnemonic phrase: String, freshSeed: Bool) async throws {
+        let isReplacingDifferentSeed = mnemonic != nil && mnemonic != phrase
         endWalletSession()
         await engine.close()
-        VaultManager.shared.clearMemoryCache()
+        if isReplacingDifferentSeed {
+            VaultManager.shared.clearAll()
+            PaymentNotifier.shared.forgetAll()
+        } else {
+            VaultManager.shared.clearMemoryCache()
+        }
         for network in BitcoinNetwork.allCases {
             await engine.deleteStore(at: storeURL(for: network))
         }
@@ -490,6 +496,12 @@ final class WalletManager: ObservableObject {
         VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
         mnemonic = nil
+        if network == .signet {
+            network = .bitcoin
+            settingsStore.network = BitcoinNetwork.bitcoin.rawValue
+            serverURL = Self.validatedStoredServerURL(for: .bitcoin, settingsStore: settingsStore)
+        }
+        pinnedReceiveIndex = nil
         resetPublishedWallet()
         needsOnboarding = true
         isInitialized = true
@@ -918,7 +930,8 @@ final class WalletManager: ObservableObject {
     /// the balance and history are right before the next sync.
     func broadcast(_ send: PreparedSend) async throws -> BroadcastOutcome {
         let session = walletSession
-        let outcome = try await engine.broadcast(id: send.id)
+        let fallback = otherServer()
+        let outcome = try await engine.broadcast(id: send.id, fallbackServerURL: fallback)
         if let snapshot = try? await engine.snapshot(), walletSession == session {
             publish(snapshot, announcingArrivals: false)
         }
@@ -930,6 +943,28 @@ final class WalletManager: ObservableObject {
             // A moment for the server to index what it just accepted.
             try? await Task.sleep(for: .seconds(2))
             await self?.sync()
+        }
+        return outcome
+    }
+
+    /// Broadcasts a signed vault spend, verifying the active network matches
+    /// before and during broadcast, falling back to the backup server on
+    /// transport ambiguity, and immediately publishing the admitted transaction.
+    func broadcastVaultRaw(_ raw: Data, expectedNetwork: BitcoinNetwork) async throws -> BroadcastOutcome {
+        guard network == expectedNetwork else { throw WalletError.notInitialized }
+        let session = walletSession
+        let fallback = otherServer()
+        let outcome = try await engine.broadcastRaw(
+            raw,
+            expectedNetwork: expectedNetwork,
+            fallbackServerURL: fallback
+        )
+        if case .sent = outcome,
+           walletSession == session,
+           network == expectedNetwork,
+           let snapshot = try? await engine.snapshot(),
+           walletSession == session {
+            publish(snapshot, announcingArrivals: false)
         }
         return outcome
     }
@@ -990,6 +1025,7 @@ final class WalletManager: ObservableObject {
         guard newNetwork != network, BitcoinNetwork.available.contains(newNetwork),
               let mnemonic else { return }
         endWalletSession()
+        VaultManager.shared.clearMemoryCache()
         await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue

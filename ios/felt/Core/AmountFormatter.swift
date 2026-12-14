@@ -284,10 +284,11 @@ enum AmountFormatter {
     /// Fraction digits in a typed fiat amount.
     private static let fiatDecimals = 2
 
-    /// The locale's decimal separator ("," or "."), shown on the keypad's
-    /// decimal key and when rendering a partially typed amount.
+    /// Canonical decimal separator matching `fiat(_:currencyCode:)` and
+    /// `entrySeparator`, so the keypad and review screens never disagree on
+    /// `.` vs `,` on comma-decimal device locales.
     static var decimalSeparator: String {
-        Locale.current.decimalSeparator ?? "."
+        entrySeparator
     }
 
     /// The separator stored *inside* a raw entry string, on every locale, so a
@@ -317,7 +318,8 @@ enum AmountFormatter {
     /// Satoshis represented by a typed string in the given entry unit.
     @MainActor
     static func entrySats(raw: String, unit: AmountDisplayPrimary) -> UInt64 {
-        entrySats(raw: raw, unit: unit, btcPrice: PriceService.shared.btcPriceUSD)
+        let price = PriceService.shared.isEnabled ? PriceService.shared.btcPriceUSD : 0
+        return entrySats(raw: raw, unit: unit, btcPrice: price)
     }
 
     /// Raw entry string for a maximum satoshis balance in `unit`, guaranteed
@@ -351,7 +353,8 @@ enum AmountFormatter {
     /// `PriceService` rate.
     @MainActor
     static func maxEntryString(maxSats: UInt64, unit: AmountDisplayPrimary) -> String {
-        maxEntryString(maxSats: maxSats, unit: unit, btcPrice: PriceService.shared.btcPriceUSD)
+        let price = PriceService.shared.isEnabled ? PriceService.shared.btcPriceUSD : 0
+        return maxEntryString(maxSats: maxSats, unit: unit, btcPrice: price)
     }
 
     private static func fiatToSats(_ fiat: Double, btcPrice: Double) -> UInt64 {
@@ -535,8 +538,8 @@ enum AmountFormatter {
         let intValue = entryBaseUnits(raw: intRaw, decimals: 0)
         let groupedInt = formatterCache.formatDecimal(
             intValue,
-            locale: Locale.current,
-            groupingSeparator: nil,
+            locale: canonicalFiatLocale,
+            groupingSeparator: ",",
             maximumFractionDigits: 0
         )
 

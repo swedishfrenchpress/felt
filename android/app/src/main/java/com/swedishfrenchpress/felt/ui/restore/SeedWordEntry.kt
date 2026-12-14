@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.swedishfrenchpress.felt.Core.Bip39WordList
 import com.swedishfrenchpress.felt.Core.CommitOutcome
 import kotlinx.coroutines.delay
 import com.swedishfrenchpress.felt.Core.SeedPhraseEntry
@@ -319,7 +320,7 @@ private fun HelperLine(state: SeedPhraseEntryState, rejected: Boolean) {
         rejected -> InlineNotice(text = SeedEntryCopy.REJECTED, severity = NoticeSeverity.Caution)
         // Idle shows nothing — the keyboard's Next key already teaches the
         // commit, so the line only speaks when it has news.
-        state.isComplete -> Text(
+        state.isComplete && Bip39WordList.isValidMnemonic(state.phrase) -> Text(
             text = SeedEntryCopy.COMPLETE,
             style = MaterialTheme.typography.bodyMedium,
             color = FeltTheme.colors.onReceivedContainer,
@@ -565,7 +566,7 @@ private fun Density.slotAt(y: Float): Int =
 
 @Composable
 private fun tickTint(entry: SeedPhraseEntry, slot: Int): Color = when {
-    entry.isComplete -> FeltTheme.colors.received
+    entry.isComplete && Bip39WordList.isValidMnemonic(entry.phrase) -> FeltTheme.colors.received
     slot == entry.index -> MaterialTheme.colorScheme.onSurface
     entry.isSettled(slot) -> MaterialTheme.colorScheme.onSurfaceVariant
     else -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.20f)

@@ -128,7 +128,7 @@ private struct NewestBlocksContent: View {
         GeometryReader { geometry in
             // As the card's strip: blocks shrink to fit a narrow screen and
             // never grow past 64.
-            let size = min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4))
+            let size = max(0, min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4)))
             let change = Change(from: previous, to: model.items, reduceMotion: reduceMotion)
             ZStack(alignment: .topLeading) {
                 ForEach(columns(change)) { entry in

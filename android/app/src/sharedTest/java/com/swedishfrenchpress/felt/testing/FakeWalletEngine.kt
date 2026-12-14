@@ -354,7 +354,7 @@ class FakeWalletEngine(
         }
     }
 
-    override suspend fun send(prepared: PreparedSend): SendOutcome {
+    override suspend fun send(prepared: PreparedSend, fallbackServerUrl: String?): SendOutcome {
         // Taken out first, as the real engine does: never broadcast twice.
         this.prepared.remove(prepared.id)
             ?: return SendOutcome.Failed(com.swedishfrenchpress.felt.Core.Bitcoin.SendFailure.Expired)
@@ -441,12 +441,20 @@ class FakeWalletEngine(
      * and what it pays from its bytes, as a server and the wallet would. A
      * server that cannot be reached leaves nothing in the wallet.
      */
-    override suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome {
+    override suspend fun broadcastRaw(
+        transaction: ByteArray,
+        expectedNetwork: BitcoinNetwork?,
+        fallbackServerUrl: String?,
+    ): RawBroadcastOutcome {
         check(isOpen) { "The wallet is not open." }
+        if (expectedNetwork != null && network != expectedNetwork) throw WalletClosedException()
         rawBroadcasts += transaction.copyOf()
         beforeRawBroadcast?.invoke(transaction)
         nextRawBroadcastOutcome?.also { nextRawBroadcastOutcome = null }?.let { return it }
-        if (!serverReachable || serverUrl in deadServers) return RawBroadcastOutcome.Unknown
+        if (!serverReachable) return RawBroadcastOutcome.Unknown
+        if (serverUrl in deadServers && (fallbackServerUrl == null || fallbackServerUrl in deadServers)) {
+            return RawBroadcastOutcome.Unknown
+        }
         val parsed = RawTransaction.parse(transaction) ?: return RawBroadcastOutcome.Rejected
         // Sending the same transaction again is harmless: the server has it.
         if (transactions.any { it.txid == parsed.txid }) return RawBroadcastOutcome.Sent(parsed.txid)

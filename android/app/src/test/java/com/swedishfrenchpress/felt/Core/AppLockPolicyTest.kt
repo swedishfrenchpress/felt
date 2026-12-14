@@ -167,4 +167,36 @@ class AppLockPolicyTest {
         assertFalse(active.state.isObscured)
         assertEquals(null, active.backgroundedAtMillis)
     }
+
+    @Test
+    fun trueBackgroundingDuringAuthenticationStartsGraceClockAndLocksOnReturn() {
+        val authenticating = AppLockPolicy.authenticating(
+            runtime = AppLockRuntime(state = AppLockState(isAvailable = true)),
+            isAuthenticating = true,
+        )
+
+        val backgrounded = AppLockPolicy.appEnteredBackground(
+            runtime = authenticating,
+            appLockEnabled = true,
+            nowMillis = 1_000,
+        )
+        assertEquals(1_000L, backgrounded.backgroundedAtMillis)
+
+        val activeWhileAuth = AppLockPolicy.appBecameActive(
+            runtime = backgrounded,
+            appLockEnabled = true,
+            nowMillis = 1_000 + AppLockGracePeriodMillis,
+        )
+        assertTrue(activeWhileAuth.pendingActiveCheck)
+
+        val finishedAuth = AppLockPolicy.authenticating(activeWhileAuth, isAuthenticating = false)
+        val evaluated = AppLockPolicy.appBecameActive(
+            runtime = finishedAuth,
+            appLockEnabled = true,
+            nowMillis = 1_000 + AppLockGracePeriodMillis,
+        )
+        assertTrue(evaluated.state.isLocked)
+        assertTrue(evaluated.state.isObscured)
+        assertFalse(evaluated.pendingActiveCheck)
+    }
 }

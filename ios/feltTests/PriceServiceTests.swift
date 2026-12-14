@@ -131,6 +131,38 @@ final class PriceServiceTests: XCTestCase {
         XCTAssertNotNil(service.errorMessage)
     }
 
+    func testDisablingPricesClearsLiveRateAndStopsConversions() async {
+        let settings = makeSettings(currency: "USD")
+        settings.setCachedPrice(95_000, currency: "USD")
+        settings.setCachedPriceDate(Date(timeIntervalSince1970: 1_234), currency: "USD")
+        let service = PriceService(
+            settingsStore: settings,
+            priceFetcher: { _ in 95_000 },
+            enableAutoRefresh: false
+        )
+        XCTAssertEqual(service.btcPriceUSD, 95_000, accuracy: 0)
+        XCTAssertGreaterThan(service.satsToFiat(100_000), 0)
+
+        service.isEnabled = false
+
+        XCTAssertEqual(service.btcPriceUSD, 0, accuracy: 0)
+        XCTAssertNil(service.lastUpdated)
+        XCTAssertEqual(service.satsToFiat(100_000), 0, accuracy: 0)
+        XCTAssertEqual(service.fiatToSats(100), 0)
+        XCTAssertNil(service.formatSatsAsFiat(100_000))
+
+        // Cold-starting while disabled must not load the stale cached rate either.
+        let cold = PriceService(
+            settingsStore: settings,
+            priceFetcher: { _ in 95_000 },
+            enableAutoRefresh: false
+        )
+        XCTAssertFalse(cold.isEnabled)
+        XCTAssertEqual(cold.btcPriceUSD, 0, accuracy: 0)
+        XCTAssertNil(cold.lastUpdated)
+        XCTAssertNil(cold.formatSatsAsFiat(100_000))
+    }
+
     private func makeSettings(currency: String) -> SettingsStore {
         let settings = SettingsStore(storage: InMemoryStorage())
         settings.priceEnabled = true

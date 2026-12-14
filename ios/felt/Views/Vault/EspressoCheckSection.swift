@@ -146,7 +146,7 @@ struct EspressoCheckSection: View {
                 step.line = "Not on it yet. They rebuild it about once a block\(when)"
             }
             step.action = RailStep.Action(title: "Look again", identifier: "espresso-look-again", isBusy: isLooking, run: onLookAgain)
-        case .checked(let check):
+        case .checked:
             step.mark = .done
             // When their list had it is the stamp beside this line.
             step.line = "Found on their list"

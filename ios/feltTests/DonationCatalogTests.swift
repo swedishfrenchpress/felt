@@ -54,16 +54,15 @@ final class DonationCatalogTests: XCTestCase {
         XCTAssertEqual(sol.qrPayload, "solana:\(sol.address)")
     }
 
-    func testCopyAndStripeLinkMatchDonatePage() {
+    func testCopyMatchesDonatePage() {
         XCTAssertEqual(DonationCatalog.headline, "Keep felt free.")
         XCTAssertEqual(
             DonationCatalog.lede,
             "felt is open source, with no sponsors and no ads. If it’s been useful to you, a donation helps keep it that way."
         )
-        XCTAssertEqual(DonationCatalog.fiatURL.absoluteString, "https://buy.stripe.com/aFa9AU4MK767aTm3Ey0Jq00")
         XCTAssertEqual(DonationCatalog.longestAddress, DonationCatalog.silentPayment.address)
 
-        for text in [DonationCatalog.headline, DonationCatalog.lede, DonationCatalog.fiatLinkTitle, DonationCatalog.thanks] {
+        for text in [DonationCatalog.headline, DonationCatalog.lede, DonationCatalog.thanks] {
             XCTAssertFalse(text.contains("·"))
             XCTAssertFalse(text.contains("•"))
         }

@@ -642,7 +642,7 @@ internal fun AppLockSheet(
                     }
                 }
             },
-            enabled = !authenticatingToggle,
+            enabled = !authenticatingToggle && (lockState.isAvailable || settings.appLockEnabled),
             modifier = Modifier.testTag("app-lock-toggle"),
         )
         SheetReveal(visible = settings.appLockEnabled) {
@@ -671,7 +671,7 @@ internal fun AppLockSheet(
                         }
                     }
                 },
-                enabled = !authenticatingToggle,
+                enabled = !authenticatingToggle && (lockState.isAvailable || settings.appLockEnabled),
                 modifier = Modifier.testTag("app-lock-before-sending"),
             )
         }

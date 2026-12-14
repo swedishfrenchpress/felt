@@ -129,6 +129,39 @@ final class AppLockPresentationTests: XCTestCase {
         )
     }
 
+    func testBackgroundingDuringAuthenticationStillStartsGraceClockAndLocksOnReturn() async {
+        var time = ContinuousClock.now
+        var enabled = false
+        var authContinuation: CheckedContinuation<Bool, Never>?
+        let manager = AppLockManager(
+            enabled: { enabled },
+            available: { true },
+            now: { time },
+            evaluation: { _ in
+                await withCheckedContinuation { continuation in
+                    authContinuation = continuation
+                }
+            }
+        )
+        enabled = true
+
+        let authTask = Task { await manager.authenticateToSend() }
+        while !manager.isAuthenticating { await Task.yield() }
+
+        // User backgrounds the app while the biometric sheet is up.
+        manager.appEnteredBackground()
+        XCTAssertTrue(manager.isObscured)
+
+        // User returns after the 5-minute grace period while auth is still unwinding.
+        time = time.advanced(by: .seconds(5 * 60 + 10))
+        manager.appBecameActive()
+        authContinuation?.resume(returning: false)
+        _ = await authTask.value
+
+        XCTAssertTrue(manager.isLocked, "Backgrounding during Face ID must not bypass the App Lock timeout")
+        XCTAssertTrue(manager.isObscured)
+    }
+
     private func present(_ controller: UIViewController, from presenter: UIViewController) async {
         await withCheckedContinuation { continuation in
             presenter.present(controller, animated: false) { continuation.resume() }

@@ -1695,6 +1695,18 @@ class WalletManagerTest {
         assertFalse(storage.contains(StorageKeys.secureWalletMnemonic))
     }
 
+    @Test
+    fun deletingWalletOnSignetResetsNetworkBackToBitcoin() = runBlocking {
+        val wallet = createdWallet()
+        wallet.setNetwork(BitcoinNetwork.Signet)
+        assertEquals(BitcoinNetwork.Signet, wallet.state.value.network)
+
+        wallet.deleteWallet()
+
+        assertEquals(BitcoinNetwork.Bitcoin, wallet.state.value.network)
+        assertEquals(BitcoinNetwork.Bitcoin, settings.state.value.network)
+    }
+
     /**
      * Stands in for the clock between timed syncs: it notes how long the
      * wallet asked to wait, and the wait lasts until the test lets it pass.

@@ -158,13 +158,13 @@ struct VaultView: View {
             }
             withAnimation(id != nil ? push : giveBack) { showsSearch = id != nil }
         }
-        .task(id: showsSearch && search?.isFound == true) {
-            guard showsSearch, search?.isFound == true else { return }
+        .task(id: showsSearch && search?.isFound == true && notice == nil) {
+            guard showsSearch, search?.isFound == true, notice == nil else { return }
             foundHoldDone = false
             // The moment it is found waits for the screen to have landed.
             let waited = shownAt.map { Date().timeIntervalSince($0) } ?? .infinity
             if waited < pushLength { try? await Task.sleep(for: .seconds(pushLength - waited)) }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, notice == nil else { return }
             revealsFound = true
             HapticFeedback.notification(.success)
             try? await Task.sleep(for: Self.foundHold)

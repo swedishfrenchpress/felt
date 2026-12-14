@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.security
 
 import android.app.Dialog
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.KeyEvent
 import android.window.OnBackInvokedCallback
@@ -17,6 +18,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCompositionContext
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -67,9 +69,11 @@ internal fun AppLockDialog(isAuthenticating: Boolean = false, content: @Composab
             }
         }
     }
-    val useDarkSystemBarIcons = MaterialTheme.colorScheme.background.luminance() > 0.5f
+    val backgroundColor = MaterialTheme.colorScheme.background
+    val useDarkSystemBarIcons = backgroundColor.luminance() > 0.5f
     SideEffect {
         dialog.window?.let { window ->
+            window.setBackgroundDrawable(ColorDrawable(backgroundColor.toArgb()))
             WindowCompat.getInsetsController(window, window.decorView).apply {
                 isAppearanceLightStatusBars = useDarkSystemBarIcons
                 isAppearanceLightNavigationBars = useDarkSystemBarIcons

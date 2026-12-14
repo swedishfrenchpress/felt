@@ -226,7 +226,7 @@ struct SeedWordEntryField: View {
         } else if rejected {
             InlineNotice(message: SeedEntryCopy.rejected, severity: .caution)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else if entry.isComplete {
+        } else if entry.isComplete && SeedPhrase.isValid(entry.phrase) {
             // Idle shows nothing — the keyboard's Next key already teaches
             // the commit, so the line only speaks when it has news.
             Text(SeedEntryCopy.complete)
@@ -767,7 +767,7 @@ struct SealSeedEntryBar: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 12) {
                 Text(entry.isComplete ? "Done" : "Word \(entry.index + 1)")
-                    .font(.system(size: 15, weight: .regular, design: .monospaced))
+                    .feltText(.monoBody)
                     .foregroundStyle(.secondary)
                     .monospacedDigit()
                     .frame(width: 64, alignment: .leading)
@@ -811,7 +811,7 @@ struct SealSeedEntryBar: View {
         } else if rejected {
             InlineNotice(message: SeedEntryCopy.rejected, severity: .caution)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        } else if entry.isComplete {
+        } else if entry.isComplete && SeedPhrase.isValid(entry.phrase) {
             Text(SeedEntryCopy.complete)
                 .feltText(.metadata)
                 .foregroundStyle(Color(.systemGreen))

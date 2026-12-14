@@ -404,9 +404,17 @@ class WalletManager(
     @Volatile
     var onWalletDeleted: (() -> Unit)? = null
 
-    /** Invoked when a different wallet is installed so in-memory vault caches clear. */
+    /** Invoked when a wallet is installed/re-scanned with the same seed so transient vault caches clear. */
     @Volatile
     var onWalletReplaced: (() -> Unit)? = null
+
+    /** Invoked when a different seed replaces the current wallet so old vault records are wiped. */
+    @Volatile
+    var onWalletReplacedDifferentSeed: (() -> Unit)? = null
+
+    /** Invoked when switching networks so active vault searches and old-network state cancel/clear at once. */
+    @Volatile
+    var onNetworkChanged: (() -> Unit)? = null
 
     /** Records that this wallet has accepted the mainnet experimental-vault disclaimer. */
     fun acceptVaultDisclaimer() {
@@ -428,16 +436,24 @@ class WalletManager(
                 engine.deleteStoredWallets()
                 paymentNotifier?.forgetAll()
                 onWalletDeleted?.invoke()
+                usualWaits.clear()
+                waitRates = null
                 publishMutex.withLock {
                     walletStore.removeAllWalletData()
                     settingsManager.onboardingCompleted = false
                     settingsManager.walletRestoreIncomplete = false
+                    val nextNetwork = if (mutableState.value.network == BitcoinNetwork.Signet) {
+                        settingsManager.setNetwork(BitcoinNetwork.Bitcoin)
+                        BitcoinNetwork.Bitcoin
+                    } else {
+                        mutableState.value.network
+                    }
                     update {
                         WalletState(
                             isInitialized = true,
                             isRuntimeReady = true,
                             needsOnboarding = true,
-                            network = network,
+                            network = nextNetwork,
                         )
                     }
                 }
@@ -869,7 +885,7 @@ class WalletManager(
      */
     suspend fun send(prepared: PreparedSend): SendOutcome = withContext(NonCancellable) {
         val session = walletSession.get()
-        val outcome = engine.send(prepared)
+        val outcome = engine.send(prepared, fallbackServerUrl = otherServer())
         if (outcome is SendOutcome.Sent || outcome is SendOutcome.Unconfirmed) {
             // The wallet may be deleted in the very moment the payment
             // lands: then there is nothing left to show it in.
@@ -979,9 +995,19 @@ class WalletManager(
      * at once, as a payment on its way in, and a sync follows. Once started
      * it runs to its end even if the screen that asked goes away.
      */
-    suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome = withContext(NonCancellable) {
+    suspend fun broadcastRaw(
+        transaction: ByteArray,
+        expectedNetwork: BitcoinNetwork? = null,
+    ): RawBroadcastOutcome = withContext(NonCancellable) {
+        if (expectedNetwork != null && mutableState.value.network != expectedNetwork) {
+            throw com.swedishfrenchpress.felt.Core.Bitcoin.WalletClosedException()
+        }
         val session = walletSession.get()
-        val outcome = engine.broadcastRaw(transaction)
+        val outcome = engine.broadcastRaw(
+            transaction = transaction,
+            expectedNetwork = expectedNetwork,
+            fallbackServerUrl = otherServer(),
+        )
         if (outcome is RawBroadcastOutcome.Sent) {
             ifStillOpen(session) { runCatching { engine.snapshot() }.getOrNull()?.let { show(it) } }
             if (syncsAutomatically) scope.launch { syncQuietly() }
@@ -1043,6 +1069,9 @@ class WalletManager(
         if (network == mutableState.value.network || network !in settingsManager.availableNetworks) return
         walletMutex.withLock {
             endWalletSession()
+            onNetworkChanged?.invoke()
+            usualWaits.clear()
+            waitRates = null
             engine.close()
             publishMutex.withLock {
                 settingsManager.setNetwork(network)
@@ -1135,10 +1164,18 @@ class WalletManager(
      */
     private suspend fun installWallet(mnemonic: String, needsOnboarding: Boolean, restoring: Boolean) =
         walletMutex.withLock {
+            val previousMnemonic = secureStorage.loadMnemonic()
+            val replacingDifferentSeed = previousMnemonic != null && previousMnemonic != mnemonic
             endWalletSession()
+            usualWaits.clear()
+            waitRates = null
             update { copy(isRuntimeReady = false) }
             engine.close()
-            onWalletReplaced?.invoke()
+            if (replacingDifferentSeed) {
+                (onWalletReplacedDifferentSeed ?: onWalletReplaced)?.invoke()
+            } else {
+                onWalletReplaced?.invoke()
+            }
             engine.deleteStoredWallets()
             paymentNotifier?.forgetAll()
             publishMutex.withLock {

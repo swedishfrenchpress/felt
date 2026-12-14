@@ -67,7 +67,7 @@ struct PaymentCodeCard: View {
 /// A single static QR code: a Bitcoin address, or a `bitcoin:` request,
 /// drawn in felt's cells (`QRStyle`).
 struct QRCodeView: View {
-    private nonisolated(unsafe) static let ciContext = CIContext()
+    private static let ciContext = CIContext()
 
     let content: String
     /// VoiceOver Copy action, mirroring the long-press context menu's Copy.

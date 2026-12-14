@@ -142,18 +142,44 @@ final class WalletManagerDeleteTests: XCTestCase {
         server = try FakeEsploraServer(holding: true)
         let manager = makeManager()
         try await restoreAndStartSyncing(manager)
-        try await eventually("the old scan reaches the server") { self.server.requests.count == 1 }
+        try await eventually("the old scan reaches the server") {
+            self.server.requests.contains { $0 != "/blocks" }
+        }
         _ = await finishes(within: 2) { try? await manager.deleteWallet() }
+        let requestsBeforeRestore = server.requests.filter { $0 != "/blocks" }.count
 
         try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
         manager.completeOnboarding()
-        try await eventually("the new scan reaches the server") { self.server.requests.count == 2 }
+        try await eventually("the new scan reaches the server") {
+            self.server.requests.filter { $0 != "/blocks" }.count > requestsBeforeRestore
+        }
         XCTAssertEqual(manager.transactions, [])
 
         server.release()
         try await eventually("the new wallet shows its payment") { manager.transactions.count == 1 }
         XCTAssertFalse(manager.isServerUnreachable)
         XCTAssertFalse(manager.needsOnboarding)
+    }
+
+    func testDeletingWalletOnSignetResetsNetworkToBitcoin() async throws {
+        let settings = SettingsStore(storage: InMemoryStorage())
+        settings.network = BitcoinNetwork.signet.rawValue
+        settings.setServerURL("http://127.0.0.1:1", network: .signet)
+        let manager = WalletManager(
+            engine: WalletEngine(),
+            settingsStore: settings,
+            defaults: defaults,
+            keychainService: keychain,
+            storeDirectory: directory
+        )
+        try await manager.restoreWallet(mnemonic: TestWallet.mnemonic)
+        XCTAssertEqual(manager.network, .signet)
+
+        try await manager.deleteWallet()
+
+        XCTAssertEqual(manager.network, .bitcoin)
+        XCTAssertEqual(settings.network, BitcoinNetwork.bitcoin.rawValue)
+        XCTAssertTrue(manager.needsOnboarding)
     }
 
     func testMovingToAnotherNetworkDoesNotWaitForTheServer() async throws {

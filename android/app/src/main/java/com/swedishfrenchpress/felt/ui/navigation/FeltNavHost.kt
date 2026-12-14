@@ -190,6 +190,7 @@ internal fun FeltNavHost(
                 walletManager = container.walletManager,
                 settingsManager = container.settingsManager,
                 onClose = { navController.popBackStack() },
+                vaultManager = container.vaultManager,
             )
         }
         composable(Routes.SETTINGS_RESTORE) {

@@ -38,7 +38,7 @@ struct VaultSearchView: View {
     @State private var nerdRun = 0
     /// The speed as shown: rounded, and changed at most once a second.
     @State private var shownRate: Double = 0
-    @State private var rateShownAt: Date = .distantPast
+    @State private var rateShownAt: ContinuousClock.Instant?
 
     /// The grid at full size, and how small it gets for the boards.
     static let gridSize: CGFloat = 264
@@ -104,9 +104,11 @@ struct VaultSearchView: View {
         .onChange(of: nerdOn) { _, on in turnNerd(on) }
         .task(id: nerdRun) { await finishNerdTransition() }
         .onChange(of: board.triesPerSecond, initial: true) { _, rate in
-            guard shownRate == 0 || Date().timeIntervalSince(rateShownAt) >= 1 else { return }
-            shownRate = rate
-            rateShownAt = Date()
+            let now = ContinuousClock.now
+            let ready = rateShownAt.map { $0.duration(to: now) >= .seconds(1) } ?? true
+            guard shownRate == 0 || ready else { return }
+            shownRate = rate.isFinite ? rate : 0
+            rateShownAt = now
         }
     }
 
@@ -263,7 +265,7 @@ struct VaultSearchView: View {
 
     /// This iPhone's own speed, as the search measures it.
     private var rateText: String {
-        guard shownRate >= 1_000_000 else { return "Measuring the speed" }
+        guard shownRate.isFinite, shownRate >= 1_000_000, shownRate < 1e15 else { return "Measuring the speed" }
         return "About \(Int((shownRate / 1_000_000).rounded()).formatted()) million tries a second"
     }
 

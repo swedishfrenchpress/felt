@@ -425,8 +425,15 @@ class QRScannerViewController: UIViewController {
     }
 
     private func updatePreviewOrientation() {
-        if let connection = previewLayer?.connection, connection.isVideoRotationAngleSupported(90) {
-            connection.videoRotationAngle = 90
+        guard let connection = previewLayer?.connection else { return }
+        let angle: CGFloat = switch view.window?.windowScene?.interfaceOrientation {
+        case .landscapeLeft: 180
+        case .landscapeRight: 0
+        case .portraitUpsideDown: 270
+        default: 90
+        }
+        if connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
         }
     }
 

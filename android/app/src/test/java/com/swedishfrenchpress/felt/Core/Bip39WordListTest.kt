@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.Core
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -113,5 +114,25 @@ class Bip39WordListTest {
     fun completionsHandleTheListEdges() {
         assertEquals(listOf("abandon"), Bip39WordList.completions("abandon"))
         assertEquals(listOf("zoo"), Bip39WordList.completions("zoo"))
+    }
+
+    @Test
+    fun isValidMnemonicVerifies12WordChecksum() {
+        assertTrue(
+            Bip39WordList.isValidMnemonic(
+                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about",
+            ),
+        )
+        assertTrue(
+            Bip39WordList.isValidMnemonic(
+                "legal winner thank year wave sausage worth useful legal winner thank yellow",
+            ),
+        )
+        assertFalse(
+            Bip39WordList.isValidMnemonic(
+                "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon",
+            ),
+        )
+        assertFalse(Bip39WordList.isValidMnemonic("abandon about"))
     }
 }

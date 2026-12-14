@@ -45,7 +45,12 @@ struct ContentView: View {
         )
         .onChange(of: navigationManager.heldDeepLink) { deliverDeepLinkIfReady() }
         .onChange(of: walletManager.isRuntimeReady, initial: true) { deliverDeepLinkIfReady() }
-        .onChange(of: walletManager.needsOnboarding) { deliverDeepLinkIfReady() }
+        .onChange(of: walletManager.needsOnboarding) { oldNeedsOnboarding, newNeedsOnboarding in
+            if !oldNeedsOnboarding && newNeedsOnboarding {
+                navigationManager.clearPendingRequests()
+            }
+            deliverDeepLinkIfReady()
+        }
         .onChange(of: appLock.isLocked) { deliverDeepLinkIfReady() }
         .environmentObject(handoff)
     }
@@ -130,6 +135,9 @@ final class AppLockManager: ObservableObject {
     /// Monotonic time the app last resigned active; consumed on return.
     /// ContinuousClock advances across device sleep and ignores wall-clock edits.
     private var backgroundedAt: ContinuousClock.Instant?
+    /// True if `appBecameActive()` fired while an auth evaluation was still
+    /// unwinding, so the grace check runs as soon as `isAuthenticating` clears.
+    private var pendingActiveCheck = false
     /// Time away shorter than this doesn't re-lock: five minutes, so a quick
     /// trip to another app never asks again.
     private let gracePeriod: Duration = .seconds(5 * 60)
@@ -198,7 +206,13 @@ final class AppLockManager: ObservableObject {
     private func authenticate(reason: String, succeedWhenUnavailable: Bool) async -> Bool {
         guard !isAuthenticating else { return false }
         isAuthenticating = true
-        defer { isAuthenticating = false }
+        defer {
+            isAuthenticating = false
+            if pendingActiveCheck {
+                pendingActiveCheck = false
+                appBecameActive()
+            }
+        }
 
         if let evaluation {
             let success = await evaluation(reason)
@@ -261,8 +275,8 @@ final class AppLockManager: ObservableObject {
 
     // MARK: Scene phase
 
-    /// Call on `.inactive` and `.background`. Raises the privacy cover and starts
-    /// the grace clock. Ignored while we're driving our own auth sheet.
+    /// Call on `.inactive`. Raises the privacy cover and starts the grace
+    /// clock. Ignored while we're driving our own auth sheet.
     func appResignedActive() {
         guard !isAuthenticating else { return }
         if isEnabled {
@@ -273,10 +287,26 @@ final class AppLockManager: ObservableObject {
         }
     }
 
+    /// Call on `UIScene.didEnterBackgroundNotification`. Always records the
+    /// background timestamp and raises the privacy cover even while a biometric
+    /// prompt is in flight, so backgrounding mid-Face ID cannot bypass the
+    /// grace clock or leak balances/seed words into the app-switcher snapshot.
+    func appEnteredBackground() {
+        if isEnabled {
+            if backgroundedAt == nil { backgroundedAt = now() }
+            isObscured = true
+        } else if !sensitiveScreens.isEmpty {
+            isObscured = true
+        }
+    }
+
     /// Call on `.active`. Locks if the grace window elapsed; otherwise drops the
-    /// cover. Ignored while our own auth sheet is up (it also cycles scene phase).
+    /// cover. Deferred while our own auth sheet is unwinding.
     func appBecameActive() {
-        guard !isAuthenticating else { return }
+        guard !isAuthenticating else {
+            pendingActiveCheck = true
+            return
+        }
         guard isEnabled else {
             isObscured = false
             return

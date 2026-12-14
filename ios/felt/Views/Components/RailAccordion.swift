@@ -406,7 +406,8 @@ struct RunningCells: View {
     var body: some View {
         let beat = reduceMotion ? 1.2 : 0.24
         TimelineView(.periodic(from: .now, by: beat)) { context in
-            let lit = Self.order[Int(context.date.timeIntervalSinceReferenceDate / beat) % 4]
+            let tick = Int(max(0, context.date.timeIntervalSinceReferenceDate / beat))
+            let lit = Self.order[tick % 4]
             VStack(spacing: 2) {
                 ForEach(0..<2, id: \.self) { row in
                     HStack(spacing: 2) {

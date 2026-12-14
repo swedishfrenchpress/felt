@@ -25,7 +25,9 @@ final class Search: @unchecked Sendable {
     private let request: Data
     private let table: UnsafeMutablePointer<vk_table>
     private let stop: UnsafeMutablePointer<Int32>
-    private let started = Date()
+    /// Monotonic start timestamp so wall-clock / NTP adjustments never skew
+    /// elapsed time, rate calculations, or progress-report cadence.
+    private let startedNanos = DispatchTime.now().uptimeNanoseconds
 
     private let lock = NSLock()
     // Everything below is read and written under `lock`.
@@ -214,10 +216,15 @@ final class Search: @unchecked Sendable {
         }
     }
 
+    private func elapsedSeconds() -> TimeInterval {
+        let now = DispatchTime.now().uptimeNanoseconds
+        return now >= startedNanos ? Double(now - startedNanos) / 1_000_000_000.0 : 0
+    }
+
     private func add(tries count: UInt64) {
         lock.lock()
         tries += count
-        let now = Date().timeIntervalSince(started)
+        let now = elapsedSeconds()
         var report: VaultSearchProgress?
         if progress != nil, now - lastReport >= 0.1 {
             lastReport = now
@@ -266,7 +273,7 @@ final class Search: @unchecked Sendable {
         } else {
             result = .failure(VaultError.searchExhausted)
         }
-        let now = Date().timeIntervalSince(started)
+        let now = elapsedSeconds()
         ended = now
         let final = progressLocked(at: now)
         lock.unlock()
@@ -294,7 +301,7 @@ final class Search: @unchecked Sendable {
     /// Seconds from the start to the end of the last thread, or to now while it runs.
     var secondsRun: TimeInterval {
         lock.lock(); defer { lock.unlock() }
-        return ended ?? Date().timeIntervalSince(started)
+        return ended ?? elapsedSeconds()
     }
 
     /// Where this search could be taken up again.

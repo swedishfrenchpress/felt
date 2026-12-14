@@ -71,6 +71,8 @@ final class SendFlow: ObservableObject {
 
     private var commitAllowedAt = Date.distantPast
     private var preparedAmount: SendAmount?
+    private var keepingAmountForRecipientChange = false
+    private var flowGeneration: UInt64 = 0
     private var feeTask: Task<Void, Never>?
     private var turnTask: Task<Void, Never>?
     private var readingTask: Task<Void, Never>?
@@ -183,7 +185,14 @@ final class SendFlow: ObservableObject {
             isUsingMax = false
             requestedSats = sats
             amountString = AmountFormatter.maxEntryString(maxSats: sats, unit: entryUnit)
+        } else if !keepingAmountForRecipientChange {
+            // Fresh request (deep link, vault move-in, or new scan) never
+            // inherits a stale amount from an earlier unfinished send.
+            isUsingMax = false
+            requestedSats = nil
+            amountString = ""
         }
+        keepingAmountForRecipientChange = false
         guard holding else {
             turnPage()
             return
@@ -246,6 +255,16 @@ final class SendFlow: ObservableObject {
         dropPrepared()
     }
 
+    /// Clears a link-supplied exact satoshi amount (for example when Backspace
+    /// is pressed in fiat mode on a sub-cent BIP21 link whose text string is empty).
+    func clearRequestedAmount() {
+        guard step == .amount, requestedSats != nil else { return }
+        isUsingMax = false
+        requestedSats = nil
+        amountString = ""
+        dropPrepared()
+    }
+
     /// Max is a switch: on, the amount is everything; off again, it is cleared.
     func toggleMax(balance: UInt64) {
         guard step == .amount else { return }
@@ -281,7 +300,12 @@ final class SendFlow: ObservableObject {
     func balanceChanged(_ balance: UInt64) {
         guard isUsingMax, !hasCommitted else { return }
         amountString = AmountFormatter.maxEntryString(maxSats: balance, unit: entryUnit)
-        if balance == 0 { isUsingMax = false }
+        dropPrepared()
+        if balance == 0 {
+            isUsingMax = false
+        } else if step == .amount || step == .review {
+            loadFees(for: .max)
+        }
     }
 
     // MARK: The review
@@ -369,6 +393,7 @@ final class SendFlow: ObservableObject {
         turnTask?.cancel()
         if !prepared.isEmpty { wallet?.discardPreparedSends() }
         dropPrepared()
+        keepingAmountForRecipientChange = true
         destination = nil
         returnsToVault = false
         animatesPageTurn = true
@@ -377,6 +402,8 @@ final class SendFlow: ObservableObject {
 
     /// Clears the tab for the next payment.
     func reset() {
+        flowGeneration &+= 1
+        keepingAmountForRecipientChange = false
         turnTask?.cancel()
         readingTask?.cancel()
         refusalTask?.cancel()
@@ -404,13 +431,19 @@ final class SendFlow: ObservableObject {
 
     // MARK: Sending
 
+    /// Whether the brief anti-double-tap guard after entering Review has elapsed.
+    func isCommitAllowed(now: Date = Date()) -> Bool {
+        now >= commitAllowedAt
+    }
+
     /// Sends the payment built for the chosen speed. A tap that lands before
     /// the button has taken Continue's place is not a tap on Send. When
     /// `expectedID` is provided, refuses to broadcast if the prepared payment
     /// changed in the meantime.
     func send(expectedID: UUID? = nil, now: Date = Date()) {
-        guard step == .review, now >= commitAllowedAt, let send = selectedSend, let wallet else { return }
+        guard step == .review, isCommitAllowed(now: now), let send = selectedSend, let wallet else { return }
         if let expectedID, send.id != expectedID { return }
+        let generation = flowGeneration
         sent = send
         step = .sending
         Task { [weak self] in
@@ -420,20 +453,22 @@ final class SendFlow: ObservableObject {
                 // Land on the next run-loop pass, or that change would cut
                 // the face swap.
                 try? await Task.sleep(for: .milliseconds(1))
-                guard let self else { return }
+                guard let self, self.flowGeneration == generation else { return }
                 switch outcome {
                 case .sent:
                     self.sentAt = Date()
                     self.step = .sent
-                    self.expectedWait = await wallet.usualWait(
+                    let wait = await wallet.usualWait(
                         forTransaction: send.txid, fee: send.fee, sentAt: self.sentAt ?? Date()
                     )
+                    guard self.flowGeneration == generation else { return }
+                    self.expectedWait = wait
                 case .unconfirmed:
                     self.step = .unconfirmed
                 }
             } catch {
                 try? await Task.sleep(for: .milliseconds(1))
-                guard let self else { return }
+                guard let self, self.flowGeneration == generation else { return }
                 self.failureMessage = error.userFacingWalletMessage
                 self.step = .failed
             }

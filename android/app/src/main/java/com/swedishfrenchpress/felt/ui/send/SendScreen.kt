@@ -184,10 +184,15 @@ internal fun SendScreen(
     val balance = walletState.balance
     val step = flow.step
 
-    val entryFiatPrice = priceState.btcPrice.takeIf { settings.showFiatBalance && it > 0 }
+    val entryFiatPrice = priceState.btcPrice.takeIf { settings.showFiatBalance && priceState.isEnabled && it > 0 }
     val entryContext = SendAmountEntry.context(settings.amountDisplayPrimary, entryFiatPrice ?: 0.0)
     LaunchedEffect(entryContext, balance) { flow.setEntryContext(entryContext, balance) }
     LaunchedEffect(balance) { flow.balanceChanged(balance) }
+    LaunchedEffect(Unit) {
+        if (flow.step == SendFlow.Step.Review && flow.prepared.isEmpty() && !flow.isLoadingFees) {
+            flow.loadFees()
+        }
+    }
     // Reset SendFlow when switching networks so addresses from another chain never linger.
     var previousNetwork by remember { mutableStateOf(walletState.network) }
     LaunchedEffect(walletState.network) {
@@ -210,6 +215,7 @@ internal fun SendScreen(
         step == SendFlow.Step.Landing && !showsEmptyState
     val camera = rememberCameraAccess(usesTestCamera = usesTestCamera, wanted = wantsCamera)
     var cameraFailure by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(wantsCamera) { if (wantsCamera) cameraFailure = null }
     val cameraIsLive = wantsCamera && camera.state == CameraPermissionState.Granted &&
         cameraFailure == null && !usesTestCamera && !LocalInspectionMode.current
 
@@ -275,7 +281,7 @@ internal fun SendScreen(
         onSend = onSend@{
             if (authenticatingSend) return@onSend
             val targetPayment = built ?: return@onSend
-            if (!walletState.isRuntimeReady || flow.isLoadingFees || vaultRefusal != null) return@onSend
+            if (!walletState.isRuntimeReady || flow.isLoadingFees || !flow.canCommit || vaultRefusal != null) return@onSend
             val commit = { expectedId: Long ->
                 if (walletManager.paymentNotifier?.isActive == true) askToNotify()
                 flow.send(expectedId = expectedId)
@@ -968,9 +974,12 @@ private fun PayFace(
             } else {
                 MaterialTheme.colorScheme.onSurface
             },
-            // The keys as typed, while they are being typed. Max and
-            // everything after the keypad show a worked-out amount instead.
-            entryRaw = amountRaw.takeIf { step == SendFlow.Step.Amount && !isUsingMax },
+            // The keys as typed, while they are being typed. Max, sub-cent link
+            // amounts whose fiat entry rounded empty, and everything after the
+            // keypad show a worked-out amount instead.
+            entryRaw = amountRaw.takeIf {
+                step == SendFlow.Step.Amount && !isUsingMax && !(flow.requestedSats != null && amountRaw.isEmpty())
+            },
             entryScale = scale,
             primaryScale = scale,
             primaryAccessibilityPrefix = "Send amount",
@@ -1043,7 +1052,12 @@ private fun PayFace(
                     amount = if (flow.isUsingMax) "" else flow.amountRaw,
                     onAmountChange = { flow.type(it) },
                     decimals = if (values.primary == AmountDisplayPrimary.Fiat) 2 else 0,
-                    onDeleteWhenEmpty = { if (flow.isUsingMax) onToggleMax() },
+                    onDeleteWhenEmpty = {
+                        when {
+                            flow.isUsingMax -> onToggleMax()
+                            flow.requestedSats != null -> flow.clearRequestedAmount()
+                        }
+                    },
                     modifier = Modifier
                         .padding(top = FeltTheme.spacing.default)
                         .padding(horizontal = margin),

@@ -1,6 +1,8 @@
 package com.swedishfrenchpress.felt.App
 
 import android.content.Context
+import android.os.Build
+import android.os.PowerManager
 import android.text.format.DateFormat
 import androidx.compose.material3.SnackbarHostState
 import com.swedishfrenchpress.felt.BuildConfig
@@ -51,9 +53,18 @@ class AppContainer(
         wallet = walletManager,
         store = dependencies.vaultStore(appContext),
         espresso = espressoChecks,
+        isThermallyCritical = { isDeviceThermallyCritical(appContext) },
     ).also { vault ->
-        walletManager.onWalletDeleted = { vault.clearAll() }
+        walletManager.onWalletDeleted = {
+            vault.clearAll()
+            navigationManager.consumeDeepLink()
+        }
         walletManager.onWalletReplaced = { vault.clearMemoryCache() }
+        walletManager.onWalletReplacedDifferentSeed = {
+            vault.clearAll()
+            navigationManager.consumeDeepLink()
+        }
+        walletManager.onNetworkChanged = { vault.clearMemoryCache() }
         vault.start()
     }
 
@@ -122,4 +133,12 @@ class AppContainer(
 
     @Synchronized
     fun takeDebugLaunch(): DebugLaunch? = pendingDebugLaunch.also { pendingDebugLaunch = null }
+
+    companion object {
+        private fun isDeviceThermallyCritical(context: Context): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return false
+            return powerManager.currentThermalStatus >= PowerManager.THERMAL_STATUS_CRITICAL
+        }
+    }
 }

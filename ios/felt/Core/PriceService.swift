@@ -27,9 +27,14 @@ class PriceService: ObservableObject {
             guard currencyCode != oldValue else { return }
             settingsStore.priceCurrencyCode = currencyCode
             invalidatePendingRequests()
-            loadCachedPrice()
-            if enableAutoRefresh && isEnabled {
-                startAutoRefresh()
+            if isEnabled {
+                loadCachedPrice()
+                if enableAutoRefresh {
+                    startAutoRefresh()
+                }
+            } else {
+                btcPriceUSD = 0
+                lastUpdated = nil
             }
         }
     }
@@ -40,10 +45,15 @@ class PriceService: ObservableObject {
             guard isEnabled != oldValue else { return }
             settingsStore.priceEnabled = isEnabled
             invalidatePendingRequests()
-            if enableAutoRefresh && isEnabled {
-                startAutoRefresh()
+            if isEnabled {
+                loadCachedPrice()
+                if enableAutoRefresh {
+                    startAutoRefresh()
+                }
             } else {
                 stopAutoRefresh()
+                btcPriceUSD = 0
+                lastUpdated = nil
             }
         }
     }
@@ -82,7 +92,9 @@ class PriceService: ObservableObject {
         self.enableAutoRefresh = enableAutoRefresh
         self.isEnabled = settingsStore.priceEnabled
         self.currencyCode = settingsStore.priceCurrencyCode
-        loadCachedPrice()
+        if isEnabled {
+            loadCachedPrice()
+        }
         
         // The first network refresh is started by FeltApp once the
         // initial wallet UI has had a chance to render cached values.
@@ -149,7 +161,7 @@ class PriceService: ObservableObject {
         lastUpdated = settingsStore.cachedPriceDate(currency: currencyCode)
     }
 
-    static func decodeCoinbasePrice(_ data: Data) throws -> Double {
+    nonisolated static func decodeCoinbasePrice(_ data: Data) throws -> Double {
         let priceResponse = try JSONDecoder().decode(CoinbasePriceResponse.self, from: data)
         guard let price = Double(priceResponse.data.amount), price.isFinite, price > 0 else {
             throw PriceError.invalidData
@@ -159,26 +171,27 @@ class PriceService: ObservableObject {
     
     /// Convert satoshis to selected fiat currency
     func satsToFiat(_ sats: UInt64) -> Double {
-        guard btcPriceUSD > 0 else { return 0 }
+        guard isEnabled, btcPriceUSD > 0 else { return 0 }
         let btc = Double(sats) / 100_000_000.0
         return btc * btcPriceUSD
     }
 
     /// Convert a fiat amount (major units, e.g. dollars) to satoshis at the
     /// current price, rounded to the nearest sat. Returns 0 when no price is
-    /// loaded, so fiat entry never fabricates an amount.
+    /// loaded or prices are disabled, so fiat entry never fabricates an amount.
     func fiatToSats(_ fiat: Double) -> UInt64 {
-        guard btcPriceUSD > 0, fiat > 0 else { return 0 }
+        guard isEnabled, btcPriceUSD > 0, fiat > 0 else { return 0 }
         let sats = (fiat / btcPriceUSD * 100_000_000.0).rounded()
         guard sats.isFinite, sats >= 0, sats < Double(UInt64.max) else { return 0 }
         return UInt64(sats)
     }
     
-    /// Format satoshis as selected fiat currency string. Nil when no price is
-    /// loaded or the amount converts to under one cent (sub-cent fiat is never
-    /// displayed).
+    /// Format satoshis as selected fiat currency string. Nil when disabled, no
+    /// price is loaded, or the amount converts to under one cent (sub-cent fiat
+    /// is never displayed).
     func formatSatsAsFiat(_ sats: UInt64) -> String? {
-        AmountFormatter.fiat(sats: sats, btcPrice: btcPriceUSD, currencyCode: currencyCode)
+        guard isEnabled else { return nil }
+        return AmountFormatter.fiat(sats: sats, btcPrice: btcPriceUSD, currencyCode: currencyCode)
     }
     
     /// Start auto-refresh timer
@@ -259,7 +272,7 @@ private func fetchCoinbasePrice(currency: String) async throws -> Double {
         }
     }
 
-    return try await MainActor.run { try PriceService.decodeCoinbasePrice(data) }
+    return try PriceService.decodeCoinbasePrice(data)
 }
 
 // MARK: - Error Types

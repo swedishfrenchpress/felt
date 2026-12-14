@@ -909,6 +909,7 @@ internal fun SealRestoreTilesGrid(
     isBatchFill: Boolean,
     onSelectSlot: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    isReviewing: Boolean = false,
 ) {
     val restingSurface = MaterialTheme.colorScheme.surfaceContainerHigh
     val activeSurface = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.13f)
@@ -925,8 +926,8 @@ internal fun SealRestoreTilesGrid(
                 for (col in 0 until 3) {
                     val index = row * 3 + col
                     val word = words.getOrElse(index) { "" }
-                    val isActive = !isComplete && index == activeIndex
-                    val isFilled = word.isNotEmpty() && (index != activeIndex || isComplete)
+                    val isActive = !isComplete && !isReviewing && index == activeIndex
+                    val isFilled = word.isNotEmpty() && (index != activeIndex || isComplete || isReviewing)
                     val bg by animateColorAsState(
                         targetValue = if (isActive) activeSurface else restingSurface,
                         animationSpec = tween(180, easing = SealEaseOut),

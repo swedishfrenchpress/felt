@@ -1,6 +1,7 @@
 package com.swedishfrenchpress.felt.ui.vault
 
 import android.os.Build
+import android.os.SystemClock
 import androidx.compose.animation.core.tween
 import androidx.compose.runtime.mutableDoubleStateOf
 import androidx.compose.ui.graphics.TransformOrigin
@@ -201,7 +202,7 @@ fun VaultSearchView(
     var shownRate by remember { mutableDoubleStateOf(0.0) }
     var rateShownAt by remember { mutableLongStateOf(0L) }
     LaunchedEffect(board.triesPerSecond) {
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         if (shownRate == 0.0 || now - rateShownAt >= 1_000L) {
             shownRate = board.triesPerSecond
             rateShownAt = now
@@ -489,7 +490,7 @@ object VaultSearchCopy {
 
     /** This phone's own speed, as the search measures it, rounded to the million. */
     fun rate(triesPerSecond: Double): String =
-        if (triesPerSecond < 1_000_000.0) {
+        if (!triesPerSecond.isFinite() || triesPerSecond < 1_000_000.0 || triesPerSecond >= 1e15) {
             "Measuring the speed"
         } else {
             "About ${(triesPerSecond / 1_000_000.0).roundToInt()} million tries a second"

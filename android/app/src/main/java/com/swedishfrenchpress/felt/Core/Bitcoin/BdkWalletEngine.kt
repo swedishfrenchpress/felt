@@ -468,8 +468,9 @@ class BdkWalletEngine(
         histogram
     }
 
-    override suspend fun feeRates(serverUrl: String?): FeeRates? = inTurn { turn ->
+    override suspend fun feeRates(serverUrl: String?): FeeRates? = withContext(lane) {
         val current = requireSession()
+        val turn = generation
         val targetUrl = serverUrl?.let(::normalized) ?: current.serverUrl
         val client = if (serverUrl == null) current.client else null
         val network = current.network
@@ -557,7 +558,10 @@ class BdkWalletEngine(
      * of the caller: a signed transaction that may have reached the server
      * must end up in the wallet. Only closing the wallet ends the wait.
      */
-    override suspend fun send(prepared: PreparedSend): SendOutcome = withContext(NonCancellable) {
+    override suspend fun send(
+        prepared: PreparedSend,
+        fallbackServerUrl: String?,
+    ): SendOutcome = withContext(NonCancellable) {
         inTurn { turn ->
             val current = requireSession()
             // Taken out before anything else, so a second call for the same
@@ -573,10 +577,19 @@ class BdkWalletEngine(
             }
             val txid = transaction.computeTxid()
             val client = current.client
-            val answer = askServer { broadcast(transaction, txid, client) }
+            var answer = askServer { broadcast(transaction, txid, client) }
             // The wallet was deleted or replaced while its payment was on the
             // way. There is no wallet left to keep the payment in.
             requireStillOpen(turn)
+            if (answer == BroadcastAnswer.Unknown && fallbackServerUrl != null) {
+                val fallbackAnswer = runCatching {
+                    askServer { client(fallbackServerUrl).use { fallback -> broadcast(transaction, txid, fallback) } }
+                }.getOrNull()
+                if (fallbackAnswer == BroadcastAnswer.Accepted) {
+                    answer = BroadcastAnswer.Accepted
+                }
+                requireStillOpen(turn)
+            }
             when (answer) {
                 BroadcastAnswer.Rejected -> SendOutcome.Failed(SendFailure.Rejected)
                 // Nothing came back that says either way. A signed
@@ -598,26 +611,54 @@ class BdkWalletEngine(
 
     override suspend fun coinPaying(script: ByteArray): ScriptCoin? = onLane {
         val known = requireSession().wallet.transactions()
+        val candidates = ArrayList<ScriptCoin>()
         for (entry in known) {
             val outputs = entry.transaction.output()
-            val vout = outputs.indexOfFirst { it.scriptPubkey.toBytes().contentEquals(script) }
-            if (vout < 0) continue
-            val txid = entry.transaction.computeTxid().toString()
-            val spender = known.firstOrNull { other ->
-                other.transaction.input().any { input ->
-                    input.previousOutput.vout == vout.toUInt() && input.previousOutput.txid.toString() == txid
-                }
+            var txid: String? = null
+            for ((vout, output) in outputs.withIndex()) {
+                if (!output.scriptPubkey.toBytes().contentEquals(script)) continue
+                val id = txid ?: entry.transaction.computeTxid().toString().also { txid = it }
+                candidates.add(
+                    ScriptCoin(
+                        txid = id,
+                        vout = vout,
+                        amountSats = output.value.toSat().toLong(),
+                        isConfirmed = entry.chainPosition is ChainPosition.Confirmed,
+                        spentBy = null,
+                        isSpendConfirmed = false,
+                    ),
+                )
             }
-            return@onLane ScriptCoin(
-                txid = txid,
-                vout = vout,
-                amountSats = outputs[vout].value.toSat().toLong(),
-                isConfirmed = entry.chainPosition is ChainPosition.Confirmed,
-                spentBy = spender?.transaction?.computeTxid()?.toString(),
-                isSpendConfirmed = spender?.chainPosition is ChainPosition.Confirmed,
-            )
         }
-        null
+        if (candidates.isEmpty()) return@onLane null
+
+        data class Outpoint(val txid: String, val vout: Int)
+        val spentBy = HashMap<Outpoint, Pair<String, Boolean>>()
+        for (entry in known) {
+            val inputs = entry.transaction.input()
+            if (inputs.isEmpty()) continue
+            var spenderId: String? = null
+            val confirmed = entry.chainPosition is ChainPosition.Confirmed
+            for (input in inputs) {
+                val outpoint = Outpoint(input.previousOutput.txid.toString(), input.previousOutput.vout.toInt())
+                val existing = spentBy[outpoint]
+                if (existing != null && (existing.second || !confirmed)) continue
+                val id = spenderId ?: entry.transaction.computeTxid().toString().also { spenderId = it }
+                spentBy[outpoint] = id to confirmed
+            }
+        }
+
+        var best: ScriptCoin? = null
+        for (candidate in candidates) {
+            val spend = spentBy[Outpoint(candidate.txid, candidate.vout)]
+            val coin = if (spend != null) {
+                candidate.copy(spentBy = spend.first, isSpendConfirmed = spend.second)
+            } else {
+                candidate
+            }
+            best = best?.let { preferredCoin(it, coin) } ?: coin
+        }
+        best
     }
 
     override suspend fun p2wshCoins(): Map<String, ScriptCoin> = onLane {
@@ -662,14 +703,15 @@ class BdkWalletEngine(
         }
 
         val result = LinkedHashMap<String, ScriptCoin>(candidates.size)
-        for ((scriptHex, coin) in candidates) {
-            if (scriptHex in result) continue
-            val spend = spentBy[Outpoint(coin.txid, coin.vout)]
-            result[scriptHex] = if (spend != null) {
-                coin.copy(spentBy = spend.first, isSpendConfirmed = spend.second)
+        for ((scriptHex, candidate) in candidates) {
+            val spend = spentBy[Outpoint(candidate.txid, candidate.vout)]
+            val coin = if (spend != null) {
+                candidate.copy(spentBy = spend.first, isSpendConfirmed = spend.second)
             } else {
-                coin
+                candidate
             }
+            val existing = result[scriptHex]
+            result[scriptHex] = if (existing != null) preferredCoin(existing, coin) else coin
         }
         result
     }
@@ -684,9 +726,16 @@ class BdkWalletEngine(
      * Seen through to its end whatever becomes of the caller, as [send] is:
      * a transaction the server took ends up in the wallet's records.
      */
-    override suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome = withContext(NonCancellable) {
+    override suspend fun broadcastRaw(
+        transaction: ByteArray,
+        expectedNetwork: BitcoinNetwork?,
+        fallbackServerUrl: String?,
+    ): RawBroadcastOutcome = withContext(NonCancellable) {
         inTurn { turn ->
             val current = requireSession()
+            if (expectedNetwork != null && current.network != expectedNetwork) {
+                throw WalletClosedException()
+            }
             val parsed = try {
                 Transaction(transaction)
             } catch (error: Exception) {
@@ -694,8 +743,23 @@ class BdkWalletEngine(
             }
             val txid = parsed.computeTxid()
             val client = current.client
-            val answer = askServer { broadcast(parsed, txid, client) }
+            var answer = askServer { broadcast(parsed, txid, client) }
             requireStillOpen(turn)
+            if (expectedNetwork != null && current.network != expectedNetwork) {
+                throw WalletClosedException()
+            }
+            if (answer == BroadcastAnswer.Unknown && fallbackServerUrl != null) {
+                val fallbackAnswer = runCatching {
+                    askServer { client(fallbackServerUrl).use { fallback -> broadcast(parsed, txid, fallback) } }
+                }.getOrNull()
+                if (fallbackAnswer == BroadcastAnswer.Accepted) {
+                    answer = BroadcastAnswer.Accepted
+                }
+                requireStillOpen(turn)
+                if (expectedNetwork != null && current.network != expectedNetwork) {
+                    throw WalletClosedException()
+                }
+            }
             when (answer) {
                 BroadcastAnswer.Rejected -> RawBroadcastOutcome.Rejected
                 // Not put into the wallet's records: it may never have left
@@ -816,7 +880,7 @@ class BdkWalletEngine(
             balanceSats = wallet.balance().trustedSpendable.toSat().toLong(),
             transactions = wallet.transactions().map { chainTransaction(it) },
             receiveAddress = ReceiveAddress(next.index.toInt(), next.address.toString()),
-            canRevealReceiveAddress = unused.size < UNUSED_ADDRESS_LIMIT,
+            canRevealReceiveAddress = effectiveExternalGap(unused.size) < UNUSED_ADDRESS_LIMIT,
             unusedReceiveAddresses = unused
                 .map { ReceiveAddress(it.index.toInt(), it.address.toString()) }
                 .sortedBy { it.index },
@@ -824,7 +888,28 @@ class BdkWalletEngine(
     }
 
     private fun Session.canRevealReceiveAddress(): Boolean =
-        wallet.listUnusedAddresses(KeychainKind.EXTERNAL).size < UNUSED_ADDRESS_LIMIT
+        effectiveExternalGap(wallet.listUnusedAddresses(KeychainKind.EXTERNAL).size) < UNUSED_ADDRESS_LIMIT
+
+    /**
+     * Counts revealed external addresses past the highest on-chain-used index,
+     * including in-memory reserved vault destinations not yet broadcast, so
+     * Receive and vault move-back never exceed the restore stop gap of 20.
+     */
+    private fun Session.effectiveExternalGap(unusedCount: Int): Int {
+        val revealed = wallet.nextDerivationIndex(KeychainKind.EXTERNAL).toInt()
+        if (revealed <= 0) return unusedCount
+        var highestUsed = -1
+        for (entry in wallet.transactions()) {
+            for (output in entry.transaction.output()) {
+                val derivation = wallet.derivationOfSpk(output.scriptPubkey)
+                if (derivation != null && derivation.keychain == KeychainKind.EXTERNAL) {
+                    highestUsed = maxOf(highestUsed, derivation.index.toInt())
+                }
+            }
+        }
+        val trailingOnChainUnused = (revealed - 1 - highestUsed).coerceAtLeast(0)
+        return maxOf(unusedCount, trailingOnChainUnused)
+    }
 
     private fun Session.chainTransaction(canonical: CanonicalTx): ChainTransaction {
         val transaction = canonical.transaction
@@ -1142,5 +1227,24 @@ class BdkWalletEngine(
 
         /** How long the wallet's own record of a payment it sent outranks a sync. */
         private const val SENT_GRACE_SECONDS = 120L
+
+        /**
+         * Deterministic preference when multiple UTXOs pay the same vault script
+         * (e.g. a reused vault address): unspent coins outrank spent ones so a
+         * second funding is never masked by an earlier spent coin.
+         */
+        internal fun preferredCoin(a: ScriptCoin, b: ScriptCoin): ScriptCoin {
+            val aUnspent = a.spentBy == null
+            val bUnspent = b.spentBy == null
+            if (aUnspent != bUnspent) return if (aUnspent) a else b
+            if (aUnspent) {
+                if (a.isConfirmed != b.isConfirmed) return if (a.isConfirmed) a else b
+            } else {
+                if (a.isSpendConfirmed != b.isSpendConfirmed) return if (!a.isSpendConfirmed) a else b
+            }
+            if (a.amountSats != b.amountSats) return if (a.amountSats > b.amountSats) a else b
+            if (a.txid != b.txid) return if (a.txid < b.txid) a else b
+            return if (a.vout <= b.vout) a else b
+        }
     }
 }

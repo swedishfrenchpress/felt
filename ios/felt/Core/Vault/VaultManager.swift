@@ -39,7 +39,7 @@ final class VaultManager: ObservableObject {
 
     /// About what the payment that moves bitcoin in pays the network, at the
     /// speed Send starts on. `nil` until the fee rates are known.
-    private(set) var moveInFee: UInt64?
+    @Published private(set) var moveInFee: UInt64?
 
     /// What the wallet has to hold before it can move in: the least the vault
     /// takes, and the fee of the payment that moves it in.
@@ -83,19 +83,25 @@ final class VaultManager: ObservableObject {
     /// The spend went out in this session, so its result stays on screen
     /// until Done instead of the vault quietly making way for the next one.
     private var holdsResult = false
-    private var feeEstimate: UInt64?
+    @Published private(set) var feeEstimate: UInt64?
     /// New rates being asked for while the last estimate stays on screen.
     private var renewingEstimate: Task<Void, Never>?
     /// The going fees as the server last gave them, the network they are for,
-    /// and when. The estimate on screen is worked out from them, and moving
-    /// back uses the same rates while they are recent, so the tap pays what
-    /// the screen said and does not wait on the server again.
-    private var knownRates: (rates: FeeRates, network: BitcoinNetwork, at: Date)?
+    /// and when (monotonic clock). The estimate on screen is worked out from
+    /// them, and moving back uses the same rates while they are recent, so the
+    /// tap pays what the screen said and does not wait on the server again.
+    private var knownRates: (rates: FeeRates, network: BitcoinNetwork, at: ContinuousClock.Instant)?
     /// How old those fees may be and still be what moving back pays: about
     /// one block. Older, the server is asked again.
     static let ratesMaxAge: TimeInterval = 10 * 60
     private var made: [String: Vault] = [:]
-    private var lastCheckpointSavedAt: Date = .distantPast
+    private var lastCheckpointSavedAt: ContinuousClock.Instant?
+    /// Monotonic counter bumped on every refresh start, moveBack start, and
+    /// cache clear so stale async refreshes never overwrite live state.
+    private var refreshGeneration: UInt64 = 0
+    /// Identifies the active `moveBack` task so a cancelled task's tail never
+    /// clears a newer task's handle.
+    private var activeMoveBackID: UUID?
     /// Context of the active search so periodic checkpoints save to the right wallet record.
     private var activeSearchContext: (mnemonic: String, network: BitcoinNetwork, priorElapsed: TimeInterval)?
     private let recordStore: VaultRecordStore
@@ -104,17 +110,27 @@ final class VaultManager: ObservableObject {
         self.recordStore = recordStore
     }
 
-    /// True when the active wallet has a signed vault spend saved locally that
-    /// has not yet been observed on the network.
+    /// True when the active wallet has a signed vault spend saved locally on
+    /// any network that has not yet been observed on the chain.
     var hasUnbroadcastVaultSpend: Bool {
         guard let wallet, let mnemonic = wallet.mnemonic else { return false }
-        let record = load(mnemonic: mnemonic, network: wallet.network)
-        return record.spendHex != nil && status?.spendID == nil
+        for network in BitcoinNetwork.allCases {
+            let record = load(mnemonic: mnemonic, network: network)
+            guard record.spendHex != nil else { continue }
+            if network == wallet.network {
+                if status?.spendID == nil { return true }
+            } else {
+                return true
+            }
+        }
+        return false
     }
 
-    /// Drops in-memory derived vault instances and cached scan markers (used
-    /// when replacing or switching wallets).
+    /// Drops in-memory derived vault instances, active state, and cached scan
+    /// markers (used when replacing or switching wallets or networks).
     func clearMemoryCache() {
+        refreshGeneration &+= 1
+        activeMoveBackID = nil
         moveBackTask?.cancel()
         moveBackTask = nil
         renewingEstimate?.cancel()
@@ -123,11 +139,15 @@ final class VaultManager: ObservableObject {
         isSending = false
         isPreparingMoveBack = false
         holdsResult = false
+        status = nil
+        emptyAt = nil
+        moves = [:]
         search = nil
         errorMessage = nil
         feeEstimate = nil
         moveInFee = nil
         knownRates = nil
+        lastCheckpointSavedAt = nil
         made.removeAll()
         earlierChecked.removeAll()
         matchedEarlierScripts.removeAll()
@@ -135,15 +155,13 @@ final class VaultManager: ObservableObject {
         usedAddresses.removeAll()
         usedOwner = ""
         activeSearchContext = nil
+        EspressoChecks.shared.use(owner: nil, network: .bitcoin)
     }
 
     /// Wipes all locally stored vault records, trips, and in-memory vault state.
-    /// Called when the user deletes the wallet from this device.
+    /// Called when the user deletes or replaces the wallet on this device.
     func clearAll() {
         clearMemoryCache()
-        status = nil
-        emptyAt = nil
-        moves = [:]
         recordStore.clearAll()
     }
 
@@ -196,6 +214,8 @@ final class VaultManager: ObservableObject {
     }
 
     private func refresh(includeOnboarding: Bool) async {
+        refreshGeneration &+= 1
+        let generation = refreshGeneration
         guard let wallet, let mnemonic = wallet.mnemonic, (!wallet.needsOnboarding || includeOnboarding) else {
             EspressoChecks.shared.use(owner: nil, network: .bitcoin)
             status = nil
@@ -223,23 +243,23 @@ final class VaultManager: ObservableObject {
         // a reserved move-back destination after restart until it is broadcast.
         if let destination = record.destination {
             await wallet.markVaultReceiveAddressUsed(destination)
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
         }
         let coinsByScript: [Data: ScriptCoin]
         do {
             coinsByScript = try await wallet.engine.p2wshCoins()
         } catch {
             // Not known: nothing is offered until it is.
-            emptyAt = nil
+            if generation == refreshGeneration { emptyAt = nil }
             return
         }
-        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
 
         await registerEarlierVaults(
             mnemonic: mnemonic, network: network, below: record.index,
             owner: owner, seen: seen, coinsByScript: coinsByScript, wallet: wallet
         )
-        guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+        guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
 
         // Subtract scripts already matched to earlier vaults so lookahead stops
         // as soon as no unexplained P2WSH coins remain.
@@ -280,7 +300,7 @@ final class VaultManager: ObservableObject {
                     return Self.makeVault(mnemonic: mnemonic, network: network, index: index)
                 }
             }.value
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
         }
 
         // Re-read the persisted record after awaiting so an in-flight move-back
@@ -304,12 +324,15 @@ final class VaultManager: ObservableObject {
 
         if scan.nextIndex != record.index {
             record = Record(index: scan.nextIndex)
-            save(record, mnemonic: mnemonic, network: network)
+            try? save(record, mnemonic: mnemonic, network: network)
             feeEstimate = nil
             moveInFee = nil
             gapScanned = nil
-            if scan.active == nil, !isSearching, !isSending {
-                status = nil
+            if !isSearching, !isSending {
+                search = nil
+                if scan.active == nil {
+                    status = nil
+                }
             }
         }
 
@@ -329,7 +352,9 @@ final class VaultManager: ObservableObject {
             // Known before the first payment in, for the least it may be.
             if !includeOnboarding {
                 if feeEstimate == nil {
-                    feeEstimate = await estimateFee(for: vault, network: network)
+                    let estimated = await estimateFee(for: vault, network: network)
+                    guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                    feeEstimate = estimated
                 } else if recentRates(for: network) == nil {
                     renewEstimate(for: vault, mnemonic: mnemonic, network: network)
                 }
@@ -356,8 +381,9 @@ final class VaultManager: ObservableObject {
         if !includeOnboarding, record.fee == nil, coin.spentBy == nil {
             if feeEstimate == nil {
                 // The first estimate is waited for, so the screen opens with it.
-                feeEstimate = await estimateFee(for: vault, network: network)
-                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                let estimated = await estimateFee(for: vault, network: network)
+                guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                feeEstimate = estimated
             } else if recentRates(for: network) == nil {
                 // An old one is never waited on: the vault's screen is
                 // shown at once with it, and the new one replaces it.
@@ -383,9 +409,13 @@ final class VaultManager: ObservableObject {
             let fee = stage == .movingIn ? (row?.fee ?? 0) : (record.fee ?? 0)
             let sentAt = row?.date ?? Date()
             let wait = await wallet.usualWait(forTransaction: id, fee: fee, sentAt: sentAt)
-            guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+            guard generation == refreshGeneration, wallet.mnemonic == mnemonic, wallet.network == network else { return }
             payment = VaultStatus.Payment(id: id, sentAt: sentAt, fee: fee, usualWait: wait)
         }
+        // Re-check live search/send guards after async awaits so an overlapping
+        // refresh never clobbers `.opening` or `.sending`.
+        guard generation == refreshGeneration else { return }
+        if coin.spentBy == nil && (isSearching || isSending) { return }
         let pausedTries: UInt64? = (stage == .protected && record.spendHex == nil && (record.checkpoint?.tries ?? 0) > 0)
             ? record.checkpoint?.tries : nil
         status = VaultStatus(
@@ -549,7 +579,7 @@ final class VaultManager: ObservableObject {
     private func note(_ trip: VaultTrip, mnemonic: String, network: BitcoinNetwork) {
         guard let trips = VaultMove.noting(trip, in: loadTrips(mnemonic: mnemonic, network: network)) else { return }
         if let data = try? JSONEncoder().encode(trips) {
-            recordStore.write(data, key: tripsKey(mnemonic: mnemonic, network: network))
+            try? recordStore.write(data, key: tripsKey(mnemonic: mnemonic, network: network))
         }
         show(trips)
     }
@@ -602,8 +632,35 @@ final class VaultManager: ObservableObject {
     }
 
     /// True for the address of a vault this wallet was seen to use already.
+    /// Also checks prior vault indices `0..<record.index` on cold launch before
+    /// the first async refresh populates `usedAddresses`, so a spent vault can
+    /// never be funded a second time right after opening the app.
     func isUsedVault(_ address: String) -> Bool {
-        usedAddresses.contains(address)
+        if usedAddresses.contains(address) { return true }
+        guard Self.isLikelyP2WSHAddress(address),
+              let wallet, let mnemonic = wallet.mnemonic else { return false }
+        let network = wallet.network
+        let record = load(mnemonic: mnemonic, network: network)
+        guard record.index > 0 else { return false }
+        let owner = "\(Self.walletTag(mnemonic)).\(network.rawValue)"
+        if usedOwner != owner {
+            usedOwner = owner
+            usedAddresses = []
+        }
+        for earlier in 0..<record.index {
+            if let prior = vault(mnemonic: mnemonic, network: network, index: earlier),
+               prior.address == address {
+                usedAddresses.insert(address)
+                return true
+            }
+        }
+        return false
+    }
+
+    private static func isLikelyP2WSHAddress(_ address: String) -> Bool {
+        let lower = address.lowercased()
+        return (lower.hasPrefix("bc1q") || lower.hasPrefix("tb1q") || lower.hasPrefix("bcrt1q"))
+            && lower.count >= 60
     }
 
     /// True for the current vault or a used one: either is named "Quantum vault" on screen.
@@ -627,14 +684,19 @@ final class VaultManager: ObservableObject {
     func moveBack() {
         guard moveBackTask == nil, let wallet, let mnemonic = wallet.mnemonic,
               status?.stage == .protected else { return }
+        refreshGeneration &+= 1
         errorMessage = nil
         // Said at once: the fees, and the wallet's turn with the server, may
         // be waited on before the search has anything to show.
         isPreparingMoveBack = true
+        let moveID = UUID()
+        activeMoveBackID = moveID
         moveBackTask = Task { [weak self] in
             await self?.runMoveBack(wallet: wallet, mnemonic: mnemonic)
-            self?.isPreparingMoveBack = false
-            self?.moveBackTask = nil
+            guard let self, self.activeMoveBackID == moveID else { return }
+            self.isPreparingMoveBack = false
+            self.moveBackTask = nil
+            self.activeMoveBackID = nil
         }
     }
 
@@ -659,6 +721,7 @@ final class VaultManager: ObservableObject {
     /// The result has been seen.
     func finish() {
         holdsResult = false
+        search = nil
         Task { await refresh() }
     }
 
@@ -667,9 +730,18 @@ final class VaultManager: ObservableObject {
         var record = load(mnemonic: mnemonic, network: network)
         guard let vault = vault(mnemonic: mnemonic, network: network, index: record.index),
               let coin = try? await wallet.engine.coin(paying: vault.scriptPubKey),
+              wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled,
               coin.spentBy == nil, coin.isConfirmed else { return }
         let last = LastReport()
         let priorElapsed = record.elapsedBeforePause ?? 0
+        var pausedForThermal = false
+        var checkpointBgTask: UIBackgroundTaskIdentifier = .invalid
+        defer {
+            if checkpointBgTask != .invalid {
+                UIApplication.shared.endBackgroundTask(checkpointBgTask)
+                checkpointBgTask = .invalid
+            }
+        }
         do {
             let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
             // Where it pays and what it pays in fees are decided once and
@@ -678,7 +750,9 @@ final class VaultManager: ObservableObject {
             // resumed without ever making a second, different spend.
             if record.destination == nil || record.fee == nil {
                 let rates = try await ratesForMovingBack(from: wallet, network: network)
+                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
                 let previewAddress = try await wallet.engine.receiveAddress().address
+                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
                 let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
                 guard let previewFee = Self.feeSats(
                     rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(previewSize)
@@ -689,6 +763,7 @@ final class VaultManager: ObservableObject {
                 // refused request (e.g. fee >= amount) never consumes one.
                 try vault.requireSpendable(funding: funding, to: .address(previewAddress), fee: previewFee)
                 let destination = try await wallet.reserveVaultReceiveAddress().address
+                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
                 let size = try vault.spendVirtualSize(to: .address(destination))
                 guard let fee = Self.feeSats(
                     rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size)
@@ -698,33 +773,67 @@ final class VaultManager: ObservableObject {
                 try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
                 record.destination = destination
                 record.fee = fee
-                save(record, mnemonic: mnemonic, network: network)
+                try save(record, mnemonic: mnemonic, network: network)
             } else if record.spendHex == nil, let destination = record.destination, let fee = record.fee {
                 try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
             }
             guard let destination = record.destination, let fee = record.fee else { return }
+            guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
 
             let raw: Data
+            var resolvedSpendID = record.spendID
             if let kept = record.spendHex.flatMap(Self.data(hex:)) {
                 // Found before but not known to have gone out: the same spend again.
                 raw = kept
+                if let keptSpendID = resolvedSpendID {
+                    note(VaultTrip(fundingID: coin.txid, spendID: keptSpendID, held: coin.amount, level: vault.level),
+                         mnemonic: mnemonic, network: network)
+                }
             } else {
+                // If the app moved to the background while loading fees, do not
+                // start a background CPU search.
+                guard UIApplication.shared.applicationState != .background else { return }
                 let resumeCheckpoint = record.checkpoint
                 let resumedTries = resumeCheckpoint?.tries ?? 0
                 isSearching = true
-                lastCheckpointSavedAt = Date()
+                lastCheckpointSavedAt = ContinuousClock.now
                 activeSearchContext = (mnemonic, network, priorElapsed)
                 search = .starting(level: vault.level, resumedFrom: resumedTries, priorElapsed: priorElapsed)
                 UIApplication.shared.isIdleTimerDisabled = true
-                // Pause and checkpoint on background even if the user navigated away from VaultScreen.
-                let backgroundObserver = Task { @MainActor [weak self] in
-                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                // Pause and checkpoint synchronously on background with a UIKit
+                // background-task assertion so iOS gives us time to save progress.
+                let backgroundObserver = NotificationCenter.default.addObserver(
+                    forName: UIApplication.didEnterBackgroundNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        if checkpointBgTask == .invalid {
+                            checkpointBgTask = UIApplication.shared.beginBackgroundTask(withName: "vault-checkpoint") {
+                                if checkpointBgTask != .invalid {
+                                    UIApplication.shared.endBackgroundTask(checkpointBgTask)
+                                    checkpointBgTask = .invalid
+                                }
+                            }
+                        }
                         self?.pauseSearch()
-                        break
+                    }
+                }
+                // Pause cleanly if the device reaches critical thermal state.
+                let thermalObserver = NotificationCenter.default.addObserver(
+                    forName: ProcessInfo.thermalStateDidChangeNotification,
+                    object: nil,
+                    queue: .main
+                ) { [weak self] _ in
+                    MainActor.assumeIsolated {
+                        guard ProcessInfo.processInfo.thermalState == .critical else { return }
+                        pausedForThermal = true
+                        self?.pauseSearch()
                     }
                 }
                 defer {
-                    backgroundObserver.cancel()
+                    NotificationCenter.default.removeObserver(backgroundObserver)
+                    NotificationCenter.default.removeObserver(thermalObserver)
                     isSearching = false
                     activeSearchContext = nil
                     UIApplication.shared.isIdleTimerDisabled = false
@@ -745,6 +854,9 @@ final class VaultManager: ObservableObject {
                     last.keep(progress)
                     Task { @MainActor in self?.searched(progress) }
                 }
+                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else {
+                    throw CancellationError()
+                }
                 // The last report is made before the spend is handed back, so it
                 // names the thread that found it and every piece gone through.
                 if let report = last.value {
@@ -756,16 +868,22 @@ final class VaultManager: ObservableObject {
                 }
                 search?.foundBy = last.value?.foundBy ?? 0
                 raw = spend.rawTransaction
+                resolvedSpendID = spend.txid
                 // Kept before it is sent. From here on this is the vault's one spend.
+                // Refuse to broadcast if persisting this record fails, so we never
+                // risk signing a second conflicting spend later.
                 record.spendHex = spend.rawTransactionHex
+                record.spendID = spend.txid
                 record.checkpoint = nil
                 record.elapsedBeforePause = nil
-                save(record, mnemonic: mnemonic, network: network)
+                try save(record, mnemonic: mnemonic, network: network)
                 // Known as a move back before the wallet first sees it, so
                 // it never arrives as a payment received.
                 note(VaultTrip(fundingID: coin.txid, spendID: spend.txid, held: coin.amount, level: vault.level),
                      mnemonic: mnemonic, network: network)
             }
+
+            guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
 
             // Shown as on its way only once the server has taken it: until
             // then it may never leave this phone (no network, say), and the
@@ -779,17 +897,29 @@ final class VaultManager: ObservableObject {
                 expectedTries: vault.level.expectedTries, forgeryBits: vault.level.forgeryBits,
                 inHeight: height(coin.txid, in: wallet)
             )
-            switch try await wallet.engine.broadcastRaw(raw) {
-            case .sent:
-                holdsResult = true
-                // The spend's id was kept with the trip, before it was sent.
-                if let spendID = loadTrips(mnemonic: mnemonic, network: network)
-                    .first(where: { $0.fundingID == coin.txid })?.spendID {
-                    PaymentNotifier.shared.vaultMoveSent(txid: spendID, amount: coin.amount > fee ? coin.amount - fee : 0)
+            var broadcastBgTask = UIApplication.shared.beginBackgroundTask(withName: "vault-broadcast") {
+                // System will terminate the assertion if the broadcast stalls too long.
+            }
+            defer {
+                if broadcastBgTask != .invalid {
+                    UIApplication.shared.endBackgroundTask(broadcastBgTask)
+                    broadcastBgTask = .invalid
                 }
+            }
+            switch try await wallet.broadcastVaultRaw(raw, expectedNetwork: network) {
+            case .sent(let txid):
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
+                let finalSpendID = resolvedSpendID ?? txid
+                note(VaultTrip(fundingID: coin.txid, spendID: finalSpendID, held: coin.amount, level: vault.level),
+                     mnemonic: mnemonic, network: network)
+                holdsResult = true
+                PaymentNotifier.shared.vaultMoveSent(
+                    txid: finalSpendID,
+                    amount: coin.amount > fee ? coin.amount - fee : 0
+                )
                 if status?.stage == .sending {
                     status = VaultStatus(
-                        stage: .movingOut, amount: coin.amount, fee: fee, address: vault.address,
+                        stage: .movingOut, spendID: finalSpendID, amount: coin.amount, fee: fee, address: vault.address,
                         level: vault.level,
                         expectedTries: vault.level.expectedTries, forgeryBits: vault.level.forgeryBits,
                         inHeight: height(coin.txid, in: wallet)
@@ -799,35 +929,51 @@ final class VaultManager: ObservableObject {
                 if wallet.receiveAddress?.address == destination {
                     await wallet.loadReceiveAddress()
                 }
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
                 await wallet.sync()
             case .unconfirmed:
+                guard wallet.mnemonic == mnemonic, wallet.network == network else { return }
                 // It may never have left this phone, so it is not shown as on
                 // its way. The same bytes are sent the next time.
                 holdsResult = false
+                search = nil
                 errorMessage = Self.notKnownSent
             }
         } catch is CancellationError {
-            // Paused or stopped by the user. Save the latest checkpoint so
-            // resuming picks up right where the search left off.
-            if let report = last.value, report.checkpoint.tries > 0 {
+            // Paused or stopped by the user. Save the latest checkpoint only if
+            // this wallet and network are still active (never resurrect after delete/switch).
+            if wallet.mnemonic == mnemonic, wallet.network == network,
+               let report = last.value, report.checkpoint.tries > 0 {
                 var latest = load(mnemonic: mnemonic, network: network)
                 if latest.index == record.index, latest.spendHex == nil {
                     latest.checkpoint = report.checkpoint
                     latest.elapsedBeforePause = priorElapsed + report.elapsed
-                    save(latest, mnemonic: mnemonic, network: network)
+                    try? save(latest, mnemonic: mnemonic, network: network)
                 }
             }
+            if pausedForThermal, wallet.mnemonic == mnemonic, wallet.network == network {
+                errorMessage = "Paused while your iPhone cools down. You can resume anytime."
+            }
         } catch WalletError.feesUnavailable {
+            search = nil
             errorMessage = "Couldn't load network fees. Try again."
+        } catch WalletError.storage {
+            holdsResult = false
+            search = nil
+            errorMessage = "Couldn't save vault state to this device. Free up storage space and try again."
         } catch WalletError.broadcastRejected {
             holdsResult = false
+            search = nil
             errorMessage = "The network did not take the payment. The bitcoin is still in the vault. Try again later."
         } catch {
             holdsResult = false
+            search = nil
             errorMessage = (error as? LocalizedError)?.errorDescription ?? "Couldn't move the bitcoin back. Try again."
         }
         isPreparingMoveBack = false
-        await refresh()
+        if wallet.mnemonic == mnemonic, wallet.network == network {
+            await refresh()
+        }
     }
 
     static let notKnownSent = "Couldn't reach the server, so the payment may not have gone out. Try again."
@@ -846,14 +992,16 @@ final class VaultManager: ObservableObject {
         search?.triesPerSecond = progress.triesPerSecond
 
         // Periodically save the checkpoint so a sudden suspension loses at most seconds.
+        let now = ContinuousClock.now
+        let elapsedSinceSave = lastCheckpointSavedAt.map { $0.duration(to: now) } ?? .seconds(Self.checkpointSaveInterval)
         if let ctx = activeSearchContext, progress.checkpoint.tries > 0,
-           Date().timeIntervalSince(lastCheckpointSavedAt) >= Self.checkpointSaveInterval {
-            lastCheckpointSavedAt = Date()
+           elapsedSinceSave >= .seconds(Self.checkpointSaveInterval) {
+            lastCheckpointSavedAt = now
             var record = load(mnemonic: ctx.mnemonic, network: ctx.network)
             if record.spendHex == nil, progress.checkpoint.tries > (record.checkpoint?.tries ?? 0) {
                 record.checkpoint = progress.checkpoint
                 record.elapsedBeforePause = ctx.priorElapsed + progress.elapsed
-                save(record, mnemonic: ctx.mnemonic, network: ctx.network)
+                try? save(record, mnemonic: ctx.mnemonic, network: ctx.network)
             }
         }
     }
@@ -883,8 +1031,9 @@ final class VaultManager: ObservableObject {
 
     /// The rates the estimate on screen came from, while they are recent enough to pay by.
     private func recentRates(for network: BitcoinNetwork) -> FeeRates? {
-        guard let known = knownRates, known.network == network,
-              (0...Self.ratesMaxAge).contains(Date().timeIntervalSince(known.at)) else { return nil }
+        guard let known = knownRates, known.network == network else { return nil }
+        let elapsed = known.at.duration(to: ContinuousClock.now)
+        guard elapsed >= .zero, elapsed <= .seconds(Self.ratesMaxAge) else { return nil }
         return known.rates
     }
 
@@ -894,17 +1043,20 @@ final class VaultManager: ObservableObject {
         let rates = try await wallet.loadFeeRates()
         // Another network's fees, if the wallet was switched while it was asked.
         guard wallet.network == network else { throw WalletError.feesUnavailable }
-        knownRates = (rates, network, Date())
+        knownRates = (rates, network, ContinuousClock.now)
         return rates
     }
 
     private func estimateFee(for vault: Vault, network: BitcoinNetwork) async -> UInt64? {
         guard let wallet, let rates = try? await ratesForMovingBack(from: wallet, network: network) else { return nil }
-        moveInFee = Self.feeSats(
+        guard wallet.network == network else { return nil }
+        let nextMoveInFee = Self.feeSats(
             rate: rates.normal, floor: FeeRates.floorSatPerVb, virtualSize: Self.moveInVirtualSize
         )
         guard let destination = try? await wallet.engine.receiveAddress().address,
+              wallet.network == network,
               let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
+        moveInFee = nextMoveInFee
         return Self.feeSats(rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size))
     }
 
@@ -929,6 +1081,7 @@ final class VaultManager: ObservableObject {
         var destination: String?
         var fee: UInt64?
         var spendHex: String?
+        var spendID: String?
         var checkpoint: VaultSearchCheckpoint?
         var elapsedBeforePause: TimeInterval?
     }
@@ -996,9 +1149,13 @@ final class VaultManager: ObservableObject {
         return record
     }
 
-    private func save(_ record: Record, mnemonic: String, network: BitcoinNetwork) {
-        guard let data = try? JSONEncoder().encode(record) else { return }
-        recordStore.write(data, key: storageKey(mnemonic: mnemonic, network: network))
+    private func save(_ record: Record, mnemonic: String, network: BitcoinNetwork) throws {
+        do {
+            let data = try JSONEncoder().encode(record)
+            try recordStore.write(data, key: storageKey(mnemonic: mnemonic, network: network))
+        } catch {
+            throw WalletError.storage
+        }
     }
 
     private static func data(hex: String) -> Data? {

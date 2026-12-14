@@ -50,6 +50,9 @@ struct SendView: View {
     @State private var wordsHeight: CGFloat = 0
     /// True while Face ID or passcode confirmation is in progress before sending.
     @State private var isAuthenticatingSend = false
+    /// Measured tab viewport height so compact screens (such as iPhone SE)
+    /// enable scrolling before the keypad and footer clip.
+    @State private var viewportHeight: CGFloat = 0
     #if DEBUG
     /// The catalog's stand-in for the wallet seeing the payment's block.
     @State private var previewLandedHeight: UInt32?
@@ -90,10 +93,11 @@ struct SendView: View {
 
     // MARK: Amount
 
-    /// The unit the keypad is entering in: fiat only when fiat is primary AND
-    /// a price is loaded, else bitcoin.
+    /// The unit the keypad is entering in: fiat only when fiat is enabled,
+    /// primary, AND a live price is loaded, else bitcoin.
     private var entryUnit: AmountDisplayPrimary {
-        (settings.amountDisplayPrimary == .fiat && priceService.btcPriceUSD > 0) ? .fiat : .sats
+        (settings.showFiatBalance && settings.amountDisplayPrimary == .fiat
+            && priceService.isEnabled && priceService.btcPriceUSD > 0) ? .fiat : .sats
     }
 
     private var enteredSats: UInt64 { flow.enteredSats(balance: walletManager.balance) }
@@ -106,10 +110,13 @@ struct SendView: View {
         return flow.maxAfterFee ?? enteredSats
     }
 
-    /// The keys as typed, while they are being typed. Max and everything after
-    /// the keypad show a worked-out amount instead.
+    /// The keys as typed, while they are being typed. Max, everything after
+    /// the keypad, and sub-cent link amounts whose fiat string is empty show
+    /// a worked-out amount instead so the hero never reads "$0" while enabled.
     private var entryRaw: String? {
-        flow.step == .amount && !flow.isUsingMax ? flow.amountString : nil
+        guard flow.step == .amount, !flow.isUsingMax else { return nil }
+        if flow.requestedSats != nil, flow.amountString.isEmpty { return nil }
+        return flow.amountString
     }
 
     private var exceedsBalance: Bool {
@@ -185,11 +192,12 @@ struct SendView: View {
         walletManager.hasLoadedTransactions && walletManager.balance == 0 && flow.step == .landing
     }
 
-    /// From the largest standard text sizes up, the page scrolls: the keypad
-    /// and what is above it no longer fit. Below that it never does, because
-    /// a scroll view holds every touch for a moment and a keypad inside one
-    /// answers each key late.
-    private var scrolls: Bool { typeSize >= .xxLarge }
+    /// From the largest standard text sizes up, or on compact screens like
+    /// iPhone SE, the page scrolls so the keypad and footer stay reachable.
+    /// Elsewhere it stays fixed so the keypad answers touches immediately.
+    private var scrolls: Bool {
+        typeSize >= .xxLarge || (viewportHeight > 0 && viewportHeight < 610)
+    }
 
     /// The tab's name, and "Review" while the payment is checked over. Never
     /// empty: a bar with nothing in it gives its room up, and the whole page
@@ -219,6 +227,7 @@ struct SendView: View {
                 }
             }
             .animation(reduceMotion ? FeltMotion.reducedFade : FeltMotion.crossFade, value: showsEmptyState)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { viewportHeight = $0 }
             .screenTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbarBackground(.hidden, for: .navigationBar)
@@ -244,7 +253,12 @@ struct SendView: View {
             }
         }
         .accessibilityIdentifier("send-screen")
-        .onAppear { flow.wallet = walletManager }
+        .onAppear {
+            flow.wallet = walletManager
+            if flow.step == .review, flow.prepared.isEmpty, !flow.isLoadingFees, !flow.feesUnavailable {
+                flow.loadFees()
+            }
+        }
         .onChange(of: entryUnit, initial: true) { _, unit in
             flow.setEntryUnit(unit, balance: walletManager.balance)
         }
@@ -256,6 +270,7 @@ struct SendView: View {
         }
         .onChange(of: navigationManager.incomingRequest, initial: true) { _, request in
             guard request != nil, let incoming = navigationManager.consumeIncomingRequest() else { return }
+            flow.wallet = walletManager
             // A payment that has gone is done with: the new one starts clean.
             if flow.hasCommitted, flow.step != .sending { flow.reset() }
             flow.take(incoming.request, holding: false, returningToVault: incoming.returnsToVault)
@@ -639,9 +654,13 @@ struct SendView: View {
                 ),
                 unit: entryUnit,
                 onDeleteWhenEmpty: {
-                    guard flow.isUsingMax else { return }
-                    HapticFeedback.selection()
-                    flow.toggleMax(balance: walletManager.balance)
+                    if flow.isUsingMax {
+                        HapticFeedback.selection()
+                        flow.toggleMax(balance: walletManager.balance)
+                    } else if flow.requestedSats != nil {
+                        HapticFeedback.selection()
+                        flow.clearRequestedAmount()
+                    }
                 }
             )
             .padding(.horizontal, NumberPadMetrics.gutter)
@@ -798,6 +817,7 @@ struct SendView: View {
 
     /// Asks for the camera the first time the tab has a use for it.
     private func refreshCameraAuthorization() {
+        cameraFailure = nil
         let next = Self.currentCameraAuthorization
         guard next == .checking else {
             cameraAuthorization = next
@@ -853,7 +873,7 @@ struct SendView: View {
     /// With App Lock's sending switch on, Face ID or the passcode comes
     /// first; a cancelled check leaves the review as it was.
     private func send() {
-        guard canSendReview, let targetSend = flow.selectedSend else { return }
+        guard canSendReview, flow.isCommitAllowed(), let targetSend = flow.selectedSend else { return }
         HapticFeedback.selection()
         let settings = SettingsManager.shared
         guard settings.appLockEnabled, settings.lockBeforeSending else {

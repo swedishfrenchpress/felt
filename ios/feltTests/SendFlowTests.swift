@@ -254,4 +254,53 @@ final class SendFlowTests: XCTestCase {
         // Three corners, each three cells by three.
         XCTAssertEqual(first.filter { $0 == .corner }.count, 27)
     }
+
+    func testFreshExternalHandoffClearsStaleAmountAndMax() {
+        let flow = SendFlow()
+        flow.take(plain(), holding: false)
+        flow.toggleMax(balance: balance)
+        XCTAssertTrue(flow.isUsingMax)
+
+        // Moving bitcoin into the vault (or opening an amount-less bitcoin: link)
+        // must never inherit Max or a stale typed amount from an earlier draft.
+        flow.take(plain(), holding: false, returningToVault: true)
+        XCTAssertFalse(flow.isUsingMax)
+        XCTAssertEqual(flow.amountString, "")
+        XCTAssertNil(flow.requestedSats)
+        XCTAssertEqual(flow.enteredSats(balance: balance), 0)
+    }
+
+    func testBalanceChangeWithMaxDropsStalePreparedSends() {
+        let prepared = PreparedSend(id: UUID(), address: address, amount: 180_000, fee: 300, txid: "abc")
+        let flow = SendFlow(
+            preview: .review,
+            destination: plain(),
+            amount: 180_000,
+            prepared: [.normal: .success(prepared)]
+        )
+        flow.back()
+        flow.toggleMax(balance: balance)
+        XCTAssertTrue(flow.isUsingMax)
+        flow.balanceChanged(90_000)
+        XCTAssertTrue(flow.prepared.isEmpty)
+        XCTAssertEqual(flow.enteredSats(balance: 90_000), 90_000)
+    }
+
+    func testIsCommitAllowedEnforcesCommitGuard() {
+        let flow = SendFlow()
+        flow.take(link(25_000), holding: false)
+        XCTAssertFalse(flow.isCommitAllowed(now: Date()))
+        XCTAssertTrue(flow.isCommitAllowed(now: Date().addingTimeInterval(SendFlow.commitGuard + 0.05)))
+    }
+
+    func testClearRequestedAmountClearsSubCentLinkAmount() {
+        let flow = SendFlow()
+        flow.take(link(10), holding: false)
+        flow.back()
+        XCTAssertEqual(flow.requestedSats, 10)
+        flow.clearRequestedAmount()
+        XCTAssertNil(flow.requestedSats)
+        XCTAssertEqual(flow.amountString, "")
+        XCTAssertEqual(flow.enteredSats(balance: balance), 0)
+    }
 }

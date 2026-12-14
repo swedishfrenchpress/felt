@@ -407,35 +407,37 @@ actor WalletEngine {
         let wallet = try requireWallet()
         let unused = wallet.listUnusedAddresses(keychain: .external)
         if let pinnedIndex, let pinned = unused.first(where: { $0.index == pinnedIndex }) {
-            return makeReceiveAddress(pinned, unusedCount: unused.count)
+            return makeReceiveAddress(pinned, gapCount: effectiveExternalGap(in: wallet, unusedCount: unused.count))
         }
         let next = wallet.nextUnusedAddress(keychain: .external)
         try persist()
         let count = wallet.listUnusedAddresses(keychain: .external).count
-        return makeReceiveAddress(next, unusedCount: count)
+        return makeReceiveAddress(next, gapCount: effectiveExternalGap(in: wallet, unusedCount: count))
     }
 
     /// Reveals the next address. Refused while 20 or more revealed addresses
     /// are unused; the current address is returned unchanged then.
     func revealNewAddress() throws -> ReceiveAddress {
         let wallet = try requireWallet()
-        guard wallet.listUnusedAddresses(keychain: .external).count < Self.stopGap else {
+        let unusedCount = wallet.listUnusedAddresses(keychain: .external).count
+        guard effectiveExternalGap(in: wallet, unusedCount: unusedCount) < Self.stopGap else {
             return try receiveAddress()
         }
         let revealed = wallet.revealNextAddress(keychain: .external)
         try persist()
         let count = wallet.listUnusedAddresses(keychain: .external).count
-        return makeReceiveAddress(revealed, unusedCount: count)
+        return makeReceiveAddress(revealed, gapCount: effectiveExternalGap(in: wallet, unusedCount: count))
     }
 
     /// Reserves an external address for a vault move-back and marks it used so
     /// Receive never hands it out. Reveals a fresh address while fewer than 20
-    /// revealed addresses are unused; otherwise claims the lowest unused one so
-    /// the wallet stays inside the stop gap a restore scans.
+    /// revealed addresses are unused on-chain; otherwise claims the lowest
+    /// unused one so the wallet stays inside the stop gap a restore scans.
     func reserveReceiveAddress() throws -> ReceiveAddress {
         let wallet = try requireWallet()
+        let unusedCount = wallet.listUnusedAddresses(keychain: .external).count
         let reserved: AddressInfo
-        if wallet.listUnusedAddresses(keychain: .external).count < Self.stopGap {
+        if effectiveExternalGap(in: wallet, unusedCount: unusedCount) < Self.stopGap {
             reserved = wallet.revealNextAddress(keychain: .external)
         } else {
             reserved = wallet.nextUnusedAddress(keychain: .external)
@@ -443,7 +445,7 @@ actor WalletEngine {
         _ = wallet.markUsed(keychain: .external, index: reserved.index)
         try persist()
         let count = wallet.listUnusedAddresses(keychain: .external).count
-        return makeReceiveAddress(reserved, unusedCount: count)
+        return makeReceiveAddress(reserved, gapCount: effectiveExternalGap(in: wallet, unusedCount: count))
     }
 
     /// Marks an external address as used in memory so Receive does not hand it
@@ -457,11 +459,30 @@ actor WalletEngine {
         _ = wallet.markUsed(keychain: .external, index: derivation.index)
     }
 
-    private func makeReceiveAddress(_ info: AddressInfo, unusedCount: Int) -> ReceiveAddress {
+    /// Counts revealed external addresses past the highest on-chain-used index,
+    /// including in-memory reserved vault destinations that have not been
+    /// broadcast yet, so Receive never exceeds the restore scan stop gap.
+    private func effectiveExternalGap(in wallet: Wallet, unusedCount: Int) -> Int {
+        let revealed = Int(wallet.nextDerivationIndex(keychain: .external))
+        guard revealed > 0 else { return unusedCount }
+        var highestUsed = -1
+        for entry in wallet.transactions() {
+            for output in entry.transaction.output() {
+                if let derivation = wallet.derivationOfSpk(spk: output.scriptPubkey),
+                   derivation.keychain == .external {
+                    highestUsed = max(highestUsed, Int(derivation.index))
+                }
+            }
+        }
+        let trailingOnChainUnused = max(0, revealed - 1 - highestUsed)
+        return max(unusedCount, trailingOnChainUnused)
+    }
+
+    private func makeReceiveAddress(_ info: AddressInfo, gapCount: Int) -> ReceiveAddress {
         ReceiveAddress(
             address: info.address.description,
             index: info.index,
-            canUseNewAddress: unusedCount < Self.stopGap
+            canUseNewAddress: gapCount < Self.stopGap
         )
     }
 
@@ -592,6 +613,23 @@ actor WalletEngine {
 
     // MARK: - Vault
 
+    /// Deterministic preference when a vault script has multiple UTXOs:
+    /// an unspent coin always wins over a spent one so a re-funded UTXO is
+    /// never hidden behind an earlier spent UTXO.
+    static func preferredCoin(_ a: ScriptCoin, _ b: ScriptCoin) -> ScriptCoin {
+        let aUnspent = a.spentBy == nil
+        let bUnspent = b.spentBy == nil
+        if aUnspent != bUnspent { return aUnspent ? a : b }
+        if aUnspent {
+            if a.isConfirmed != b.isConfirmed { return a.isConfirmed ? a : b }
+        } else {
+            if a.isSpendConfirmed != b.isSpendConfirmed { return !a.isSpendConfirmed ? a : b }
+        }
+        if a.amount != b.amount { return a.amount > b.amount ? a : b }
+        if a.txid != b.txid { return a.txid < b.txid ? a : b }
+        return a.vout <= b.vout ? a : b
+    }
+
     /// The coin this wallet paid to a script outside it (a vault), from the
     /// wallet's own record of its transactions, and the transaction that has
     /// spent that coin since, if the wallet has seen one. The vault's spend
@@ -599,27 +637,54 @@ actor WalletEngine {
     func coin(paying script: Data) throws -> ScriptCoin? {
         let wallet = try requireWallet()
         let known = wallet.transactions()
+        var candidates: [ScriptCoin] = []
         for entry in known {
             let outputs = entry.transaction.output()
-            guard let vout = outputs.firstIndex(where: { Data($0.scriptPubkey.toBytes()) == script }) else { continue }
-            let txid = entry.transaction.computeTxid().description
-            var coin = ScriptCoin(
-                txid: txid, vout: UInt32(vout), amount: outputs[vout].value.toSat(),
-                isConfirmed: Self.isConfirmed(entry), spentBy: nil, isSpendConfirmed: false
-            )
-            for other in known {
-                let spends = other.transaction.input().contains {
-                    $0.previousOutput.vout == coin.vout && $0.previousOutput.txid.description == txid
-                }
-                if spends {
-                    coin.spentBy = other.transaction.computeTxid().description
-                    coin.isSpendConfirmed = Self.isConfirmed(other)
-                    break
-                }
+            var txid: String?
+            for (vout, output) in outputs.enumerated() where Data(output.scriptPubkey.toBytes()) == script {
+                let id = txid ?? entry.transaction.computeTxid().description
+                txid = id
+                candidates.append(ScriptCoin(
+                    txid: id, vout: UInt32(vout), amount: output.value.toSat(),
+                    isConfirmed: Self.isConfirmed(entry), spentBy: nil, isSpendConfirmed: false
+                ))
             }
-            return coin
         }
-        return nil
+        guard !candidates.isEmpty else { return nil }
+
+        struct Outpoint: Hashable {
+            let txid: String
+            let vout: UInt32
+        }
+        var spentBy: [Outpoint: (txid: String, isConfirmed: Bool)] = [:]
+        for entry in known {
+            let inputs = entry.transaction.input()
+            guard !inputs.isEmpty else { continue }
+            var spenderID: String?
+            let confirmed = Self.isConfirmed(entry)
+            for input in inputs {
+                let outpoint = Outpoint(
+                    txid: input.previousOutput.txid.description,
+                    vout: input.previousOutput.vout
+                )
+                if let existing = spentBy[outpoint], existing.isConfirmed || !confirmed {
+                    continue
+                }
+                let id = spenderID ?? entry.transaction.computeTxid().description
+                spenderID = id
+                spentBy[outpoint] = (id, confirmed)
+            }
+        }
+
+        var best: ScriptCoin?
+        for var coin in candidates {
+            if let spend = spentBy[Outpoint(txid: coin.txid, vout: coin.vout)] {
+                coin.spentBy = spend.txid
+                coin.isSpendConfirmed = spend.isConfirmed
+            }
+            best = best.map { Self.preferredCoin($0, coin) } ?? coin
+        }
+        return best
     }
 
     /// Every P2WSH coin in the wallet's known transactions, keyed by its
@@ -676,13 +741,16 @@ actor WalletEngine {
         var result: [Data: ScriptCoin] = [:]
         result.reserveCapacity(candidates.count)
         for item in candidates {
-            guard result[item.script] == nil else { continue }
             var coin = item.coin
             if let spend = spentBy[Outpoint(txid: coin.txid, vout: coin.vout)] {
                 coin.spentBy = spend.txid
                 coin.isSpendConfirmed = spend.isConfirmed
             }
-            result[item.script] = coin
+            if let existing = result[item.script] {
+                result[item.script] = Self.preferredCoin(existing, coin)
+            } else {
+                result[item.script] = coin
+            }
         }
         return result
     }
@@ -707,10 +775,17 @@ actor WalletEngine {
     /// known it is left out, and `.unconfirmed` says so. Sending the same
     /// transaction again is harmless: a server that already has it says so,
     /// and that counts as sent.
-    func broadcastRaw(_ raw: Data) async throws -> BroadcastOutcome {
+    func broadcastRaw(
+        _ raw: Data,
+        expectedNetwork: BitcoinNetwork? = nil,
+        fallbackServerURL: String? = nil
+    ) async throws -> BroadcastOutcome {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         _ = try requireWallet()
+        if let expectedNetwork, network != expectedNetwork {
+            throw WalletError.notInitialized
+        }
         let client = try requireClient()
         let transaction: Transaction
         do {
@@ -720,8 +795,22 @@ actor WalletEngine {
         }
         let txid = transaction.computeTxid().description
 
-        let answer = try await Self.askServer { Self.send(transaction, with: client) }
+        var answer = try await Self.askServer { Self.send(transaction, with: client) }
         guard session == turn else { throw WalletError.notInitialized }
+        if let expectedNetwork, network != expectedNetwork {
+            throw WalletError.notInitialized
+        }
+        if case .unknown = answer, let fallbackServerURL {
+            let fallbackClient = Self.makeClient(url: fallbackServerURL)
+            if let fallbackAnswer = try? await Self.askServer({ Self.send(transaction, with: fallbackClient) }),
+               case .accepted = fallbackAnswer {
+                answer = .accepted
+            }
+            guard session == turn else { throw WalletError.notInitialized }
+            if let expectedNetwork, network != expectedNetwork {
+                throw WalletError.notInitialized
+            }
+        }
         let wallet = try requireWallet()
 
         switch answer {
@@ -1033,7 +1122,7 @@ actor WalletEngine {
     /// arrived must not look unsent, or its coins could be paid out a second
     /// time. The same transaction is never sent a second time, and every
     /// transaction built beside it is dropped.
-    func broadcast(id: UUID) async throws -> BroadcastOutcome {
+    func broadcast(id: UUID, fallbackServerURL: String? = nil) async throws -> BroadcastOutcome {
         let turn = try await takeTurn()
         defer { endTurn(turn) }
         _ = try requireWallet()
@@ -1043,10 +1132,18 @@ actor WalletEngine {
         let transaction = entry.transaction
         let txid = entry.send.txid
 
-        let answer = try await Self.askServer { Self.send(transaction, with: client) }
+        var answer = try await Self.askServer { Self.send(transaction, with: client) }
         // The wallet was deleted or replaced while its payment was on the
         // way. There is no wallet left to keep the payment in.
         guard session == turn else { throw WalletError.notInitialized }
+        if case .unknown = answer, let fallbackServerURL {
+            let fallbackClient = Self.makeClient(url: fallbackServerURL)
+            if let fallbackAnswer = try? await Self.askServer({ Self.send(transaction, with: fallbackClient) }),
+               case .accepted = fallbackAnswer {
+                answer = .accepted
+            }
+            guard session == turn else { throw WalletError.notInitialized }
+        }
         let wallet = try requireWallet()
 
         switch answer {

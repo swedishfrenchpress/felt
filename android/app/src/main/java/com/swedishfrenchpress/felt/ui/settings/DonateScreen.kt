@@ -162,6 +162,7 @@ fun DonateScreen(
                 DonationQrExporter.saveToGallery(context, target)
             }
             savingQr = false
+            if (option != target) return@launch
             if (saved) {
                 haptics.perform(WalletHaptic.Success)
                 savedQr = true

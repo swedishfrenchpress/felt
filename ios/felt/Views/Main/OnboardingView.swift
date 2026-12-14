@@ -18,6 +18,7 @@ struct OnboardingView: View {
     @State private var openSeedTile: Int? = nil
     @State private var allSeedShown = false
     @State private var seenSeedIndices: Set<Int> = []
+    @State private var showScreenshotWarning = false
 
     // Hold-to-seal state
     @State private var sealHold = SealHoldController()
@@ -171,7 +172,7 @@ struct OnboardingView: View {
             return OnboardingChassisModel(
                 primary: OnboardingChassisAction(
                     label: "Continue",
-                    isDisabled: seenSeedIndices.count < 12,
+                    isDisabled: mnemonicWords.count != 12 || seenSeedIndices.count < 12,
                     accessibilityIdentifier: "onboarding-saved-seed",
                     action: {
                         HapticFeedback.selection()
@@ -179,7 +180,7 @@ struct OnboardingView: View {
                         advance(to: .sealWallet)
                     }
                 ),
-                secondary: allSeedShown && !mnemonicWords.isEmpty
+                secondary: allSeedShown && mnemonicWords.count == 12
                     ? OnboardingChassisAction(
                         label: "Copy Seed Phrase",
                         accessibilityIdentifier: "onboarding-copy-seed",
@@ -352,6 +353,7 @@ struct OnboardingView: View {
 
                 rise(index: 1.4) {
                     Button {
+                        guard mnemonicWords.count == 12 else { return }
                         HapticFeedback.selection()
                         let next = !allSeedShown
                         openSeedTile = nil
@@ -365,10 +367,21 @@ struct OnboardingView: View {
                             .transition(.opacity)
                     }
                     .textLinkButton()
+                    .disabled(mnemonicWords.count != 12)
                     .animation(.timingCurve(0.23, 1, 0.32, 1, duration: 0.16), value: allSeedShown)
                     .accessibilityIdentifier("onboarding-seed-toggle-all")
                 }
                 .padding(.top, 6)
+
+                if showScreenshotWarning {
+                    InlineNotice(
+                        message: "Screenshots are stored in your Photos library and cloud backups. Delete it and store your phrase offline.",
+                        severity: .caution
+                    )
+                    .padding(.horizontal, OnboardingMetrics.gutter)
+                    .padding(.top, 10)
+                    .transition(.opacity)
+                }
 
                 rise(index: 2) {
                     OnboardingStepHeader(
@@ -391,11 +404,17 @@ struct OnboardingView: View {
                 allSeedShown = false
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.userDidTakeScreenshotNotification)) { _ in
+            if allSeedShown || openSeedTile != nil {
+                showScreenshotWarning = true
+            }
+        }
         .onAppear {
             mnemonicWords = walletManager.getMnemonicWords()
             openSeedTile = nil
             allSeedShown = false
             seenSeedIndices = []
+            showScreenshotWarning = false
         }
     }
 
@@ -482,6 +501,7 @@ struct OnboardingView: View {
                         words: restore.seedEntry.words,
                         activeIndex: restore.seedEntry.index,
                         isComplete: restore.seedEntry.isComplete && !restore.seedEntry.isReviewing,
+                        isReviewing: restore.seedEntry.isReviewing,
                         isBatchFill: restoreBatchFill,
                         onSelectSlot: { slot in
                             HapticFeedback.selection()
@@ -552,7 +572,7 @@ struct OnboardingView: View {
             return
         }
         if outcome != .ignored { restore.seedNotice = nil }
-        guard outcome == .completed else { return }
+        guard outcome == .completed || (outcome == .advanced && restore.seedEntry.isComplete) else { return }
         runSeedChecksum()
     }
 

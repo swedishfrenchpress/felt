@@ -16,7 +16,19 @@ struct ReceiveView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
 
-    @State private var showsShareSheet = false
+    private enum ActiveSheet: Identifiable {
+        case share
+        case faucetFallback(SignetFaucetError)
+
+        var id: String {
+            switch self {
+            case .share: "share"
+            case .faucetFallback(let reason): "faucet-\(reason.id)"
+            }
+        }
+    }
+
+    @State private var activeSheet: ActiveSheet?
     /// Counts requests for a new address; each one turns the button's icon once.
     @State private var newAddressCount = 0
     /// The payment the takeover is showing was acknowledged with Done.
@@ -29,7 +41,6 @@ struct ReceiveView: View {
     @State private var isOnScreen = false
     @State private var isRequestingFaucet = false
     @State private var faucetError: String?
-    @State private var faucetFallbackReason: SignetFaucetError?
     @State private var faucetTask: Task<Void, Never>?
 
     private static let pollInterval: Duration = .seconds(10)
@@ -98,7 +109,7 @@ struct ReceiveView: View {
                                         size: qrSize,
                                         isLoading: address == nil,
                                         onCopy: copyAddress,
-                                        onShare: { showsShareSheet = true },
+                                        onShare: { activeSheet = .share },
                                         readingStart: readingStart,
                                         readingGroups: readingGroups
                                     )
@@ -208,15 +219,17 @@ struct ReceiveView: View {
                 }
                 .withoutSharedBackground()
             }
-            .sheet(isPresented: $showsShareSheet) {
-                ShareSheet(items: [payload])
-            }
-            .sheet(item: $faucetFallbackReason) { reason in
-                SignetFaucetFallbackSheet(
-                    reason: reason,
-                    address: payload,
-                    onRetry: requestSignetBitcoin
-                )
+            .sheet(item: $activeSheet) { sheet in
+                switch sheet {
+                case .share:
+                    ShareSheet(items: [payload])
+                case .faucetFallback(let reason):
+                    SignetFaucetFallbackSheet(
+                        reason: reason,
+                        address: payload,
+                        onRetry: requestSignetBitcoin
+                    )
+                }
             }
         }
         .accessibilityIdentifier("receive-screen")
@@ -243,7 +256,7 @@ struct ReceiveView: View {
                 faucetTask?.cancel()
                 faucetTask = nil
                 faucetError = nil
-                faucetFallbackReason = nil
+                if case .faucetFallback = activeSheet { activeSheet = nil }
             } else {
                 isRequestingFaucet = false
             }
@@ -371,7 +384,7 @@ struct ReceiveView: View {
 
                         Button("Share") {
                             HapticFeedback.selection()
-                            showsShareSheet = true
+                            activeSheet = .share
                         }
                         .flatSheetSecondaryButton()
                         .accessibilityIdentifier("receive-share")
@@ -469,7 +482,7 @@ struct ReceiveView: View {
                 isRequestingFaucet = false
                 switch error {
                 case .unreachable, .empty, .busy:
-                    faucetFallbackReason = error
+                    activeSheet = .faucetFallback(error)
                 case .rateLimited, .invalidAddress:
                     faucetError = error.message
                 }
@@ -477,7 +490,7 @@ struct ReceiveView: View {
                 guard !Task.isCancelled else { return }
                 HapticFeedback.notification(.error)
                 isRequestingFaucet = false
-                faucetFallbackReason = .unreachable
+                activeSheet = .faucetFallback(.unreachable)
             }
         }
     }
@@ -487,7 +500,7 @@ struct ReceiveView: View {
         faucetTask = nil
         isRequestingFaucet = false
         faucetError = nil
-        faucetFallbackReason = nil
+        if case .faucetFallback = activeSheet { activeSheet = nil }
     }
 
     private func acknowledgePayment() {

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Settings, Donate: lets users support felt in bitcoin (on-chain, Lightning,
-/// or silent payment), Monero, Ethereum, Solana, or fiat via Stripe. Reuses
-/// the copy, addresses, and QR payloads from `website/donate/index.html`.
+/// or silent payment), Monero, Ethereum, or Solana. Reuses the copy, addresses,
+/// and QR payloads from `website/donate/index.html`.
 struct DonateView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -352,7 +352,7 @@ struct DonateView: View {
             liveAddress
         } else {
             // Reserve the longest address's height at standard text sizes so
-            // switching coins never shifts the fiat link underneath.
+            // switching coins never shifts the footer underneath.
             ZStack(alignment: .top) {
                 GroupedAddressText(address: DonationCatalog.longestAddress, role: .monoBody)
                     .hidden()
@@ -365,23 +365,9 @@ struct DonateView: View {
     // MARK: - Footer
 
     private var footer: some View {
-        VStack(spacing: 8) {
-            Link(destination: DonationCatalog.fiatURL) {
-                Text(DonationCatalog.fiatLinkTitle)
-                    .feltText(.textLink)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, 12)
-                    .contentShape(Rectangle())
-                    .padding(.vertical, -12)
-            }
-            .simultaneousGesture(TapGesture().onEnded { HapticFeedback.selection() })
-            .accessibilityHint("Opens the Stripe donation page in your browser")
-            .accessibilityIdentifier("donate-fiat")
-
-            Text(DonationCatalog.thanks)
-                .font(.footnote)
-                .foregroundStyle(.tertiary)
-        }
+        Text(DonationCatalog.thanks)
+            .font(.footnote)
+            .foregroundStyle(.tertiary)
     }
 
     // MARK: - Actions
@@ -446,6 +432,7 @@ struct DonateView: View {
         Task { @MainActor in
             let result = await DonationQRCodeExporter.saveToPhotos(option: targetOption)
             isSavingQR = false
+            guard option == targetOption else { return }
             switch result {
             case .saved:
                 HapticFeedback.notification(.success)

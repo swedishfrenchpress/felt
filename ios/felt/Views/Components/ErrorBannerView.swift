@@ -633,6 +633,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         else { return }
 
         if overlayWindow?.windowScene === windowScene {
+            overlayWindow?.overrideUserInterfaceStyle = SettingsManager.shared.appearance.userInterfaceStyle
             overlayWindow?.isHidden = false
             return
         }
@@ -642,6 +643,7 @@ private final class ConfirmationToastPresenter: ObservableObject {
         let window = ConfirmationToastWindow(windowScene: windowScene)
         window.windowLevel = UIWindow.Level(rawValue: UIWindow.Level.statusBar.rawValue - 1)
         window.backgroundColor = .clear
+        window.overrideUserInterfaceStyle = SettingsManager.shared.appearance.userInterfaceStyle
 
         let hostingController = UIHostingController(
             rootView: ConfirmationToastOverlay(presenter: self)
@@ -664,6 +666,7 @@ private final class ConfirmationToastWindow: UIWindow {
 
 private struct ConfirmationToastOverlay: View {
     @ObservedObject var presenter: ConfirmationToastPresenter
+    @ObservedObject private var settings = SettingsManager.shared
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -685,6 +688,7 @@ private struct ConfirmationToastOverlay: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .safeAreaPadding(.top, 8)
+        .preferredColorScheme(settings.appearance.colorScheme)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

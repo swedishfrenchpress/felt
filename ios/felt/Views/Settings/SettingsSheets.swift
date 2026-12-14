@@ -471,7 +471,7 @@ struct AppLockSheet: View {
                 identifier: "app-lock-toggle",
                 isOn: appLockBinding
             )
-            .disabled(isChecking)
+            .disabled(isChecking || (!methods.available && !settings.appLockEnabled))
 
             if settings.appLockEnabled {
                 SheetToggleRow(

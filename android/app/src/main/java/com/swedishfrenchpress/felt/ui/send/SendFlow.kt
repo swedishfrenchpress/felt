@@ -187,6 +187,9 @@ internal class SendFlow(
 
     /** The amount the fees were last asked for, so a failed load can be tried again for it. */
     private var wantedAmount: SendAmount? = null
+    private var lastMaxBalance: Long? = null
+    private var keepingAmountForRecipientChange = false
+    private var sendGeneration = 0L
     private var feeJob: Job? = null
     private var turnJob: Job? = null
     private var refusalJob: Job? = null
@@ -262,11 +265,21 @@ internal class SendFlow(
         destination = request
         this.returnsToVault = returningToVault
         dropPrepared()
-        request.amountSats?.let { sats ->
+        val keepExistingAmount = keepingAmountForRecipientChange
+        keepingAmountForRecipientChange = false
+        val sats = request.amountSats
+        if (sats != null) {
             // A link that names its amount is paid for that amount.
             isUsingMax = false
+            lastMaxBalance = null
             requestedSats = sats
             amountRaw = SendAmountEntry.rawNotExceeding(sats, entryContext)
+        } else if (!keepExistingAmount) {
+            // A fresh handoff (deep link, vault move-in) clears any stale amount from an abandoned draft.
+            isUsingMax = false
+            lastMaxBalance = null
+            requestedSats = null
+            amountRaw = ""
         }
         if (!holding) {
             turnPage()
@@ -317,6 +330,7 @@ internal class SendFlow(
     fun type(value: String) {
         if (step != Step.Amount) return
         isUsingMax = false
+        lastMaxBalance = null
         requestedSats = null
         amountRaw = value
         dropPrepared()
@@ -329,9 +343,11 @@ internal class SendFlow(
         dropPrepared()
         if (isUsingMax) {
             isUsingMax = false
+            lastMaxBalance = null
             amountRaw = ""
         } else {
             isUsingMax = true
+            lastMaxBalance = balance
             amountRaw = SendAmountEntry.rawNotExceeding(balance, entryContext)
             // The fee comes out of Max, so it is asked for now: the amount
             // and the capsule say what is left as soon as it is known.
@@ -352,11 +368,29 @@ internal class SendFlow(
         }
     }
 
+    /** Clears an active link-requested amount (for example when Backspace is pressed on a sub-cent link). */
+    fun clearRequestedAmount() {
+        if (step != Step.Amount) return
+        isUsingMax = false
+        lastMaxBalance = null
+        requestedSats = null
+        amountRaw = ""
+        dropPrepared()
+    }
+
     /** Max means the whole balance, whatever it becomes. */
     fun balanceChanged(balance: Long) {
         if (!isUsingMax || hasCommitted) return
+        if (lastMaxBalance == balance) return
+        lastMaxBalance = balance
         amountRaw = SendAmountEntry.rawNotExceeding(balance, entryContext)
-        if (balance == 0L) isUsingMax = false
+        dropPrepared()
+        if (balance == 0L) {
+            isUsingMax = false
+            lastMaxBalance = null
+        } else if (step == Step.Amount || step == Step.Review) {
+            loadFees(SendAmount.Max)
+        }
     }
 
     // endregion
@@ -471,6 +505,7 @@ internal class SendFlow(
         if (!canGoBack) return
         turnJob?.cancel()
         dropPrepared()
+        keepingAmountForRecipientChange = true
         destination = null
         returnsToVault = false
         step = Step.Landing
@@ -478,6 +513,9 @@ internal class SendFlow(
 
     /** Clears the tab for the next payment. */
     fun reset() {
+        sendGeneration += 1
+        lastMaxBalance = null
+        keepingAmountForRecipientChange = false
         turnJob?.cancel()
         refusalJob?.cancel()
         feeJob?.cancel()
@@ -518,6 +556,7 @@ internal class SendFlow(
         val payment = selectedSend ?: return
         if (step != Step.Review || isLoadingFees || !canCommit) return
         if (expectedId != null && payment.id != expectedId) return
+        val generation = sendGeneration
         sent = payment
         step = Step.Sending
         scope.launch {
@@ -528,23 +567,27 @@ internal class SendFlow(
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (closed: IllegalStateException) {
+                if (sendGeneration != generation) return@launch
                 failureMessage = SendCopy.NotReady
                 step = Step.Failed
                 return@launch
             }
+            if (sendGeneration != generation) return@launch
             when (outcome) {
                 is SendOutcome.Sent -> {
                     val sentAt = now()
                     sentTxid = outcome.txid
                     sentAtMillis = sentAt
                     step = Step.Sent
-                    expectedWaitMillis = try {
+                    val wait = try {
                         wallet.usualWaitMillis(outcome.txid, payment.feeSats, sentAt)
                     } catch (cancellation: CancellationException) {
                         throw cancellation
                     } catch (closed: IllegalStateException) {
                         null
                     }
+                    if (sendGeneration != generation) return@launch
+                    expectedWaitMillis = wait
                 }
                 is SendOutcome.Unconfirmed -> {
                     sentTxid = outcome.txid

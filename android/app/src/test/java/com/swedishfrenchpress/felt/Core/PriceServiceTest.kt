@@ -165,6 +165,32 @@ class PriceServiceTest {
         assertEquals(95_000.0, settings.cachedPrice("USD") ?: 0.0, 0.0)
     }
 
+    @Test
+    fun disablingPricesClearsLoadedPriceAndColdStartDisabledStaysZero() {
+        val settings = FakePriceSettings(priceEnabled = false, priceCurrencyCode = "USD").apply {
+            setCachedPrice(95_000.0, "USD")
+            setCachedPriceDate(1_234L, "USD")
+        }
+        val coldDisabled = PriceService(
+            settingsStore = settings,
+            priceFetcher = { 100_000.0 },
+            enableAutoRefresh = false,
+        )
+        assertFalse(coldDisabled.state.value.isEnabled)
+        assertEquals(0.0, coldDisabled.state.value.btcPrice, 0.0)
+        assertNull(coldDisabled.state.value.lastUpdatedEpochMillis)
+
+        // Enabling loads cached price, then disabling clears it again.
+        settings.priceEnabled = true
+        coldDisabled.syncFromSettings(refresh = false)
+        assertEquals(95_000.0, coldDisabled.state.value.btcPrice, 0.0)
+
+        settings.priceEnabled = false
+        coldDisabled.syncFromSettings(refresh = false)
+        assertEquals(0.0, coldDisabled.state.value.btcPrice, 0.0)
+        assertNull(coldDisabled.state.value.lastUpdatedEpochMillis)
+    }
+
     private class ControlledPriceFetcher {
         val started = Channel<String>(Channel.UNLIMITED)
         private val responses = ConcurrentHashMap<String, CompletableDeferred<Double>>()

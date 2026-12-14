@@ -120,16 +120,21 @@ final class EspressoIndexTests: XCTestCase {
 
 @MainActor
 final class EspressoChecksTests: XCTestCase {
+    private var directory: URL!
     private var defaults: UserDefaults!
     private var suite = ""
 
     override func setUp() async throws {
-        suite = "EspressoChecksTests.\(UUID().uuidString)"
+        let id = UUID().uuidString
+        directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent("felt-espresso-\(id)", isDirectory: true)
+        suite = "EspressoChecksTests.\(id)"
         defaults = UserDefaults(suiteName: suite)
     }
 
     override func tearDown() async throws {
         defaults.removePersistentDomain(forName: suite)
+        try? FileManager.default.removeItem(at: directory)
     }
 
     /// Answers each request with the next of `answers`, and counts them.
@@ -149,7 +154,8 @@ final class EspressoChecksTests: XCTestCase {
     }
 
     private func store(_ server: Server, clock: @escaping () -> Date = Date.init) -> EspressoChecks {
-        EspressoChecks(defaults: defaults, now: clock, load: { try server.load($0) })
+        let recordStore = VaultRecordStore(directory: directory, legacyDefaults: defaults)
+        return EspressoChecks(recordStore: recordStore, now: clock, load: { try server.load($0) })
     }
 
     func testNothingOffBitcoinsMainNetwork() async {
@@ -191,11 +197,14 @@ final class EspressoChecksTests: XCTestCase {
         await checks.lookUp(force: true)
         XCTAssertEqual(server.requests.count, 1)
 
-        // Kept on the phone for this wallet, under the wallet's own prefix.
+        // Kept on the phone for this wallet in the backup-excluded vault store,
+        // never in UserDefaults (which syncs into device backups).
         let again = store(Server([]))
         again.use(owner: "w", network: .bitcoin)
         XCTAssertEqual(again.state(forTransaction: spendID), .checked(check))
-        XCTAssertTrue(defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix(StorageKeys.walletDataPrefix + "espresso.") })
+        XCTAssertFalse(defaults.dictionaryRepresentation().keys.contains { $0.hasPrefix(StorageKeys.walletDataPrefix + "espresso.") })
+        let dirValues = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        XCTAssertEqual(dirValues.isExcludedFromBackup, true)
         // Another wallet sees none of it.
         again.use(owner: "other", network: .bitcoin)
         XCTAssertNil(again.state(forTransaction: spendID))
@@ -277,7 +286,8 @@ final class EspressoChecksTests: XCTestCase {
 
     func testAnAnswerForAWalletNoLongerShownIsDropped() async {
         let gate = AsyncStream<Void>.makeStream()
-        let checks = EspressoChecks(defaults: defaults, load: { request in
+        let recordStore = VaultRecordStore(directory: directory, legacyDefaults: defaults)
+        let checks = EspressoChecks(recordStore: recordStore, load: { request in
             // Held until the test has changed the wallet.
             for await _ in gate.stream { break }
             let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!

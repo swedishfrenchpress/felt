@@ -198,4 +198,12 @@ final class VaultGapDiscoveryTests: XCTestCase {
         XCTAssertNotNil(vaultManager.moves[TestWallet.txid(of: activeFundingTx)])
         XCTAssertNil(vaultManager.moves[TestWallet.txid(of: unrelatedTx)])
     }
+
+    func testPreferredCoinPrefersUnspentOverSpentRegardlessOfOrder() {
+        let spent = coin(txid: "aaa", amount: 50_000, isConfirmed: true, spentBy: "spend0", isSpendConfirmed: true)
+        let unspent = coin(txid: "bbb", amount: 25_000, isConfirmed: true)
+
+        XCTAssertEqual(WalletEngine.preferredCoin(spent, unspent), unspent)
+        XCTAssertEqual(WalletEngine.preferredCoin(unspent, spent), unspent)
+    }
 }

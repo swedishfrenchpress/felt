@@ -292,11 +292,21 @@ fun ServerScreen(
                     context = TextButtonContext.Screen,
                     text = "Use default",
                     onClick = {
+                        if (checking) return@GhostButton
                         haptics.perform(WalletHaptic.Selection)
+                        keyboardController?.hide()
+                        checking = true
                         error = null
+                        saved = false
                         scope.launch {
-                            walletManager.setServer(null)
-                            saved = true
+                            try {
+                                if (walletManager.setServer(null)) {
+                                    haptics.perform(WalletHaptic.Success)
+                                    saved = true
+                                }
+                            } finally {
+                                checking = false
+                            }
                         }
                     },
                     enabled = !settings.usesDefaultServer && !checking,

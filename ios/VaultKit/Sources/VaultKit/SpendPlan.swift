@@ -49,7 +49,14 @@ struct SpendPlan: Sendable {
         self.scriptCodes = [vault.script] + separators.map { Array(vault.script[$0...]) }
         self.ranges = vault.layout.lengths.map { ShortSignature.range(length: $0) }
 
-        let minimumFee = UInt64((options.minimumFeeRate * Double(largestVirtualSize)).rounded(.up))
+        guard options.minimumFeeRate.isFinite, options.minimumFeeRate >= 0 else {
+            throw VaultError.checkFailed("minimum fee rate is not valid")
+        }
+        let rawMinimumFee = (options.minimumFeeRate * Double(largestVirtualSize)).rounded(.up)
+        guard rawMinimumFee.isFinite, rawMinimumFee >= 0, rawMinimumFee < Double(UInt64.max) else {
+            throw VaultError.feeExceedsAmount
+        }
+        let minimumFee = UInt64(rawMinimumFee)
         guard fee >= minimumFee else { throw VaultError.feeTooLow(minimum: minimumFee) }
     }
 

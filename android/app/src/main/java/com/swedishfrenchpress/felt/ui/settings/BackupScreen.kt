@@ -208,7 +208,7 @@ fun BackupSeedSheet(
                             }
                         } else {
                             authenticate("Reveal your seed phrase") {
-                                revealedMnemonic = walletManager.backupMnemonic().orEmpty()
+                                revealedMnemonic = walletManager.backupMnemonic()?.takeIf { it.isNotBlank() }
                             }
                         }
                     },

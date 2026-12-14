@@ -159,7 +159,7 @@ private struct BlockStrip: View {
 
     var body: some View {
         GeometryReader { geometry in
-            let size = min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4))
+            let size = max(0, min(Self.maxBlock, floor((geometry.size.width - 3 * Self.gap - Self.apart) / 4)))
             ZStack(alignment: .topLeading) {
                 ForEach(Array(model.items.enumerated()), id: \.element.id) { index, item in
                     let x = xPosition(index, size: size, width: geometry.size.width)
@@ -933,7 +933,7 @@ private struct VaultGuardGrid: View {
                 let blink = pulsed.map { now.timeIntervalSince($0) } ?? .infinity
                 var lit = Set<Int>()
                 if blink < Self.blinkLength {
-                    var rng = SeededRandom(seed: UInt64(now.timeIntervalSinceReferenceDate * 11))
+                    var rng = SeededRandom(seed: UInt64(max(0, now.timeIntervalSinceReferenceDate * 11)))
                     while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
                 }
                 // The padlock lights once after the blink, or after the grid comes in.
@@ -1281,7 +1281,7 @@ struct SecretsGrid: View {
                 let dot = step * 0.58
                 var lit = Set<Int>()
                 if !found {
-                    var rng = SeededRandom(seed: UInt64(context.date.timeIntervalSinceReferenceDate * 11))
+                    var rng = SeededRandom(seed: UInt64(max(0, context.date.timeIntervalSinceReferenceDate * 11)))
                     while lit.count < 10 { lit.insert(Int(rng.next() % UInt64(Self.count))) }
                 }
                 let order = Self.shown.sorted()

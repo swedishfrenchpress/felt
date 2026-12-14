@@ -50,7 +50,14 @@ enum SpendCheck {
         guard (SpendTransaction.firstLocktime...lastLocktime).contains(transaction.locktime) else {
             throw refuse("the locktime is not one of the past times the search uses")
         }
-        let minimumFee = UInt64((plan.minimumFeeRate * Double(transaction.virtualSize)).rounded(.up))
+        guard plan.minimumFeeRate.isFinite, plan.minimumFeeRate >= 0 else {
+            throw refuse("the minimum fee rate is not valid")
+        }
+        let rawMinimumFee = (plan.minimumFeeRate * Double(transaction.virtualSize)).rounded(.up)
+        guard rawMinimumFee.isFinite, rawMinimumFee >= 0, rawMinimumFee < Double(UInt64.max) else {
+            throw refuse("the fee is below the lowest rate accepted")
+        }
+        let minimumFee = UInt64(rawMinimumFee)
         guard plan.fee >= minimumFee else { throw refuse("the fee is below the lowest rate accepted") }
 
         // 3. The witness is the vault's script and has the layout's shape.

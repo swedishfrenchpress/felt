@@ -602,8 +602,7 @@ final class SettingsUITests: UITestBase {
     }
 
     /// Donate sits at the bottom of Settings, offers every coin and Bitcoin
-    /// rail from the donate page, copies the shown address, and exposes the
-    /// subtle Stripe fiat link.
+    /// rail from the donate page, and copies the shown address.
     func testDonateScreenSwitchesCoinsAndCopiesAddress() {
         navigateToSettings()
         scrollToSettingsRow("Donate")
@@ -612,7 +611,8 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(screen("donate-screen").waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Keep felt free."].exists)
         XCTAssertTrue(app.buttons["donate-qr"].exists)
-        XCTAssertTrue(app.links["donate-fiat"].exists || app.buttons["donate-fiat"].exists)
+        XCTAssertFalse(app.links["donate-fiat"].exists)
+        XCTAssertFalse(app.buttons["donate-fiat"].exists)
 
         let address = app.buttons["donate-address"]
         XCTAssertTrue(address.waitForExistence(timeout: 5))

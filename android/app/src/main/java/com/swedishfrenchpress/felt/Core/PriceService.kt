@@ -161,13 +161,18 @@ class PriceService internal constructor(
 
     private fun loadStateFromStore(): PriceState {
         val currency = settingsStore.priceCurrencyCode.ifBlank { settingsStore.bitcoinPriceCurrency }.uppercase()
-        val cached = settingsStore.cachedPrice(currency)?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        val enabled = settingsStore.priceEnabled || settingsStore.showFiatBalance
+        val cached = if (enabled) {
+            settingsStore.cachedPrice(currency)?.takeIf { it.isFinite() && it > 0.0 } ?: 0.0
+        } else {
+            0.0
+        }
         return PriceState(
             btcPrice = cached,
             currencyCode = currency,
-            isEnabled = settingsStore.priceEnabled || settingsStore.showFiatBalance,
+            isEnabled = enabled,
             isFetching = false,
-            lastUpdatedEpochMillis = settingsStore.cachedPriceDate(currency),
+            lastUpdatedEpochMillis = if (enabled) settingsStore.cachedPriceDate(currency) else null,
             errorMessage = null,
         )
     }

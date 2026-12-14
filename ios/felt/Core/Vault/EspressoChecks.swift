@@ -57,7 +57,7 @@ final class EspressoChecks: ObservableObject {
     /// never been compared with the list.
     static let interval: TimeInterval = 60
 
-    private let defaults: UserDefaults
+    private let recordStore: VaultRecordStore
     private let load: Loader
     private let now: () -> Date
     private var owner: String?
@@ -71,11 +71,11 @@ final class EspressoChecks: ObservableObject {
     private var lastIndex: EspressoIndex?
 
     init(
-        defaults: UserDefaults = .standard,
+        recordStore: VaultRecordStore = VaultRecordStore(),
         now: @escaping () -> Date = Date.init,
         load: @escaping Loader = EspressoChecks.download
     ) {
-        self.defaults = defaults
+        self.recordStore = recordStore
         self.now = now
         self.load = load
     }
@@ -88,19 +88,20 @@ final class EspressoChecks: ObservableObject {
         return URLSession(configuration: config)
     }()
 
-    /// Downloads the list, giving up as soon as it is larger than the list
-    /// can be, before the rest of it is held in memory.
+    /// Downloads the list in network chunks, stopping immediately on non-200
+    /// statuses or as soon as the response exceeds `EspressoIndex.maximumBytes`.
     nonisolated static func download(_ request: URLRequest) async throws -> (Data, URLResponse) {
-        let (bytes, response) = try await session.bytes(for: request)
         let limit = EspressoIndex.maximumBytes
-        guard response.expectedContentLength <= Int64(limit) else { throw URLError(.dataLengthExceedsMaximum) }
-        var data = Data()
-        if response.expectedContentLength > 0 { data.reserveCapacity(Int(response.expectedContentLength)) }
-        for try await byte in bytes {
-            data.append(byte)
-            if data.count > limit { throw URLError(.dataLengthExceedsMaximum) }
+        let task = session.dataTask(with: request)
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                let delegate = BoundedDownloadDelegate(limit: limit, continuation: continuation)
+                task.delegate = delegate
+                task.resume()
+            }
+        } onCancel: {
+            task.cancel()
         }
-        return (data, response)
     }
 
     // MARK: - Whose vaults
@@ -240,19 +241,102 @@ final class EspressoChecks: ObservableObject {
 
     // MARK: - Kept on the phone
 
-    /// Under the wallet's own prefix, so deleting the wallet deletes it.
+    /// Stored in `VaultRecordStore` (backup-excluded Application Support) under
+    /// the wallet's prefix, migrating any legacy `UserDefaults` entry on read.
     private func key(_ owner: String) -> String {
         StorageKeys.walletDataPrefix + "espresso.v1." + owner
     }
 
     private func read(_ owner: String) -> [Vault] {
-        guard let data = defaults.data(forKey: key(owner)),
+        guard let data = recordStore.read(key: key(owner)),
               let vaults = try? JSONDecoder().decode([Vault].self, from: data) else { return [] }
         return vaults
     }
 
     private func save() {
         guard let owner, let data = try? JSONEncoder().encode(vaults) else { return }
-        defaults.set(data, forKey: key(owner))
+        try? recordStore.write(data, key: key(owner))
+    }
+}
+
+/// Chunked `URLSessionDataDelegate` that enforces `limit` without byte-by-byte
+/// async overhead and short-circuits non-200 responses (such as 304) without
+/// buffering their bodies.
+private final class BoundedDownloadDelegate: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private let limit: Int
+    private let lock = NSLock()
+    private var continuation: CheckedContinuation<(Data, URLResponse), Error>?
+    private var response: URLResponse?
+    private var data = Data()
+
+    init(limit: Int, continuation: CheckedContinuation<(Data, URLResponse), Error>) {
+        self.limit = limit
+        self.continuation = continuation
+    }
+
+    private func finish(_ result: Result<(Data, URLResponse), Error>) {
+        let cont: CheckedContinuation<(Data, URLResponse), Error>?
+        lock.lock()
+        cont = continuation
+        continuation = nil
+        lock.unlock()
+        cont?.resume(with: result)
+    }
+
+    func urlSession(
+        _ session: URLSession,
+        dataTask: URLSessionDataTask,
+        didReceive response: URLResponse,
+        completionHandler: @escaping (URLSession.ResponseDisposition) -> Void
+    ) {
+        lock.lock()
+        self.response = response
+        lock.unlock()
+
+        if let http = response as? HTTPURLResponse, http.statusCode != 200 {
+            finish(.success((Data(), response)))
+            completionHandler(.cancel)
+            return
+        }
+        if response.expectedContentLength > Int64(limit) {
+            finish(.failure(URLError(.dataLengthExceedsMaximum)))
+            completionHandler(.cancel)
+            return
+        }
+        if response.expectedContentLength > 0 {
+            lock.lock()
+            data.reserveCapacity(Int(response.expectedContentLength))
+            lock.unlock()
+        }
+        completionHandler(.allow)
+    }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive chunk: Data) {
+        lock.lock()
+        let exceeds = data.count + chunk.count > limit
+        if !exceeds {
+            data.append(chunk)
+        }
+        lock.unlock()
+        if exceeds {
+            finish(.failure(URLError(.dataLengthExceedsMaximum)))
+            dataTask.cancel()
+        }
+    }
+
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        if let error {
+            finish(.failure(error))
+            return
+        }
+        lock.lock()
+        let capturedResponse = response ?? task.response
+        let capturedData = data
+        lock.unlock()
+        if let capturedResponse {
+            finish(.success((capturedData, capturedResponse)))
+        } else {
+            finish(.failure(URLError(.badServerResponse)))
+        }
     }
 }

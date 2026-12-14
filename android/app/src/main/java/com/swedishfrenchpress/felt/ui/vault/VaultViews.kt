@@ -6,6 +6,7 @@ import com.swedishfrenchpress.felt.ui.components.SignetMark
 import com.swedishfrenchpress.felt.ui.components.SignetMarkSize
 import com.swedishfrenchpress.felt.ui.components.TitleWithSignet
 import com.swedishfrenchpress.felt.ui.components.compactTopBarHeight
+import android.os.SystemClock
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
@@ -356,7 +357,7 @@ fun VaultView(
         if (searchId == seenSearchId) return@LaunchedEffect
         seenSearchId = searchId
         if (searchId != null) {
-            shownAtMillis = System.currentTimeMillis()
+            shownAtMillis = SystemClock.elapsedRealtime()
             revealsFound = false
             foundHoldDone = false
             showsSearch = true
@@ -367,10 +368,10 @@ fun VaultView(
     }
 
     val searchFound = search?.isFound == true
-    LaunchedEffect(searchFound, showsSearch) {
-        if (!searchFound || !showsSearch) return@LaunchedEffect
+    LaunchedEffect(searchFound, showsSearch, notice) {
+        if (!searchFound || !showsSearch || notice != null) return@LaunchedEffect
         // The moment it is found waits for the screen to have landed.
-        val waited = shownAtMillis?.let { System.currentTimeMillis() - it } ?: Long.MAX_VALUE
+        val waited = shownAtMillis?.let { SystemClock.elapsedRealtime() - it } ?: Long.MAX_VALUE
         if (waited < pushLengthMs) delay(pushLengthMs - waited)
         revealsFound = true
         haptics.perform(WalletHaptic.Success)

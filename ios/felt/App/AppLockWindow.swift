@@ -44,10 +44,16 @@ final class AppLockWindowController {
         let window = UIWindow(windowScene: scene)
         window.windowLevel = .alert + 1
         window.backgroundColor = .systemBackground
+        window.overrideUserInterfaceStyle = SettingsManager.shared.appearance.userInterfaceStyle
         let host = UIHostingController(rootView: AppLockWindowContent(manager: manager))
         host.view.accessibilityViewIsModal = true
         window.rootViewController = host
         protectionWindow = window
+        SettingsManager.shared.$appearance
+            .sink { [weak window] appearance in
+                window?.overrideUserInterfaceStyle = appearance.userInterfaceStyle
+            }
+            .store(in: &subscriptions)
         manager.$isLocked.combineLatest(manager.$isObscured)
             .sink { [weak self] locked, obscured in self?.setCovered(locked || obscured) }
             .store(in: &subscriptions)
@@ -55,6 +61,9 @@ final class AppLockWindowController {
         // scenePhase remains responsible for service lifecycle, not privacy timing.
         NotificationCenter.default.publisher(for: UIScene.willDeactivateNotification, object: scene)
             .sink { [weak self] _ in self?.manager.appResignedActive() }
+            .store(in: &subscriptions)
+        NotificationCenter.default.publisher(for: UIScene.didEnterBackgroundNotification, object: scene)
+            .sink { [weak self] _ in self?.manager.appEnteredBackground() }
             .store(in: &subscriptions)
         NotificationCenter.default.publisher(for: UIScene.didActivateNotification, object: scene)
             .sink { [weak self] _ in self?.manager.appBecameActive() }
@@ -93,11 +102,13 @@ final class AppLockWindowController {
 
 private struct AppLockWindowContent: View {
     @ObservedObject var manager: AppLockManager
+    @ObservedObject private var settings = SettingsManager.shared
     var body: some View {
         Group {
             if manager.isLocked { AppLockView().environmentObject(manager) }
             else { PrivacyCoverView() }
         }
+        .preferredColorScheme(settings.appearance.colorScheme)
         .transaction { $0.disablesAnimations = true }
     }
 }

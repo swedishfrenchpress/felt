@@ -163,6 +163,41 @@ object Bip39WordList {
         JOINED.split(' ').filter { it.isNotBlank() }
     }
 
+    private val wordToIndex: Map<String, Int> by lazy {
+        sorted.withIndex().associate { (index, word) -> word to index }
+    }
+
+    /**
+     * True when [phrase] is a valid 12-word BIP-39 English mnemonic with a
+     * matching 4-bit SHA-256 checksum.
+     */
+    fun isValidMnemonic(phrase: String): Boolean {
+        val tokens = normalize(phrase).split(' ').filter { it.isNotBlank() }
+        if (tokens.size != 12) return false
+        val entropy = ByteArray(16)
+        var bitPos = 0
+        var checksumBits = 0
+        for (word in tokens) {
+            val index = wordToIndex[word] ?: return false
+            for (shift in 10 downTo 0) {
+                val bit = (index ushr shift) and 1
+                if (bitPos < 128) {
+                    if (bit != 0) {
+                        val byteIndex = bitPos ushr 3
+                        val bitInByte = 7 - (bitPos and 7)
+                        entropy[byteIndex] = (entropy[byteIndex].toInt() or (1 shl bitInByte)).toByte()
+                    }
+                } else {
+                    checksumBits = (checksumBits shl 1) or bit
+                }
+                bitPos += 1
+            }
+        }
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(entropy)
+        val expected = (hash[0].toInt() ushr 4) and 0x0f
+        return checksumBits == expected
+    }
+
     /**
      * Up to [limit] words beginning with [prefix], in wordlist order.
      *

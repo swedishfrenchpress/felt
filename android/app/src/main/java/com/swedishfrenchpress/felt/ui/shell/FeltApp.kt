@@ -250,6 +250,7 @@ private fun FeltAppContent(container: AppContainer) {
                     container.appUpdateManager.checkOnAppOpen()
                 }
                 Lifecycle.Event.ON_STOP -> {
+                    container.appLockManager.appEnteredBackground()
                     container.walletManager.onAppEnteredBackground()
                     container.priceService.stopAutoRefresh()
                 }
@@ -459,6 +460,7 @@ private fun AuthenticatedShell(container: AppContainer) {
         sendStep,
         enterAddressOpen,
         appLockState.isLocked,
+        appLockState.isObscured,
     ) {
         val deepLink = pendingDeepLink ?: return@LaunchedEffect
         // A payment link stays pending while a payment is going out or an
@@ -468,7 +470,7 @@ private fun AuthenticatedShell(container: AppContainer) {
         val idle = shellIsIdleForInterrupt(
             isRuntimeReady = walletState.isRuntimeReady,
             flowActive = sendStep == SendFlow.Step.Sending || enterAddressOpen,
-            locked = appLockState.isLocked,
+            locked = appLockState.isLocked || appLockState.isObscured,
         )
         if (!idle) return@LaunchedEffect
         container.navigationManager.consumeDeepLink()

@@ -164,7 +164,9 @@ private final class SparkHoldController {
         lastTimestamp = ts
         now = ts
         let proxy = DisplayLinkTarget { [weak self] timestamp in
-            self?.step(timestamp: timestamp)
+            guard let self else { return false }
+            self.step(timestamp: timestamp)
+            return true
         }
         let displayLink = CADisplayLink(target: proxy, selector: #selector(DisplayLinkTarget.tick(_:)))
         displayLink.add(to: .main, forMode: .common)
@@ -231,16 +233,19 @@ private final class SparkHoldController {
 }
 
 private final class DisplayLinkTarget: NSObject {
-    private let onFrame: @MainActor (CFTimeInterval) -> Void
+    private let onFrame: @MainActor (CFTimeInterval) -> Bool
 
-    init(onFrame: @escaping @MainActor (CFTimeInterval) -> Void) {
+    init(onFrame: @escaping @MainActor (CFTimeInterval) -> Bool) {
         self.onFrame = onFrame
     }
 
     @objc func tick(_ link: CADisplayLink) {
         let ts = link.timestamp
-        MainActor.assumeIsolated {
+        let alive = MainActor.assumeIsolated {
             onFrame(ts)
+        }
+        if !alive {
+            link.invalidate()
         }
     }
 }

@@ -114,7 +114,7 @@ interface WalletEngine {
     suspend fun prepareSend(draft: SendDraft, rates: FeeRates): Map<FeeSpeed, SendPreparation>
 
     /** Signs and broadcasts once. See [SendOutcome] for what can come back. */
-    suspend fun send(prepared: PreparedSend): SendOutcome
+    suspend fun send(prepared: PreparedSend, fallbackServerUrl: String? = null): SendOutcome
 
     /**
      * The coin this wallet paid to a script outside it (a vault), from the
@@ -146,7 +146,11 @@ interface WalletEngine {
      * transaction again is harmless: a server that already has it says so,
      * and that counts as sent. See [RawBroadcastOutcome].
      */
-    suspend fun broadcastRaw(transaction: ByteArray): RawBroadcastOutcome
+    suspend fun broadcastRaw(
+        transaction: ByteArray,
+        expectedNetwork: BitcoinNetwork? = null,
+        fallbackServerUrl: String? = null,
+    ): RawBroadcastOutcome
 }
 
 /**
