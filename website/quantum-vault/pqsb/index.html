@@ -597,7 +597,8 @@ OP_CHECKSIGVERIFY</code></pre>
     var unlockTries = document.getElementById("unlock-tries");
     var unlockStatus = document.getElementById("unlock-status");
     var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-    var FALLBACK = 9; // seconds a step lasts if its recording cannot play
+    var SPEED = 1.25;
+    var FALLBACK = 9 / SPEED; // seconds a step lasts if its recording cannot play
 
     // A 3 by 3 meter in each tab, whose cells light as its step plays.
     var pillCells = [], pillOrder = [];
@@ -740,16 +741,30 @@ OP_CHECKSIGVERIFY</code></pre>
       playing = false; done = true; clock = null;
       show(at, 1);
     }
+    function playVideo(step) {
+      var v = vids[step];
+      if (!v) return;
+      v.muted = true;
+      v.defaultMuted = true;
+      v.playsInline = true;
+      v.defaultPlaybackRate = SPEED;
+      v.playbackRate = SPEED;
+      var pr;
+      try { pr = v.play(); } catch (e) { pr = null; useClock(step); }
+      if (pr && pr.catch) {
+        pr.catch(function (err) {
+          if (at !== step || !playing) return;
+          if (err && err.name === "AbortError") return;
+          useClock(step);
+        });
+      }
+    }
     function start() {
       if (at < 0 || done || dragging || still.matches || !onScreen || document.hidden) return;
+      if (playing && (clock || (vids[at] && !vids[at].paused))) return;
       playing = true;
       if (clock) clock.from = performance.now();
-      else {
-        var v = vids[at], step = at;
-        var pr;
-        try { pr = v.play(); } catch (e) { pr = null; useClock(step); }
-        if (pr && pr.catch) pr.catch(function () { if (at === step && playing) useClock(step); });
-      }
+      else playVideo(at);
       if (!raf) raf = requestAnimationFrame(frame);
     }
     function useClock(step) {
@@ -762,12 +777,15 @@ OP_CHECKSIGVERIFY</code></pre>
       if (at >= 0 && vids[at] && !vids[at].paused) vids[at].pause();
     }
     // Start step b from its beginning.
-    function go(b) {
+    function go(b, fromUser) {
       pause();
+      if (fromUser) onScreen = true;
       at = b; done = false; clock = null;
       vids.forEach(function (v, j) { if (j !== b && !v.paused) v.pause(); });
       if (still.matches) { show(b, 1); return; }
-      try { vids[b].currentTime = 0; } catch (e) {}
+      if (vids[b].readyState > 0 && vids[b].currentTime !== 0) {
+        try { vids[b].currentTime = 0; } catch (e) {}
+      }
       show(b, 0);
       start();
     }
@@ -779,18 +797,26 @@ OP_CHECKSIGVERIFY</code></pre>
 
     vids.forEach(function (v, idx) {
       v.muted = true;
+      v.defaultMuted = true;
       v.playsInline = true;
+      v.defaultPlaybackRate = SPEED;
+      v.playbackRate = SPEED;
+      v.addEventListener("loadedmetadata", function () { v.playbackRate = SPEED; });
+      v.addEventListener("playing", function () { if (v.playbackRate !== SPEED) v.playbackRate = SPEED; });
+      v.addEventListener("canplay", function () {
+        if (idx === at && playing && !clock && v.paused) playVideo(idx);
+      });
       v.addEventListener("ended", function () { if (idx === at && playing) finish(); });
     });
 
     pills.forEach(function (btn, idx) {
-      btn.addEventListener("click", function () { go(idx); });
+      btn.addEventListener("click", function () { go(idx, true); });
       btn.addEventListener("keydown", function (e) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + pills.length) % pills.length;
           pills[next].focus();
-          go(next);
+          go(next, true);
         }
       });
     });
@@ -817,28 +843,52 @@ OP_CHECKSIGVERIFY</code></pre>
       }
       btn.addEventListener("pointerup", release);
       btn.addEventListener("pointercancel", release);
-      btn.addEventListener("click", function () { if (idx !== at || still.matches) go(idx); });
+      btn.addEventListener("click", function () { if (idx !== at || still.matches) go(idx, true); });
       btn.addEventListener("keydown", function (e) {
         if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
           e.preventDefault();
           var next = (idx + (e.key === "ArrowRight" ? 1 : -1) + scrubBlocks.length) % scrubBlocks.length;
           scrubBlocks[next].focus();
-          go(next);
+          go(next, true);
         }
       });
     });
 
-    document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); else start(); });
+    function isInView() {
+      var r = sec.getBoundingClientRect();
+      var vh = window.innerHeight || document.documentElement.clientHeight;
+      if (r.height <= 0 || vh <= 0) return false;
+      var visible = Math.min(r.bottom, vh) - Math.max(r.top, 0);
+      return visible >= Math.min(r.height * 0.1, 80);
+    }
 
-    // It plays while a good part of it is on screen; the first time, from the start.
+    document.addEventListener("visibilitychange", function () { if (document.hidden) pause(); else start(); });
+    window.addEventListener("pageshow", function (e) {
+      if (!e.persisted) return;
+      onScreen = isInView();
+      if (onScreen) { if (at < 0) go(0); else start(); }
+    });
+    if (still.addEventListener) {
+      still.addEventListener("change", function () {
+        if (still.matches) { pause(); show(at < 0 ? 0 : at, 1); }
+        else if (onScreen) { if (at < 0) go(0); else start(); }
+      });
+    }
+
+    // It plays while on screen; the first time, from the start.
     show(0, still.matches ? 1 : 0);
+    if (isInView()) {
+      onScreen = true;
+      go(0);
+    }
     if ("IntersectionObserver" in window) {
       new IntersectionObserver(function (entries) {
-        onScreen = entries[0].isIntersecting;
+        var entry = entries[entries.length - 1];
+        onScreen = entry.isIntersecting;
         if (!onScreen) { pause(); return; }
         if (at < 0) go(0); else start();
-      }, { threshold: 0.35 }).observe(sec);
-    } else {
+      }, { threshold: 0.1 }).observe(sec);
+    } else if (at < 0) {
       onScreen = true;
       go(0);
     }
