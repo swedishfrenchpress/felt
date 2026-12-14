@@ -81,9 +81,11 @@ is shown with recordings from the app. No build step.
   `data-exp="<experiment id>"` join the footer only while that experiment is
   open, and fade in where they stand when first seen.
 - `img/`: favicon, app icon (the Squared f) and `og.png`, the 1200 by 630 link
-  preview: the icon on black, from `docs/brand/app-icon-dark.svg`, above the
-  same experimental notice as the banner at the top of the page. Bump the
-  `?v=` on its two meta tags when it changes, so link previews refresh.
+  preview: the borderless Squared f on black above the hero headline ("An
+  experimental bitcoin wallet." in Allo Sharp, with the hand-drawn circle and
+  red asterisk), paired with `media/og.mp4` (`og:video`, 60 fps Kinetic draw-in
+  landing on the same frame). Bump the `?v=` on their meta tags when they
+  change, so link previews refresh.
 - The Tulip theme: a small tulip fixed in the bottom left corner of the screen
   turns the whole site into the app's Tulip look and back. Every page stays as
   it is; its pictures change, as in the app. Every grid of cells is drawn as
