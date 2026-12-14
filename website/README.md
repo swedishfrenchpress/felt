@@ -112,6 +112,21 @@ is shown with recordings from the app. No build step.
   it was chosen from are in `dev/prototypes/website-tulip`.
 - `read-spend.py`: kept so links to it from the old guide still work.
 
+## Design rules
+
+- **App walkthrough videos render as a bare rounded rectangle with no hardware bezel and no captions, chapter pills, or description text beneath or over the phone.**
+  Why: keeps the app UI itself as the focus without fake device chrome or marketing clutter.
+  <!-- 2026-12-14: chosen over phone bezel and caption strips -->
+- **Every screen in a website app recording must be captured from current `main` in full realistic context (bottom sheets sliding over their parent screen; Home with top toolbar, balance hero, and bottom tab bar) — never from isolated component-catalog fragments or older builds.**
+  Why: website recordings must accurately portray the real app UI.
+  <!-- 2026-12-14: replaced catalog-only disclaimer and vault-row clips with full main recordings -->
+- **In `html.tulip`, any copy over `tulip-field.mp4` (`.hero .lede`, `.hero-bdk`, `.exp-intro .lede`) uses `var(--ink)` (`#f5f5f7`) with `text-shadow: 0 1px 14px rgba(0, 0, 0, 0.65)`, never `--ink-2`.**
+  Why: muted grey loses contrast against bright tulip petals in the background film.
+  <!-- 2026-12-14: raised Tulip-mode copy contrast over the tulip film -->
+- **Keep the website hero free of multi-row spec tables or feature-pillar lists; secondary credits under hero CTAs (`.hero-bdk`) use `text-decoration: none` with a quiet hover color brighten.**
+  Why: avoids generic SaaS landing-page clutter and keeps the hero understated.
+  <!-- 2026-12-14: chose Footnoted Split Stage without hero spec rows or underlined BDK link -->
+
 ## Deploy
 
 Live at <https://feltwallet.com>, from the Vercel project `felt` (once named

@@ -16,7 +16,7 @@
   src: url("fonts/AlloVariable.woff2") format("woff2");
   font-weight: 100 900;
   font-style: normal;
-  font-display: swap;
+  font-display: optional;
 }
 
 :root {
@@ -44,7 +44,7 @@
 
 * { box-sizing: border-box; }
 
-html { background: var(--bg); }
+html { background: var(--bg); -webkit-tap-highlight-color: transparent; }
 
 body {
   margin: 0;
@@ -111,8 +111,9 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .top .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 64px; }
 .top .side { display: flex; align-items: center; gap: clamp(18px, 3vw, 36px); }
 .top .side.end { justify-content: flex-end; }
-.top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; transition: opacity 160ms ease; }
+.top .side a { font-size: 16px; font-weight: 600; letter-spacing: -0.01em; text-decoration: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; transition: opacity 160ms ease; }
 @media (hover: hover) and (pointer: fine) { .top .side a:hover { opacity: 0.7; } }
+.top .side a:active { opacity: 0.55; transition-duration: 0ms; }
 /* On the smallest phones GitHub and Donate share half the bar beside the icon. */
 @media (max-width: 380px) { .top .side { gap: 12px; } .top .side a { font-size: 15px; } }
 .top .home { display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
@@ -129,7 +130,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 
 /* ── Hero */
 
-.hero { text-align: center; padding-block: clamp(36px, 7vh, 72px) 0; }
+.hero { text-align: center; padding-block: clamp(36px, 7svh, 72px) 0; }
 .masthead .hero { padding-top: clamp(40px, 7vh, 64px); }
 .hero h1 {
   max-width: 11.5em;
@@ -202,6 +203,74 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   .hero h1 { font-size: 38px; }
 }
 
+/* ── Split Stage hero (Footnoted): asymmetric 2-column hero with live phone
+   walkthrough beside the headline and a whisper-quiet BDK credit below CTAs. */
+
+.hero-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) auto;
+  gap: clamp(36px, 6vw, 88px);
+  align-items: center;
+  text-align: left;
+  padding-top: clamp(36px, 6svh, 72px);
+}
+.hero-split h1 {
+  margin-inline: 0;
+  max-width: none;
+  font-size: clamp(44px, 5.8vw, 78px);
+  line-height: 1.03;
+}
+.hero-split .lede {
+  margin: 1.05rem 0 0;
+  max-width: 27em;
+  text-wrap: pretty;
+}
+.hero-split .cta {
+  align-items: flex-start;
+  margin-top: 2rem;
+}
+.hero-split .cta .buttons {
+  justify-content: flex-start;
+}
+.hero-bdk {
+  margin: 1.35rem 0 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: rgba(161, 161, 166, 0.78);
+}
+.hero-bdk a {
+  color: var(--ink-2);
+  text-decoration: none;
+  transition: color 160ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .hero-bdk a:hover { color: var(--ink); }
+}
+
+.home-screen {
+  width: min(320px, 78vw);
+  aspect-ratio: 604 / 1314;
+  border-radius: clamp(32px, 4vw, 42px);
+  overflow: hidden;
+  background: #000;
+  box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.15), 0 28px 72px rgba(0, 0, 0, 0.78);
+}
+.home-screen video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+@media (max-width: 860px) {
+  .hero-split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 40px;
+  }
+  .hero-split .home-screen {
+    justify-self: center;
+  }
+}
+
 /* ── Experiments: an index of names. Each one opens like an accordion to
    show its story, which ends with a card to the experiment's own page. */
 
@@ -215,6 +284,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   font: inherit; text-align: left; cursor: pointer;
   transition: opacity 240ms ease;
 }
+button.exp-card:active { opacity: 0.65; transition-duration: 0ms; }
 button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
 /* Pointing at one name quiets the others. */
 @media (hover: hover) and (pointer: fine) {
@@ -265,7 +335,7 @@ html:not(.js) .exp-act, html:not(.js) .exp-end { display: none; }
 html:not(.js) .exp-card { cursor: default; pointer-events: none; }
 
 /* The card to the experiment's own page, after its story. */
-.exp-more { padding-top: clamp(40px, 6vh, 64px); }
+.exp-more { padding-block: clamp(40px, 6vh, 64px) clamp(24px, 4vh, 40px); }
 .exp-feature {
   display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); gap: clamp(24px, 5vw, 64px); align-items: center;
   max-width: 58rem; margin-inline: auto; padding: clamp(24px, 4vw, 48px);
@@ -1200,7 +1270,13 @@ html.tulip .tulip-film { display: block; position: absolute; left: 50%; top: cal
   transition: opacity 250ms var(--ease-out);
 }
 .tulip-film.ready video { opacity: 1; }
-html.tulip .hero .lede { color: rgba(245, 245, 247, 0.82); }
+html.tulip .hero .lede,
+html.tulip .hero-bdk,
+html.tulip .hero-bdk a,
+html.tulip .exp-intro .lede {
+  color: var(--ink);
+  text-shadow: 0 1px 14px rgba(0, 0, 0, 0.65);
+}
 
 /* The experimental notice keeps its words without the white band. */
 html.tulip .top .notice { background: transparent; color: rgba(245, 245, 247, 0.74); }
