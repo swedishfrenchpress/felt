@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
@@ -56,9 +59,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateManifest
 import com.swedishfrenchpress.felt.Core.Update.AppUpdatePhase
 import com.swedishfrenchpress.felt.Core.Update.AppUpdateState
+import com.swedishfrenchpress.felt.Core.WalletHaptic
+import com.swedishfrenchpress.felt.Core.rememberWalletHaptics
 import com.swedishfrenchpress.felt.ui.components.FeltModalBottomSheet
+import com.swedishfrenchpress.felt.ui.components.GhostButton
 import com.swedishfrenchpress.felt.ui.components.PrimaryButton
 import com.swedishfrenchpress.felt.ui.components.SecondaryButton
+import com.swedishfrenchpress.felt.ui.components.TextButtonContext
 import com.swedishfrenchpress.felt.ui.components.rememberSheetDismissAction
 import com.swedishfrenchpress.felt.ui.testing.UiTestTags
 import com.swedishfrenchpress.felt.ui.theme.FeltMotion
@@ -110,6 +117,8 @@ fun AppUpdateSheet(
     )
     val dismissAction = rememberSheetDismissAction(sheetState)
     val dismissLocked = state.isBusy || dismissAction.isDismissing
+    val uriHandler = LocalUriHandler.current
+    val haptics = rememberWalletHaptics()
 
     FeltModalBottomSheet(
         onDismissRequest = {
@@ -128,6 +137,10 @@ fun AppUpdateSheet(
             currentVersionName = currentVersionName,
             actionsEnabled = !dismissAction.isDismissing,
             onStartUpdate = onStartUpdate,
+            onOpenReleaseNotes = { url ->
+                haptics.perform(WalletHaptic.Selection)
+                runCatching { uriHandler.openUri(url) }
+            },
             onCancelDownload = {
                 // Stop the socket immediately so install can never race the
                 // hide animation, then let the sheet slide out cleanly.
@@ -149,6 +162,7 @@ internal fun AppUpdateSheetContent(
     currentVersionName: String,
     actionsEnabled: Boolean = true,
     onStartUpdate: () -> Unit,
+    onOpenReleaseNotes: (String) -> Unit = {},
     onCancelDownload: () -> Unit,
     onOpenPermissionSettings: () -> Unit,
     onLaunchInstall: () -> Unit,
@@ -234,6 +248,7 @@ internal fun AppUpdateSheetContent(
                             currentVersionName = currentVersionName,
                             enabled = actionsEnabled,
                             onUpdate = onStartUpdate,
+                            onOpenReleaseNotes = onOpenReleaseNotes,
                             onLater = onDismiss,
                         )
                     }
@@ -258,6 +273,7 @@ private fun AvailableBody(
     currentVersionName: String,
     enabled: Boolean,
     onUpdate: () -> Unit,
+    onOpenReleaseNotes: (String) -> Unit,
     onLater: () -> Unit,
 ) {
     Column(
@@ -297,6 +313,21 @@ private fun AvailableBody(
                         .fillMaxWidth()
                         .padding(top = FeltTheme.spacing.tight),
                 )
+            }
+            update.resolvedReleaseUrl?.let { releaseUrl ->
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    GhostButton(
+                        text = "Release notes",
+                        onClick = { onOpenReleaseNotes(releaseUrl) },
+                        context = TextButtonContext.Compact,
+                        enabled = enabled,
+                        trailingIcon = Icons.AutoMirrored.Outlined.OpenInNew,
+                        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
         SheetButtonPair(

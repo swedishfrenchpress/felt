@@ -119,4 +119,47 @@ class AppUpdateManifestTest {
             AppUpdateManifest.parse(raw)
         }
     }
+
+    @Test
+    fun `resolves explicit or derived GitHub releaseUrl and ignores unsafe schemes`() {
+        val derivedRaw = """
+            {
+              "versionCode": 4,
+              "versionName": "0.3.1",
+              "apkUrl": "https://github.com/swedishfrenchpress/felt/releases/download/v0.3.1/felt-0.3.1.apk",
+              "sha256": "$validSha"
+            }
+        """.trimIndent()
+        val derived = AppUpdateManifest.parse(derivedRaw)
+        assertNull(derived.releaseUrl)
+        assertEquals(
+            "https://github.com/swedishfrenchpress/felt/releases/tag/v0.3.1",
+            derived.resolvedReleaseUrl,
+        )
+
+        val explicitRaw = """
+            {
+              "versionCode": 4,
+              "versionName": "0.3.1",
+              "apkUrl": "https://example.com/felt-0.3.1.apk",
+              "sha256": "$validSha",
+              "releaseUrl": "https://feltwallet.com/releases/0.3.1"
+            }
+        """.trimIndent()
+        val explicit = AppUpdateManifest.parse(explicitRaw)
+        assertEquals("https://feltwallet.com/releases/0.3.1", explicit.resolvedReleaseUrl)
+
+        val unsafeRaw = """
+            {
+              "versionCode": 4,
+              "versionName": "0.3.1",
+              "apkUrl": "https://example.com/felt-0.3.1.apk",
+              "sha256": "$validSha",
+              "releaseUrl": "javascript:alert(1)"
+            }
+        """.trimIndent()
+        val unsafe = AppUpdateManifest.parse(unsafeRaw)
+        assertNull(unsafe.releaseUrl)
+        assertNull(unsafe.resolvedReleaseUrl)
+    }
 }

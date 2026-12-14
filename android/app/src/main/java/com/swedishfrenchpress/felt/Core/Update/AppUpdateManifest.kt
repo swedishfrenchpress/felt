@@ -16,11 +16,22 @@ data class AppUpdateManifest(
     val sha256: String,
     val releaseNotes: String? = null,
     val apkSizeBytes: Long? = null,
+    val releaseUrl: String? = null,
 ) {
+    /**
+     * Web URL for reviewing the full release notes: uses [releaseUrl] when the
+     * manifest supplies one, or derives the GitHub Releases tag page when
+     * [apkUrl] points to a GitHub release asset.
+     */
+    val resolvedReleaseUrl: String?
+        get() = releaseUrl ?: deriveGitHubReleaseUrl(apkUrl)
+
     companion object {
         private val json = Json { ignoreUnknownKeys = true }
         private val sha256Pattern = Regex("^[0-9a-fA-F]{64}$")
         private val loopbackHosts = setOf("127.0.0.1", "10.0.2.2", "localhost")
+        private val githubReleaseAssetPattern =
+            Regex("^https://github\\.com/([^/]+/[^/]+)/releases/download/([^/]+)/.+$")
 
         /**
          * Parses and validates an [AppUpdateManifest] JSON document.
@@ -45,6 +56,9 @@ data class AppUpdateManifest(
             require(sha256Pattern.matches(normalizedSha)) {
                 "Manifest sha256 must be a 64-character hex digest."
             }
+            val normalizedReleaseUrl = decoded.releaseUrl
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() && isAllowedUrl(it, allowLoopbackHttp) }
             return AppUpdateManifest(
                 versionCode = decoded.versionCode,
                 versionName = normalizedName,
@@ -52,7 +66,15 @@ data class AppUpdateManifest(
                 sha256 = normalizedSha,
                 releaseNotes = decoded.releaseNotes?.trim()?.takeIf { it.isNotEmpty() },
                 apkSizeBytes = decoded.apkSizeBytes?.takeIf { it > 0L },
+                releaseUrl = normalizedReleaseUrl,
             )
+        }
+
+        internal fun deriveGitHubReleaseUrl(apkUrl: String): String? {
+            val match = githubReleaseAssetPattern.matchEntire(apkUrl.trim()) ?: return null
+            val repo = match.groupValues[1]
+            val tag = match.groupValues[2]
+            return "https://github.com/$repo/releases/tag/$tag"
         }
 
         internal fun isAllowedUrl(url: String, allowLoopbackHttp: Boolean): Boolean {

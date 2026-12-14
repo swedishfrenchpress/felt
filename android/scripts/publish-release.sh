@@ -68,8 +68,9 @@ else
 fi
 SIZE_BYTES="$(wc -c < "$OUT_DIR/$APK_NAME" | tr -d ' ')"
 APK_URL="https://github.com/${REPO}/releases/download/${TAG}/${APK_NAME}"
+RELEASE_URL="https://github.com/${REPO}/releases/tag/${TAG}"
 
-python3 - "$VERSION_CODE" "$VERSION_NAME" "$APK_URL" "$SHA256" "$NOTES" "$SIZE_BYTES" "$OUT_DIR/android-update.json" <<'PY'
+python3 - "$VERSION_CODE" "$VERSION_NAME" "$APK_URL" "$SHA256" "$NOTES" "$SIZE_BYTES" "$RELEASE_URL" "$OUT_DIR/android-update.json" <<'PY'
 import json, sys
 
 version_code = int(sys.argv[1])
@@ -78,7 +79,8 @@ apk_url = sys.argv[3]
 sha256 = sys.argv[4]
 notes = sys.argv[5].strip() or None
 size_bytes = int(sys.argv[6])
-output_path = sys.argv[7]
+release_url = sys.argv[7]
+output_path = sys.argv[8]
 
 manifest = {
     "versionCode": version_code,
@@ -86,6 +88,7 @@ manifest = {
     "apkUrl": apk_url,
     "sha256": sha256,
     "apkSizeBytes": size_bytes,
+    "releaseUrl": release_url,
 }
 if notes is not None:
     manifest["releaseNotes"] = notes
