@@ -89,8 +89,9 @@ is shown with recordings from the app. No build step.
   it is; its pictures change, as in the app. Every grid of cells is drawn as
   buds, a cell lit as found opens into a pink bloom, a connector that lights
   is a stem's green, the wallet's f and the felt mark are pink, the icon's
-  grid is buds with its f in pink, and the experimental notice keeps its
-  words without the white band. On the home page only,
+  grid is buds with its f in pink, and the experimental notice band turns
+  tulip pink (`#e0568b`) with dark ink (matching `<meta name="theme-color">`).
+  On the home page only,
   `media/tulip-field.mp4` plays as a field behind the page under the title,
   positioned out of flow so switching themes never shifts the layout.
   - Cells drawn as HTML elements get their shape from a mask in `styles.css`.
