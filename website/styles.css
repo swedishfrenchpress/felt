@@ -1278,9 +1278,9 @@ html.tulip .exp-intro .lede {
   text-shadow: 0 1px 14px rgba(0, 0, 0, 0.65);
 }
 
-/* The experimental notice keeps its words without the white band. */
-html.tulip .top .notice { background: transparent; color: rgba(245, 245, 247, 0.74); }
-html.tulip .top .notice strong { color: var(--ink); }
+/* The experimental notice band switches to the tulip's pink with dark ink. */
+html.tulip .top .notice { background: var(--petal); color: rgba(0, 0, 0, 0.78); }
+html.tulip .top .notice strong { color: #000; }
 
 /* The icon's tulip face: the grid as buds, the f in the tulip's pink. And the
    headline's asterisk is the same pink, where the page's own is red. */

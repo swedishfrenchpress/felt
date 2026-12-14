@@ -153,8 +153,8 @@
     cells.forEach(shape);
     follow();
     if (on) play(); else if (video) video.pause();
-    // The browser's own bar follows the top of the page: white for the notice's band, black without it.
-    if (themeColor) themeColor.setAttribute("content", on ? "#000000" : themeColorOff);
+    // The browser's own bar follows the top of the page: white for the default notice band, tulip pink in the Tulip theme.
+    if (themeColor) themeColor.setAttribute("content", on ? "#e0568b" : themeColorOff);
     // Drawings outside SVG (the felt mark's canvas) repaint on this.
     document.dispatchEvent(new Event("felttheme"));
   }
