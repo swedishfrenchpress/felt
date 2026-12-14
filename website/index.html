@@ -30,7 +30,7 @@
 <link rel="icon" href="img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="img/icon.png">
 <link rel="preload" href="fonts/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="styles.css?v=91">
+<link rel="stylesheet" href="styles.css?v=95">
 <script>
   // How the vault works has its own page now, and so has the vault's four-step
   // story. Links to their old places on this page (#how, #nerd, the parts of
@@ -56,7 +56,6 @@
     m.setAttribute("data-off", m.getAttribute("content"));
     m.setAttribute("content", "#000000");
   })(document.querySelector('meta[name="theme-color"]'));
-  if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) document.documentElement.classList.add("masthead");
 </script>
 </head>
 <body>
@@ -68,34 +67,35 @@
 <header class="top" id="top">
   <p class="notice"><strong>Experimental.</strong> A wallet for nerds, not recommended for secure storage.</p>
   <div class="wrap bar">
-    <nav class="side" aria-label="Sections">
-      <a href="#experiments">Experiments</a>
+    <nav class="side" aria-label="Source">
+      <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
     </nav>
     <a class="home" href="#" aria-label="felt, back to the top"><svg class="icon" viewBox="0 0 1024 1024" aria-hidden="true" focusable="false"><use href="#felt-icon"/></svg></a>
     <nav class="side end" aria-label="More">
-      <a href="https://github.com/swedishfrenchpress/felt">GitHub</a>
       <a href="/donate">Donate</a>
     </nav>
   </div>
 </header>
 
-<!-- The masthead: the icon large at the top of the page. As you scroll it
-     shrinks up into the middle of the bar, and the bar's own icon takes over. -->
-<div class="mast" aria-hidden="true">
-  <svg class="icon" viewBox="0 0 1024 1024" focusable="false"><use href="#felt-icon"/></svg>
-</div>
-
 <main>
 
-  <section class="wrap hero">
-    <h1>An <span class="noted">experimental<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg></span><br>bitcoin wallet.</h1>
-    <p class="lede">felt is a self-custodial bitcoin wallet for&nbsp;nerds.</p>
-    <div class="cta" id="get">
-      <div class="buttons">
-        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
-        <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
-        <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
+  <section class="wrap hero hero-split">
+    <div class="hero-copy">
+      <h1>An <span class="noted">experimental<svg class="loop" viewBox="0 0 580 100" preserveAspectRatio="none" aria-hidden="true" focusable="false"><path pathLength="1" d="M74 13C196 -1 436 -1 532 12c52 8 58 58 10 72C442 104 150 104 50 87 2 78-4 32 40 19 80 8 132 4 188 4"/></svg><svg class="asterisk" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path pathLength="1" d="M16.4 4.2c-.3 3.1-.2 6.4-.6 9.6-.3 3.4-.4 7-.9 10.6-.2 1.6-.3 3.1-.4 4.4"/><path pathLength="1" d="M5.2 10.4c3.3 1.4 6.5 3.4 10 5.1 3.3 1.6 6.9 3.6 10.9 5.6"/><path pathLength="1" d="M26.4 8.9c-3.1 2.3-6.4 4.4-9.8 6.9-3.4 2.4-6.9 5-10.7 7.6"/></svg></span><br>bitcoin wallet.</h1>
+      <p class="lede">A self-custodial wallet for Bitcoin nerds, developers, and tinkerers testing new ideas on a real&nbsp;phone.</p>
+      <div class="cta" id="get">
+        <div class="buttons">
+          <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
+          <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
+        </div>
       </div>
+      <p class="hero-bdk">Powered by <a href="https://bitcoindevkit.org">Bitcoin Dev Kit</a>.</p>
+    </div>
+
+    <div class="home-screen">
+      <video id="home-demo-video" muted loop playsinline preload="metadata" width="604" height="1314" poster="media/home-demo.jpg" aria-label="felt onboarding, receiving an on-chain transaction, confirming it, opening the Quantum vault disclaimer, and depositing bitcoin into the vault.">
+        <source src="media/home-demo.mp4" type="video/mp4">
+      </video>
     </div>
 
     <!-- The Tulip theme's film: archive footage of a tulip field under the
@@ -157,10 +157,6 @@
           <span class="exp-feature-go">Read how it works</span>
         </a>
       </div>
-
-      <div class="wrap exp-end">
-        <button type="button" class="exp-close" aria-controls="vault-body" aria-label="Close the quantum vault"><span class="x-cells" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span></button>
-      </div>
     </div>
     </div>
 
@@ -180,7 +176,6 @@
     <h2>Made for trying things.<br>Try it with a little.</h2>
     <div class="cta">
       <div class="buttons">
-        <a class="btn" href="https://github.com/swedishfrenchpress/felt"><svg class="gh" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/></svg>Get it on GitHub</a>
         <a class="btn" href="https://testflight.apple.com/join/4KSKmFhw" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701"/></svg>TestFlight</a>
         <a class="btn" href="https://github.com/swedishfrenchpress/felt/releases/latest" target="_blank" rel="noopener noreferrer"><svg class="gh" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M18.4395 5.5586c-.675 1.1664-1.352 2.3318-2.0274 3.498-.0366-.0155-.0742-.0286-.1113-.043-1.8249-.6957-3.484-.8-4.42-.787-1.8551.0185-3.3544.4643-4.2597.8203-.084.0338-.1675.0697-.2501.1074L5.3477 5.5586a.4087.4087 0 00-.5586-.1504.4087.4087 0 00-.1504.5586l1.9649 3.3965C3.5505 11.1438 1.3005 14.3657 1 18.1875h22c-.3005-3.8218-2.5505-7.0437-5.6036-8.8242l1.9649-3.3965a.4087.4087 0 00-.1504-.5586.4087.4087 0 00-.5586.1504zM7.0996 13.3203a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141zm9.8008 0a.9143.9143 0 01.9141.9141.9143.9143 0 01-.9141.9141.9143.9143 0 01-.9141-.9141.9143.9143 0 01.9141-.9141Z"/></svg>Android APK</a>
       </div>
@@ -688,6 +683,38 @@
     io.observe(cv);
     if (window.ResizeObserver) new ResizeObserver(layout).observe(box); else { window.addEventListener("resize", layout); layout(); }
     document.addEventListener("felttheme", function () { paint(performance.now()); });
+  })();
+
+  // The home walkthrough video plays while on screen and pauses off screen.
+  // With Reduce Motion it stays on its poster frame, including live toggles.
+  (function () {
+    var v = document.getElementById("home-demo-video");
+    if (!v) return;
+    var still = window.matchMedia("(prefers-reduced-motion: reduce)");
+    var onScreen = false;
+    function sync() {
+      if (still.matches) {
+        v.pause();
+        return;
+      }
+      if (onScreen && !document.hidden) {
+        var p = v.play();
+        if (p && p.catch) p.catch(function () {});
+      } else {
+        v.pause();
+      }
+    }
+    document.addEventListener("visibilitychange", sync);
+    if (still.addEventListener) still.addEventListener("change", sync);
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) {
+        onScreen = es[0].isIntersecting;
+        sync();
+      }, { threshold: 0.2 }).observe(v);
+    } else {
+      onScreen = true;
+      sync();
+    }
   })();
 
 </script>
