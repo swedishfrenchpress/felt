@@ -378,6 +378,11 @@ final class VaultManager: ObservableObject {
             )
         }
 
+        if coin.spentBy == nil, !isSearching, !isSending,
+           Self.clearInvalidSavedFee(in: &record, vault: vault, coin: coin, network: network) {
+            try? save(record, mnemonic: mnemonic, network: network)
+        }
+
         if !includeOnboarding, record.fee == nil, coin.spentBy == nil {
             if feeEstimate == nil {
                 // The first estimate is waited for, so the screen opens with it.
@@ -733,7 +738,7 @@ final class VaultManager: ObservableObject {
               wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled,
               coin.spentBy == nil, coin.isConfirmed else { return }
         let last = LastReport()
-        let priorElapsed = record.elapsedBeforePause ?? 0
+        var priorElapsed = record.elapsedBeforePause ?? 0
         var pausedForThermal = false
         var checkpointBgTask: UIBackgroundTaskIdentifier = .invalid
         defer {
@@ -744,6 +749,10 @@ final class VaultManager: ObservableObject {
         }
         do {
             let funding = try VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount)
+            if Self.clearInvalidSavedFee(in: &record, vault: vault, coin: coin, network: network) {
+                try? save(record, mnemonic: mnemonic, network: network)
+            }
+            priorElapsed = record.elapsedBeforePause ?? 0
             // Where it pays and what it pays in fees are decided once and
             // kept. Asking the engine again with the same answers gives the
             // same spend, byte for byte, so a search that was paused can be
@@ -751,19 +760,24 @@ final class VaultManager: ObservableObject {
             if record.destination == nil || record.fee == nil {
                 let rates = try await ratesForMovingBack(from: wallet, network: network)
                 guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
-                let previewAddress = try await wallet.engine.receiveAddress().address
-                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
-                let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
-                guard let previewFee = Self.feeSats(
-                    rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(previewSize)
-                ) else {
-                    throw WalletError.feesUnavailable
+                let destination: String
+                if let existing = record.destination {
+                    destination = existing
+                } else {
+                    let previewAddress = try await wallet.engine.receiveAddress().address
+                    guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
+                    let previewSize = try vault.spendVirtualSize(to: .address(previewAddress))
+                    guard let previewFee = Self.feeSats(
+                        rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(previewSize)
+                    ) else {
+                        throw WalletError.feesUnavailable
+                    }
+                    // Check spendability before reserving a dedicated address so a
+                    // refused request (e.g. fee >= amount) never consumes one.
+                    try vault.requireSpendable(funding: funding, to: .address(previewAddress), fee: previewFee)
+                    destination = try await wallet.reserveVaultReceiveAddress().address
+                    guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
                 }
-                // Check spendability before reserving a dedicated address so a
-                // refused request (e.g. fee >= amount) never consumes one.
-                try vault.requireSpendable(funding: funding, to: .address(previewAddress), fee: previewFee)
-                let destination = try await wallet.reserveVaultReceiveAddress().address
-                guard wallet.mnemonic == mnemonic, wallet.network == network, !Task.isCancelled else { return }
                 let size = try vault.spendVirtualSize(to: .address(destination))
                 guard let fee = Self.feeSats(
                     rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size)
@@ -1058,6 +1072,67 @@ final class VaultManager: ObservableObject {
               let size = try? vault.spendVirtualSize(to: .address(destination)) else { return nil }
         moveInFee = nextMoveInFee
         return Self.feeSats(rate: rates.fast, floor: Self.minimumFeeRate, virtualSize: Double(size))
+    }
+
+    /// Drops a saved move-back fee before any spend exists when the vault
+    /// engine refuses it (for example an early build saved a fee as large as
+    /// the coin before checking spendability), or when a Signet record with no
+    /// search progress carries a fee above Signet's rate ceiling.
+    ///
+    /// Never modifies a record that already holds a built spend (`spendHex`)
+    /// or a paused search whose fee is still spendable.
+    @discardableResult
+    private static func clearInvalidSavedFee(
+        in record: inout Record,
+        vault: Vault,
+        coin: ScriptCoin,
+        network: BitcoinNetwork
+    ) -> Bool {
+        guard coin.spentBy == nil, record.spendHex == nil,
+              let fee = record.fee,
+              let funding = try? VaultFunding(txid: coin.txid, vout: coin.vout, amount: coin.amount) else {
+            return false
+        }
+        guard let destination = record.destination else {
+            record.fee = nil
+            record.checkpoint = nil
+            record.elapsedBeforePause = nil
+            return true
+        }
+
+        do {
+            try vault.requireSpendable(funding: funding, to: .address(destination), fee: fee)
+        } catch VaultError.addressNotUnderstood,
+                VaultError.addressOnAnotherNetwork,
+                VaultError.destinationNotStandard,
+                VaultError.destinationIsTheVault {
+            record.destination = nil
+            record.fee = nil
+            record.checkpoint = nil
+            record.elapsedBeforePause = nil
+            return true
+        } catch {
+            record.fee = nil
+            record.checkpoint = nil
+            record.elapsedBeforePause = nil
+            return true
+        }
+
+        if network == .signet,
+           (record.checkpoint?.tries ?? 0) == 0,
+           let size = try? vault.spendVirtualSize(to: .address(destination)),
+           let ceilingFee = Self.feeSats(
+               rate: FeeRates.signetCeilingSatPerVb,
+               floor: Self.minimumFeeRate,
+               virtualSize: Double(size)
+           ),
+           fee > ceilingFee {
+            record.fee = nil
+            record.elapsedBeforePause = nil
+            return true
+        }
+
+        return false
     }
 
     /// Computes an integer satoshi fee from a sat/vB rate and virtual size,

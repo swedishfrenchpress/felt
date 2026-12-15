@@ -161,8 +161,8 @@ The website's "How the vault works" explains all of this, and its Nerd mode
 goes through the lock in Espresso's own terms, with a link to the source beside
 each part.
 
-The interface comes from the [Cashu Me](https://github.com/cashubtc/wallet)
-native wallet, which felt is a fork of.
+felt began as a fork of the [Cashu Me](https://github.com/cashubtc/wallet)
+native wallet and has since become its own app; see `NOTICE` for the credit.
 
 The product description, including the wallet rules both platforms follow, is
 in [`docs/product/PRODUCT.md`](docs/product/PRODUCT.md).
