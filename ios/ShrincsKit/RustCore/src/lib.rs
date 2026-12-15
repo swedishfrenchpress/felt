@@ -328,17 +328,35 @@ fn facts(wallet: &Wallet) -> Vec<Facts> {
         .collect()
 }
 
+/// The balance as the app counts it: confirmed coins and our own unconfirmed
+/// change; a payment on its way in counts from its first block. BDK's own
+/// "trusted pending" only trusts change on a separate change keychain, and
+/// this wallet has one address for everything, so change is counted here by
+/// whether the transaction that made it spent our coins.
+fn spendable(wallet: &Wallet) -> u64 {
+    let confirmed = wallet.balance().confirmed.to_sat();
+    let change: u64 = wallet
+        .list_unspent()
+        .filter(|o| !o.chain_position.is_confirmed())
+        .filter(|o| {
+            wallet
+                .get_tx(o.outpoint.txid)
+                .map(|tx| wallet.sent_and_received(&tx.tx_node.tx).0 > Amount::ZERO)
+                .unwrap_or(false)
+        })
+        .map(|o| o.txout.value.to_sat())
+        .sum();
+    confirmed + change
+}
+
 fn sync_answer(account: &Account, server: &str) -> Result<Value, String> {
     let keys = account.keys()?;
     let mut wallet = wallet(&keys)?;
     sync(&mut wallet, &client(server))?;
-    let balance = wallet.balance();
     let store = account.store()?;
     Ok(json!({
         "address": address(&wallet),
-        // As the app counts it: confirmed coins and our own unconfirmed
-        // change; a payment on its way in counts from its first block.
-        "balance": (balance.confirmed + balance.trusted_pending).to_sat(),
+        "balance": spendable(&wallet),
         "transactions": facts(&wallet),
         "signing": signing_state(&keys, &store)?,
     }))
