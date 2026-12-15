@@ -508,8 +508,8 @@ SHRINCSnet is offered in debug builds only, on a phone too. It is a custom
 signet run by a third party, with post-quantum soft-fork proposals live (P2MR
 outputs checked with SHRINCS signatures). Its consensus code is unreviewed and
 the chain may be reset, so a release build never offers it, and a wallet left
-on it opens on Bitcoin there. It shares Signet's first block, address spelling
-and keys, but has its own store, its own server
+on it opens on Bitcoin there. It shares Signet's first block and address
+spelling, but has its own store, its own server
 (`https://mempool.shrincsnet.com/api`, with no backup) and its own explorer.
 That server is the only one: the Server row is hidden in Settings, and a
 server saved for SHRINCSnet is never used, because a Signet server shares its
@@ -520,38 +520,47 @@ how long a payment usually waits, and when it is late. SHRINCSnet's explorer
 refuses every broadcast with a bare node error, even for transactions its node
 accepts, so felt hands transactions to the network's MCP server
 (`https://mcp.shrincsnet.com/mcp`, its `broadcast_transaction` tool) instead.
+felt's vault is not offered on it: SHRINCSnet's coins are locked by SHRINCS
+instead (below). Fees come from the server's `/v1/fees/precise`, since it has
+no `/fee-estimates`, under Signet's fee ceiling.
 
-**Quantum account (SHRINCSnet only, exploratory).** In the vault's place on
-the home screen, SHRINCSnet shows a quantum account: one Pay-to-Merkle-Root
-address (`tb1z`) with two leaves, a SHRINCS key (leaf version 0xc2) and a
-P-521 key (0xc4), the Delving design. Move in opens Send with that address, an
-ordinary payment from the wallet. Move back sends everything to the wallet's
-receive address, signed through the SHRINCS leaf. The screen shows the
-balance, the address (tap to copy), how the next signature will be made, how
-many compact signatures are left, and the account's payments; after a send it
-names the signature's kind and size and links to the explorer.
+**SHRINCS on SHRINCSnet (exploratory).** On SHRINCSnet the wallet's coins
+are locked by SHRINCS. Its one address is a Pay-to-Merkle-Root address
+(`tb1z`) with two leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key
+(0xc4), the Delving design, and Receive, the faucet, Send, Home and History
+use it like any wallet's address. Payments are ordinary payments: "Bitcoin
+received" and "Bitcoin sent", with no separate account or balance. felt signs
+every spend through the SHRINCS leaf.
+- The receipt names SHRINCS in one row: "Signed with: SHRINCS" on a payment
+  out, "Locked by: SHRINCS" on a payment in. The rest sits behind Details for
+  nerds, the vault's switch and setting: the lock (the address type and its
+  two leaves, and that the P-521 leaf stays spendable until SHRINCSnet's
+  Tripwire turns it off), the signature (compact or stateless, its size, which
+  of the 65 compact signatures it used and how many are left), its footprint
+  beside an ordinary Taproot payment with the same inputs and outputs, and
+  links to the explorer, the draft BIP 363, the Delving design and SHRINCSnet.
+- The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
+  new-address button stays off. A review plans each fee speed without
+  signing; only the payment sent is signed, so a review spends no counter.
+  Payments still on their way in are not spent, as in every felt wallet.
 - The keys come from the wallet's words through HKDF-SHA256 (salt
   `felt shrincsnet account v1`, info `shrincs` for 48 bytes and `p521` for
-  32), so the words bring the account back.
+  32), so the words bring the coins back.
 - The SHRINCS key's counter of compact (stateful) signatures, 65 in all, lives
   in Application Support's `shrincs-state`, kept out of backups, and is
   written before each signature. It is started only when the app makes new
   words. Words restored or entered from elsewhere may have signed on another
   phone, so their key signs statelessly (5,777 bytes), as SHRINCS requires.
-- Payments between the wallet and the account are the wallet's own bitcoin
-  moving, as vault moves are: Home, History and the receipt call them
-  "Moving into quantum", "Moved out of quantum" and so on (short enough for a
-  row, as the vault's are), with the vault's lock marks, never green, and a move back plays no
-  received beat or notification. The receipt names the account (To or From).
+- Ordinary coins a wallet got on SHRINCSnet before this (to `tb1q`
+  addresses) are not shown or spent.
 - The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
   (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
-  app builds.
-felt's vault is not offered on it: SHRINCSnet is for SHRINCS locks, which felt
-does not build yet. Fees come from the server's `/v1/fees/precise`, since it
-has no `/fee-estimates`, under Signet's fee ceiling. The choice is
-remembered across launches. Each network has its own store and its own server
-setting; the seed is the same on all of them. An address for another network
-is always rejected.
+  app builds. On SHRINCSnet, `WalletEngine` hands every call to it in BDK's
+  place.
+
+The network choice is remembered across launches. Each network has its own
+store and its own server setting; the seed is the same on all of them. An
+address for another network is always rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 

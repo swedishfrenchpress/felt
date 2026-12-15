@@ -21,7 +21,6 @@ struct MainWalletView: View {
     /// False while a pushed page (Settings, History, receipt) hides the wallet.
     @State private var isRootOnScreen = false
     @ObservedObject private var vault = VaultManager.shared
-    @ObservedObject private var quantum = QuantumAccountManager.shared
     @State private var topInsetHeight: CGFloat = 0
 
     private let recentRowCap = 5
@@ -126,10 +125,6 @@ struct MainWalletView: View {
             }
             .navigationDestination(isPresented: $navigationManager.showsVault) {
                 VaultScreen()
-                    .bareBackButton()
-            }
-            .navigationDestination(isPresented: $navigationManager.showsQuantumAccount) {
-                QuantumAccountScreen()
                     .bareBackButton()
             }
             .navigationDestination(item: $navigationManager.selectedTransaction) { transaction in
@@ -417,23 +412,6 @@ struct MainWalletView: View {
                 }
                 .padding(.top, 8)
                 .padding(.horizontal, 16)
-            }
-
-            // SHRINCSnet's own lock in the vault's place.
-            if walletManager.isRuntimeReady, walletManager.network == .shrincsnet {
-                VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader("Quantum")
-                    QuantumAccountRow(account: quantum) {
-                        HapticFeedback.selection()
-                        navigationManager.showsQuantumAccount = true
-                    }
-                }
-                .padding(.top, 8)
-                .padding(.horizontal, 16)
-                .task(id: walletManager.network) {
-                    quantum.attach(to: walletManager)
-                    await quantum.refresh()
-                }
             }
 
             if !walletManager.isRuntimeReady, let message = walletManager.errorMessage {

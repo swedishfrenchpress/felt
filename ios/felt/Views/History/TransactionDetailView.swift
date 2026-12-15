@@ -36,8 +36,8 @@ struct TransactionDetailView: View {
     }
 
     private var vaultMove: VaultMove? { vault.move(for: transaction) }
-    @ObservedObject private var quantum = QuantumAccountManager.shared
-    private var quantumMove: QuantumMove? { vaultMove == nil ? quantum.move(for: transaction) : nil }
+    /// What SHRINCS put into this payment, on SHRINCSnet.
+    private var shrincsDetails: ShrincsTransactionDetails? { walletManager.shrincs?.transactions[transaction.id] }
 
     var body: some View {
         let shown = transaction
@@ -64,7 +64,7 @@ struct TransactionDetailView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .accessibilityIdentifier("transaction-detail")
-        .screenTitle(shown.displayTitle(vaultMove: vaultMove, quantumMove: quantumMove))
+        .screenTitle(shown.displayTitle(vaultMove: vaultMove))
         .navigationBarTitleDisplayMode(.inline)
         .bareBackButton()
         .task(id: "espresso.\(shown.id).\(espressoNeedsLookUp)") {
@@ -118,14 +118,6 @@ struct TransactionDetailView: View {
             // Detail rows on canvas, led by Status + Date. Type is omitted:
             // the title names it.
             VStack(spacing: 0) {
-                // A move between the wallet and its own quantum account names
-                // the account, as a vault move names the vault.
-                if let quantumMove {
-                    PaymentMetadataRow(
-                        label: quantumMove == .into ? "To" : "From", value: "Quantum account",
-                        layout: .history, symbol: nil
-                    )
-                }
                 ForEach(Array(detailRows.enumerated()), id: \.offset) { _, row in
                     if let copyValue = row.copyValue {
                         copyRow(row.label, value: row.value, copyValue: copyValue)
@@ -133,10 +125,23 @@ struct TransactionDetailView: View {
                         PaymentMetadataRow(label: row.label, value: row.value, layout: .history)
                     }
                 }
+                // On SHRINCSnet, the one thing that sets a payment apart.
+                if let row = ShrincsReceipt.row(for: transaction, details: shrincsDetails) {
+                    PaymentMetadataRow(label: row.label, value: row.value, layout: .history)
+                        .accessibilityIdentifier("transaction-detail-shrincs")
+                }
                 explorerLink
             }
             // No inset of its own: the rows' column already lines their
             // labels and glyphs up with the block card's words above.
+
+            if let shrincsDetails {
+                NerdDetails {
+                    ShrincsNerdSections(
+                        transaction: transaction, details: shrincsDetails, signing: walletManager.shrincs?.signing
+                    )
+                }
+            }
 
             espressoSection
         }

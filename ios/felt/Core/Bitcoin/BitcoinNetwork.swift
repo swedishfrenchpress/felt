@@ -33,8 +33,8 @@ enum BitcoinNetwork: String, CaseIterable, Codable, Identifiable, Sendable {
         self == .signet || self == .shrincsnet
     }
 
-    /// Whether felt's vault is offered. SHRINCSnet is for SHRINCS locks, which
-    /// felt does not build yet, so it has no vault.
+    /// Whether felt's vault is offered. SHRINCSnet's coins are locked by
+    /// SHRINCS instead, so it has no vault.
     var hasVault: Bool {
         self != .shrincsnet
     }

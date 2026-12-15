@@ -78,13 +78,11 @@ extension WalletTransaction {
     /// The row and receipt title, for a payment that may be a vault move.
     /// One source, so a row, the receipt it opens and History's search read
     /// the same.
-    func displayTitle(vaultMove: VaultMove?, quantumMove: QuantumMove? = nil) -> String {
-        switch (vaultMove, quantumMove) {
-        case (.into?, _): status == .pending ? "Moving into vault" : "Moved into vault"
-        case (.outOf?, _): status == .pending ? "Moving out of vault" : "Moved out of vault"
-        case (nil, .into?): status == .pending ? "Moving into quantum" : "Moved into quantum"
-        case (nil, .outOf?): status == .pending ? "Moving out of quantum" : "Moved out of quantum"
-        case (nil, nil): displayTitle
+    func displayTitle(vaultMove: VaultMove?) -> String {
+        switch vaultMove {
+        case .into?: status == .pending ? "Moving into vault" : "Moved into vault"
+        case .outOf?: status == .pending ? "Moving out of vault" : "Moved out of vault"
+        case nil: displayTitle
         }
     }
 }

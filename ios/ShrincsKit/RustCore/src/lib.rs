@@ -1,8 +1,8 @@
-//! felt's quantum account on SHRINCSnet: one Pay-to-Merkle-Root address with
-//! two leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key (0xc4), as
-//! the Delving design has in mind. Coins are moved in with an ordinary
-//! payment and spent through the SHRINCS leaf. The core signs; Swift
-//! broadcasts, since SHRINCSnet's explorer does not take broadcasts.
+//! felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with two
+//! leaves, a SHRINCS key (leaf version 0xc2) and a P-521 key (0xc4), as the
+//! Delving design has in mind. Coins are received to it as to any address and
+//! spent through the SHRINCS leaf. The core plans, signs and reads the chain;
+//! Swift broadcasts, since SHRINCSnet's explorer does not take broadcasts.
 //!
 //! Swift talks to it through one C function that takes a JSON request and
 //! returns a JSON answer (`shrincs_call`), and one that frees the answer.
@@ -13,12 +13,13 @@
 //! without state signs on the stateless path, as SHRINCS requires of a key
 //! restored from a backup.
 
+use std::collections::BTreeSet;
 use std::ffi::{c_char, CStr, CString};
 use std::str::FromStr;
 
 use bdk_esplora::esplora_client::{self, BlockingClient};
 use bdk_esplora::EsploraExt;
-use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Network, Transaction};
+use bdk_wallet::bitcoin::{Address, Amount, FeeRate, Network, OutPoint, Psbt, Transaction};
 use bdk_wallet::chain::ChainPosition;
 use bdk_wallet::p2mr::{self, p521, MrLeafVersion};
 use bdk_wallet::shrincs::{
@@ -34,8 +35,9 @@ use serde_json::{json, Value};
 /// grows by about 16 bytes, to about 1,563 at the last. After that, every
 /// signature is stateless (5,777 bytes).
 const TREE_DEPTH: u8 = 64;
+const COMPACT_SIGNATURES: u64 = TREE_DEPTH as u64 + 1;
 
-/// What every request carries: the account's keys and where its state lives.
+/// What every request carries: the wallet's keys and where its state lives.
 #[derive(Deserialize)]
 struct Account {
     /// 48 bytes, hex: the seed of the SHRINCS key.
@@ -59,16 +61,17 @@ enum Request {
         #[serde(flatten)]
         account: Account,
     },
-    /// Balance, coins and payments, from the Esplora server.
+    /// Balance and every transaction, from the Esplora server, as facts the
+    /// app maps onto its own rows.
     Sync {
         #[serde(flatten)]
         account: Account,
         server: String,
     },
-    /// Build and sign a payment to `to` through the SHRINCS leaf. With `all`,
-    /// everything goes, less the fee. Signing spends a counter whether or not
-    /// the payment is ever broadcast.
-    Sign {
+    /// Builds, without signing, one payment to `to` for each fee rate: its
+    /// fee and size come from the size of the signatures the key will make.
+    /// Nothing is spent: signing is a separate step, for the one chosen.
+    Plan {
         #[serde(flatten)]
         account: Account,
         server: String,
@@ -76,19 +79,53 @@ enum Request {
         sats: Option<u64>,
         #[serde(default)]
         all: bool,
-        sat_per_vb: f64,
+        sat_per_vb: Vec<f64>,
+    },
+    /// Signs a planned payment through the SHRINCS leaf. A stateful signature
+    /// spends a counter whether or not the payment is ever broadcast.
+    SignPsbt {
+        #[serde(flatten)]
+        account: Account,
+        psbt: String,
     },
 }
 
+/// One output of a transaction, as the app reads it.
 #[derive(Serialize)]
-struct Payment {
+struct Output {
+    value: u64,
+    address: Option<String>,
+    ours: bool,
+}
+
+/// What a spend of the wallet's coins put on chain, read from its witness.
+#[derive(Serialize)]
+struct Spend {
+    /// "pqc" (0xc2, SHRINCS), "ecc" (0xc4, P-521), or "other".
+    leaf: &'static str,
+    /// The signature, with its sighash byte.
+    signature_bytes: usize,
+    /// "stateful" or "stateless", from the signature's size.
+    kind: &'static str,
+}
+
+#[derive(Serialize)]
+struct Facts {
     txid: String,
-    /// Sats into the account less sats out of it; negative for a spend.
-    net: i64,
+    /// Our coins it spends.
+    sent: u64,
+    /// What it pays to our address.
+    received: u64,
     fee: Option<u64>,
     height: Option<u32>,
-    /// Unix time: the block's for a confirmed payment, first seen otherwise.
-    time: Option<u64>,
+    /// Unix time of its block.
+    confirmed_at: Option<u64>,
+    /// Unix time it was first seen, while unconfirmed.
+    first_seen: Option<u64>,
+    outputs: Vec<Output>,
+    vsize: u64,
+    /// One entry per input that spent our coins.
+    spends: Vec<Spend>,
 }
 
 struct Keys {
@@ -139,26 +176,33 @@ fn address(wallet: &Wallet) -> String {
     wallet.peek_address(KeychainKind::External, 0).address.to_string()
 }
 
-fn client(server: &str) -> Result<BlockingClient, String> {
+fn client(server: &str) -> BlockingClient {
     esplora_client::Builder::new(server.trim_end_matches('/'))
         .timeout(20)
         .build_blocking()
-        .pipe(Ok)
 }
-
-trait Pipe: Sized {
-    fn pipe<T>(self, f: impl FnOnce(Self) -> T) -> T {
-        f(self)
-    }
-}
-impl<T> Pipe for T {}
 
 fn sync(wallet: &mut Wallet, client: &BlockingClient) -> Result<(), String> {
-    // One address: a gap of one is all there is to look at.
-    let update = client
-        .full_scan(wallet.start_full_scan(), 1, 2)
-        .map_err(|e| format!("server: {e}"))?;
-    wallet.apply_update(update).map_err(|e| e.to_string())
+    // SHRINCSnet's explorer now and then answers with a list of newest blocks
+    // that does not reach the blocks its own transactions name; the payments
+    // then read as unconfirmed. Seen on 2026-12-15. So when a payment the
+    // server places in a block does not land in one, it is asked once more.
+    for attempt in 0..2 {
+        // One address: a gap of one is all there is to look at.
+        let update = client
+            .full_scan(wallet.start_full_scan(), 1, 2)
+            .map_err(|e| format!("server: {e}"))?;
+        let anchored: BTreeSet<_> = update.tx_update.anchors.iter().map(|(_, txid)| *txid).collect();
+        wallet.apply_update(update).map_err(|e| e.to_string())?;
+        let landed = wallet
+            .transactions()
+            .filter(|t| t.chain_position.is_confirmed() && anchored.contains(&t.tx_node.txid))
+            .count();
+        if landed == anchored.len() || attempt == 1 {
+            break;
+        }
+    }
+    Ok(())
 }
 
 fn signing_state(keys: &Keys, store: &FileStateStore) -> Result<Value, String> {
@@ -166,24 +210,28 @@ fn signing_state(keys: &Keys, store: &FileStateStore) -> Result<Value, String> {
     let state = store
         .state(&keys.shrincs_public)
         .map_err(|e: FileStateStoreError| e.to_string())?;
-    let (kind, used, left) = match state {
-        None => ("stateless", None, 0u64),
-        Some(KeyState::Exhausted) => ("exhausted", None, 0),
-        Some(KeyState::Next(next)) => {
-            let total = u64::from(TREE_DEPTH) + 1;
-            match state.and_then(|s| s.usable_counter(structure)) {
-                Some(_) => ("stateful", Some(next), total.saturating_sub(next)),
-                None => ("exhausted", Some(next), 0),
-            }
-        }
+    let usable = state.and_then(|s| s.usable_counter(structure));
+    let (kind, used, left) = match (state, usable) {
+        (None, _) => ("stateless", None, 0u64),
+        (Some(KeyState::Exhausted), _) => ("exhausted", None, 0),
+        (Some(KeyState::Next(next)), Some(_)) => ("stateful", Some(next), COMPACT_SIGNATURES.saturating_sub(next)),
+        (Some(KeyState::Next(next)), None) => ("exhausted", Some(next), 0),
     };
-    let next_size = structure.signature_size(state.and_then(|s| s.usable_counter(structure)));
     Ok(json!({
         "kind": kind,
         "used": used,
         "stateful_left": left,
-        "next_signature_bytes": next_size,
+        "next_signature_bytes": structure.signature_size(usable),
     }))
+}
+
+fn next_counter(keys: &Keys, store: &FileStateStore) -> Option<u64> {
+    let structure = keys.shrincs_secret.structure();
+    store
+        .state(&keys.shrincs_public)
+        .ok()
+        .flatten()
+        .and_then(|s| s.usable_counter(structure))
 }
 
 fn describe(account: &Account) -> Result<Value, String> {
@@ -209,94 +257,193 @@ fn register(account: &Account) -> Result<Value, String> {
     Ok(json!({ "registered": registered, "signing": signing_state(&keys, &store)? }))
 }
 
-fn payments(wallet: &Wallet) -> Vec<Payment> {
-    let mut list: Vec<Payment> = wallet
+/// The leaf a P2MR input was spent through, and its signature, from the
+/// witness: the signature first, then the leaf's script, then the control
+/// block, whose first byte (less its low bit) is the leaf version.
+fn spend_of(witness: &bdk_wallet::bitcoin::Witness) -> Spend {
+    let items: Vec<&[u8]> = witness.iter().collect();
+    let leaf = match items.last().and_then(|c| c.first()) {
+        Some(b) if b & 0xfe == 0xc2 => "pqc",
+        Some(b) if b & 0xfe == 0xc4 => "ecc",
+        _ => "other",
+    };
+    let signature_bytes = items.first().map_or(0, |s| s.len());
+    // A stateless SHRINCS signature is 5,777 bytes, plus its sighash byte; a
+    // stateful one is at most 4,619.
+    let kind = if leaf == "pqc" && signature_bytes >= shrincs::STATELESS_SIGNATURE_SIZE {
+        "stateless"
+    } else if leaf == "pqc" {
+        "stateful"
+    } else {
+        "other"
+    };
+    Spend { leaf, signature_bytes, kind }
+}
+
+fn facts(wallet: &Wallet) -> Vec<Facts> {
+    let ours: BTreeSet<OutPoint> = wallet.list_output().map(|o| o.outpoint).collect();
+    wallet
         .transactions()
         .map(|entry| {
             let tx: &Transaction = &entry.tx_node.tx;
             let (sent, received) = wallet.sent_and_received(tx);
-            let (height, time) = match &entry.chain_position {
+            let (height, confirmed_at, first_seen) = match &entry.chain_position {
                 ChainPosition::Confirmed { anchor, .. } => {
-                    (Some(anchor.block_id.height), Some(anchor.confirmation_time))
+                    (Some(anchor.block_id.height), Some(anchor.confirmation_time), None)
                 }
                 ChainPosition::Unconfirmed { first_seen, last_seen, .. } => {
-                    (None, first_seen.or(*last_seen))
+                    (None, None, first_seen.or(*last_seen))
                 }
             };
-            Payment {
+            let outputs = tx
+                .output
+                .iter()
+                .map(|out| Output {
+                    value: out.value.to_sat(),
+                    address: Address::from_script(&out.script_pubkey, Network::Signet)
+                        .ok()
+                        .map(|a| a.to_string()),
+                    ours: wallet.is_mine(out.script_pubkey.clone()),
+                })
+                .collect();
+            let spends = tx
+                .input
+                .iter()
+                .filter(|input| ours.contains(&input.previous_output))
+                .map(|input| spend_of(&input.witness))
+                .collect();
+            Facts {
                 txid: entry.tx_node.txid.to_string(),
-                net: received.to_sat() as i64 - sent.to_sat() as i64,
+                sent: sent.to_sat(),
+                received: received.to_sat(),
                 fee: wallet.calculate_fee(tx).ok().map(Amount::to_sat),
                 height,
-                time,
+                confirmed_at,
+                first_seen,
+                outputs,
+                vsize: tx.vsize() as u64,
+                spends,
             }
         })
-        .collect();
-    // Waiting payments first, then newest block first.
-    list.sort_by_key(|p| std::cmp::Reverse(p.height.unwrap_or(u32::MAX)));
-    list
+        .collect()
 }
 
 fn sync_answer(account: &Account, server: &str) -> Result<Value, String> {
     let keys = account.keys()?;
     let mut wallet = wallet(&keys)?;
-    let client = client(server)?;
-    sync(&mut wallet, &client)?;
+    sync(&mut wallet, &client(server))?;
     let balance = wallet.balance();
     let store = account.store()?;
     Ok(json!({
         "address": address(&wallet),
-        "confirmed": balance.confirmed.to_sat(),
-        "pending": (balance.trusted_pending + balance.untrusted_pending).to_sat(),
-        "coins": wallet.list_unspent().count(),
-        "payments": payments(&wallet),
+        // As the app counts it: confirmed coins and our own unconfirmed
+        // change; a payment on its way in counts from its first block.
+        "balance": (balance.confirmed + balance.trusted_pending).to_sat(),
+        "transactions": facts(&wallet),
         "signing": signing_state(&keys, &store)?,
     }))
 }
 
-fn sign(
+fn plan(
     account: &Account,
     server: &str,
     to: &str,
     sats: Option<u64>,
     all: bool,
-    sat_per_vb: f64,
+    rates: &[f64],
 ) -> Result<Value, String> {
     let keys = account.keys()?;
     let mut wallet = wallet(&keys)?;
-    let client = client(server)?;
-    sync(&mut wallet, &client)?;
+    sync(&mut wallet, &client(server))?;
 
     let destination = Address::from_str(to)
         .map_err(|e| format!("address: {e}"))?
         .require_network(Network::Signet)
-        .map_err(|_| "This address is for another network".to_string())?;
-    if !(sat_per_vb.is_finite() && sat_per_vb >= 1.0 && sat_per_vb <= 5_000.0) {
-        return Err("fee rate out of range".into());
-    }
-    let fee_rate = FeeRate::from_sat_per_kwu((sat_per_vb * 250.0).ceil() as u64);
+        .map_err(|_| "wrong network".to_string())?;
+    let signer = ShrincsSigner::new(keys.shrincs_secret.clone(), account.store()?);
 
-    let mut signer = ShrincsSigner::new(keys.shrincs_secret.clone(), account.store()?);
+    // Payments still on their way in are left alone, as in every felt
+    // wallet: they could yet be replaced or dropped. Our own change is not.
+    let on_its_way: Vec<OutPoint> = wallet
+        .list_unspent()
+        .filter(|o| !o.chain_position.is_confirmed())
+        .filter(|o| {
+            wallet
+                .get_tx(o.outpoint.txid)
+                .map(|tx| wallet.sent_and_received(&tx.tx_node.tx).0 == Amount::ZERO)
+                .unwrap_or(true)
+        })
+        .map(|o| o.outpoint)
+        .collect();
     let inputs = wallet.list_unspent().count().max(1);
-    let signature_size = signer
-        .max_next_signature_size(inputs)
-        .map_err(|e| e.to_string())?;
+    let signature_size = signer.max_next_signature_size(inputs).map_err(|e| e.to_string())?;
 
-    let mut builder = wallet.build_tx();
-    builder.fee_rate(fee_rate).shrincs_signature_size(signature_size);
-    if all {
-        builder.drain_wallet().drain_to(destination.script_pubkey());
-    } else {
-        let sats = sats.ok_or("no amount")?;
-        builder.add_recipient(destination.script_pubkey(), Amount::from_sat(sats));
+    let mut plans = Vec::new();
+    for &rate in rates {
+        if !(rate.is_finite() && (0.1..=5_000.0).contains(&rate)) {
+            plans.push(json!({ "error": "fee rate out of range" }));
+            continue;
+        }
+        let fee_rate = FeeRate::from_sat_per_kwu((rate * 250.0).ceil() as u64);
+        let mut builder = wallet.build_tx();
+        builder
+            .fee_rate(fee_rate)
+            .shrincs_signature_size(signature_size)
+            .unspendable(on_its_way.clone());
+        if all {
+            builder.drain_wallet().drain_to(destination.script_pubkey());
+        } else if let Some(sats) = sats {
+            builder.add_recipient(destination.script_pubkey(), Amount::from_sat(sats));
+        } else {
+            return Err("no amount".into());
+        }
+        match builder.finish() {
+            Ok(psbt) => {
+                let fee = psbt.fee().map_err(|e| e.to_string())?.to_sat();
+                let to_spk = destination.script_pubkey();
+                let amount: u64 = psbt
+                    .unsigned_tx
+                    .output
+                    .iter()
+                    .filter(|o| o.script_pubkey == to_spk)
+                    .map(|o| o.value.to_sat())
+                    .sum();
+                plans.push(json!({
+                    "psbt": psbt.to_string(),
+                    "txid": psbt.unsigned_tx.compute_txid().to_string(),
+                    "fee": fee,
+                    "amount": if all { amount } else { sats.unwrap_or(amount) },
+                }));
+            }
+            Err(e) => {
+                let text = format!("{e:?}");
+                let error = if text.contains("InsufficientFunds") || text.contains("NoUtxosSelected") {
+                    "insufficient_funds"
+                } else if text.contains("Dust") {
+                    "dust"
+                } else {
+                    "failed"
+                };
+                plans.push(json!({ "error": error, "detail": text }));
+            }
+        }
     }
-    let mut psbt = builder.finish().map_err(|e| e.to_string())?;
+    Ok(json!({ "plans": plans }))
+}
+
+fn sign_psbt(account: &Account, psbt: &str) -> Result<Value, String> {
+    let keys = account.keys()?;
+    let wallet = wallet(&keys)?;
+    let mut psbt = Psbt::from_str(psbt).map_err(|e| format!("psbt: {e}"))?;
+    let store = account.store()?;
+    let first_counter = next_counter(&keys, &store);
 
     // Store, then sign: the signer records each counter before using it.
+    let mut signer = ShrincsSigner::new(keys.shrincs_secret.clone(), store);
     let signed = p2mr::sign_pqc(&mut psbt, &mut signer, None, None)
         .map_err(|e| format!("signing: {e:?}"))?;
     if signed.is_empty() {
-        return Err("no input of the payment is the account's".into());
+        return Err("no input of the payment is the wallet's".into());
     }
     let kinds: Vec<&str> = signed
         .iter()
@@ -306,12 +453,13 @@ fn sign(
             None => "other",
         })
         .collect();
-    let signature_bytes: usize = signed.iter().map(|s| s.size).sum();
+    let stateful = kinds.iter().filter(|k| **k == "stateful").count() as u64;
+    let counters: Vec<u64> = first_counter
+        .map(|first| (first..first + stateful).collect())
+        .unwrap_or_default();
+    let signature_bytes: Vec<usize> = signed.iter().map(|s| s.size).collect();
 
-    let finalized = wallet
-        .finalize_psbt(&mut psbt)
-        .map_err(|e| e.to_string())?;
-    if !finalized {
+    if !wallet.finalize_psbt(&mut psbt).map_err(|e| e.to_string())? {
         return Err("the payment could not be finalized".into());
     }
     // Check every input against the network's rules before it leaves.
@@ -324,16 +472,15 @@ fn sign(
     }
     let fee = psbt.fee().map_err(|e| e.to_string())?.to_sat();
     let tx = psbt.extract_tx().map_err(|e| e.to_string())?;
-    let txid = tx.compute_txid().to_string();
-    let vsize = tx.vsize();
     let store = account.store()?;
     Ok(json!({
-        "txid": txid,
+        "txid": tx.compute_txid().to_string(),
+        "hex": bdk_wallet::bitcoin::consensus::encode::serialize_hex(&tx),
         "fee": fee,
-        "vsize": vsize,
+        "vsize": tx.vsize(),
         "signatures": kinds,
         "signature_bytes": signature_bytes,
-        "hex": bdk_wallet::bitcoin::consensus::encode::serialize_hex(&tx),
+        "counters": counters,
         "signing": signing_state(&keys, &store)?,
     }))
 }
@@ -346,9 +493,10 @@ pub fn handle(request: &str) -> Value {
         Ok(Request::Describe { account }) => describe(&account),
         Ok(Request::Register { account }) => register(&account),
         Ok(Request::Sync { account, server }) => sync_answer(&account, &server),
-        Ok(Request::Sign { account, server, to, sats, all, sat_per_vb }) => {
-            sign(&account, &server, &to, sats, all, sat_per_vb)
+        Ok(Request::Plan { account, server, to, sats, all, sat_per_vb }) => {
+            plan(&account, &server, &to, sats, all, &sat_per_vb)
         }
+        Ok(Request::SignPsbt { account, psbt }) => sign_psbt(&account, &psbt),
     };
     match result {
         Ok(value) => json!({ "ok": value }),

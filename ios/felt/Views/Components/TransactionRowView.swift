@@ -19,8 +19,6 @@ struct TransactionRowView: View {
     @ObservedObject var priceService: PriceService = .shared
     /// Names a payment into or out of the wallet's vault as a vault move.
     @ObservedObject var vault: VaultManager = .shared
-    /// Names a payment into or out of the quantum account (SHRINCSnet) as a move.
-    @ObservedObject var quantum: QuantumAccountManager = .shared
     let onSelect: () -> Void
 
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -31,9 +29,7 @@ struct TransactionRowView: View {
 
     var body: some View {
         let move = vault.move(for: transaction)
-        let quantumMove = move == nil ? quantum.move(for: transaction) : nil
-        let title = transaction.displayTitle(vaultMove: move, quantumMove: quantumMove)
-        let isOwnMove = move != nil || quantumMove != nil
+        let title = transaction.displayTitle(vaultMove: move)
         let (relativeDate, shortRelativeDate) = Self.formatRelativeDates(transaction.date)
         // A payment not yet in a block says so where the time sits: the
         // grey amount alone read as money already settled.
@@ -53,10 +49,10 @@ struct TransactionRowView: View {
                 // timestamps use their short form, and finally the amount
                 // scales down to `FeltTextRole.rowScaleFloor`.
                 if typeSize.isAccessibilitySize {
-                    stackedRow(title, subtitleFull, subtitleShort, move: move, quantumMove: quantumMove)
+                    stackedRow(title, subtitleFull, subtitleShort, move: move)
                 } else {
                     HStack(spacing: LedgerRowMetrics.gap) {
-                        icon(move, quantumMove)
+                        icon(move)
 
                         VStack(alignment: .leading, spacing: 4) {
                             titleText(title, lineLimit: 1)
@@ -70,7 +66,7 @@ struct TransactionRowView: View {
 
                         TransactionAmountColumn(
                             transaction: transaction,
-                            isOwnMove: isOwnMove,
+                            isOwnMove: move != nil,
                             settings: settings,
                             priceService: priceService
                         )
@@ -84,15 +80,13 @@ struct TransactionRowView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .combine)
-        .accessibilityLabel(rowAccessibilityLabel(for: transaction, title: title, relativeDate: relativeDate, isOwnMove: isOwnMove))
+        .accessibilityLabel(rowAccessibilityLabel(for: transaction, title: title, relativeDate: relativeDate, isOwnMove: move != nil))
         .accessibilityHint(accessibilityHint)
     }
 
-    private func stackedRow(
-        _ title: String, _ subtitleFull: String, _ subtitleShort: String, move: VaultMove?, quantumMove: QuantumMove?
-    ) -> some View {
+    private func stackedRow(_ title: String, _ subtitleFull: String, _ subtitleShort: String, move: VaultMove?) -> some View {
         HStack(alignment: .top, spacing: LedgerRowMetrics.gap) {
-            icon(move, quantumMove)
+            icon(move)
                 .padding(.top, max(0, (bodyLineHeight - LedgerRowMetrics.iconSize) / 2))
             VStack(alignment: .leading, spacing: 4) {
                 titleText(title, lineLimit: 2)
@@ -100,7 +94,7 @@ struct TransactionRowView: View {
                 TransactionAmountColumn(
                     transaction: transaction,
                     isStacked: true,
-                    isOwnMove: move != nil || quantumMove != nil,
+                    isOwnMove: move != nil,
                     settings: settings,
                     priceService: priceService
                 )
@@ -110,12 +104,9 @@ struct TransactionRowView: View {
     }
 
     @ViewBuilder
-    private func icon(_ move: VaultMove?, _ quantumMove: QuantumMove?) -> some View {
+    private func icon(_ move: VaultMove?) -> some View {
         if let move {
             VaultMoveIcon(move: move)
-        } else if let quantumMove {
-            // The vault's move marks: a lock going in, an open one coming out.
-            LedgerRowIcon(glyph: quantumMove == .into ? .locked : .unlocked, tone: .quiet)
         } else {
             TransactionIcon(direction: transaction.type)
                 .frame(width: LedgerRowMetrics.iconSize, height: LedgerRowMetrics.iconSize)

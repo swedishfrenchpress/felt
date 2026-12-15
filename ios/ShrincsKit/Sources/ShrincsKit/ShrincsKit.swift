@@ -1,11 +1,11 @@
 import CShrincsCore
 import Foundation
 
-/// felt's quantum account on SHRINCSnet: one Pay-to-Merkle-Root address with a
+/// felt's wallet on SHRINCSnet: one Pay-to-Merkle-Root address with a
 /// SHRINCS leaf and a P-521 leaf, spent through the SHRINCS leaf.
 ///
-/// The account is its two key seeds and the directory where the SHRINCS
-/// signing counter lives. Every call blocks in Rust, so each runs off the
+/// It is its two key seeds and the directory where the SHRINCS signing
+/// counter lives. Every call blocks in Rust, so each runs off the
 /// caller's thread.
 public struct ShrincsAccount: Sendable {
     /// 48 bytes: the SHRINCS key's seed.
@@ -37,18 +37,24 @@ public struct ShrincsAccount: Sendable {
         try await call(["op": "register"])
     }
 
-    /// Balance, coins and payments, from the Esplora server.
-    public func sync(server: String) async throws -> ShrincsSnapshot {
+    /// Balance and every transaction, from the Esplora server.
+    public func sync(server: String) async throws -> ShrincsSync {
         try await call(["op": "sync", "server": server])
     }
 
-    /// Builds and signs a payment through the SHRINCS leaf. `sats` nil sends
-    /// everything, less the fee. A stateful signature spends a counter
-    /// whether or not the payment is ever broadcast.
-    public func sign(to address: String, sats: UInt64?, satPerVb: Double, server: String) async throws -> ShrincsSigned {
-        var request: [String: Any] = ["op": "sign", "server": server, "to": address, "sat_per_vb": satPerVb]
+    /// Builds, without signing, one payment for each fee rate. `sats` nil
+    /// sends everything, less the fee. Spends no counter.
+    public func plan(to address: String, sats: UInt64?, satPerVb: [Double], server: String) async throws -> [ShrincsPlan] {
+        var request: [String: Any] = ["op": "plan", "server": server, "to": address, "sat_per_vb": satPerVb]
         if let sats { request["sats"] = sats } else { request["all"] = true }
-        return try await call(request)
+        let answer: PlanAnswer = try await call(request)
+        return answer.plans
+    }
+
+    /// Signs a planned payment through the SHRINCS leaf. A stateful
+    /// signature spends a counter whether or not the payment is broadcast.
+    public func sign(psbt: String) async throws -> ShrincsSigned {
+        try await call(["op": "sign_psbt", "psbt": psbt])
     }
 
     private func call<Answer: Decodable>(_ fields: [String: Any]) async throws -> Answer {
@@ -93,6 +99,13 @@ public struct ShrincsSigning: Decodable, Equatable, Sendable {
     public let used: UInt64?
     public let statefulLeft: UInt64
     public let nextSignatureBytes: Int
+
+    public init(kind: Kind, used: UInt64?, statefulLeft: UInt64, nextSignatureBytes: Int) {
+        self.kind = kind
+        self.used = used
+        self.statefulLeft = statefulLeft
+        self.nextSignatureBytes = nextSignatureBytes
+    }
 }
 
 public struct ShrincsDescription: Decodable, Equatable, Sendable {
@@ -106,25 +119,61 @@ public struct ShrincsRegistration: Decodable, Equatable, Sendable {
     public let signing: ShrincsSigning
 }
 
-public struct ShrincsPayment: Decodable, Equatable, Sendable, Identifiable {
+/// One output of a transaction.
+public struct ShrincsOutput: Decodable, Equatable, Sendable {
+    public let value: UInt64
+    public let address: String?
+    public let ours: Bool
+}
+
+/// How one of the wallet's coins was spent, read from the witness.
+public struct ShrincsSpend: Codable, Equatable, Sendable {
+    /// "pqc" (the SHRINCS leaf, 0xc2), "ecc" (the P-521 leaf, 0xc4), or "other".
+    public let leaf: String
+    /// The signature, with its sighash byte.
+    public let signatureBytes: Int
+    /// "stateful" or "stateless".
+    public let kind: String
+
+    public init(leaf: String, signatureBytes: Int, kind: String) {
+        self.leaf = leaf
+        self.signatureBytes = signatureBytes
+        self.kind = kind
+    }
+}
+
+/// A transaction as the chain has it, for the app to map onto a row.
+public struct ShrincsFacts: Decodable, Equatable, Sendable, Identifiable {
     public let txid: String
-    /// Sats in less sats out: negative for a payment out of the account.
-    public let net: Int64
+    public let sent: UInt64
+    public let received: UInt64
     public let fee: UInt64?
     public let height: UInt32?
-    public let time: UInt64?
+    public let confirmedAt: UInt64?
+    public let firstSeen: UInt64?
+    public let outputs: [ShrincsOutput]
+    public let vsize: UInt64
+    /// One per input that spent the wallet's coins.
+    public let spends: [ShrincsSpend]
     public var id: String { txid }
 }
 
-public struct ShrincsSnapshot: Decodable, Equatable, Sendable {
+public struct ShrincsSync: Decodable, Equatable, Sendable {
     public let address: String
-    public let confirmed: UInt64
-    public let pending: UInt64
-    public let coins: Int
-    public let payments: [ShrincsPayment]
+    /// Confirmed coins and the wallet's own unconfirmed change.
+    public let balance: UInt64
+    public let transactions: [ShrincsFacts]
     public let signing: ShrincsSigning
+}
 
-    public var total: UInt64 { confirmed + pending }
+/// One payment built for one fee rate, not yet signed.
+public struct ShrincsPlan: Decodable, Equatable, Sendable {
+    public let psbt: String?
+    public let txid: String?
+    public let fee: UInt64?
+    public let amount: UInt64?
+    /// "insufficient_funds", "dust", "failed" or a rate problem.
+    public let error: String?
 }
 
 public struct ShrincsSigned: Decodable, Equatable, Sendable {
@@ -134,10 +183,16 @@ public struct ShrincsSigned: Decodable, Equatable, Sendable {
     public let vsize: UInt64
     /// One per input: "stateful" or "stateless".
     public let signatures: [String]
-    public let signatureBytes: Int
+    public let signatureBytes: [Int]
+    /// The compact signatures' counters, in input order; empty when stateless.
+    public let counters: [UInt64]
     public let signing: ShrincsSigning
 
     public var raw: Data { Data(hex: hex) }
+}
+
+private struct PlanAnswer: Decodable {
+    let plans: [ShrincsPlan]
 }
 
 private struct Envelope<Answer: Decodable>: Decodable {

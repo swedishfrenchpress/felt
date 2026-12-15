@@ -47,6 +47,9 @@ final class WalletManager: ObservableObject {
 
     /// What can be spent, in satoshis.
     @Published private(set) var balance: UInt64 = 0
+    /// On SHRINCSnet: the SHRINCS address, its signing counter, and what
+    /// SHRINCS put into each transaction, for receipts' details.
+    @Published private(set) var shrincs: ShrincsWalletDetails?
 
     /// Every transaction, newest first.
     @Published private(set) var transactions: [WalletTransaction] = []
@@ -450,12 +453,11 @@ final class WalletManager: ObservableObject {
         try keychainService.saveMnemonic(phrase)
         mnemonic = phrase
         OnboardingCompletionState.setCompleted(false, defaults: defaults)
-        QuantumAccountManager.shared.forget()
         if freshSeed {
             defaults.set(true, forKey: StorageKeys.createdDuringOnboarding)
-            // The words were made here and have signed nowhere: the quantum
-            // account's SHRINCS key may keep a counter on this phone.
-            await QuantumAccountManager.registerFreshWords(phrase)
+            // The words were made here and have signed nowhere: their SHRINCS
+            // key may keep a counter on this phone, for SHRINCSnet.
+            await ShrincsKeys.registerFreshWords(phrase)
         }
         try await openEngine(mnemonic: phrase, freshSeed: freshSeed)
         isRuntimeReady = true
@@ -499,7 +501,6 @@ final class WalletManager: ObservableObject {
         clearWalletDefaults()
         VaultManager.shared.clearAll()
         PaymentNotifier.shared.forgetAll()
-        QuantumAccountManager.shared.forget()
         mnemonic = nil
         if network.isSignet {
             network = .bitcoin
@@ -599,6 +600,7 @@ final class WalletManager: ObservableObject {
     private func resetPublishedWallet() {
         balance = 0
         transactions = []
+        shrincs = nil
         recentBlocks = []
         usualWaits = [:]
         waitRates = nil
@@ -747,6 +749,7 @@ final class WalletManager: ObservableObject {
 
         if balance != snapshot.balance { balance = snapshot.balance }
         if transactions != snapshot.transactions { transactions = snapshot.transactions }
+        if shrincs != snapshot.shrincs { shrincs = snapshot.shrincs }
         if !hasLoadedTransactions { hasLoadedTransactions = true }
 
         // A payment found coming in is told, and so is each one waited on
@@ -755,13 +758,11 @@ final class WalletManager: ObservableObject {
         // received beat, haptic or announcement, and its notification is the
         // vault's own.
         let vaultMoves = VaultManager.shared
-        // The same for coins coming back from the quantum account.
-        let quantumMoves = QuantumAccountManager.shared
         PaymentNotifier.shared.walletDidSync(
             previous: previous,
             transactions: snapshot.transactions,
             announcing: announcingArrivals && wasLoaded,
-            isOwnMove: { vaultMoves.isMove($0) || quantumMoves.isMove($0) }
+            isOwnMove: { vaultMoves.isMove($0) }
         )
 
         guard announcingArrivals, wasLoaded else { return }
@@ -769,7 +770,7 @@ final class WalletManager: ObservableObject {
         for transaction in snapshot.transactions
         where transaction.type == .incoming && transaction.status == .completed
             && previous[transaction.id]?.status != .completed
-            && !vaultMoves.isMove(transaction.id) && !quantumMoves.isMove(transaction.id) {
+            && !vaultMoves.isMove(transaction.id) {
             NotificationCenter.default.post(
                 name: .walletPaymentReceived,
                 object: nil,
@@ -1034,7 +1035,6 @@ final class WalletManager: ObservableObject {
               let mnemonic else { return }
         endWalletSession()
         VaultManager.shared.clearMemoryCache()
-        QuantumAccountManager.shared.forget()
         await engine.close()
         network = newNetwork
         settingsStore.network = newNetwork.rawValue
