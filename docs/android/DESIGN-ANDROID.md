@@ -27,7 +27,7 @@ like a port, make the Android-native choice instead.
 
 ### Color — monochrome inverted ink
 - **Custom zero-chroma scheme** (`LightInkColorScheme` / `DarkInkColorScheme`
-  in `ui/theme/Color.kt`, applied in `ui/theme/CashuTheme.kt`): white canvas +
+  in `ui/theme/Color.kt`, applied in `ui/theme/FeltTheme.kt`): white canvas +
   black ink in light mode, black canvas + white ink in dark mode — the brand
   identity shared with iOS ("inverted ink"). All neutrals are pure grays.
 - **No Material You dynamic color** (locked decision, 2026-07-09): the palette
@@ -37,11 +37,11 @@ like a port, make the Android-native choice instead.
   indicator, tonal surface-container tiers (gray ramp). Components stay stock
   Material — only the palette is branded.
 - **Semantic state hues stay fixed** (received green / pending orange / error
-  red via `CashuColors` + the `error` role) — chromatic color is reserved
+  red via `FeltColors` + the `error` role) — chromatic color is reserved
   exclusively for payment state.
-- **A caution in words is never red** (2026-12-04): the note under an amount,
-  the title of a note after detail rows and a mint's problem on Transfer take
-  `CashuColors.cautionText` through `noteColor`: the plain ink in light mode,
+- **A caution in words is never red** (2026-12-04): the note under an amount
+  and the title of a note after detail rows take
+  `FeltColors.cautionText` through `noteColor`: the plain ink in light mode,
   systemOrange (`#FF9F0A`) in dark. `onPendingContainer` (`#96500A`) keeps its
   other jobs, the caution glyphs, pending status values and filled notices.
 
@@ -64,7 +64,7 @@ like a port, make the Android-native choice instead.
   (0.710) and x-height (0.530) are within a thousandth of Roboto's, so
   Material's Roboto-tuned reading tracking transfers unchanged rather than
   needing a Geist-specific table. Measured, not assumed.
-- **`ui/theme/Type.kt` owns everything.** `CashuTheme.type.*` supplies twelve
+- **`ui/theme/Type.kt` owns everything.** `FeltTheme.type.*` supplies twelve
   app roles on top of the Material scale. `TextStyle.atSize(size, leading,
   trackingEm)` is the only sanctioned way to change a size — a bare
   `copy(fontSize = …)` orphans the line height, which is how the entry hero came
@@ -93,12 +93,12 @@ like a port, make the Android-native choice instead.
   component motion. New motion should use `spring(...)` specs (or motion-scheme
   tokens), not hand-tuned tweens. Choreography constants that are literal iOS
   copies (70ms stagger step, 1100ms waiting-pulse, 900ms spinner period) live
-  in `ui/theme/Motion.kt` (`CashuMotion`).
+  in `ui/theme/Motion.kt` (`FeltMotion`).
   *(2026-11-26: the two recipes that used to be typed at every call site are
   named there too. `quietSpec()` and `quietFade()` are the spring behind a
   value or label changing in place; `statusSwap()` is a sheet body giving way
   to the payment status screen. iOS holds the same roles in
-  `DesignSystem/CashuMotion.swift`.)*
+  `DesignSystem/FeltMotion.swift`.)*
 - **Shared motion primitives** (`ui/components/`): `SpinnerRing` (Canvas port
   of the iOS trimmed-arc payment spinner; reduce-motion falls back to
   `CircularProgressIndicator`), `IconSwap` (glyph replacement ≙ iOS
@@ -106,7 +106,7 @@ like a port, make the Android-native choice instead.
   `.symbolEffect(.bounce)`), `Modifier.materializeBlur()` (blur-to-sharp
   success materialize, API 31+ only), `AnimatedVisibilityScope.morphBlur()`
   (cross-fade mask — see below), `SkeletonValue` (redacted-style
-  fill-in for pending quote values, no shimmer). Reuse these instead of
+  fill-in for values still loading, no shimmer). Reuse these instead of
   re-deriving per screen.
 - **Cross-fade masking** (`morphBlur`, `Materialize.kt`, added 2026-08-06): a
   small blur riding **both** halves of an `AnimatedContent` swap, so the eye
@@ -117,18 +117,18 @@ like a port, make the Android-native choice instead.
   reduce-motion gated; below either, the plain cross-fade still carries the
   change. Rationale in `docs/product/DESIGN.md` §6.
 - **Navigation**: shared-axis X (slide + fade) for push/pop; fade-through for
-  tab switches (`CashuNavHost.kt`). Predictive back is enabled
+  tab switches (`FeltNavHost.kt`). Predictive back is enabled
   (`android:enableOnBackInvokedCallback`).
-- **Sheet dismissal**: payment flows, activity receipts, and mint/unit/currency
-  pickers use `CashuModalBottomSheet`. It retains the native Material sheet and
-  gestures, but uses a spatial spring for dismissal while Material3 applies an
-  effects spring to that translation. Sheet content keeps the normal motion
+- **Sheet dismissal**: the Send tab's address sheet, the currency and network
+  pickers, and the vault's and Settings' sheets use `FeltModalBottomSheet`. It
+  retains the native Material sheet and gestures, but uses a spatial spring
+  for dismissal while Material3 applies an effects spring to that translation. Sheet content keeps the normal motion
   scheme. `rememberSheetDismissAction` waits for a completed hide before a
   selection or navigation callback; repeated taps cannot dispatch twice and
-  interruption cancels the pending action. Receipt backdrop blur clears when
+  interruption cancels the pending action. Backdrop blur clears when
   dismissal starts and returns if the sheet settles open again.
-- **No hard cuts**: full-screen overlays (scanner, contactless) slide over the
-  shell (`CashuApp.kt`); the bottom bar animates away on push
+- **No hard cuts**: full-screen overlays (the scanner) slide over the
+  shell (`FeltApp.kt`); the bottom bar animates away on push
   (`WalletScaffold.kt`). The payment terminal's entrance splits by mount:
   processing/failure mounts fade + settle in as one unit
   (`PaymentStatusScreen.kt`'s root layer), while a terminal **mounted directly
@@ -139,12 +139,7 @@ like a port, make the Android-native choice instead.
   tappable from frame 1). The success check carries the one celebration beat;
   failures stay deliberately still; reduce-motion collapses the stage to a
   flat fade. **Every** completion routes through the shared
-  `PaymentStatusScreen` — including Receive Lightning (paid invoice) and a
-  fresh Cashu Request's first payment, which swap the sheet body to the
-  terminal with the standard `fadeIn(200)/fadeOut(150)` pair and keep an
-  explicit Done (both platforms; an older note claimed a ~1.8s auto-dismiss
-  carve-out that never shipped). A Cashu Request opened from *history* stays
-  inline/persistent — it's reusable and multi-payment.
+  `PaymentStatusScreen`, with an explicit Done.
 - **Touch responds physically**: CTAs and number-pad keys spring-scale on press
   (`Buttons.kt`, `NumberPad.kt`); text buttons dim to 0.6 while pressed
   (iOS `TextLinkButtonStyle`). The response is **asymmetric** — a spring carries
@@ -156,50 +151,8 @@ like a port, make the Android-native choice instead.
   *(2026-11-26, correction: number-pad keys do not scale. A key has no surface
   to compress, so it dims to 0.4 over 100 ms and returns the same way
   (`NumberPad.kt`). Only CTAs spring-scale.)*
-- Lists animate placement (`Modifier.animateItem()` — History, Home recent,
-  Mint discovery), reveals expand/shrink, page dots stretch into pills.
-- **Route swap (Transfer, 2026-09-30)**: *(the original recipe in this first
-  paragraph is retired; the dated notes after it describe what ships: no
-  avatars, no travel, an in-place morph.)* The arrow between the From and To
-  mints makes the two identities (avatar + name) travel to each other's slot on
-  `defaultSpatialSpec`; the balance lines belong to the slots and change in
-  place, and the arrow turns once and lands pointing down again. It is the one
-  place two elements exchange positions, so the travel is what says which mint
-  went where. A mint picked from the list has no old place to travel from and
-  fades in. Reduced motion cross-fades the identities where they sit.
-  Transfer rows use avatar rows instead of the pay screens' centered From/To
-  line (`MintTransferRouteBlock.kt`; see `docs/product/DESIGN.md`).
-  *(2026-10-01: each slot carries a `labelMedium` "From" / "To" caption that
-  stays with the slot, so the control is now the symmetric `SwapVert` and makes
-  a half turn on `slowEffectsSpec`, which is critically damped: the Expressive
-  spatial springs overshoot a half turn visibly. The identity rows keep the standard bounded
-  ripple. On Review, predictive back previews and then returns to the amount
-  face instead of closing the sheet, as UX_SPEC.md's two-face rule asks.)*
-  *(2026-10-01, retired: the swap no longer animates. The mints change places
-  instantly; the press morph and the tick are the feedback. The slots show
-  the mint's name and balance only, no avatar. iOS parity: DESIGN.md §6
-  animation 8.)*
-  *(2026-10-01, reinstated at the user's request: when a different mint
-  takes a slot, its name and balance line morph in place through
-  `AnimatedContent` keyed to the mint URL: `fadeIn(defaultEffectsSpec)
-  togetherWith fadeOut(fastEffectsSpec)`, unclipped, with a 4dp `morphBlur`
-  mask, so the outgoing mint blurs out as the incoming one comes into focus
-  (iOS `.blurReplace`). Nothing travels between the slots. Beside the press
-  morph, the `SwapVert` glyph makes a half turn on
-  `spring(DampingRatioNoBouncy, StiffnessLow)`, matched to iOS
-  `.smooth(duration: 0.4)`: the motion scheme's effects specs run faster and
-  its Expressive spatial specs overshoot a half turn visibly. Reduce motion
-  holds the glyph still; it and API 26–30 drop the blur and keep the fade.)*
-  *(2026-10-18: Transfer's status screen is no longer a third `TwoFaceScreen`
-  face. Like `UnifiedSendScreen`, it sits in an outer `AnimatedContent` over
-  the faces with the standard `fadeIn(200)/fadeOut(150)` pair and one content
-  key, so commit and Try Again fade instead of sliding. The review's quote
-  states and its button fade with the same pair. Later the same day the status
-  rows became the review's own (From, To, Network fee, Total): at success the
-  Total row leaves with `fadeOut(150) + shrinkVertically()` while the fee row
-  cross-fades, and a terminal that shows its rows while processing
-  (`showRowsDuringProcessing`) enters with the fade alone, without the 0.96
-  settle, so those rows land where the review's were.)*
+- Lists animate placement (`Modifier.animateItem()` — History, Home recent),
+  reveals expand/shrink, page dots stretch into pills.
 - **The Send tab** *(2026-12-10)*: the address-first Send of DESIGN.md §5 (The
   Send tab), in Compose. Its steps and their rules are `ui/send/SendFlow.kt`,
   walked by `SendFlowTest`; the page is `SendScreen.kt`. What is Android's own:
@@ -212,7 +165,7 @@ like a port, make the Android-native choice instead.
     fills that row, so the vault's short name stood apart from an
     address; both now stand in one place, and Android matches iOS.)*
   - The block shrinks into the mark by scale and offset in one graphics layer,
-    on `CashuMotion.markCarry()`: 0.3 s on the strong ease-out, iOS's own
+    on `FeltMotion.markCarry()`: 0.3 s on the strong ease-out, iOS's own
     curve, because it follows a read and must start at once. A spring from
     rest started with no speed, and the block hesitated before it moved. Back
     in the middle of it starts again from where the block stands. The words
@@ -264,7 +217,7 @@ like a port, make the Android-native choice instead.
   `docs/product/DESIGN.md` §6 and expressed here as motion-scheme springs
   (`motionScheme.defaultEffectsSpec/defaultSpatialSpec/fastEffectsSpec`), the
   gated `Modifier.materializeBlur()`, and `Modifier.riseIn` (70 ms
-  `CashuMotion.StaggerStepMs` stride). **Nothing defined under this exemption
+  `FeltMotion.StaggerStepMs` stride). **Nothing defined under this exemption
   may be reused inside the wallet proper.** Numbers stay quiet (the
   recovered-sats total keeps mono digits, no roll) and every onboarding
   animation is `rememberReducedMotion()`-gated to opacity-or-nothing. The
@@ -276,7 +229,7 @@ like a port, make the Android-native choice instead.
   by `AsciiFieldErosionTest`) — faint plain first, ₿ peaks last. Nothing
   translates and no edge travels; the only motion is the field's own drift and
   the bloom's release swirl — onboarding-owned,
-  hosted above the gate in `CashuApp` only so it survives the teardown it
+  hosted above the gate in `FeltApp` only so it survives the teardown it
   conceals, played once, never referenced by wallet code. The gate's own
   `transitionSpec` is untouched and plays unseen beneath it (plan 008 stays
   orthogonal); under Reduce Motion the curtain never mounts and the gate
@@ -293,9 +246,10 @@ like a port, make the Android-native choice instead.
   Motion — the iOS register is the step's own `.easeInOut(0.28)` transaction.
   Band mode survives in `AsciiFieldLayout` as math and tests only.
 - **Onboarding system back (2026-08-05):** `OnboardingScreen` registers a
-  `BackHandler` mirroring the on-screen back buttons exactly (seed reveal →
-  welcome, method chooser → welcome, seed entry → welcome, mint staging →
-  seed entry with the staged list cleared). Retreat-capable steps show an M3
+  `BackHandler` mirroring the on-screen back buttons exactly (the seed reveal
+  goes back to welcome, the seal step to the seed reveal, the method chooser
+  to welcome, seed entry to the method chooser, and a failed scan to word
+  entry). Retreat-capable steps show an M3
   `ArrowBack` icon button (`OnboardingBackButton`) above their header; steps
   with no back affordance keep the platform default. Closes the gap where
   system back exited the app from every onboarding step.
@@ -321,7 +275,7 @@ like a port, make the Android-native choice instead.
 - Bottom sheets (`ModalBottomSheet`) for choosers/pickers/inspectors; pushed
   destinations for flows. `NavigationBar` for tabs. Simple confirmations use
   `ActionConfirmationSheet`; destructive actions use a red primary button
-  with white text. Every sheet passes `scrimColor = CashuTheme.colors.sheetScrim`:
+  with white text. Every sheet passes `scrimColor = FeltTheme.colors.sheetScrim`:
   black at 20% in light, the amount iOS dims its sheets by, and Material's 32%
   in dark. `SheetScrimGuardTest` fails on a sheet that omits it.
 - **Notes after detail rows go through `DetailNotes`** (2026-12-04, iOS
@@ -329,12 +283,12 @@ like a port, make the Android-native choice instead.
   rows' column (`paymentDetailWidth`, or full width for
   `InspectorRowStyle.History`) and their `bodyMedium`, with no glyph, under one
   `CanvasDivider(leadingInset = 0.dp, trailingInset = 0.dp)`. Each note is one
-  TalkBack stop that says its tier first ("Caution. New mint. …") through a
+  TalkBack stop that says its tier first ("Caution.", then the note) through a
   polite live region; the group fades in and out with the motion scheme.
   `InlineNotice` stays the component for a note under a field or an amount.
   Rationale in `docs/product/DESIGN.md`, The Aligned-Note Rule.
 - **Laid out left to right, as its text reads** (2026-12-04, iOS parity):
-  `CashuTheme` provides `LocalLayoutDirection` as `AppLayoutDirection`, left to
+  `FeltTheme` provides `LocalLayoutDirection` as `AppLayoutDirection`, left to
   right while all of the app's text is English. Following an Arabic or Hebrew
   phone mirrored English sentences: values swapped sides with their labels and
   a note's closing period landed at the start of its line. iOS lays out an app
@@ -342,13 +296,13 @@ like a port, make the Android-native choice instead.
   into a right-to-left language, make it follow that language.
 - **A web address wraps at its dots and hyphens** (2026-12-04): Android's line
   breaker splits a long host wherever the line runs out
-  ("mint.northwind-industr" / "ies"). Notes after detail rows and stacked
+  ("northwind-industr" / "ies"). Notes after detail rows and stacked
   `InspectorRow` values draw through `withHostBreaks`, which adds a zero-width
   space before each dot and after each hyphen inside a host, and keep their
   plain text for TalkBack and tests with `plainTextSemantics`.
-- Text inputs go through `CashuTextField`. **One carve-out (2026-08-08):** the
+- Text inputs go through `FeltTextField`. **One carve-out (2026-08-08):** the
   seed-entry card in `SeedWordEntry.kt` uses a bare `BasicTextField`, because
-  `CashuTextField`'s job is to supply the container and here the *card is* the
+  `FeltTextField`'s job is to supply the container and here the *card is* the
   container — a second surface inside it would be a nested container.
 - The seed-entry ghost cards use **alpha and scale, never `Modifier.blur`**.
   Skia renders blur one level differently across hosts, so a statically blurred
@@ -378,38 +332,29 @@ double-buzz one gesture.
 
 ## 2. Feature parity map (iOS = feature reference)
 
-Screens and flows mirror iOS **functionally**: Home (balance, mint chip,
-Receive/Send, recent activity), History (search/filter/pull-to-refresh),
-Mints (+detail/discovery), Settings (+Backup, Lightning, Locked Ecash hub,
-Nostr, Privacy), unified Send, Receive (ecash/lightning/requests), scanner,
-contactless, onboarding. See git history for the parity passes.
+Screens and flows mirror iOS **functionally**: the Receive, Wallet and Send
+tabs; Home (balance, newest blocks, recent activity), History
+(search/filter/pull-to-refresh) and transaction detail, the quantum vault,
+Settings (+Theme, Backup & Restore, App Lock, Server, Network, Donate,
+Licenses), Send (address first, its block the scanner), Receive (address,
+Signet faucet), onboarding. See git history for the parity passes.
 
 ## 3. Ranked gap backlog (features, not design)
 
 1. **App Lock** — BiometricPrompt gate + `FLAG_SECURE` privacy scrim + Settings
-   toggle. Also unlocks auth-gating for the nsec reveal sheets.
+   toggle.
 2. **Cloud seed backup** — Auto Backup / Blockstore / Drive decision pending.
-3. **Cashu Request editing UI** — ✅ Mint / Amount / Unit inspector sub-sheets
-   shipped; quote-backed receive artifacts remain correctly read-only.
-4. **NFC tap-to-pay parity check** — verify `ContactlessPayView` against iOS
-   coordinator flow and restyle to the new charter.
-5. **Restore-over-units hardening** — loop restore across `mint.units` (do with
-   iOS together).
-6. **Home received-delta beat** — ✅ visual beat shipped (`BalanceDisplay`
+3. **Home received-delta beat** — ✅ visual beat shipped (`BalanceDisplay`
    `receivedDelta`, driven by a balance-rise watch in `HomeScreen`). Still
    open: the success haptic for background receives, which needs a real
    receive-event signal from WalletManager to avoid double-buzzing in-flow
    receives.
-7. **Non-sat History** — ✅ transaction loading now enumerates every tracked
-   mint/unit wallet and preserves native-unit formatting in rows and details.
-8. **Shared-element transitions** — transaction row → detail, QR card flows
+4. **Shared-element transitions** — transaction row → detail, QR card flows
    (`SharedTransitionLayout`), once nav-level motion has settled.
-9. **Expressive `ButtonGroup` / shape-morph press states** — evaluate for the
+5. **Expressive `ButtonGroup` / shape-morph press states** — evaluate for the
    Receive/Send pair and number pad when the APIs stabilize.
 
 ## 4. Protected areas
 
-- QR pipeline internals (`Views/Components/QRCodeView.kt`,
-  `Core/AnimatedUrDecoder.kt`) are off-limits; style around them.
-- The Nostr/P2PK seed is `sha256(mnemonic utf8)` on both platforms — never
-  change unilaterally.
+- QR pipeline internals (`Views/Components/QRCodeView.kt`) are off-limits;
+  style around them.
