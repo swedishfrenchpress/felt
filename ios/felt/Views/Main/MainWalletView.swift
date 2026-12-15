@@ -422,7 +422,7 @@ struct MainWalletView: View {
             // SHRINCSnet's own lock in the vault's place.
             if walletManager.isRuntimeReady, walletManager.network == .shrincsnet {
                 VStack(alignment: .leading, spacing: 0) {
-                    sectionHeader("Quantum account")
+                    sectionHeader("Quantum")
                     QuantumAccountRow(account: quantum) {
                         HapticFeedback.selection()
                         navigationManager.showsQuantumAccount = true

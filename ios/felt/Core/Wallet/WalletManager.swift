@@ -755,11 +755,13 @@ final class WalletManager: ObservableObject {
         // received beat, haptic or announcement, and its notification is the
         // vault's own.
         let vaultMoves = VaultManager.shared
+        // The same for coins coming back from the quantum account.
+        let quantumMoves = QuantumAccountManager.shared
         PaymentNotifier.shared.walletDidSync(
             previous: previous,
             transactions: snapshot.transactions,
             announcing: announcingArrivals && wasLoaded,
-            isOwnMove: { vaultMoves.isMove($0) }
+            isOwnMove: { vaultMoves.isMove($0) || quantumMoves.isMove($0) }
         )
 
         guard announcingArrivals, wasLoaded else { return }
@@ -767,7 +769,7 @@ final class WalletManager: ObservableObject {
         for transaction in snapshot.transactions
         where transaction.type == .incoming && transaction.status == .completed
             && previous[transaction.id]?.status != .completed
-            && !vaultMoves.isMove(transaction.id) {
+            && !vaultMoves.isMove(transaction.id) && !quantumMoves.isMove(transaction.id) {
             NotificationCenter.default.post(
                 name: .walletPaymentReceived,
                 object: nil,

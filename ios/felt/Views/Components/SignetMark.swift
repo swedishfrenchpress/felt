@@ -28,6 +28,15 @@ struct SignetMark: View {
     /// the system palette (DESIGN.md, The Signet Colour Exception).
     static let color = Color(red: 220 / 255, green: 247 / 255, blue: 41 / 255)
 
+    /// SHRINCSnet's own colour, a cyan blue, so the two test networks are
+    /// never mistaken for each other: yellow-green is Signet's alone.
+    static let shrincsnetColor = Color(red: 33 / 255, green: 184 / 255, blue: 242 / 255)
+
+    /// The cell's colour on a network.
+    static func color(for network: BitcoinNetwork) -> Color {
+        network == .shrincsnet ? shrincsnetColor : color
+    }
+
     var size: Size = .subtitle
     var network: BitcoinNetwork = .signet
 
@@ -36,10 +45,10 @@ struct SignetMark: View {
     var body: some View {
         HStack(spacing: size == .subtitle ? 5 : 7) {
             RoundedRectangle(cornerRadius: cellSide * 0.28, style: .continuous)
-                .fill(Self.color)
+                .fill(Self.color(for: network))
                 .frame(width: cellSide, height: cellSide)
             Text(network.displayName)
-                .foregroundStyle(Self.wordColor(colorScheme))
+                .foregroundStyle(Self.wordColor(colorScheme, network: network))
         }
         .font(font)
         .accessibilityElement(children: .ignore)
@@ -64,8 +73,9 @@ struct SignetMark: View {
 
     /// The yellow-green is too faint to read as text on white, so in light
     /// mode the word is the label's ink and only the cell carries the colour.
-    static func wordColor(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? color : .primary
+    /// SHRINCSnet's cyan blue follows the same rule, for one behaviour.
+    static func wordColor(_ scheme: ColorScheme, network: BitcoinNetwork = .signet) -> Color {
+        scheme == .dark ? color(for: network) : .primary
     }
 }
 

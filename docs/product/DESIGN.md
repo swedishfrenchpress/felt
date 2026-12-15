@@ -683,11 +683,14 @@ is the title, in the headline style; on every screen or sheet with its own title
 it sits under that title, in the system's subtitle slot (`SignetMark`,
 `screenTitle(_:)`). On Bitcoin nothing shows. The cell is Bitcoin Core's Signet
 colour, `#DCF729`, a yellow-green: Core turns its orange icon 35° round the
-colour wheel for Signet. It is the only colour felt takes from outside the
-system palette, and it is used for nothing else. The word is that colour in dark
+colour wheel for Signet. It and SHRINCSnet's cyan blue are the only colours
+felt takes from outside the system palette, and they are used for nothing
+else. The word is that colour in dark
 mode and the label's ink in light mode, where the yellow-green is too faint to
 read on white. On SHRINCSnet, a signet too, the mark is the same cell with the
-word "SHRINCSnet".
+word "SHRINCSnet", in its own cyan blue, `#21B8F2`, so the two test networks
+are never mistaken for each other; the yellow-green stays Signet's alone. The
+cyan blue follows the same rules: the cell always, the word only in dark mode.
 Why: orange means real bitcoin across the Bitcoin world, so a test network must
 not wear it, and a mark in the top bar costs no layout space and works on every
 iPhone, notch or island.

@@ -11,6 +11,15 @@ import ShrincsKit
 /// back. The SHRINCS counter does not: it lives on this phone only, and only
 /// for words this app made. Words restored here sign the long stateless way,
 /// which is always safe.
+/// A payment between the wallet and its own quantum account: the wallet's
+/// own bitcoin moving, never money received or sent to someone.
+enum QuantumMove: String, Codable, Equatable, Sendable {
+    /// From the wallet into the account.
+    case into
+    /// From the account back to the wallet.
+    case outOf
+}
+
 @MainActor
 final class QuantumAccountManager: ObservableObject {
     static let shared = QuantumAccountManager()
@@ -24,11 +33,55 @@ final class QuantumAccountManager: ObservableObject {
     /// The last payment out of the account, until the account is left.
     @Published private(set) var lastSent: ShrincsSigned?
 
+    /// The wallet's payments that moved coins into or out of the account,
+    /// by txid. Kept across launches, per wallet, so a row never shows as an
+    /// ordinary payment before the account has been looked at.
+    @Published private(set) var moves: [String: QuantumMove] = [:]
+
     private weak var wallet: WalletManager?
     private var refreshTask: Task<Void, Never>?
+    private let defaults = UserDefaults.standard
+    private var movesKey: String?
 
     func attach(to wallet: WalletManager) {
         self.wallet = wallet
+        loadMoves()
+    }
+
+    // MARK: - Moves
+
+    /// Whether a wallet payment is a move into or out of the account. A
+    /// payment to the account's address is one at once, before any look at
+    /// the account; one back is known from the account's own payments.
+    func move(for transaction: WalletTransaction) -> QuantumMove? {
+        if let known = moves[transaction.id] { return known }
+        if transaction.type == .outgoing, let address, transaction.address == address { return .into }
+        return nil
+    }
+
+    func isMove(_ txid: String) -> Bool { moves[txid] != nil }
+
+    private static func tag(_ mnemonic: String) -> String {
+        SHA256.hash(data: Data(("felt quantum moves|" + mnemonic).utf8))
+            .prefix(8).map { String(format: "%02x", $0) }.joined()
+    }
+
+    private func loadMoves() {
+        guard let mnemonic = wallet?.mnemonic else { return }
+        let key = "quantum.moves.v1.\(Self.tag(mnemonic))"
+        guard key != movesKey else { return }
+        movesKey = key
+        let stored = defaults.data(forKey: key)
+            .flatMap { try? JSONDecoder().decode([String: QuantumMove].self, from: $0) } ?? [:]
+        if moves != stored { moves = stored }
+    }
+
+    private func note(_ new: [String: QuantumMove]) {
+        loadMoves()
+        let merged = moves.merging(new) { _, latest in latest }
+        guard merged != moves, let movesKey else { return }
+        moves = merged
+        if let data = try? JSONEncoder().encode(merged) { defaults.set(data, forKey: movesKey) }
     }
 
     // MARK: - Keys
@@ -100,11 +153,13 @@ final class QuantumAccountManager: ObservableObject {
         do {
             let snapshot = try await account.sync(server: wallet.serverURL)
             self.snapshot = snapshot
+            note(Dictionary(snapshot.payments.map { ($0.txid, $0.net >= 0 ? QuantumMove.into : .outOf) },
+                            uniquingKeysWith: { first, _ in first }))
             address = snapshot.address
             signing = snapshot.signing
             errorMessage = nil
         } catch {
-            errorMessage = "Couldn't reach SHRINCSnet. Pull to try again."
+            errorMessage = "Couldn't reach SHRINCSnet. felt tries again in a moment."
             AppLogger.network.notice("[quantum] sync failed: \(error.localizedDescription)")
         }
     }
@@ -131,6 +186,8 @@ final class QuantumAccountManager: ObservableObject {
     /// The wallet was deleted, replaced or moved off SHRINCSnet.
     func forget() {
         stopWatching()
+        movesKey = nil
+        moves = [:]
         address = nil
         snapshot = nil
         signing = nil
@@ -166,6 +223,7 @@ final class QuantumAccountManager: ObservableObject {
             switch await ShrincsnetBroadcaster.shared.send(signed.raw) {
             case .accepted:
                 lastSent = signed
+                note([signed.txid: .outOf])
                 HapticFeedback.notification(.success)
             case .rejected(let reason):
                 errorMessage = "SHRINCSnet refused the payment."
@@ -173,6 +231,7 @@ final class QuantumAccountManager: ObservableObject {
             case .unknown:
                 // It may have arrived: the next look at the account says.
                 lastSent = signed
+                note([signed.txid: .outOf])
                 errorMessage = "Couldn't confirm that SHRINCSnet has the payment. It may still arrive."
             }
         } catch {

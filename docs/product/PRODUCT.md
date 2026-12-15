@@ -538,6 +538,11 @@ names the signature's kind and size and links to the explorer.
   written before each signature. It is started only when the app makes new
   words. Words restored or entered from elsewhere may have signed on another
   phone, so their key signs statelessly (5,777 bytes), as SHRINCS requires.
+- Payments between the wallet and the account are the wallet's own bitcoin
+  moving, as vault moves are: Home, History and the receipt call them
+  "Moving into quantum", "Moved out of quantum" and so on (short enough for a
+  row, as the vault's are), with the vault's lock marks, never green, and a move back plays no
+  received beat or notification. The receipt names the account (To or From).
 - The engine is `ios/ShrincsKit`: Rust on SHRINCSnet's fork of BDK
   (`bdk_shrincs`), built with `ShrincsKit/build-xcframework.sh` before the
   app builds.

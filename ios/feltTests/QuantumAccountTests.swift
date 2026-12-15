@@ -75,6 +75,20 @@ final class QuantumAccountTests: XCTestCase {
         XCTAssertEqual(values.isExcludedFromBackup, true)
     }
 
+    /// A move between the wallet and its account reads as a move, as a vault
+    /// move does, and History finds it by the account's name.
+    func testMovesAreNamedAsMoves() {
+        let waiting = WalletTransaction(
+            id: "aa", amount: 20_000, type: .outgoing, date: Date(), status: .pending
+        )
+        XCTAssertEqual(waiting.displayTitle(vaultMove: nil, quantumMove: .into), "Moving into quantum")
+        var landed = WalletTransaction(id: "bb", amount: 18_450, type: .incoming, date: Date(), status: .completed)
+        XCTAssertEqual(landed.displayTitle(vaultMove: nil, quantumMove: .outOf), "Moved out of quantum")
+        XCTAssertTrue(HistorySearch.matches(query: "quantum acc", transaction: landed, quantumMove: .outOf))
+        landed.status = .completed
+        XCTAssertFalse(HistorySearch.matches(query: "quantum acc", transaction: landed))
+    }
+
     func testTheBroadcasterReadsTheNodesAnswers() {
         let accepted = Data(#"{"result":{"content":[{"type":"text","text":"{\n  \"txid\": \"ab\",\n  \"explorer\": \"x\"\n}"}]},"jsonrpc":"2.0","id":1}"#.utf8)
         XCTAssertEqual(ShrincsnetBroadcaster.read(accepted), .accepted(txid: "ab"))
