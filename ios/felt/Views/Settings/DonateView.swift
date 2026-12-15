@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Settings, Donate: lets users support felt in bitcoin (on-chain, Lightning,
+/// Settings, Donate: lets users support felt in bitcoin (on chain, Lightning,
 /// or silent payment), Monero, Ethereum, or Solana. Reuses the copy, addresses,
 /// and QR payloads from `website/donate/index.html`.
 struct DonateView: View {

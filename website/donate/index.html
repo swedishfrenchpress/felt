@@ -8,7 +8,7 @@
   window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };
 </script>
 <script defer src="/_vercel/insights/script.js"></script>
-<meta name="description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on-chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
+<meta name="description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#f5f5f7">
 <link rel="canonical" href="https://feltwallet.com/donate">
@@ -16,7 +16,7 @@
 <meta property="og:site_name" content="felt">
 <meta property="og:url" content="https://feltwallet.com/donate">
 <meta property="og:title" content="felt">
-<meta property="og:description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on-chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
+<meta property="og:description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
 <meta property="og:image" content="https://feltwallet.com/img/og.png?v=5">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:width" content="1200">
@@ -30,7 +30,7 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:site" content="@feltwallet">
 <meta name="twitter:title" content="felt">
-<meta name="twitter:description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on-chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
+<meta name="twitter:description" content="felt is free and open source, with no sponsors and no ads. Donate in bitcoin on chain, over Lightning or with a silent payment, or in Monero, Ethereum or Solana.">
 <meta name="twitter:image" content="https://feltwallet.com/img/og.png?v=5">
 <meta name="twitter:image:alt" content="felt's icon, a lowercase f over the vault's grid of cells, above the words: An experimental bitcoin wallet., with experimental circled and a red asterisk beside it.">
 <link rel="icon" href="/img/favicon.png" type="image/png">
@@ -78,7 +78,7 @@
   </section>
 
   <!-- One card, like the app's receive screen: the coin above it, and for
-       bitcoin a switch between on-chain, Lightning and a silent payment.
+       bitcoin a switch between on chain, Lightning and a silent payment.
        Each QR code is drawn in felt's cells, on a canvas, by the script at
        the end. -->
   <section class="wrap give" aria-label="Donate">
@@ -89,15 +89,15 @@
       <button type="button" aria-pressed="false" data-coin="sol">Solana</button>
     </div>
     <div class="give-card btc">
-      <div class="give-code"><canvas id="give-code" role="img" aria-label="QR code for Bitcoin on-chain"></canvas></div>
+      <div class="give-code"><canvas id="give-code" role="img" aria-label="QR code for Bitcoin on chain"></canvas></div>
       <div class="give-side">
         <div class="give-seg" id="give-seg" role="group" aria-label="How to send bitcoin">
           <span class="give-seg-thumb" aria-hidden="true"></span>
-          <button type="button" aria-pressed="true" data-way="chain">On-chain</button>
+          <button type="button" aria-pressed="true" data-way="chain">On chain</button>
           <button type="button" aria-pressed="false" data-way="ln">Lightning</button>
           <button type="button" aria-pressed="false" data-way="sp">Silent payment</button>
         </div>
-        <h2 class="give-name" id="give-name">Bitcoin on-chain</h2>
+        <h2 class="give-name" id="give-name">Bitcoin on chain</h2>
         <p class="give-addr" id="give-addr">bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv</p>
         <!-- What a screen reader hears when the coin or the way changes: its
              name only, since an address read out character by character is
@@ -147,7 +147,7 @@
       </div>
     </nav>
     <div class="legal">
-      <p class="disclaimer"><strong>Experimental.</strong> felt is a self-custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.</p>
+      <p class="disclaimer"><strong>Experimental.</strong> felt is a self custodial bitcoin wallet for nerds, and it is not safe for secure&nbsp;storage.</p>
       <p class="fine">Unaudited. Use only an amount you could lose.</p>
     </div>
   </div>
@@ -195,7 +195,7 @@
       sol: [33, "fef4f63fc14b5b106ea5c70bb7487585dbaf180aec10eeb907faaaaafe00af44009ff6884bac2ea89e3ab540fe6c8cb6647ab155dedb0f71f8bb9a94e85898d9768eda97b1eaf40f2ca4fda4dc5bfd8d0324dcb2eb591607d08bfaeb90040f1bf6d517f7923dfd80426045bfb9566b90521d71cbaf5cffc5d507fa1ee9fce7270440005ffe93cb820"],
     };
     var WAYS = {
-      chain: { name: "Bitcoin on-chain", addr: "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv" },
+      chain: { name: "Bitcoin on chain", addr: "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv" },
       ln: { name: "Lightning", addr: "erik@primal.net", plain: true, copy: "Copy Lightning address" },
       sp: { name: "Silent payment", addr: "sp1qqgede3axzgp2euylwvyv0mg0nwn892lya8g5s5pzhsxpeffez4hqvqugct8504pymcdman5cx3jv8v0lw2y59tqd0mzgf0sqf630plcvrc59ndap" },
       xmr: { name: "Monero", addr: "8BE2NgxmUJBCwJ93tWCuRSRgRvLPLtRPE7GxszdeY8gSMM5c6ydUysE4bTbb5gNYcgAZKgqhdW6qH7XUPqQCZJL95uaMB39" },

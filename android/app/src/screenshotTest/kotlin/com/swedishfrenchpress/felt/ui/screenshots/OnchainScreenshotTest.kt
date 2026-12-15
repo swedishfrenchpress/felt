@@ -17,7 +17,7 @@ import com.swedishfrenchpress.felt.ui.components.GroupedAddress
 import com.swedishfrenchpress.felt.ui.components.OnchainDepositProgress
 import com.swedishfrenchpress.felt.ui.theme.FeltTheme
 
-// The on-chain faces that have no screen-level baseline: a payment arriving on
+// The on chain faces that have no screen-level baseline: a payment arriving on
 // the Receive tab, and the Send review's rows and cautions. Fixture data only.
 // Distinct viewport sizes keep Layoutlib from reusing a cached layer.
 

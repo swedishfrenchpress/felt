@@ -1,6 +1,6 @@
 # felt for Android
 
-A simple, self-custodial Bitcoin wallet. It holds on-chain bitcoin only: one
+A simple, self custodial Bitcoin wallet. It holds on chain bitcoin only: one
 seed phrase, one balance, an address to receive on, and a way to send. It also
 has the quantum vault.
 

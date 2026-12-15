@@ -31,7 +31,7 @@ enum BitcoinDonationWay: String, CaseIterable, Identifiable, Hashable, Sendable 
 
     var title: String {
         switch self {
-        case .onChain: "On-chain"
+        case .onChain: "On chain"
         case .lightning: "Lightning"
         case .silentPayment: "Silent payment"
         }
@@ -64,7 +64,7 @@ enum DonationCatalog {
 
     static let bitcoinOnChain = DonationOption(
         id: "chain",
-        name: "Bitcoin on-chain",
+        name: "Bitcoin on chain",
         address: "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv",
         qrPayload: "BITCOIN:BC1Q7ZVSTEWKCWQ253KFG2KU90RZZFTFZR2PDRSCMV",
         isPlainAddress: false,

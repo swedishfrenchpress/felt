@@ -3,7 +3,7 @@ package com.swedishfrenchpress.felt.Models
 import kotlinx.serialization.Serializable
 
 /**
- * One on-chain transaction as History, Recent activity and the receipt show
+ * One on chain transaction as History, Recent activity and the receipt show
  * it. Built from the wallet engine's view of the transaction and cached, so
  * the lists are on screen before the wallet has opened.
  */

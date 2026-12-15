@@ -24,7 +24,7 @@ sealed interface BitcoinRequestParse {
 
     /**
      * A Lightning invoice or LNURL: a real way to be paid, but not one an
-     * on-chain wallet can pay.
+     * on chain wallet can pay.
      */
     data object Lightning : BitcoinRequestParse
 
@@ -93,7 +93,7 @@ object BitcoinRequestCopy {
 /**
  * Reads a plain address or a BIP21 request, `bitcoin:<address>?amount=<BTC>`.
  * The scheme is case-insensitive, `label` and `message` are ignored, a
- * `lightning=` parameter is ignored in favour of the on-chain address, and
+ * `lightning=` parameter is ignored in favour of the on chain address, and
  * any `req-` parameter is refused because felt understands none of them. A
  * Lightning invoice on its own is named as one.
  */

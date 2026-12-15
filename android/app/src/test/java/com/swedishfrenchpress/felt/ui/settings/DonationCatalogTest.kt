@@ -28,7 +28,7 @@ class DonationCatalogTest {
         )
 
         val chain = DonationCatalog.option(DonationCoin.Bitcoin, BitcoinDonationWay.OnChain)
-        assertEquals("Bitcoin on-chain", chain.name)
+        assertEquals("Bitcoin on chain", chain.name)
         assertEquals("bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv", chain.address)
         assertEquals("BITCOIN:BC1Q7ZVSTEWKCWQ253KFG2KU90RZZFTFZR2PDRSCMV", chain.qrPayload)
         assertFalse(chain.isPlainAddress)

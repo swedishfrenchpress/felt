@@ -830,7 +830,7 @@ private struct WelcomeHeader: View {
             .accessibilityLabel("An experimental bitcoin wallet")
             .accessibilityAddTraits([.isHeader, .isStaticText])
 
-            Text("felt is a self-custodial bitcoin wallet for nerds.")
+            Text("felt is a self custodial bitcoin wallet for nerds.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)

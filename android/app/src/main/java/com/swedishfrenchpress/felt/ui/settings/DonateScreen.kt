@@ -99,7 +99,7 @@ private val DONATE_CONTENT_MAX_WIDTH = 480.dp
 private val DONATE_CONTROL_MAX_WIDTH = 360.dp
 
 /**
- * Settings, Donate: lets users support felt in bitcoin (on-chain, Lightning,
+ * Settings, Donate: lets users support felt in bitcoin (on chain, Lightning,
  * or silent payment), Monero, Ethereum, Solana, or fiat via Stripe. Reuses
  * the copy, addresses, and QR payloads from `website/donate/index.html`.
  */

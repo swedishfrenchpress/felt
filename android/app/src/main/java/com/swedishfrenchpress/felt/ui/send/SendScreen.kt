@@ -134,7 +134,7 @@ import com.swedishfrenchpress.felt.ui.theme.quietSpec
 import com.swedishfrenchpress.felt.ui.theme.rememberReducedMotion
 
 /**
- * The Send tab (iOS `SendView`). An on-chain payment starts from an address,
+ * The Send tab (iOS `SendView`). An on chain payment starts from an address,
  * so the tab does too: it opens on a block with the camera live in its face
  * ([SendWindow]), with Paste and Enter address under it. Read, the address
  * shows whole under its code for a beat; then the block shrinks into the

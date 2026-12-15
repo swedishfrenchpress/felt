@@ -891,7 +891,7 @@ class BdkWalletEngine(
         effectiveExternalGap(wallet.listUnusedAddresses(KeychainKind.EXTERNAL).size) < UNUSED_ADDRESS_LIMIT
 
     /**
-     * Counts revealed external addresses past the highest on-chain-used index,
+     * Counts revealed external addresses past the highest on chain-used index,
      * including in-memory reserved vault destinations not yet broadcast, so
      * Receive and vault move-back never exceed the restore stop gap of 20.
      */
