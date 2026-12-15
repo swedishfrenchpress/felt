@@ -6,9 +6,11 @@ product
 
 ## What felt is
 
-felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
-on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
-and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
+felt is an experimental, self custodial Bitcoin wallet for iPhone and
+Android: a place to try new Bitcoin ideas on a real phone, starting with a
+quantum vault. It holds on chain bitcoin only: one seed phrase, one balance, an
+address to receive on, and a way to send. There are no mints, no ecash, no
+Lightning, and no accounts.
 
 felt began as a fork of the Cashu Me native wallet and is now its own
 product. Its interface (type, motion, sheets, rows, amount display, the block
@@ -17,9 +19,11 @@ Me by default. The wallet underneath is the Bitcoin Dev Kit (BDK).
 
 ## Users
 
-People who want to hold their own bitcoin without learning a wallet. They know
-what a seed phrase is. They should never need to know what a UTXO, a descriptor
-or a derivation path is.
+Protocol developers, designers and hobbyists exploring new Bitcoin ideas. They
+know what a seed phrase is and come to try a new scheme on a real phone, often
+on Signet first. The default flow still never makes them read a UTXO, a
+descriptor or a derivation path; those details are there for anyone who opens
+Details for nerds.
 
 ## Brand Personality
 
@@ -69,11 +73,11 @@ for an error, and a muted clock badge for pending.
    content and detail (history row to transaction detail).
 6. **One wallet, no jargon.** Never show a derivation path, a descriptor, a
    UTXO count or a fee rate in sats per vByte in the default flow.
-7. **On-chain order, not inherited order.** *(Added 2026-12-10.)* A flow asks
-   for things in the order the on-chain action needs them. A convention
+7. **On chain order, not inherited order.** *(Added 2026-12-10.)* A flow asks
+   for things in the order the on chain action needs them. A convention
    inherited from the Lightning and ecash wallet felt was forked from is kept
-   only where it also fits an on-chain payment. Where it does not, the flow is redesigned,
-   never ported as it was. Why: felt is an on-chain wallet, and a carried-over
+   only where it also fits an on chain payment. Where it does not, the flow is redesigned,
+   never ported as it was. Why: felt is an on chain wallet, and a carried-over
    convention made Send ask for an amount before it knew where the payment
    was going.
 8. **A review shows what is still to decide.** *(Added 2026-12-10.)* A review
@@ -185,7 +189,7 @@ Shows a Bitcoin address ready to be paid, with no steps before it.
 ### Send tab
 
 The address first, then the amount, then a review. That is the order an
-on-chain payment is made in: it starts from an address someone gave, and an
+on chain payment is made in: it starts from an address someone gave, and an
 address cannot ask for an amount. The steps are one page with Back between
 them. Nothing opens over the page except the field to type an address in.
 
@@ -349,7 +353,7 @@ Welcome, then Create or Restore.
   has its own wallet store and its own server; the seed stays the same, and
   switching back shows the wallet as it was.
 - Delete wallet.
-- Donate: ways to support felt in bitcoin (on-chain, Lightning, silent payment), Monero, Ethereum, or Solana, with copy, QR code download, and a subtle link to donate in fiat on Stripe.
+- Donate: ways to support felt in bitcoin (on chain, Lightning, silent payment), Monero, Ethereum, or Solana, with copy, QR code download, and a subtle link to donate in fiat on Stripe.
 
 ## Wallet rules
 
@@ -478,7 +482,7 @@ so a review that is closed leaves no unused change address behind.
 **Requests (BIP21).** `bitcoin:<address>?amount=<BTC>`. The scheme is
 case-insensitive. `amount` is in whole bitcoin with up to eight decimals.
 `label` and `message` are ignored. A `lightning=` parameter is ignored and the
-on-chain address is used. A request with an unknown `req-` parameter is
+on chain address is used. A request with an unknown `req-` parameter is
 rejected as unsupported.
 
 **Server check.** A custom server is accepted only if it answers and is on
