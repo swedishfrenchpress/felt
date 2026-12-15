@@ -41,7 +41,8 @@ final class VaultSavedFeeTests: XCTestCase {
     private func makeServer(for network: BitcoinNetwork, feeEstimatesBody: String) throws -> FakeEsploraServer {
         let server: FakeEsploraServer
         switch network {
-        case .signet:
+        case .signet, .shrincsnet:
+            // SHRINCSnet is a signet: it shares Signet's first block.
             server = try FakeEsploraServer(genesisHash: FakeEsploraServer.signetGenesisHash)
         case .bitcoin:
             server = try FakeEsploraServer(genesisHash: FakeEsploraServer.bitcoinGenesisHash)
