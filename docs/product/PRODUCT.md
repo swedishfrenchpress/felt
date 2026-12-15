@@ -10,9 +10,10 @@ felt is a simple, self-custodial Bitcoin wallet for iPhone and Android. It holds
 on-chain bitcoin only: one seed phrase, one balance, an address to receive on,
 and a way to send. There are no mints, no ecash, no Lightning, and no accounts.
 
-It started as a fork of the Cashu Me native wallet and keeps that app's
-interface: the same type, motion, sheets, rows and amount display. The wallet
-underneath is the Bitcoin Dev Kit (BDK) instead of the Cashu Dev Kit.
+felt began as a fork of the Cashu Me native wallet and is now its own
+product. Its interface (type, motion, sheets, rows, amount display, the block
+drawings) is specified for felt in `DESIGN.md`, and nothing in it follows Cashu
+Me by default. The wallet underneath is the Bitcoin Dev Kit (BDK).
 
 ## Users
 
@@ -70,8 +71,8 @@ for an error, and a muted clock badge for pending.
    UTXO count or a fee rate in sats per vByte in the default flow.
 7. **On-chain order, not inherited order.** *(Added 2026-12-10.)* A flow asks
    for things in the order the on-chain action needs them. A convention
-   inherited from Cashu Me's Lightning and ecash wallet is kept only where it
-   also fits an on-chain payment. Where it does not, the flow is redesigned,
+   inherited from the Lightning and ecash wallet felt was forked from is kept
+   only where it also fits an on-chain payment. Where it does not, the flow is redesigned,
    never ported as it was. Why: felt is an on-chain wallet, and a carried-over
    convention made Send ask for an amount before it knew where the payment
    was going.
@@ -131,27 +132,25 @@ A bottom tab bar with three icon-only tabs, in this order:
 | Right | Send | up arrow | Send |
 
 The app opens on the Wallet tab. Receive and Send are full pages, not sheets.
-There is no History tab and no Mints tab.
+There is no History tab.
 
 - iOS: native `TabView`. Icons `arrow.down`, `bitcoinsign`, `arrow.up`.
 - Android: Material 3 `NavigationBar`. Icons `ArrowDownward`,
   `CurrencyBitcoin`, `ArrowUpward`, with content descriptions and no text
   labels.
 
-Settings (gear) and Scan (viewfinder) stay in the Wallet tab's top corners,
-where Cashu Me has them. There is one scanner, the Send tab's block: Scan on
+Settings (gear) and Scan (viewfinder) sit in the Wallet tab's top corners. There is one scanner, the Send tab's block: Scan on
 the Wallet tab goes to the Send tab, and the Send tab has no Scan button.
 
 ## Screens
 
 ### Wallet tab
 
-- The balance hero. Tapping it cycles bitcoin, fiat, hidden, as in Cashu Me.
+- The balance hero. Tapping it cycles bitcoin, fiat, hidden.
 - "Recent activity" with the latest transactions and "View all", which opens
   History.
 - Pull to refresh syncs the wallet.
-- The Receive and Send buttons that Cashu Me shows under the balance are gone.
-  The tabs replace them.
+- No Receive or Send buttons under the balance. The tabs do that job.
 - When the server cannot be reached, the line under the balance says "Couldn't
   reach the server" (a screen reader adds "Your balance may be out of date").
   It takes the place the fiat value has, so its coming and going moves
@@ -302,15 +301,13 @@ Reads a plain Bitcoin address or a `bitcoin:` request (BIP21). Anything else
 
 Welcome, then Create or Restore.
 
-- Create makes a new 12-word seed phrase and walks through the backup step
-  Cashu Me already has. The seed is saved the moment Create is tapped, so
+- Create makes a new 12-word seed phrase and walks through the backup step. The seed is saved the moment Create is tapped, so
   Back and Create again, a switch to dark mode, or a relaunch before the
   wallet is sealed shows the same twelve words: someone may already have
   written them down. A restore or Delete wallet ends that, and the next
   Create makes a new seed.
 - Restore takes 12 words, then shows "Looking for your bitcoin" while the
   wallet scans. A failure to reach the server offers Try Again.
-- The mint steps are gone.
 
 ### Settings
 
@@ -359,8 +356,7 @@ Welcome, then Create or Restore.
 These rules are the same on both platforms.
 
 **Seed and keys.** One BIP39 seed of 12 words, no passphrase, stored in the
-iOS Keychain or the Android Keystore-backed store, exactly where Cashu Me
-stores its seed. Addresses are native SegWit (BIP84, `bc1q`): external
+iOS Keychain or the Android Keystore-backed store. Addresses are native SegWit (BIP84, `bc1q`): external
 keychain `m/84'/0'/0'/0/*`, change keychain `m/84'/0'/0'/1/*` (coin type `1'`
 off mainnet).
 
@@ -505,7 +501,7 @@ is always rejected.
 
 **Block explorer.** mempool.space, matched to the network.
 
-**Fiat.** Prices come from the same public price feed Cashu Me uses. Fiat is a
+**Fiat.** Prices come from Coinbase's public spot price feed. Fiat is a
 display aid. Every amount is stored and sent in satoshis.
 
 ## Nothing moves unless you moved it

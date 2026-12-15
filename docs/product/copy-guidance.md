@@ -7,25 +7,26 @@ but equivalent contexts must communicate the same meaning.
 ## Zero-fee wording by meaning
 
 "Free", "No fee", and "0 sat" are not interchangeable. Which one is correct
-depends on what the row means, not on which screen renders it. Three meanings
+depends on what the row means, not on which screen renders it. Two meanings
 exist; each has exactly one wording class per platform.
 
 ### 1. Prospective user charge — "you will be charged nothing"
 
-Context: a fee estimate or preview shown *before* the user commits (send/pay
-confirmation, scanned-invoice preview, receive-token review). The row tells
+Context: a fee estimate or preview shown *before* the user commits (the Send
+review's fee speeds, Max's fee, the vault's fee to move in). The row tells
 the user what they will be charged; zero means "no charge applies".
 
 Wording: a charge-absence phrase — **"No fee"** on both platforms. Never a
 bare numeric zero: "0 sat" reads as an accounting figure, not as a statement
 about the user's charge.
 
-- iOS: `SendView` and `ScannerWrapperView` fee rows (`FeeState.free` →
-  "No fee"); `ReceiveTokenDetailView` confirm fee row ("No fee" when the
-  previewed fee is zero).
-- Android: `CashuRequestFeeEstimate.NoFee` → "No fee";
-  `SendPaymentDetailRows` fee-detail rows with amount 0 → "No fee";
-  `TokenInspectorRows` fee preview → "No fee" when the previewed fee is zero.
+An on chain payment always pays a network fee, so felt shows no zero preview
+today: each fee speed shows its fee as an amount, and Max names the fee it took
+("Max less ₿705 fee"). The rule holds for any zero preview that appears.
+
+- iOS: `SendPayComponents` fee speeds and Max; `VaultShortfallSheet` "Fee to
+  move in" ("about N sat").
+- Android: the same in `SendPayComponents.kt` and `VaultShortfallSheet.kt`.
 
 ### 2. Accounting value — the fee actually paid was zero
 
@@ -38,81 +39,33 @@ Wording: when the recorded fee is greater than zero, show the recorded amount
 zero-fee line is noise. Never "0 sat", "Free", or "No fee" as a receipt
 value.
 
-- iOS: `TransactionDetailView` (fee row only when `fee > 0`), `SendView`
-  generated-token and claimed rows (only when `tokenFee > 0`),
-  `ReceiveTokenDetailView` success rows (fee row omitted when the paid/preview
-  fee is zero).
-- Android: `ReceiveTokenReview` claimed receipt (fee row only when
-  `claimed.fee > 0`), `formatSendEcashFee` (returns null for zero so the row
-  is omitted).
-
-### 3. Numeric reserve / upper bound — labeled estimate, not a zero-fee statement
-
-Context: a Lightning quote reserve ("Max fee", "Network fee" shown with an
-"Up to …" value). The label carries the estimate meaning, so the value stays
-numeric ("N sat" / "Up to N sat") even when the reserve is zero. This class
-is not a zero-fee statement and does not use the classes above.
+- iOS: `TransactionDetailView` (the "Network fee" row only for a sent
+  payment with `fee > 0`, and on a vault move only when `fee > 0`).
+- Android: `TransactionDisplay.detailFields` (the "Network fee" row only for a
+  sent payment with `fee > 0`), `VaultMoveReceipt` (only when `fee > 0`).
 
 ## Success language by context
 
-The words shown when money moves depend on the surface, not on the payment rail.
-Three contexts, three meanings:
+The words shown when money moves depend on the surface. Three contexts, three
+meanings:
 
 ### 1. Terminal success screen (celebratory)
 
-The full-screen end state of an in-flight receive flow — Lightning receive
-(one-shot invoice, reusable offer, or on-chain deposit), ecash token claim,
-Cashu Request payment, and NFC receive (Android-only surface).
+The end state of a payment the person watched: the Send tab's result, and the
+Receive tab when a payment to its address arrives.
 
-- **Meaning:** a celebration that funds just landed in the wallet. The user was
-  waiting for this exact payment and watched the flow complete.
-- **Contract:** both platforms say **"Payment Received!"** (celebratory
-  exclamation). The rail is irrelevant — the detail rows (Amount, Mint) already
-  carry the specifics.
-- **Reference:** iOS `PaymentStatusView` call sites in `ReceiveLightningView`,
-  `ReceiveTokenDetailView`, and `CashuRequestDetailView` all pass
-  `successTitle: "Payment Received!"`; Android `PaymentStatusScreen` terminals in
-  `ReceiveLightningScreen`, `ReceiveTokenReview`, `CashuRequestDetailScreen`,
-  and `NfcReceiveUi` use the same title.
-- **Not a transfer.** Moving ecash between two of the user's own mints ends on
-  the same status screen but is not a payment received: nothing new landed in
-  the wallet. Its terminal says "Transfer Complete" on iOS and "Transfer
-  complete" on Android (each platform's send-terminal casing), "Transfer
-  Processing" / "Transfer processing" while a leg is still settling, and
-  "Transfer Failed" / "Transfer failed" otherwise. The received celebration
-  never plays for a transfer, including when a later sweep finishes it.
-  While it runs, the line under "Transferring…" names where the ecash is:
-  "Leaving {source}", then "Arriving at {destination}". A settling terminal
-  says which leg is outstanding in the same words, never "payment":
-  "{destination} is still issuing your ecash. It will arrive automatically."
-  or "Still leaving {source}. Your funds are safe."
-- **Transfer entry and review.** Each mint's balance is a bare number under
-  its name, with no "available" or "Balance" (screen readers hear "2 sat
-  available" and "Balance 1 sat"). "Max" sits at the end of the source's
-  balance line, as on Send, and fills the largest amount the mint can transfer
-  after fees. The visible word is part of its accessible name, so Voice
-  Control and Voice Access can say "Max" (or "Using Max"): VoiceOver reads
-  "Transfer maximum" with "Max" as an input label, and TalkBack reads "Max"
-  with "transfer maximum" as the action. Once used it reads
-  "Using Max" until the amount changes; that is the whole explanation of an
-  amount that came out under the balance, so no note says it. A problem with
-  a mint is said on that mint's line in the route, after its balance and in
-  a caution's words (the label's ink in light mode, orange in dark; never
-  red), never under the amount: "2 sat, too little to cover the fee"
-  (the maximum came out at nothing after fees; Max then goes), "2 sat, can't
-  send over Lightning", "1 sat, can't receive over Lightning".
-  The note under the amount is for the amount only. It takes the conversion
-  line, so it is written to fit one line, with no glyph: red words for an
-  error, a caution's words for a caution. A
-  wallet error shows its {what broke} sentence alone ("Couldn't reach the
-  mint."), since tapping Max again is the retry, and screen readers hear the
-  whole message. Over the balance it says "Insufficient balance", as Send
-  does. Typing a source's whole balance says "Not enough left for the fee.
-  Use Max." before any quote is asked for: the fee is paid from the source on
-  top of the amount, so the whole balance cannot arrive, and Max is the one
-  control that fixes it. When the quotes lapse on the review screen and are
-  replaced, the review says "The fee was updated. Check it and transfer
-  again." The commit names the amount that arrives: "Transfer 21 sat".
+- **Meaning:** the payment the person was waiting for has gone, or has
+  landed. They watched the flow complete.
+- **Contract:** both platforms use the same words. Send says "Sending", then
+  "Bitcoin sent" with Done, and "Confirmed" once the payment is in a block; a
+  failure says "Payment failed", and a payment felt could not confirm says
+  "Payment not confirmed". Receive's title says "Receiving Bitcoin" while the
+  payment waits for its first block and "Bitcoin received" once it is in one,
+  with "Pending", then "Received", under the amount. No exclamation: the check
+  the grid draws is the celebration.
+- **Reference:** iOS `SendPayComponents` (the result's title) and
+  `OnchainDepositStatus` in `ReceiveView.swift`; Android `SendCopy` in
+  `SendFlow.kt` and `OnchainDepositStatus.kt`.
 
 ### 2. History row / transaction detail title (factual record)
 
@@ -121,61 +74,47 @@ receipt.
 
 - **Meaning:** a neutral, factual record of what happened — kind first, verb
   second, no exclamation. This is bookkeeping, not celebration.
-- **Contract:** kind-first titles identical on both platforms — "Ecash
-  received", "Lightning received", "Bitcoin received" (and the outgoing
-  counterparts). Single source of truth per platform (iOS
+- **Contract:** kind-first titles identical on both platforms — "Bitcoin
+  received" and "Bitcoin sent", with "Receiving Bitcoin" for a payment not
+  yet in a block. Single source of truth per platform (iOS
   `WalletTransaction.displayTitle`, Android `TransactionDisplay.title`) so a
   row and the detail it opens read identically.
-- **Transfers:** moving ecash between two of the user's own mints is titled
-  **"Transfer to {destination}"** — kind first, then where the ecash went, and
-  no verb: nothing was received and nothing was sent. Naming the destination is
-  what lets a list of transfers be told apart; a destination the wallet no
-  longer holds is named by its host. The detail names the mints as "From" and
-  "To". While the destination has yet to issue the ecash the status reads
-  "Arriving at {mint}"; while the payment is still settling, "Payment in
-  progress".
+- **Payments to yourself and vault moves:** a payment whose every output is
+  the wallet's own is titled **"Sent to yourself"**: nothing came in from
+  anyone. A move into or out of the quantum vault is titled "Moving into
+  vault" / "Moved into vault" or "Moving out of vault" / "Moved out of vault",
+  never "received" or "sent": neither half is a payment with anyone else.
 
 ### 3. Transient live confirmation (brief signal)
 
 Short-lived inline feedback while a flow is still on screen or a receipt
-arrives passively: the paid badge under a QR, a scanner toast, the NFC
-indicator line, a home balance delta, a "N payments received" counter.
+arrives passively: the "Pending" and "Received" line under the Receive tab's
+amount, the home balance's arrival, a payment notification.
 
 - **Meaning:** "a payment just arrived" — enough to confirm the event at a
   glance; the terminal screen or History row is the durable record.
-- **Contract:** must name the receipt (e.g. "Payment Received!", "Received
-  21 sat", "Payment received — paying request…"). Celebration vs. neutral tone,
+- **Contract:** must name the receipt (e.g. "Received 2,500 sat", or
+  "Payment received" while balances are hidden; the notification's "Payment
+  coming in", then "Payment received"). Celebration vs. neutral tone,
   capitalization, and punctuation are platform-native and may vary by surface.
 
 ## Empty states that are the only way forward
 
 When a screen's list starts empty and the action that fills it is a button the
 user has to find, the empty-state line is not a description — it is the
-navigation. Restore's "Add your mints" step is the case that set this contract.
+navigation.
 
-The step used to look up the user's published mint list automatically on
-arrival. That read as the wallet contradicting itself: the subhead says the seed
-phrase doesn't record which mints you used, and then a dozen of the user's mints
-appeared from nowhere. In a wallet whose whole promise is that nothing leaves
-the device unasked, an unexplained list of your own mints is the worst possible
-thing to show. The lookup is now user-triggered, which puts the entire burden of
-getting people through the step onto copy.
-
-Three states, and each has a distinct job:
-
-1. **Landing** (nothing searched yet) — the state everyone arrives in. Names the
-   button literally and capitalized exactly as it appears, plus the manual
-   escape hatch: "Tap Find my mints to look for a backup of your mint list, or
-   add them above."
-2. **Working** — says the wallet is looking, in the user's terms rather than the
-   transport's: "Checking for a backup of your mint list…"
-3. **Came back empty** — says so and names the way out: "No backup found. Add
-   the mints you used before, then restore."
+felt's empty lists (History's "No Activity Yet", the Send tab's "No Bitcoin to
+Send") have no button to find: a payment fills them, and their line says so
+("Your first payment will show up here."). The rule governs the Send block
+with camera access off, where the line is the only pointer to the ways
+forward: "Camera access is off. Tap the block to turn it on in Settings, or
+paste an address."
 
 Rules this generalizes to:
 
-- **Name the control, don't describe the situation.** "Add the mints you used
-  before" was true and useless; it never mentioned the button that does it.
+- **Name the control, don't describe the situation.** "Camera access is off"
+  alone is true and useless; the line goes on to name the block and paste.
 - **Quote the label verbatim.** Voice Control matches spoken words against a
   control's accessibility label, so the label must equal the visible text and
   the empty state must quote it exactly. Overriding a button's
@@ -184,12 +123,9 @@ Rules this generalizes to:
 - **Don't say the same thing twice.** A notice and an empty-state line can both
   fire on "nothing found". Gate the notice on the list being non-empty, so
   whichever surface is actually on screen carries the message alone.
-- **Reset "already searched" on retreat.** Backing out and returning must land
-  on the landing line, not on "No backup found" — otherwise the user comes back
-  to a dead screen with no pointer.
 
-Both platforms hold these strings in one place (`RestoreMints*` constants in
-`RestoreWalletFlow.kt`; `emptyMintListNotice` in `OnboardingView.swift`).
+Android holds these lines in one place (`SendCopy` in `SendFlow.kt`); iOS
+writes them in `SendView.swift`.
 
 ## Seed entry, word by word
 
