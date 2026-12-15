@@ -143,6 +143,23 @@ final class ShrincsWalletTests: XCTestCase {
         XCTAssertEqual(ShrincsReceipt.times(243, over: 111), (2.2).formatted(.number.precision(.fractionLength(1))) + "×")
     }
 
+    /// SHRINCSnet's explorer says which leaf each input was spent through.
+    func testTheLookupReadsSHRINCSnetsAnswer() throws {
+        let summary = #"{"summary":{"txid":"afaa","status":{"confirmed":true,"block_height":4048,"block_time":1797362238},"p2mr":{"outputs":2,"spends":["pqc (0xc2)"]}}}"#
+        let envelope: [String: Any] = ["jsonrpc": "2.0", "id": 1, "result": ["content": [["type": "text", "text": summary]]]]
+        let reading = try XCTUnwrap(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: envelope)))
+        XCTAssertEqual(reading.height, 4048)
+        XCTAssertTrue(reading.spentThroughSHRINCS)
+        XCTAssertEqual(reading.p2mrOutputs, 2)
+
+        let waiting = #"{"summary":{"status":{"confirmed":false},"p2mr":{"outputs":1,"spends":["ecc (0xc4)"]}}}"#
+        let other: [String: Any] = ["result": ["content": [["type": "text", "text": waiting]]]]
+        let unconfirmed = try XCTUnwrap(ShrincsnetLookup.read(try JSONSerialization.data(withJSONObject: other)))
+        XCTAssertNil(unconfirmed.height)
+        XCTAssertFalse(unconfirmed.spentThroughSHRINCS)
+        XCTAssertNil(ShrincsnetLookup.read(Data("nonsense".utf8)))
+    }
+
     func testTheBroadcasterReadsTheNodesAnswers() {
         let accepted = Data(#"{"result":{"content":[{"type":"text","text":"{\n  \"txid\": \"ab\",\n  \"explorer\": \"x\"\n}"}]},"jsonrpc":"2.0","id":1}"#.utf8)
         XCTAssertEqual(ShrincsnetBroadcaster.read(accepted), .accepted(txid: "ab"))

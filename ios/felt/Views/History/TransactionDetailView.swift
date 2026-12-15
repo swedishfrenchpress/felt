@@ -135,6 +135,13 @@ struct TransactionDetailView: View {
             // No inset of its own: the rows' column already lines their
             // labels and glyphs up with the block card's words above.
 
+            // SHRINCSnet's own second opinion, as Espresso's check is on a
+            // vault's receipts: outside the nerd switch.
+            if let shrincsDetails, walletManager.network == .shrincsnet,
+               !shrincsDetails.spends.isEmpty || shrincsDetails.paysShrincsAddress {
+                ShrincsnetCheckSection(transaction: transaction, details: shrincsDetails)
+            }
+
             if let shrincsDetails {
                 NerdDetails {
                     ShrincsNerdSections(

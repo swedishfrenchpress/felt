@@ -528,13 +528,25 @@ use it like any wallet's address. Payments are ordinary payments: "Bitcoin
 received" and "Bitcoin sent", with no separate account or balance. felt signs
 every spend through the SHRINCS leaf.
 - The receipt names SHRINCS in one row: "Signed with: SHRINCS" on a payment
-  out, "Locked by: SHRINCS" on a payment in. The rest sits behind Details for
-  nerds, the vault's switch and setting: the lock (the address type and its
-  two leaves, and that the P-521 leaf stays spendable until SHRINCSnet's
-  Tripwire turns it off), the signature (compact or stateless, its size, which
-  of the 65 compact signatures it used and how many are left), its footprint
-  beside an ordinary Taproot payment with the same inputs and outputs, and
-  links to the explorer, the draft BIP 363, the Delving design and SHRINCSnet.
+  out, "Locked by: SHRINCS" on a payment in.
+- Under the rows, **Checked by SHRINCSnet**, on the rail accordion Espresso's
+  check uses: a second opinion from SHRINCSnet's own tools, not from felt.
+  Its steps: checked on this phone (payments out: felt checks the signature
+  against SHRINCSnet's rules before it sends), in a SHRINCSnet block (for a
+  payment out, the network's nodes checked the SHRINCS signature as a rule of
+  the chain), and read by SHRINCSnet's explorer (its MCP server's
+  `get_transaction`: spent through the SHRINCS leaf, 0xc2, or paid to a P2MR
+  address), which lights once it passes. It folds to one line once read; its
+  note says it comes from SHRINCSnet's node and explorer and that the
+  network's consensus code has not been reviewed.
+- Details for nerds, the vault's switch and setting, says what is happening
+  in the vault's own facts (`VaultFactList`): how it was signed (compact or
+  stateless, its size, which of the 65 compact signatures, how many are
+  left), its size beside a Taproot payment with the same inputs and outputs
+  (the ratio is the mark, as the vault's "7×"), and the lock's two leaves and
+  the Tripwire; then links to the draft BIP 363, the Delving design and
+  SHRINCSnet. On a payment in, the first fact says how the next payment will
+  be signed.
 - The wallet has one address, as SHRINCSnet's own wallet does, so Receive's
   new-address button stays off. A review plans each fee speed without
   signing; only the payment sent is signed, so a review spends no counter.
