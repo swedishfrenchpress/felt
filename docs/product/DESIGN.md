@@ -1,6 +1,6 @@
 ---
 name: felt
-description: Self-custodial on chain Bitcoin wallet for iPhone and Android, built on the Bitcoin Dev Kit (BDK). One seed phrase, one balance, Receive and Send tabs, a quantum vault, Signet with a built-in faucet, and the Blocks and Tulip looks.
+description: Self custodial on chain Bitcoin wallet for iPhone and Android, built on the Bitcoin Dev Kit (BDK). One seed phrase, one balance, Receive and Send tabs, a quantum vault, Signet with a built-in faucet, and the Blocks and Tulip looks.
 colors:
   accent-ink: "#000000"
   primary-text: "#000000"
@@ -274,9 +274,9 @@ What this system explicitly rejects, pulled verbatim from docs/product/PRODUCT.m
 - Idle QR screens have no waiting clock, glow, or label. Actionable failures
   and the received amount remain. Meaningful status updates are announced once
   through native accessibility facilities.
-  *On-chain exception (2026-10-02, amended 2026-11-29):* a deposit takes
+  *On chain exception (2026-10-02, amended 2026-11-29):* a deposit takes
   10–60+ minutes, so once one is seen its amount takes the QR's place with a
-  small spinner and "Pending" under it — see **On-chain receive status**. The
+  small spinner and "Pending" under it — see **On chain receive status**. The
   idle address itself stays as quiet as any other QR.
 
 ### Activity detail screens *(amended 2026-12-13)*
@@ -362,7 +362,7 @@ as a tinted background.
   write it, and the orange stays on the glyphs. One token,
   `ErrorSeverity.noteForeground`; Android `noteColor`, from
   `FeltColors.cautionText`.)* Idle receive QR screens
-  have no orange clock, pulse, or waiting label (the on-chain Status row is a
+  have no orange clock, pulse, or waiting label (the on chain Status row is a
   plain monochrome row value). It does **not**
   appear on a transaction *row* — a pending row is the muted `.secondary` amount
   alone (amended 2026-06-01) — nor on the transaction detail sheet, whose pending
@@ -459,7 +459,7 @@ pending/waiting is conveyed by the muted
 re-check lives on History pull-to-refresh, `.refreshable { await
 walletManager.refresh() }`.)
 Idle receive screens also omit the waiting clock and label.
-*On-chain exception (2026-11-29):* a seen deposit's row shows "Pending" where
+*On chain exception (2026-11-29):* a seen deposit's row shows "Pending" where
 its time sits and titles "Receiving Bitcoin",
 because a muted amount alone was being read as money already in the wallet.
 It is still plain secondary text, no badge or colour.
@@ -838,7 +838,7 @@ The canonical list pattern. Listed in
   "Bitcoin received" only once it is in a block. "Received" must never assert
   money that hasn't arrived. A vault move in flight titles "Moving into vault"
   or "Moving out of vault" the same way. Its row note and receipt use the
-  shared on chain vocabulary; see **On-chain receive status**.)*
+  shared on chain vocabulary; see **On chain receive status**.)*
 - **Timestamp**: `.caption`, `Color.secondary`, immediately under the title.
   Formatted with `RelativeDateTimeFormatter(.abbreviated)` ("2 hr ago", "3 d ago").
 - **Trailing amount**: `.feltText(.amountRow)` (`.body`, `.medium`, tabular
@@ -981,7 +981,7 @@ cells, not plain squares (`QRStyle` and `QRCode` in `QRCodeView.swift`;
   White is intentional and one of the explicit exceptions to "no `.white`" in
   the palette rules. Long-press opens Copy and Share.
 
-### On-chain receive status
+### On chain receive status
 
 *Added 2026-10-02; rebuilt 2026-11-29.* An on chain deposit takes minutes to
 hours, so the Receive tab says, quietly and in place, what is happening.
@@ -1514,7 +1514,7 @@ the scan block beside the address field (`ScanBlockButton`) and the available
 line (`SpendableBalanceRow`). Older notes in this file that name them describe
 how things were.
 
-Why: an on-chain payment starts from an address. And a page that turns once,
+Why: an on chain payment starts from an address. And a page that turns once,
 with Back, took the place of a page that was covered by a sheet as soon as it
 showed.
 
