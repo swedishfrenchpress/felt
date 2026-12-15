@@ -103,9 +103,11 @@ is shown with recordings from the app. No build step.
   - The choice is kept in `localStorage` (`felt-theme`) for the next page and
     the next visit, and each page's head sets the class before first paint.
     `#tulip` opens a page in the theme.
-  - The other look opens out of the tulip in a circle (one view transition)
-    and a tap part way turns it back; keyboard toggling switches immediately,
-    and Reduce Motion gets one short fade and shows the film's still.
+  - Switching themes runs as live CSS transitions across the notice band,
+    icon, asterisk, slot dots and archive film, staying interruptible at any
+    point while videos keep playing; keyboard toggling switches immediately,
+    and Reduce Motion keeps a quiet opacity fade with no scale motion and
+    holds the film on its still.
   - The recordings of the app are of its default look and stay as they are.
   - Nothing of the film is fetched until the tulip is reached for, or the
     theme is on.

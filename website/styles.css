@@ -37,6 +37,7 @@
   --display: "Allo", -apple-system, BlinkMacSystemFont, "SF Pro Display", "Helvetica Neue", "Segoe UI", Roboto, sans-serif;
   --mono: "SF Mono", ui-monospace, Menlo, monospace;
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   font-family: var(--sans);
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
@@ -106,7 +107,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 
 .top { position: sticky; top: 0; z-index: 50; background: var(--bg); }
 .top::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 28px; background: linear-gradient(var(--bg), transparent); pointer-events: none; }
-.top .notice { box-sizing: border-box; min-height: var(--notice); margin: 0; padding: calc(9px + env(safe-area-inset-top, 0px)) var(--gutter) 9px; background: var(--ink); color: #3a3a3c; font-size: 12px; line-height: 1.4; letter-spacing: -0.005em; text-align: center; text-wrap: balance; }
+.top .notice { box-sizing: border-box; min-height: var(--notice); margin: 0; padding: calc(9px + env(safe-area-inset-top, 0px)) var(--gutter) 9px; background: var(--ink); color: #3a3a3c; font-size: 12px; line-height: 1.4; letter-spacing: -0.005em; text-align: center; text-wrap: balance; transition: background-color 320ms ease, color 320ms ease; }
 .top .notice strong { color: #000; font-weight: 600; }
 .top .bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; height: 64px; }
 .top .side { display: flex; align-items: center; gap: clamp(18px, 3vw, 36px); }
@@ -120,7 +121,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .top .home:focus-visible { border-radius: 10px; }
 .icon { display: block; border-radius: 22.37%; box-shadow: 0 0 0 1px rgba(245, 245, 247, 0.14); }
 .top .home .icon { width: 36px; height: 36px; transition: transform 160ms var(--ease-out); }
-.top .home:active .icon { transform: scale(0.94); }
+.top .home:active .icon { transform: scale(0.96); }
 
 .mast { display: none; }
 .masthead .mast { position: relative; z-index: 51; display: flex; justify-content: center; margin-top: 12px; pointer-events: none; }
@@ -139,7 +140,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   line-height: 1.05;
   letter-spacing: -0.022em;
 }
-.hero .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; }
+.hero .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; transition: color 300ms ease, text-shadow 300ms ease; }
 
 /* Hand-drawn loop around "experimental", and an asterisk that is drawn in
    white, then warms to red. The left margin keeps the loop clear of "An",
@@ -149,12 +150,12 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .noted path { stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw 220ms cubic-bezier(0.55, 0.1, 0.35, 1) forwards; }
 .loop { left: -0.3em; top: -0.04em; width: calc(100% + 0.62em); height: calc(100% + 0.12em); }
 .loop path { stroke-width: 2.4; animation-duration: 700ms; animation-timing-function: cubic-bezier(0.5, 0.05, 0.3, 1); animation-delay: 650ms; }
-.asterisk { left: calc(100% + 0.2em); top: -0.04em; width: 0.36em; height: 0.36em; stroke-width: 2.6; stroke: var(--ink); animation: warm 1100ms cubic-bezier(0.65, 0, 0.35, 1) 2350ms forwards; }
+.asterisk { left: calc(100% + 0.2em); top: -0.04em; width: 0.36em; height: 0.36em; stroke-width: 2.6; stroke: var(--ink); color: var(--red); transition: color 280ms ease; animation: warm 1100ms cubic-bezier(0.65, 0, 0.35, 1) 2350ms forwards; }
 .asterisk path:nth-child(1) { animation-delay: 1380ms; }
 .asterisk path:nth-child(2) { animation-delay: 1620ms; animation-duration: 190ms; }
 .asterisk path:nth-child(3) { animation-delay: 1840ms; animation-duration: 190ms; }
 @keyframes draw { to { stroke-dashoffset: 0; } }
-@keyframes warm { to { stroke: var(--red); } }
+@keyframes warm { to { stroke: currentColor; } }
 
 @media (max-width: 700px) {
   .loop { left: -0.22em; width: calc(100% + 0.44em); }
@@ -203,45 +204,19 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   .hero h1 { font-size: 38px; }
 }
 
-/* ── Split Stage hero (Footnoted): asymmetric 2-column hero with live phone
-   walkthrough beside the headline and a whisper-quiet BDK credit below CTAs. */
+/* ── Hero secondary credit & live phone walkthrough, centered under the CTAs. */
 
-.hero-split {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) auto;
-  gap: clamp(36px, 6vw, 88px);
-  align-items: center;
-  text-align: left;
-  padding-top: clamp(36px, 6svh, 72px);
-}
-.hero-split h1 {
-  margin-inline: 0;
-  max-width: none;
-  font-size: clamp(44px, 5.8vw, 78px);
-  line-height: 1.03;
-}
-.hero-split .lede {
-  margin: 1.05rem 0 0;
-  max-width: 27em;
-  text-wrap: pretty;
-}
-.hero-split .cta {
-  align-items: flex-start;
-  margin-top: 2rem;
-}
-.hero-split .cta .buttons {
-  justify-content: flex-start;
-}
 .hero-bdk {
-  margin: 1.35rem 0 0;
+  margin: 1.25rem auto 0;
   font-size: 14px;
   line-height: 1.45;
   color: rgba(161, 161, 166, 0.78);
+  transition: color 300ms ease, text-shadow 300ms ease;
 }
 .hero-bdk a {
   color: var(--ink-2);
   text-decoration: none;
-  transition: color 160ms ease;
+  transition: color 240ms ease, text-shadow 300ms ease;
 }
 @media (hover: hover) and (pointer: fine) {
   .hero-bdk a:hover { color: var(--ink); }
@@ -250,6 +225,7 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
 .home-screen {
   width: min(320px, 78vw);
   aspect-ratio: 604 / 1314;
+  margin: clamp(44px, 6.5svh, 72px) auto 0;
   border-radius: clamp(32px, 4vw, 42px);
   overflow: hidden;
   background: #000;
@@ -261,21 +237,11 @@ html { scroll-padding-top: calc(var(--bar) + 20px); }
   object-fit: cover;
 }
 
-@media (max-width: 860px) {
-  .hero-split {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 40px;
-  }
-  .hero-split .home-screen {
-    justify-self: center;
-  }
-}
-
 /* ── Experiments: an index of names. Each one opens like an accordion to
    show its story, which ends with a card to the experiment's own page. */
 
 .exp-intro { display: grid; justify-items: center; text-align: center; padding-block: clamp(120px, 17vh, 184px) clamp(28px, 4vh, 44px); }
-.exp-intro .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; }
+.exp-intro .lede { max-width: 30em; margin: 0.9em auto 0; text-wrap: balance; transition: color 300ms ease, text-shadow 300ms ease; }
 .exp-head > .exp-card { max-width: 58rem; margin-inline: auto; }
 
 .exp-card {
@@ -324,9 +290,9 @@ button.exp-card:focus-visible { border-radius: 12px; outline-offset: 6px; }
 /* Both labels share one cell, so the column is as wide as the wider one and
    the text beside it never re-wraps when the label changes. */
 .exp-act { display: grid; font-size: 15px; font-weight: 600; letter-spacing: -0.01em; white-space: nowrap; }
-.exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out); }
-.exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; }
-.exp.open .exp-act .when-open { opacity: 1; }
+.exp-act > span { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out), filter 150ms var(--ease-out); }
+.exp-act .when-open, .exp.open .exp-act .when-shut { opacity: 0; filter: blur(2px); }
+.exp.open .exp-act .when-open { opacity: 1; filter: none; }
 
 .js .exp-body { display: none; }
 .js .exp.open .exp-body, .js .exp-body.folding { display: block; }
@@ -398,8 +364,10 @@ html:not(.js) .exp-card { cursor: default; pointer-events: none; }
   .exp-act > .x-cells { justify-self: start; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .exp-card, .exp-close, .exp-feature { transition: none; }
-  .exp-close:active, .exp-feature:active { transform: none; }
+  .exp-close, .how-back .exp-close { transition: opacity 180ms ease, background-color 200ms ease; }
+  .exp-feature { transition: background-color 200ms ease; }
+  .exp-act > span { transition: opacity 150ms ease; filter: none !important; }
+  .exp-close:active, .how-back .exp-close:active, .exp-feature:active { transform: none; }
 }
 
 /* ── How the vault works, on its own page: the title is the page's hero, so
@@ -444,10 +412,6 @@ button.door:focus-visible { border-radius: 8px; outline-offset: 6px; }
 html:not(.js) .doors-pic { display: none; }
 html:not(.js) .door, html:not(.js) .doors-steps li { opacity: 1; }
 html:not(.js) .door { cursor: default; pointer-events: none; }
-@media (prefers-reduced-motion: reduce) {
-  .door, .doors-steps li { transition: none; }
-  .door:active { transform: none; }
-}
 
 /* ── 4-beat scroll-scrubbed story stage */
 
@@ -670,8 +634,8 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   justify-content: center;
   transition: border-color 180ms var(--ease-out), background-color 180ms var(--ease-out), transform 140ms var(--ease-out);
 }
-.scrub-block:active {
-  transform: scale(0.96);
+.scrub-block:not(.active):active {
+  transform: scale(0.97);
 }
 @media (pointer: coarse) {
   .scrub-block { height: 28px; }
@@ -701,11 +665,11 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   transform: scaleX(0);
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
   transition: opacity 160ms var(--ease-out);
 }
 .scrub-block.active .scrub-block-fill {
   opacity: 1;
+  will-change: transform;
 }
 /* The bright line at the fill's front: as wide as its block, drawn at its own
    left edge, and moved by a share of its own width, so it needs no measuring. */
@@ -719,25 +683,25 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   background: linear-gradient(to right, rgba(245, 245, 247, 0.38) 1px, transparent 1px);
   opacity: 0;
   pointer-events: none;
-  will-change: transform;
   transition: opacity 150ms var(--ease-out);
 }
 .scrub-block.active .scrub-block-edge {
   opacity: 1;
+  will-change: transform;
 }
 .scrub-block-glyph {
-  position: relative;
+  position: absolute;
   z-index: 1;
   display: flex;
   align-items: center;
   justify-content: center;
   opacity: 1;
-  transition: opacity 140ms var(--ease-out);
+  transition: opacity 140ms var(--ease-out) 40ms;
 }
 .scrub-block.active .scrub-block-glyph {
   opacity: 0;
-  position: absolute;
   pointer-events: none;
+  transition: opacity 100ms var(--ease-out);
 }
 .scrub-block-label {
   position: absolute;
@@ -748,11 +712,11 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   white-space: nowrap;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 180ms var(--ease-out) 60ms;
+  transition: opacity 100ms var(--ease-out);
 }
 .scrub-block.active .scrub-block-label {
-  position: relative;
   opacity: 1;
+  transition: opacity 180ms var(--ease-out) 50ms;
 }
 .scrub-block-dot {
   width: 6px;
@@ -791,7 +755,6 @@ html:not(.js) .door { cursor: default; pointer-events: none; }
   user-select: none;
   -webkit-touch-callout: none;
   transition: opacity 220ms var(--ease-out), transform 240ms var(--ease-out);
-  will-change: opacity, transform;
 }
 .highlight-frame video.on {
   opacity: 1;
@@ -874,7 +837,7 @@ html:not(.js) .beat { grid-area: auto; }
 @media (prefers-reduced-motion: reduce) {
   .js .beat, .js .beat.past, .js .beat.on { transform: none; filter: none; transition: opacity 150ms ease; }
   .highlight-frame video, .highlight-frame video.on { transform: none; transition: opacity 150ms ease; }
-  .beat-pill:active, .scrub-block:active { transform: none; }
+  .beat-pill:active, .scrub-block:not(.active):active { transform: none; }
   .scrub-block { transition: border-color 150ms ease, background-color 150ms ease; }
 }
 
@@ -892,8 +855,25 @@ html:not(.js) .beat { grid-area: auto; }
 
 .how-head { display: grid; justify-items: center; text-align: center; max-width: 38rem; margin-inline: auto; }
 .how-head p { margin-top: 0.9em; color: var(--ink-2); }
-.how .say-deep, .how.is-deep .say-simple { display: none; }
-.how.is-deep .say-deep { display: block; }
+.how-head .say-simple,
+.how-head .say-deep {
+  grid-area: 1 / 1;
+  transition: opacity 180ms ease, visibility 0ms;
+}
+.how .say-deep,
+.how.is-deep .say-simple {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 180ms ease, visibility 0ms linear 180ms;
+}
+.how.is-deep .say-deep {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: opacity 180ms ease, visibility 0ms;
+}
+html:not(.js) .how .say-deep { display: none; }
 .deep, .how.is-deep .simple { display: none; }
 .how.is-deep .deep { display: grid; }
 
@@ -910,7 +890,7 @@ html:not(.js) .beat { grid-area: auto; }
 .nerd:focus-visible { border-radius: 999px; outline-offset: 4px; }
 @media (hover: hover) and (pointer: fine) { .nerd:hover { background: rgba(118, 118, 128, 0.34); } }
 .nerd-nine { display: grid; grid-template-columns: repeat(3, 5px); gap: 2px; }
-.nerd-nine i { width: 5px; height: 5px; border-radius: 1.4px; background: var(--ink); opacity: 0.3; }
+.nerd-nine i { width: 5px; height: 5px; border-radius: 1.4px; background: var(--ink); opacity: 0.3; transition: background-color 180ms ease, opacity 180ms ease; }
 .nerd[aria-pressed="true"] .nerd-nine i { background: var(--green); opacity: 1; }
 .nerd-track { width: 42px; height: 26px; padding: 3px; border-radius: 9px; background: rgba(245, 245, 247, 0.16); transition: background-color 220ms ease; }
 .nerd-track span { display: block; width: 20px; height: 20px; border-radius: 6px; background: var(--ink); transition: transform 220ms var(--ease-out); }
@@ -985,7 +965,8 @@ html:not(.js) .beat { grid-area: auto; }
 .how .show > .tiny:last-child { text-wrap: pretty; }
 #draw { justify-self: center; }
 #draw ~ .tiny { text-align: center; }
-.vbtn { min-height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(118, 118, 128, 0.24); color: var(--ink); font: 500 14px/1 var(--sans); cursor: pointer; transition: transform 160ms var(--ease-out); }
+.vbtn { min-height: 34px; padding: 0 15px; border: 0; border-radius: 999px; background: rgba(118, 118, 128, 0.24); color: var(--ink); font: 500 14px/1 var(--sans); cursor: pointer; transition: transform 160ms var(--ease-out), background-color 200ms ease; }
+@media (hover: hover) and (pointer: fine) { .vbtn:hover { background: rgba(118, 118, 128, 0.34); } }
 .vbtn:active { transform: scale(0.97); }
 
 .bits { display: grid; grid-template-columns: repeat(12, 1fr); gap: 4px; width: min(100%, 264px); }
@@ -1083,7 +1064,9 @@ html:not(.js) .foot { padding-bottom: 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  a, .btn { transition: none; }
+  .btn { transition: opacity 160ms ease; }
+  .btn:active, .top .home:active .icon { transform: none; }
+  .top .home .icon { transition: none; }
 }
 
 /* ── Donate, on its own page: one card like the app's receive screen. The
@@ -1114,12 +1097,12 @@ html:not(.js) .foot { padding-bottom: 24px; }
 .give-side { display: grid; justify-items: start; align-self: start; padding-top: 6px; }
 
 /* The app's segmented control. */
-.give-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 26px; padding: 3px; border-radius: 12px; background: rgba(118, 118, 128, 0.24); }
+.give-seg { position: relative; display: inline-grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-bottom: 26px; padding: 3px; border-radius: 12px; background: rgba(118, 118, 128, 0.24); transition: opacity 160ms var(--ease-out), visibility 0ms; }
 /* For the other coins the switch is hidden but keeps its room, so the name
    and address stay where they were. */
-.give-seg.off { visibility: hidden; }
-.give-seg-thumb { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 9px; background: #636366; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.24); }
-.give-seg.ready .give-seg-thumb { transition: transform 220ms var(--ease-out), width 220ms var(--ease-out); }
+.give-seg.off { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms var(--ease-out), visibility 0ms linear 160ms; }
+.give-seg-thumb { position: absolute; inset: 3px; border-radius: 9px; background: #636366; pointer-events: none; }
+.give-seg.ready .give-seg-thumb { transition: clip-path 220ms var(--ease-in-out); }
 .give-seg button { position: relative; min-height: 38px; padding: 0 16px; border: 0; background: none; color: var(--ink-2); font: 600 14px/1 var(--sans); letter-spacing: -0.01em; white-space: nowrap; cursor: pointer; transition: color 160ms ease, opacity 160ms ease; }
 .give-seg button[aria-pressed="true"] { color: var(--ink); }
 @media (hover: hover) and (pointer: fine) { .give-seg button:hover { color: var(--ink); } }
@@ -1140,7 +1123,7 @@ html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
 /* Both labels share one cell, so the button keeps its width when it says Copied. */
 .give-copy { display: inline-grid; }
 .give-copy > span { grid-area: 1 / 1; }
-.give-copy > span { transition: opacity 150ms ease, filter 150ms ease, visibility 150ms; }
+.give-copy > span { transition: opacity 150ms var(--ease-out), filter 150ms var(--ease-out), visibility 150ms; }
 .give-copy .done, .give-copy.copied .say { visibility: hidden; opacity: 0; filter: blur(2px); }
 .give-copy.copied .done { visibility: visible; opacity: 1; filter: none; }
 
@@ -1154,7 +1137,7 @@ html:not(.js) .give-card { grid-template-columns: minmax(0, 1fr); }
 .give-plain p { margin: 0; }
 .give-plain strong { color: var(--ink); font-weight: 600; margin-right: 0.5em; }
 .give-fiat { display: grid; justify-items: center; gap: 10px; margin: 28px auto 0; text-align: center; }
-.give-fiat-btn { min-height: 44px; padding: 0 20px; background: #101012; color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 15px; letter-spacing: -0.01em; }
+.give-fiat-btn { min-height: 44px; padding: 0 20px; background: #101012; color: var(--ink); border: 1px solid rgba(255, 255, 255, 0.14); font-size: 15px; letter-spacing: -0.01em; transition: transform 160ms var(--ease-out), border-color 160ms ease; }
 @media (hover: hover) and (pointer: fine) { .give-fiat-btn:hover { opacity: 1; border-color: rgba(255, 255, 255, 0.28); } }
 .give-fiat-note { margin: 0; color: var(--ink-2); font-size: 14px; }
 .give-thanks { margin: clamp(40px, 6vh, 56px) 0 0; text-align: center; color: var(--ink-2); }
@@ -1172,8 +1155,8 @@ html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { d
   .give-side { display: contents; }
   .give-code { grid-area: 1 / 1; width: 100%; max-width: 280px; margin: 0 auto; }
   .give-seg { grid-area: 2 / 1; display: grid; width: 100%; margin: 24px 0 0; align-self: center; }
-  .give-name { grid-area: 2 / 1; margin-top: 24px; align-self: center; }
-  html.js .give-card.btc .give-name { visibility: hidden; }
+  .give-name { grid-area: 2 / 1; margin-top: 24px; align-self: center; transition: opacity 160ms var(--ease-out), visibility 0ms; }
+  html.js .give-card.btc .give-name { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 160ms var(--ease-out), visibility 0ms linear 160ms; }
   .give-seg button { padding: 0 8px; }
   .give-copy { grid-area: 3 / 1; justify-self: start; margin-top: 20px; }
   .give-addr { grid-area: 4 / 1; margin-top: 20px; }
@@ -1190,7 +1173,8 @@ html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { d
   .give-seg button { flex: 1 1 auto; padding: 0 5px; font-size: 13px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .give-seg.ready .give-seg-thumb, .give-coins button, .give-seg button { transition: none; }
+  .give-seg.ready .give-seg-thumb { transition: none; }
+  .give-fiat-btn { transition: border-color 160ms ease; }
   .give-copy > span { transition: opacity 150ms ease, visibility 150ms; filter: none !important; }
 }
 
@@ -1215,48 +1199,71 @@ html:not(.js) .give-coins, html:not(.js) .give-seg, html:not(.js) .give-copy { d
   background: none;
   color: rgba(245, 245, 247, 0.42);
   cursor: pointer;
-  view-transition-name: tulip-toggle;
   transition: color 160ms ease, transform 160ms var(--ease-out);
 }
 .tulip-toggle:active { transform: scale(0.95); }
 @media (hover: hover) and (pointer: fine) { .tulip-toggle:hover { color: var(--ink); } }
 html:not(.js) .tulip-toggle { display: none; }
 .tulip-toggle.instant * { transition: none !important; }
+html.tulip-instant *,
+html.tulip-instant *::before,
+html.tulip-instant *::after {
+  transition-duration: 0ms !important;
+  transition-delay: 0ms !important;
+}
 /* Where the page's own words scroll under it (narrow screens), a soft dark
    keeps them out of its lines. It has no edge and cannot be seen on black. */
 .tulip-toggle::before { content: ""; position: absolute; inset: -14px; z-index: -1; border-radius: 50%; background: radial-gradient(closest-side, rgba(0, 0, 0, 0.9) 30%, rgba(0, 0, 0, 0.55) 60%, transparent); pointer-events: none; }
 
 .tulip-toggle svg { display: block; overflow: visible; }
-.t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 200ms ease; }
-.t-leaf { fill: currentColor; transition: fill 200ms ease; }
-.t-bud { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; transition: opacity 150ms ease 40ms; }
-/* The colour in the bud. It rises from the bottom when the theme turns on and
-   drains when it turns off. */
-.t-fill { fill: var(--petal); clip-path: inset(100% 0 0 0); transition: clip-path 220ms var(--ease-out) 40ms, opacity 100ms ease; }
-.t-bloom { opacity: 0; transition: opacity 140ms ease; }
-.t-side { fill: var(--petal); transform-origin: 32px 46px; transition: transform 200ms var(--ease-out); }
+.t-stem { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; transition: stroke 180ms ease; }
+.t-leaf { fill: currentColor; transition: fill 180ms ease; }
+.t-bud { fill: none; stroke: currentColor; stroke-width: 3; stroke-linejoin: round; transition: opacity 160ms ease 30ms; }
+/* The colour rises from the bottom as the bud opens. On close, clip-path
+   resets while opacity is still 0 so the hidden fill never flashes back in;
+   if interrupted mid-open, clip-path drains smoothly from its current height. */
+.t-fill { fill: var(--petal); clip-path: inset(100% 0 0 0); opacity: 1; transition: clip-path 160ms var(--ease-out), opacity 80ms ease 140ms; }
+.t-bloom { opacity: 0; transition: opacity 150ms ease; }
+.t-side { fill: var(--petal); transform-origin: 32px 46px; transition: transform 190ms var(--ease-out); }
 .t-l { transform: rotate(16deg); }
 .t-r { transform: rotate(-16deg); }
 .t-mid { fill: url(#tulip-mid); }
 
-/* On: the bud fills, then opens into a bloom, its side petals turning out
-   from 16 degrees as in the app. Slower than turning off, which only undoes it. */
-.tulip-toggle[aria-pressed="true"] .t-stem { stroke: var(--leaf); transition-delay: 160ms; }
-.tulip-toggle[aria-pressed="true"] .t-leaf { fill: var(--leaf); transition-delay: 160ms; }
-.tulip-toggle[aria-pressed="true"] .t-fill { clip-path: inset(0); opacity: 0; transition: clip-path 200ms var(--ease-out), opacity 140ms ease 180ms; }
-.tulip-toggle[aria-pressed="true"] .t-bud { opacity: 0; transition: opacity 140ms ease 180ms; }
-.tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 140ms ease 150ms; }
-.tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 240ms var(--ease-out) 160ms; }
+/* On: the bud fills (0-140ms), then blooms open (90-280ms) in lockstep with
+   the page's colour transition. */
+.tulip-toggle[aria-pressed="true"] .t-stem { stroke: var(--leaf); transition-delay: 90ms; }
+.tulip-toggle[aria-pressed="true"] .t-leaf { fill: var(--leaf); transition-delay: 90ms; }
+.tulip-toggle[aria-pressed="true"] .t-fill { clip-path: inset(0); opacity: 0; transition: clip-path 140ms var(--ease-out), opacity 100ms ease 110ms; }
+.tulip-toggle[aria-pressed="true"] .t-bud { opacity: 0; transition: opacity 120ms ease 100ms; }
+.tulip-toggle[aria-pressed="true"] .t-bloom { opacity: 1; transition: opacity 140ms ease 90ms; }
+.tulip-toggle[aria-pressed="true"] .t-side { transform: none; transition: transform 190ms var(--ease-out) 90ms; }
 
 /* The film, on the home page only: a field of tulips under the title, as
    wide as the screen, fading into the black above and below it. Positioned out
    of flow behind the page's content so toggling the theme never shifts the
    layout. If it arrives after the page has changed, it fades in where it stands. */
-.tulip-film { display: none; }
-html.tulip body { overflow-x: clip; }
-html.tulip main:has(.tulip-film) { isolation: isolate; }
-html.tulip .hero:has(.tulip-film) { --field: clamp(220px, 44svh, 480px); position: relative; }
-html.tulip .tulip-film { display: block; position: absolute; left: 50%; top: calc(100% - 14svh); z-index: -1; width: 100vw; height: calc(var(--field) + 14svh); transform: translateX(-50%); overflow: hidden; pointer-events: none; }
+body:has(.tulip-film) { overflow-x: clip; }
+main:has(.tulip-film) { isolation: isolate; }
+.hero:has(.tulip-film) { --field: clamp(220px, 44svh, 480px); position: relative; }
+.tulip-film {
+  position: absolute;
+  left: 50%;
+  top: calc(100% - 14svh);
+  z-index: -1;
+  width: 100vw;
+  height: calc(var(--field) + 14svh);
+  transform: translateX(-50%);
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 260ms var(--ease-out), visibility 0ms linear 260ms;
+}
+html.tulip .tulip-film.ready {
+  opacity: 1;
+  visibility: visible;
+  transition: opacity 450ms var(--ease-out), visibility 0ms;
+}
 .tulip-film video {
   width: 100%;
   max-width: none;
@@ -1266,10 +1273,10 @@ html.tulip .tulip-film { display: block; position: absolute; left: 50%; top: cal
   filter: saturate(0.95) brightness(0.92);
   -webkit-mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
   mask-image: linear-gradient(to top, transparent, #000 16%, #000 30%, rgba(0, 0, 0, 0.5) 58%, transparent 96%);
-  opacity: 0;
-  transition: opacity 250ms var(--ease-out);
+  transform: scale(1.03);
+  transition: transform 500ms var(--ease-out);
 }
-.tulip-film.ready video { opacity: 1; }
+html.tulip .tulip-film.ready video { transform: scale(1); }
 html.tulip .hero .lede,
 html.tulip .hero-bdk,
 html.tulip .hero-bdk a,
@@ -1284,9 +1291,9 @@ html.tulip .top .notice strong { color: #000; }
 
 /* The icon's tulip face: the grid as buds, the f in the tulip's pink. And the
    headline's asterisk is the same pink, where the page's own is red. */
-.icon .tulip-face { opacity: 0; }
+.icon .tulip-face { opacity: 0; transition: opacity 280ms ease; }
 html.tulip .icon .tulip-face { opacity: 1; }
-html.tulip .asterisk { --red: var(--petal); }
+html.tulip .asterisk { color: var(--petal); }
 
 /* Cells drawn as elements: each grid's squares become buds, cut out of the
    cell by a mask, and those lit as found open into pink blooms. Each shape is
@@ -1311,7 +1318,7 @@ html.tulip :is(.exp-cells i.fit, .beat-cells i.hit, .unlock-strip i.hit, .nerd[a
    one change, never a bloom that turns pink a moment after it opens. Only the
    fades of opacity the grids already had are kept. */
 html.tulip :is(.beat-cells i, .pool i, .legend i) { transition: none; }
-html.tulip .exp-cells i { transition-property: opacity; }
+html.tulip :is(.exp-cells i, .nerd-nine i) { transition-property: opacity; }
 
 /* Nerd mode's switch turns the tulip's pink. */
 html.tulip .nerd[aria-pressed="true"] .nerd-track { background: var(--petal); }
@@ -1324,29 +1331,11 @@ html.tulip .doors-pic .pc.f { fill: var(--petal); }
 html.tulip .doors-pic .pc { transition: none; }
 
 /* The experiments still to come: each empty row's square is a bud in dots. */
-.slot-square .slot-bud { display: none; }
-html.tulip .slot-square rect { display: none; }
-html.tulip .slot-square .slot-bud { display: inline; }
+.slot-square rect { transition: opacity 240ms ease; }
+.slot-square .slot-bud { opacity: 0; transition: opacity 240ms ease; }
+html.tulip .slot-square rect { opacity: 0; }
+html.tulip .slot-square .slot-bud { opacity: 1; }
 .slot-square path { fill: none; stroke: var(--ink); stroke-opacity: calc(0.4 * var(--dim)); stroke-width: 2; stroke-linecap: round; stroke-dasharray: 0 3.125; vector-effect: non-scaling-stroke; }
-
-/* The change itself is one view transition. The tulip is its own layer over
-   it, and it never moves. */
-::view-transition-group(tulip-toggle) { animation: none; }
-::view-transition-old(tulip-toggle) { display: none; }
-::view-transition-new(tulip-toggle) { animation: none; }
-
-/* The other page opens out of the tulip in a compositor-driven clip-path circle,
-   and closes back into it. tulip.js drives the circle with WAAPI so the reveal
-   runs on the GPU without root CSS variable churn. */
-html:is([data-tulip="in"], [data-tulip="out"])::view-transition-old(root),
-html:is([data-tulip="in"], [data-tulip="out"])::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-html[data-tulip="out"]::view-transition-old(root) { z-index: 1; }
-
-/* One short fade instead: for Reduce Motion. */
-html[data-tulip="fade"]::view-transition-old(root) { animation: tulip-fade-out 160ms var(--ease-out) both; }
-html[data-tulip="fade"]::view-transition-new(root) { animation: tulip-fade-in 200ms var(--ease-out) both; }
-@keyframes tulip-fade-out { to { opacity: 0; } }
-@keyframes tulip-fade-in { from { opacity: 0; } }
 
 /* Reduce Motion: nothing turns, rises or shrinks. The bud still gives way to
    the bloom, by colour and opacity alone, and the film holds a still. */
@@ -1355,5 +1344,7 @@ html[data-tulip="fade"]::view-transition-new(root) { animation: tulip-fade-in 20
   .tulip-toggle .t-fill { display: none; }
   .tulip-toggle .t-side { transition: none !important; }
   .tulip-toggle :is(.t-stem, .t-leaf, .t-bud, .t-bloom) { transition-duration: 200ms !important; transition-delay: 0ms !important; }
-  .tulip-film video { transition: opacity 150ms ease; }
+  .tulip-film { transition: opacity 180ms ease, visibility 0ms linear 180ms; }
+  html.tulip .tulip-film.ready { transition: opacity 180ms ease, visibility 0ms; }
+  .tulip-film video { transform: none; transition: none; }
 }

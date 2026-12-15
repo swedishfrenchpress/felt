@@ -36,7 +36,7 @@
 <link rel="icon" href="/img/favicon.png" type="image/png">
 <link rel="apple-touch-icon" href="/img/icon.png">
 <link rel="preload" href="/fonts/AlloVariable.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="/styles.css?v=96">
+<link rel="stylesheet" href="/styles.css?v=99">
 <script>
   document.documentElement.classList.add("js");
   // The Tulip theme, before first paint: kept from the last page or visit,
@@ -170,7 +170,7 @@
   </svg>
 </button>
 
-<script src="/tulip.js?v=9"></script>
+<script src="/tulip.js?v=10"></script>
 <script>
   // The sticky header's height, banner included, for the pinned story below it.
   (function () {
@@ -558,29 +558,38 @@
       copy.classList.remove("copied");
     }
 
-    function place() {
+    function place(instant) {
       var a = ways.filter(function (b) { return b.getAttribute("aria-pressed") === "true"; })[0];
       if (!a || !a.offsetWidth) return;
-      thumb.style.width = a.offsetWidth + "px";
-      thumb.style.transform = "translateX(" + a.offsetLeft + "px)";
+      var wasReady = instant && seg.classList.contains("ready");
+      if (wasReady) seg.classList.remove("ready");
+      var innerW = Math.max(0, seg.clientWidth - 6);
+      var left = Math.max(0, a.offsetLeft - 3);
+      var right = Math.max(0, innerW - (left + a.offsetWidth));
+      thumb.style.clipPath = "inset(0 " + right + "px 0 " + left + "px round 9px)";
+      if (wasReady) { void seg.offsetWidth; seg.classList.add("ready"); }
     }
 
     ways.forEach(function (b) {
       b.addEventListener("click", function () {
+        var next = b.getAttribute("data-way");
+        if (next === shown) return;
         ways.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
-        place();
-        btcWay = b.getAttribute("data-way");
+        place(false);
+        btcWay = next;
         show(btcWay);
       });
     });
     coins.forEach(function (b) {
       b.addEventListener("click", function () {
-        coins.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
         var btc = b.getAttribute("data-coin") === "btc";
+        var next = btc ? btcWay : b.getAttribute("data-coin");
+        if (next === shown) return;
+        coins.forEach(function (x) { x.setAttribute("aria-pressed", x === b ? "true" : "false"); });
         seg.classList.toggle("off", !btc);
         card.classList.toggle("btc", btc);
-        show(btc ? btcWay : b.getAttribute("data-coin"));
-        place();
+        show(next);
+        place(true);
       });
     });
 
@@ -608,8 +617,8 @@
     });
 
     show("chain");
-    place();
-    if ("ResizeObserver" in window) new ResizeObserver(place).observe(seg);
+    place(true);
+    if ("ResizeObserver" in window) new ResizeObserver(function () { place(true); }).observe(seg);
     requestAnimationFrame(function () { requestAnimationFrame(function () { seg.classList.add("ready"); }); });
   })();
 

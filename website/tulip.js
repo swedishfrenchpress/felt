@@ -3,11 +3,12 @@
 // as it is; its pictures change. The cells they are drawn in become buds, a
 // cell that lights as found opens into a pink bloom, a connector that lights
 // is a stem's green, and on the home page archive film of a tulip field lies
-// under the title. The other look opens out of the tulip in a soft circle and closes
-// back into it, and a tap part way turns the change back from where the
-// circle has got to. From the keyboard, and with Reduce Motion, the change is
-// one short fade. The choice is kept for the next page and the next visit,
-// and a link to #tulip opens a page in the theme.
+// under the title. Switching themes runs as live CSS transitions across the
+// notice band, icon, asterisk, slot dots and film so every surface stays
+// interruptible while videos keep playing. Keyboard toggling switches
+// immediately, and Reduce Motion keeps a quiet opacity fade with the film on
+// its still. The choice is kept for the next page and the next visit, and a
+// link to #tulip opens a page in the theme.
 //
 // This script runs before the pages' own drawings, which make their SVG cells
 // with window.feltCell so the theme can reshape them.
@@ -85,10 +86,6 @@
   var video = film && film.querySelector("video");
   if (!btn) return;
   var still = window.matchMedia("(prefers-reduced-motion: reduce)");
-  var EASE = "cubic-bezier(0.23, 1, 0.32, 1)";
-  var OPEN = 450, CLOSE = 300; // the circle's times; leaving is the quicker
-  var flight = null;   // the view transition in the air, if any
-  var fadeAnim = null; // the fallback fade animation, if any
   var themeColor = document.querySelector('meta[name="theme-color"]');
   // The page's own colour, kept aside by the head when the page opened in the theme.
   var themeColorOff = themeColor ? themeColor.getAttribute("data-off") || themeColor.getAttribute("content") : "";
@@ -140,7 +137,30 @@
   ["pointerenter", "touchstart"].forEach(function (e) { btn.addEventListener(e, function () { warm(true); }, { passive: true }); });
   btn.addEventListener("focus", function () { warm(false); });
 
+  var pauseTimer = 0;
+  function cancelPause() {
+    if (pauseTimer) { clearTimeout(pauseTimer); pauseTimer = 0; }
+  }
+  function stopFilm(immediate) {
+    cancelPause();
+    if (!video) return;
+    if (immediate || still.matches) { video.pause(); return; }
+    pauseTimer = setTimeout(function () {
+      pauseTimer = 0;
+      if (!on) video.pause();
+    }, 300);
+  }
+  if (film && video) {
+    film.addEventListener("transitionend", function (e) {
+      if (e.target === film && e.propertyName === "opacity" && !on) {
+        cancelPause();
+        video.pause();
+      }
+    });
+  }
+
   function play() {
+    cancelPause();
     warm(true);
     if (!video || still.matches) return; // the still stands in for the film
     var p = video.play();
@@ -148,11 +168,11 @@
   }
 
   // Everything that follows the theme, apart from the class itself.
-  function settle() {
+  function settle(immediate) {
     btn.setAttribute("aria-pressed", String(on));
     cells.forEach(shape);
     follow();
-    if (on) play(); else if (video) video.pause();
+    if (on) play(); else stopFilm(immediate);
     // The browser's own bar follows the top of the page: white for the default notice band, tulip pink in the Tulip theme.
     if (themeColor) themeColor.setAttribute("content", on ? "#e0568b" : themeColorOff);
     // Drawings outside SVG (the felt mark's canvas) repaint on this.
@@ -160,122 +180,37 @@
   }
 
   // The state itself.
-  function apply(next) {
+  function apply(next, instant) {
+    if (instant) root.classList.add("tulip-instant");
     on = next;
     root.classList.toggle("tulip", on);
-    settle();
+    settle(instant);
+    if (instant) {
+      void root.offsetWidth;
+      root.classList.remove("tulip-instant");
+    }
     try { localStorage.setItem("felt-theme", on ? "tulip" : "blocks"); } catch (e) {}
     if (!on && location.hash === "#tulip") {
       try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {}
     }
   }
 
-  // One view transition, with the tulip as its own layer over it. `from` is
-  // the radius to start at when a change is turned back mid-flight.
-  function change(next, from) {
-    var kind = still.matches ? "fade" : next ? "in" : "out";
-    var r = btn.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
-    var far = Math.max(x, innerWidth - x), tall = Math.max(y, innerHeight - y);
-    var reach = Math.sqrt(far * far + tall * tall);
-    var fromR = from == null ? (next ? 0 : reach) : from;
-    var toR = next ? reach : 0;
-    // Turned back part way, the circle has less far to go, so it takes less time.
-    var share = from == null ? 1 : next ? (reach - from) / reach : from / reach;
-    var ms = Math.round((next ? OPEN : CLOSE) * Math.max(0.4, share));
-    root.dataset.tulip = kind;
-    var mine = flight = { next: next, kind: kind, fromR: fromR, toR: toR, anim: null, vt: document.startViewTransition(function () { apply(next); }) };
-    if (kind !== "fade") {
-      mine.vt.ready.then(function () {
-        if (flight !== mine) return;
-        mine.anim = root.animate(
-          [
-            { clipPath: "circle(" + fromR + "px at " + x + "px " + y + "px)" },
-            { clipPath: "circle(" + toR + "px at " + x + "px " + y + "px)" }
-          ],
-          {
-            duration: ms,
-            easing: EASE,
-            fill: "both",
-            pseudoElement: next ? "::view-transition-new(root)" : "::view-transition-old(root)"
-          }
-        );
-      }, function () {}); // turned back or skipped: nothing to report
-    } else {
-      mine.vt.ready.catch(function () {});
-    }
-    mine.vt.finished.then(land, land);
-    function land() {
-      if (flight !== mine) return; // another change has taken over
-      flight = null;
-      delete root.dataset.tulip;
-    }
-  }
-
-  // Turn the change in the air back, from where the circle has got to.
-  function turnBack() {
-    var f = flight, at = null;
-    if (f.kind !== "fade") {
-      var p = f.anim && f.anim.effect ? f.anim.effect.getComputedTiming().progress : null;
-      at = typeof p === "number" ? f.fromR + (f.toR - f.fromR) * p : f.fromR;
-    }
-    f.vt.skipTransition();
-    btn.setAttribute("aria-pressed", String(!f.next));
-    change(!f.next, at);
-  }
-
-  // No view transitions here: interruptible fade out, change, fade in.
-  function viaFade(next) {
-    var body = document.body;
-    if (!body.animate || still.matches) { apply(next); return; }
-    var startOpacity = 1;
-    if (fadeAnim) {
-      startOpacity = parseFloat(getComputedStyle(body).opacity);
-      if (!isFinite(startOpacity)) startOpacity = 1;
-      fadeAnim.cancel();
-      fadeAnim = null;
-    }
-    var out = fadeAnim = body.animate([{ opacity: startOpacity }, { opacity: 0 }], { duration: 120, easing: EASE });
-    out.onfinish = function () {
-      if (fadeAnim !== out) return;
-      apply(next);
-      var back = fadeAnim = body.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: EASE });
-      back.onfinish = function () { if (fadeAnim === back) fadeAnim = null; };
-    };
-  }
-
   // One tap on the tulip, or its key. Keyboard switches immediately with no animation.
   function toggle(instant) {
-    if (instant) {
-      var nextNow = flight ? !flight.next : !on;
-      if (flight) { flight.vt.skipTransition(); flight = null; delete root.dataset.tulip; }
-      if (fadeAnim) { fadeAnim.cancel(); fadeAnim = null; }
-      if (nextNow) warm(true);
-      apply(nextNow);
-      return;
-    }
-    if (flight) { turnBack(); return; }
     var next = !on;
-    btn.setAttribute("aria-pressed", String(next)); // the tulip answers at once, whatever the page does next
     if (next) warm(true);
-    if (document.startViewTransition) change(next, null); else viaFade(next);
+    apply(next, instant);
   }
 
   // A click with no pointer behind it (detail 0) came from the keyboard: switch at once.
   btn.addEventListener("click", function (e) { toggle(e.detail === 0); });
-  // While the page is changing, the browser hands every tap to the root. One
-  // that lands where the tulip is still counts, so the change can be turned back.
-  document.addEventListener("click", function (e) {
-    if (!flight || e.target !== root) return;
-    var r = btn.getBoundingClientRect();
-    if (e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom) toggle(false);
-  });
 
   // A page that opens in the theme shows the tulip already in bloom, without
   // playing its opening.
   if (on) {
     try { localStorage.setItem("felt-theme", "tulip"); } catch (e) {}
     btn.classList.add("instant");
-    settle();
+    settle(true);
     requestAnimationFrame(function () { requestAnimationFrame(function () { btn.classList.remove("instant"); }); });
   }
 })();
