@@ -5,9 +5,10 @@ for nerds, not safe for secure storage. Its first experiment, a quantum vault,
 is shown with recordings from the app. No build step.
 
 - `index.html`: the home page.
-- `quantum-vault/how-it-works/index.html`: redirects to `/quantum-vault/pqsb`
-  (preserving any hash) so links to the old path keep working.
-- `quantum-vault/pqsb/index.html`: Bitcoin PQSB, from Espresso Systems. Under
+- `quantum-vault/how-it-works/index.html` and `quantum-vault/pqsb/index.html`:
+  redirect to `/quantum-vault` (preserving any hash) so links to the old paths
+  keep working.
+- `quantum-vault/index.html`: Bitcoin PQSB, from Espresso Systems. Under
   its title is the vault's story in four steps (Deposit, Sealed, Unlock,
   Settled), at `#story`: they play by themselves while on screen, one
   recording of the app after another, and stop on the last; the tabs above
