@@ -33,6 +33,9 @@ struct ReceiveView: View {
     @State private var newAddressCount = 0
     /// The payment the takeover is showing was acknowledged with Done.
     @State private var dismissedPaymentID: String?
+    /// When the tab last opened. On SHRINCSnet's one reused address, only a
+    /// payment seen after this is new to the person looking.
+    @State private var openedAt = Date()
     @State private var didCopy = false
     @State private var copiedResetTask: Task<Void, Never>?
     /// While the copy reading runs through the code and the address, when it started.
@@ -54,10 +57,22 @@ struct ReceiveView: View {
     /// The payment seen arriving at the shown address, if any.
     private var incomingPayment: WalletTransaction? {
         guard let address else { return nil }
-        return walletManager.transactions.first {
-            $0.type == .incoming && $0.address == address.address
+        // Every other wallet hands out a fresh address once one is paid, so a
+        // payment to the shown address is always new. SHRINCSnet's wallet
+        // keeps one address, so there only a payment that arrives while
+        // Receive is open takes the screen; earlier ones are in History.
+        let since = walletManager.network == .shrincsnet ? openedAt.addingTimeInterval(-Self.reusedAddressSlack) : nil
+        return walletManager.transactions.first { payment in
+            guard payment.type == .incoming, payment.address == address.address else { return false }
+            guard let since else { return true }
+            return payment.date >= since
         }
     }
+
+    /// How long before the tab opened a payment on the reused address may
+    /// have been first seen and still be new: a sync's clock and the phone's
+    /// can be a little apart.
+    private static let reusedAddressSlack: TimeInterval = 30
 
     /// The payment the takeover shows: seen, and not yet acknowledged.
     private var shownPayment: WalletTransaction? {
@@ -435,6 +450,7 @@ struct ReceiveView: View {
     // MARK: - Behaviour
 
     private func tabDidOpen() {
+        openedAt = Date()
         // Ready for a copy before one comes, so the first reading starts on time.
         HapticFeedback.prepareCopyReading()
         Task { await walletManager.loadReceiveAddress() }
