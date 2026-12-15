@@ -1,6 +1,6 @@
 import Foundation
 
-/// One on-chain transaction as History, Home and the receipt show it.
+/// One on chain transaction as History, Home and the receipt show it.
 struct WalletTransaction: Identifiable, Equatable, Hashable, Sendable {
     /// The transaction ID.
     let id: String

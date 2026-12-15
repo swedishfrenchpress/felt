@@ -1070,7 +1070,7 @@ html:not(.js) .foot { padding-bottom: 24px; }
 }
 
 /* ── Donate, on its own page: one card like the app's receive screen. The
-   coin sits above it, and for bitcoin a switch picks on-chain, Lightning or
+   coin sits above it, and for bitcoin a switch picks on chain, Lightning or
    a silent payment. Each QR code is drawn in felt's cells: dark cells on a
    light tile, so every camera reads it, with the light modules kept as
    faint cells. In the Tulip theme the code stays as it is, to stay readable. */

@@ -19,7 +19,7 @@ final class SettingsUITests: UITestBase {
 
     // MARK: - Tests
 
-    /// Settings holds what an on-chain wallet needs and nothing else.
+    /// Settings holds what an on chain wallet needs and nothing else.
     func testSettingsShowsOnlyTheOnChainSections() {
         navigateToSettings()
         XCTAssertTrue(screen("settings-screen").waitForExistence(timeout: 10))
@@ -34,7 +34,7 @@ final class SettingsUITests: UITestBase {
         XCTAssertTrue(app.buttons["settings-donate"].exists, "settings-donate should be listed at the bottom")
         saveScreenshot("settings-bottom")
         for gone in ["Contactless", "Lightning", "Locked Ecash", "Nostr", "Privacy", "Learn about Cashu"] {
-            XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on-chain wallet")
+            XCTAssertFalse(app.buttons[gone].exists, "\(gone) has no place in an on chain wallet")
         }
     }
 

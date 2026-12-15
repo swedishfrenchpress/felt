@@ -1,7 +1,7 @@
 import AVFoundation
 import SwiftUI
 
-/// The Send tab. An on-chain payment starts from an address, so the tab does
+/// The Send tab. An on chain payment starts from an address, so the tab does
 /// too: it opens on a block with the camera live in its face (`SendWindow`),
 /// with Paste and Enter address under it. Read, the address shows whole under
 /// its code for a beat; then the block shrinks into the recipient's mark, the

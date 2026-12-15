@@ -1,6 +1,6 @@
 # felt website
 
-A static, dark site for felt: an experimental, self-custodial bitcoin wallet
+A static, dark site for felt: an experimental, self custodial bitcoin wallet
 for nerds, not safe for secure storage. Its first experiment, a quantum vault,
 is shown with recordings from the app. No build step.
 
@@ -20,7 +20,7 @@ is shown with recordings from the app. No build step.
 - `donate/index.html`: Donate, at `/donate`, linked from the footer of every
   page under felt. One card like the app's receive screen: the coin above it
   (Bitcoin, Monero, Ethereum, Solana), and for bitcoin a switch between
-  On-chain, Lightning and Silent payment, in that order. Each QR code is
+  On chain, Lightning and Silent payment, in that order. Each QR code is
   drawn in felt's cells by the page's script, on a canvas, from module grids
   made by `dev/donate/make-codes.mjs`. When the coin or the way changes, the
   three corner marks hold, the lit cells fold away to the middle of the tile

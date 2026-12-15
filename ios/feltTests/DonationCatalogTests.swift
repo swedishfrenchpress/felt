@@ -10,7 +10,7 @@ final class DonationCatalogTests: XCTestCase {
         XCTAssertEqual(BitcoinDonationWay.allCases, [.onChain, .lightning, .silentPayment])
 
         let chain = DonationCatalog.option(for: .bitcoin, bitcoinWay: .onChain)
-        XCTAssertEqual(chain.name, "Bitcoin on-chain")
+        XCTAssertEqual(chain.name, "Bitcoin on chain")
         XCTAssertEqual(chain.address, "bc1q7zvstewkcwq253kfg2ku90rzzftfzr2pdrscmv")
         XCTAssertEqual(chain.qrPayload, "BITCOIN:BC1Q7ZVSTEWKCWQ253KFG2KU90RZZFTFZR2PDRSCMV")
         XCTAssertFalse(chain.isPlainAddress)

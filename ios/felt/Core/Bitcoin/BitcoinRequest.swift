@@ -4,7 +4,7 @@ import Foundation
 /// Somewhere bitcoin can be sent: a plain address, or a `bitcoin:` request
 /// (BIP21) that may carry an amount.
 struct BitcoinRequest: Equatable, Sendable {
-    /// The on-chain address, in its canonical spelling.
+    /// The on chain address, in its canonical spelling.
     let address: String
     /// The amount the request asks for, when it names one.
     let amountSats: UInt64?
@@ -15,7 +15,7 @@ enum BitcoinRequestError: Error, Equatable {
     /// link, a mistyped address).
     case notBitcoinAddress
     /// A Lightning invoice or LNURL: a real way to be paid, but not one an
-    /// on-chain wallet can pay.
+    /// on chain wallet can pay.
     case lightning
     /// A real address, for another Bitcoin network: the one it is for, where
     /// its spelling tells, and the one the wallet is on.
@@ -135,7 +135,7 @@ enum BitcoinRequestParser {
             }
         }
 
-        // A request with only a Lightning invoice has nothing on-chain to pay.
+        // A request with only a Lightning invoice has nothing on chain to pay.
         guard !addressPart.isEmpty else { return .failure(namesLightning ? .lightning : .notBitcoinAddress) }
         return address(
             addressPart.removingPercentEncoding ?? addressPart,
