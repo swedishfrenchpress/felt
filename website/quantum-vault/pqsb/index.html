@@ -411,7 +411,7 @@ OP_CHECKSIGVERIFY</code></pre>
   </section>
 
   <div class="wrap how-back">
-    <a class="exp-close" href="/#quantum-vault">Back to the quantum vault</a>
+    <a class="exp-close" href="/">Back to home</a>
   </div>
 </main>
 
@@ -573,11 +573,12 @@ OP_CHECKSIGVERIFY</code></pre>
         ));
       }
       if (on && !still.matches) {
-        // The nine scramble, then settle within 280ms.
+        // The nine scramble, then settle. Linear, so each flicker gets its
+        // share of the time; an ease-out squeezes them into the first frames.
         nine.forEach(function (x) {
           if (x.animate) anims.push(x.animate(
             [{ opacity: 0.15 }, { opacity: 1 }, { opacity: 0.2 }, { opacity: 0.9 }, { opacity: 0.3 }, { opacity: 1 }],
-            { duration: 220, delay: Math.random() * 60, easing: EASE_OUT, fill: "backwards" }
+            { duration: 280, delay: Math.random() * 80, fill: "backwards" }
           ));
         });
       }
